@@ -5,13 +5,16 @@ import type {CombinedCardFeeds} from '@hooks/useCardFeeds';
 import * as API from '@libs/API';
 import type {
     AssignCompanyCardParams,
+    BulkUpdateCardTransactionStartDateParams,
     GetExpensifyCardStatementPDFParams,
     ImportCSVCompanyCardsParams,
     OpenPolicyAddCardFeedPageParams,
     OpenPolicyCompanyCardsFeedParams,
     OpenPolicyExpensifyCardsPageParams,
     RequestFeedSetupParams,
+    SearchCompanyCardByNumberParams,
     SetCompanyCardExportAccountParams,
+    SetFeedReimbursableParams,
     SetFeedStatementPeriodEndDayParams,
     UpdateCardTransactionStartDateParams,
     UpdateCompanyCardNameParams,
@@ -23,15 +26,14 @@ import parseCSVDate from '@libs/CSVDateUtils';
 import * as ErrorUtils from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {rand64} from '@libs/NumberUtils';
-import * as PersonalDetailsUtils from '@libs/PersonalDetailsUtils';
 import * as ReportUtils from '@libs/ReportUtils';
+import {hashText} from '@libs/UserUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {Card, CardFeeds, CurrencyList, Policy} from '@src/types/onyx';
 import type {AssignCard, AssignCardData} from '@src/types/onyx/AssignCard';
-import type {ExpensifyCardDetails} from '@src/types/onyx/Card';
 import type {
     AddNewCardFeedData,
     AddNewCardFeedStep,
@@ -41,9 +43,12 @@ import type {
     CompanyCardFeed,
     CompanyCardFeedWithDomainID,
     CompanyCardFeedWithNumber,
+    FeedReimbursable,
+    SelectableFeedReimbursable,
     StatementPeriodEnd,
     StatementPeriodEndDay,
 } from '@src/types/onyx/CardFeeds';
+import type {CompanyCardNumberSearchResult} from '@src/types/onyx/CompanyCardNumberSearch';
 import type {ImportFinalModal} from '@src/types/onyx/ImportedSpreadsheet';
 import type {OnyxData} from '@src/types/onyx/Request';
 import type Transaction from '@src/types/onyx/Transaction';
@@ -67,14 +72,28 @@ type AddNewCompanyCardFlowData = {
 
 type ImportCSVCompanyCardsData = {
     policyID: string;
-    workspaceAccountID: number;
+    domainAccountID: number;
     layoutName: string;
-    layoutType: string;
+    layoutType: CompanyCardFeedWithNumber;
     columnMappings: string[];
     csvData: string[][];
     lastSelectedFeed?: CompanyCardFeedWithDomainID;
     workspaceCardFeeds?: OnyxEntry<CardFeeds>;
     existingInstanceID?: string;
+};
+
+type StartCardFeedRefreshParams = {
+    policyID: string;
+    feed: CompanyCardFeedWithDomainID;
+
+    /**
+     * Country stored on the feed. Required, even when undefined, so every caller passes it: a Plaid feed reconnects in this
+     * country, and only falls back to a guess from outputCurrency and countryByIp when the feed has none.
+     */
+    feedCountry: string | undefined;
+    outputCurrency?: string;
+    currencyList?: CurrencyList;
+    countryByIp?: string;
 };
 
 type OptimisticCompanyCardCSVTransaction = Pick<Transaction, 'transactionID' | 'amount' | 'created' | 'currency' | 'merchant' | 'category' | 'tag' | 'comment' | 'cardName' | 'bank'> & {
@@ -101,7 +120,7 @@ function parseCSVAmount(value: string): number | undefined {
 function buildOptimisticCompanyCardCSVTransactions(
     csvData: string[][],
     columnMappings: string[],
-    feedName: CompanyCardFeed,
+    feedName: CompanyCardFeedWithNumber,
 ): {
     csvDataWithGeneratedIDs: string[][];
     normalizedColumnMappings: string[];
@@ -110,10 +129,18 @@ function buildOptimisticCompanyCardCSVTransactions(
     const normalizedColumnMappings = [...columnMappings];
     const csvDataWithGeneratedIDs = csvData.map((row) => [...row]);
 
-    normalizedColumnMappings.push(CONST.CSV_IMPORT_COLUMNS.EXTERNAL_ID);
-    const externalIDColumnIndex = normalizedColumnMappings.length - 1;
+    // The backend dedupes rows by their `externalID`, so a mapped Unique ID column makes re-uploading
+    // the same file idempotent. Without one, every row gets a fresh generated ID and always imports.
+    const mappedExternalIDColumnIndex = getColumnIndex(normalizedColumnMappings, CONST.CSV_IMPORT_COLUMNS.EXTERNAL_ID);
+    const isExternalIDColumnMapped = mappedExternalIDColumnIndex >= 0;
+    if (!isExternalIDColumnMapped) {
+        normalizedColumnMappings.push(CONST.CSV_IMPORT_COLUMNS.EXTERNAL_ID);
+    }
+    const externalIDColumnIndex = isExternalIDColumnMapped ? mappedExternalIDColumnIndex : normalizedColumnMappings.length - 1;
 
     const cardNumberColumnIndex = getColumnIndex(normalizedColumnMappings, CONST.CSV_IMPORT_COLUMNS.CARD_NUMBER);
+    const cardNameColumnIndex = getColumnIndex(normalizedColumnMappings, CONST.CSV_IMPORT_COLUMNS.CARD_NAME);
+    const cardIdentityColumnIndex = cardNumberColumnIndex >= 0 ? cardNumberColumnIndex : cardNameColumnIndex;
     const postedDateColumnIndex = getColumnIndex(normalizedColumnMappings, CONST.CSV_IMPORT_COLUMNS.POSTED_DATE);
     const originalTransactionDateColumnIndex = getColumnIndex(normalizedColumnMappings, CONST.CSV_IMPORT_COLUMNS.ORIGINAL_TRANSACTION_DATE);
     const merchantColumnIndex = getColumnIndex(normalizedColumnMappings, CONST.CSV_IMPORT_COLUMNS.MERCHANT);
@@ -126,9 +153,13 @@ function buildOptimisticCompanyCardCSVTransactions(
     const transactions: OptimisticCompanyCardCSVTransaction[] = [];
     for (const row of csvDataWithGeneratedIDs) {
         const transactionID = rand64();
-        row[externalIDColumnIndex] = transactionID;
 
-        const cardName = row.at(cardNumberColumnIndex)?.trim();
+        // Fills the synthetic column, and any row whose mapped Unique ID cell is blank.
+        if (!row.at(externalIDColumnIndex)?.trim()) {
+            row[externalIDColumnIndex] = transactionID;
+        }
+
+        const cardName = cardIdentityColumnIndex >= 0 ? row.at(cardIdentityColumnIndex)?.trim() : undefined;
         const rawPostedDate = row.at(postedDateColumnIndex)?.trim();
         const created = rawPostedDate ? parseCSVDate(rawPostedDate) : null;
         const merchant = row.at(merchantColumnIndex)?.trim() ?? '';
@@ -206,6 +237,10 @@ function clearAddNewCardFlow() {
     });
 }
 
+function clearAddNewCompanyCardErrors() {
+    Onyx.merge(ONYXKEYS.ADD_NEW_COMPANY_CARD, {errors: null});
+}
+
 function addNewCompanyCardsFeed(
     policyID: string | undefined,
     workspaceAccountID: number,
@@ -219,7 +254,7 @@ function addNewCompanyCardsFeed(
     }
 
     const feedType = CardUtils.getFeedType(cardFeed, cardFeeds);
-    const newSelectedFeed = getCardFeedWithDomainID(feedType, workspaceAccountID) as CompanyCardFeedWithDomainID;
+    const newSelectedFeed = getCardFeedWithDomainID(feedType, workspaceAccountID);
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.LAST_SELECTED_FEED | typeof ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER>> = [
         {
@@ -317,9 +352,19 @@ function setWorkspaceCompanyCardFeedName(policyID: string, domainOrWorkspaceAcco
     API.write(WRITE_COMMANDS.SET_COMPANY_CARD_FEED_NAME, parameters, onyxData);
 }
 
-function setWorkspaceCompanyCardTransactionLiability(domainOrWorkspaceAccountID: number, policyID: string, bankName: CompanyCardFeedWithNumber, liabilityType: string) {
+function setWorkspaceCompanyCardTransactionLiability(
+    domainOrWorkspaceAccountID: number,
+    policyID: string,
+    bankName: CompanyCardFeedWithNumber,
+    liabilityType: string,
+    oldLiabilityType: string | undefined,
+) {
     const feedUpdates = {
-        [bankName]: {liabilityType},
+        [bankName]: {
+            liabilityType,
+            pendingFields: {liabilityType: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            errorFields: {liabilityType: null},
+        },
     };
 
     const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER> = {
@@ -332,10 +377,41 @@ function setWorkspaceCompanyCardTransactionLiability(domainOrWorkspaceAccountID:
                 },
             },
         ],
+        successData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainOrWorkspaceAccountID}`,
+                value: {
+                    settings: {
+                        companyCards: {
+                            [bankName]: {pendingFields: {liabilityType: null}},
+                        },
+                    },
+                },
+            },
+        ],
+        failureData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainOrWorkspaceAccountID}`,
+                value: {
+                    settings: {
+                        companyCards: {
+                            [bankName]: {
+                                liabilityType: oldLiabilityType ?? null,
+                                pendingFields: {liabilityType: null},
+                                errorFields: {liabilityType: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
+                            },
+                        },
+                    },
+                },
+            },
+        ],
     };
 
     const parameters = {
         policyID,
+        domainAccountID: domainOrWorkspaceAccountID,
         bankName,
         liabilityType,
     };
@@ -450,16 +526,15 @@ function deleteWorkspaceCompanyCardFeed(
 function assignWorkspaceCompanyCard(
     policy: OnyxEntry<Policy>,
     domainOrWorkspaceAccountID: number,
-    translate: LocaleContextProps['translate'],
     data: Partial<AssignCardData>,
+    assigneeAccountID: number | undefined,
     currentUserAccountID: number,
 ) {
     if (!policy?.id) {
         return;
     }
     const {bankName, email = '', encryptedCardNumber = '', startDate = '', customCardName = ''} = data;
-    const assigneeDetails = PersonalDetailsUtils.getPersonalDetailByEmail(email);
-    const optimisticCardAssignedReportAction = ReportUtils.buildOptimisticCardAssignedReportAction(assigneeDetails?.accountID ?? CONST.DEFAULT_NUMBER_ID, currentUserAccountID);
+    const optimisticCardAssignedReportAction = ReportUtils.buildOptimisticCardAssignedReportAction(assigneeAccountID ?? CONST.DEFAULT_NUMBER_ID, currentUserAccountID);
 
     const parameters: AssignCompanyCardParams = {
         domainAccountID: domainOrWorkspaceAccountID,
@@ -485,7 +560,7 @@ function assignWorkspaceCompanyCard(
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: ONYXKEYS.ASSIGN_CARD,
-                value: {isAssigning: true},
+                value: {isAssigning: true, errors: null},
             },
         ],
         successData: [
@@ -513,6 +588,13 @@ function assignWorkspaceCompanyCard(
                         pendingAction: null,
                         errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
                     },
+                },
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.ASSIGN_CARD,
+                value: {
+                    errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.companyCards.assignCardFailedError'),
                 },
             },
         ],
@@ -808,7 +890,7 @@ function updateCompanyCardName(domainOrWorkspaceAccountID: number, cardID: strin
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES,
-            value: {[cardID]: oldCardTitle},
+            value: {[cardID]: oldCardTitle ?? null},
         },
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -872,7 +954,7 @@ function updateCardTransactionStartDate(domainOrWorkspaceAccountID: number, card
             key: `${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${domainOrWorkspaceAccountID}_${bankName}`,
             value: {
                 [cardID]: {
-                    scrapeMinDate: oldStartDate,
+                    scrapeMinDate: oldStartDate ?? null,
                     pendingFields: {
                         scrapeMinDate: null,
                     },
@@ -893,6 +975,79 @@ function updateCardTransactionStartDate(domainOrWorkspaceAccountID: number, card
         optimisticData,
         finallyData,
         failureData,
+    });
+}
+
+function bulkUpdateCardTransactionStartDate(
+    domainOrWorkspaceAccountID: number,
+    bankName: CompanyCardFeedWithNumber,
+    cards: Array<{cardID: string; oldStartDate?: string}>,
+    newStartDate: string,
+) {
+    const optimisticCards: Record<string, NullishDeep<Card>> = {};
+    const finallyCards: Record<string, NullishDeep<Card>> = {};
+    const failureCards: Record<string, NullishDeep<Card>> = {};
+    for (const {cardID, oldStartDate} of cards) {
+        optimisticCards[cardID] = {
+            scrapeMinDate: newStartDate,
+            pendingFields: {
+                scrapeMinDate: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+            },
+            errorFields: {scrapeMinDate: null},
+        };
+        finallyCards[cardID] = {
+            pendingFields: {scrapeMinDate: null},
+        };
+        failureCards[cardID] = {
+            scrapeMinDate: oldStartDate ?? null,
+            pendingFields: {scrapeMinDate: null},
+            errorFields: {
+                scrapeMinDate: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
+            },
+        };
+    }
+
+    const key = `${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${domainOrWorkspaceAccountID}_${bankName}` as const;
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST>> = [{onyxMethod: Onyx.METHOD.MERGE, key, value: optimisticCards}];
+    const finallyData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST>> = [{onyxMethod: Onyx.METHOD.MERGE, key, value: finallyCards}];
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST>> = [{onyxMethod: Onyx.METHOD.MERGE, key, value: failureCards}];
+    const bulkTransactionStartDateUpdateID = rand64();
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_LOADING_STATE>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_LOADING_STATE}${domainOrWorkspaceAccountID}`,
+            value: {bulkTransactionStartDateUpdateSuccessID: bulkTransactionStartDateUpdateID},
+        },
+    ];
+
+    const parameters: BulkUpdateCardTransactionStartDateParams = {
+        cardIDs: JSON.stringify(cards.map(({cardID}) => Number(cardID))),
+        startDate: newStartDate,
+    };
+
+    const request = API.write(WRITE_COMMANDS.BULK_UPDATE_CARD_TRANSACTION_START_DATE, parameters, {
+        optimisticData,
+        successData,
+        finallyData,
+        failureData,
+    });
+
+    Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_LOADING_STATE}${domainOrWorkspaceAccountID}`, {
+        bulkTransactionStartDateUpdateID,
+    });
+
+    return request;
+}
+
+function clearBulkUpdateTransactionStartDateUpdate(domainOrWorkspaceAccountID: number) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_LOADING_STATE}${domainOrWorkspaceAccountID}`, {
+        bulkTransactionStartDateUpdateID: null,
+    });
+}
+
+function clearBulkUpdateTransactionStartDateSuccess(domainOrWorkspaceAccountID: number) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_LOADING_STATE}${domainOrWorkspaceAccountID}`, {
+        bulkTransactionStartDateUpdateSuccessID: null,
     });
 }
 
@@ -995,57 +1150,57 @@ function clearCompanyCardErrorField(domainOrWorkspaceAccountID: number, cardID: 
 }
 
 function openPolicyCompanyCardsPage(policyID: string, domainOrWorkspaceAccountID: number, emailList: string[], translate: LocaleContextProps['translate']) {
-    // Skip loading state writes when domainOrWorkspaceAccountID is 0 since Onyx discards writes to collection keys with member ID '0'.
-    const onyxLoadingStateUpdates = domainOrWorkspaceAccountID !== CONST.DEFAULT_NUMBER_ID;
+    type CompanyCardsPageRequestKey = typeof ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER | typeof ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_PAGE_LOADING_STATE;
 
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER>> = onyxLoadingStateUpdates
-        ? [
-              {
-                  onyxMethod: Onyx.METHOD.MERGE,
-                  key: `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainOrWorkspaceAccountID}`,
-                  value: {
-                      isLoading: true,
-                      errors: null,
-                  },
-              },
-          ]
-        : [];
+    const optimisticData: Array<OnyxUpdate<CompanyCardsPageRequestKey>> = [];
+    const successData: Array<OnyxUpdate<CompanyCardsPageRequestKey>> = [];
+    const failureData: Array<OnyxUpdate<CompanyCardsPageRequestKey>> = [];
 
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER | typeof ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_LOADING_STATE>> =
-        onyxLoadingStateUpdates
-            ? [
-                  {
-                      onyxMethod: Onyx.METHOD.MERGE,
-                      key: `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainOrWorkspaceAccountID}`,
-                      value: {
-                          isLoading: false,
-                      },
-                  },
-                  {
-                      onyxMethod: Onyx.METHOD.MERGE,
-                      key: `${ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_LOADING_STATE}${domainOrWorkspaceAccountID}`,
-                      value: {
-                          // RAM-only so background refresh cannot wipe this; gates repeat page skeletons.
-                          hasOnceLoadedPage: true,
-                      },
-                  },
-              ]
-            : [];
+    // Onyx discards writes to collection keys with member ID '0', so the account-scoped state is only written once the account ID resolves.
+    if (domainOrWorkspaceAccountID !== CONST.DEFAULT_NUMBER_ID) {
+        optimisticData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainOrWorkspaceAccountID}`,
+            value: {
+                isLoading: true,
+                errors: null,
+            },
+        });
+        successData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainOrWorkspaceAccountID}`,
+            value: {
+                isLoading: false,
+            },
+        });
+        failureData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainOrWorkspaceAccountID}`,
+            value: {
+                isLoading: false,
+                errors: {
+                    [CONST.COMPANY_CARDS.WORKSPACE_FEEDS_LOAD_ERROR]: translate('workspace.companyCards.error.workspaceFeedsCouldNotBeLoadedMessage'),
+                },
+            },
+        });
+    }
 
-    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER>> = onyxLoadingStateUpdates
-        ? [
-              {
-                  onyxMethod: Onyx.METHOD.MERGE,
-                  key: `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainOrWorkspaceAccountID}`,
-                  value: {
-                      isLoading: false,
-                      errors: {
-                          [CONST.COMPANY_CARDS.WORKSPACE_FEEDS_LOAD_ERROR]: translate('workspace.companyCards.error.workspaceFeedsCouldNotBeLoadedMessage'),
-                      },
-                  },
-              },
-          ]
-        : [];
+    // The page flags are keyed by policyID so they are written even while the workspace account ID is still missing.
+    optimisticData.push({
+        onyxMethod: Onyx.METHOD.MERGE,
+        key: `${ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_PAGE_LOADING_STATE}${policyID}`,
+        value: {isLoadingPage: true, hasLoadingError: false},
+    });
+    successData.push({
+        onyxMethod: Onyx.METHOD.MERGE,
+        key: `${ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_PAGE_LOADING_STATE}${policyID}`,
+        value: {isLoadingPage: false, hasLoadingError: false, hasOnceLoadedPage: true},
+    });
+    failureData.push({
+        onyxMethod: Onyx.METHOD.MERGE,
+        key: `${ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_PAGE_LOADING_STATE}${policyID}`,
+        value: {isLoadingPage: false, hasLoadingError: true},
+    });
 
     const params: OpenPolicyExpensifyCardsPageParams = {
         policyID,
@@ -1234,9 +1389,92 @@ function setFeedStatementPeriodEndDay(
     });
 }
 
+function setFeedReimbursable(
+    policyID: string,
+    bankName: CompanyCardFeedWithNumber,
+    domainAccountID: number,
+    newForceReimbursable: SelectableFeedReimbursable,
+    oldForceReimbursable: FeedReimbursable | undefined,
+) {
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainAccountID}`,
+            value: {
+                settings: {
+                    companyCards: {
+                        [bankName]: {
+                            forceReimbursable: newForceReimbursable,
+                            pendingFields: {
+                                forceReimbursable: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                            },
+                            errorFields: {
+                                forceReimbursable: null,
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    ];
+
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainAccountID}`,
+            value: {
+                settings: {
+                    companyCards: {
+                        [bankName]: {
+                            pendingFields: {
+                                forceReimbursable: null,
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    ];
+
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainAccountID}`,
+            value: {
+                settings: {
+                    companyCards: {
+                        [bankName]: {
+                            forceReimbursable: oldForceReimbursable ?? null,
+                            pendingFields: {
+                                forceReimbursable: null,
+                            },
+                            errorFields: {
+                                forceReimbursable: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    ];
+
+    const parameters: SetFeedReimbursableParams = {
+        policyID,
+        bankName,
+        domainAccountID,
+        forceReimbursable: newForceReimbursable,
+    };
+
+    API.write(WRITE_COMMANDS.SET_FEED_REIMBURSABLE, parameters, {
+        optimisticData,
+        successData,
+        failureData,
+    });
+}
+
 function importCSVCompanyCards({
     policyID,
-    workspaceAccountID,
+    domainAccountID,
     layoutName,
     layoutType,
     columnMappings,
@@ -1245,7 +1483,7 @@ function importCSVCompanyCards({
     workspaceCardFeeds,
     existingInstanceID,
 }: ImportCSVCompanyCardsData): Promise<ImportFinalModal> {
-    const feedName = layoutType as CompanyCardFeed;
+    const feedName = layoutType;
     const {csvDataWithGeneratedIDs, normalizedColumnMappings, transactions} = buildOptimisticCompanyCardCSVTransactions(csvData, columnMappings, feedName);
     // `existingInstanceID` is typed as a string, but for legacy feeds Onyx/NVP can store it as a number.
     // The backend rejects a non-string `instanceID` before parsing the CSV, so coerce it to a string here.
@@ -1260,9 +1498,10 @@ function importCSVCompanyCards({
             layoutType,
         }),
         csvData: JSON.stringify(csvDataWithGeneratedIDs),
+        domainAccountID,
     };
 
-    const feedNameWithDomainID = getCardFeedWithDomainID(feedName, workspaceAccountID);
+    const feedNameWithDomainID = getCardFeedWithDomainID(feedName, domainAccountID);
     const existingCompanyCards = workspaceCardFeeds?.settings?.companyCards ?? {};
     const existingNicknames = workspaceCardFeeds?.settings?.companyCardNicknames ?? {};
     const shouldCreateFeed = !existingCompanyCards?.[feedName];
@@ -1274,7 +1513,7 @@ function importCSVCompanyCards({
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.LAST_SELECTED_FEED}${policyID}`,
-            value: feedNameWithDomainID as CompanyCardFeedWithDomainID,
+            value: feedNameWithDomainID,
         },
     ];
 
@@ -1282,7 +1521,7 @@ function importCSVCompanyCards({
         titleKey: 'spreadsheet.importSuccessfulTitle',
         promptKey: 'spreadsheet.importCompanyCardTransactionsSuccessfulDescription',
         promptKeyParams: {
-            transactions: transactionsCount,
+            count: transactionsCount,
         },
         pendingMessageKey: 'spreadsheet.importCompanyCardTransactionsPendingMessage',
     };
@@ -1303,7 +1542,7 @@ function importCSVCompanyCards({
     if (shouldCreateFeed || shouldSetNickname) {
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${workspaceAccountID}`,
+            key: `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainAccountID}`,
             value: {
                 settings: {
                     ...(shouldCreateFeed
@@ -1329,7 +1568,7 @@ function importCSVCompanyCards({
 
         failureData.push({
             onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${workspaceAccountID}`,
+            key: `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainAccountID}`,
             value: {
                 settings: {
                     ...(shouldCreateFeed ? {companyCards: {[feedName]: null}} : {}),
@@ -1358,38 +1597,30 @@ function importCSVCompanyCards({
 }
 
 /**
- * Seeds ASSIGN_CARD Onyx state for a card feed refresh flow. The correct connection step (Plaid vs OAuth) is
- * derived from the feed type. For Plaid feeds, ADD_NEW_COMPANY_CARD.data.selectedCountry is also populated
- * so that PlaidConnectionStep can open the correct institution login.
+ * Starts the card feed refresh flow: seeds ASSIGN_CARD Onyx state and navigates to the refresh connection page.
+ * The correct connection step (Plaid vs OAuth) is derived from the feed type. For Plaid feeds,
+ * ADD_NEW_COMPANY_CARD.data.selectedCountry is also populated so that PlaidConnectionStep can open the correct
+ * institution login.
  *
- * Called directly after identity verification succeeds (from VerifyAccountPageBase.onValidationSuccess).
- * Navigation to the refresh page is handled by the caller (VerifyAccountPageBase.navigateForwardTo).
+ * When identity validation is required first, call this from the `useVerifyAccountAndResume` resume callback.
  */
-function seedCardFeedRefresh(feed: CompanyCardFeedWithDomainID, outputCurrency?: string, currencyList?: CurrencyList, countryByIp?: string) {
+function startCardFeedRefresh({policyID, feed, feedCountry, outputCurrency, currencyList, countryByIp}: StartCardFeedRefreshParams) {
     const isPlaidFeed = !!CardUtils.getPlaidInstitutionId(feed);
     const currentStep = isPlaidFeed ? CONST.COMPANY_CARD.STEP.PLAID_CONNECTION : CONST.COMPANY_CARD.STEP.BANK_CONNECTION;
 
     if (isPlaidFeed) {
-        const selectedCountry = CardUtils.getPlaidCountry(outputCurrency, currencyList, countryByIp);
+        const selectedCountry = CardUtils.getPlaidCountryForFeed(feedCountry, outputCurrency, currencyList, countryByIp);
         Onyx.merge(ONYXKEYS.ADD_NEW_COMPANY_CARD, {data: {selectedCountry}});
     }
 
+    // An abandoned assign flow can leave errors or cardToAssign behind, which BankConnection would read as a failed import or as a Plaid token.
+    clearAssignCardStepAndData();
     setAssignCardStepAndData({
         currentStep,
         isRefreshing: true,
         isEditing: false,
     });
-}
 
-/**
- * Starts the card feed refresh flow for an already-validated user: seeds Onyx state and navigates
- * directly to the refresh connection page.
- *
- * When identity validation is required first, use the VERIFY_ACCOUNT screen with seedCardFeedRefresh
- * as the onValidationSuccess callback instead.
- */
-function startCardFeedRefresh(policyID: string, feed: CompanyCardFeedWithDomainID, outputCurrency?: string, currencyList?: CurrencyList, countryByIp?: string) {
-    seedCardFeedRefresh(feed, outputCurrency, currencyList, countryByIp);
     Navigation.navigate(ROUTES.WORKSPACE_COMPANY_CARDS_REFRESH_CARD_FEED_CONNECTION.getRoute(policyID, feed));
 }
 
@@ -1424,7 +1655,7 @@ function linkCardFeedToPolicy(domainAccountID: number, policyID: string, feedTyp
                     reject('common.genericErrorMessage');
                     return;
                 }
-                resolve(response as ExpensifyCardDetails);
+                resolve(response);
             })
             // eslint-disable-next-line prefer-promise-reject-errors
             .catch(() => reject('common.genericErrorMessage'));
@@ -1471,6 +1702,79 @@ function getExpensifyCardStatementPDF(policyID: string | undefined, feedCountry:
     return API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.GET_EXPENSIFY_CARD_STATEMENT_PDF, params, {optimisticData, successData, failureData});
 }
 
+// Tracks the latest in-flight search per scoped key. The response for a request whose ID no longer matches
+// is dropped so an older search can never overwrite a newer one, and a clear bumps the ID so any pending
+// callback becomes a no-op.
+const pendingCompanyCardNumberSearchIDs = new Map<string, number>();
+
+function getCompanyCardNumberSearchKey(policyID: string, consumerID: string) {
+    return `${ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARD_NUMBER_SEARCH}${policyID}_${consumerID}` as const;
+}
+
+/**
+ * Searches a policy's company card feed for a typed full card number. New Expensify never has the full
+ * number, so the backend does the match. Results go to a RAM-only Onyx key scoped by policyID and consumerID
+ * (one search surface, e.g. a table instance), so two surfaces open at once do not overwrite each other and
+ * nothing is written to disk. The typed number stays in component state.
+ */
+function searchCompanyCardByNumber(policyID: string, consumerID: string, cardNumber: string, feed: CompanyCardFeedWithNumber, domainAccountID: number) {
+    const searchKey = getCompanyCardNumberSearchKey(policyID, consumerID);
+    const requestID = (pendingCompanyCardNumberSearchIDs.get(searchKey) ?? 0) + 1;
+    pendingCompanyCardNumberSearchIDs.set(searchKey, requestID);
+
+    // Correlate results to the typed input by a non-reversible hash so the raw card number is never written to Onyx.
+    const queryHash = hashText(cardNumber, 2 ** 32);
+
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARD_NUMBER_SEARCH>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: searchKey,
+            value: {isLoading: true, queryHash, cards: [], hasError: false},
+        },
+    ];
+
+    const params: SearchCompanyCardByNumberParams = {
+        policyID,
+        cardNumber,
+        feed,
+        domainAccountID,
+    };
+
+    const setSearchError = () => {
+        if (pendingCompanyCardNumberSearchIDs.get(searchKey) !== requestID) {
+            return;
+        }
+        Onyx.merge(searchKey, {isLoading: false, queryHash, cards: [], hasError: true});
+    };
+
+    // makeRequestWithSideEffects is used so we can read the matching cards from the response and store them.
+    // eslint-disable-next-line rulesdir/no-api-side-effects-method
+    return API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.SEARCH_COMPANY_CARD_BY_NUMBER, params, {optimisticData})
+        .then((response) => {
+            if (pendingCompanyCardNumberSearchIDs.get(searchKey) !== requestID) {
+                return;
+            }
+            if (response?.jsonCode !== CONST.JSON_CODE.SUCCESS) {
+                setSearchError();
+                return;
+            }
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+            const cards = (response as {cards?: CompanyCardNumberSearchResult[]} | undefined)?.cards ?? [];
+            Onyx.merge(searchKey, {isLoading: false, queryHash, cards, hasError: false});
+        })
+        .catch(setSearchError);
+}
+
+/**
+ * Clears a consumer's RAM-only company-card number search results and invalidates any in-flight request
+ * for that consumer so a late response cannot restore the results.
+ */
+function clearCompanyCardNumberSearch(policyID: string, consumerID: string) {
+    const searchKey = getCompanyCardNumberSearchKey(policyID, consumerID);
+    pendingCompanyCardNumberSearchIDs.set(searchKey, (pendingCompanyCardNumberSearchIDs.get(searchKey) ?? 0) + 1);
+    Onyx.set(searchKey, null);
+}
+
 export {
     setWorkspaceCompanyCardFeedName,
     deleteWorkspaceCompanyCardFeed,
@@ -1484,19 +1788,25 @@ export {
     updateWorkspaceCompanyCard,
     updateCompanyCardName,
     updateCardTransactionStartDate,
+    bulkUpdateCardTransactionStartDate,
+    clearBulkUpdateTransactionStartDateUpdate,
+    clearBulkUpdateTransactionStartDateSuccess,
     setCompanyCardExportAccount,
     clearCompanyCardErrorField,
     setAddNewCompanyCardStepAndData,
     clearAddNewCardFlow,
+    clearAddNewCompanyCardErrors,
     setAssignCardStepAndData,
     clearAssignCardStepAndData,
     openPolicyAddCardFeedPage,
     setFeedStatementPeriodEndDay,
+    setFeedReimbursable,
     importCSVCompanyCards,
     clearErrorField,
     clearAssignCardErrors,
     linkCardFeedToPolicy,
-    seedCardFeedRefresh,
     startCardFeedRefresh,
     getExpensifyCardStatementPDF,
+    searchCompanyCardByNumber,
+    clearCompanyCardNumberSearch,
 };

@@ -1,5 +1,6 @@
 import type CONST from '@src/CONST';
 import type {Attendee} from '@src/types/onyx/IOU';
+import type {Unit} from '@src/types/onyx/Policy';
 import type {Receipt} from '@src/types/onyx/Transaction';
 
 import type {ValueOf} from 'type-fest';
@@ -41,9 +42,17 @@ type TrackExpenseParams = {
     modifiedDistance?: number;
     gpsCoordinates?: string;
     distanceRequestType?: string;
+
+    /** Distance in meters of the alternate map route the user picked, so the backend doesn't fall back to the primary route */
+    selectedRouteDistance?: number;
     isDistance?: boolean;
     odometerStart?: number;
     odometerEnd?: number;
+
+    /** Distance unit the odometer readings were entered in, so the backend can convert them when the rate uses a different unit */
+    odometerUnit?: Unit;
+    /** Defers instant auto-submit so earlier items in a batch do not close the report before remaining items arrive. */
+    shouldDeferAutoSubmit?: boolean;
 };
 
 export default TrackExpenseParams;

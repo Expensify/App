@@ -1,26 +1,22 @@
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import type {SkeletonSpanReasonAttributes} from '@libs/telemetry/useSkeletonSpan';
-import useSkeletonSpan from '@libs/telemetry/useSkeletonSpan';
-
 import variables from '@styles/variables';
+
+import type {DimensionValue} from 'react-native';
 
 import React from 'react';
 import {View} from 'react-native';
 
-import SkeletonRect from './SkeletonRect';
-import SkeletonViewContentLoader from './SkeletonViewContentLoader';
+import Skeleton from './Skeleton';
 
 type TransactionPreviewSkeletonViewProps = {
-    transactionPreviewWidth: number | string;
-    reasonAttributes: SkeletonSpanReasonAttributes;
+    transactionPreviewWidth: DimensionValue;
 };
 
-function TransactionPreviewSkeletonView({transactionPreviewWidth, reasonAttributes}: TransactionPreviewSkeletonViewProps) {
+function TransactionPreviewSkeletonView({transactionPreviewWidth}: TransactionPreviewSkeletonViewProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
-    useSkeletonSpan('TransactionPreviewSkeletonView', reasonAttributes);
 
     const height = variables.transactionPreviewSkeletonHeight;
     const widthOfTheLeftSkeleton = 120;
@@ -28,43 +24,43 @@ function TransactionPreviewSkeletonView({transactionPreviewWidth, reasonAttribut
 
     return (
         <View style={[styles.p4, styles.mtn1, styles.justifyContentBetween, {width: transactionPreviewWidth}]}>
-            <SkeletonViewContentLoader
+            <Skeleton
                 testID="TransactionPreviewSkeletonView"
-                animate
+                shouldAnimate
                 width={widthOfTheLeftSkeleton}
                 height={height}
                 backgroundColor={theme.skeletonLHNIn}
                 foregroundColor={theme.skeletonLHNOut}
             >
-                <SkeletonRect
-                    transform={[{translateY: 4}]}
-                    width="64"
-                    height="8"
+                <Skeleton.Rect
+                    y={4}
+                    width={64}
+                    height={8}
                 />
-                <SkeletonRect
-                    transform={[{translateY: 24}]}
+                <Skeleton.Rect
+                    y={24}
                     width={widthOfTheLeftSkeleton}
-                    height="20"
+                    height={20}
                 />
-                <SkeletonRect
-                    transform={[{translateY: 54.75}]}
-                    width="80"
-                    height="7"
+                <Skeleton.Rect
+                    y={54.75}
+                    width={80}
+                    height={7}
                 />
-            </SkeletonViewContentLoader>
+            </Skeleton>
             <View style={[styles.r0, styles.b0, styles.p4, styles.mtn1, styles.pAbsolute]}>
-                <SkeletonViewContentLoader
+                <Skeleton
                     width={widthOfTheRightSkeleton}
                     height={height}
                     foregroundColor={theme.skeletonLHNOut}
                     backgroundColor={theme.skeletonLHNIn}
                 >
-                    <SkeletonRect
-                        transform={[{translateY: 24}]}
+                    <Skeleton.Rect
+                        y={24}
                         width={widthOfTheRightSkeleton}
-                        height="20"
+                        height={20}
                     />
-                </SkeletonViewContentLoader>
+                </Skeleton>
             </View>
         </View>
     );

@@ -12,11 +12,11 @@ import useReimbursementAccountStepFormSubmit from '@hooks/useReimbursementAccoun
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getTextInputAutocorrectProps from '@libs/getTextInputAutocorrectProps';
-import type {SkeletonSpanReasonAttributes} from '@libs/telemetry/useSkeletonSpan';
 
 import type BankInfoSubStepProps from '@pages/ReimbursementAccount/NonUSD/BankInfo/types';
 import {getBankInfoStepValues} from '@pages/ReimbursementAccount/NonUSD/utils/getBankInfoStepValues';
 import getInputForValueSet from '@pages/ReimbursementAccount/NonUSD/utils/getInputForValueSet';
+import putBankAddressBeforeBankCity from '@pages/ReimbursementAccount/NonUSD/utils/putBankAddressBeforeBankCity';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -40,7 +40,9 @@ function BankAccountDetails({onNext, isEditing, corpayFields}: BankInfoSubStepPr
     const [reimbursementAccount] = useOnyx(ONYXKEYS.REIMBURSEMENT_ACCOUNT);
     const [reimbursementAccountDraft] = useOnyx(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM_DRAFT);
 
-    const bankAccountDetailsFields = corpayFields?.formFields?.filter((field) => !field.id.includes(CONST.NON_USD_BANK_ACCOUNT.BANK_INFO_STEP_ACCOUNT_HOLDER_KEY_PREFIX));
+    const bankAccountDetailsFields = corpayFields?.formFields
+        ? putBankAddressBeforeBankCity(corpayFields.formFields.filter((field) => !field.id.includes(CONST.NON_USD_BANK_ACCOUNT.BANK_INFO_STEP_ACCOUNT_HOLDER_KEY_PREFIX)))
+        : undefined;
 
     const subStepKeys: Record<keyof ReimbursementAccountForm, keyof ReimbursementAccountForm> = {} as Record<keyof ReimbursementAccountForm, keyof ReimbursementAccountForm>;
     for (const field of bankAccountDetailsFields ?? []) {
@@ -84,8 +86,6 @@ function BankAccountDetails({onNext, isEditing, corpayFields}: BankInfoSubStepPr
         onNext,
         shouldSaveDraft: true,
     });
-
-    const corpayFieldsLoadingReasonAttributes: SkeletonSpanReasonAttributes = {context: 'BankAccountDetails', isLoading: !!corpayFields?.isLoading};
 
     const inputs = bankAccountDetailsFields?.map((field) => {
         if (field.valueSet !== undefined) {
@@ -136,7 +136,6 @@ function BankAccountDetails({onNext, isEditing, corpayFields}: BankInfoSubStepPr
                         <ActivityIndicator
                             size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE}
                             style={styles.flexGrow1}
-                            reasonAttributes={corpayFieldsLoadingReasonAttributes}
                         />
                     </View>
                 ) : (

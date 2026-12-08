@@ -1,6 +1,9 @@
+import ActivityIndicator from '@components/ActivityIndicator';
+import Button from '@components/Button';
 import Checkbox from '@components/Checkbox';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
+import PolicyCopyTravelTerms from '@components/PolicyCopyTravelTerms';
 import {PressableWithFeedback} from '@components/Pressable';
 import SelectionList from '@components/SelectionList';
 import MultiSelectListItem from '@components/SelectionList/ListItem/MultiSelectListItem';
@@ -12,27 +15,22 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
+import usePolicyCopySettingsSelection from '@hooks/usePolicyCopySettingsSelection';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {shouldRequireTravelTerms} from '@libs/CopyPolicySettingsUtils';
 import {readFileAsync} from '@libs/fileDownload/FileUtils';
-import {createFilteredMemberCountSelector, createInvoiceConfigurationTextSelector, getDistanceRateCustomUnit, getPerDiemCustomUnit, isCollectPolicy} from '@libs/PolicyUtils';
-import {formatAddressToString} from '@libs/ReportActionsUtils';
-import {getReportFieldsByPolicyID} from '@libs/ReportUtils';
 
 import Navigation from '@navigation/Navigation';
 
-import {duplicateWorkspace as duplicateWorkspaceAction, openDuplicatePolicyPage} from '@userActions/Policy/Policy';
+import {duplicateWorkspace as duplicateWorkspaceAction} from '@userActions/Policy/Policy';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {Rate} from '@src/types/onyx/Policy';
-import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
-
-import {getAllValidConnectedIntegration, getWorkflowRules, getWorkspaceRules} from './utils';
 
 type WorkspaceDuplicateFormProps = {
     policyID?: string;
@@ -42,196 +40,30 @@ function WorkspaceDuplicateSelectFeaturesForm({policyID}: WorkspaceDuplicateForm
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const policy = usePolicy(policyID);
-    const isCollect = isCollectPolicy(policy);
     const {showConfirmModal} = useConfirmModal();
     const [duplicateWorkspace] = useOnyx(ONYXKEYS.DUPLICATE_WORKSPACE);
+    const [allRules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [duplicatedWorkspaceAvatar, setDuplicatedWorkspaceAvatar] = useState<File | undefined>();
-    const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`);
-    const taxesLength = Object.values(policy?.taxRates?.taxes ?? {}).filter((tax) => tax.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE).length ?? 0;
-    const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
-    const categoriesCount = Object.values(policyCategories ?? {}).filter((category) => category.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE).length;
-    const codingRulesCount = Object.values(policy?.rules?.codingRules ?? {}).filter((rule) => rule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE).length;
-    const [selectedItems, setSelectedItems] = useState<string[]>([]);
-    const reportFields = Object.values(getReportFieldsByPolicyID(policy) ?? {}).filter((field) => field.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE).length ?? 0;
-    const customUnits = getPerDiemCustomUnit(policy);
-    const customUnitRates: Record<string, Rate> = customUnits?.rates ?? {};
-    const allRates = Object.values(customUnitRates)?.filter((rate) => rate.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE).length ?? 0;
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
-    const totalMembersSelector = useMemo(
-        () => createFilteredMemberCountSelector(policy?.employeeList, policy?.owner, currentUserPersonalDetails.login),
-        [policy?.employeeList, policy?.owner, currentUserPersonalDetails.login],
-    );
-    const [totalMembers = 0] = useOnyx(ONYXKEYS.PERSONAL_DETAILS_LIST, {
-        selector: totalMembersSelector,
-    });
-    const invoiceCompany = [policy?.invoice?.companyName, policy?.invoice?.companyWebsite].filter(Boolean).join(', ');
-    const invoiceConfigurationTextSelector = useMemo(() => createInvoiceConfigurationTextSelector(translate, invoiceCompany), [translate, invoiceCompany]);
-    const [invoiceConfigurationText = ''] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {
-        selector: invoiceConfigurationTextSelector,
-    });
+    const localCurrency = currentUserPersonalDetails.localCurrencyCode ?? CONST.CURRENCY.USD;
+    const {
+        listItems: featuresToCopy,
+        areRulesLoading,
+        effectiveSelectedFeatures: effectiveSelectedItems,
+        selectableFeatures,
+        confirmWorkflowsWithoutMembers,
+        toggleFeature: updateSelectedItems,
+        toggleAll: toggleAllItems,
+        policyCategories,
+        policyTags,
+        memberCount: totalMembers,
+        sourceEmployeePersonalDetails: employeePersonalDetails,
+    } = usePolicyCopySettingsSelection(policy, [], {isNewPolicy: true, newPolicyCurrency: localCurrency});
+    const requiresTravelTermsConsent = shouldRequireTravelTerms(policy, effectiveSelectedItems);
+    const [hasAcceptedTravelTerms, setHasAcceptedTravelTerms] = useState(false);
 
-    const accountingIntegrations = CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES;
-    const connectedIntegration = getAllValidConnectedIntegration(policy, accountingIntegrations);
-
-    const customUnit = getDistanceRateCustomUnit(policy);
-    const ratesCount = Object.values(customUnit?.rates ?? {}).filter((rate) => rate.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE).length;
-
-    const totalTags = useMemo(() => {
-        if (!policyTags) {
-            return 0;
-        }
-        return Object.values(policyTags).reduce(
-            (sum, tagGroup) => sum + Object.values(tagGroup.tags ?? {}).filter((tag) => tag.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE).length,
-            0,
-        );
-    }, [policyTags]);
-
-    const formattedAddress = !isEmptyObject(policy) && !isEmptyObject(policy.address) ? formatAddressToString(policy.address) : '';
-
-    const items = useMemo(() => {
-        const rules = getWorkspaceRules(policy, translate);
-        const workflows = getWorkflowRules(policy, translate);
-
-        const result = [
-            {
-                translation: translate('workspace.common.profile'),
-                value: 'overview',
-                alternateText: `${policy?.outputCurrency} ${translate('common.currency')}, ${formattedAddress}`,
-            },
-            totalMembers > 1
-                ? {
-                      translation: translate('workspace.common.members'),
-                      value: 'members',
-                      alternateText: totalMembers ? `${totalMembers} ${translate('workspace.common.members').toLowerCase()}` : undefined,
-                  }
-                : undefined,
-            reportFields > 0
-                ? {
-                      translation: translate('workspace.common.reports'),
-                      value: 'reports',
-                      alternateText: reportFields ? `${reportFields} ${translate('workspace.common.reportFields').toLowerCase()}` : undefined,
-                  }
-                : undefined,
-            connectedIntegration && connectedIntegration?.length > 0
-                ? {
-                      translation: translate('workspace.common.accounting'),
-                      value: 'accounting',
-                      alternateText: connectedIntegration.map((connectionName) => CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[connectionName]).join(', '),
-                  }
-                : undefined,
-            totalTags > 0
-                ? {
-                      translation: translate('workspace.common.tags'),
-                      value: 'tags',
-                      alternateText: totalTags ? `${totalTags} ${translate('workspace.common.tags').toLowerCase()}` : undefined,
-                  }
-                : undefined,
-            categoriesCount > 0
-                ? {
-                      translation: translate('workspace.common.categories'),
-                      value: 'categories',
-                      alternateText: categoriesCount ? `${categoriesCount} ${translate('workspace.duplicateWorkspace.categories').toLowerCase()}` : undefined,
-                  }
-                : undefined,
-            taxesLength > 0
-                ? {
-                      translation: translate('workspace.common.taxes'),
-                      value: 'taxes',
-                      alternateText: taxesLength ? `${taxesLength} ${translate('workspace.common.taxes').toLowerCase()}` : undefined,
-                  }
-                : undefined,
-            workflows && workflows?.length > 0
-                ? {
-                      translation: translate('workspace.common.workflows'),
-                      value: 'workflows',
-                      alternateText: workflows?.join(', '),
-                  }
-                : undefined,
-            rules && rules.length > 0 && !isCollect
-                ? {
-                      translation: translate('workspace.common.rules'),
-                      value: 'rules',
-                      alternateText: rules.length
-                          ? `${rules.length} ${translate('workspace.common.workspace').toLowerCase()} ${translate('workspace.common.rules').toLowerCase()}: ${rules.join(', ')}`
-                          : undefined,
-                  }
-                : undefined,
-            codingRulesCount > 0 && !isCollect
-                ? {
-                      translation: translate('workspace.duplicateWorkspace.merchantRules'),
-                      value: 'codingRules',
-                      alternateText: translate('workspace.duplicateWorkspace.merchantRulesCount', {count: codingRulesCount}),
-                  }
-                : undefined,
-            ratesCount > 0 && policy?.areDistanceRatesEnabled
-                ? {
-                      translation: translate('workspace.common.distanceRates'),
-                      value: 'distanceRates',
-                      alternateText: ratesCount ? `${ratesCount} ${translate('iou.rates').toLowerCase()}` : undefined,
-                  }
-                : undefined,
-            allRates > 0
-                ? {
-                      translation: translate('workspace.common.perDiem'),
-                      value: 'perDiem',
-                      alternateText: allRates ? `${allRates} ${translate('workspace.common.perDiem').toLowerCase()}` : undefined,
-                  }
-                : undefined,
-
-            policy?.areInvoicesEnabled && !!invoiceConfigurationText
-                ? {
-                      translation: translate('workspace.common.invoices'),
-                      value: 'invoices',
-                      alternateText: invoiceConfigurationText,
-                  }
-                : undefined,
-            policy?.isTravelEnabled
-                ? {
-                      translation: translate('workspace.common.travel'),
-                      value: 'travel',
-                  }
-                : undefined,
-        ];
-
-        return result.filter((item): item is NonNullable<typeof item> => !!item);
-    }, [
-        policy,
-        translate,
-        formattedAddress,
-        totalMembers,
-        reportFields,
-        connectedIntegration,
-        totalTags,
-        categoriesCount,
-        taxesLength,
-        ratesCount,
-        isCollect,
-        allRates,
-        invoiceConfigurationText,
-        codingRulesCount,
-    ]);
-
-    const featuresToCopy: ListItem[] = useMemo(() => {
-        return items.map((option) => {
-            const alternateText = option?.alternateText ? option.alternateText.trim().replaceAll(/,$/g, '') : undefined;
-            return {
-                text: option.translation,
-                keyForList: option.value,
-                isSelected: selectedItems.includes(option.value),
-                alternateText,
-            };
-        });
-    }, [items, selectedItems]);
-
-    const fetchWorkspaceRelatedData = useCallback(() => {
-        if (!policyID) {
-            return;
-        }
-        openDuplicatePolicyPage(policyID);
-    }, [policyID]);
-
-    const confirmDuplicate = useCallback(() => {
-        if (!policy || !duplicateWorkspace?.name || !duplicateWorkspace?.policyID) {
+    const confirmDuplicate = () => {
+        if (!policy || !duplicateWorkspace?.name || !duplicateWorkspace?.policyID || (requiresTravelTermsConsent && !hasAcceptedTravelTerms)) {
             return;
         }
 
@@ -241,46 +73,22 @@ function WorkspaceDuplicateSelectFeaturesForm({policyID}: WorkspaceDuplicateForm
             policyName: duplicateWorkspace.name,
             policyID: policy.id,
             targetPolicyID: duplicateWorkspace.policyID,
-            welcomeNote: `${translate('workspace.duplicateWorkspace.welcomeNote')} ${duplicateWorkspace.name}`,
-            policyCategories: selectedItems.includes('categories') ? policyCategories : undefined,
-            parts: {
-                people: selectedItems.includes('members'),
-                reports: selectedItems.includes('reports'),
-                connections: selectedItems.includes('accounting'),
-                categories: selectedItems.includes('categories'),
-                tags: selectedItems.includes('tags'),
-                taxes: selectedItems.includes('taxes'),
-                perDiem: selectedItems.includes('perDiem'),
-                reimbursements: selectedItems.includes('invoices'),
-                expenses: selectedItems.includes('rules'),
-                distance: selectedItems.includes('distanceRates'),
-                invoices: selectedItems.includes('invoices'),
-                exportLayouts: selectedItems.includes('workflows'),
-                overview: selectedItems.includes('overview'),
-                travel: selectedItems.includes('travel'),
-                codingRules: selectedItems.includes('codingRules'),
-            },
+            policyCategories,
+            policyTags,
+            hasAcceptedTravelTerms: requiresTravelTermsConsent && hasAcceptedTravelTerms,
+            personalDetailsByLogins: employeePersonalDetails,
+            parts: effectiveSelectedItems,
             file: duplicatedWorkspaceAvatar,
-            localCurrency: currentUserPersonalDetails?.localCurrencyCode ?? CONST.CURRENCY.USD,
+            localCurrency,
+            rules: allRules,
         });
         Navigation.closeRHPFlow();
-    }, [
-        duplicateWorkspace?.name,
-        duplicateWorkspace?.policyID,
-        policy,
-        policyCategories,
-        selectedItems,
-        translate,
-        duplicatedWorkspaceAvatar,
-        currentUserPersonalDetails.accountID,
-        currentUserPersonalDetails.email,
-        currentUserPersonalDetails?.localCurrencyCode,
-    ]);
+    };
 
     const duplicateWorkspaceName = duplicateWorkspace?.name;
     const duplicateWorkspacePolicyID = duplicateWorkspace?.policyID;
-    const onConfirmSelectList = useCallback(() => {
-        if (!totalMembers || totalMembers < 2 || !selectedItems.includes('members')) {
+    const confirmMembersAndDuplicate = () => {
+        if (!totalMembers || totalMembers < 2 || !effectiveSelectedItems.includes('members')) {
             confirmDuplicate();
             return;
         }
@@ -300,54 +108,20 @@ function WorkspaceDuplicateSelectFeaturesForm({policyID}: WorkspaceDuplicateForm
             ),
             confirmText: translate('common.proceed'),
             cancelText: translate('common.cancel'),
-            success: true,
+            buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
         }).then((result) => {
             if (!policy || !duplicateWorkspaceName || !duplicateWorkspacePolicyID || result.action !== ModalActions.CONFIRM) {
                 return;
             }
             confirmDuplicate();
         });
-    }, [
-        confirmDuplicate,
-        duplicateWorkspaceName,
-        duplicateWorkspacePolicyID,
-        policy,
-        selectedItems,
-        showConfirmModal,
-        styles.mb3,
-        styles.textSupporting,
-        styles.webViewStyles.baseFontStyle,
-        totalMembers,
-        translate,
-    ]);
+    };
 
-    const toggleAllItems = useCallback(() => {
-        if (selectedItems.length === items.length) {
-            setSelectedItems([]);
-        } else {
-            setSelectedItems(items.map((i) => i.value));
-        }
-    }, [items, selectedItems.length]);
+    const confirmSelectedFeatures = () => {
+        confirmWorkflowsWithoutMembers(confirmMembersAndDuplicate);
+    };
 
-    const updateSelectedItems = useCallback(
-        (listItem: ListItem) => {
-            if (listItem.isSelected) {
-                setSelectedItems(selectedItems.filter((i) => i !== listItem.keyForList));
-                return;
-            }
-
-            const newItem = items.find((i) => i.value === listItem.keyForList)?.value;
-
-            if (newItem) {
-                setSelectedItems([...selectedItems, newItem]);
-            }
-        },
-        [items, selectedItems],
-    );
-
-    // When the component mounts, if there is a new avatar, see if the image can be read from the disk. If not, redirect the user to the starting step of the flow.
-    // This is because until the request is saved, the avatar file is only stored in the browsers memory as a blob:// and if the browser is refreshed, then
-    // the image ceases to exist. The best way for the user to recover from this is to start over from the start of the duplication process.
+    // Refreshing loses the avatar blob, so restart the flow if it cannot be read.
     useEffect(() => {
         if (!duplicateWorkspace?.fileURI || !policyID) {
             return;
@@ -364,49 +138,51 @@ function WorkspaceDuplicateSelectFeaturesForm({policyID}: WorkspaceDuplicateForm
         );
     }, [duplicateWorkspace?.fileURI, policyID]);
 
-    useEffect(() => {
-        if (!items.length) {
-            return;
-        }
-        setSelectedItems(items.map((i) => i.value));
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [items.length]);
+    const isSelectAllChecked = selectableFeatures.length > 0 && selectableFeatures.every((part) => effectiveSelectedItems.includes(part));
 
-    useEffect(() => {
-        fetchWorkspaceRelatedData();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    const confirmButtonOptions: ConfirmButtonOptions<ListItem> = {
+        showButton: true,
+        text: translate('common.continue'),
+        onConfirm: confirmSelectedFeatures,
+        isDisabled: requiresTravelTermsConsent && !hasAcceptedTravelTerms,
+    };
 
-    const isSelectAllChecked = selectedItems.length > 0 && selectedItems.length === items.length;
-
-    const confirmButtonOptions: ConfirmButtonOptions<ListItem> = useMemo(
-        () => ({
-            showButton: true,
-            text: translate('common.continue'),
-            onConfirm: onConfirmSelectList,
-        }),
-        [translate, onConfirmSelectList],
+    const header = (
+        <HeaderWithBackButtonAndTitle
+            onBackButtonPress={policyID ? () => Navigation.goBack(ROUTES.WORKSPACE_DUPLICATE.getRoute(policyID)) : undefined}
+            title={translate('workspace.common.duplicateWorkspace')}
+        />
     );
+
+    // Wait for Merchant rules before the user can change the default selection.
+    if (areRulesLoading) {
+        return (
+            <>
+                {header}
+                <View style={[styles.flex1, styles.justifyContentCenter, styles.alignItemsCenter]}>
+                    <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
+                </View>
+            </>
+        );
+    }
 
     return (
         <>
-            <HeaderWithBackButton
-                onBackButtonPress={policyID ? () => Navigation.goBack(ROUTES.WORKSPACE_DUPLICATE.getRoute(policyID)) : undefined}
-                title={translate('workspace.common.duplicateWorkspace')}
-            />
+            {header}
             <>
                 <View style={[styles.ph5, styles.pv3]}>
-                    <Text style={[styles.textHeadline]}>{translate('workspace.duplicateWorkspace.selectFeatures')}</Text>
+                    <Text style={[styles.textHeadline]}>{translate('workspace.copyPolicySettings.selectSettings.title')}</Text>
                     <Text style={[styles.textSupporting]}>{translate('workspace.duplicateWorkspace.whichFeatures')}</Text>
                 </View>
                 <View style={[styles.flex1]}>
                     <View style={[styles.searchListHeaderContainerStyle, styles.pv3, styles.ph5, styles.flexRow, styles.alignItemsCenter]}>
                         <Checkbox
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.DUPLICATE_SELECT_FEATURES_SELECT_ALL}
                             accessibilityLabel={translate('accessibilityHints.selectAllFeatures')}
                             isChecked={isSelectAllChecked}
-                            isIndeterminate={selectedItems.length > 0 && selectedItems.length !== items.length}
+                            isIndeterminate={effectiveSelectedItems.length > 0 && !isSelectAllChecked}
                             onPress={toggleAllItems}
-                            disabled={items.length === 0}
+                            disabled={selectableFeatures.length === 0}
                             shouldSelectOnPressEnter
                         />
                         <PressableWithFeedback
@@ -430,6 +206,27 @@ function WorkspaceDuplicateSelectFeaturesForm({policyID}: WorkspaceDuplicateForm
                         alternateNumberOfSupportedLines={2}
                         addBottomSafeAreaPadding
                         confirmButtonOptions={confirmButtonOptions}
+                        footerContent={
+                            requiresTravelTermsConsent ? (
+                                <>
+                                    <PolicyCopyTravelTerms
+                                        isChecked={hasAcceptedTravelTerms}
+                                        onToggle={() => setHasAcceptedTravelTerms((prev) => !prev)}
+                                    />
+                                    <Button
+                                        style={styles.w100}
+                                        variant={CONST.BUTTON_VARIANT.SUCCESS}
+                                        size={CONST.BUTTON_SIZE.LARGE}
+                                        onPress={confirmSelectedFeatures}
+                                        isDisabled={!hasAcceptedTravelTerms}
+                                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.DUPLICATE_SELECT_FEATURES_CONTINUE}
+                                    >
+                                        <Button.KeyboardShortcut enterKeyEventListenerPriority={1} />
+                                        <Button.Text>{translate('common.continue')}</Button.Text>
+                                    </Button>
+                                </>
+                            ) : undefined
+                        }
                     />
                 </View>
             </>

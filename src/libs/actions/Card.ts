@@ -1,20 +1,24 @@
-import type {LocalizedTranslate} from '@components/LocaleContextProvider';
+import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
 
 import * as API from '@libs/API';
 import type {
     ActivatePhysicalExpensifyCardParams,
+    ApproveDigitalWalletCardAdditionParams,
     CardDeactivateParams,
     CreateExpensifyCardParams,
     DeletePersonalCardParams,
     FreezeCardParams,
     OpenCardDetailsPageParams,
+    OpenIssueNewCardShippingAddressStepParams,
     ReportVirtualExpensifyCardFraudParams,
     RequestReplacementExpensifyCardParams,
     ResolveFraudAlertParams,
     RevealExpensifyCardDetailsParams,
     SetExpensifyCardRuleParams,
     SetPersonalCardReimbursableParams,
+    SetPersonalDetailsAndActivateExpensifyCardParams,
     StartIssueNewCardFlowParams,
+    ToggleCardContinuousReconciliationParams,
     UnassignCardParams,
     UpdateCardTransactionStartDateParams,
     UpdateCompanyCardNameParams,
@@ -22,21 +26,28 @@ import type {
     UpdateExpensifyCardLimitTypeParams,
     UpdateExpensifyCardTitleParams,
 } from '@libs/API/parameters';
+import type {ActivatePhysicalCardPersonalDetails} from '@libs/API/parameters/SetPersonalDetailsAndActivateExpensifyCardParams';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import type {CardProgramKey} from '@libs/CardUtils';
-import {getTranslationKeyForLimitType} from '@libs/CardUtils';
+import {getDisplayedExpensifyCardLimitType, getTranslationKeyForLimitType, shouldShowShippingAddressStep} from '@libs/CardUtils';
 import {convertToShortDisplayString} from '@libs/CurrencyUtils';
 import DateUtils from '@libs/DateUtils';
 import * as ErrorUtils from '@libs/ErrorUtils';
+import escapeCsvField from '@libs/escapeCsvField';
 import localFileDownload from '@libs/localFileDownload';
 import Log from '@libs/Log';
+import deferNavigate from '@libs/Navigation/deferNavigate';
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
+import Navigation from '@libs/Navigation/Navigation';
 import {rand64} from '@libs/NumberUtils';
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
+import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
 import {isReportOpenOrUnsubmitted} from '@libs/ReportUtils';
 import {buildSpendRuleAST} from '@libs/SpendRulesUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {SpendRuleForm} from '@src/types/form';
 import type {Card, CompanyCardFeedWithDomainID, PersonalDetailsList, Report, Transaction} from '@src/types/onyx';
 import type {CardLimitType, ExpensifyCardDetails, IssueNewCardData, IssueNewCardStep, PossibleFraudData} from '@src/types/onyx/Card';
@@ -62,7 +73,6 @@ type IssueNewCardFlowData = {
     /** Data required to be sent to issue a new card */
     data?: Partial<IssueNewCardData>;
 
-    /** ID of the policy */
     policyID: string | undefined;
 
     /** Whether the changing assignee is disabled. E.g., The assignee is auto selected from workspace members page */
@@ -73,6 +83,26 @@ type CardOnyxUpdate = OnyxUpdate<typeof ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST
 type CardListUpdateData = Omit<PartialDeep<Card>, 'errors'> & {
     errors?: Card['errors'] | null;
 };
+
+/**
+ * Shared isLoading updates so both card writes show and hide the same spinner. The generic failure error is a
+ * fallback for responses that carry no message of their own; a backend error keyed by a later timestamp wins.
+ */
+function buildCardLoadingOnyxData(cardID: number) {
+    const mergeCard = (value: CardListUpdateData): Array<OnyxUpdate<typeof ONYXKEYS.CARD_LIST>> => [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.CARD_LIST,
+            value: {[cardID]: value},
+        },
+    ];
+
+    return {
+        optimisticData: mergeCard({errors: null, isLoading: true}),
+        successData: mergeCard({isLoading: false}),
+        failureData: mergeCard({errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'), isLoading: false}),
+    };
+}
 
 function reportVirtualExpensifyCardFraud(card: Card, validateCode: string) {
     const cardID = card?.cardID ?? CONST.DEFAULT_NUMBER_ID;
@@ -199,53 +229,54 @@ function requestReplacementExpensifyCard(cardID: number, reason: ReplacementReas
  * Activates the physical Expensify card based on the last four digits of the card number
  */
 function activatePhysicalExpensifyCard(cardLastFourDigits: string, cardID: number) {
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.CARD_LIST>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: ONYXKEYS.CARD_LIST,
-            value: {
-                [cardID]: {
-                    errors: null,
-                    isLoading: true,
-                },
-            },
-        },
-    ];
-
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.CARD_LIST>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: ONYXKEYS.CARD_LIST,
-            value: {
-                [cardID]: {
-                    isLoading: false,
-                },
-            },
-        },
-    ];
-
-    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.CARD_LIST>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: ONYXKEYS.CARD_LIST,
-            value: {
-                [cardID]: {
-                    isLoading: false,
-                },
-            },
-        },
-    ];
-
     const parameters: ActivatePhysicalExpensifyCardParams = {
         cardLastFourDigits,
         cardID,
     };
 
-    API.write(WRITE_COMMANDS.ACTIVATE_PHYSICAL_EXPENSIFY_CARD, parameters, {
-        optimisticData,
-        successData,
-        failureData,
-    });
+    API.write(WRITE_COMMANDS.ACTIVATE_PHYSICAL_EXPENSIFY_CARD, parameters, buildCardLoadingOnyxData(cardID));
+}
+
+/**
+ * Saves the details the cardholder confirmed and activates their physical Expensify card, once they enter a magic code
+ */
+function setPersonalDetailsAndActivateExpensifyCard(cardLastFourDigits: string, cardID: number, personalDetails: ActivatePhysicalCardPersonalDetails, validateCode?: string) {
+    const parameters: SetPersonalDetailsAndActivateExpensifyCardParams = {
+        ...personalDetails,
+        cardLastFourDigits,
+        cardID,
+        validateCode,
+    };
+
+    // The server sends the error for a wrong magic code or wrong digits, so a failure doesn't add a generic error
+    const {optimisticData, successData} = buildCardLoadingOnyxData(cardID);
+    API.write(WRITE_COMMANDS.SET_PERSONAL_DETAILS_AND_ACTIVATE_EXPENSIFY_CARD, parameters, {optimisticData, finallyData: successData});
+}
+
+/**
+ * Opens the confirm or deny flow for a digital wallet addition. Every entry point goes through here so they share one
+ * URL and `backTo` keeps the page they came from underneath. This card's details page is already where the route goes
+ * back to, so it sends no `backTo`.
+ */
+function navigateToAddCardToDigitalWallet(cardID: number) {
+    const isOpenedOverCardDetails = Navigation.getActiveRouteWithoutParams() === `/${createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(String(cardID)), ROUTES.SETTINGS_WALLET)}`;
+    const backTo = isOpenedOverCardDetails ? undefined : Navigation.getActiveRoute();
+
+    // Called straight from a press handler, so defer it and let the touch finish before the RHP mounts.
+    deferNavigate(() => Navigation.navigate(ROUTES.SETTINGS_WALLET_CARD_ADD_TO_DIGITAL_WALLET.getRoute(String(cardID), backTo)));
+}
+
+/**
+ * Confirms or denies adding the card to a digital wallet. Confirming needs a magic code. Denying does not.
+ */
+function approveDigitalWalletCardAddition(cardID: number, isApproved: boolean, validateCode?: string) {
+    const parameters: ApproveDigitalWalletCardAdditionParams = {
+        cardID,
+        isApproved,
+        validateCode,
+    };
+
+    API.write(WRITE_COMMANDS.APPROVE_DIGITAL_WALLET_CARD_ADDITION, parameters, buildCardLoadingOnyxData(cardID));
 }
 
 /**
@@ -564,7 +595,7 @@ function updateAssignedCardTransactionStartDate(cardID: string, newStartDate: st
             key: ONYXKEYS.CARD_LIST,
             value: {
                 [cardID]: {
-                    scrapeMinDate: oldStartDate,
+                    scrapeMinDate: oldStartDate ?? null,
                     pendingFields: {
                         scrapeMinDate: null,
                     },
@@ -661,12 +692,12 @@ function updateSettlementFrequency(
     workspaceAccountID: number,
     programKey: CardProgramKey,
     settlementFrequency: ValueOf<typeof CONST.EXPENSIFY_CARD.FREQUENCY_SETTING>,
-    currentFrequency?: Date,
+    currentMonthlySettlementDate?: number,
 ) {
-    const monthlySettlementDate = settlementFrequency === CONST.EXPENSIFY_CARD.FREQUENCY_SETTING.DAILY ? null : new Date();
+    const monthlySettlementDate = settlementFrequency === CONST.EXPENSIFY_CARD.FREQUENCY_SETTING.DAILY ? null : new Date().getDate();
 
     const settlementValue = {[programKey]: {monthlySettlementDate}};
-    const failureValue = {[programKey]: {monthlySettlementDate: currentFrequency}};
+    const failureValue = {[programKey]: {monthlySettlementDate: currentMonthlySettlementDate}};
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS>> = [
         {
@@ -695,6 +726,7 @@ function updateSettlementFrequency(
     const parameters = {
         policyAccountID: workspaceAccountID,
         settlementFrequency,
+        feedCountry: programKey,
     };
 
     API.write(WRITE_COMMANDS.UPDATE_CARD_SETTLEMENT_FREQUENCY, parameters, {optimisticData, successData, failureData});
@@ -753,19 +785,29 @@ function updateSettlementAccount(
     programKey: CardProgramKey,
     settlementBankAccountID?: number,
     currentSettlementBankAccountID?: number,
+    isTravelSettlementAccountPending = false,
 ) {
     if (!settlementBankAccountID) {
         return;
     }
 
-    const optimisticValue = {[programKey]: {paymentBankAccountID: settlementBankAccountID}, isLoading: true};
+    const optimisticValue = {
+        [programKey]: {paymentBankAccountID: settlementBankAccountID, errorFields: {paymentBankAccountID: null}},
+        isLoading: true,
+        // The backend writes its error to this root field, which Travel Billing shares, so leave it alone while Travel's error is pending
+        ...(!isTravelSettlementAccountPending && {errorFields: {paymentBankAccountID: null}}),
+    };
 
-    const successValue = {[programKey]: {paymentBankAccountID: settlementBankAccountID}, isLoading: false};
+    // Clears a marker left by an earlier queued change that failed after this one's optimistic clear
+    const successValue = {[programKey]: {paymentBankAccountID: settlementBankAccountID, errorFields: {paymentBankAccountID: null}}, isLoading: false};
 
     const failureValue = {
-        [programKey]: {paymentBankAccountID: currentSettlementBankAccountID},
+        // Kept under the program so it marks a card failure without touching the root field Travel Billing reads
+        [programKey]: {
+            paymentBankAccountID: currentSettlementBankAccountID,
+            errorFields: {paymentBankAccountID: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
+        },
         isLoading: false,
-        errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
     };
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS>> = [
@@ -798,6 +840,10 @@ function updateSettlementAccount(
     };
 
     API.write(WRITE_COMMANDS.UPDATE_CARD_SETTLEMENT_ACCOUNT, parameters, {optimisticData, successData, failureData});
+}
+
+function clearSettlementAccountError(workspaceAccountID: number, programKey: CardProgramKey) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${workspaceAccountID}`, {[programKey]: {errorFields: {paymentBankAccountID: null}}});
 }
 
 function getCardDefaultName(userName?: string) {
@@ -1116,16 +1162,47 @@ function updateExpensifyCardTitle(workspaceAccountID: number, cardID: number, ne
     API.write(WRITE_COMMANDS.UPDATE_EXPENSIFY_CARD_TITLE, parameters, {optimisticData, successData, failureData});
 }
 
-function updateExpensifyCardLimitType(
-    workspaceAccountID: number,
-    cardID: number,
-    newLimitType: CardLimitType,
-    timeZone: SelectedTimezone | undefined,
-    oldCardNameValuePairs?: Card['nameValuePairs'],
-    validFrom?: string,
-    validThru?: string,
-    shouldClearValidityDates?: boolean,
-) {
+type UpdateExpensifyCardLimitTypeActionParams = {
+    workspaceAccountID: number;
+    cardID: number;
+    newLimitType: CardLimitType;
+    timeZone?: SelectedTimezone;
+    oldCardNameValuePairs?: Card['nameValuePairs'];
+    validFrom?: string;
+    validThru?: string;
+    shouldClearValidityDates?: boolean;
+    /** Leave existing validity dates unchanged. Used by inline table edits. */
+    shouldSkipValidityDateUpdate?: boolean;
+};
+
+function updateExpensifyCardLimitType({
+    workspaceAccountID,
+    cardID,
+    newLimitType,
+    timeZone,
+    oldCardNameValuePairs,
+    validFrom,
+    validThru,
+    shouldClearValidityDates,
+    shouldSkipValidityDateUpdate = false,
+}: UpdateExpensifyCardLimitTypeActionParams) {
+    const normalizedValidFrom = validFrom ? DateUtils.normalizeDateToStartOfDay(validFrom, timeZone) : undefined;
+    const normalizedValidThru = validThru ? DateUtils.normalizeDateToEndOfDay(validThru, timeZone) : undefined;
+
+    const pendingFields = {
+        limitType: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+        ...(shouldSkipValidityDateUpdate
+            ? {}
+            : {
+                  validFrom: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                  validThru: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+              }),
+    };
+    const clearedPendingFields = {
+        limitType: null,
+        ...(shouldSkipValidityDateUpdate ? {} : {validFrom: null, validThru: null}),
+    };
+
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -1134,13 +1211,13 @@ function updateExpensifyCardLimitType(
                 [cardID]: {
                     nameValuePairs: {
                         limitType: newLimitType,
-                        pendingFields: {
-                            limitType: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                            validFrom: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                            validThru: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                        },
-                        validFrom: shouldClearValidityDates ? null : validFrom,
-                        validThru: shouldClearValidityDates ? null : validThru,
+                        pendingFields,
+                        ...(shouldSkipValidityDateUpdate
+                            ? {}
+                            : {
+                                  validFrom: shouldClearValidityDates ? null : normalizedValidFrom,
+                                  validThru: shouldClearValidityDates ? null : normalizedValidThru,
+                              }),
                     },
                     pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                     pendingFields: {availableSpend: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
@@ -1159,7 +1236,7 @@ function updateExpensifyCardLimitType(
                 [cardID]: {
                     isLoading: false,
                     nameValuePairs: {
-                        pendingFields: {limitType: null, validFrom: null, validThru: null},
+                        pendingFields: clearedPendingFields,
                     },
                     pendingAction: null,
                     pendingFields: {availableSpend: null},
@@ -1176,9 +1253,13 @@ function updateExpensifyCardLimitType(
                 [cardID]: {
                     nameValuePairs: {
                         limitType: oldCardNameValuePairs?.limitType,
-                        validFrom: oldCardNameValuePairs?.validFrom,
-                        validThru: oldCardNameValuePairs?.validThru,
-                        pendingFields: {limitType: null, validFrom: null, validThru: null},
+                        pendingFields: clearedPendingFields,
+                        ...(shouldSkipValidityDateUpdate
+                            ? {}
+                            : {
+                                  validFrom: oldCardNameValuePairs?.validFrom,
+                                  validThru: oldCardNameValuePairs?.validThru,
+                              }),
                     },
                     pendingFields: {availableSpend: null},
                     pendingAction: null,
@@ -1192,9 +1273,13 @@ function updateExpensifyCardLimitType(
     const parameters: UpdateExpensifyCardLimitTypeParams = {
         cardID,
         limitType: newLimitType,
-        validFrom: validFrom ? DateUtils.normalizeDateToStartOfDay(validFrom, timeZone) : undefined,
-        validThru: validThru ? DateUtils.normalizeDateToEndOfDay(validThru, timeZone) : undefined,
-        clearValidityDates: shouldClearValidityDates,
+        ...(shouldSkipValidityDateUpdate
+            ? {}
+            : {
+                  validFrom: normalizedValidFrom,
+                  validThru: normalizedValidThru,
+                  clearValidityDates: shouldClearValidityDates,
+              }),
     };
 
     API.write(WRITE_COMMANDS.UPDATE_EXPENSIFY_CARD_LIMIT_TYPE, parameters, {optimisticData, successData, failureData});
@@ -1345,6 +1430,24 @@ function startIssueNewCardFlow(policyID: string | undefined) {
     API.read(READ_COMMANDS.START_ISSUE_NEW_CARD_FLOW, parameters);
 }
 
+/** Finds out whether the cardholder has a phone number for the shipping label, so we know if the admin needs to enter one */
+function openIssueNewCardShippingAddressStep(policyID: string | undefined, assigneeEmail: string | undefined) {
+    if (!assigneeEmail) {
+        return;
+    }
+
+    const parameters: OpenIssueNewCardShippingAddressStepParams = {
+        policyID,
+        assigneeEmail: addSMSDomainIfPhoneNumber(assigneeEmail),
+    };
+
+    API.read(READ_COMMANDS.OPEN_ISSUE_NEW_CARD_SHIPPING_ADDRESS_STEP, parameters);
+}
+
+function clearIssueNewCardAssigneePhoneNumber(policyID: string | undefined) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_ISSUE_NEW_EXPENSIFY_CARD}${policyID}`, {hasAssigneePhoneNumber: null});
+}
+
 function configureExpensifyCardsForPolicy(policyID: string, workspaceAccountID: number, bankAccountID?: number) {
     if (!bankAccountID) {
         return;
@@ -1417,21 +1520,15 @@ function configureExpensifyCardsForPolicy(policyID: string, workspaceAccountID: 
     });
 }
 
-function issueExpensifyCard(
-    domainAccountID: number,
-    policyID: string | undefined,
-    feedCountry: string,
-    validateCode: string,
-    timeZone: SelectedTimezone | undefined,
-    data?: IssueNewCardData,
-) {
+function issueExpensifyCard(domainAccountID: number, policyID: string | undefined, validateCode: string, timeZone: SelectedTimezone | undefined, data?: IssueNewCardData) {
     if (!data) {
         return;
     }
 
     const spendRuleEnabled = !!data.spendRuleEnabled;
     const spendRuleOption = data.spendRuleOption ?? CONST.EXPENSIFY_CARD.SPEND_RULE_OPTION.COPY_EXISTING;
-    const {assigneeEmail, limit, limitType, cardTitle, cardType, validFrom, validThru, spendRuleValue, spendRuleID} = data;
+    const {assigneeEmail, limit, limitType, cardTitle, cardType, validFrom, validThru, spendRuleValue, spendRuleID, shippingAddress} = data;
+    const normalizedAssigneeEmail = addSMSDomainIfPhoneNumber(assigneeEmail);
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.RAM_ONLY_ISSUE_NEW_EXPENSIFY_CARD | typeof ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS>> = [
         {
@@ -1471,7 +1568,7 @@ function issueExpensifyCard(
     const isCreatingNewSpendRule = spendRuleEnabled && spendRuleOption === CONST.EXPENSIFY_CARD.SPEND_RULE_OPTION.CREATE_NEW && spendRuleValue;
 
     const parameters: CreateExpensifyCardParams = {
-        assigneeEmail,
+        assigneeEmail: normalizedAssigneeEmail,
         limit,
         limitType,
         cardTitle,
@@ -1528,7 +1625,7 @@ function issueExpensifyCard(
     if (cardType === CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL) {
         API.write(
             WRITE_COMMANDS.CREATE_EXPENSIFY_CARD,
-            {...parameters, feedCountry, policyID},
+            {...parameters, policyID, shippingAddress: shippingAddress && shouldShowShippingAddressStep(data) ? JSON.stringify(shippingAddress) : undefined},
             {
                 optimisticData,
                 successData,
@@ -1555,6 +1652,21 @@ function issueExpensifyCard(
     );
 }
 
+/**
+ * Asks if any Expensify Card has a wallet addition waiting to be confirmed.
+ */
+function getExpensifyCardPendingWalletApproval() {
+    const setIsChecking = (value: boolean): Array<OnyxUpdate<typeof ONYXKEYS.RAM_ONLY_IS_CHECKING_PENDING_WALLET_APPROVAL>> => [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.RAM_ONLY_IS_CHECKING_PENDING_WALLET_APPROVAL,
+            value,
+        },
+    ];
+
+    API.read(READ_COMMANDS.GET_EXPENSIFY_CARD_PENDING_WALLET_APPROVAL, null, {optimisticData: setIsChecking(true), finallyData: setIsChecking(false)});
+}
+
 function openCardDetailsPage(cardID: number) {
     const parameters: OpenCardDetailsPageParams = {
         cardID,
@@ -1569,15 +1681,23 @@ type ContinuousReconciliationUpdate = OnyxUpdate<
     | typeof ONYXKEYS.COLLECTION.EXPENSIFY_CARD_CONTINUOUS_RECONCILIATION_CONNECTION
 >;
 
-function toggleContinuousReconciliation(workspaceAccountID: number, shouldUseContinuousReconciliation: boolean, connectionName: ConnectionName, oldConnectionName?: ConnectionName) {
-    const parameters = shouldUseContinuousReconciliation
+function toggleContinuousReconciliation(
+    workspaceAccountID: number,
+    policyID: string,
+    shouldUseContinuousReconciliation: boolean,
+    connectionName: ConnectionName,
+    oldConnectionName?: ConnectionName,
+) {
+    const parameters: ToggleCardContinuousReconciliationParams = shouldUseContinuousReconciliation
         ? {
               policyAccountID: workspaceAccountID,
+              policyID,
               shouldUseContinuousReconciliation,
               expensifyCardContinuousReconciliationConnection: connectionName,
           }
         : {
               policyAccountID: workspaceAccountID,
+              policyID,
               shouldUseContinuousReconciliation,
           };
 
@@ -1695,7 +1815,7 @@ function updateSelectedExpensifyCardFeed(feed: number, policyID: string | undefi
     ]);
 }
 
-function queueExpensifyCardForBilling(feedCountry: string, domainAccountID: number) {
+function queueExpensifyCardForBilling(domainAccountID: number, feedCountry?: CardProgramKey) {
     const parameters = {
         feedCountry,
         domainAccountID,
@@ -1907,25 +2027,30 @@ function resolveFraudAlert(
     API.write(WRITE_COMMANDS.RESOLVE_FRAUD_ALERT, parameters, {optimisticData, successData, failureData});
 }
 
-function escapeCsvField(value: string): string {
-    if (value.includes('"') || value.includes(',') || value.includes('\n') || value.includes('\r')) {
-        return `"${value.replaceAll('"', '""')}"`;
-    }
-    return value;
-}
-
 function getOwnerEmailForCard(card: Card, personalDetailsList: PersonalDetailsList | undefined): string {
     const accountID = card.accountID ?? CONST.DEFAULT_NUMBER_ID;
     return personalDetailsList?.[String(accountID)]?.login ?? '';
 }
 
-function getCardholderNameForCSV(card: Card, personalDetailsList: PersonalDetailsList | undefined, translate: LocalizedTranslate): string {
+function getCardholderNameForCSV(
+    card: Card,
+    personalDetailsList: PersonalDetailsList | undefined,
+    translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+): string {
     const accountID = card.accountID ?? CONST.DEFAULT_NUMBER_ID;
     const details = personalDetailsList?.[String(accountID)];
     if (!details?.displayName?.trim()) {
         return '';
     }
-    return temporaryGetDisplayNameOrDefault({passedPersonalDetails: details, defaultValue: '', shouldFallbackToHidden: false, shouldAddCurrentUserPostfix: false, translate});
+    return temporaryGetDisplayNameOrDefault({
+        passedPersonalDetails: details,
+        defaultValue: '',
+        shouldFallbackToHidden: false,
+        shouldAddCurrentUserPostfix: false,
+        translate,
+        formatPhoneNumber,
+    });
 }
 
 type ExportExpensifyCardListToCSVParams = {
@@ -1941,10 +2066,16 @@ type ExportExpensifyCardListToCSVParams = {
     /** Settlement / card program currency for limit amounts */
     settlementCurrency: string;
 
+    /** Policy default limit type, used for cards that have none stored so the export matches the card list */
+    defaultLimitType: CardLimitType;
+
     translate: LocalizedTranslate;
+
+    /** Formats a phone-number login for display in the current locale */
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
 };
 
-function exportExpensifyCardListToCSV({policyID, cards, personalDetailsList, settlementCurrency, translate}: ExportExpensifyCardListToCSVParams) {
+function exportExpensifyCardListToCSV({policyID, cards, personalDetailsList, settlementCurrency, defaultLimitType, translate, formatPhoneNumber}: ExportExpensifyCardListToCSVParams) {
     if (cards.length === 0) {
         return;
     }
@@ -1962,10 +2093,10 @@ function exportExpensifyCardListToCSV({policyID, cards, personalDetailsList, set
 
     const rows = cards.map((card) => {
         const owner = getOwnerEmailForCard(card, personalDetailsList);
-        const ownerNameColumn = getCardholderNameForCSV(card, personalDetailsList, translate);
+        const ownerNameColumn = getCardholderNameForCSV(card, personalDetailsList, translate, formatPhoneNumber);
         const lastFourColumn = card.lastFourPAN ?? '';
         const typeColumn = card.nameValuePairs?.isVirtual ? translate('workspace.expensifyCard.virtual') : translate('workspace.expensifyCard.physical');
-        const limitTypeColumn = translate(getTranslationKeyForLimitType(card.nameValuePairs?.limitType));
+        const limitTypeColumn = translate(getTranslationKeyForLimitType(getDisplayedExpensifyCardLimitType(card.nameValuePairs?.limitType, defaultLimitType)));
         const limitAmount = card.nameValuePairs?.unapprovedExpenseLimit ?? 0;
         const limitColumn = convertToShortDisplayString(limitAmount, settlementCurrency);
 
@@ -1981,6 +2112,7 @@ function exportExpensifyCardListToCSV({policyID, cards, personalDetailsList, set
 export {
     requestReplacementExpensifyCard,
     activatePhysicalExpensifyCard,
+    setPersonalDetailsAndActivateExpensifyCard,
     clearCardListErrors,
     clearReportVirtualCardFraudForm,
     clearIssueNewCardError,
@@ -1994,10 +2126,16 @@ export {
     unfreezeCard,
     updateExpensifyCardTitle,
     updateSettlementAccount,
+    clearSettlementAccountError,
     startIssueNewCardFlow,
+    openIssueNewCardShippingAddressStep,
+    clearIssueNewCardAssigneePhoneNumber,
     configureExpensifyCardsForPolicy,
     issueExpensifyCard,
     openCardDetailsPage,
+    getExpensifyCardPendingWalletApproval,
+    approveDigitalWalletCardAddition,
+    navigateToAddCardToDigitalWallet,
     clearCardErrorField,
     clearCardNameValuePairsErrorField,
     setPersonalCardReimbursable,

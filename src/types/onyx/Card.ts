@@ -1,4 +1,5 @@
 import type CONST from '@src/CONST';
+import type {Country} from '@src/CONST';
 import type {SpendRuleCategory} from '@src/types/form/SpendRuleForm';
 
 import type {ValueOf} from 'type-fest';
@@ -15,8 +16,16 @@ type CardStatusChanges = {
     /** Card status change date */
     date: string;
 
-    /** Card status change value */
     status: ValueOf<typeof CONST.EXPENSIFY_CARD.STATE>;
+};
+
+/** A wallet addition waiting for the cardholder to confirm */
+type PendingDigitalWalletApproval = {
+    /** Wallet that requested the card, as the card provider names it */
+    walletProvider?: ValueOf<typeof CONST.EXPENSIFY_CARD.WALLET_PROVIDER>;
+
+    /** Last four digits the cardholder confirmed over the phone */
+    cardLastFourDigits?: string;
 };
 
 /** Model of possible fraud data stored on a card */
@@ -48,13 +57,8 @@ type PossibleFraudData = {
 
 /** Model of Expensify card */
 type Card = OnyxValueWithOfflineFeedback<{
-    /** Card ID number */
     cardID: number;
-
-    /** Current card state */
     state: ValueOf<typeof CONST.EXPENSIFY_CARD.STATE>;
-
-    /** Bank name */
     bank: CardFeedWithNumber;
 
     /** Available amount to spend */
@@ -66,7 +70,6 @@ type Card = OnyxValueWithOfflineFeedback<{
     /** Total spend on the card (comes as a negative number) */
     totalSpend?: number;
 
-    /** Domain name */
     domainName: string;
 
     /** Transaction start date */
@@ -81,19 +84,10 @@ type Card = OnyxValueWithOfflineFeedback<{
     /** Last four Primary Account Number digits */
     lastFourPAN?: string;
 
-    /** Pin of the card */
     pin?: string;
-
-    /** Card number */
     cardNumber?: string;
-
-    /** Encrypted card number */
     encryptedCardNumber?: string;
-
-    /** Current fraud state of the card */
     fraud: ValueOf<typeof CONST.EXPENSIFY_CARD.FRAUD_TYPES>;
-
-    /** Card name */
     cardName?: string;
 
     /** Related policy account id */
@@ -108,10 +102,7 @@ type Card = OnyxValueWithOfflineFeedback<{
     /** Whether transactions from the card should be marked reimbursable by default */
     reimbursable?: boolean;
 
-    /** Last update result */
     lastScrapeResult?: number;
-
-    /** Last import attempt */
     lastImportAttempt?: string;
 
     /** Card related error messages */
@@ -164,22 +155,11 @@ type Card = OnyxValueWithOfflineFeedback<{
         /** Program currency of the card (USD, GBP, or EUR) */
         currency?: string;
 
-        /** Is a virtual card */
         isVirtual?: boolean;
-
-        /** Is a travel card */
         isTravelCard?: boolean;
-
-        /** Previous card state */
         previousState?: number;
-
-        /** Card expiration date */
         expirationDate?: string;
-
-        /** Card status changes */
         statusChanges?: CardStatusChanges[];
-
-        /** Card terminated reason */
         terminationReason?: ValueOf<typeof CONST.EXPENSIFY_CARD.TERMINATION_REASON>;
 
         /** Card's primary account identifier */
@@ -199,7 +179,9 @@ type Card = OnyxValueWithOfflineFeedback<{
         /** Whether the card's PIN is currently blocked due to too many incorrect entries */
         isPINBlocked?: boolean;
 
-        /** Collection of errors coming from BE */
+        /** Where the admin who issued the card asked for it to be shipped */
+        shippingAddress?: ShippingAddress;
+
         errors?: Errors;
 
         /** Collection of form field errors  */
@@ -211,21 +193,23 @@ type Card = OnyxValueWithOfflineFeedback<{
          */
         frozen?: FrozenCardData | null;
 
-        /** Possible fraud information */
         possibleFraud?: PossibleFraudData;
+
+        /**
+         * Set while a digital wallet addition the cardholder verified over the phone is waiting for them to confirm or
+         * deny it. Undefined once there is nothing to confirm.
+         */
+        pendingDigitalWalletApproval?: PendingDigitalWalletApproval | null;
     }> &
         OnyxValueWithOfflineFeedback<
             /** Type of export card */
-            Record<ValueOf<typeof CONST.COMPANY_CARDS.EXPORT_CARD_TYPES> | ValueOf<typeof CONST.COMPANY_CARDS.EXPORT_CARD_POLICY_TYPES>, string>
+            Partial<Record<ValueOf<typeof CONST.COMPANY_CARDS.EXPORT_CARD_TYPES> | ValueOf<typeof CONST.COMPANY_CARDS.EXPORT_CARD_POLICY_TYPES>, string>>
         >;
 }>;
 
 /** Model of card just added to a wallet */
 type ProvisioningCardData = {
-    /** Card identifier */
     cardToken: string;
-
-    /** Card display name */
     displayName: string;
 
     /** Last 4 digits of the card */
@@ -314,6 +298,33 @@ type IssueNewCardStep = ValueOf<typeof CONST.EXPENSIFY_CARD.STEP>;
 /** Card spending limit type */
 type CardLimitType = ValueOf<typeof CONST.EXPENSIFY_CARD.LIMIT_TYPES>;
 
+/** Name and address the admin entered for shipping a physical card */
+type ShippingAddress = {
+    /** Cardholder's first name printed on the card */
+    legalFirstName: string;
+
+    /** Cardholder's last name printed on the card */
+    legalLastName: string;
+
+    /** Street, with the second address line after a new line */
+    addressStreet: string;
+
+    /** City */
+    addressCity: string;
+
+    /** State or province */
+    addressState: string;
+
+    /** Zip or postal code */
+    addressZip: string;
+
+    /** Country code */
+    addressCountry: Country;
+
+    /** Phone number for the shipping label, set when the cardholder has none */
+    phoneNumber?: string;
+};
+
 /** Data required to be sent to issue a new card */
 type IssueNewCardData = {
     /** The email address of the cardholder */
@@ -322,10 +333,7 @@ type IssueNewCardData = {
     /** The email address of the inviting member */
     invitingMemberEmail: string;
 
-    /** The accountID of the inviting member */
     invitingMemberAccountID: number;
-
-    /** Card type */
     cardType: ValueOf<typeof CONST.EXPENSIFY_CARD.CARD_TYPE>;
 
     /** Card spending limit type */
@@ -334,10 +342,7 @@ type IssueNewCardData = {
     /** Card spending limit */
     limit: number;
 
-    /** Name of the card */
     cardTitle: string;
-
-    /** Currency of the card */
     currency: string;
 
     /** Optional start date for card validity (YYYY-MM-DD) */
@@ -345,6 +350,9 @@ type IssueNewCardData = {
 
     /** Optional end date for card validity (YYYY-MM-DD) */
     validThru?: string;
+
+    /** Where the admin wants the physical card shipped, unset when the cardholder is prompted for it */
+    shippingAddress?: ShippingAddress | null;
 
     /** Whether or not we are adding a spend rule to the card or not */
     spendRuleEnabled?: boolean;
@@ -399,6 +407,9 @@ type IssueNewCard = {
 
     /** Whether the request was successful */
     isSuccessful?: boolean;
+
+    /** Whether the cardholder has a phone number for the shipping label, null while we're checking */
+    hasAssigneePhoneNumber?: boolean | null;
 };
 
 /** List of Expensify cards */
@@ -426,10 +437,7 @@ type CardAssignmentData = {
     /** User-defined name for the card (e.g., "John's card") */
     customCardName?: string;
 
-    /** Cardholder personal details */
     cardholder?: PersonalDetails | null;
-
-    /** Errors */
     errors?: Errors;
 
     /**
@@ -437,7 +445,6 @@ type CardAssignmentData = {
      */
     errorFields?: ErrorFields;
 
-    /** Pending action */
     pendingAction?: PendingAction;
 };
 

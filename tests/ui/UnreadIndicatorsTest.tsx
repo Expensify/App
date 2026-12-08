@@ -4,7 +4,6 @@ import {setSidebarLoaded} from '@libs/actions/App';
 import {trackExpense} from '@libs/actions/IOU/TrackExpense';
 import {addComment, deleteReportComment, markCommentAsUnread, readNewestAction} from '@libs/actions/Report';
 import {subscribeToUserEvents} from '@libs/actions/User';
-import {lastItem} from '@libs/CollectionUtils';
 import DateUtils from '@libs/DateUtils';
 import {setHasRadio} from '@libs/NetworkState';
 import LocalNotification from '@libs/Notification/LocalNotification';
@@ -18,15 +17,13 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {RecentWaypoint, ReportAction, ReportActions} from '@src/types/onyx';
 
-import type {TextStyle, ViewStyle} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
 /* eslint-disable @typescript-eslint/naming-convention */
-import * as NativeNavigation from '@react-navigation/native';
 import {addSeconds, format, subMinutes, subSeconds} from 'date-fns';
 import {toZonedTime} from 'date-fns-tz';
 import React from 'react';
-import {AppState, DeviceEventEmitter} from 'react-native';
+import {DeviceEventEmitter} from 'react-native';
 import Onyx from 'react-native-onyx';
 import OnyxUtils from 'react-native-onyx/dist/OnyxUtils';
 
@@ -34,8 +31,11 @@ import type {NativeNavigationMock} from '../../__mocks__/@react-navigation/nativ
 
 import {createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
+import createMock from '../utils/createMock';
 import PusherHelper from '../utils/PusherHelper';
+import {emitAppState} from '../utils/ReactNativeMockUtils';
 import * as TestHelper from '../utils/TestHelper';
+import {isObject} from '../utils/typeGuards';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -48,6 +48,11 @@ jest.mock('../../src/components/ConfirmedRoute.tsx');
 
 TestHelper.setupApp();
 TestHelper.setupGlobalFetchMock();
+
+/** The newest action of a report, which is the last key of its `reportActions` collection. */
+function getLastReportAction(reportActions: OnyxEntry<ReportActions>) {
+    return reportActions?.[Object.keys(reportActions).pop() ?? 0];
+}
 
 let hasRenderedApp = false;
 
@@ -83,8 +88,25 @@ function scrollUpToRevealNewMessagesBadge() {
 function isNewMessagesBadgeVisible(): boolean {
     const hintText = TestHelper.translateLocal('accessibilityHints.scrollToNewestMessages');
     const badge = screen.queryByAccessibilityHint(hintText);
-    const badgeProps = badge?.props as {style: ViewStyle};
-    const transformStyle = badgeProps.style.transform?.[0] as {translateY: number};
+    const badgeValue: unknown = badge;
+    if (!badge || !isObject(badgeValue)) {
+        throw new Error('Expected the new messages badge to have a transform style.');
+    }
+
+    const badgeProps = badgeValue.props;
+    if (!isObject(badgeProps) || !isObject(badgeProps.style)) {
+        throw new Error('Expected the new messages badge to have a transform style.');
+    }
+
+    const transform = badgeProps.style.transform;
+    if (!Array.isArray(transform)) {
+        throw new Error('Expected the new messages badge to have a transform style.');
+    }
+
+    const transformStyle: unknown = transform.at(0);
+    if (!isObject(transformStyle) || typeof transformStyle.translateY !== 'number') {
+        throw new Error('Expected the new messages badge transform to include translateY.');
+    }
 
     return Math.round(transformStyle.translateY) === -40;
 }
@@ -190,7 +212,7 @@ async function signInAndGetAppWithUnreadChat(): Promise<void> {
     renderAppOnce();
     await waitForBatchedUpdatesWithAct();
 
-    subscribeToUserEvents(USER_A_ACCOUNT_ID, USER_A_EMAIL, () => {}, undefined);
+    subscribeToUserEvents(USER_A_ACCOUNT_ID, USER_A_EMAIL, () => {}, TestHelper.formatPhoneNumber, undefined);
 
     await waitForBatchedUpdates();
 
@@ -261,7 +283,7 @@ describe('Unread Indicators', () => {
         signInAndGetAppWithUnreadChat()
             .then(() => {
                 // Verify no notifications are created for these older messages
-                expect((LocalNotification.showCommentNotification as jest.Mock).mock.calls).toHaveLength(0);
+                expect(jest.mocked(LocalNotification.showCommentNotification).mock.calls).toHaveLength(0);
 
                 // Verify the sidebar links are rendered
                 const sidebarLinksHintText = TestHelper.translateLocal('sidebarScreen.listOfChats');
@@ -275,12 +297,18 @@ describe('Unread Indicators', () => {
                 // And that the text is bold
                 const displayNameHintText = TestHelper.translateLocal('accessibilityHints.chatUserDisplayNames');
                 const displayNameText = screen.queryByLabelText(displayNameHintText);
-                expect((displayNameText?.props?.style as TextStyle)?.fontWeight).toBe(FontUtils.fontWeight.bold);
+                expect(displayNameText).toEqual(
+                    expect.objectContaining({
+                        props: expect.objectContaining({
+                            style: expect.objectContaining({fontWeight: FontUtils.fontWeight.bold}),
+                        }),
+                    }),
+                );
 
                 return navigateToSidebarOptionWithoutAct(0);
             })
             .then(async () => {
-                act(() => (NativeNavigation as NativeNavigationMock).triggerTransitionEnd());
+                act(() => jest.requireMock<NativeNavigationMock>('@react-navigation/native').triggerTransitionEnd());
 
                 // That the report actions are visible along with the created action
                 const welcomeMessageHintText = TestHelper.translateLocal('accessibilityHints.chatWelcomeMessage');
@@ -294,8 +322,11 @@ describe('Unread Indicators', () => {
                 const newMessageLineIndicatorHintText = TestHelper.translateLocal('accessibilityHints.newMessageLineIndicator');
                 const unreadIndicator = screen.queryAllByLabelText(newMessageLineIndicatorHintText);
                 expect(unreadIndicator).toHaveLength(1);
-                const reportActionID = unreadIndicator.at(0)?.props?.['data-action-id'] as string;
-                expect(reportActionID).toBe('4');
+                expect(unreadIndicator.at(0)).toEqual(
+                    expect.objectContaining({
+                        props: expect.objectContaining({'data-action-id': '4'}),
+                    }),
+                );
                 // Scroll up and verify that the "New messages" badge appears.
                 // Use waitForBatchedUpdates instead of waitFor to avoid wrapping in act(),
                 // which can hang under heavy CI load while draining scroll-triggered effects.
@@ -308,7 +339,7 @@ describe('Unread Indicators', () => {
             // Navigate to the unread chat from the sidebar
             .then(() => navigateToSidebarOptionWithoutAct(0))
             .then(() => {
-                act(() => (NativeNavigation as NativeNavigationMock).triggerTransitionEnd());
+                act(() => jest.requireMock<NativeNavigationMock>('@react-navigation/native').triggerTransitionEnd());
                 // Verify the unread indicator is present
                 const newMessageLineIndicatorHintText = TestHelper.translateLocal('accessibilityHints.newMessageLineIndicator');
                 const unreadIndicator = screen.queryAllByLabelText(newMessageLineIndicatorHintText);
@@ -418,11 +449,23 @@ describe('Unread Indicators', () => {
                 const displayNameTexts = screen.queryAllByLabelText(displayNameHintTexts);
                 expect(displayNameTexts).toHaveLength(2);
                 const firstReportOption = displayNameTexts.at(0);
-                expect((firstReportOption?.props?.style as TextStyle)?.fontWeight).toBe(FontUtils.fontWeight.bold);
+                expect(firstReportOption).toEqual(
+                    expect.objectContaining({
+                        props: expect.objectContaining({
+                            style: expect.objectContaining({fontWeight: FontUtils.fontWeight.bold}),
+                        }),
+                    }),
+                );
                 expect(screen.getByText('B User')).toBeOnTheScreen();
 
                 const secondReportOption = displayNameTexts.at(1);
-                expect((secondReportOption?.props?.style as TextStyle)?.fontWeight).toBe(FontUtils.fontWeight.bold);
+                expect(secondReportOption).toEqual(
+                    expect.objectContaining({
+                        props: expect.objectContaining({
+                            style: expect.objectContaining({fontWeight: FontUtils.fontWeight.bold}),
+                        }),
+                    }),
+                );
                 expect(screen.getByText('C User')).toBeOnTheScreen();
 
                 // Tap the new report option and navigate back to the sidebar again via the back button
@@ -430,14 +473,26 @@ describe('Unread Indicators', () => {
             })
             .then(waitForBatchedUpdates)
             .then(() => {
-                act(() => (NativeNavigation as NativeNavigationMock).triggerTransitionEnd());
+                act(() => jest.requireMock<NativeNavigationMock>('@react-navigation/native').triggerTransitionEnd());
                 // Verify that report we navigated to appears in a "read" state while the original unread report still shows as unread
                 const hintText = TestHelper.translateLocal('accessibilityHints.chatUserDisplayNames');
                 const displayNameTexts = screen.queryAllByLabelText(hintText, {includeHiddenElements: true});
                 expect(displayNameTexts).toHaveLength(2);
-                expect((displayNameTexts.at(0)?.props?.style as TextStyle)?.fontWeight).toBe(FontUtils.fontWeight.normal);
+                expect(displayNameTexts.at(0)).toEqual(
+                    expect.objectContaining({
+                        props: expect.objectContaining({
+                            style: expect.objectContaining({fontWeight: FontUtils.fontWeight.normal}),
+                        }),
+                    }),
+                );
                 expect(screen.getAllByText('B User').at(0)).toBeOnTheScreen();
-                expect((displayNameTexts.at(1)?.props?.style as TextStyle)?.fontWeight).toBe(FontUtils.fontWeight.bold);
+                expect(displayNameTexts.at(1)).toEqual(
+                    expect.objectContaining({
+                        props: expect.objectContaining({
+                            style: expect.objectContaining({fontWeight: FontUtils.fontWeight.bold}),
+                        }),
+                    }),
+                );
                 expect(screen.getByText('C User', {includeHiddenElements: true})).toBeOnTheScreen();
             }));
 
@@ -450,7 +505,7 @@ describe('Unread Indicators', () => {
                     const connection = Onyx.connect({
                         key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`,
                         callback: (val) => {
-                            Onyx.disconnect(connection);
+                            connection.unsubscribe();
                             resolve(val);
                         },
                     });
@@ -465,8 +520,11 @@ describe('Unread Indicators', () => {
                 const newMessageLineIndicatorHintText = TestHelper.translateLocal('accessibilityHints.newMessageLineIndicator');
                 const unreadIndicator = screen.queryAllByLabelText(newMessageLineIndicatorHintText);
                 expect(unreadIndicator).toHaveLength(1);
-                const reportActionID = unreadIndicator.at(0)?.props?.['data-action-id'] as string;
-                expect(reportActionID).toBe('3');
+                expect(unreadIndicator.at(0)).toEqual(
+                    expect.objectContaining({
+                        props: expect.objectContaining({'data-action-id': '3'}),
+                    }),
+                );
                 // Scroll up and verify the new messages badge appears.
                 // Use waitForBatchedUpdates instead of waitFor to avoid wrapping in act(),
                 // which can hang under heavy CI load while draining scroll-triggered effects.
@@ -481,7 +539,13 @@ describe('Unread Indicators', () => {
                 const hintText = TestHelper.translateLocal('accessibilityHints.chatUserDisplayNames');
                 const displayNameTexts = screen.queryAllByLabelText(hintText);
                 expect(displayNameTexts).toHaveLength(1);
-                expect((displayNameTexts.at(0)?.props?.style as TextStyle)?.fontWeight).toBe(FontUtils.fontWeight.bold);
+                expect(displayNameTexts.at(0)).toEqual(
+                    expect.objectContaining({
+                        props: expect.objectContaining({
+                            style: expect.objectContaining({fontWeight: FontUtils.fontWeight.bold}),
+                        }),
+                    }),
+                );
                 expect(screen.getByText('B User')).toBeOnTheScreen();
 
                 // Navigate to the report again and back to the sidebar
@@ -493,7 +557,12 @@ describe('Unread Indicators', () => {
                 const hintText = TestHelper.translateLocal('accessibilityHints.chatUserDisplayNames');
                 const displayNameTexts = screen.queryAllByLabelText(hintText);
                 expect(displayNameTexts).toHaveLength(1);
-                expect((displayNameTexts.at(0)?.props?.style as TextStyle)?.fontWeight).toBe(undefined);
+                const displayNameText = displayNameTexts.at(0);
+                expect(displayNameText).toBeDefined();
+                if (!displayNameText || !isObject(displayNameText.props) || !isObject(displayNameText.props.style)) {
+                    throw new Error('Expected the read chat display name to have a style.');
+                }
+                expect(displayNameText.props.style.fontWeight).toBeUndefined();
                 expect(screen.getByText('B User')).toBeOnTheScreen();
 
                 // Navigate to the report again and verify the new line indicator is missing
@@ -522,7 +591,7 @@ describe('Unread Indicators', () => {
                 return navigateToSidebarOptionWithoutAct(0);
             })
             .then(async () => {
-                act(() => (NativeNavigation as NativeNavigationMock).triggerTransitionEnd());
+                act(() => jest.requireMock<NativeNavigationMock>('@react-navigation/native').triggerTransitionEnd());
                 const newMessageLineIndicatorHintText = TestHelper.translateLocal('accessibilityHints.newMessageLineIndicator');
                 const unreadIndicator = screen.queryAllByLabelText(newMessageLineIndicatorHintText);
                 expect(unreadIndicator).toHaveLength(1);
@@ -574,7 +643,7 @@ describe('Unread Indicators', () => {
                     const connection = Onyx.connect({
                         key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`,
                         callback: (val) => {
-                            Onyx.disconnect(connection);
+                            connection.unsubscribe();
                             resolve(val);
                         },
                     });
@@ -589,8 +658,8 @@ describe('Unread Indicators', () => {
                 expect(unreadIndicator).toHaveLength(1);
 
                 // Trigger the app going inactive and active again
-                AppState.emitCurrentTestState('background');
-                AppState.emitCurrentTestState('active');
+                emitAppState('background');
+                emitAppState('active');
 
                 // Verify the new line is still present
                 unreadIndicator = screen.queryAllByLabelText(newMessageLineIndicatorHintText);
@@ -625,7 +694,7 @@ describe('Unread Indicators', () => {
                 })
                 .then(() => {
                     // Simulate the response from the server so that the comment can be deleted in this test
-                    lastReportAction = reportActions ? lastItem(reportActions) : undefined;
+                    lastReportAction = getLastReportAction(reportActions);
                     Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {
                         lastMessageText: getReportActionText(lastReportAction),
                         lastActorAccountID: lastReportAction?.actorAccountID,
@@ -644,7 +713,18 @@ describe('Unread Indicators', () => {
 
                     const report = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`);
                     if (lastReportAction) {
-                        deleteReportComment(report, lastReportAction, undefined, undefined, [], undefined, undefined, '');
+                        deleteReportComment({
+                            report,
+                            reportAction: lastReportAction,
+                            originalReportActions: undefined,
+                            reportActions: undefined,
+                            ancestors: [],
+                            isReportArchived: undefined,
+                            isOriginalReportArchived: undefined,
+                            currentEmail: '',
+                            isOffline: false,
+                            currentUserAccountID: 1,
+                        });
                     }
                     return waitForBatchedUpdates();
                 })
@@ -680,7 +760,7 @@ describe('Unread Indicators', () => {
 
         await waitForBatchedUpdates();
 
-        const firstNewReportAction = reportActions ? lastItem(reportActions) : undefined;
+        const firstNewReportAction = getLastReportAction(reportActions);
 
         if (firstNewReportAction) {
             markCommentAsUnread(REPORT_ID, reportActions, firstNewReportAction, USER_A_ACCOUNT_ID, false);
@@ -700,19 +780,33 @@ describe('Unread Indicators', () => {
 
             await waitForBatchedUpdates();
 
-            deleteReportComment(report, firstNewReportAction, undefined, undefined, [], undefined, undefined, '');
+            deleteReportComment({
+                report,
+                reportAction: firstNewReportAction,
+                originalReportActions: undefined,
+                reportActions: undefined,
+                ancestors: [],
+                isReportArchived: undefined,
+                isOriginalReportArchived: undefined,
+                currentEmail: '',
+                isOffline: false,
+                currentUserAccountID: 1,
+            });
 
             await waitForBatchedUpdates();
         }
 
-        const secondNewReportAction = reportActions ? lastItem(reportActions) : undefined;
+        const secondNewReportAction = getLastReportAction(reportActions);
         const newMessageLineIndicatorHintText = TestHelper.translateLocal('accessibilityHints.newMessageLineIndicator');
         const unreadIndicator = screen.queryAllByLabelText(newMessageLineIndicatorHintText);
         expect(unreadIndicator).toHaveLength(1);
-        const reportActionID = unreadIndicator.at(0)?.props?.['data-action-id'] as string;
-        expect(reportActionID).toBe(secondNewReportAction?.reportActionID);
+        expect(unreadIndicator.at(0)).toEqual(
+            expect.objectContaining({
+                props: expect.objectContaining({'data-action-id': secondNewReportAction?.reportActionID}),
+            }),
+        );
 
-        Onyx.disconnect(connection);
+        connection.unsubscribe();
     });
 
     it('Do not display the new line indicator when receiving a new message from another user', async () => {
@@ -787,7 +881,9 @@ describe('Unread Indicators', () => {
         // When the user track an expense on the self DM
         const participant = {login: USER_A_EMAIL, accountID: USER_A_ACCOUNT_ID};
         trackExpense({
+            isDraftChatReport: false,
             conciergeChat: undefined,
+            getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
             report: selfDMReport,
             isDraftPolicy: true,
             action: CONST.IOU.ACTION.CREATE,
@@ -803,14 +899,15 @@ describe('Unread Indicators', () => {
             },
             isASAPSubmitBetaEnabled: true,
             currentUser: {accountID: USER_A_ACCOUNT_ID, email: USER_A_EMAIL},
+            currentUserPersonalDetails: {accountID: USER_A_ACCOUNT_ID, login: USER_A_EMAIL},
             introSelected: undefined,
             quickAction: undefined,
             recentWaypoints,
-            betas: [CONST.BETAS.ALL],
             isSelfTourViewed: false,
             currentUserLocalCurrency: undefined,
             delegateAccountID: undefined,
             reportActionsList: undefined,
+            rules: undefined,
         });
         await waitForBatchedUpdates();
 
@@ -850,19 +947,34 @@ describe('Unread Indicators', () => {
             const connection = Onyx.connect({
                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`,
                 callback: (val) => {
-                    Onyx.disconnect(connection);
+                    connection.unsubscribe();
                     resolve(val);
                 },
             });
         });
-        markCommentAsUnread(REPORT_ID, reportActions, {reportActionID: -1} as unknown as ReportAction, USER_A_ACCOUNT_ID, false); // Marking the chat as unread from LHN passing a dummy reportActionID
+        markCommentAsUnread(
+            REPORT_ID,
+            reportActions,
+            createMock<ReportAction>({
+                // @ts-expect-error -- Deliberately pass the numeric LHN invalid sentinel through MarkAsUnreadParams to exercise the runtime path.
+                reportActionID: -1,
+            }),
+            USER_A_ACCOUNT_ID,
+            false,
+        ); // Marking the chat as unread from LHN passing a dummy reportActionID
 
         await waitForBatchedUpdates();
         const hintText = TestHelper.translateLocal('accessibilityHints.chatUserDisplayNames');
         await waitFor(() => {
             const displayNameTexts = screen.queryAllByLabelText(hintText);
             expect(displayNameTexts).toHaveLength(1);
-            expect((displayNameTexts.at(0)?.props?.style as TextStyle)?.fontWeight).toBe(FontUtils.fontWeight.bold);
+            expect(displayNameTexts.at(0)).toEqual(
+                expect.objectContaining({
+                    props: expect.objectContaining({
+                        style: expect.objectContaining({fontWeight: FontUtils.fontWeight.bold}),
+                    }),
+                }),
+            );
         });
     });
 
@@ -889,13 +1001,22 @@ describe('Unread Indicators', () => {
             const connection = Onyx.connect({
                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`,
                 callback: (val) => {
-                    Onyx.disconnect(connection);
+                    connection.unsubscribe();
                     resolve(val);
                 },
             });
         });
         // Then USER_A mark the report as unread
-        markCommentAsUnread(REPORT_ID, reportActions, {reportActionID: -1} as unknown as ReportAction, USER_A_ACCOUNT_ID, false);
+        markCommentAsUnread(
+            REPORT_ID,
+            reportActions,
+            createMock<ReportAction>({
+                // @ts-expect-error -- Deliberately pass the numeric LHN invalid sentinel through MarkAsUnreadParams to exercise the runtime path.
+                reportActionID: -1,
+            }),
+            USER_A_ACCOUNT_ID,
+            false,
+        );
         await waitForBatchedUpdates();
 
         // Then the lastReadTime of report should same as last action from USER_B

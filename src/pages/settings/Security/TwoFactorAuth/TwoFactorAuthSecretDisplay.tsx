@@ -20,7 +20,6 @@ type TwoFactorAuthSecretDisplayProps = {
     /** The contact method (email) for the authenticator URL */
     contactMethod: string;
 
-    /** The two-factor auth secret key */
     secretKey: string;
 
     /** Optional description text to show above the QR code */
@@ -67,7 +66,7 @@ function TwoFactorAuthSecretDisplay({contactMethod, secretKey, description}: Two
                     onPress={() => Clipboard.setString(secretKey)}
                     styles={[styles.button, styles.buttonMedium, styles.twoFactorAuthCopyCodeButton]}
                     textStyles={[styles.buttonMediumText]}
-                    sentryLabel="TwoFactorAuthSecret-Copy"
+                    sentryLabel={CONST.SENTRY_LABEL.TWO_FACTOR_AUTH.SECRET_COPY}
                 />
             </View>
         </>

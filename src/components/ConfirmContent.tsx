@@ -5,6 +5,7 @@ import useNetwork from '@hooks/useNetwork';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import type {ButtonVariant} from '@styles/utils/types';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
@@ -13,14 +14,15 @@ import type IconAsset from '@src/types/utils/IconAsset';
 import type {ReactNode} from 'react';
 import type {StyleProp, TextStyle, ViewStyle} from 'react-native';
 
-import React from 'react';
+import React, {useContext} from 'react';
 import {View} from 'react-native';
 
 import ActivityIndicator from './ActivityIndicator';
 import Button from './Button';
-import Header from './Header';
+import HeaderTitle from './HeaderTitle';
 import Icon from './Icon';
 import ImageSVG from './ImageSVG';
+import ModalContext from './Modal/ModalContext';
 import {PressableWithoutFeedback} from './Pressable';
 import ScrollView from './ScrollView';
 import Text from './Text';
@@ -48,16 +50,11 @@ type ConfirmContentProps = {
     /** Modal content text/element */
     prompt?: string | ReactNode;
 
-    /** Whether we should use the success button color */
-    success?: boolean;
+    /** Subtitle shown between the title and the prompt. Stays fixed above the prompt when the prompt is scrollable. */
+    subtitle?: string | ReactNode;
 
-    /** Whether we should use the danger button color. Use if the action is destructive */
-    danger?: boolean;
-
-    /** Whether we should disable the confirm button when offline */
+    buttonVariant?: ButtonVariant;
     shouldDisableConfirmButtonWhenOffline?: boolean;
-
-    /** Whether we should show the cancel button */
     shouldShowCancelButton?: boolean;
 
     /** Icon to display above the title */
@@ -66,49 +63,26 @@ type ConfirmContentProps = {
     /** Fill color for the Icon */
     iconFill?: string | false;
 
-    /** Icon width */
     iconWidth?: number;
-
-    /** Icon height */
     iconHeight?: number;
-
-    /** Should the icon be centered? */
     shouldCenterIcon?: boolean;
 
     /** Whether to center the icon / text content */
     shouldCenterContent?: boolean;
 
-    /** Whether to show the dismiss icon */
     shouldShowDismissIcon?: boolean;
-
-    /** Whether to stack the buttons */
     shouldStackButtons?: boolean;
-
-    /** Whether to reverse the order of the stacked buttons */
     shouldReverseStackedButtons?: boolean;
-
-    /** Styles for title */
     titleStyles?: StyleProp<TextStyle>;
-
-    /** Styles for title container */
     titleContainerStyles?: StyleProp<ViewStyle>;
-
-    /** Styles for prompt */
     promptStyles?: StyleProp<TextStyle>;
-
-    /** Styles for view */
+    subtitleStyles?: StyleProp<TextStyle>;
     contentStyles?: StyleProp<ViewStyle>;
-
-    /** Styles for icon */
     iconAdditionalStyles?: StyleProp<ViewStyle>;
-
-    /** Image to display with content */
     image?: IconAsset;
-
-    /** Styles for the image */
     imageStyles?: StyleProp<ViewStyle>;
-
-    /** Whether to fit the image to the container */
+    imageWidth?: number;
+    imageHeight?: number;
     shouldFitImageToContainer?: boolean;
 
     /** Whether the modal is visible */
@@ -117,8 +91,14 @@ type ConfirmContentProps = {
     /** Whether the confirm button is loading */
     isConfirmLoading?: boolean;
 
+    /** Whether the confirm button is disabled */
+    isConfirmDisabled?: boolean;
+
     /** Whether to show a loading indicator next to the title */
     isTitleLoading?: boolean;
+
+    /** Element shown on the right of the title and the subtitle, centered against both */
+    titleRightElement?: ReactNode;
 
     /** Whether the prompt should be scrollable when it is taller than the screen (e.g. a long list of items) */
     shouldEnablePromptScroll?: boolean;
@@ -136,8 +116,9 @@ function ConfirmContent({
     confirmButtonTestID,
     cancelButtonTestID,
     prompt = '',
-    success = true,
-    danger = false,
+    subtitle,
+    subtitleStyles,
+    buttonVariant = CONST.BUTTON_VARIANT.SUCCESS,
     shouldDisableConfirmButtonWhenOffline = false,
     shouldShowCancelButton = false,
     iconSource,
@@ -154,12 +135,16 @@ function ConfirmContent({
     shouldShowDismissIcon = false,
     image,
     imageStyles,
+    imageWidth,
+    imageHeight,
     shouldFitImageToContainer = false,
     titleContainerStyles,
     shouldReverseStackedButtons = false,
     isVisible,
     isConfirmLoading,
+    isConfirmDisabled = false,
     isTitleLoading = false,
+    titleRightElement,
     shouldEnablePromptScroll = false,
     shouldUseSuccessStyleForConfirm = false,
 }: ConfirmContentProps) {
@@ -169,10 +154,35 @@ function ConfirmContent({
     const {isOffline} = useNetwork();
     const icons = useMemoizedLazyExpensifyIcons(['Close']);
     const bottomSafeAreaPaddingStyle = useBottomSafeSafeAreaPaddingStyle({addBottomSafeAreaPadding: true});
+    const {isContentWrappedInScrollView} = useContext(ModalContext);
+
+    // Nested vertical ScrollViews can't share a drag: iOS keeps it in the inner one, Android gives it to the outer one.
+    const shouldScrollPrompt = shouldEnablePromptScroll && !isContentWrappedInScrollView;
 
     const isCentered = shouldCenterContent;
 
+    let confirmButtonVariant: ButtonVariant | undefined;
+    if (buttonVariant === CONST.BUTTON_VARIANT.DANGER) {
+        confirmButtonVariant = CONST.BUTTON_VARIANT.DANGER;
+    } else if ((shouldUseSuccessStyleForConfirm || shouldShowCancelButton) && buttonVariant === CONST.BUTTON_VARIANT.SUCCESS) {
+        confirmButtonVariant = CONST.BUTTON_VARIANT.SUCCESS;
+    }
+
     const promptContent = typeof prompt === 'string' ? <Text style={[promptStyles, isCentered ? styles.textAlignCenter : {}]}>{prompt}</Text> : prompt;
+    // Rendered outside the (optionally scrollable) prompt so it stays fixed above the prompt.
+    let subtitleContent: ReactNode = subtitle;
+    if (typeof subtitle === 'string') {
+        subtitleContent = <Text style={[styles.mb4, subtitleStyles, isCentered ? styles.textAlignCenter : {}]}>{subtitle}</Text>;
+    }
+
+    const titleContent = (
+        <View style={[styles.flexRow, isTitleLoading ? styles.justifyContentBetween : {}, styles.alignItemsCenter, isCentered ? {} : styles.mb4, titleContainerStyles]}>
+            <HeaderTitle>
+                <HeaderTitle.Text style={titleStyles}>{title}</HeaderTitle.Text>
+            </HeaderTitle>
+            {isTitleLoading && <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.SMALL} />}
+        </View>
+    );
 
     return (
         <>
@@ -181,8 +191,8 @@ function ConfirmContent({
                     <ImageSVG
                         contentFit={shouldFitImageToContainer ? 'cover' : 'contain'}
                         src={image}
-                        height={CONST.CONFIRM_CONTENT_SVG_SIZE.HEIGHT}
-                        width={shouldFitImageToContainer ? '100%' : CONST.CONFIRM_CONTENT_SVG_SIZE.WIDTH}
+                        height={imageHeight ?? CONST.CONFIRM_CONTENT_SVG_SIZE.HEIGHT}
+                        width={imageWidth ?? (shouldFitImageToContainer ? '100%' : CONST.CONFIRM_CONTENT_SVG_SIZE.WIDTH)}
                         preserveAspectRatio={shouldFitImageToContainer ? 'xMidYMid slice' : undefined}
                         style={styles.alignSelfCenter}
                     />
@@ -219,78 +229,88 @@ function ConfirmContent({
                             />
                         </View>
                     )}
-                    <View style={[styles.flexRow, isTitleLoading ? styles.justifyContentBetween : {}, styles.alignItemsCenter, isCentered ? {} : styles.mb4, titleContainerStyles]}>
-                        <Header
-                            title={title}
-                            textStyles={titleStyles}
-                        />
-                        {isTitleLoading && (
-                            <ActivityIndicator
-                                size={CONST.ACTIVITY_INDICATOR_SIZE.SMALL}
-                                reasonAttributes={{context: 'ConfirmContent-titleLoading'}}
-                            />
-                        )}
-                    </View>
-                    {shouldEnablePromptScroll ? <ScrollView style={styles.confirmModalPromptScrollable}>{promptContent}</ScrollView> : promptContent}
+                    {titleRightElement ? (
+                        <View style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween, styles.gap3]}>
+                            <View style={styles.flex1}>
+                                {titleContent}
+                                {subtitleContent}
+                            </View>
+                            {titleRightElement}
+                        </View>
+                    ) : (
+                        <>
+                            {titleContent}
+                            {subtitleContent}
+                        </>
+                    )}
+                    {shouldScrollPrompt ? <ScrollView style={styles.confirmModalPromptScrollable}>{promptContent}</ScrollView> : promptContent}
                 </View>
 
                 {shouldStackButtons ? (
                     <>
                         {shouldShowCancelButton && shouldReverseStackedButtons && (
                             <Button
+                                sentryLabel={CONST.SENTRY_LABEL.CONFIRM_CONTENT.CANCEL_BUTTON}
                                 style={[styles.mt4, styles.noSelect]}
                                 onPress={onCancel}
-                                large
-                                text={cancelText || translate('common.no')}
                                 testID={cancelButtonTestID}
-                            />
+                                size={CONST.BUTTON_SIZE.LARGE}
+                            >
+                                <Button.Text>{cancelText || translate('common.no')}</Button.Text>
+                            </Button>
                         )}
                         <Button
-                            success={shouldUseSuccessStyleForConfirm || (shouldShowCancelButton && !danger) ? success : false}
-                            danger={danger}
+                            variant={confirmButtonVariant}
                             style={shouldReverseStackedButtons ? styles.mt3 : styles.mt4}
                             onPress={onConfirm}
-                            pressOnEnter
-                            isPressOnEnterActive={isVisible}
-                            large
-                            text={confirmText || translate('common.yes')}
                             testID={confirmButtonTestID}
+                            size={CONST.BUTTON_SIZE.LARGE}
                             accessibilityLabel={confirmText || translate('common.yes')}
-                            isDisabled={isOffline && shouldDisableConfirmButtonWhenOffline}
+                            accessibilityState={{busy: !!isConfirmLoading}}
+                            isDisabled={(isOffline && shouldDisableConfirmButtonWhenOffline) || isConfirmDisabled}
                             isLoading={isConfirmLoading}
-                        />
+                            sentryLabel={CONST.SENTRY_LABEL.CONFIRM_CONTENT.CONFIRM_BUTTON}
+                        >
+                            <Button.KeyboardShortcut isPressOnEnterActive={isVisible} />
+                            <Button.Text>{confirmText || translate('common.yes')}</Button.Text>
+                        </Button>
                         {shouldShowCancelButton && !shouldReverseStackedButtons && (
                             <Button
+                                sentryLabel={CONST.SENTRY_LABEL.CONFIRM_CONTENT.CANCEL_BUTTON}
                                 style={[styles.mt3, styles.noSelect]}
                                 onPress={onCancel}
-                                large
-                                text={cancelText || translate('common.no')}
                                 testID={cancelButtonTestID}
-                            />
+                                size={CONST.BUTTON_SIZE.LARGE}
+                            >
+                                <Button.Text>{cancelText || translate('common.no')}</Button.Text>
+                            </Button>
                         )}
                     </>
                 ) : (
                     <View style={[styles.flexRow, styles.gap4]}>
                         {shouldShowCancelButton && (
                             <Button
+                                sentryLabel={CONST.SENTRY_LABEL.CONFIRM_CONTENT.CANCEL_BUTTON}
                                 style={[styles.noSelect, styles.flex1]}
                                 onPress={onCancel}
-                                text={cancelText || translate('common.no')}
                                 testID={cancelButtonTestID}
-                            />
+                            >
+                                <Button.Text>{cancelText || translate('common.no')}</Button.Text>
+                            </Button>
                         )}
                         <Button
-                            success={shouldUseSuccessStyleForConfirm || (shouldShowCancelButton && !danger) ? success : false}
-                            danger={danger}
+                            variant={confirmButtonVariant}
                             style={[styles.flex1]}
                             onPress={onConfirm}
-                            pressOnEnter
-                            isPressOnEnterActive={isVisible}
-                            text={confirmText || translate('common.yes')}
                             testID={confirmButtonTestID}
-                            isDisabled={isOffline && shouldDisableConfirmButtonWhenOffline}
+                            accessibilityState={{busy: !!isConfirmLoading}}
+                            isDisabled={(isOffline && shouldDisableConfirmButtonWhenOffline) || isConfirmDisabled}
                             isLoading={isConfirmLoading}
-                        />
+                            sentryLabel={CONST.SENTRY_LABEL.CONFIRM_CONTENT.CONFIRM_BUTTON}
+                        >
+                            <Button.KeyboardShortcut isPressOnEnterActive={isVisible} />
+                            <Button.Text>{confirmText || translate('common.yes')}</Button.Text>
+                        </Button>
                     </View>
                 )}
             </View>

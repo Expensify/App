@@ -3,14 +3,19 @@ import {renderHook} from '@testing-library/react-native';
 
 import useAssignCard from '@hooks/useAssignCard';
 import useCardFeeds from '@hooks/useCardFeeds';
+import * as CurrencyList from '@hooks/useCurrencyList';
 import useIsAllowedToIssueCompanyCard from '@hooks/useIsAllowedToIssueCompanyCard';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
 
+import {setAddNewCompanyCardStepAndData, setAssignCardStepAndData} from '@libs/actions/CompanyCards';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {CombinedCardFeeds, CompanyCardFeedWithDomainID, Policy} from '@src/types/onyx';
+import type {CompanyCardFeedWithNumber} from '@src/types/onyx/CardFeeds';
+import type {CardFeedErrors, CardFeedErrorState} from '@src/types/onyx/DerivedValues';
 
 import Onyx from 'react-native-onyx';
 
@@ -118,7 +123,7 @@ jest.mock('@components/DelegateNoAccessModalProvider', () => {
 });
 
 describe('useAssignCard', () => {
-    const mockSetShouldShowOfflineModal = jest.fn();
+    const mockOnOfflineAssign = jest.fn();
 
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
@@ -155,7 +160,7 @@ describe('useAssignCard', () => {
                 useAssignCard({
                     feedName: mockCustomFeed,
                     policyID: mockPolicyID,
-                    setShouldShowOfflineModal: mockSetShouldShowOfflineModal,
+                    onOfflineAssign: mockOnOfflineAssign,
                 }),
             );
 
@@ -170,7 +175,7 @@ describe('useAssignCard', () => {
                 useAssignCard({
                     feedName: mockCustomFeed,
                     policyID: mockPolicyID,
-                    setShouldShowOfflineModal: mockSetShouldShowOfflineModal,
+                    onOfflineAssign: mockOnOfflineAssign,
                 }),
             );
 
@@ -184,7 +189,53 @@ describe('useAssignCard', () => {
                 useAssignCard({
                     feedName: mockCustomFeed,
                     policyID: mockPolicyID,
-                    setShouldShowOfflineModal: mockSetShouldShowOfflineModal,
+                    onOfflineAssign: mockOnOfflineAssign,
+                }),
+            );
+
+            expect(result.current.isAssigningCardDisabled).toBe(false);
+        });
+
+        /** Points the mocked useOnyx at a CARD_FEED_ERRORS value for the custom (commercial) feed. */
+        function mockFeedErrors(feedErrorState: Partial<CardFeedErrorState>) {
+            jest.mocked(useOnyx).mockImplementation((key) =>
+                key === ONYXKEYS.DERIVED.CARD_FEED_ERRORS
+                    ? [
+                          createMock<CardFeedErrors>({
+                              cardFeedErrors: {[mockCustomFeed]: {shouldShowRBR: false, hasFeedErrors: false, hasWorkspaceErrors: false, isFeedConnectionBroken: false, ...feedErrorState}},
+                          }),
+                          {status: 'loaded'},
+                      ]
+                    : [undefined, {status: 'loaded'}],
+            );
+        }
+
+        it('should return isAssigningCardDisabled true while the broken connection is still within the grace period', () => {
+            jest.mocked(useCardFeeds).mockReturnValue([mockCustomFeedData, {status: 'loaded'}, undefined, {}, workspaceAccountID]);
+            mockFeedErrors({isFeedConnectionBroken: true, shouldPromptBrokenConnection: true});
+
+            const {result} = renderHook(() =>
+                useAssignCard({
+                    feedName: mockCustomFeed,
+                    policyID: mockPolicyID,
+                    onOfflineAssign: mockOnOfflineAssign,
+                }),
+            );
+
+            expect(result.current.isAssigningCardDisabled).toBe(true);
+        });
+
+        // Past the grace period the feed stays flagged as broken so it can still be fixed, but assigning must not stay
+        // blocked: a commercial/CSV feed cannot be reconnected by a bank login, so blocking would never resolve.
+        it('should return isAssigningCardDisabled false once the broken connection is past the grace period', () => {
+            jest.mocked(useCardFeeds).mockReturnValue([mockCustomFeedData, {status: 'loaded'}, undefined, {}, workspaceAccountID]);
+            mockFeedErrors({isFeedConnectionBroken: true, shouldPromptBrokenConnection: false});
+
+            const {result} = renderHook(() =>
+                useAssignCard({
+                    feedName: mockCustomFeed,
+                    policyID: mockPolicyID,
+                    onOfflineAssign: mockOnOfflineAssign,
                 }),
             );
 
@@ -201,13 +252,13 @@ describe('useAssignCard', () => {
                 useAssignCard({
                     feedName: mockDirectFeed,
                     policyID: mockPolicyID,
-                    setShouldShowOfflineModal: mockSetShouldShowOfflineModal,
+                    onOfflineAssign: mockOnOfflineAssign,
                 }),
             );
 
             result.current.assignCard('Chase Checking 0000', 'Chase Checking 0000');
 
-            expect(mockSetShouldShowOfflineModal).toHaveBeenCalledWith(true);
+            expect(mockOnOfflineAssign).toHaveBeenCalledTimes(1);
         });
 
         it('should not show offline modal for commercial feed when offline', () => {
@@ -218,14 +269,14 @@ describe('useAssignCard', () => {
                 useAssignCard({
                     feedName: mockCustomFeed,
                     policyID: mockPolicyID,
-                    setShouldShowOfflineModal: mockSetShouldShowOfflineModal,
+                    onOfflineAssign: mockOnOfflineAssign,
                 }),
             );
 
             result.current.assignCard('490901XXXXXX1234', 'v12:74E3CA3C4C0FA02F4C754FEN4RYP3ED1');
 
             // Commercial feeds should work offline - offline modal should not be shown
-            expect(mockSetShouldShowOfflineModal).not.toHaveBeenCalled();
+            expect(mockOnOfflineAssign).not.toHaveBeenCalled();
         });
     });
 
@@ -237,7 +288,7 @@ describe('useAssignCard', () => {
                 useAssignCard({
                     feedName: mockCustomFeed,
                     policyID: mockPolicyID,
-                    setShouldShowOfflineModal: mockSetShouldShowOfflineModal,
+                    onOfflineAssign: mockOnOfflineAssign,
                 }),
             );
 
@@ -258,7 +309,7 @@ describe('useAssignCard', () => {
                 useAssignCard({
                     feedName: mockDirectFeed,
                     policyID: mockPolicyID,
-                    setShouldShowOfflineModal: mockSetShouldShowOfflineModal,
+                    onOfflineAssign: mockOnOfflineAssign,
                 }),
             );
 
@@ -270,6 +321,142 @@ describe('useAssignCard', () => {
 
             // The hook should accept same values without throwing
             expect(() => result.current.assignCard(cardName, cardID)).not.toThrow();
+        });
+    });
+
+    describe('assignCard function - single active employee shortcut', () => {
+        it('should auto-assign to the single active employee, not the first (deleted) employee in the list', () => {
+            // Given a policy whose first (unfiltered) employee is pending deletion, leaving a single active employee later in the list
+            const policyWithDeletedFirstEmployee = createMock<Policy>({
+                id: mockPolicyID,
+                policyAccountID: workspaceAccountID,
+                employeeList: {
+                    'admin@example.com': {email: 'admin@example.com', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                    'employee@example.com': {email: 'employee@example.com'},
+                },
+            });
+            jest.mocked(usePolicy).mockReturnValue(policyWithDeletedFirstEmployee);
+            jest.mocked(useCardFeeds).mockReturnValue([mockDirectFeedData, {status: 'loaded'}, undefined, {}, workspaceAccountID]);
+
+            const {result} = renderHook(() =>
+                useAssignCard({
+                    feedName: mockDirectFeed,
+                    policyID: mockPolicyID,
+                    onOfflineAssign: mockOnOfflineAssign,
+                }),
+            );
+
+            result.current.assignCard('Chase Checking 0000', 'Chase Checking 0000');
+
+            // Then the flow jumps to confirmation pre-assigned to the single active employee (not the deleted admin)
+            expect(setAssignCardStepAndData).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    currentStep: CONST.COMPANY_CARD.STEP.CONFIRMATION,
+                    cardToAssign: expect.objectContaining({email: 'employee@example.com'}),
+                }),
+            );
+        });
+    });
+
+    describe('assignCard function - default transaction start date', () => {
+        it.each([CONST.COMPANY_CARD.FEED_BANK_NAME.CSV, CONST.COMPANY_CARD.FEED_BANK_NAME.CSV_CLASSIC])('should default to "From the beginning" for %s CSV feeds', (feedBankName) => {
+            // Given a CSV-uploaded feed, where we assume admins only include the transactions they want imported
+            const csvFeed: CompanyCardFeedWithDomainID = `${feedBankName}#${workspaceAccountID}`;
+            const csvFeedData: CombinedCardFeeds = {
+                [csvFeed]: {
+                    liabilityType: 'corporate',
+                    pending: false,
+                    domainID: workspaceAccountID,
+                    customFeedName: 'CSV cards',
+                    feed: feedBankName,
+                },
+            };
+            jest.mocked(useCardFeeds).mockReturnValue([csvFeedData, {status: 'loaded'}, undefined, {}, workspaceAccountID]);
+
+            const {result} = renderHook(() =>
+                useAssignCard({
+                    feedName: csvFeed,
+                    policyID: mockPolicyID,
+                    onOfflineAssign: mockOnOfflineAssign,
+                }),
+            );
+
+            // When the admin starts assigning a card from that feed
+            result.current.assignCard('CSV card 1234', 'CSV card 1234');
+
+            // Then the start date defaults to "From the beginning" so every transaction in the file imports
+            expect(setAssignCardStepAndData).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    cardToAssign: expect.objectContaining({
+                        dateOption: CONST.COMPANY_CARD.TRANSACTION_START_DATE_OPTIONS.FROM_BEGINNING,
+                        startDate: '',
+                    }),
+                }),
+            );
+        });
+
+        it('should not seed a start date for direct feeds', () => {
+            // Given a direct bank feed, which can return months of history
+            jest.mocked(useCardFeeds).mockReturnValue([mockDirectFeedData, {status: 'loaded'}, undefined, {}, workspaceAccountID]);
+
+            const {result} = renderHook(() =>
+                useAssignCard({
+                    feedName: mockDirectFeed,
+                    policyID: mockPolicyID,
+                    onOfflineAssign: mockOnOfflineAssign,
+                }),
+            );
+
+            // When the admin starts assigning a card from that feed
+            result.current.assignCard('Chase Checking 0000', 'Chase Checking 0000');
+
+            // Then no start date is seeded, so the later steps keep defaulting to today
+            expect(setAssignCardStepAndData).toHaveBeenCalledTimes(1);
+            const {cardToAssign} = jest.mocked(setAssignCardStepAndData).mock.calls.at(0)?.[0] ?? {};
+            expect(cardToAssign?.dateOption).toBeUndefined();
+            expect(cardToAssign?.startDate).toBeUndefined();
+        });
+    });
+
+    describe('assignCard function - expired Plaid feed', () => {
+        it('should reconnect with the country stored on the feed, not the one the workspace currency points to', () => {
+            // Given an expired US Plaid feed linked from another workspace into a workspace whose currency is ETB,
+            // which only maps to Ethiopia, a country Plaid does not support
+            const otherWorkspaceAccountID = 22222222;
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Plaid institution IDs are dynamic runtime feed names that CompanyCardFeedWithNumber cannot represent.
+            const plaidFeedName = 'plaid.ins_109508' as CompanyCardFeedWithNumber;
+            const plaidFeed = `${plaidFeedName}${CONST.COMPANY_CARD.FEED_KEY_SEPARATOR}${otherWorkspaceAccountID}` as CompanyCardFeedWithDomainID;
+            const plaidFeedData: CombinedCardFeeds = {
+                [plaidFeed]: {
+                    liabilityType: 'corporate',
+                    pending: false,
+                    domainID: otherWorkspaceAccountID,
+                    customFeedName: 'First Platypus Bank',
+                    feed: plaidFeedName,
+                    country: CONST.COUNTRY.US,
+                    expiration: Date.now() / 1000 - CONST.DATE.SECONDS_PER_DAY,
+                },
+            };
+            jest.mocked(useCardFeeds).mockReturnValue([plaidFeedData, {status: 'loaded'}, undefined, {}, workspaceAccountID]);
+            jest.mocked(usePolicy).mockReturnValue({...mockPolicy, outputCurrency: 'ETB'});
+            jest.spyOn(CurrencyList, 'useCurrencyListState').mockReturnValue({
+                currencyList: {ETB: {symbol: 'Br', name: 'Ethiopian Birr', ISO4217: '230', countries: ['ET']}},
+            });
+
+            const {result} = renderHook(() =>
+                useAssignCard({
+                    feedName: plaidFeed,
+                    policyID: mockPolicyID,
+                    onOfflineAssign: mockOnOfflineAssign,
+                }),
+            );
+
+            // When the admin starts assigning a card from that feed, which sends them to reconnect it first
+            result.current.assignCard('Plaid Credit Card 3333', 'Plaid Credit Card 3333');
+
+            // Then the Plaid connection opens with the feed's country, because Plaid rejects a link token request for Ethiopia
+            expect(setAddNewCompanyCardStepAndData).toHaveBeenCalledWith({data: {selectedCountry: CONST.COUNTRY.US}});
+            expect(setAssignCardStepAndData).toHaveBeenCalledWith(expect.objectContaining({currentStep: CONST.COMPANY_CARD.STEP.PLAID_CONNECTION}));
         });
     });
 });

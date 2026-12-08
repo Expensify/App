@@ -1,10 +1,9 @@
 import type {CompareItemsCallback, FilterConfig, IsItemInFilterCallback, IsItemInSearchCallback, TableColumn} from '@components/Table';
-import Table from '@components/Table';
+import Table, {composeTableListHeader} from '@components/Table';
 import type {WorkspaceTagTableRowData} from '@components/Tables/WorkspaceTagsTable';
 import WorkspaceTagsTableRow from '@components/Tables/WorkspaceTagsTable/WorkspaceTagsTableRow';
 
 import useLocalize from '@hooks/useLocalize';
-import useThemeStyles from '@hooks/useThemeStyles';
 
 import tokenizedSearch from '@libs/tokenizedSearch';
 
@@ -19,15 +18,26 @@ import React from 'react';
 type WorkspaceViewTagColumnKey = 'name' | 'enabled' | 'actions';
 
 type WorkspaceViewTagsTableProps = {
+    /** Tag rows to render */
     tags: WorkspaceTagTableRowData[];
+
+    /** Whether this tag list has dependent tag levels */
     hasDependentTags: boolean;
+
+    /** Whether multi-selection is enabled */
     selectionEnabled: boolean;
+
+    /** The selected row keys */
     selectedKeys: string[];
+
+    /** Page-level content rendered above the table header inside the scrollable list */
+    headerComponent?: React.ReactElement;
+
+    /** Callback when the selected rows change */
     onRowSelectionChange: (selectedRowKeys: string[]) => void;
 };
 
-export default function WorkspaceViewTagsTable({tags, hasDependentTags, selectionEnabled, selectedKeys, onRowSelectionChange}: WorkspaceViewTagsTableProps) {
-    const styles = useThemeStyles();
+export default function WorkspaceViewTagsTable({tags, hasDependentTags, selectionEnabled, selectedKeys, headerComponent, onRowSelectionChange}: WorkspaceViewTagsTableProps) {
     const {translate, localeCompare} = useLocalize();
 
     const shouldShowEnabledColumn = !hasDependentTags;
@@ -46,7 +56,7 @@ export default function WorkspaceViewTagsTable({tags, hasDependentTags, selectio
                       sortable: true,
                       width: variables.tableSwitchColumnWidth,
                       styling: {
-                          containerStyles: [styles.justifyContentEnd],
+                          alignment: CONST.SEARCH.TABLE_COLUMN_ALIGNMENT.END,
                       },
                   },
               ]
@@ -111,9 +121,7 @@ export default function WorkspaceViewTagsTable({tags, hasDependentTags, selectio
         />
     );
 
-    if (tags.length === 0) {
-        return null;
-    }
+    const tableHeaderComponent = composeTableListHeader(headerComponent, <Table.FilterBar label={translate('workspace.tags.findTag')} />);
 
     return (
         <Table
@@ -132,12 +140,10 @@ export default function WorkspaceViewTagsTable({tags, hasDependentTags, selectio
             keyExtractor={(item) => item.keyForList}
             onRowSelectionChange={onRowSelectionChange}
         >
-            <Table.FilterBar label={translate('workspace.tags.findTag')} />
+            <Table.ListHeader>{tableHeaderComponent}</Table.ListHeader>
             <Table.NoResultsState />
             <Table.Header />
             <Table.Body />
         </Table>
     );
 }
-
-export type {WorkspaceViewTagColumnKey};

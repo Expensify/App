@@ -1,4 +1,4 @@
-import {createTypeMenuSections, doesSearchItemMatchSort} from '@libs/SearchUIUtils';
+import {createTypeMenuSections, omitInsightsPageMenuItems, omitTravelApprovalMenuItems} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -9,7 +9,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {defaultExpensifyCardSelector} from '@selectors/Card';
 import {validTransactionDraftIDsSelector} from '@selectors/TransactionDraft';
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useEffect, useState} from 'react';
 
 import useCardFeedsForDisplay from './useCardFeedsForDisplay';
 import useCreateEmptyReportConfirmation from './useCreateEmptyReportConfirmation';
@@ -17,6 +17,7 @@ import useHasReportAwaitingApproval from './useHasReportAwaitingApproval';
 import useMappedPolicies from './useMappedPolicies';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
+import usePermissions from './usePermissions';
 
 const policyMapper = (policy: OnyxEntry<Policy>): OnyxEntry<Policy> =>
     policy && {
@@ -27,7 +28,6 @@ const policyMapper = (policy: OnyxEntry<Policy>): OnyxEntry<Policy> =>
         owner: policy.owner,
         connections: policy.connections,
         outputCurrency: policy.outputCurrency,
-        isPolicyExpenseChatEnabled: policy.isPolicyExpenseChatEnabled,
         isJoinRequestPending: policy.isJoinRequestPending,
         pendingAction: policy.pendingAction,
         errors: policy.errors,
@@ -42,31 +42,31 @@ const policyMapper = (policy: OnyxEntry<Policy>): OnyxEntry<Policy> =>
         achAccount: policy.achAccount,
         areCategoriesEnabled: policy.areCategoriesEnabled,
         areWorkflowsEnabled: policy.areWorkflowsEnabled,
+        areRulesEnabled: policy.areRulesEnabled,
+        travelSettings: policy.travelSettings,
     };
+
+// The draft IDs are only used by an empty state button, which needs a focused screen. An unfocused consumer ignores draft
+// writes, so starting a Create expense flow (which writes a draft) does not re-render a hidden tab.
+const noDraftTransactionIDsSelector = (): string[] => [];
 
 const currentUserLoginAndAccountIDSelector = (session: OnyxEntry<Session>) => ({
     email: session?.email,
     accountID: session?.accountID,
+    authTokenType: session?.authTokenType,
 });
 
-type UseSearchTypeMenuSectionsParams = {
-    hash?: number;
-    similarSearchHash?: number;
-    sortBy?: string;
-    sortOrder?: string;
-    type?: string;
-};
-
 /**
- * Get a list of all search groupings, along with their search items. Also returns the
- * currently focused search, based on the hash.
+ * Get a list of all search groupings, along with their search items.
  *
- * `isScreenFocused` gates the reports-awaiting-approval watch so an off-screen consumer stops recomputing it. It
- * defaults to `true` (always watch) for consumers rendered outside a navigator or where focus can't be tracked
+ * `isScreenFocused` gates the reports-awaiting-approval watch and the draft transaction IDs so an off-screen consumer stops
+ * recomputing them. It defaults to `true` (always watch) for consumers rendered outside a navigator or where focus can't be tracked
  * reliably, so this hook never depends on a navigation context itself.
+ *
+ * `shouldStayIdleWhileUnfocused` also stops approval-related writes from re-rendering an unfocused consumer, so the
+ * "Needs approval" item may be missing until the screen is focused.
  */
-const useSearchTypeMenuSections = (queryParams?: UseSearchTypeMenuSectionsParams, isScreenFocused = true) => {
-    const {hash, similarSearchHash, sortBy, sortOrder, type} = queryParams ?? {};
+const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUnfocused = false) => {
     const [defaultExpensifyCard] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST, {selector: defaultExpensifyCardSelector});
 
     const {defaultCardFeed, cardFeedsByPolicy, activeExpensifyCardFeedID} = useCardFeedsForDisplay();
@@ -75,27 +75,30 @@ const useSearchTypeMenuSections = (queryParams?: UseSearchTypeMenuSectionsParams
     const [allPolicies] = useMappedPolicies(policyMapper);
     const [currentUserLoginAndAccountID] = useOnyx(ONYXKEYS.SESSION, {selector: currentUserLoginAndAccountIDSelector});
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
-    const [draftTransactionIDs] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: validTransactionDraftIDsSelector});
+    const [draftTransactionIDs] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {
+        selector: isScreenFocused ? validTransactionDraftIDsSelector : noDraftTransactionIDsSelector,
+    });
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
+    // Migrated Control workspaces leave `areRulesEnabled` undefined; Violations by submitter then depends on
+    // Classic category rules stored on POLICY_CATEGORIES. No selector: mapping this collection would still be
+    // large, and shallowEqual on the raw references is cheaper than deepEqual of a transformed copy.
+    const [allPolicyCategories] = useOnyx(ONYXKEYS.COLLECTION.POLICY_CATEGORIES);
 
     // A report awaiting the current user's approval makes the "Needs approval" suggested search relevant even when they
     // are not part of the policy's approval workflow (e.g. an approver chosen manually on a single report).
-    const hasReportAwaitingApproval = useHasReportAwaitingApproval(isScreenFocused);
+    const hasReportAwaitingApproval = useHasReportAwaitingApproval(isScreenFocused, shouldStayIdleWhileUnfocused);
     const [pendingReportCreation, setPendingReportCreation] = useState<{policyID: string; policyName?: string; onConfirm: (shouldDismissEmptyReportsConfirmation: boolean) => void} | null>(
         null,
     );
 
-    const handlePendingConfirm = useCallback(
-        (shouldDismissEmptyReportsConfirmation: boolean) => {
-            pendingReportCreation?.onConfirm(shouldDismissEmptyReportsConfirmation);
-            setPendingReportCreation(null);
-        },
-        [pendingReportCreation, setPendingReportCreation],
-    );
-
-    const handlePendingCancel = useCallback(() => {
+    const handlePendingConfirm = (shouldDismissEmptyReportsConfirmation: boolean) => {
+        pendingReportCreation?.onConfirm(shouldDismissEmptyReportsConfirmation);
         setPendingReportCreation(null);
-    }, [setPendingReportCreation]);
+    };
+
+    const handlePendingCancel = () => {
+        setPendingReportCreation(null);
+    };
 
     const {openCreateReportConfirmation} = useCreateEmptyReportConfirmation({
         policyID: pendingReportCreation?.policyID,
@@ -111,97 +114,37 @@ const useSearchTypeMenuSections = (queryParams?: UseSearchTypeMenuSectionsParams
         openCreateReportConfirmation();
     }, [pendingReportCreation, openCreateReportConfirmation]);
 
-    const typeMenuSections = useMemo(
-        () =>
-            createTypeMenuSections({
-                currentUserEmail: currentUserLoginAndAccountID?.email,
-                currentUserAccountID: currentUserLoginAndAccountID?.accountID,
-                cardFeedsByPolicy,
-                defaultCardFeed: defaultCardFeed ?? defaultExpensifyCard,
-                policies: allPolicies,
-                savedSearches,
-                isOffline,
-                defaultExpensifyCard,
-                activeExpensifyCardFeedID,
-                draftTransactionIDs,
-                isTrackIntentUser: isTrackIntentUser ?? false,
-                hasReportAwaitingApproval,
-            }),
-        [
-            currentUserLoginAndAccountID?.email,
-            currentUserLoginAndAccountID?.accountID,
-            cardFeedsByPolicy,
-            defaultCardFeed,
-            defaultExpensifyCard,
-            activeExpensifyCardFeedID,
-            allPolicies,
-            savedSearches,
-            isOffline,
-            draftTransactionIDs,
-            isTrackIntentUser,
-            hasReportAwaitingApproval,
-        ],
-    );
+    const typeMenuSections = createTypeMenuSections({
+        currentUserEmail: currentUserLoginAndAccountID?.email,
+        currentUserAccountID: currentUserLoginAndAccountID?.accountID,
+        cardFeedsByPolicy,
+        defaultCardFeed: defaultCardFeed ?? defaultExpensifyCard,
+        policies: allPolicies,
+        savedSearches,
+        isOffline,
+        defaultExpensifyCard,
+        activeExpensifyCardFeedID,
+        draftTransactionIDs,
+        isTrackIntentUser: isTrackIntentUser ?? false,
+        hasReportAwaitingApproval,
+        policyCategories: allPolicyCategories,
+        session: currentUserLoginAndAccountID,
+    });
 
-    const activeItemIndex = useMemo(() => {
-        const isSavedSearchActive =
-            hash !== undefined &&
-            !!savedSearches &&
-            Object.entries(savedSearches).some(([key, item]) => {
-                if (Number(key) !== hash) {
-                    return false;
-                }
-                if (item.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && !isOffline) {
-                    return false;
-                }
-                return true;
-            });
+    return typeMenuSections;
+};
 
-        if (isSavedSearchActive) {
-            return -1;
-        }
+const useSearchTypeMenuSectionsForNavigation = (isScreenFocused = true, shouldStayIdleWhileUnfocused = false) => {
+    const typeMenuSections = useSearchTypeMenuSections(isScreenFocused, shouldStayIdleWhileUnfocused);
+    const {isBetaEnabled} = usePermissions();
 
-        let index = 0;
-        for (const section of typeMenuSections) {
-            const found = section.menuItems.findIndex((item) => {
-                if (item.similarSearchHash !== similarSearchHash) {
-                    return false;
-                }
-                return doesSearchItemMatchSort(item.key, item.searchQueryJSON?.sortBy, item.searchQueryJSON?.sortOrder, sortBy, sortOrder);
-            });
-            if (found !== -1) {
-                return index + found;
-            }
-            index += section.menuItems.length;
-        }
+    let sections = typeMenuSections;
+    if (!isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL)) {
+        sections = omitTravelApprovalMenuItems(sections);
+    }
 
-        // Fallback: if no exact match found, select the generic search key matching the type
-        const typeToGenericKey: Record<string, string> = {
-            [CONST.SEARCH.DATA_TYPES.EXPENSE]: CONST.SEARCH.SEARCH_KEYS.EXPENSES,
-            [CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT]: CONST.SEARCH.SEARCH_KEYS.REPORTS,
-        };
-        const fallbackKey = type ? typeToGenericKey[type] : undefined;
-        if (fallbackKey) {
-            let fallbackIndex = 0;
-            for (const section of typeMenuSections) {
-                const found = section.menuItems.findIndex((item) => item.key === fallbackKey);
-                if (found !== -1) {
-                    return fallbackIndex + found;
-                }
-                fallbackIndex += section.menuItems.length;
-            }
-        }
-
-        return -1;
-    }, [typeMenuSections, savedSearches, hash, similarSearchHash, sortBy, sortOrder, type, isOffline]);
-
-    const activeKey = activeItemIndex < 0 ? undefined : typeMenuSections.flatMap((section) => section.menuItems).at(activeItemIndex)?.key;
-
-    return {
-        typeMenuSections,
-        activeItemIndex,
-        activeKey,
-    };
+    return omitInsightsPageMenuItems(sections);
 };
 
 export default useSearchTypeMenuSections;
+export {useSearchTypeMenuSectionsForNavigation};

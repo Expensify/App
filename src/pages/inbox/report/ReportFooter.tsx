@@ -2,11 +2,17 @@ import AnonymousReportFooter from '@components/AnonymousReportFooter';
 import ArchivedReportFooter from '@components/ArchivedReportFooter';
 import Banner from '@components/Banner';
 import BlockedReportFooter from '@components/BlockedReportFooter';
+import MerchantRuleSuggestionBanner from '@components/MerchantRuleSuggestionBanner';
 import OfflineIndicator from '@components/OfflineIndicator';
+import SupportTicketResolvedFooter from '@components/SupportTicketResolvedFooter';
 import SwipeableView from '@components/SwipeableView';
+import Text from '@components/Text';
 
+import useConciergeAskState from '@hooks/useConciergeAskState';
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import {useIsReportLoadPending} from '@hooks/useInFlightRequests';
 import useIsAnonymousUser from '@hooks/useIsAnonymousUser';
+import useIsMobileWebLandscape from '@hooks/useIsMobileWebLandscape';
 import useIsReportReadyToDisplay from '@hooks/useIsReportReadyToDisplay';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -23,6 +29,8 @@ import {
     isAdminsOnlyPostingRoom as isAdminsOnlyPostingRoomUtil,
     isArchivedNonExpenseReport,
     isPublicRoom,
+    isResolvedSupportTicket,
+    isSupportTicket,
     isSystemChat as isSystemChatUtil,
 } from '@libs/ReportUtils';
 
@@ -64,6 +72,7 @@ function ReportFooter() {
     // must keep rendering their own inline one.
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {shouldUseNarrowLayout, isSmallScreenWidth} = useResponsiveLayout();
+    const shouldUseCompactChrome = useIsMobileWebLandscape();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Lightbulb']);
 
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportIDFromRoute}`);
@@ -72,6 +81,7 @@ function ReportFooter() {
     const {isCurrentReportLoadedFromOnyx} = useIsReportReadyToDisplay(report, reportIDFromRoute, isReportArchived);
 
     const isAnonymousUser = useIsAnonymousUser();
+    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const [isBlockedFromChat] = useOnyx(ONYXKEYS.NVP_BLOCKED_FROM_CHAT, {
         selector: isBlockedFromChatSelector,
     });
@@ -79,6 +89,7 @@ function ReportFooter() {
         selector: policyRoleSelector,
     });
     const [isComposerFullSize = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_IS_COMPOSER_FULL_SIZE}${reportIDFromRoute}`);
+    const [reportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportIDFromRoute}`);
     const isLoadingInitialReportActions = useIsReportLoadPending(reportIDFromRoute);
 
     const isUserPolicyAdmin = policyRole === CONST.POLICY.ROLE.ADMIN;
@@ -87,27 +98,54 @@ function ReportFooter() {
 
     const shouldShowComposerOptimistically = !isAnonymousUser && isPublicRoom(report) && !!isLoadingInitialReportActions;
     const canPerformWriteAction = canUserPerformWriteAction(report, isReportArchived) ?? shouldShowComposerOptimistically;
-    const shouldHideComposer = !canPerformWriteAction || isBlockedFromChat;
+    const shouldHideComposer = !canPerformWriteAction || (isBlockedFromChat ?? false) || isResolvedSupportTicket(report) || (isOffline && isSupportTicket(report));
     const canWriteInReport = canWriteInReportUtil(report);
     const isSystemChat = isSystemChatUtil(report);
     const isAdminsOnlyPostingRoom = isAdminsOnlyPostingRoomUtil(report);
     const shouldShowComposerForActiveEditDraft = useShouldShowComposerForActiveEditDraft();
+    const {shouldShowWelcome: shouldShowConciergeWelcome, isHistoryExpanded: isConciergeHistoryExpanded} = useConciergeAskState(reportIDFromRoute);
+    const shouldShowResolvedSupportTicketFooter = isResolvedSupportTicket(report) && report?.ownerAccountID === currentUserAccountID;
 
     if (!isCurrentReportLoadedFromOnyx || !report || !reportIDFromRoute) {
         return null;
     }
 
-    const chatFooterStyles = {...styles.chatFooter, minHeight: !isOffline ? CONST.CHAT_FOOTER_MIN_HEIGHT : 0};
+    const chatFooterMinHeight = !isOffline && !shouldUseCompactChrome ? CONST.CHAT_FOOTER_MIN_HEIGHT : 0;
+    const chatFooterStyles = {...styles.chatFooter, minHeight: chatFooterMinHeight};
+
+    if (shouldShowResolvedSupportTicketFooter) {
+        return (
+            <View style={[styles.chatFooter, styles.mt4, styles.mb5]}>
+                <SupportTicketResolvedFooter
+                    reportID={reportIDFromRoute}
+                    isOffline={isOffline}
+                    shouldShowReopenButton={!reportNameValuePairs?.reopenedAsReportID}
+                />
+            </View>
+        );
+    }
 
     // Happy path — user can compose
     if (!shouldHideComposer) {
         const composer = (
-            <SwipeableView onSwipeDown={Keyboard.dismiss}>
+            <SwipeableView onSwipeDown={() => Keyboard.dismiss()}>
                 <ReportActionCompose reportID={reportIDFromRoute} />
             </SwipeableView>
         );
+        // The callout decides for itself whether this mount suits the layout and the composer size.
+        const merchantRuleBanner = (
+            <MerchantRuleSuggestionBanner
+                reportID={reportIDFromRoute}
+                policyID={report.policyID}
+                containerStyles={[styles.mh4, styles.mb3]}
+                overlayStyles={styles.merchantRuleCalloutComposerOverlay}
+                isAnchoredToBottom
+            />
+        );
         return (
-            <View style={[chatFooterStyles, isComposerFullSize && styles.chatFooterFullCompose]}>
+            <View style={[chatFooterStyles, shouldShowConciergeWelcome && styles.conciergeAskColumn, isComposerFullSize && styles.chatFooterFullCompose]}>
+                {merchantRuleBanner}
+                {isConciergeHistoryExpanded && !isComposerFullSize && <Text style={[styles.textLabelSupporting, styles.mb5]}>{translate('common.concierge.askNewQuestion')}</Text>}
                 {shouldShowEnableNotificationsBanner ? (
                     <>
                         <EnableNotificationsBanner />
@@ -184,7 +222,7 @@ function ReportFooter() {
             <View style={[styles.chatFooter, !isEditingWithComposer && styles.mt4, shouldUseNarrowLayout && styles.mb5]}>
                 {isEditingWithComposer && (
                     <View style={[isComposerFullSize ? styles.chatFooterFullCompose : undefined, styles.mb2]}>
-                        <SwipeableView onSwipeDown={Keyboard.dismiss}>
+                        <SwipeableView onSwipeDown={() => Keyboard.dismiss()}>
                             <ReportActionCompose.EditOnly reportID={reportIDFromRoute} />
                         </SwipeableView>
                     </View>

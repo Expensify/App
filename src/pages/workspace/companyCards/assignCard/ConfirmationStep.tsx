@@ -1,27 +1,33 @@
-import Button from '@components/ButtonComposed';
+import Button from '@components/Button';
+import ButtonDisabledWhenOffline from '@components/Button/composed/ButtonDisabledWhenOffline';
 import InteractiveStepWrapper from '@components/InteractiveStepWrapper';
-import MenuItem from '@components/MenuItem';
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
+import MenuItemAvatarNavigation from '@components/MenuItem/presets/MenuItemAvatarNavigation';
+import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 
 import useCardFeeds from '@hooks/useCardFeeds';
 import {useCurrencyListState} from '@hooks/useCurrencyList';
-import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
-import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
 import usePolicy from '@hooks/usePolicy';
 import useThemeStyles from '@hooks/useThemeStyles';
-import useWorkspaceAccountID from '@hooks/useWorkspaceAccountID';
 
-import {getCompanyCardFeed, getDomainOrWorkspaceAccountID, getPlaidCountry, getPlaidInstitutionId, isCardAlreadyAssigned, isSelectedFeedExpired, maskCardNumber} from '@libs/CardUtils';
+import {
+    getCompanyCardFeed,
+    getDomainOrWorkspaceAccountID,
+    getPlaidCountryForFeed,
+    getPlaidInstitutionId,
+    isCardAlreadyAssigned,
+    isSelectedFeedExpired,
+    maskCardNumber,
+} from '@libs/CardUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
-import {getPersonalDetailByEmail} from '@libs/PersonalDetailsUtils';
 import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
 
 import Navigation from '@navigation/Navigation';
@@ -42,9 +48,11 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 
+import {accountIDSelector} from '@selectors/Session';
 import {Str} from 'expensify-common';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type ConfirmationStepProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.DYNAMIC_COMPANY_CARDS_ASSIGN_CARD_CONFIRMATION>;
 
@@ -52,34 +60,29 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
     const policyID = route.params.policyID;
     const feed = route.params.feed;
     const cardID = route.params.cardID;
-    const {translate} = useLocalize();
+    const {translate, formatPhoneNumber} = useLocalize();
     const styles = useThemeStyles();
-    const {isOffline} = useNetwork();
 
     const [assignCard] = useOnyx(ONYXKEYS.ASSIGN_CARD);
-    const [workspaceCardFeeds] = useOnyx(ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST);
     const [cardError, setCardError] = useState<Errors>();
     const policy = usePolicy(policyID);
     const {currencyList} = useCurrencyListState();
-    const [countryByIp] = useOnyx(ONYXKEYS.COUNTRY);
     const bankName = assignCard?.cardToAssign?.bankName ?? getCompanyCardFeed(feed);
     const [cardFeeds] = useCardFeeds(policyID);
 
-    const companyCardFeedData = cardFeeds?.[feed];
-
-    const workspaceAccountID = useWorkspaceAccountID(policyID);
-    const domainOrWorkspaceAccountID = getDomainOrWorkspaceAccountID(workspaceAccountID, companyCardFeedData);
-
     const cardToAssign = assignCard?.cardToAssign;
 
-    const cardholder = getPersonalDetailByEmail(cardToAssign?.email ?? '');
-    const cardholderName = Str.removeSMSDomain(cardholder?.displayName ?? '');
+    const cardholder = usePersonalDetailByLogin(cardToAssign?.email ?? '');
+    const cardholderDisplayName = cardholder?.displayName ?? '';
+    const cardholderName = Str.isSMSLogin(cardholderDisplayName) ? formatPhoneNumber(cardholderDisplayName) : cardholderDisplayName;
 
-    const cardholderEmail = Str.removeSMSDomain(cardToAssign?.email ?? '');
+    const cardholderEmail = formatPhoneNumber(cardToAssign?.email ?? '');
     const cardholderAccountID = cardholder?.accountID;
 
-    const currentUserPersonalDetails = useCurrentUserPersonalDetails();
-    const currentUserAccountID = currentUserPersonalDetails.accountID;
+    const cardNameTitle = maskCardNumber(cardToAssign?.cardName ?? '', cardToAssign?.bankName);
+
+    const transactionStartDateTitle =
+        cardToAssign?.dateOption === CONST.COMPANY_CARD.TRANSACTION_START_DATE_OPTIONS.FROM_BEGINNING ? translate('workspace.companyCards.fromTheBeginning') : cardToAssign?.startDate;
 
     useEffect(() => {
         if (!assignCard?.isAssignmentFinished) {
@@ -91,17 +94,29 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
         });
     }, [assignCard?.isAssignmentFinished]);
 
-    const submit = () => {
+    useEffect(() => {
+        return () => {
+            clearAssignCardErrorsAction();
+        };
+    }, []);
+
+    const submit = async () => {
         if (!policyID) {
             return;
         }
 
-        const isFeedExpired = isSelectedFeedExpired(cardFeeds?.[feed]);
+        const [workspaceCardFeeds, countryByIp, session] = await Onyx.multiGet([ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST, ONYXKEYS.COUNTRY, ONYXKEYS.SESSION]);
+        const currentUserAccountID = accountIDSelector(session) ?? CONST.DEFAULT_NUMBER_ID;
+        const companyCardFeedData = cardFeeds?.[feed];
+        const workspaceAccountID = policy?.policyAccountID ?? CONST.DEFAULT_NUMBER_ID;
+        const domainOrWorkspaceAccountID = getDomainOrWorkspaceAccountID(workspaceAccountID, companyCardFeedData);
+
+        const isFeedExpired = isSelectedFeedExpired(companyCardFeedData);
         const institutionId = !!getPlaidInstitutionId(bankName);
 
         if (isFeedExpired) {
             if (institutionId) {
-                const country = getPlaidCountry(policy?.outputCurrency, currencyList, countryByIp);
+                const country = getPlaidCountryForFeed(companyCardFeedData?.country, policy?.outputCurrency, currencyList, countryByIp);
                 setAddNewCompanyCardStepAndData({
                     data: {
                         selectedCountry: country,
@@ -109,7 +124,11 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
                 });
             }
 
-            Navigation.navigate(ROUTES.WORKSPACE_COMPANY_CARDS_BROKEN_CARD_FEED_CONNECTION.getRoute(policyID, feed));
+            clearAssignCardErrorsAction();
+            setAssignCardStepAndData({currentStep: institutionId ? CONST.COMPANY_CARD.STEP.PLAID_CONNECTION : CONST.COMPANY_CARD.STEP.BANK_CONNECTION});
+            Navigation.setNavigationActionToMicrotaskQueue(() => {
+                Navigation.navigate(ROUTES.WORKSPACE_COMPANY_CARDS_BROKEN_CARD_FEED_CONNECTION.getRoute(policyID, feed));
+            });
             return;
         }
 
@@ -121,7 +140,7 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
             return;
         }
 
-        assignWorkspaceCompanyCard(policy, domainOrWorkspaceAccountID, translate, {...cardToAssign, cardholder, bankName}, currentUserAccountID);
+        assignWorkspaceCompanyCard(policy, domainOrWorkspaceAccountID, {...cardToAssign, cardholder, bankName}, cardholderAccountID, currentUserAccountID);
     };
 
     const editStep = (step: string) => {
@@ -148,7 +167,10 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
     };
 
     const handleBackButtonPress = () => {
-        setAssignCardStepAndData({isEditing: true});
+        // Header back is plain wizard back-navigation, so it must NOT set isEditing. Setting it here would make the
+        // assignee step think the user came to edit the cardholder and route its own back to Confirmation, trapping the
+        // user in a loop between Confirmation and Assignee. Editing the cardholder goes through editStep(ASSIGNEE), which is
+        // the one place that sets isEditing: true.
         Navigation.goBack(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARDS_ASSIGN_CARD_ASSIGNEE.getRoute(feed, cardID), ROUTES.WORKSPACE_COMPANY_CARDS.getRoute(policyID)), {
             compareParams: false,
         });
@@ -180,37 +202,33 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
                 >
                     <Text style={[styles.textHeadlineLineHeightXXL, styles.ph5, styles.mt3]}>{translate('workspace.companyCards.letsDoubleCheck')}</Text>
                     <Text style={[styles.textSupporting, styles.ph5, styles.mv3]}>{translate('workspace.companyCards.confirmationDescription')}</Text>
-                    <MenuItemWithTopDescription
-                        description={translate('workspace.companyCards.card')}
-                        title={maskCardNumber(cardToAssign?.cardName ?? '', cardToAssign?.bankName)}
-                        interactive={false}
+                    <MenuItemField
+                        name={translate('workspace.companyCards.card')}
+                        value={cardNameTitle}
                     />
                     <View style={[styles.optionsListSectionHeader, styles.justifyContentCenter]}>
                         <Text style={[styles.ph5, styles.textLabelSupporting]}>{translate('common.to')}</Text>
                     </View>
-                    <MenuItem
+                    <MenuItemAvatarNavigation
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.ASSIGN_CONFIRM_CARDHOLDER}
                         title={cardholderName}
                         description={cardholderEmail}
-                        icon={cardholder?.avatar ?? getDefaultAvatarURL({accountID: cardholderAccountID ?? CONST.DEFAULT_NUMBER_ID})}
-                        iconType={CONST.ICON_TYPE_AVATAR}
-                        shouldShowRightIcon
+                        avatarSource={cardholder?.avatar ?? getDefaultAvatarURL({accountID: cardholderAccountID ?? CONST.DEFAULT_NUMBER_ID})}
+                        accountID={cardholderAccountID ?? CONST.DEFAULT_NUMBER_ID}
+                        testID={CONST.ASSIGN_CARD_CARDHOLDER_ROW_TEST_ID}
                         onPress={() => editStep(CONST.COMPANY_CARD.STEP.ASSIGNEE)}
                     />
-                    <MenuItemWithTopDescription
-                        description={translate('workspace.moreFeatures.companyCards.transactionStartDate')}
-                        title={
-                            cardToAssign?.dateOption === CONST.COMPANY_CARD.TRANSACTION_START_DATE_OPTIONS.FROM_BEGINNING
-                                ? translate('workspace.companyCards.fromTheBeginning')
-                                : cardToAssign?.startDate
-                        }
-                        shouldShowRightIcon
+                    <MenuItemField
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.ASSIGN_CONFIRM_TRANSACTION_START_DATE}
+                        name={translate('workspace.moreFeatures.companyCards.transactionStartDate')}
                         onPress={() => editStep(CONST.COMPANY_CARD.STEP.TRANSACTION_START_DATE)}
+                        value={transactionStartDateTitle}
                     />
-                    <MenuItemWithTopDescription
-                        description={translate('workspace.companyCards.cardName')}
-                        title={cardToAssign?.customCardName}
-                        shouldShowRightIcon
+                    <MenuItemField
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.ASSIGN_CONFIRM_CARD_NAME}
+                        name={translate('workspace.companyCards.cardName')}
                         onPress={() => editStep(CONST.COMPANY_CARD.STEP.CARD_NAME)}
+                        value={cardToAssign?.customCardName}
                     />
                     <View style={[styles.mh5, styles.pb5, styles.mt3, styles.flexGrow1, styles.justifyContentEnd]}>
                         <OfflineWithFeedback
@@ -219,8 +237,8 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
                             onClose={clearAssignCardErrors}
                             errorRowStyles={styles.mv2}
                         >
-                            <Button
-                                isDisabled={isOffline}
+                            <ButtonDisabledWhenOffline
+                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.ASSIGN_CONFIRM_SUBMIT}
                                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                                 size={CONST.BUTTON_SIZE.LARGE}
                                 isLoading={assignCard?.isAssigning}
@@ -229,7 +247,7 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
                                 testID={CONST.ASSIGN_CARD_BUTTON_TEST_ID}
                             >
                                 <Button.Text>{translate('workspace.companyCards.assignCard')}</Button.Text>
-                            </Button>
+                            </ButtonDisabledWhenOffline>
                         </OfflineWithFeedback>
                     </View>
                 </ScrollView>

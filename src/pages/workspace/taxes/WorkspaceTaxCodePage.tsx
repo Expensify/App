@@ -1,7 +1,7 @@
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TextInput from '@components/TextInput';
 
@@ -14,7 +14,7 @@ import {setPolicyTaxCode, validateTaxCode} from '@libs/actions/TaxRate';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
-import {getDistanceRateCustomUnit} from '@libs/PolicyUtils';
+import {getDistanceRateCustomUnit, isTaxCodeCustomized as isTaxCodeCustomizedUtil} from '@libs/PolicyUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 
@@ -24,7 +24,7 @@ import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/WorkspaceTaxCodeForm';
 
-import React, {useCallback} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
 type WorkspaceTaxCodePageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.TAX_CODE>;
@@ -39,46 +39,42 @@ function WorkspaceTaxCodePage({route}: WorkspaceTaxCodePageProps) {
     const {inputCallbackRef} = useAutoFocusInput();
 
     const distanceRateCustomUnit = getDistanceRateCustomUnit(policy);
+    const isTaxCodeCustomized = isTaxCodeCustomizedUtil(currentTaxCode, policy);
 
-    const setTaxCode = useCallback(
-        (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_TAX_CODE_FORM>) => {
-            const newTaxCode = values.taxCode.trim();
-            if (currentTaxCode === newTaxCode) {
-                Navigation.goBack(ROUTES.WORKSPACE_TAX_EDIT.getRoute(policyID, currentTaxCode));
-                return;
-            }
-
-            if (!policy?.taxRates?.taxes[currentTaxCode]) {
-                return;
-            }
-            setPolicyTaxCode(
-                policyID,
-                currentTaxCode,
-                newTaxCode,
-                policy?.taxRates?.taxes[currentTaxCode],
-                policy?.taxRates?.foreignTaxDefault,
-                policy?.taxRates?.defaultExternalID,
-                distanceRateCustomUnit,
-            );
+    const setTaxCode = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_TAX_CODE_FORM>) => {
+        const newTaxCode = values.taxCode.trim();
+        if (currentTaxCode === newTaxCode && isTaxCodeCustomized) {
             Navigation.goBack(ROUTES.WORKSPACE_TAX_EDIT.getRoute(policyID, currentTaxCode));
-        },
-        [currentTaxCode, policyID, policy?.taxRates, distanceRateCustomUnit],
-    );
+            return;
+        }
 
-    const validate = useCallback(
-        (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_TAX_CODE_FORM>) => {
-            if (!policy) {
-                return {};
-            }
-            const newTaxCode = values.taxCode.trim();
-            if (newTaxCode === currentTaxCode) {
-                return {};
-            }
+        if (!policy?.taxRates?.taxes[currentTaxCode]) {
+            return;
+        }
+        setPolicyTaxCode(
+            policyID,
+            currentTaxCode,
+            newTaxCode,
+            policy?.taxRates?.taxes[currentTaxCode],
+            policy?.taxRates?.foreignTaxDefault,
+            policy?.taxRates?.defaultExternalID,
+            distanceRateCustomUnit,
+            policy?.rules?.expenseRules,
+        );
+        Navigation.goBack(ROUTES.WORKSPACE_TAX_EDIT.getRoute(policyID, currentTaxCode));
+    };
 
-            return validateTaxCode(policy, values, translate);
-        },
-        [currentTaxCode, policy, translate],
-    );
+    const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_TAX_CODE_FORM>) => {
+        if (!policy) {
+            return {};
+        }
+        const newTaxCode = values.taxCode.trim();
+        if (newTaxCode === currentTaxCode) {
+            return {};
+        }
+
+        return validateTaxCode(policy, values, translate);
+    };
 
     return (
         <AccessOrNotFoundWrapper
@@ -91,7 +87,7 @@ function WorkspaceTaxCodePage({route}: WorkspaceTaxCodePageProps) {
                 shouldEnableMaxHeight
                 testID="WorkspaceTaxCodePage"
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('workspace.taxes.taxCode')}
                     onBackButtonPress={() => Navigation.goBack(ROUTES.WORKSPACE_TAX_EDIT.getRoute(policyID, currentTaxCode))}
                 />
@@ -113,7 +109,7 @@ function WorkspaceTaxCodePage({route}: WorkspaceTaxCodePageProps) {
                             inputID={INPUT_IDS.TAX_CODE}
                             label={translate('workspace.taxes.taxCode')}
                             accessibilityLabel={translate('workspace.taxes.taxCode')}
-                            defaultValue={currentTaxCode}
+                            defaultValue={isTaxCodeCustomized ? currentTaxCode : ''}
                             ref={inputCallbackRef}
                         />
                     </View>

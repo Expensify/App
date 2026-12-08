@@ -1,11 +1,17 @@
-import {getScenarioConfig} from '@components/MultifactorAuthentication/config';
+import type {MultifactorAuthenticationScenarioConfigFor} from '@components/MultifactorAuthentication/config';
 
 import {registerAuthenticationKey} from '@userActions/MultifactorAuthentication';
 import {createScenarioActionRunner, processRegistration, processScenarioAction} from '@userActions/MultifactorAuthentication/processing';
 
 import CONST from '@src/CONST';
 
+import createMock from '../../../utils/createMock';
+
 jest.mock('@userActions/MultifactorAuthentication');
+
+const mockRegisterAuthenticationKey = jest.mocked(registerAuthenticationKey);
+type RegisterAuthenticationKeyResponse = Awaited<ReturnType<typeof registerAuthenticationKey>>;
+type AuthorizeTransactionAction = MultifactorAuthenticationScenarioConfigFor<typeof CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.AUTHORIZE_TRANSACTION>['action'];
 
 describe('MultifactorAuthentication processing', () => {
     beforeEach(() => {
@@ -14,10 +20,12 @@ describe('MultifactorAuthentication processing', () => {
 
     describe('processRegistration', () => {
         beforeEach(() => {
-            (registerAuthenticationKey as jest.Mock).mockResolvedValue({
-                httpStatusCode: 200,
-                reason: 'Registration successful',
-            });
+            mockRegisterAuthenticationKey.mockResolvedValue(
+                createMock<RegisterAuthenticationKeyResponse>({
+                    httpStatusCode: 200,
+                    reason: undefined,
+                }),
+            );
         });
 
         // Given a keyInfo object with biometric type (HSM)
@@ -68,10 +76,12 @@ describe('MultifactorAuthentication processing', () => {
         // When processRegistration receives this 2xx status code
         // Then it should return success because 2xx status codes indicate the credential was successfully registered on the backend
         it('should return success when HTTP response is 2xx', async () => {
-            (registerAuthenticationKey as jest.Mock).mockResolvedValue({
-                httpStatusCode: 201,
-                reason: 'Created',
-            });
+            mockRegisterAuthenticationKey.mockResolvedValue(
+                createMock<RegisterAuthenticationKeyResponse>({
+                    httpStatusCode: 201,
+                    reason: undefined,
+                }),
+            );
 
             const result = await processRegistration({
                 keyInfo: {rawId: 'key', type: 'biometric-hsm' as const, response: {clientDataJSON: 'cdj', biometric: {publicKey: 'key', algorithm: CONST.COSE_ALGORITHM.ES256}}},
@@ -84,10 +94,12 @@ describe('MultifactorAuthentication processing', () => {
         // When processRegistration receives this non-2xx status code
         // Then it should return failure because non-2xx status codes indicate the credential registration was rejected by the backend
         it('should return failure when HTTP response is non-2xx', async () => {
-            (registerAuthenticationKey as jest.Mock).mockResolvedValue({
-                httpStatusCode: 400,
-                reason: 'Bad request',
-            });
+            mockRegisterAuthenticationKey.mockResolvedValue(
+                createMock<RegisterAuthenticationKeyResponse>({
+                    httpStatusCode: 400,
+                    reason: CONST.MULTIFACTOR_AUTHENTICATION.REASON.CLIENT_ERRORS.UNRECOGNIZED,
+                }),
+            );
 
             const result = await processRegistration({
                 keyInfo: {rawId: 'key', type: 'biometric-hsm' as const, response: {clientDataJSON: 'cdj', biometric: {publicKey: 'key', algorithm: CONST.COSE_ALGORITHM.ES256}}},
@@ -103,7 +115,7 @@ describe('MultifactorAuthentication processing', () => {
         beforeEach(() => {
             mockAction.mockResolvedValue({
                 httpStatusCode: 200,
-                reason: 'Action successful',
+                reason: undefined,
             });
         });
 
@@ -118,23 +130,27 @@ describe('MultifactorAuthentication processing', () => {
         // Then it should forward all params to the action function
         it('should call the pre-bound action with its payload and the provided authentication params', async () => {
             const scenarioName = CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.AUTHORIZE_TRANSACTION;
-            const scenario = getScenarioConfig(scenarioName);
-            const action = jest.fn<ReturnType<typeof scenario.action>, Parameters<typeof scenario.action>>().mockResolvedValue({httpStatusCode: 200, reason: undefined, message: undefined});
+            const action = jest
+                .fn<ReturnType<AuthorizeTransactionAction>, Parameters<AuthorizeTransactionAction>>()
+                .mockResolvedValue({httpStatusCode: 200, reason: undefined, message: undefined});
             const runner = createScenarioActionRunner(scenarioName, action, {transactionID: 'transaction-123'});
             const authentication = {
                 signedChallenge: validSignedChallenge,
                 authenticationMethod: 'BIOMETRIC_FACE' as const,
             };
 
-            await runner(authentication);
+            const context = {signal: new AbortController().signal};
 
-            expect(action).toHaveBeenCalledWith({transactionID: 'transaction-123', ...authentication});
+            await runner(authentication, context);
+
+            expect(action).toHaveBeenCalledWith({transactionID: 'transaction-123', ...authentication}, context);
         });
 
         it('should let ceremony authentication data override caller-supplied authentication fields', async () => {
             const scenarioName = CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.AUTHORIZE_TRANSACTION;
-            const scenario = getScenarioConfig(scenarioName);
-            const action = jest.fn<ReturnType<typeof scenario.action>, Parameters<typeof scenario.action>>().mockResolvedValue({httpStatusCode: 200, reason: undefined, message: undefined});
+            const action = jest
+                .fn<ReturnType<AuthorizeTransactionAction>, Parameters<AuthorizeTransactionAction>>()
+                .mockResolvedValue({httpStatusCode: 200, reason: undefined, message: undefined});
             const runner = createScenarioActionRunner(scenarioName, action, {
                 transactionID: 'transaction-123',
                 signedChallenge: {rawId: 'caller-value', type: 'public-key', response: {authenticatorData: '', clientDataJSON: '', signature: ''}},
@@ -144,9 +160,11 @@ describe('MultifactorAuthentication processing', () => {
                 authenticationMethod: 'BIOMETRIC_FACE' as const,
             };
 
-            await runner(authentication);
+            const context = {signal: new AbortController().signal};
 
-            expect(action).toHaveBeenCalledWith({transactionID: 'transaction-123', ...authentication});
+            await runner(authentication, context);
+
+            expect(action).toHaveBeenCalledWith({transactionID: 'transaction-123', ...authentication}, context);
         });
 
         // Given the action returns a 2xx HTTP status
@@ -164,7 +182,7 @@ describe('MultifactorAuthentication processing', () => {
         it('should return failure when action returns non-2xx', async () => {
             mockAction.mockResolvedValue({
                 httpStatusCode: 403,
-                reason: 'Forbidden',
+                reason: CONST.MULTIFACTOR_AUTHENTICATION.REASON.CLIENT_ERRORS.UNRECOGNIZED,
             });
 
             const result = await processScenarioAction(mockAction);
@@ -178,7 +196,7 @@ describe('MultifactorAuthentication processing', () => {
         it('should forward body from action response', async () => {
             mockAction.mockResolvedValue({
                 httpStatusCode: 200,
-                reason: 'Success',
+                reason: undefined,
                 body: {pin: 1234},
             });
 

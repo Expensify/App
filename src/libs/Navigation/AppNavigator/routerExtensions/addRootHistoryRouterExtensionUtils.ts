@@ -12,8 +12,6 @@ import NAVIGATORS from '@src/NAVIGATORS';
 
 import type {ParamListBase, PartialState, RouterConfigOptions} from '@react-navigation/native';
 
-import type {CustomHistoryEntry} from './types';
-
 type RootHistoryState = PlatformStackNavigationState<ParamListBase>;
 type PendingReveal = {rhpKey: string; routesLengthAtCapture: number; historyLengthAtCapture: number};
 type RehydrateRootHistoryState = (newState: PartialState<RootHistoryState> | RootHistoryState, configOptions: RouterConfigOptions) => RootHistoryState;
@@ -26,34 +24,41 @@ function isRemoveFullscreenUnderRHPAction(action: RootStackNavigatorAction): act
     return action.type === CONST.NAVIGATION.ACTION_TYPE.REMOVE_FULLSCREEN_UNDER_RHP;
 }
 
+/** History carried by a RESET payload (e.g. the state useLinking restores on browser Back), if it has one */
+function getResetHistory(action: RootStackNavigatorAction): unknown[] | undefined {
+    if (action.type !== CONST.NAVIGATION.ACTION_TYPE.RESET || !action.payload || !('history' in action.payload) || !Array.isArray(action.payload.history)) {
+        return undefined;
+    }
+    return action.payload.history;
+}
+
 function isDismissModalAction(action: RootStackNavigatorAction): action is DismissModalActionType {
     return action.type === CONST.NAVIGATION.ACTION_TYPE.DISMISS_MODAL;
 }
 
-/** A per-instance Modal back-guard sentinel (`CUSTOM_HISTORY_ENTRY_MODAL:<modalId>`). */
-function isModalHistorySentinel(entry: CustomHistoryEntry | undefined): boolean {
+/** Returns true if the entry is a per-instance Modal back-guard (`CUSTOM_HISTORY_ENTRY_MODAL:<modalId>`). */
+function isModalHistorySentinel(entry: unknown): boolean {
     return typeof entry === 'string' && entry.startsWith(`${CONST.NAVIGATION.CUSTOM_HISTORY_ENTRY_MODAL}:`);
 }
 
 /**
- * Captures the trailing run of string sentinels (side-panel + per-modal back-guards) so they can be
+ * Captures the trailing run of string history entries (side-panel + per-modal back-guards) so they can be
  * re-appended after `enhanceStateWithHistory` rebuilds `history` from `routes`. This keeps those
  * overlays' browser entries alive through benign history rebuilds (e.g. RESET / resize).
  */
 function getTrailingStringSentinels(history: unknown[] | undefined): string[] {
-    const typed = asCustomHistory(history);
-    if (!typed?.length) {
+    if (!history?.length) {
         return [];
     }
-    let cutoff = typed.length;
-    while (cutoff > 0 && typeof typed.at(cutoff - 1) === 'string') {
+    let cutoff = history.length;
+    while (cutoff > 0 && typeof history.at(cutoff - 1) === 'string') {
         cutoff -= 1;
     }
-    return typed.slice(cutoff).filter((entry): entry is string => typeof entry === 'string');
+    return history.slice(cutoff).filter((entry): entry is string => typeof entry === 'string');
 }
 
-/** Removes only the topmost modal back-guard sentinel (used to consume one guard on forward navigation). */
-function stripTrailingModalSentinels(history: CustomHistoryEntry[]): CustomHistoryEntry[] {
+/** Removes only the topmost modal back-guard entry (used to consume one guard on forward navigation). */
+function stripTrailingModalSentinels(history: unknown[]): unknown[] {
     if (isModalHistorySentinel(history.at(-1))) {
         return history.slice(0, -1);
     }
@@ -64,13 +69,8 @@ function isRightModalNavigatorRouteName(name: string | undefined): boolean {
     return name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR;
 }
 
-/** Centralizes the cast from PlatformStackNavigationState's `unknown[]` history slot to our typed array. */
-function asCustomHistory(history: unknown[] | undefined): CustomHistoryEntry[] | undefined {
-    return history as CustomHistoryEntry[] | undefined;
-}
-
-/** Counts the leading `CUSTOM_HISTORY_ENTRY_REVEAL_PADDING` sentinels in a history array. */
-function countLeadingRevealPadding(history: CustomHistoryEntry[] | undefined): number {
+/** Counts the leading `CUSTOM_HISTORY_ENTRY_REVEAL_PADDING` padding entries in a history array. */
+function countLeadingRevealPadding(history: unknown[] | undefined): number {
     if (!history?.length) {
         return 0;
     }
@@ -86,12 +86,12 @@ function countLeadingRevealPadding(history: CustomHistoryEntry[] | undefined): n
     return count;
 }
 
-/** Returns a fresh history array with `offset` reveal-padding sentinels prepended. */
-function buildPaddedHistory(baseHistory: CustomHistoryEntry[], offset: number): CustomHistoryEntry[] {
+/** Returns a fresh history array with `offset` reveal-padding entries prepended. */
+function buildPaddedHistory(baseHistory: unknown[], offset: number): unknown[] {
     if (offset <= 0) {
         return [...baseHistory];
     }
-    const padding = new Array<CustomHistoryEntry>(offset).fill(CONST.NAVIGATION.CUSTOM_HISTORY_ENTRY_REVEAL_PADDING);
+    const padding = new Array<string>(offset).fill(CONST.NAVIGATION.CUSTOM_HISTORY_ENTRY_REVEAL_PADDING);
     return [...padding, ...baseHistory];
 }
 
@@ -154,8 +154,8 @@ function getRevealDismissState(
     // Apply the reveal fix only when this DISMISS closes the same RHP we snapshotted.
     if (dismissingTopKey === pendingReveal.rhpKey && depthMatches && historyDepthMatches) {
         const rehydrated = rehydrate(newState, configOptions);
-        const rehydratedHistory = asCustomHistory(rehydrated.history) ?? [];
-        // rehydratedHistory already includes any trailing SIDE_PANEL sentinel,
+        const rehydratedHistory = rehydrated.history ?? [];
+        // rehydratedHistory already includes any trailing SIDE_PANEL entry,
         // so it does not inflate the computed offset.
         const lengthDelta = (state.history?.length ?? 0) - rehydratedHistory.length;
         if (lengthDelta > 0) {
@@ -183,9 +183,9 @@ function getRevealDismissState(
 
 function applyRevealPaddingOffset(state: RootHistoryState, rehydrated: RootHistoryState): RootHistoryState {
     // Regular navigation rebuilds history from routes; put back any fake slots already in use.
-    const offset = countLeadingRevealPadding(asCustomHistory(state.history));
+    const offset = countLeadingRevealPadding(state.history);
     if (offset > 0) {
-        return {...rehydrated, history: buildPaddedHistory(asCustomHistory(rehydrated.history) ?? [], offset)};
+        return {...rehydrated, history: buildPaddedHistory(rehydrated.history ?? [], offset)};
     }
     return rehydrated;
 }
@@ -193,7 +193,7 @@ function applyRevealPaddingOffset(state: RootHistoryState, rehydrated: RootHisto
 export type {PendingReveal, RootHistoryState};
 export {
     applyRevealPaddingOffset,
-    asCustomHistory,
+    getResetHistory,
     getFrozenHistoryStateForRemoveFullscreenUnderRHP,
     getFrozenHistoryStateForReplaceFullscreenUnderRHP,
     getRevealDismissState,

@@ -1,7 +1,9 @@
 import NavigationDeferredMount from '@components/NavigationDeferredMount';
 import SearchRowSkeleton from '@components/Skeletons/SearchRowSkeleton';
 
+import useIsInPreloadedTab from '@hooks/useIsInPreloadedTab';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useSearchListContentContainerStyle from '@hooks/useSearchListContentContainerStyle';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {endSpanWithAttributes} from '@libs/telemetry/activeSpans';
@@ -12,11 +14,17 @@ import CONST from '@src/CONST';
 
 import type {ComponentProps} from 'react';
 
-import React from 'react';
+import React, {useState} from 'react';
+import {StyleSheet, View} from 'react-native';
+import Animated, {FadeIn} from 'react-native-reanimated';
 
 import Search from './index';
+import {useIsCoveredByPreviousSearchResults} from './SearchResultsSwap';
 
-const REASON_ATTRIBUTES = {context: 'SearchPage.NavigationDeferred'} as const;
+type SearchWithNavigationDeferredMountProps = ComponentProps<typeof Search> & {
+    /** Whether this mount is swapping in over content that is already on screen, rather than filling an empty page. */
+    isReplacingContent?: boolean;
+};
 
 function handleSkeletonLayout() {
     endSpanWithAttributes(CONST.TELEMETRY.SPAN_NAVIGATE_TO_REPORTS, {[CONST.TELEMETRY.ATTRIBUTE_IS_WARM]: true});
@@ -32,24 +40,45 @@ function handleSkeletonLayout() {
     }
 }
 
-function SearchWithNavigationDeferredMount(props: ComponentProps<typeof Search>) {
+function SearchWithNavigationDeferredMount({isReplacingContent, ...props}: SearchWithNavigationDeferredMountProps) {
     const styles = useThemeStyles();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const containerStyle = shouldUseNarrowLayout ? styles.searchListContentContainerStyles(!!props.hasFilterBars) : undefined;
+    const searchListContentContainerStyle = useSearchListContentContainerStyle(!!props.hasFilterBars);
+    const containerStyle = shouldUseNarrowLayout ? searchListContentContainerStyle : undefined;
+    // Laid out during the idle preload while nobody sees it, so it must not end the spans of a tap or submit made elsewhere.
+    const isInPreloadedTab = useIsInPreloadedTab();
+
+    // Read once at mount: the placeholder only ever covers this mount's deferral window, so a later prop change must
+    // not un-hide it mid-swap.
+    const [isReplacingContentAtMount] = useState(isReplacingContent);
+    const isCoveredByPreviousResults = useIsCoveredByPreviousSearchResults();
+    const [isCoveredAtMount] = useState(isCoveredByPreviousResults);
 
     return (
         <NavigationDeferredMount
             waitForUpcomingTransition={false}
             placeholder={
-                <SearchRowSkeleton
-                    shouldAnimate
-                    onLayout={handleSkeletonLayout}
-                    containerStyle={containerStyle}
-                    reasonAttributes={REASON_ATTRIBUTES}
-                />
+                <View style={[styles.flex1, StyleSheet.absoluteFill, isReplacingContentAtMount && styles.opacity0]}>
+                    <SearchRowSkeleton
+                        shouldAnimate
+                        // The user still sees the previous results while it is covered, so its layout is not a paint of Search.
+                        onLayout={isInPreloadedTab || isCoveredAtMount ? undefined : handleSkeletonLayout}
+                        containerStyle={containerStyle}
+                    />
+                </View>
             }
         >
-            <Search {...props} />
+            {isCoveredAtMount ? (
+                // The previous results stay on screen until these lay out, so a fade would start from an empty list.
+                <Search {...props} />
+            ) : (
+                <Animated.View
+                    entering={FadeIn.duration(CONST.SEARCH.ANIMATION.FADE_DURATION)}
+                    style={styles.flex1}
+                >
+                    <Search {...props} />
+                </Animated.View>
+            )}
         </NavigationDeferredMount>
     );
 }

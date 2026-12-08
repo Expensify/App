@@ -1,68 +1,78 @@
 import MenuItemList from '@components/MenuItemList';
 import {useSearchSidebarCollapse} from '@components/Navigation/SearchSidebarCollapseStore';
-import {usePersonalDetails} from '@components/OnyxListItemProvider';
+import {useSearchQueryContext} from '@components/Search/SearchContext';
 
 import useDeleteSavedSearch from '@hooks/useDeleteSavedSearch';
-import useFeedKeysWithAssignedCards from '@hooks/useFeedKeysWithAssignedCards';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import useReportAttributes from '@hooks/useReportAttributes';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useShareSavedSearch from '@hooks/useShareSavedSearch';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {setSearchContext} from '@libs/actions/Search';
-import {mergeCardListWithWorkspaceFeeds} from '@libs/CardUtils';
-import Navigation from '@libs/Navigation/Navigation';
-import {getAllTaxRates} from '@libs/PolicyUtils';
+import type {SearchKey} from '@libs/SearchKeyUtils';
+import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
+import {navigateToSearch} from '@libs/SearchNavigationUtils';
+import {getValidLastQuery, normalizeDatePresetsInQuery} from '@libs/SearchQueryUtils';
 import type {SavedSearchMenuItem} from '@libs/SearchUIUtils';
-import {createBaseSavedSearchMenuItem, getOverflowMenu as getOverflowMenuUtil} from '@libs/SearchUIUtils';
+import {createBaseSavedSearchMenuItem, getLastSearchQuery, getOverflowMenu as getOverflowMenuUtil, SAVED_SEARCH_FALLBACK_ICON_NAME, SAVED_SEARCH_ICON_NAMES} from '@libs/SearchUIUtils';
 
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
 import type {SaveSearchItem} from '@src/types/onyx/SaveSearch';
+import type IconAsset from '@src/types/utils/IconAsset';
 
-import {accountIDSelector} from '@selectors/Session';
+import {hasUnnamedSavedSearchSelector, isUnnamedSavedSearch} from '@selectors/SavedSearches';
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
-import useSavedSearchTitles from './hooks/useSavedSearchTitles';
+import useResolvedSavedSearchTitles from './hooks/useResolvedSavedSearchTitles';
+import useSavedSearchIcons from './hooks/useSavedSearchIcons';
 import SavedSearchItemThreeDotMenu from './SavedSearchItemThreeDotMenu';
 import SearchTypeMenuItem from './SearchTypeMenuItem';
 
-type SavedSearchListProps = {
-    hash: number | undefined;
-};
+const EMPTY_SAVED_SEARCH_TITLES: ReadonlyMap<string, string> = new Map<string, string>();
 
 type SavedSearchMenuItemBuilderParams = {
     item: SaveSearchItem;
+    onPress: () => Promise<void>;
     key: string;
     index: number;
-    hash: number | undefined;
+    currentSearchKey: SearchKey | undefined;
     title: string;
-    getOverflowMenu: (itemName: string, itemHash: number, itemQuery: string) => ReturnType<typeof getOverflowMenuUtil>;
+    getOverflowMenu: (itemSavedSearchID: string, itemQuery: string) => ReturnType<typeof getOverflowMenuUtil>;
     itemStyle: SavedSearchMenuItem['style'];
     isCopied: boolean;
+    icon: IconAsset;
 };
 
-function buildSavedSearchMenuItem({item, key, index, hash, title, getOverflowMenu, itemStyle, isCopied}: SavedSearchMenuItemBuilderParams): SavedSearchMenuItem {
-    const isItemFocused = Number(key) === hash;
+function buildSavedSearchMenuItem({
+    item,
+    onPress,
+    key,
+    index,
+    currentSearchKey,
+    title,
+    getOverflowMenu,
+    itemStyle,
+    isCopied,
+    icon,
+}: SavedSearchMenuItemBuilderParams): SavedSearchMenuItem & {icon: IconAsset} {
+    const savedSearchKey = savedSearchIDToSearchKey(key);
+    const isItemFocused = savedSearchKey === currentSearchKey;
     const baseMenuItem: SavedSearchMenuItem = createBaseSavedSearchMenuItem(item, key, index, title, isItemFocused);
 
     return {
         ...baseMenuItem,
+        icon,
         role: CONST.ROLE.TAB,
         sentryLabel: CONST.SENTRY_LABEL.SEARCH.SAVED_SEARCH_MENU_ITEM,
-        onPress: () => {
-            setSearchContext(false);
-            Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: item?.query ?? '', name: item?.name}));
-        },
+        onPress,
         rightComponent: (
             <SavedSearchItemThreeDotMenu
-                menuItems={getOverflowMenu(title, Number(key), item.query)}
+                menuItems={getOverflowMenu(key, item.query)}
                 isDisabledItem={item.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}
                 isCopied={isCopied}
             />
@@ -71,67 +81,57 @@ function buildSavedSearchMenuItem({item, key, index, hash, title, getOverflowMen
     };
 }
 
-function SavedSearchList({hash}: SavedSearchListProps) {
+type SavedSearchListBodyProps = {
+    /** Resolved titles by raw query, only read for saved searches that have no custom name */
+    savedSearchTitles: ReadonlyMap<string, string>;
+};
+
+function SavedSearchListBody({savedSearchTitles}: SavedSearchListBodyProps) {
     const styles = useThemeStyles();
     const {translate, localeCompare} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {isVisuallyCollapsed} = useSearchSidebarCollapse();
 
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
-    const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const personalDetails = usePersonalDetails();
-    const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
-    const [workspaceCardList] = useOnyx(ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST);
-    const [reports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
-    const [allFeeds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER);
-    const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
-    const feedKeysWithCards = useFeedKeysWithAssignedCards();
-    const [currentUserAccountID = -1] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
-    const reportAttributes = useReportAttributes();
+    const {currentSearchKey} = useSearchQueryContext();
 
     const {showDeleteModal} = useDeleteSavedSearch();
 
-    const expensifyIcons = useMemoizedLazyExpensifyIcons(['Bookmark', 'Pencil', 'Trashcan', 'LinkCopy', 'Checkmark']);
-    const {copiedHash, handleShare} = useShareSavedSearch();
+    const expensifyIcons = useMemoizedLazyExpensifyIcons([...SAVED_SEARCH_ICON_NAMES, 'Pencil', 'Trashcan', 'LinkCopy', 'Checkmark']);
+    const {copiedID, handleShare} = useShareSavedSearch();
 
-    const taxRates = getAllTaxRates(allPolicies);
-    const cardsForSavedSearchDisplay = mergeCardListWithWorkspaceFeeds(workspaceCardList ?? CONST.EMPTY_OBJECT, cardList);
+    const openSavedSearch = async (key: string, item: SaveSearchItem) => {
+        const searchFilters = await Onyx.get(ONYXKEYS.SEARCH_FILTERS);
+        const savedSearchKey = savedSearchIDToSearchKey(key);
+        const itemQuery = normalizeDatePresetsInQuery(getValidLastQuery(getLastSearchQuery(searchFilters, savedSearchKey), item.query));
+        navigateToSearch({query: itemQuery, name: item.name, searchKey: savedSearchKey});
+    };
 
-    const savedSearchTitles = useSavedSearchTitles({
-        savedSearches,
-        PersonalDetails: personalDetails,
-        reports,
-        taxRates,
-        cardList: cardsForSavedSearchDisplay,
-        cardFeeds: allFeeds,
-        policies: allPolicies,
-        currentUserAccountID,
-        translate,
-        feedKeysWithCards,
-        reportAttributes,
-        bankAccountList,
-    });
-
-    const getOverflowMenu = (itemName: string, itemHash: number, itemQuery: string) =>
-        getOverflowMenuUtil(expensifyIcons, itemName, itemHash, itemQuery, translate, showDeleteModal, false, undefined, {
-            onShare: () => handleShare(itemHash, itemQuery),
-            isCopied: copiedHash === itemHash,
+    const getOverflowMenu = (itemID: string, itemQuery: string) =>
+        getOverflowMenuUtil(expensifyIcons, itemID, translate, showDeleteModal, false, undefined, {
+            onShare: () => handleShare(itemID, itemQuery),
+            isCopied: copiedID === itemID,
         });
 
     const itemStyle = [styles.alignItemsCenter];
+
+    // Resolve each saved search's icon once per collection change (see useSavedSearchIcons for why).
+    const savedSearchIconNames = useSavedSearchIcons(savedSearches);
 
     const savedSearchesMenuItems = savedSearches
         ? Object.entries(savedSearches)
               .map(([key, item], index) =>
                   buildSavedSearchMenuItem({
                       item,
+                      onPress: () => openSavedSearch(key, item),
                       key,
                       index,
-                      hash,
-                      title: item.name === item.query ? (savedSearchTitles.get(item.query) ?? item.name) : item.name,
+                      currentSearchKey,
+                      title: isUnnamedSavedSearch(item) ? (savedSearchTitles.get(item.query) ?? item.name) : item.name,
                       getOverflowMenu,
                       itemStyle,
-                      isCopied: copiedHash === Number(key),
+                      isCopied: copiedID === key,
+                      icon: expensifyIcons[savedSearchIconNames.get(item.query) ?? SAVED_SEARCH_FALLBACK_ICON_NAME],
                   }),
               )
               .sort((a, b) => localeCompare(a.title ?? '', b.title ?? ''))
@@ -142,8 +142,9 @@ function SavedSearchList({hash}: SavedSearchListProps) {
             <SearchTypeMenuItem
                 key={item.key}
                 title={item.title ?? ''}
-                icon={expensifyIcons.Bookmark}
+                icon={item.icon}
                 focused={item.focused}
+                sentryLabel={CONST.SENTRY_LABEL.SEARCH.SAVED_SEARCH_MENU_ITEM}
                 onPress={(event) => {
                     if (item.disabled || !item.onPress || !event) {
                         return;
@@ -158,12 +159,28 @@ function SavedSearchList({hash}: SavedSearchListProps) {
         <MenuItemList
             menuItems={savedSearchesMenuItems}
             wrapperStyle={[styles.sectionMenuItem(shouldUseNarrowLayout), styles.searchTypeMenuItemPadding]}
-            icon={expensifyIcons.Bookmark}
             iconWidth={variables.iconSizeNormal}
             iconHeight={variables.iconSizeNormal}
             shouldUseSingleExecution
         />
     );
+}
+
+function SavedSearchListWithResolvedTitles() {
+    const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
+    const savedSearchTitles = useResolvedSavedSearchTitles(savedSearches);
+
+    return <SavedSearchListBody savedSearchTitles={savedSearchTitles} />;
+}
+
+function SavedSearchList() {
+    const [hasUnnamedSavedSearch = false] = useOnyx(ONYXKEYS.SAVED_SEARCHES, {selector: hasUnnamedSavedSearchSelector});
+
+    if (hasUnnamedSavedSearch) {
+        return <SavedSearchListWithResolvedTitles />;
+    }
+
+    return <SavedSearchListBody savedSearchTitles={EMPTY_SAVED_SEARCH_TITLES} />;
 }
 
 export default SavedSearchList;

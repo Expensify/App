@@ -26,7 +26,13 @@ function reportIDsWithActiveTransactionsSelector(transactions: OnyxCollection<Tr
 function useShouldShowEmptyReportConfirmation(policyID: string | undefined, skip?: boolean): boolean {
     const [hasDismissedConfirmation] = useOnyx(ONYXKEYS.NVP_EMPTY_REPORTS_CONFIRMATION_DISMISSED);
     const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
-    const [reportIDsWithActiveTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {selector: reportIDsWithActiveTransactionsSelector});
+    const activeTransactionsSelector = (transactions: OnyxCollection<Transaction>) => {
+        if (skip) {
+            return {};
+        }
+        return reportIDsWithActiveTransactionsSelector(transactions);
+    };
+    const [reportIDsWithActiveTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {selector: activeTransactionsSelector});
 
     const [hasEmptyReport = false] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
         selector: (reports: Parameters<typeof hasEmptyReportsForPolicy>[0]) => {

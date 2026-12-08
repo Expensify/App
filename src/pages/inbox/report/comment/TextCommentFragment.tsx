@@ -7,15 +7,17 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {wrapAttachmentAnchorsInBlocks} from '@libs/AttachmentAnchorUtils';
 import convertToLTR from '@libs/convertToLTR';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import {containsOnlyCustomEmoji as containsOnlyCustomEmojiUtil, containsOnlyEmojis as containsOnlyEmojisUtil, splitTextWithEmojis} from '@libs/EmojiUtils';
 import hydrateEmojiHtml from '@libs/hydrateEmojiHtml';
 import Parser from '@libs/Parser';
 import {getHtmlWithAttachmentID, getTextFromHtml} from '@libs/ReportActionsUtils';
-import {endSpan} from '@libs/telemetry/activeSpans';
+import {buildMentionedRoomPlaceholderMap} from '@libs/ReportIDToNameMapUtils';
+import useSendMessageSpanMarks from '@libs/telemetry/useSendMessageSpanMarks';
 
-import variables from '@styles/variables';
+import {fontScale} from '@styles/typography';
 
 import CONST from '@src/CONST';
 import type {OriginalMessageSource} from '@src/types/onyx/OriginalMessage';
@@ -25,7 +27,7 @@ import type {StyleProp, TextStyle} from 'react-native';
 
 import {Str} from 'expensify-common';
 import isEmpty from 'lodash/isEmpty';
-import React, {useEffect} from 'react';
+import {View} from 'react-native';
 
 import RenderCommentHTML from './RenderCommentHTML';
 import shouldRenderAsText from './shouldRenderAsText';
@@ -35,10 +37,7 @@ type TextCommentFragmentProps = {
     /** The reportAction's source */
     source: OriginalMessageSource;
 
-    /** The report action's id */
     reportActionID?: string;
-
-    /** The message fragment needing to be displayed */
     fragment: Message | undefined;
 
     /** Should this message fragment be styled as deleted? */
@@ -61,7 +60,9 @@ function TextCommentFragment({fragment, styleAsDeleted, reportActionID, styleAsM
     const theme = useTheme();
     const styles = useThemeStyles();
     const {html = ''} = fragment ?? {};
-    const text = getTextFromHtml(html);
+    // `text` only feeds the emoji checks and the plain-text branch, which is never taken when the HTML has a room mention,
+    // so a placeholder name keeps the emoji checks right without subscribing every comment to the report collection.
+    const text = getTextFromHtml(html, undefined, buildMentionedRoomPlaceholderMap(html));
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {adjustExpensifyLinksForEnv} = useEnvironmentActions();
@@ -70,19 +71,14 @@ function TextCommentFragment({fragment, styleAsDeleted, reportActionID, styleAsM
 
     const processedTextArray = splitTextWithEmojis(message);
 
-    useEffect(() => {
-        if (!reportActionID) {
-            return;
-        }
-        endSpan(`${CONST.TELEMETRY.SPAN_SEND_MESSAGE}_${reportActionID}`);
-    }, [reportActionID]);
+    const endSendMessageVisibleSpanOnLayout = useSendMessageSpanMarks(reportActionID);
 
     // If the only difference between fragment.text and fragment.html is <br /> tags and emoji tag
     // on native, we render it as text, not as html
     // on other device, only render it as text if the only difference is <br /> tag
     const containsOnlyEmojis = containsOnlyEmojisUtil(text ?? '');
     const containsOnlyCustomEmoji = containsOnlyCustomEmojiUtil(text);
-    const containsEmojis = CONST.REGEX.ALL_EMOJIS.test(text ?? '');
+    const containsEmojis = CONST.REGEX.EMOJIS.test(text ?? '');
     if (!shouldRenderAsText(html, text ?? '') && !(containsOnlyEmojis && styleAsDeleted)) {
         const editedTag = fragment?.isEdited ? `<edited ${styleAsDeleted ? 'deleted' : ''}></edited>` : '';
         // We need to replace the space at the beginning of each line with &nbsp;
@@ -106,19 +102,22 @@ function TextCommentFragment({fragment, styleAsDeleted, reportActionID, styleAsM
             htmlWithTag = `<muted-text>${htmlWithTag}<muted-text>`;
         }
 
-        htmlWithTag = adjustExpensifyLinksForEnv(getHtmlWithAttachmentID(htmlWithTag, reportActionID));
+        htmlWithTag = adjustExpensifyLinksForEnv(wrapAttachmentAnchorsInBlocks(getHtmlWithAttachmentID(htmlWithTag, reportActionID), reportActionID));
 
         return (
-            <RenderCommentHTML
-                containsOnlyEmojis={containsOnlyEmojis}
-                source={source}
-                html={htmlWithTag}
-            />
+            <View onLayout={endSendMessageVisibleSpanOnLayout}>
+                <RenderCommentHTML
+                    containsOnlyEmojis={containsOnlyEmojis}
+                    source={source}
+                    html={htmlWithTag}
+                />
+            </View>
         );
     }
 
     return (
         <Text
+            onLayout={endSendMessageVisibleSpanOnLayout}
             style={[
                 containsOnlyEmojis && styles.onlyEmojisText,
                 styles.ltr,
@@ -154,7 +153,7 @@ function TextCommentFragment({fragment, styleAsDeleted, reportActionID, styleAsM
                 <>
                     <Text style={[containsOnlyEmojis && styles.onlyEmojisTextLineHeight]}> </Text>
                     <Text
-                        fontSize={variables.fontSizeSmall}
+                        fontSize={fontScale.micro}
                         color={theme.textSupporting}
                         style={[styles.editedLabelStyles, styleAsDeleted && styles.offlineFeedbackDeleted, style]}
                     >

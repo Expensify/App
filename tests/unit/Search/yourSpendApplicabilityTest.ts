@@ -3,7 +3,7 @@
  */
 import {arePaymentsEnabled} from '@libs/PolicyUtils';
 
-import {getOutstandingReportsSignature, getYourSpendApplicability} from '@pages/home/YourSpendSection/useYourSpendData';
+import {getYourSpendApplicability, getYourSpendReportsSignature} from '@pages/home/YourSpendSection/useYourSpendData';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -17,7 +17,6 @@ function makePolicy(overrides: Partial<Policy> = {}): Policy {
         role: 'admin',
         owner: 'test@example.com',
         ownerAccountID: 1,
-        isPolicyExpenseChatEnabled: true,
         outputCurrency: CONST.CURRENCY.USD,
         ...overrides,
     } as Policy;
@@ -117,34 +116,34 @@ describe('getYourSpendApplicability', () => {
     });
 });
 
-describe('getOutstandingReportsSignature', () => {
+describe('getYourSpendReportsSignature (outstandingReportIDs)', () => {
     const ACCOUNT_ID = 12345;
     const PAID_GROUP_POLICY_IDS = ['policy_1', 'policy_2'];
 
     it('returns an empty string when reports is undefined', () => {
-        expect(getOutstandingReportsSignature(undefined, PAID_GROUP_POLICY_IDS, ACCOUNT_ID)).toBe('');
+        expect(getYourSpendReportsSignature(undefined, PAID_GROUP_POLICY_IDS, ACCOUNT_ID).outstandingReportIDs).toBe('');
     });
 
     it('returns an empty string when paidGroupPolicyIDs is empty', () => {
-        expect(getOutstandingReportsSignature(reportsCollection([makeReport()]), [], ACCOUNT_ID)).toBe('');
+        expect(getYourSpendReportsSignature(reportsCollection([makeReport()]), [], ACCOUNT_ID).outstandingReportIDs).toBe('');
     });
 
     it('includes only SUBMITTED/SUBMITTED reports owned by the account on a listed policy', () => {
         const reports = reportsCollection([makeReport({reportID: 'r1', policyID: 'policy_1'}), makeReport({reportID: 'r2', policyID: 'policy_2'})]);
 
-        expect(getOutstandingReportsSignature(reports, PAID_GROUP_POLICY_IDS, ACCOUNT_ID)).toBe('r1,r2');
+        expect(getYourSpendReportsSignature(reports, PAID_GROUP_POLICY_IDS, ACCOUNT_ID).outstandingReportIDs).toBe('r1,r2');
     });
 
     it('excludes reports on a policy not in the list', () => {
         const reports = reportsCollection([makeReport({reportID: 'r1', policyID: 'policy_1'}), makeReport({reportID: 'r2', policyID: 'policy_other'})]);
 
-        expect(getOutstandingReportsSignature(reports, PAID_GROUP_POLICY_IDS, ACCOUNT_ID)).toBe('r1');
+        expect(getYourSpendReportsSignature(reports, PAID_GROUP_POLICY_IDS, ACCOUNT_ID).outstandingReportIDs).toBe('r1');
     });
 
     it('excludes reports owned by a different account', () => {
         const reports = reportsCollection([makeReport({reportID: 'r1'}), makeReport({reportID: 'r2', ownerAccountID: 99999})]);
 
-        expect(getOutstandingReportsSignature(reports, PAID_GROUP_POLICY_IDS, ACCOUNT_ID)).toBe('r1');
+        expect(getYourSpendReportsSignature(reports, PAID_GROUP_POLICY_IDS, ACCOUNT_ID).outstandingReportIDs).toBe('r1');
     });
 
     it('excludes non-OUTSTANDING reports', () => {
@@ -153,12 +152,44 @@ describe('getOutstandingReportsSignature', () => {
             makeReport({reportID: 'r2', stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED}),
         ]);
 
-        expect(getOutstandingReportsSignature(reports, PAID_GROUP_POLICY_IDS, ACCOUNT_ID)).toBe('r1');
+        expect(getYourSpendReportsSignature(reports, PAID_GROUP_POLICY_IDS, ACCOUNT_ID).outstandingReportIDs).toBe('r1');
     });
 
     it('returns report IDs sorted ascending regardless of input order', () => {
         const reports = reportsCollection([makeReport({reportID: 'r3'}), makeReport({reportID: 'r1'}), makeReport({reportID: 'r2'})]);
 
-        expect(getOutstandingReportsSignature(reports, PAID_GROUP_POLICY_IDS, ACCOUNT_ID)).toBe('r1,r2,r3');
+        expect(getYourSpendReportsSignature(reports, PAID_GROUP_POLICY_IDS, ACCOUNT_ID).outstandingReportIDs).toBe('r1,r2,r3');
+    });
+});
+
+describe('getYourSpendReportsSignature (outstandingReportTotals)', () => {
+    const ACCOUNT_ID = 12345;
+    const PAID_GROUP_POLICY_IDS = ['policy_1', 'policy_2'];
+
+    it('lists outstanding reports with their totals, sorted by report ID', () => {
+        // Given two outstanding reports and one approved report, in unsorted order
+        const reports = reportsCollection([
+            makeReport({reportID: 'r2', total: 2500, currency: 'USD'}),
+            makeReport({reportID: 'r1', total: 1000, currency: 'USD'}),
+            makeReport({reportID: 'r3', total: 500, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED}),
+        ]);
+
+        // When the signature is computed
+        const signature = getYourSpendReportsSignature(reports, PAID_GROUP_POLICY_IDS, ACCOUNT_ID);
+
+        // Then only the outstanding reports are listed, each with its total and currency
+        expect(signature.outstandingReportTotals).toBe('r1:1000:USD,r2:2500:USD');
+    });
+
+    it('changes when an outstanding report total changes but its ID list does not', () => {
+        // Given an outstanding report with a $10.00 total
+        const before = getYourSpendReportsSignature(reportsCollection([makeReport({reportID: 'r1', total: 1000, currency: 'USD'})]), PAID_GROUP_POLICY_IDS, ACCOUNT_ID);
+
+        // When an edit from another device moves its total to $25.00
+        const after = getYourSpendReportsSignature(reportsCollection([makeReport({reportID: 'r1', total: 2500, currency: 'USD'})]), PAID_GROUP_POLICY_IDS, ACCOUNT_ID);
+
+        // Then the ID list stays the same, but the totals signature moves so the "Awaiting approval" search refires
+        expect(after.outstandingReportIDs).toBe(before.outstandingReportIDs);
+        expect(after.outstandingReportTotals).not.toBe(before.outstandingReportTotals);
     });
 });

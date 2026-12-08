@@ -2,7 +2,6 @@ import EmptyStateComponent from '@components/EmptyStateComponent';
 import RenderHTML from '@components/RenderHTML';
 import ScrollView from '@components/ScrollView';
 import SelectionList from '@components/SelectionList';
-import type {ListItem} from '@components/SelectionList/ListItem/types';
 import MergeExpensesSkeleton from '@components/Skeletons/MergeExpensesSkeleton';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -12,25 +11,27 @@ import useLocalize from '@hooks/useLocalize';
 import useMergeTransactions from '@hooks/useMergeTransactions';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
+import useReportTransactions from '@hooks/useReportTransactions';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getTransactionsForMerging, setupMergeTransactionData, setupMergeTransactionDataAndNavigate} from '@libs/actions/MergeTransaction';
 import {fillMissingReceiptSource} from '@libs/MergeTransactionUtils';
 import {getReportOrDraftReport, getTransactionReportName, isIOUReport} from '@libs/ReportUtils';
-import type {SkeletonSpanReasonAttributes} from '@libs/telemetry/useSkeletonSpan';
 import tokenizedSearch from '@libs/tokenizedSearch';
 import {getAmount, getCreated, getCurrency, getDescription, getMerchant, isExpenseUnreported} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {MergeTransaction} from '@src/types/onyx';
+import type {MergeTransaction, Policy, Report} from '@src/types/onyx';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
-import type Transaction from '@src/types/onyx/Transaction';
 
-import type {OnyxEntry} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import React, {useEffect} from 'react';
 import {View} from 'react-native';
+
+import type {MergeTransactionListItemType} from './MergeTransactionItem';
 
 import MergeTransactionItem from './MergeTransactionItem';
 
@@ -39,7 +40,22 @@ type MergeTransactionsListContentProps = {
     mergeTransaction: OnyxEntry<MergeTransaction>;
 };
 
-type MergeTransactionListItemType = Transaction & ListItem;
+const reportsSelector = (reports: OnyxCollection<Report>): OnyxCollection<Report> =>
+    Object.fromEntries(
+        Object.entries(reports ?? {}).map(([key, report]) => [
+            key,
+            report && {
+                reportID: report.reportID,
+                type: report.type,
+                policyID: report.policyID,
+                ownerAccountID: report.ownerAccountID,
+                managerID: report.managerID,
+                stateNum: report.stateNum,
+                statusNum: report.statusNum,
+                total: report.total,
+            },
+        ]),
+    ) as OnyxCollection<Report>;
 
 function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTransactionsListContentProps) {
     const illustrations = useMemoizedLazyIllustrations(['EmptyShelves']);
@@ -50,13 +66,38 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const currentUserLogin = session?.email;
     const [transactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
+    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const policiesSelector = (policies: OnyxCollection<Policy>): OnyxCollection<Policy> =>
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- only the fields used by the admin check are kept
+        Object.fromEntries(
+            Object.entries(policies ?? {}).map(([key, policy]) => {
+                const login = currentUserLogin ?? '';
+                const employee = policy?.employeeList?.[login] ?? policy?.employeeList?.[login.toLowerCase()];
+                return [
+                    key,
+                    policy && {
+                        id: policy.id,
+                        role: policy.role,
+                        employeeList: employee ? {[login]: employee} : undefined,
+                    },
+                ];
+            }),
+        ) as OnyxCollection<Policy>;
+    const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
+        selector: policiesSelector,
+    });
+    const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
+        selector: reportsSelector,
+    });
+    const [personalDetails] = useAllPersonalDetails();
     const {isOffline} = useNetwork();
-    const {convertToDisplayString, getCurrencyDecimals} = useCurrencyListActions();
+    const {convertToDisplayString, getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
 
     const eligibleTransactions = mergeTransaction?.eligibleTransactions;
     const {targetTransaction, sourceTransaction, targetTransactionReport, sourceTransactionReport, targetTransactionPolicy, sourceTransactionPolicy} = useMergeTransactions({
         mergeTransaction,
     });
+    const targetReportTransactions = useReportTransactions(targetTransactionReport?.reportID);
 
     useEffect(() => {
         // If the eligible transactions are already loaded, don't fetch them again
@@ -68,11 +109,29 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
             isOffline,
             targetTransaction,
             transactions,
+            reportTransactions: targetReportTransactions,
             policy: targetTransactionPolicy,
             report: targetTransactionReport,
             currentUserLogin,
+            rules,
+            personalDetails,
+            allPolicies,
+            allReports,
         });
-    }, [transactions, isOffline, mergeTransaction?.eligibleTransactions, targetTransactionPolicy, targetTransactionReport, currentUserLogin, targetTransaction]);
+    }, [
+        transactions,
+        isOffline,
+        mergeTransaction?.eligibleTransactions,
+        targetTransactionPolicy,
+        targetTransactionReport,
+        currentUserLogin,
+        targetTransaction,
+        targetReportTransactions,
+        rules,
+        personalDetails,
+        allPolicies,
+        allReports,
+    ]);
 
     const data = !eligibleTransactions
         ? []
@@ -136,9 +195,16 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
         ? getTransactionReportName({
               translate,
               convertToDisplayString,
+              getCurrencySymbol,
               reportAction: undefined,
               linkedTransaction: targetTransaction,
-              report: getReportOrDraftReport(targetTransaction?.reportID, targetTransactionReport ? [targetTransactionReport] : [], undefined, undefined, targetTransactionReport),
+              // Only chats of a workspace being created are ever drafts, so an expense report has none to resolve
+              report: getReportOrDraftReport({
+                  reportID: targetTransaction?.reportID,
+                  searchReports: targetTransactionReport ? [targetTransactionReport] : [],
+                  report: targetTransactionReport,
+                  reportDraft: {},
+              }),
           })
         : '';
 
@@ -153,7 +219,7 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
     );
 
     const subTitleContent = (
-        <View style={[styles.renderHTML, styles.textNormal]}>
+        <View style={[styles.renderHTML, styles.textNormal, styles.textAlignCenter, styles.alignItemsCenter]}>
             <RenderHTML html={translate('transactionMerge.listPage.noEligibleExpenseFoundSubtitle')} />
         </View>
     );
@@ -164,7 +230,7 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
         }
 
         const reports = targetTransactionReport && sourceTransactionReport ? [targetTransactionReport, sourceTransactionReport] : undefined;
-        setupMergeTransactionDataAndNavigate(transactionID, [targetTransaction, sourceTransaction], localeCompare, getCurrencyDecimals, reports, true, undefined, [
+        setupMergeTransactionDataAndNavigate(transactionID, [targetTransaction, sourceTransaction], localeCompare, translate, getCurrencyDecimals, reports, true, undefined, [
             targetTransactionPolicy,
             sourceTransactionPolicy,
         ]);
@@ -181,11 +247,6 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
     const filteredTransactions = eligibleTransactions?.filter((transaction) => {
         return !isIOUReport(transaction?.reportID);
     });
-
-    const reasonAttributes: SkeletonSpanReasonAttributes = {
-        context: 'MergeTransactionsListContent',
-        isEligibleTransactionsLoaded: eligibleTransactions !== undefined,
-    };
 
     if (filteredTransactions?.length === 0) {
         return (
@@ -210,12 +271,7 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
             ListItem={MergeTransactionItem}
             customListHeader={headerContent}
             confirmButtonOptions={confirmButtonOptions}
-            customLoadingPlaceholder={
-                <MergeExpensesSkeleton
-                    fixedNumItems={3}
-                    reasonAttributes={reasonAttributes}
-                />
-            }
+            customLoadingPlaceholder={<MergeExpensesSkeleton fixedNumItems={3} />}
             shouldShowLoadingPlaceholder={!eligibleTransactions}
             textInputOptions={textInputOptions}
             shouldShowTextInput={shouldShowTextInput}

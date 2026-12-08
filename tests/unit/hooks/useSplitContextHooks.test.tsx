@@ -17,26 +17,10 @@ import {DragAndDropActionsContext, DragAndDropStateContext, useDragAndDropAction
 import type {DragAndDropActionsContextType, DragAndDropStateContextType} from '@components/DragAndDrop/Provider/types';
 
 import type {PropsWithChildren} from 'react';
-import type {SharedValue} from 'react-native-reanimated';
 
 import React from 'react';
 
-/**
- * Creates a mock SharedValue that satisfies the SharedValue<T> interface used in reanimated.
- */
-function createMockSharedValue<T>(initialValue: T): SharedValue<T> {
-    let current = initialValue;
-    return {
-        value: initialValue,
-        get: () => current,
-        set: (newValue: T | ((val: T) => T)) => {
-            current = typeof newValue === 'function' ? (newValue as (val: T) => T)(current) : newValue;
-        },
-        addListener: () => -1,
-        removeListener: () => {},
-        modify: () => {},
-    } as unknown as SharedValue<T>;
-}
+import createSharedValueMock from '../../utils/createSharedValueMock';
 
 describe('Split context hooks', () => {
     describe('AttachmentCarouselPager context hooks', () => {
@@ -52,8 +36,8 @@ describe('Split context hooks', () => {
             const mockState: AttachmentCarouselPagerStateContextType = {
                 pagerItems: [],
                 activePage: 2,
-                isPagerScrolling: createMockSharedValue(false),
-                isScrollEnabled: createMockSharedValue(true),
+                isPagerScrolling: createSharedValueMock(false),
+                isScrollEnabled: createSharedValueMock(true),
             };
 
             function wrapper({children}: PropsWithChildren) {
@@ -92,8 +76,8 @@ describe('Split context hooks', () => {
             const mockState: AttachmentCarouselPagerStateContextType = {
                 pagerItems: [],
                 activePage: 0,
-                isPagerScrolling: createMockSharedValue(false),
-                isScrollEnabled: createMockSharedValue(true),
+                isPagerScrolling: createSharedValueMock(false),
+                isScrollEnabled: createSharedValueMock(true),
             };
 
             function stateOnlyWrapper({children}: PropsWithChildren) {

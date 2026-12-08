@@ -1,16 +1,16 @@
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import type {ButtonVariant} from '@styles/utils/types';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {SentryLabel, WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import React from 'react';
 import {View} from 'react-native';
-
-import type {ButtonProps} from './Button';
 
 import Button from './Button';
 import Icon from './Icon';
@@ -19,12 +19,8 @@ import Text from './Text';
 
 const ICON_SIZE = variables.iconSizeNormal;
 
-type BaseWidgetItemProps = {
-    /** Icon to display */
+type BaseWidgetItemProps = WithRequiredSentryLabel & {
     icon: IconAsset;
-
-    /** Background color for the icon container */
-    iconBackgroundColor: string;
 
     /** Primary title text */
     title: string;
@@ -35,36 +31,35 @@ type BaseWidgetItemProps = {
     /** Text for the CTA button */
     ctaText: string;
 
-    /** Callback when CTA is pressed */
     onCtaPress: () => void;
 
-    /** Optional: fill color for the icon (defaults to white) */
-    iconFill?: string;
+    /** The visual variant of the CTA button */
+    buttonVariant?: ButtonVariant;
 
-    /** Additional props to pass to the Button component for styling control */
-    buttonProps?: Partial<ButtonProps>;
+    /** Sentry label for the CTA button, which is pressable on its own inside the row */
+    buttonSentryLabel: SentryLabel;
 };
 
-function BaseWidgetItem({icon, iconBackgroundColor, title, subtitle, ctaText, onCtaPress, iconFill, buttonProps}: BaseWidgetItemProps) {
+function BaseWidgetItem({icon, title, subtitle, ctaText, onCtaPress, buttonVariant, sentryLabel, buttonSentryLabel}: BaseWidgetItemProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const {cardPaddingHorizontal} = useLayoutSpacing();
 
     return (
         <PressableWithoutFeedback
             accessibilityLabel={title}
             onPress={onCtaPress}
             role={CONST.ROLE.BUTTON}
-            sentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.WIDGET_ITEM}
+            sentryLabel={sentryLabel}
         >
             {({hovered}) => (
-                <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.pv3, shouldUseNarrowLayout ? styles.ph5 : styles.ph8, hovered && styles.hoveredComponentBG]}>
-                    <View style={styles.getWidgetItemIconContainerStyle(iconBackgroundColor)}>
+                <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.pv3, cardPaddingHorizontal, hovered && styles.hoveredComponentBG]}>
+                    <View style={styles.widgetItemIconContainer}>
                         <Icon
                             src={icon}
                             width={ICON_SIZE}
                             height={ICON_SIZE}
-                            fill={iconFill ?? theme.white}
+                            fill={theme.icon}
                         />
                     </View>
                     <View style={[styles.flex1, styles.flexColumn, styles.justifyContentCenter]}>
@@ -72,14 +67,14 @@ function BaseWidgetItem({icon, iconBackgroundColor, title, subtitle, ctaText, on
                         <Text style={styles.widgetItemTitle}>{title}</Text>
                     </View>
                     <Button
-                        text={ctaText}
+                        sentryLabel={buttonSentryLabel}
                         onPress={onCtaPress}
-                        small
+                        size={CONST.BUTTON_SIZE.SMALL}
                         style={styles.widgetItemButton}
-                        // Prop spreading allows parent components to pass additional button styling props (e.g., danger: true, success: true)
-
-                        {...buttonProps}
-                    />
+                        variant={buttonVariant}
+                    >
+                        <Button.Text>{ctaText}</Button.Text>
+                    </Button>
                 </View>
             )}
         </PressableWithoutFeedback>

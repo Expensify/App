@@ -16,8 +16,6 @@ import type {OnyxEntry} from 'react-native-onyx';
 import React from 'react';
 import {View} from 'react-native';
 
-import AnimatedEmptyStateBackground from './AnimatedEmptyStateBackground';
-
 type MoneyReportContentCreatedProps = {
     /** The IOU/Expense/Invoice report */
     report: OnyxEntry<OnyxTypes.Report>;
@@ -34,7 +32,6 @@ type MoneyReportContentCreatedProps = {
     /** The CREATED report action that this content belongs to */
     action: OnyxEntry<OnyxTypes.ReportAction>;
 
-    /** Flag to show, hide the thread divider line */
     shouldHideThreadDividerLine: boolean;
 
     /** Pre-rendered thread divider node from the parent */
@@ -62,7 +59,6 @@ function MoneyReportContentCreated({report, policy, transaction, transactionThre
         <OfflineWithFeedback pendingAction={action?.pendingAction}>
             {hasThread ? (
                 <View style={[styles.pRelative, styles.moneyRequestView]}>
-                    <AnimatedEmptyStateBackground />
                     <MoneyReportView
                         report={report}
                         policy={policy}
@@ -76,10 +72,10 @@ function MoneyReportContentCreated({report, policy, transaction, transactionThre
                         <ShowContextMenuActionsContext.Provider value={contextMenuActionsValue}>
                             <View>
                                 <MoneyRequestView
+                                    key={action?.reportActionID ?? transactionThreadReport?.reportID}
                                     transactionThreadReport={transactionThreadReport}
                                     parentReportID={transactionThreadReport?.parentReportID}
                                     expensePolicy={policy}
-                                    shouldShowAnimatedBackground={false}
                                 />
                                 {threadDivider}
                             </View>

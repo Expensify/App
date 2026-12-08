@@ -1,6 +1,7 @@
 import useEnvironment from '@hooks/useEnvironment';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useOnyx from '@hooks/useOnyx';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -9,6 +10,7 @@ import {getIntegrationIcon} from '@libs/ReportUtils';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {ConnectionName} from '@src/types/onyx/Policy';
 
@@ -25,16 +27,13 @@ type ImportedFromAccountingSoftwareProps = {
     /** The policy ID to link to */
     policyID: string;
 
-    /** The name of the current connection */
     currentConnectionName: string;
-
-    /** The connected integration */
     connectedIntegration: ConnectionName | undefined;
 
     /** The translated text for the "imported from" message */
     translatedText: string;
 
-    /** The custom tag name */
+    /** The custom tag name if applicable */
     customTagName?: string;
 
     /** Whether we are displaying  tags */
@@ -46,8 +45,26 @@ function ImportedFromAccountingSoftware({policyID, currentConnectionName, transl
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
     const {environmentURL} = useEnvironment();
-    const expensifyIcons = useMemoizedLazyExpensifyIcons(['XeroSquare', 'QBOSquare', 'NetSuiteSquare', 'IntacctSquare', 'QBDSquare', 'CertiniaSquare', 'RilletSquare', 'GustoSquare']);
-    const icon = getIntegrationIcon(connectedIntegration, expensifyIcons);
+    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+    const expensifyIcons = useMemoizedLazyExpensifyIcons([
+        'XeroSquare',
+        'QBOSquare',
+        'IntuitSquare',
+        'NetSuiteSquare',
+        'IntacctSquare',
+        'QBDSquare',
+        'CertiniaSquare',
+        'RilletSquare',
+        'DualEntrySquare',
+        'CampfireSquare',
+        'DigitsSquare',
+        'ZohoBooksSquare',
+        'BusinessCentralSquare',
+        'OdooSquare',
+        'CountSquare',
+        'GustoSquare',
+    ]);
+    const icon = getIntegrationIcon(connectedIntegration, expensifyIcons, policy);
 
     if (!customTagName && shouldShow) {
         return null;
@@ -61,7 +78,7 @@ function ImportedFromAccountingSoftware({policyID, currentConnectionName, transl
             />
             <TextLinkBlock
                 style={[styles.textNormal, styles.link]}
-                href={`${environmentURL}/${ROUTES.POLICY_ACCOUNTING.getRoute(policyID)}`}
+                href={`${environmentURL}/${ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.ACCOUNTING)}`}
                 text={`${currentConnectionName} ${translate('workspace.accounting.settings')}`}
                 prefixIcon={
                     icon ? (
@@ -69,7 +86,7 @@ function ImportedFromAccountingSoftware({policyID, currentConnectionName, transl
                             src={icon}
                             height={variables.iconSizeMedium}
                             width={variables.iconSizeMedium}
-                            additionalStyles={[StyleUtils.getAvatarBorderStyle(CONST.AVATAR_SIZE.X_SMALL, ''), styles.appBG]}
+                            additionalStyles={[StyleUtils.getAvatarBorderStyle(CONST.AVATAR_SIZE.X_SMALL, CONST.AVATAR_SHAPE.CIRCLE), styles.appBG]}
                         />
                     ) : undefined
                 }

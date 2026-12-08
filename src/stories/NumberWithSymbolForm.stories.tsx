@@ -1,4 +1,4 @@
-import Button from '@components/ButtonComposed';
+import Button from '@components/Button';
 import NumberWithSymbolForm from '@components/NumberWithSymbolForm';
 import type {NumberWithSymbolFormProps} from '@components/NumberWithSymbolForm';
 import ScrollView from '@components/ScrollView';
@@ -44,6 +44,7 @@ Default.args = {
         <Button
             variant={CONST.BUTTON_VARIANT.SUCCESS}
             size={CONST.BUTTON_SIZE.LARGE}
+            sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
             onPress={() => {
                 alert('Submitted');
             }}

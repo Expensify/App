@@ -1,7 +1,8 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ValidateCodeActionContent from '@components/ValidateCodeActionModal/ValidateCodeActionContent';
 
+import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useInitialOnyxValue from '@hooks/useInitialOnyxValue';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -11,24 +12,27 @@ import {clearCardListErrors, requestReplacementExpensifyCard} from '@libs/action
 import {setErrors} from '@libs/actions/FormActions';
 import {requestValidateCodeAction} from '@libs/actions/User';
 import {getLatestErrorMessageField} from '@libs/ErrorUtils';
+import removeDynamicRouteFromPath from '@libs/Navigation/helpers/dynamicRoutesUtils/removeDynamicRouteFromPath';
+import getCardDetailsPathForCard from '@libs/Navigation/helpers/getCardDetailsPathForCard';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
+import {CONST as COMMON_CONST} from 'expensify-common';
 import {deepEqual} from 'fast-equals';
 import React, {useEffect} from 'react';
 
 import SuccessReportCardLost from './SuccessReportCardLost';
 
-type ReportCardLostConfirmValidateCodePageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.REPORT_CARD_LOST_OR_DAMAGED_CONFIRM_VALIDATE_CODE>;
+type ReportCardLostConfirmValidateCodePageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.DYNAMIC_REPORT_CARD_LOST_OR_DAMAGED_CONFIRM_VALIDATE_CODE>;
 
 function ReportCardLostConfirmValidateCodePage({
     route: {
-        params: {cardID = '', reason = 'damaged', isFromDomainCardDetail},
+        params: {cardID = '', reason = 'damaged'},
     },
 }: ReportCardLostConfirmValidateCodePageProps) {
     const {translate} = useLocalize();
@@ -41,6 +45,8 @@ function ReportCardLostConfirmValidateCodePage({
     const validateError = getLatestErrorMessageField(physicalCard);
 
     const newCardID = Object.keys(cardList ?? {}).find((key) => !Object.hasOwn(initialCardList ?? {}, key) && cardList?.[key]?.cardID) ?? '';
+    const backPath = useDynamicBackPath(DYNAMIC_ROUTES.WALLET_CARD_REPLACE_VALIDATE_CODE.path);
+    const newCardDetailsPath = getCardDetailsPathForCard(removeDynamicRouteFromPath(backPath, DYNAMIC_ROUTES.WALLET_CARD_REPORT_LOST_OR_DAMAGED.path) ?? backPath, newCardID);
 
     useEffect(() => {
         if (formData?.isLoading) {
@@ -68,18 +74,11 @@ function ReportCardLostConfirmValidateCodePage({
                 includeSafeAreaPaddingBottom
                 testID="ReportCardLostConfirmValidateCodePage"
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('common.success')}
-                    onBackButtonPress={() =>
-                        Navigation.goBack(isFromDomainCardDetail ? ROUTES.SETTINGS_DOMAIN_CARD_DETAIL.getRoute(newCardID) : ROUTES.SETTINGS_WALLET_DOMAIN_CARD.getRoute(newCardID), {
-                            compareParams: false,
-                        })
-                    }
+                    onBackButtonPress={() => Navigation.goBack(newCardDetailsPath, {compareParams: false})}
                 />
-                <SuccessReportCardLost
-                    cardID={newCardID}
-                    isFromDomainCardDetail={!!isFromDomainCardDetail}
-                />
+                <SuccessReportCardLost cardDetailsPath={newCardDetailsPath} />
             </ScreenWrapper>
         );
     }
@@ -91,7 +90,7 @@ function ReportCardLostConfirmValidateCodePage({
             isLoading={formData?.isLoading}
             title={translate('cardPage.validateCardTitle')}
             descriptionPrimary={translate('cardPage.enterSecurityCode', primaryLogin ?? '')}
-            sendValidateCode={() => requestValidateCodeAction()}
+            sendValidateCode={() => requestValidateCodeAction({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REPLACE_CARD, reasonCardID: Number(cardID)})}
             validateError={validateError}
             clearError={() => {
                 if (!physicalCard?.cardID) {
@@ -100,7 +99,7 @@ function ReportCardLostConfirmValidateCodePage({
                 clearCardListErrors(physicalCard?.cardID);
             }}
             onClose={() => {
-                Navigation.goBack(ROUTES.SETTINGS_WALLET_REPORT_CARD_LOST_OR_DAMAGED.getRoute(cardID));
+                Navigation.goBack(backPath);
             }}
         />
     );

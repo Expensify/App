@@ -1,8 +1,8 @@
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TextInput from '@components/TextInput';
 
@@ -19,40 +19,40 @@ import {isRequiredFulfilled, isValidInputLength} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import MERCHANT_RULE_INPUT_IDS from '@src/types/form/MerchantRuleForm';
 
 import React from 'react';
 import {View} from 'react-native';
 
-type AddMerchantToMatchPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.RULES_MERCHANT_MERCHANT_TO_MATCH>;
+import {getMatchTypeLabel} from './matchTypeOptions';
+import useMatchTypeDiscard from './useMatchTypeDiscard';
+import useMerchantRuleRoute from './useMerchantRuleRoute';
+
+type AddMerchantToMatchPageProps = PlatformStackScreenProps<
+    SettingsNavigatorParamList,
+    typeof SCREENS.WORKSPACE.RULES_MERCHANT_MERCHANT_TO_MATCH | typeof SCREENS.WORKSPACE.DYNAMIC_RULES_MERCHANT_MERCHANT_TO_MATCH
+>;
 
 function AddMerchantToMatchPage({route}: AddMerchantToMatchPageProps) {
     const {policyID, ruleID} = route.params;
+    const {isEditing, backToRoute, getRuleRoute} = useMerchantRuleRoute(DYNAMIC_ROUTES.RULES_MERCHANT_MERCHANT_TO_MATCH_FROM_EXPENSE.path, policyID, ruleID);
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    const isEditing = ruleID !== ROUTES.NEW;
-
     const [form] = useOnyx(ONYXKEYS.FORMS.MERCHANT_RULE_FORM);
     const {inputCallbackRef} = useAutoFocusInput();
 
     const currentValue = form?.merchantToMatch ?? '';
-    const matchType = form?.matchType ?? CONST.SEARCH.SYNTAX_OPERATORS.CONTAINS;
 
-    const getMatchTypeLabel = () => {
-        if (matchType === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO) {
-            return translate('workspace.rules.merchantRules.matchTypeExact');
-        }
-        return translate('workspace.rules.merchantRules.matchTypeContains');
-    };
+    const keepMatchType = useMatchTypeDiscard('matchType', form?.matchType);
 
     const goBack = () => {
-        const backRoute = isEditing ? ROUTES.RULES_MERCHANT_EDIT.getRoute(policyID, ruleID) : ROUTES.RULES_MERCHANT_NEW.getRoute(policyID);
-        Navigation.goBack(backRoute);
+        Navigation.goBack(backToRoute);
     };
 
     const onSave = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.MERCHANT_RULE_FORM>) => {
+        keepMatchType();
         updateDraftMerchantRule(values);
         goBack();
     };
@@ -69,13 +69,15 @@ function AddMerchantToMatchPage({route}: AddMerchantToMatchPageProps) {
         const trimmedValue = fieldValue.trim();
 
         if (!isRequiredFulfilled(fieldValue)) {
-            errors[fieldID] = translate('common.error.fieldRequired');
-        } else {
-            const {isValid, byteLength} = isValidInputLength(trimmedValue, CONST.MERCHANT_NAME_MAX_BYTES);
+            // A rule can match on a category or a tag instead, so clearing the merchant here is how an admin swaps
+            // one condition for another. The rule editor still refuses a rule that matches on nothing.
+            return errors;
+        }
 
-            if (!isValid) {
-                errors[fieldID] = translate('common.error.characterLimitExceedCounter', byteLength, CONST.MERCHANT_NAME_MAX_BYTES);
-            }
+        const {isValid, byteLength} = isValidInputLength(trimmedValue, CONST.MERCHANT_NAME_MAX_BYTES);
+
+        if (!isValid) {
+            errors[fieldID] = translate('common.error.characterLimitExceedCounter', byteLength, CONST.MERCHANT_NAME_MAX_BYTES);
         }
 
         return errors;
@@ -88,7 +90,7 @@ function AddMerchantToMatchPage({route}: AddMerchantToMatchPageProps) {
             includeSafeAreaPaddingBottom
             shouldEnableMaxHeight
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('common.merchant')}
                 onBackButtonPress={goBack}
             />
@@ -115,11 +117,15 @@ function AddMerchantToMatchPage({route}: AddMerchantToMatchPageProps) {
                         containerStyles={[styles.ph5]}
                     />
                 </View>
-                <MenuItemWithTopDescription
-                    description={translate('workspace.rules.merchantRules.matchType')}
-                    title={getMatchTypeLabel()}
-                    shouldShowRightIcon
-                    onPress={() => Navigation.navigate(ROUTES.RULES_MERCHANT_MATCH_TYPE.getRoute(policyID, isEditing ? ruleID : undefined))}
+                <MenuItemField
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.MERCHANT_RULE_MATCH_TYPE}
+                    name={translate('workspace.rules.merchantRules.matchType')}
+                    onPress={() =>
+                        Navigation.navigate(
+                            getRuleRoute(DYNAMIC_ROUTES.RULES_MERCHANT_MATCH_TYPE_FROM_EXPENSE.path, ROUTES.RULES_MERCHANT_MATCH_TYPE.getRoute(policyID, isEditing ? ruleID : undefined)),
+                        )
+                    }
+                    value={getMatchTypeLabel('matchType', form?.matchType, translate)}
                 />
             </FormProvider>
         </ScreenWrapper>

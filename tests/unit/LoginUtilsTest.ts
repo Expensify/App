@@ -1,10 +1,12 @@
 import {
     appendCountryCode,
+    formatE164PhoneNumber,
     getEmailDomain,
     getPhoneLogin,
     getPhoneNumberWithoutSpecialChars,
     isDomainPublic,
     isEmailPublicDomain,
+    parsePhoneNumberForAddress,
     sanitizePhoneOrEmail,
     validateNumber,
 } from '@libs/LoginUtils';
@@ -55,6 +57,52 @@ describe('LoginUtils', () => {
             const countryCode = CONST.DEFAULT_COUNTRY_CODE;
             const parsedPhone = appendCountryCode(givenPhone, countryCode);
             expect(parsedPhone).toBe('+12345678901');
+        });
+    });
+    describe('formatE164PhoneNumber', () => {
+        it('Should keep the calling code of a number that already has one', () => {
+            expect(formatE164PhoneNumber('+442071234567', CONST.DEFAULT_COUNTRY_CODE)).toBe('+442071234567');
+        });
+        it('Should prepend the country code to a bare US number', () => {
+            expect(formatE164PhoneNumber('201 867 5309', CONST.DEFAULT_COUNTRY_CODE)).toBe('+12018675309');
+        });
+        it('Should prepend the country code to a bare UK number', () => {
+            expect(formatE164PhoneNumber('20 7123 4567', 44)).toBe('+442071234567');
+        });
+        it('Should keep the calling code when it differs from the country code', () => {
+            expect(formatE164PhoneNumber('+61255501234', CONST.DEFAULT_COUNTRY_CODE)).toBe('+61255501234');
+        });
+        it('Should return undefined for a value that is not a phone number', () => {
+            expect(formatE164PhoneNumber('abcdefg', CONST.DEFAULT_COUNTRY_CODE)).toBeUndefined();
+        });
+    });
+    describe('parsePhoneNumberForAddress', () => {
+        it('Should read a number without a country code as one from the address country', () => {
+            // Given a US address entered by someone whose location is Singapore
+            const singaporeCountryCode = 65;
+
+            // When they enter a US number without the country code
+            const parsedPhoneNumber = parsePhoneNumberForAddress('(585) 752-7441', CONST.COUNTRY.US, singaporeCountryCode);
+
+            // Then it's read as a US number, the same way the admin shipping form reads it
+            expect(parsedPhoneNumber.possible).toBe(true);
+            expect(parsedPhoneNumber.number?.e164).toBe('+15857527441');
+        });
+        it('Should use the location country code when there is no address country', () => {
+            // Given no address country yet
+            // When a number without a country code is entered from the US
+            const parsedPhoneNumber = parsePhoneNumberForAddress('201 867 5309', undefined, CONST.DEFAULT_COUNTRY_CODE);
+
+            // Then the location's country code is used
+            expect(parsedPhoneNumber.number?.e164).toBe('+12018675309');
+        });
+        it('Should keep the calling code of a number that already has one', () => {
+            // Given a US address
+            // When a UK number with its calling code is entered
+            const parsedPhoneNumber = parsePhoneNumberForAddress('+442071234567', CONST.COUNTRY.US, CONST.DEFAULT_COUNTRY_CODE);
+
+            // Then the number keeps its own calling code
+            expect(parsedPhoneNumber.number?.e164).toBe('+442071234567');
         });
     });
     describe('isEmailPublicDomain', () => {

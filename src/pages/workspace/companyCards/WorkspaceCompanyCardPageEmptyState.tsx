@@ -1,6 +1,5 @@
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import FeatureList from '@components/FeatureList';
-import type {FeatureListItem} from '@components/FeatureList';
 import Text from '@components/Text';
 
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
@@ -11,6 +10,7 @@ import usePolicy from '@hooks/usePolicy';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useVerifyAccountAndResume from '@hooks/useVerifyAccountAndResume';
 
 import {hasIssuedExpensifyCard} from '@libs/CardUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -24,7 +24,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 
-import {isUserValidatedSelector} from '@selectors/Account';
 import React from 'react';
 import {View} from 'react-native';
 
@@ -40,10 +39,9 @@ function WorkspaceCompanyCardPageEmptyState({policyID, shouldShowGBDisclaimer, c
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const {isActingAsDelegate} = useDelegateNoAccessState();
+    const {isDelegateAccessRestricted} = useDelegateNoAccessState();
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
     const [allWorkspaceCards] = useOnyx(ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST);
-    const [isUserValidated] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isUserValidatedSelector});
 
     const policy = usePolicy(policyID);
     const {showReadOnlyModal, withReadOnlyFallback} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.COMPANY_CARDS);
@@ -60,29 +58,6 @@ function WorkspaceCompanyCardPageEmptyState({policyID, shouldShowGBDisclaimer, c
         'CompanyCardsEmptyStateGeneric',
     ]);
 
-    const features = [
-        {
-            icon: illustrations.CreditCardsNew,
-            translationKey: 'workspace.moreFeatures.companyCards.feed.features.support' as const,
-        },
-
-        {
-            icon: illustrations.HandCard,
-            translationKey: 'workspace.moreFeatures.companyCards.feed.features.assignCards' as const,
-        },
-
-        {
-            icon: illustrations.MagnifyingGlassMoney,
-            translationKey: 'workspace.moreFeatures.companyCards.feed.features.automaticImport' as const,
-        },
-    ];
-    const companyCardFeatures = features
-        .filter((feature) => feature.icon !== null)
-        .map((feature) => ({
-            icon: feature.icon,
-            translationKey: feature.translationKey,
-        }));
-
     const getCompanyCardIllustration = () => {
         const currency = policy?.outputCurrency ?? '';
 
@@ -97,16 +72,8 @@ function WorkspaceCompanyCardPageEmptyState({policyID, shouldShowGBDisclaimer, c
         return illustrations.CompanyCardsEmptyStateGeneric;
     };
 
-    const handleCtaPress = () => {
+    const continueAddCardsFlow = () => {
         if (!policy?.id) {
-            return;
-        }
-        if (isActingAsDelegate) {
-            showDelegateNoAccessModal();
-            return;
-        }
-        if (!isUserValidated) {
-            Navigation.navigate(ROUTES.WORKSPACE_COMPANY_CARDS_VERIFY_ACCOUNT.getRoute(policy.id));
             return;
         }
         if (otherFeeds.length > 0) {
@@ -114,7 +81,25 @@ function WorkspaceCompanyCardPageEmptyState({policyID, shouldShowGBDisclaimer, c
             return;
         }
         clearAddNewCardFlow();
-        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARDS_ADD_NEW.path));
+        // Pass an explicit base path: this also runs as the verify-account resume callback, when the active route is whatever the verify page navigated back to.
+        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARDS_ADD_NEW.path, ROUTES.WORKSPACE_COMPANY_CARDS.getRoute(policy.id)));
+    };
+
+    const {isUserValidated, verifyAccountAndResume} = useVerifyAccountAndResume(() => continueAddCardsFlow());
+
+    const handleCtaPress = () => {
+        if (!policy?.id) {
+            return;
+        }
+        if (isDelegateAccessRestricted) {
+            showDelegateNoAccessModal();
+            return;
+        }
+        if (!isUserValidated) {
+            verifyAccountAndResume(undefined);
+            return;
+        }
+        continueAddCardsFlow();
     };
 
     return (
@@ -127,7 +112,6 @@ function WorkspaceCompanyCardPageEmptyState({policyID, shouldShowGBDisclaimer, c
                 />
             )}
             <FeatureList
-                menuItems={companyCardFeatures as FeatureListItem[]}
                 title={translate('workspace.moreFeatures.companyCards.feed.title')}
                 subtitle={translate('workspace.moreFeatures.companyCards.feed.subtitle')}
                 ctaText={translate('workspace.companyCards.addCards')}
@@ -141,7 +125,17 @@ function WorkspaceCompanyCardPageEmptyState({policyID, shouldShowGBDisclaimer, c
                 illustrationContainerStyle={styles.getEmptyStateCompanyCardsIllustrationContainer(shouldUseNarrowLayout)}
                 titleStyles={styles.textHeadlineH1}
                 isButtonDisabled={workspaceAccountID === CONST.DEFAULT_NUMBER_ID}
-            />
+            >
+                {illustrations.CreditCardsNew !== null && (
+                    <FeatureList.Item icon={illustrations.CreditCardsNew}>{translate('workspace.moreFeatures.companyCards.feed.features.support')}</FeatureList.Item>
+                )}
+                {illustrations.HandCard !== null && (
+                    <FeatureList.Item icon={illustrations.HandCard}>{translate('workspace.moreFeatures.companyCards.feed.features.assignCards')}</FeatureList.Item>
+                )}
+                {illustrations.MagnifyingGlassMoney !== null && (
+                    <FeatureList.Item icon={illustrations.MagnifyingGlassMoney}>{translate('workspace.moreFeatures.companyCards.feed.features.automaticImport')}</FeatureList.Item>
+                )}
+            </FeatureList>
             {!!shouldShowGBDisclaimer && <Text style={[styles.textMicroSupporting, styles.m5]}>{translate('workspace.companyCards.ukRegulation')}</Text>}
         </View>
     );

@@ -1,14 +1,15 @@
 import type {FullScreenLoadingIndicatorIconSize} from '@components/FullscreenLoadingIndicator';
 
-import type {SkeletonSpanReasonAttributes} from '@libs/telemetry/useSkeletonSpan';
-
 import type CONST from '@src/CONST';
 
 import type {ImagePrefetchOptions, ImageSource} from 'expo-image';
-import type {ImageRequireSource, ImageResizeMode, ImageStyle, ImageURISource, StyleProp, ViewStyle} from 'react-native';
+import type {ImageProps as RNImageProps, ImageRequireSource, ImageStyle, ImageURISource, StyleProp, TextStyle, ViewStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
 type ExpoImageSource = ImageSource | number | ImageSource[];
+
+/** The style expo-image accepts: an image style plus the text styles it uses for SF Symbols on iOS */
+type ExpoImageStyle = ImageStyle & Pick<TextStyle, 'fontWeight' | 'color' | 'fontSize'>;
 
 type ImageObjectPosition = ValueOf<typeof CONST.IMAGE_OBJECT_POSITION>;
 
@@ -29,16 +30,17 @@ type BaseImageProps = {
     /** Called when the image starts to load. */
     onLoadStart?: () => void;
 
-    /** Styles for the Image */
-    style?: StyleProp<ImageStyle>;
-
-    /** The image cache policy */
+    style?: StyleProp<ExpoImageStyle>;
     cachePolicy?: ImagePrefetchOptions['cachePolicy'];
 
     /** Priorities for completing loads. If more than one load is queued at a time,
      *  the load with the higher priority will be started first.
      *  Maps to SDWebImageHighPriority (iOS) and Glide.Priority.IMMEDIATE (Android). */
     priority?: ValueOf<typeof CONST.IMAGE_LOADING_PRIORITY> | null;
+
+    /** Identity of the picture for the native view. Defaults to a key derived from the source, which clears the view every
+     *  time the same picture changes URI (a fresh attachment goes picker path, cache copy, remote URL). Ignored on web. */
+    recyclingKey?: string;
 };
 
 type ImageOwnProps = BaseImageProps & {
@@ -49,16 +51,10 @@ type ImageOwnProps = BaseImageProps & {
     isAuthTokenRequired?: boolean;
 
     /** How should the image fit within its container */
-    resizeMode?: ImageResizeMode;
+    resizeMode?: RNImageProps['resizeMode'];
 
-    /** The size of the loading indicator */
     loadingIconSize?: FullScreenLoadingIndicatorIconSize;
-
-    /** The style of the loading indicator */
     loadingIndicatorStyles?: StyleProp<ViewStyle>;
-
-    /** Reason attributes for skeleton span telemetry */
-    reasonAttributes?: SkeletonSpanReasonAttributes;
 
     /** Event for when the image begins loading */
     onLoadStart?: () => void;
@@ -66,13 +62,11 @@ type ImageOwnProps = BaseImageProps & {
     /** Event for when the image finishes loading */
     onLoadEnd?: () => void;
 
-    /** Error handler */
     onError?: () => void;
 
-    /** Progress events while the image is downloading */
-    onProgress?: () => void;
+    /** Download progress. Not emitted on web, nor natively when the response has no Content-Length. */
+    onProgress?: (event: {loaded: number; total: number}) => void;
 
-    /** The object position of image */
     objectPosition?: ImageObjectPosition;
 
     /**
@@ -88,4 +82,4 @@ type ImageOwnProps = BaseImageProps & {
 
 type ImageProps = ImageOwnProps;
 
-export type {BaseImageProps, ImageProps, ImageOnLoadEvent, ImageObjectPosition};
+export type {BaseImageProps, ExpoImageStyle, ImageProps, ImageOnLoadEvent, ImageObjectPosition};

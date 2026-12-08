@@ -3,6 +3,7 @@ import {ModalActions} from '@components/Modal/Global/ModalContext';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useLocalize from '@hooks/useLocalize';
 
+import getNavigationActionForReplay from '@libs/Navigation/helpers/getNavigationActionForReplay';
 import navigationRef from '@libs/Navigation/navigationRef';
 import {useRegisterTabSwitchGuard} from '@libs/Navigation/TabSwitchGuardContext';
 
@@ -24,6 +25,7 @@ function useDiscardChangesConfirmation({
     onVisibilityChange,
     onConfirm,
     onTabSwitchDiscard,
+    shouldCloseRHPOnDiscard = false,
 }: UseDiscardChangesConfirmationOptions): DiscardChangesConfirmation {
     const route = useRoute();
     const {translate} = useLocalize();
@@ -40,7 +42,13 @@ function useDiscardChangesConfirmation({
     });
     const hasUnsavedChanges = () => isFocused && !isSavingRef.current && getHasUnsavedChanges();
 
+    // Callers derive dirtiness from current values and baselines, so this is safe to read during render.
+    // The save suppression stays out of it because `isSavingRef` is a ref: the callback below applies that.
+    const shouldPreventRemove = isFocused && getHasUnsavedChanges();
+
     useRegisterTabSwitchGuard(route.name, hasUnsavedChanges, onTabSwitchDiscard, onCancel);
+
+    const getActionToReplay = (action: NavigationAction) => (shouldCloseRHPOnDiscard ? getNavigationActionForReplay(action) : action);
 
     const showDiscardModal = (blockedAction?: NavigationAction) => {
         blockedNavigationAction.current = blockedAction;
@@ -57,7 +65,7 @@ function useDiscardChangesConfirmation({
             const confirmNavigation = () => {
                 isReplayingBlockedNavigation.current = true;
                 if (blockedNavigationAction.current) {
-                    navigationRef.current?.dispatch(blockedNavigationAction.current);
+                    navigationRef.current?.dispatch(getActionToReplay(blockedNavigationAction.current));
                     blockedNavigationAction.current = undefined;
                 } else {
                     navigationRef.current?.goBack();
@@ -70,10 +78,10 @@ function useDiscardChangesConfirmation({
         });
     };
 
-    usePreventRemove(true, ({data}: {data: {action: NavigationAction}}) => {
+    usePreventRemove(shouldPreventRemove, ({data}: {data: {action: NavigationAction}}) => {
         // The action delivered here carries react-navigation's visited-routes marker, so re-dispatching it skips this screen's prevention
         if (isReplayingBlockedNavigation.current || !hasUnsavedChanges()) {
-            navigationRef.current?.dispatch(data.action);
+            navigationRef.current?.dispatch(getActionToReplay(data.action));
             return;
         }
         if (isDiscardModalOpen.current) {

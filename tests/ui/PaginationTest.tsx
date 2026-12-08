@@ -10,7 +10,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportAction} from '@src/types/onyx';
 
 /* eslint-disable @typescript-eslint/naming-convention */
-import * as NativeNavigation from '@react-navigation/native';
 import {addSeconds, format, subMinutes} from 'date-fns';
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -45,6 +44,8 @@ const LIST_CONTENT_SIZE = {
     height: 600,
 };
 const TEN_MINUTES_AGO = subMinutes(new Date(), 10);
+
+const LIST_POSITION_CORRECTION_SETTLE_MS = 150;
 
 const REPORT_ID = '1';
 const COMMENT_LINKING_REPORT_ID = '2';
@@ -101,7 +102,7 @@ async function navigateToSidebarOption(reportID: string): Promise<void> {
     const optionRow = screen.getByTestId(reportID);
     fireEvent(optionRow, 'press');
     await waitFor(() => {
-        (NativeNavigation as NativeNavigationMock).triggerTransitionEnd();
+        jest.requireMock<NativeNavigationMock>('@react-navigation/native').triggerTransitionEnd();
     });
     // ReportScreen relies on the onLayout event to receive updates from onyx.
     triggerListLayout(reportID);
@@ -231,7 +232,7 @@ async function signInAndGetApp(): Promise<void> {
     await waitForBatchedUpdatesWithAct();
 
     // Start listening for pusher events after navigation settles.
-    subscribeToUserEvents(USER_A_ACCOUNT_ID, USER_A_EMAIL, () => {}, undefined);
+    subscribeToUserEvents(USER_A_ACCOUNT_ID, USER_A_EMAIL, () => {}, TestHelper.formatPhoneNumber, undefined);
     await waitForBatchedUpdates();
 
     await Promise.all([
@@ -368,7 +369,7 @@ describe('Pagination', () => {
         const link = screen.getByText('Link 1');
         fireEvent(link, 'press');
         await waitFor(() => {
-            (NativeNavigation as NativeNavigationMock).triggerTransitionEnd();
+            jest.requireMock<NativeNavigationMock>('@react-navigation/native').triggerTransitionEnd();
         });
         // Due to https://github.com/facebook/react-native/commit/3485e9ed871886b3e7408f90d623da5c018da493
         // we need to scroll too to trigger `onStartReached` which triggers other updates
@@ -392,6 +393,14 @@ describe('Pagination', () => {
         TestHelper.expectAPICommandToHaveBeenCalledWith('OpenReport', 1, {reportID: REPORT_ID, reportActionID: '5'});
         TestHelper.expectAPICommandToHaveBeenCalled('GetOlderActions', 0);
         TestHelper.expectAPICommandToHaveBeenCalledWith('GetNewerActions', 0, {reportID: REPORT_ID, reportActionID: '5'});
+
+        // FlashList ignores scroll events for 100 ms after it keeps the visible messages in place for the newer page.
+        await act(
+            () =>
+                new Promise<void>((resolve) => {
+                    setTimeout(resolve, LIST_POSITION_CORRECTION_SETTLE_MS);
+                }),
+        );
 
         // Simulate the maintainVisibleContentPosition scroll adjustment, so it is now possible to scroll down more.
         scrollToOffset(500);

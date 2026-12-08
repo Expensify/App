@@ -6,6 +6,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import Animations, {InternalPlatformAnimations} from '@libs/Navigation/PlatformStackNavigation/navigationOptions/animation';
 import Presentation from '@libs/Navigation/PlatformStackNavigation/navigationOptions/presentation';
 import type {PlatformStackNavigationOptions} from '@libs/Navigation/PlatformStackNavigation/types';
+import {toViewStyle} from '@libs/WebOnlyStyleUtils';
 
 import variables from '@styles/variables';
 
@@ -54,6 +55,8 @@ const useRootNavigatorScreenOptions = () => {
             animationTypeForReplace: 'pop',
             web: {
                 presentation: Presentation.TRANSPARENT_MODAL,
+                // The wide RHP draws its own scrim (BaseOverlay), so drop react-navigation's dark card overlay behind the floating card. Narrow keeps it, as nothing else dims the background there.
+                cardOverlayEnabled: shouldUseNarrowLayout,
                 cardStyleInterpolator: (props: StackCardInterpolationProps) =>
                     modalCardStyleInterpolator({
                         props,
@@ -67,23 +70,23 @@ const useRootNavigatorScreenOptions = () => {
             presentation: Presentation.TRANSPARENT_MODAL,
             web: {
                 cardOverlayEnabled: false,
-                cardStyle: {
+                cardStyle: toViewStyle({
                     ...StyleUtils.getNavigationModalCardStyle(),
                     backgroundColor: 'transparent',
                     width: '100%',
                     top: 0,
                     left: 0,
                     position: 'fixed',
-                },
+                    paddingLeft: 'env(safe-area-inset-left)',
+                    paddingRight: 'env(safe-area-inset-right)',
+                }),
                 cardStyleInterpolator: (props: StackCardInterpolationProps) => modalCardStyleInterpolator({props, enter: onboardingEnter}),
             },
         },
         centeredModalNavigator: {
             presentation: Presentation.TRANSPARENT_MODAL,
             native: {
-                contentStyle: {
-                    ...StyleUtils.getBackgroundColorWithOpacityStyle(theme.overlay, variables.overlayOpacity),
-                },
+                contentStyle: StyleUtils.getBackgroundColorWithOpacityStyle(theme.overlay, variables.overlayOpacity),
             },
             animation: InternalPlatformAnimations.FADE,
         },
@@ -113,7 +116,7 @@ const useRootNavigatorScreenOptions = () => {
             animation: Animations.NONE,
             web: {
                 cardStyleInterpolator: (props: StackCardInterpolationProps) => modalCardStyleInterpolator({props, enter: {kind: 'none'}, applySidePanelOffset: true}),
-                cardStyle: shouldUseNarrowLayout ? {...StyleUtils.getNavigationModalCardStyle(), paddingLeft: 0} : {...themeStyles.h100, width: '100%'},
+                cardStyle: shouldUseNarrowLayout ? StyleUtils.getStyleWithEnvSafeAreaPadding(StyleUtils.getNavigationModalCardStyle()) : {...themeStyles.h100, width: '100%'},
             },
         },
     } satisfies RootNavigatorScreenOptions;

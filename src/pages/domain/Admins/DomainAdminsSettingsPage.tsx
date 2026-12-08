@@ -1,4 +1,4 @@
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
+import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import RenderHTML from '@components/RenderHTML';
 
@@ -17,6 +17,7 @@ import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOpt
 
 import {clearSetPrimaryContactError, clearToggleConsolidatedDomainBillingErrors, toggleConsolidatedDomainBilling} from '@userActions/Domain';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
@@ -48,16 +49,18 @@ function DomainAdminsSettingsPage({route}: DomainAdminsSettingsPageProps) {
                 errors={getLatestError(domainErrors?.technicalContactEmailErrors)}
                 onClose={() => clearSetPrimaryContactError(domainAccountID)}
             >
-                <MenuItemWithTopDescription
-                    description={translate('domain.admins.primaryContact')}
-                    title={technicalContactSettings?.technicalContactEmail}
-                    shouldShowRightIcon
+                <MenuItemField
+                    sentryLabel={CONST.SENTRY_LABEL.DOMAIN.ADMINS.PRIMARY_CONTACT}
+                    name={translate('domain.admins.primaryContact')}
                     onPress={() => Navigation.navigate(ROUTES.DOMAIN_ADD_PRIMARY_CONTACT.getRoute(domainAccountID))}
+                    linkRoute={ROUTES.DOMAIN_ADD_PRIMARY_CONTACT.getRoute(domainAccountID)}
+                    value={technicalContactSettings?.technicalContactEmail}
                 />
             </OfflineWithFeedback>
             <ToggleSettingOptionRow
                 wrapperStyle={[styles.mv3, styles.ph5]}
                 switchAccessibilityLabel={translate('domain.admins.consolidatedDomainBilling')}
+                switchSentryLabel={CONST.SENTRY_LABEL.DOMAIN.ADMINS.CONSOLIDATED_DOMAIN_BILLING_SWITCH}
                 isActive={!!technicalContactSettings?.technicalContactEmail && !!technicalContactSettings?.useTechnicalContactBillingCard}
                 disabled={!technicalContactSettings?.technicalContactEmail}
                 onToggle={(value) => {

@@ -1,5 +1,5 @@
 import BlockingView from '@components/BlockingViews/BlockingView';
-import Button from '@components/ButtonComposed';
+import Button from '@components/Button';
 import FixedFooter from '@components/FixedFooter';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import RenderHTML from '@components/RenderHTML';
@@ -49,6 +49,7 @@ function ImTeacherUpdateEmailPage() {
             />
             <FixedFooter style={[styles.flexGrow0]}>
                 <Button
+                    sentryLabel={CONST.SENTRY_LABEL.SETTINGS_TEACHERS_UNITE.UPDATE_EMAIL_BUTTON}
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                     size={CONST.BUTTON_SIZE.LARGE}
                     accessibilityLabel={translate('teachersUnitePage.updateEmail')}

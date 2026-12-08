@@ -8,7 +8,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import Navigation from '@libs/Navigation/Navigation';
 import {generateReportID} from '@libs/ReportUtils';
-import type {SkeletonSpanReasonAttributes} from '@libs/telemetry/useSkeletonSpan';
 
 import {startMoneyRequest} from '@userActions/IOU/MoneyRequest';
 
@@ -26,6 +25,7 @@ import {View} from 'react-native';
  *     - Else re-route to the login page
  */
 function SubmitExpensePage() {
+    const [session] = useOnyx(ONYXKEYS.SESSION);
     const styles = useThemeStyles();
     const isUnmounted = useRef(false);
     const [draftTransactionIDs] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: validTransactionDraftIDsSelector});
@@ -39,7 +39,7 @@ function SubmitExpensePage() {
                 Navigation.goBack();
                 startMoneyRequest(CONST.IOU.TYPE.SUBMIT, generateReportID(), draftTransactionIDs);
             });
-        });
+        }, session);
     });
 
     useEffect(
@@ -49,17 +49,10 @@ function SubmitExpensePage() {
         [],
     );
 
-    const reasonAttributes: SkeletonSpanReasonAttributes = {
-        context: 'SubmitExpensePage',
-    };
-
     return (
         <ScreenWrapper testID="SubmitExpensePage">
             <View style={[styles.borderBottom]}>
-                <ReportHeaderSkeletonView
-                    onBackButtonPress={Navigation.goBack}
-                    reasonAttributes={reasonAttributes}
-                />
+                <ReportHeaderSkeletonView onBackButtonPress={Navigation.goBack} />
             </View>
             <ReportActionsSkeletonView />
         </ScreenWrapper>

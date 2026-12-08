@@ -1,4 +1,4 @@
-import Avatar from '@components/Avatar';
+import UserAvatar from '@components/Avatar/UserAvatar';
 import Lottie from '@components/Lottie';
 import LottieAnimations from '@components/LottieAnimations';
 
@@ -29,14 +29,15 @@ function ConciergeAnimatedAvatar() {
     const [ANIMATION] = useState(() => ANIMATION_VARIANTS[Math.floor(Math.random() * ANIMATION_VARIANTS.length)]);
 
     return (
+        // The thinking animations draw outside of the avatar circle, because scripts/fixLottieAssets.ts removes the mattes that clipped them, so this container has to do it
         <View style={[StyleUtils.getAvatarStyle(CONST.AVATAR_SIZE.DEFAULT), styles.overflowHidden]}>
             {/* Plain Concierge avatar shown underneath while the Lottie animation isn't ready yet. Lottie renders a
                 transparent placeholder until it loads, so the static image fills the grey gap and the animation
                 paints over it once it starts. */}
             <View style={styles.pAbsolute}>
-                <Avatar
+                <UserAvatar
                     source={CONST.CONCIERGE_ICON_URL}
-                    type={CONST.ICON_TYPE_AVATAR}
+                    accountID={CONST.ACCOUNT_ID.CONCIERGE}
                     size={CONST.AVATAR_SIZE.DEFAULT}
                 />
             </View>

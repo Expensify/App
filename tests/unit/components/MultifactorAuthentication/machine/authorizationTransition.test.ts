@@ -268,7 +268,8 @@ describe('MFA authorization', () => {
             await waitFor(actor, (current) => current.matches(EXECUTING_SCENARIO_ACTION));
 
             // Then the action gets the scenario's runner plus the ceremony's signature and method, which the backend needs to accept it
-            expect(receivedInput).toEqual({runScenarioAction: context.runScenarioAction, signedChallenge: MFA_TEST_SIGNED_CHALLENGE, authenticationMethod: MFA_TEST_AUTH_METHOD});
+            expect(receivedInput).toMatchObject({runScenarioAction: context.runScenarioAction, signedChallenge: MFA_TEST_SIGNED_CHALLENGE, authenticationMethod: MFA_TEST_AUTH_METHOD});
+            expect(receivedInput?.abortController.signal.aborted).toBe(false);
 
             actor.stop();
         });

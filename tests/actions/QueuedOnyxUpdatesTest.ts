@@ -68,17 +68,17 @@ jest.mock('@src/CONFIG', () => ({
 // the (mocked, partial) CONFIG at load time. Mock Log so that chain never loads.
 jest.mock('@libs/Log');
 
-function getOnyxUpdateValue<T>(key: string): T | undefined {
-    return queuedOnyxUpdates.find((item) => item.key === key)?.value as T | undefined;
+function getOnyxUpdateValue(key: string) {
+    return queuedOnyxUpdates.find((item) => item.key === key)?.value;
 }
 
-async function testOnyxKeyValue<T>(key: OnyxKey): Promise<void> {
-    const expectedValue = getOnyxUpdateValue<T>(key);
+async function testOnyxKeyValue(key: OnyxKey): Promise<void> {
+    const expectedValue = getOnyxUpdateValue(key);
     return new Promise<void>((resolve) => {
         const connection = Onyx.connect({
             key,
             callback: (value) => {
-                Onyx.disconnect(connection);
+                connection.unsubscribe();
 
                 expect(value).toEqual(expectedValue);
                 resolve();
@@ -119,7 +119,7 @@ describe('actions/QueuedOnyxUpdates', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT}2175919089355165`,
                     callback: (report) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         expect(report).toBeUndefined();
 
                         resolve();
@@ -131,7 +131,7 @@ describe('actions/QueuedOnyxUpdates', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}2175919089355165`,
                     callback: (report) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         expect(report).toBeUndefined();
 
                         resolve();
@@ -162,7 +162,7 @@ describe('actions/QueuedOnyxUpdates', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT}2175919089355165`,
                     callback: (report) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         expect(report).toEqual(getOnyxUpdateValue(`${ONYXKEYS.COLLECTION.REPORT}2175919089355165`));
 
                         resolve();
@@ -174,7 +174,7 @@ describe('actions/QueuedOnyxUpdates', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}2175919089355165`,
                     callback: (reportActions) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         expect(reportActions).toEqual(getOnyxUpdateValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}2175919089355165`));
 
                         resolve();

@@ -1,12 +1,17 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
+import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
+
+import type {WriteReadyBarrier} from '@libs/API';
 import * as API from '@libs/API';
 import type {SendInvoiceParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import DateUtils from '@libs/DateUtils';
-import {deferOrExecuteWrite} from '@libs/deferredLayoutWrite';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import Log from '@libs/Log';
+import {buildPersonalDetailsUpdate} from '@libs/PersonalDetailsUtils';
+import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
+import {resolveCurrentTaxCode} from '@libs/PolicyUtils';
 import {getReportActionHtml, getReportActionText} from '@libs/ReportActionsUtils';
 import type {OptimisticChatReport, OptimisticCreatedReportAction, OptimisticIOUReportAction} from '@libs/ReportUtils';
 import {
@@ -18,16 +23,16 @@ import {
     getPersonalDetailsForAccountID,
 } from '@libs/ReportUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
-import {addOptimization} from '@libs/telemetry/submitFollowUpAction';
 import {buildOptimisticTransaction} from '@libs/TransactionUtils';
 
 import {buildOptimisticPolicyRecentlyUsedTags} from '@userActions/Policy/Tag';
-import {notifyNewAction} from '@userActions/Report';
+import {notifyNewAction} from '@userActions/Report/reportActionSubscribers';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/IOU';
+import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {InvoiceReceiver, InvoiceReceiverType} from '@src/types/onyx/Report';
 import type {OnyxData} from '@src/types/onyx/Request';
 import type {Receipt} from '@src/types/onyx/Transaction';
@@ -41,8 +46,9 @@ import type BasePolicyParams from './types/BasePolicyParams';
 
 import {getAllPersonalDetails} from '.';
 import {getReceiptError, mergePolicyRecentlyUsedCategories, mergePolicyRecentlyUsedCurrencies} from './MoneyRequestBuilder';
-import {highlightTransactionOnSearchRouteIfNeeded} from './NavigationHelpers';
+import resolveWriteBarrier from './resolveWriteBarrier';
 import {getSearchOnyxUpdate} from './SearchUpdate';
+import signalExpenseAddedGrowl from './signalExpenseAddedGrowl';
 
 type SendInvoiceInformation = {
     senderWorkspaceID: string | undefined;
@@ -68,13 +74,14 @@ type SendInvoiceInformation = {
         | typeof ONYXKEYS.PERSONAL_DETAILS_LIST
         | typeof ONYXKEYS.COLLECTION.POLICY
         | typeof ONYXKEYS.COLLECTION.SNAPSHOT
+        | typeof ONYXKEYS.SEARCH_SNAPSHOT_ACCESS
         | typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE
     >;
 };
 
 type SendInvoiceOptions = {
     transaction: OnyxEntry<OnyxTypes.Transaction>;
-    currentUserAccountID: number;
+    currentUserPersonalDetails: CurrentUserPersonalDetails;
     policyRecentlyUsedCurrencies: string[];
     invoiceChatReport?: OnyxEntry<OnyxTypes.Report>;
     invoiceChatReportID?: string;
@@ -90,6 +97,9 @@ type SendInvoiceOptions = {
     senderPolicyTags: OnyxEntry<OnyxTypes.PolicyTagLists>;
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
     delegateAccountID: number | undefined;
+    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
+    /** Readiness barrier the API write waits on, handed down by whoever triggered the navigation. */
+    writeBarrier?: WriteReadyBarrier;
 };
 
 type BuildOnyxDataForInvoiceParams = {
@@ -119,6 +129,7 @@ type BuildOnyxDataForInvoiceParams = {
     companyName?: string;
     companyWebsite?: string;
     participant?: Participant;
+    currentUserPersonalDetails: CurrentUserPersonalDetails;
 };
 
 /** Builds the Onyx data for an invoice */
@@ -136,9 +147,10 @@ function buildOnyxDataForInvoice(
     | typeof ONYXKEYS.PERSONAL_DETAILS_LIST
     | typeof ONYXKEYS.COLLECTION.POLICY
     | typeof ONYXKEYS.COLLECTION.SNAPSHOT
+    | typeof ONYXKEYS.SEARCH_SNAPSHOT_ACCESS
     | typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE
 > {
-    const {chat, iou, transactionParams, policyParams, optimisticData: optimisticDataParams, companyName, companyWebsite, participant} = invoiceParams;
+    const {chat, iou, transactionParams, policyParams, optimisticData: optimisticDataParams, companyName, companyWebsite, participant, currentUserPersonalDetails} = invoiceParams;
     const transaction = transactionParams.transaction;
 
     const clearedPendingFields = Object.fromEntries(Object.keys(transactionParams.transaction.pendingFields ?? {}).map((key) => [key, null]));
@@ -155,6 +167,7 @@ function buildOnyxDataForInvoice(
             | typeof ONYXKEYS.PERSONAL_DETAILS_LIST
             | typeof ONYXKEYS.COLLECTION.POLICY
             | typeof ONYXKEYS.COLLECTION.SNAPSHOT
+            | typeof ONYXKEYS.SEARCH_SNAPSHOT_ACCESS
         >
     > = [
         {
@@ -320,16 +333,8 @@ function buildOnyxDataForInvoice(
             redundantParticipants[accountID] = null;
         }
 
-        optimisticData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: ONYXKEYS.PERSONAL_DETAILS_LIST,
-            value: optimisticDataParams.personalDetailListAction,
-        });
-        successData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: ONYXKEYS.PERSONAL_DETAILS_LIST,
-            value: successPersonalDetailListAction,
-        });
+        optimisticData.push(buildPersonalDetailsUpdate(optimisticDataParams.personalDetailListAction));
+        successData.push(buildPersonalDetailsUpdate(successPersonalDetailListAction));
     }
 
     successData.push(
@@ -580,6 +585,7 @@ function buildOnyxDataForInvoice(
     const searchUpdate = getSearchOnyxUpdate({
         transaction,
         participant,
+        currentUserPersonalDetails,
         iouReport: iou.report,
         iouAction: iou.action,
         policy: policyParams.policy,
@@ -621,7 +627,7 @@ function getReceiverType(receiverParticipant: Participant | InvoiceReceiver | un
 /** Gathers all the data needed to create an invoice. */
 function getSendInvoiceInformation({
     transaction,
-    currentUserAccountID,
+    currentUserPersonalDetails,
     policyRecentlyUsedCurrencies,
     invoiceChatReport,
     invoiceChatReportID,
@@ -636,13 +642,30 @@ function getSendInvoiceInformation({
     senderPolicyTags,
     formatPhoneNumber,
     delegateAccountID,
+    getCurrencyDecimals,
 }: SendInvoiceOptions): SendInvoiceInformation {
-    const {amount = 0, currency = '', created = '', merchant = '', category = '', tag = '', taxCode = '', taxAmount = 0, taxValue, billable, comment, participants} = transaction ?? {};
+    const currentUserAccountID = currentUserPersonalDetails.accountID;
+    const {
+        amount = 0,
+        currency = '',
+        created = '',
+        merchant = '',
+        category = '',
+        tag = '',
+        taxCode: transactionTaxCode = '',
+        taxAmount = 0,
+        taxValue,
+        billable,
+        comment,
+        participants,
+    } = transaction ?? {};
+    const taxCode = resolveCurrentTaxCode(policy, transactionTaxCode);
     const trimmedComment = (comment?.comment ?? '').trim();
     const senderWorkspaceID = participants?.find((participant) => participant?.isSender)?.policyID;
     const receiverParticipant: Participant | InvoiceReceiver | undefined =
         participants?.find((participant) => participant?.accountID && !participant?.isSender) ?? invoiceChatReport?.invoiceReceiver;
     const receiverAccountID = receiverParticipant && 'accountID' in receiverParticipant && receiverParticipant.accountID ? receiverParticipant.accountID : CONST.DEFAULT_NUMBER_ID;
+    const receiverLogin = addSMSDomainIfPhoneNumber(receiverParticipant && 'login' in receiverParticipant && receiverParticipant.login ? receiverParticipant.login : '');
     let receiver = getPersonalDetailsForAccountID(receiverAccountID);
     let optimisticPersonalDetailListAction = {};
 
@@ -662,14 +685,7 @@ function getSendInvoiceInformation({
     }
 
     // STEP 2: Create a new optimistic invoice report.
-    const optimisticInvoiceReport = buildOptimisticInvoiceReport(
-        chatReport.reportID,
-        senderWorkspaceID,
-        receiverAccountID,
-        receiver.displayName ?? (receiverParticipant as Participant)?.login ?? '',
-        amount,
-        currency,
-    );
+    const optimisticInvoiceReport = buildOptimisticInvoiceReport(chatReport.reportID, senderWorkspaceID, receiverAccountID, amount, currency);
 
     // STEP 3: Build optimistic receipt and transaction
     const optimisticTransaction = buildOptimisticTransaction({
@@ -702,7 +718,6 @@ function getSendInvoiceInformation({
     // STEP 4: Add optimistic personal details for participant
     const shouldCreateOptimisticPersonalDetails = isNewChatReport && !getAllPersonalDetails()[receiverAccountID];
     if (shouldCreateOptimisticPersonalDetails) {
-        const receiverLogin = receiverParticipant && 'login' in receiverParticipant && receiverParticipant.login ? receiverParticipant.login : '';
         receiver = {
             accountID: receiverAccountID,
             displayName: formatPhoneNumber(receiverLogin),
@@ -711,14 +726,17 @@ function getSendInvoiceInformation({
         };
 
         optimisticPersonalDetailListAction = {[receiverAccountID]: receiver};
+    } else if (!receiver.login) {
+        receiver = {...receiver, login: receiverLogin};
     }
 
     // STEP 5: Build optimistic reportActions.
-    const reportPreviewAction = buildOptimisticReportPreview(chatReport, optimisticInvoiceReport, trimmedComment, optimisticTransaction, undefined, undefined, delegateAccountID);
+    const reportPreviewAction = buildOptimisticReportPreview(chatReport, optimisticInvoiceReport, getCurrencyDecimals, delegateAccountID, trimmedComment, optimisticTransaction);
     optimisticInvoiceReport.parentReportActionID = reportPreviewAction.reportActionID;
     chatReport.lastVisibleActionCreated = reportPreviewAction.created;
     const [optimisticCreatedActionForChat, optimisticCreatedActionForIOUReport, iouAction, optimisticTransactionThread, optimisticCreatedActionForTransactionThread] =
         buildOptimisticMoneyRequestEntities({
+            getCurrencyDecimals,
             iouReport: optimisticInvoiceReport,
             type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
             amount,
@@ -748,6 +766,7 @@ function getSendInvoiceInformation({
             policyRecentlyUsedTags: optimisticPolicyRecentlyUsedTags,
         },
         participant: receiver,
+        currentUserPersonalDetails,
         companyName,
         companyWebsite,
     });
@@ -769,7 +788,7 @@ function getSendInvoiceInformation({
 }
 
 function sendInvoice({
-    currentUserAccountID,
+    currentUserPersonalDetails,
     transaction,
     policyRecentlyUsedCurrencies,
     invoiceChatReport,
@@ -786,6 +805,8 @@ function sendInvoice({
     senderPolicyTags,
     formatPhoneNumber,
     delegateAccountID,
+    getCurrencyDecimals,
+    writeBarrier,
 }: SendInvoiceOptions) {
     const parsedComment = getParsedComment(transaction?.comment?.comment?.trim() ?? '');
     if (transaction?.comment) {
@@ -807,7 +828,7 @@ function sendInvoice({
         onyxData,
     } = getSendInvoiceInformation({
         transaction,
-        currentUserAccountID,
+        currentUserPersonalDetails,
         policyRecentlyUsedCurrencies,
         invoiceChatReportID,
         invoiceChatReport,
@@ -822,6 +843,7 @@ function sendInvoice({
         senderPolicyTags: senderPolicyTags ?? {},
         formatPhoneNumber,
         delegateAccountID,
+        getCurrencyDecimals,
     });
 
     const parameters: SendInvoiceParams = {
@@ -829,7 +851,7 @@ function sendInvoice({
         createdReportActionIDForThread,
         reportActionID,
         senderWorkspaceID,
-        accountID: currentUserAccountID,
+        accountID: currentUserPersonalDetails.accountID,
         amount: transaction?.amount ?? 0,
         currency: transaction?.currency ?? '',
         comment: parsedComment,
@@ -850,19 +872,13 @@ function sendInvoice({
 
     playSound(SOUNDS.DONE);
 
-    const apiWrite = () => {
-        API.write(WRITE_COMMANDS.SEND_INVOICE, parameters, onyxData);
-    };
-
-    deferOrExecuteWrite(apiWrite, {
-        shouldDeferForSearch: false,
-        optimisticWatchKey: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
-        onDeferred: () => addOptimization(CONST.TELEMETRY.SUBMIT_OPTIMIZATION.DEFERRED_WRITE),
+    API.writeWhenReady(WRITE_COMMANDS.SEND_INVOICE, parameters, onyxData, resolveWriteBarrier({writeBarrier, optimisticWatchKey: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`}), {
+        onWriteStarted: () => notifyNewAction(invoiceRoom.reportID, undefined, true),
     });
 
-    highlightTransactionOnSearchRouteIfNeeded(isFromGlobalCreate, transactionID, CONST.SEARCH.DATA_TYPES.INVOICE);
-
-    notifyNewAction(invoiceRoom.reportID, undefined, true);
+    if (isFromGlobalCreate) {
+        signalExpenseAddedGrowl(transactionID, CONST.SEARCH.DATA_TYPES.INVOICE);
+    }
 }
 
 export {getReceiverType, getSendInvoiceInformation, sendInvoice};

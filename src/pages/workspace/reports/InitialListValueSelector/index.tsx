@@ -1,33 +1,39 @@
 import type {MenuItemBaseProps} from '@components/MenuItem';
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
+import MenuItem from '@components/MenuItem';
+import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 
 import useOnyx from '@hooks/useOnyx';
 
-import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
+
+import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import {DYNAMIC_ROUTES} from '@src/ROUTES';
+import type {Route} from '@src/ROUTES';
+import {authTokenTypeSelector} from '@src/selectors/Session';
 
-import type {ForwardedRef} from 'react';
+import type {ComponentRef, ForwardedRef} from 'react';
 
 import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
 
 type InitialListValueSelectorProps = Pick<MenuItemBaseProps, 'label' | 'rightLabel' | 'errorText'> & {
-    /** Currently selected value */
     value?: string;
 
     /** Function to call when the user selects a value */
     onInputChange?: (value: string) => void;
 
+    /** Route to the initial value picker */
+    route: Route;
+
     /** Reference to the outer element */
-    ref: ForwardedRef<View>;
+    ref: ForwardedRef<ComponentRef<typeof View>>;
 };
 
-function InitialListValueSelector({value = '', label = '', rightLabel, errorText = '', onInputChange, ref}: InitialListValueSelectorProps) {
+function InitialListValueSelector({value = '', label = '', rightLabel, errorText = '', onInputChange, route, ref}: InitialListValueSelectorProps) {
     const [formDraft] = useOnyx(ONYXKEYS.FORMS.WORKSPACE_REPORT_FIELDS_FORM_DRAFT);
+    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const draftInitialValue = formDraft?.initialValue ?? '';
 
     useEffect(() => {
@@ -55,16 +61,26 @@ function InitialListValueSelector({value = '', label = '', rightLabel, errorText
 
     return (
         <View>
-            <MenuItemWithTopDescription
+            <MenuItem.Root
+                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.REPORT_FIELDS.CREATE_INITIAL_VALUE}
                 ref={ref}
-                shouldShowRightIcon
-                title={value}
-                description={label}
-                rightLabel={rightLabel}
-                brickRoadIndicator={errorText ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined}
-                errorText={errorText}
-                onPress={() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_REPORT_FIELDS_INITIAL_LIST_VALUE.path))}
-            />
+                onPress={callIfAuthenticated(() => Navigation.navigate(route), session)}
+            >
+                <MenuItemField.Row
+                    name={label}
+                    value={value}
+                >
+                    {!value && !errorText && !!rightLabel && <MenuItem.RightLabel>{rightLabel}</MenuItem.RightLabel>}
+                    {!!errorText && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
+                    <MenuItem.Chevron />
+                </MenuItemField.Row>
+                {!!errorText && (
+                    <MenuItem.HelpText
+                        isError
+                        message={errorText}
+                    />
+                )}
+            </MenuItem.Root>
         </View>
     );
 }

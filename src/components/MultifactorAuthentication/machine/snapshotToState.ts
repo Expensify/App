@@ -5,6 +5,8 @@ import type {SnapshotFrom} from 'xstate';
 import type MFAMachine from './mfaMachine';
 import type {MfaContext, MfaModalState} from './types';
 
+import {isModalHiddenOnSuccess} from './mfaMachine';
+
 const MFA_STATE = CONST.MULTIFACTOR_AUTHENTICATION.MFA_STATE;
 
 type MfaSnapshot = SnapshotFrom<typeof MFAMachine>;
@@ -21,6 +23,9 @@ type MfaState = MfaContext & {
 
     /** Whether the cancel-confirmation dialog is currently visible. */
     isCancelConfirmVisible: boolean;
+
+    /** Whether the modal is invisible because the scenario hides it once its action succeeds. */
+    isModalHiddenOnSuccess: boolean;
 
     /** Whether the validate-code screen currently shows the inline invalid-code error. */
     showsInvalidCodeError: boolean;
@@ -60,6 +65,7 @@ function snapshotToState(snapshot: MfaSnapshot): MfaState {
         isValidateCodeFormSubmitting: snapshot.context.validateCodePresentationPhase === MFA_STATE.REQUESTING_REGISTRATION_CHALLENGE,
         isProcessingPrompt: snapshot.context.promptPresentationPhase === MFA_STATE.CREATING_CREDENTIAL || snapshot.context.promptPresentationPhase === MFA_STATE.AUTHORIZING,
         isAuthorizing: snapshot.context.promptPresentationPhase === MFA_STATE.AUTHORIZING,
+        isModalHiddenOnSuccess: isModalHiddenOnSuccess(snapshot.context),
         isCancelConfirmVisible: snapshot.matches({[MFA_STATE.OPEN]: {[MFA_STATE.CANCEL_CONFIRM]: MFA_STATE.CANCEL_CONFIRM_VISIBLE}}),
         showsInvalidCodeError: snapshot.matches({
             [MFA_STATE.OPEN]: {

@@ -5,8 +5,11 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getReportStatusColorStyle, getReportStatusTooltipTranslation, getReportStatusTranslation, getStatusBadgeBackgroundColor} from '@libs/ReportUtils';
+import {COPYABLE_TEXT_DATA_SET} from '@libs/SelectionScraper';
+import {isDeletedTransaction} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
+import type {Report} from '@src/types/onyx';
 
 import type {StyleProp, ViewStyle} from 'react-native';
 
@@ -17,32 +20,29 @@ import type {StyleProp, ViewStyle} from 'react-native';
 import React from 'react';
 import {View} from 'react-native';
 
-import type {ExpenseReportListItemType, TransactionListItemType, TransactionReportGroupListItemType} from './types';
+import type {ExpenseReportListItemType} from './types';
 
 import UserInfoCellsWithArrow from './UserInfoCellsWithArrow';
 
-function UserInfoAndActionButtonRow({
-    item,
-    shouldShowUserInfo,
-    containerStyles,
-    stateNum,
-    statusNum,
-    isSelected,
-}: {
-    item: TransactionReportGroupListItemType | TransactionListItemType | ExpenseReportListItemType;
+type UserInfoAndActionButtonRowProps = {
+    item: Pick<ExpenseReportListItemType, 'from' | 'to' | 'formattedFrom'> & Partial<Pick<Report, 'reportID'>>;
     shouldShowUserInfo: boolean;
     containerStyles?: StyleProp<ViewStyle>;
     stateNum: ExpenseReportListItemType['stateNum'];
     statusNum: ExpenseReportListItemType['statusNum'];
     isSelected?: boolean;
-}) {
+    shouldAllowStatusTextSelection?: boolean;
+};
+
+function UserInfoAndActionButtonRow({item, shouldShowUserInfo, containerStyles, stateNum, statusNum, isSelected, shouldAllowStatusTextSelection = false}: UserInfoAndActionButtonRowProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate} = useLocalize();
-    const statusText = getReportStatusTranslation({stateNum, statusNum, translate});
-    const reportStatusColorStyle = getReportStatusColorStyle(theme, stateNum, statusNum);
-    const badgeBackgroundColor = getStatusBadgeBackgroundColor(theme, stateNum, statusNum, undefined, isSelected);
-    const tooltipText = getReportStatusTooltipTranslation({stateNum, statusNum, translate});
+    const isDeleted = isDeletedTransaction(item);
+    const statusText = getReportStatusTranslation({stateNum, statusNum, translate, isDeleted});
+    const reportStatusColorStyle = getReportStatusColorStyle(theme, stateNum, statusNum, isDeleted);
+    const badgeBackgroundColor = getStatusBadgeBackgroundColor(theme, stateNum, statusNum, isDeleted, isSelected);
+    const tooltipText = getReportStatusTooltipTranslation({stateNum, statusNum, translate, isDeleted});
     const participantFromDisplayName = item.formattedFrom ?? item?.from?.displayName ?? '';
     return (
         <View style={[styles.pt0, styles.flexRow, styles.alignItemsCenter, shouldShowUserInfo ? styles.justifyContentBetween : styles.justifyContentEnd, styles.gap2, containerStyles]}>
@@ -62,12 +62,17 @@ function UserInfoAndActionButtonRow({
                 />
             )}
             {!!statusText && !!reportStatusColorStyle && (
-                <StatusBadge
-                    text={statusText}
-                    backgroundColor={badgeBackgroundColor}
-                    textColor={reportStatusColorStyle.textColor}
-                    tooltipText={tooltipText}
-                />
+                <View
+                    style={shouldAllowStatusTextSelection ? styles.userSelectText : styles.userSelectNone}
+                    dataSet={shouldAllowStatusTextSelection ? COPYABLE_TEXT_DATA_SET : {[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true}}
+                >
+                    <StatusBadge
+                        text={statusText}
+                        backgroundColor={badgeBackgroundColor}
+                        textColor={reportStatusColorStyle.textColor}
+                        tooltipText={tooltipText}
+                    />
+                </View>
             )}
         </View>
     );

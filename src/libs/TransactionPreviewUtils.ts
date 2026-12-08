@@ -7,6 +7,7 @@ import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
+import type {Locale as DateFnsLocale} from 'date-fns';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import truncate from 'lodash/truncate';
@@ -16,17 +17,26 @@ import type {ActionErrorsByTransaction, TransactionDetails} from './ReportUtils'
 import {setReviewDuplicatesKey} from './actions/Transaction';
 import {isCategoryMissing} from './CategoryUtils';
 import DateUtils from './DateUtils';
+import {isReceiptError} from './ErrorUtils';
 import createDynamicRoute from './Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
+import Parser from './Parser';
 import {hasDynamicExternalWorkflow, isGroupPolicy as isGroupPolicyUtil} from './PolicyUtils';
-import {getMostRecentActiveDEWSubmitFailedAction, getOriginalMessage, isDynamicExternalWorkflowSubmitFailedAction, isMessageDeleted, isMoneyRequestAction} from './ReportActionsUtils';
-import {hasActionWithErrorsForTransaction, hasReceiptError, isExpenseReport, isReportApproved, isSettled} from './ReportUtils';
+import {
+    getMostRecentActiveDEWSubmitFailedAction,
+    getOriginalMessage,
+    isDeletedAction,
+    isDynamicExternalWorkflowSubmitFailedAction,
+    isMessageDeleted,
+    isMoneyRequestAction,
+} from './ReportActionsUtils';
+import {hasActionWithErrorsForTransaction, hasReceiptError, isExpenseOrBillReport, isReportApproved, isSettled} from './ReportUtils';
 import StringUtils from './StringUtils';
 import {
-    compareDuplicateTransactionFields,
     getAmount,
     getExpenseTypeTranslationKey,
     getFormattedCreated,
     getTransactionType,
+    hasLocallyKnownDistance,
     hasMissingSmartscanFields,
     hasNoticeTypeViolation,
     hasPendingRTERViolation,
@@ -35,41 +45,17 @@ import {
     isAmountMissing,
     isCreatedMissing,
     isDistanceRequest,
+    isFailedScanAmountPlaceholder,
     isFetchingWaypointsFromServer,
-    isManagedCardTransaction,
     isMerchantMissing,
     isOnHold,
     isPending,
     isScanning,
+    shouldShowViolation,
 } from './TransactionUtils';
+import {compareDuplicateTransactionFields} from './TransactionUtils/duplicates';
 import {isInvalidMerchantValue} from './ValidationUtils';
 import {filterReceiptViolations, isHardViolationOrRateDateWarning} from './Violations/ViolationsUtils';
-
-const emptyPersonalDetails: OnyxTypes.PersonalDetails = {
-    accountID: CONST.REPORT.OWNER_ACCOUNT_ID_FAKE,
-    avatar: '',
-    displayName: undefined,
-    login: undefined,
-};
-
-/**
- * Returns the data for displaying payer and receiver (`from` and `to`) values for given ids and amount.
- * In IOU transactions we can deduce who is the payer and receiver based on sign (positive/negative) of the amount.
- */
-function getIOUPayerAndReceiver(managerID: number, ownerAccountID: number, personalDetails: OnyxTypes.PersonalDetailsList | undefined, amount: number) {
-    let fromID = ownerAccountID;
-    let toID = managerID;
-
-    if (amount < 0) {
-        fromID = managerID;
-        toID = ownerAccountID;
-    }
-
-    return {
-        from: personalDetails ? personalDetails[fromID] : emptyPersonalDetails,
-        to: personalDetails ? personalDetails[toID] : emptyPersonalDetails,
-    };
-}
 
 const getReviewNavigationRoute = (
     backTo: string,
@@ -123,8 +109,6 @@ type TranslationPathOrText = {
     translationPath?: TranslationPaths;
     text?: string;
 };
-
-const dotSeparator: TranslationPathOrText = {text: ` ${CONST.DOT_SEPARATOR} `};
 
 /**
  * Normalize the last four digits to always return 4 characters.
@@ -198,7 +182,6 @@ function getUniqueActionErrorsForTransaction(reportActions: OnyxTypes.ReportActi
 
 function getTransactionPreviewTextAndTranslationPaths({
     iouReport,
-    iouReportOwnerLogin,
     policy,
     transaction,
     action,
@@ -208,13 +191,11 @@ function getTransactionPreviewTextAndTranslationPaths({
     shouldShowRBR,
     violationMessage,
     reportActions,
-    currentUserEmail,
-    currentUserAccountID,
     originalTransaction,
     convertToDisplayString,
+    dateFnsLocale,
 }: {
     iouReport: OnyxEntry<OnyxTypes.Report>;
-    iouReportOwnerLogin: string | undefined;
     policy: OnyxEntry<OnyxTypes.Policy>;
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     action: OnyxEntry<OnyxTypes.ReportAction>;
@@ -224,17 +205,14 @@ function getTransactionPreviewTextAndTranslationPaths({
     shouldShowRBR: boolean;
     violationMessage?: string;
     reportActions?: OnyxTypes.ReportActions;
-    currentUserEmail: string;
-    currentUserAccountID: number;
     originalTransaction?: OnyxEntry<OnyxTypes.Transaction>;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
+    dateFnsLocale: DateFnsLocale | undefined;
 }) {
     const isFetchingWaypoints = isFetchingWaypointsFromServer(transaction);
     const isTransactionOnHold = isOnHold(transaction);
-    const isTransactionMadeWithCard = isManagedCardTransaction(transaction);
     const isMoneyRequestSettled = isSettled(iouReport?.reportID);
     const isSettlementOrApprovalPartial = !!iouReport?.pendingFields?.partial;
-    const isPartialHold = isSettlementOrApprovalPartial && isTransactionOnHold;
 
     // We don't use isOnHold because it's true for duplicated transaction too and we only want to show hold message if the transaction is truly on hold
     const shouldShowHoldMessage = !(isMoneyRequestSettled && !isSettlementOrApprovalPartial) && !!transaction?.comment?.hold;
@@ -242,8 +220,6 @@ function getTransactionPreviewTextAndTranslationPaths({
     const hasFieldErrors = hasMissingSmartscanFields(transaction, iouReport);
     const isGroupPolicy = isGroupPolicyUtil(policy);
 
-    const hasViolationsOfTypeNotice =
-        hasNoticeTypeViolation(transaction, violations, currentUserEmail ?? '', currentUserAccountID, iouReport, iouReportOwnerLogin, policy, true) && isGroupPolicy;
     const hasActionWithErrors = hasActionWithErrorsForTransaction(iouReport?.reportID, transaction, reportActions);
 
     const {amount: requestAmount, currency: requestCurrency} = transactionDetails;
@@ -254,11 +230,11 @@ function getTransactionPreviewTextAndTranslationPaths({
         RBRMessage = {text: ''};
     }
 
-    if (shouldShowHoldMessage && RBRMessage === undefined) {
-        RBRMessage = {translationPath: 'iou.expenseWasPutOnHold'};
-    }
+    // The caller appends the hold, so resolve the rest as if the expense weren't held - otherwise it collapses into "Review required".
+    const violationsForRBR = shouldShowHoldMessage ? violations.filter((violation) => violation.name !== CONST.VIOLATIONS.HOLD) : violations;
+    const isOnHoldForRBR = isTransactionOnHold && !shouldShowHoldMessage;
 
-    const path = getViolationTranslatePath(violations, hasFieldErrors, violationMessage ?? '', isTransactionOnHold, !isGroupPolicy);
+    const path = getViolationTranslatePath(violationsForRBR, hasFieldErrors, violationMessage ?? '', isOnHoldForRBR, !isGroupPolicy);
     if (path.translationPath === 'violations.reviewRequired' || (RBRMessage === undefined && violationMessage)) {
         RBRMessage = path;
     }
@@ -274,11 +250,14 @@ function getTransactionPreviewTextAndTranslationPaths({
     }
 
     if (hasReceiptError(transaction) && RBRMessage === undefined) {
-        RBRMessage = {translationPath: 'iou.error.receiptFailureMessageShort'};
+        const transactionErrors = transaction?.errorFields?.route ?? transaction?.errorFields?.waypoints ?? transaction?.errors;
+        const receiptError = Object.values(transactionErrors ?? {}).find(isReceiptError);
+        const serverReason = receiptError?.message?.trim();
+        RBRMessage = serverReason ? {text: StringUtils.lineBreaksToSpaces(Parser.htmlToText(serverReason))} : {translationPath: 'iou.error.receiptFailureMessageShort'};
     }
 
     if (hasFieldErrors && RBRMessage === undefined) {
-        const isFromExpenseReport = isExpenseReport(iouReport);
+        const isFromExpenseReport = isExpenseOrBillReport(iouReport);
         const amountMissing = isAmountMissing(transaction, isFromExpenseReport);
         const merchantMissing = isFromExpenseReport && isMerchantMissing(transaction);
         if (amountMissing && merchantMissing) {
@@ -304,12 +283,12 @@ function getTransactionPreviewTextAndTranslationPaths({
         }
     }
 
-    let previewHeaderText: TranslationPathOrText[] = [{translationPath: getExpenseTypeTranslationKey(getTransactionType(transaction))}];
+    let previewTypeText: TranslationPathOrText = {translationPath: getExpenseTypeTranslationKey(getTransactionType(transaction))};
 
     if (isTransactionScanning) {
-        previewHeaderText = [{translationPath: 'common.receipt'}];
+        previewTypeText = {translationPath: 'common.receipt'};
     } else if (isBillSplit) {
-        previewHeaderText = [{translationPath: 'iou.split'}];
+        previewTypeText = {translationPath: 'iou.split'};
     }
 
     if (RBRMessage?.text === CONST.ERROR.BANK_ACCOUNT_SAME_DEPOSIT_AND_WITHDRAWAL_ERROR) {
@@ -318,43 +297,30 @@ function getTransactionPreviewTextAndTranslationPaths({
 
     RBRMessage ??= {text: ''};
 
+    let previewDateText: TranslationPathOrText | undefined;
     if (!isCreatedMissing(transaction)) {
         const created = getFormattedCreated(transaction);
-        const date = DateUtils.formatWithUTCTimeZone(created, DateUtils.doesDateBelongToAPastYear(created) ? CONST.DATE.MONTH_DAY_YEAR_ABBR_FORMAT : CONST.DATE.MONTH_DAY_ABBR_FORMAT);
-        previewHeaderText.unshift({text: date}, dotSeparator);
+        const date = DateUtils.formatToMonthDayWithOptionalYearInUTC(created, dateFnsLocale);
+        previewDateText = {text: date};
     }
 
+    // Paid, Approved, Review required and the hold message are omitted here: the status badge and the RBR row already show them.
+    const previewStatusText: TranslationPathOrText[] = [];
+
     if (isPending(transaction)) {
-        previewHeaderText.push(dotSeparator, {translationPath: 'iou.pending'});
+        previewStatusText.push({translationPath: 'iou.pending'});
     }
 
     if (hasPendingRTERViolation(violations)) {
-        previewHeaderText.push(dotSeparator, {translationPath: 'iou.pendingMatch'});
-    }
-
-    let isPreviewHeaderTextComplete = false;
-
-    if (isMoneyRequestSettled && !iouReport?.isCancelledIOU && !isPartialHold && !hasActionWithErrors) {
-        previewHeaderText.push(dotSeparator, {translationPath: isTransactionMadeWithCard ? 'common.done' : 'iou.settledExpensify'});
-        isPreviewHeaderTextComplete = true;
-    }
-
-    if (!isPreviewHeaderTextComplete) {
-        if (hasViolationsOfTypeNotice && transaction && !isReportApproved({report: iouReport}) && !isSettled(iouReport?.reportID)) {
-            previewHeaderText.push(dotSeparator, {translationPath: 'violations.reviewRequired'});
-        } else if (isExpenseReport(iouReport) && isGroupPolicyUtil(policy) && isReportApproved({report: iouReport}) && !isSettled(iouReport?.reportID) && !isPartialHold) {
-            previewHeaderText.push(dotSeparator, {translationPath: 'iou.approved'});
-        } else if (iouReport?.isCancelledIOU) {
-            previewHeaderText.push(dotSeparator, {translationPath: 'iou.canceled'});
-        } else if (shouldShowHoldMessage) {
-            previewHeaderText.push(dotSeparator, {translationPath: 'violations.hold'});
-        }
+        previewStatusText.push({translationPath: 'iou.pendingMatch'});
     }
 
     const amount = isBillSplit ? getAmount(originalTransaction ?? transaction) : requestAmount;
     let displayAmountText: TranslationPathOrText = isTransactionScanning ? {translationPath: 'iou.receiptStatusTitle'} : {text: convertToDisplayString(amount, requestCurrency)};
-    if (isFetchingWaypoints && !requestAmount) {
+    if (isFetchingWaypoints && !hasLocallyKnownDistance(transaction)) {
         displayAmountText = {translationPath: 'iou.fieldPending'};
+    } else if (isFailedScanAmountPlaceholder(transaction, isMoneyRequestSettled)) {
+        displayAmountText = {text: ''};
     }
 
     const iouOriginalMessage: OnyxEntry<OnyxTypes.OriginalMessageIOU> = isMoneyRequestAction(action) ? (getOriginalMessage(action) ?? undefined) : undefined;
@@ -362,10 +328,35 @@ function getTransactionPreviewTextAndTranslationPaths({
 
     return {
         RBRMessage,
+        /** Whether the hold has to be appended to the RBR message, after any other reason the expense is flagged for */
+        shouldShowHoldMessage,
         displayAmountText,
         displayDeleteAmountText,
-        previewHeaderText,
+        previewDateText,
+        previewStatusText,
+        previewTypeText,
     };
+}
+
+/**
+ * The over-auto-approval-limit notice ships without `showInReview`, so the notice-type check that gates the preview RBR
+ * skips it, even though it is worth an RBR for whoever has to approve the report. `shouldShowViolation` is the single
+ * rule for who that is, and it is applied here rather than trusting the array because some callers pass raw Onyx
+ * violations instead of the visible ones.
+ */
+function hasVisibleOverAutoApprovalLimitViolation(
+    transaction: OnyxEntry<OnyxTypes.Transaction> | undefined,
+    violations: OnyxTypes.TransactionViolations,
+    currentUserEmail: string,
+    currentUserAccountID: number,
+    report: OnyxEntry<OnyxTypes.Report>,
+    policy: OnyxEntry<OnyxTypes.Policy>,
+): boolean {
+    if (!violations?.some((violation) => violation.name === CONST.VIOLATIONS.OVER_AUTO_APPROVAL_LIMIT)) {
+        return false;
+    }
+
+    return shouldShowViolation(report, policy, CONST.VIOLATIONS.OVER_AUTO_APPROVAL_LIMIT, currentUserEmail, currentUserAccountID, true, transaction);
 }
 
 function createTransactionPreviewConditionals({
@@ -397,7 +388,7 @@ function createTransactionPreviewConditionals({
     currentUserAccountID: number;
     reportActions?: OnyxTypes.ReportActions;
 }) {
-    const {amount: requestAmount, comment: requestComment, merchant, tag, category} = transactionDetails;
+    const {amount: requestAmount, comment: requestComment, merchant, category} = transactionDetails;
 
     const requestMerchant = truncate(merchant, {length: CONST.REQUEST_PREVIEW.MAX_LENGTH});
     const description = truncate(StringUtils.lineBreaksToSpaces(requestComment), {length: CONST.REQUEST_PREVIEW.MAX_LENGTH});
@@ -406,10 +397,11 @@ function createTransactionPreviewConditionals({
     const isApproved = isReportApproved({report: iouReport});
     const isSettlementOrApprovalPartial = !!iouReport?.pendingFields?.partial;
 
+    // Notice violations only show on group workspaces, so check the workspace before reading the violations
     const hasViolationsOfTypeNotice =
-        hasNoticeTypeViolation(transaction, violations, currentUserEmail ?? '', currentUserAccountID, iouReport ?? undefined, iouReportOwnerLogin, policy, true) &&
-        iouReport &&
-        isGroupPolicyUtil(policy);
+        !!iouReport &&
+        isGroupPolicyUtil(policy) &&
+        hasNoticeTypeViolation(transaction, violations, currentUserEmail ?? '', currentUserAccountID, iouReport ?? undefined, iouReportOwnerLogin, policy, true);
     const hasFieldErrors = hasMissingSmartscanFields(transaction, iouReport);
 
     const isFetchingWaypoints = isFetchingWaypointsFromServer(transaction);
@@ -418,8 +410,7 @@ function createTransactionPreviewConditionals({
     const isFullySettled = isMoneyRequestSettled && !isSettlementOrApprovalPartial;
     const isFullyApproved = isApproved && !isSettlementOrApprovalPartial;
 
-    const shouldShowSkeleton = isEmptyObject(transaction) && !isMessageDeleted(action) && action?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
-    const shouldShowTag = !!tag && isReportAPolicyExpenseChat;
+    const shouldShowSkeleton = isEmptyObject(transaction) && !isMessageDeleted(action) && !isDeletedAction(action) && action?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
 
     const categoryForDisplay = isCategoryMissing(category) ? '' : category;
 
@@ -429,6 +420,7 @@ function createTransactionPreviewConditionals({
         !!hasViolationsOfTypeNotice ||
         hasWarningTypeViolation(transaction, violations, currentUserEmail ?? '', currentUserAccountID, iouReport ?? undefined, iouReportOwnerLogin, policy) ||
         hasViolation(transaction, violations, currentUserEmail ?? '', currentUserAccountID, iouReport ?? undefined, iouReportOwnerLogin, policy, true) ||
+        hasVisibleOverAutoApprovalLimitViolation(transaction, violations, currentUserEmail ?? '', currentUserAccountID, iouReport ?? undefined, policy) ||
         (isDistanceRequest(transaction) &&
             violations?.some(
                 (violation) => violation.name === CONST.VIOLATIONS.MODIFIED_AMOUNT && (violation.type === CONST.VIOLATION_TYPES.VIOLATION || violation.type === CONST.VIOLATION_TYPES.NOTICE),
@@ -445,15 +437,14 @@ function createTransactionPreviewConditionals({
     /*
  Show the merchant for IOUs and expenses only if:
  - the merchant is not empty, is custom, or is not related to scanning smartscan;
- - the expense is not a distance expense with a pending route and amount = 0 - in this case,
+ - the expense is not a distance expense with a route that hasn't resolved yet - in this case,
    the merchant says: "Route pending...", which is already shown in the amount field;
 */
-    const shouldShowMerchant = !isInvalidMerchantValue(requestMerchant) && !(isFetchingWaypoints && !requestAmount);
+    const shouldShowMerchant = !isInvalidMerchantValue(requestMerchant) && !(isFetchingWaypoints && !hasLocallyKnownDistance(transaction));
     const shouldShowDescription = !!description && !shouldShowMerchant && !isScanning(transaction);
 
     return {
         shouldShowSkeleton,
-        shouldShowTag,
         shouldShowRBR,
         shouldShowCategory,
         shouldShowKeepButton,
@@ -496,8 +487,13 @@ function transactionHasRBR(
         return true;
     }
 
-    // Check for notice-type violations (only on group policies)
-    if (hasNoticeTypeViolation(transaction, violations, currentUserEmail, currentUserAccountID, iouReport, iouReportOwnerLogin, policy, true) && isGroupPolicyUtil(policy)) {
+    // Notice violations only show on group workspaces, so check the workspace before reading the violations
+    if (isGroupPolicyUtil(policy) && hasNoticeTypeViolation(transaction, violations, currentUserEmail, currentUserAccountID, iouReport, iouReportOwnerLogin, policy, true)) {
+        return true;
+    }
+
+    // Check for the over-auto-approval-limit notice, which reaches the approver without showInReview
+    if (hasVisibleOverAutoApprovalLimitViolation(transaction, violations, currentUserEmail, currentUserAccountID, iouReport, policy)) {
         return true;
     }
 
@@ -570,9 +566,16 @@ function compareByRBR(
     return aHasRBR ? -1 : 1;
 }
 
+function getTransactionPreviewParticipantIDs(report: OnyxEntry<OnyxTypes.Report>, reportPreviewAction: OnyxEntry<OnyxTypes.ReportAction>) {
+    return {
+        managerID: report?.managerID ?? reportPreviewAction?.childManagerAccountID ?? CONST.DEFAULT_NUMBER_ID,
+        ownerAccountID: report?.ownerAccountID ?? reportPreviewAction?.childOwnerAccountID ?? CONST.DEFAULT_NUMBER_ID,
+    };
+}
+
 export {
     getReviewNavigationRoute,
-    getIOUPayerAndReceiver,
+    getTransactionPreviewParticipantIDs,
     getTransactionPreviewTextAndTranslationPaths,
     createTransactionPreviewConditionals,
     getViolationTranslatePath,

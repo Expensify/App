@@ -1,17 +1,19 @@
+import FocusTrapExtraContainersContext from '@components/FocusTrap/FocusTrapExtraContainersContext';
 import {DefaultCancelConfirmModal} from '@components/MultifactorAuthentication/components/Modals';
 import {useMultifactorAuthenticationInternal} from '@components/MultifactorAuthentication/Context/MultifactorAuthenticationInternalApiContext';
 import type {MultifactorAuthenticationModalNavigatorInternalParamList} from '@components/MultifactorAuthentication/mfaNavigation';
 import {handleInitialScreenLayout, MFA_INITIAL_SCREEN, mfaNavigationRef} from '@components/MultifactorAuthentication/mfaNavigation';
 import suppressNextEscapeKeyup from '@components/MultifactorAuthentication/suppressNextEscapeKeyup';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
+import RHPResizeHandle from '@components/RHPResizeHandle';
 
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSidePanelActions from '@hooks/useSidePanelActions';
 import useSidePanelState from '@hooks/useSidePanelState';
+import useSingleRHPWidth from '@hooks/useSingleRHPWidth';
 import useTheme from '@hooks/useTheme';
-import useThemePreference from '@hooks/useThemePreference';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getNavigationBaseTheme from '@libs/Navigation/getNavigationBaseTheme';
@@ -21,6 +23,7 @@ import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigati
 import Animations from '@libs/Navigation/PlatformStackNavigation/navigationOptions/animation';
 import Presentation from '@libs/Navigation/PlatformStackNavigation/navigationOptions/presentation';
 
+import enhanceCardStyleInterpolator from '@navigation/AppNavigator/enhanceCardStyleInterpolator';
 import RHP_WEB_TRANSITION_SPEC from '@navigation/AppNavigator/RHPTransitionSpec';
 import useModalCardStyleInterpolator from '@navigation/AppNavigator/useModalCardStyleInterpolator';
 
@@ -36,6 +39,8 @@ import {BaseNavigationContainer, NavigationIndependentTree, StackActions} from '
 import React, {useEffect, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import Animated, {Easing, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
+
+import getRHPFrameStyle from './getRHPFrameStyle';
 
 const MFA_STATE = CONST.MULTIFACTOR_AUTHENTICATION.MFA_STATE;
 
@@ -89,10 +94,9 @@ function useAwaitSidePanelClose(shouldMount: boolean): boolean {
 
 function MultifactorAuthenticationModalNavigator() {
     const {state, requestCancel, dismissCancel, confirmCancel, notifyModalClosed} = useMultifactorAuthenticationInternal();
-    const {isCancelConfirmVisible, modalState, scenario} = state;
+    const {isCancelConfirmVisible, isModalHiddenOnSuccess, modalState, scenario} = state;
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const theme = useTheme();
-    const themePreference = useThemePreference();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
 
@@ -130,7 +134,7 @@ function MultifactorAuthenticationModalNavigator() {
         },
     );
 
-    const navigationThemeBase = getNavigationBaseTheme(themePreference);
+    const navigationThemeBase = getNavigationBaseTheme(theme.colorScheme);
     const navigationTheme = {
         ...navigationThemeBase,
         colors: {
@@ -165,17 +169,88 @@ function MultifactorAuthenticationModalNavigator() {
     }, [modalState, backdropProgress, notifyModalClosed]);
 
     const backdropAnimatedStyle = useAnimatedStyle(() => ({
-        opacity: backdropProgress.get() * variables.overlayOpacity,
+        opacity: backdropProgress.get() * variables.rhpOverlayOpacity,
     }));
+
+    const [resizeHandleElement, setResizeHandleElement] = useState<HTMLDivElement | null>(null);
+    const {width: singleRHPWidth} = useSingleRHPWidth();
+    const frameStyle = getRHPFrameStyle({styles, animatedWidth: variables.rhpWidth, singleRHPWidth, shouldUseNarrowLayout, shouldUseCenteredFrame: false});
+    const slideFromWidthInterpolator = (props: StackCardInterpolationProps) => modalCardStyleInterpolator({props, enter: {kind: 'slide-from-width'}});
+    const stackContentStyle = styles.singleRHPStackBox(!shouldUseNarrowLayout);
 
     if (modalState === MFA_STATE.CLOSED) {
         return null;
     }
 
+    const stack = isStackReadyToMount && (
+        <NavigationIndependentTree>
+            <BaseNavigationContainer
+                ref={mfaNavigationRef}
+                theme={navigationTheme}
+            >
+                <Stack.Navigator
+                    screenOptions={{
+                        headerShown: false,
+                        animationTypeForReplace: 'push',
+                        animation: Animations.SLIDE_FROM_RIGHT,
+                        gestureEnabled: false,
+                        native: {contentStyle: styles.navigationScreenCardStyle},
+                        web: {
+                            presentation: Presentation.TRANSPARENT_MODAL,
+                            cardOverlayEnabled: false,
+                            cardStyle: styles.navigationScreenCardStyle,
+
+                            /**
+                             * Always use the Expensify modal interpolator (not just on Safari like RHP does).
+                             * The MFA navigator pushes the real screen from MFA_INITIAL's onLayout callback,
+                             * so when push fires, the incoming screen's measured width can still be 0.
+                             * forHorizontalIOS interpolates translateX from layouts.screen.width — if width
+                             * is 0 at push start, the slide range collapses to 0→0 and the screen appears
+                             * via opacity only. modalCardStyleInterpolator uses a constant variables.sideBarWidth
+                             * on wide layout, so the slide range is stable regardless of layout timing.
+                             */
+                            cardStyleInterpolator: !shouldUseNarrowLayout
+                                ? enhanceCardStyleInterpolator(slideFromWidthInterpolator, {cardStyle: styles.singleRHPCardInterpolatorStyles})
+                                : slideFromWidthInterpolator,
+                            transitionSpec: shouldUseNarrowLayout ? undefined : RHP_WEB_TRANSITION_SPEC,
+                        },
+                    }}
+                >
+                    <Stack.Screen
+                        name={MFA_INITIAL_SCREEN}
+                        component={TransparentScreen}
+                        options={{
+                            animation: Animations.NONE,
+                            native: {contentStyle: {backgroundColor: 'transparent'}},
+                            web: {cardStyle: {backgroundColor: 'transparent'}},
+                        }}
+                    />
+                    <Stack.Screen
+                        name={SCREENS.MULTIFACTOR_AUTHENTICATION.VALIDATE_CODE}
+                        getComponent={loadValidateCodePage}
+                    />
+                    <Stack.Screen
+                        name={SCREENS.MULTIFACTOR_AUTHENTICATION.PROMPT}
+                        getComponent={loadPromptPage}
+                    />
+                    <Stack.Screen
+                        name={SCREENS.MULTIFACTOR_AUTHENTICATION.OUTCOME_SUCCESS}
+                        getComponent={loadOutcomeSuccessPage}
+                    />
+                    <Stack.Screen
+                        name={SCREENS.MULTIFACTOR_AUTHENTICATION.OUTCOME_FAILURE}
+                        getComponent={loadOutcomeFailurePage}
+                    />
+                </Stack.Navigator>
+            </BaseNavigationContainer>
+        </NavigationIndependentTree>
+    );
+
     return (
         <View
-            style={[StyleSheet.absoluteFill, styles.mfaModalNavigatorRoot]}
-            pointerEvents="box-none"
+            style={[StyleSheet.absoluteFill, styles.mfaModalNavigatorRoot, isModalHiddenOnSuccess && styles.opacity0]}
+            pointerEvents={isModalHiddenOnSuccess ? 'none' : 'box-none'}
+            aria-hidden={isModalHiddenOnSuccess}
         >
             {!shouldUseNarrowLayout && (
                 <Animated.View style={[StyleSheet.absoluteFill, styles.overlayBackground, backdropAnimatedStyle]}>
@@ -190,69 +265,12 @@ function MultifactorAuthenticationModalNavigator() {
                     />
                 </Animated.View>
             )}
-            <View style={[styles.pAbsolute, styles.r0, styles.h100, styles.overflowHidden, shouldUseNarrowLayout ? styles.w100 : {width: variables.sideBarWidth}]}>
-                {isStackReadyToMount && (
-                    <NavigationIndependentTree>
-                        <BaseNavigationContainer
-                            ref={mfaNavigationRef}
-                            theme={navigationTheme}
-                        >
-                            <Stack.Navigator
-                                screenOptions={{
-                                    headerShown: false,
-                                    animationTypeForReplace: 'push',
-                                    animation: Animations.SLIDE_FROM_RIGHT,
-                                    gestureEnabled: false,
-                                    native: {contentStyle: styles.navigationScreenCardStyle},
-                                    web: {
-                                        presentation: Presentation.TRANSPARENT_MODAL,
-                                        cardOverlayEnabled: false,
-                                        cardStyle: styles.navigationScreenCardStyle,
-
-                                        /**
-                                         * Always use the Expensify modal interpolator (not just on Safari like RHP does).
-                                         * The MFA navigator pushes the real screen from MFA_INITIAL's onLayout callback,
-                                         * so when push fires, the incoming screen's measured width can still be 0.
-                                         * forHorizontalIOS interpolates translateX from layouts.screen.width — if width
-                                         * is 0 at push start, the slide range collapses to 0→0 and the screen appears
-                                         * via opacity only. modalCardStyleInterpolator uses a constant variables.sideBarWidth
-                                         * on wide layout, so the slide range is stable regardless of layout timing.
-                                         */
-                                        cardStyleInterpolator: (props: StackCardInterpolationProps) => modalCardStyleInterpolator({props, enter: {kind: 'slide-from-width'}}),
-                                        transitionSpec: shouldUseNarrowLayout ? undefined : RHP_WEB_TRANSITION_SPEC,
-                                    },
-                                }}
-                            >
-                                <Stack.Screen
-                                    name={MFA_INITIAL_SCREEN}
-                                    component={TransparentScreen}
-                                    options={{
-                                        animation: Animations.NONE,
-                                        native: {contentStyle: {backgroundColor: 'transparent'}},
-                                        web: {cardStyle: {backgroundColor: 'transparent'}},
-                                    }}
-                                />
-                                <Stack.Screen
-                                    name={SCREENS.MULTIFACTOR_AUTHENTICATION.VALIDATE_CODE}
-                                    getComponent={loadValidateCodePage}
-                                />
-                                <Stack.Screen
-                                    name={SCREENS.MULTIFACTOR_AUTHENTICATION.PROMPT}
-                                    getComponent={loadPromptPage}
-                                />
-                                <Stack.Screen
-                                    name={SCREENS.MULTIFACTOR_AUTHENTICATION.OUTCOME_SUCCESS}
-                                    getComponent={loadOutcomeSuccessPage}
-                                />
-                                <Stack.Screen
-                                    name={SCREENS.MULTIFACTOR_AUTHENTICATION.OUTCOME_FAILURE}
-                                    getComponent={loadOutcomeFailurePage}
-                                />
-                            </Stack.Navigator>
-                        </BaseNavigationContainer>
-                    </NavigationIndependentTree>
-                )}
-            </View>
+            <FocusTrapExtraContainersContext.Provider value={resizeHandleElement?.parentElement ? [resizeHandleElement.parentElement] : []}>
+                <View style={frameStyle}>
+                    <View style={stackContentStyle}>{stack}</View>
+                </View>
+            </FocusTrapExtraContainersContext.Provider>
+            {!shouldUseNarrowLayout && <RHPResizeHandle ref={setResizeHandleElement} />}
             <CancelConfirmModal
                 isVisible={isCancelConfirmVisible}
                 onConfirm={confirmCancel}

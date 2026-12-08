@@ -10,6 +10,8 @@ import type {SearchColumnType, SearchQueryJSON} from '@components/Search/types';
 import ThemeProvider from '@components/ThemeProvider';
 import ThemeStylesProvider from '@components/ThemeStylesContextProvider';
 
+import type * as SearchActions from '@libs/actions/Search';
+import {search} from '@libs/actions/Search';
 import {setHasRadio} from '@libs/NetworkState';
 
 import CONST from '@src/CONST';
@@ -18,6 +20,9 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import React, {Profiler, useCallback, useMemo} from 'react';
 import Onyx from 'react-native-onyx';
 
+import type MockBaseSearchListModule from '../../utils/mockBaseSearchList';
+
+import {activateListRow, resetMockBaseSearchList} from '../../utils/mockBaseSearchList';
 import * as TestHelper from '../../utils/TestHelper';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 import wrapOnyxWithWaitForBatchedUpdates from '../../utils/wrapOnyxWithWaitForBatchedUpdates';
@@ -29,9 +34,10 @@ jest.mock('@hooks/useLocalize', () =>
     })),
 );
 
+const mockIsOffline = {current: false};
 jest.mock('@hooks/useNetwork', () =>
     jest.fn(() => ({
-        isOffline: false,
+        isOffline: mockIsOffline.current,
     })),
 );
 
@@ -56,6 +62,11 @@ jest.mock('@hooks/useWindowDimensions', () => ({
 }));
 
 // Force the non-split (native/narrow) rendering path so groups render through TransactionGroupListItem.
+jest.mock('@libs/actions/Search', () => ({
+    ...jest.requireActual<typeof SearchActions>('@libs/actions/Search'),
+    search: jest.fn(),
+}));
+
 jest.mock('@libs/getPlatform', () => ({
     __esModule: true,
     default: jest.fn(() => 'ios'),
@@ -83,19 +94,34 @@ jest.mock('@react-navigation/native', () => ({
 
 jest.mock('@src/components/ConfirmedRoute.tsx');
 
-// Capture each group row's tap handler so the mobile-selection-mode toggle can be exercised without the heavy real TransactionGroupListItem.
+// Capture each group row's tap handler, its open state and its toggle so they can be exercised without the heavy real TransactionGroupListItem.
 const mockRowSelect: Record<string, () => void> = {};
+const mockRowToggle: Record<string, () => void> = {};
+const mockRowExpanded: Record<string, boolean> = {};
 jest.mock('@components/Search/SearchList/ListItem/TransactionGroupListItem', () => {
     const ReactLocal = jest.requireActual<typeof React>('react');
     const {View: RNView} = jest.requireActual<{View: React.ComponentType<{testID?: string}>}>('react-native');
     return {
         __esModule: true,
-        default: (props: {item: SearchListItem; onSelectRow: (item: SearchListItem) => void}) => {
+        default: (props: {item: SearchListItem; onSelectRow: (item: SearchListItem) => void; isExpanded: boolean; onToggle: () => void}) => {
             mockRowSelect[props.item?.keyForList ?? ''] = () => props.onSelectRow?.(props.item);
+            mockRowToggle[props.item?.keyForList ?? ''] = props.onToggle;
+            mockRowExpanded[props.item?.keyForList ?? ''] = props.isExpanded;
             return ReactLocal.createElement(RNView, {testID: `row-${props.item?.keyForList ?? 'unknown'}`});
         },
     };
 });
+
+const mockShownSnapshotHashes: {current: number[] | undefined} = {current: undefined};
+jest.mock('@hooks/useShowSearchSnapshots', () => ({
+    __esModule: true,
+    default: (hashes: number[] | undefined) => {
+        mockShownSnapshotHashes.current = hashes;
+    },
+}));
+
+// Renders the real list, but lets a test activate any row.
+jest.mock('@components/Search/SearchList/BaseSearchList', () => jest.requireActual<{default: typeof MockBaseSearchListModule}>('../../utils/mockBaseSearchList').default);
 
 // Capture SelectionTopBar props so the selection-count math can be asserted directly.
 type CapturedTopBarProps = {selectedItemsLength: number; totalItems: number; isSelectAllChecked: boolean | undefined};
@@ -111,9 +137,13 @@ jest.mock('@components/Search/primitives/SelectionTopBar', () => ({
 const mockToggle = jest.fn();
 const mockToggleAll = jest.fn();
 const mockSelectedTransactions: {current: Record<string, {isSelected: boolean}>} = {current: {}};
+/** Stable by construction, as the registry's own are: a subscriber lists these in its effect dependencies. */
+const mockShiftRangeGroups = {addGroupToRange: jest.fn(), removeGroupFromRange: jest.fn(), registryGeneration: 0};
 jest.mock('@components/Search/SearchContext', () => ({
     useSearchRowSelectionActions: () => ({toggle: mockToggle, toggleAll: mockToggleAll}),
-    useSearchSelectionContext: () => ({selectedTransactions: mockSelectedTransactions.current}),
+    useSearchSelectionContext: () => ({selectedTransactions: mockSelectedTransactions.current, excludedTransactions: {}, areAllMatchingItemsSelected: false}),
+    useSearchShiftRangeGroups: () => mockShiftRangeGroups,
+    useSearchQueryContext: () => ({currentSearchKey: undefined}),
 }));
 
 function selectKeys(...keys: string[]): Record<string, {isSelected: boolean}> {
@@ -145,13 +175,19 @@ function countArmedExitAnimations(root: ReturnType<typeof render>['UNSAFE_root']
     return root.findAll((node) => typeof node.type !== 'string' && !!node.props && 'entering' in node.props && node.props.exiting != null).length;
 }
 
-/** Builds group rows, each carrying child transactions; `deletedTransactions` marks transaction indices as pending-delete. */
-function createMockGroupData(groups: Array<{transactionCount: number; deletedTransactions?: Set<number>}>): SearchListItem[] {
+/**
+ * Builds group rows, each carrying child transactions. `deletedTransactions` marks transaction indices as
+ * pending-delete; `isPendingDelete` flags the group row itself, which is what a whole-group delete does.
+ * `hasTransactionsQuery` gives the group a query of its own to fetch its expenses with, its hash being 100 plus its index.
+ */
+function createMockGroupData(groups: Array<{transactionCount: number; deletedTransactions?: Set<number>; isPendingDelete?: boolean; hasTransactionsQuery?: boolean}>): SearchListItem[] {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- test fixtures are intentionally partial group rows
     return groups.map((group, i) => ({
         keyForList: `group-${i}`,
         cardID: i,
         action: CONST.SEARCH.ACTION_TYPES.VIEW,
+        pendingAction: group.isPendingDelete ? CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE : undefined,
+        transactionsQueryJSON: group.hasTransactionsQuery ? {hash: 100 + i} : undefined,
         transactions: Array.from({length: group.transactionCount}, (_, j) => ({
             keyForList: `txn-${i}-${j}`,
             transactionID: `${i}-${j}`,
@@ -176,16 +212,17 @@ type RenderOverrides = {
     hasLoadedAllTransactions?: boolean;
     onSelectRow?: (item: SearchListItem) => void;
     onRenderCount?: () => void;
+    queryJSON?: SearchQueryJSON;
 };
 
 function renderView(overrides: RenderOverrides = {}) {
-    const data = overrides.data ?? createMockGroupData([{transactionCount: 1}, {transactionCount: 1}, {transactionCount: 1}]);
+    let data = overrides.data ?? createMockGroupData([{transactionCount: 1}, {transactionCount: 1}, {transactionCount: 1}]);
 
     function Wrapper() {
         const onSelectRow = useCallback((item: SearchListItem) => overrides.onSelectRow?.(item), []);
         const onEndReached = useCallback(() => {}, []);
         const onLayout = useCallback(() => {}, []);
-        const queryJSON = useMemo(() => STABLE_QUERY_JSON, []);
+        const queryJSON = useMemo(() => overrides.queryJSON ?? STABLE_QUERY_JSON, []);
         const columns = useMemo(() => STABLE_COLUMNS, []);
         const contentContainerStyle = useMemo(() => ({}), []);
         const containerStyle = useMemo(() => ({}), []);
@@ -197,6 +234,7 @@ function renderView(overrides: RenderOverrides = {}) {
                 columns={columns}
                 canSelectMultiple={overrides.canSelectMultiple ?? false}
                 isActionColumnWide={false}
+                columnSizeOptions={{}}
                 isMobileSelectionModeEnabled={overrides.isMobileSelectionModeEnabled ?? false}
                 tableHeaderVisible={overrides.tableHeaderVisible ?? false}
                 hasLoadedAllTransactions={overrides.hasLoadedAllTransactions ?? true}
@@ -222,11 +260,24 @@ function renderView(overrides: RenderOverrides = {}) {
         );
     }
 
-    return render(
+    const buildTree = () => (
         <ComposeProviders components={[ThemeProviderWithLight, ThemeStylesProvider, OnyxListItemProvider, LocaleContextProvider, ScrollOffsetContextProvider]}>
             <Wrapper />
-        </ComposeProviders>,
+        </ComposeProviders>
     );
+    const result = render(buildTree());
+    return {
+        ...result,
+        setData: (nextData: SearchListItem[]) => {
+            data = nextData;
+            result.rerender(buildTree());
+        },
+    };
+}
+
+/** Activates a group row, the way Enter on the focused row does. */
+function activateRow(keyForList: string) {
+    activateListRow((item) => item.keyForList === keyForList, keyForList);
 }
 
 beforeAll(() => Onyx.init({keys: ONYXKEYS, evictableKeys: [ONYXKEYS.COLLECTION.REPORT]}));
@@ -239,9 +290,19 @@ beforeEach(() => {
     mockToggleAll.mockClear();
     mockSelectedTransactions.current = {};
     mockTopBar.current = null;
+    mockIsOffline.current = false;
     for (const key of Object.keys(mockRowSelect)) {
         delete mockRowSelect[key];
     }
+    for (const key of Object.keys(mockRowToggle)) {
+        delete mockRowToggle[key];
+    }
+    for (const key of Object.keys(mockRowExpanded)) {
+        delete mockRowExpanded[key];
+    }
+    resetMockBaseSearchList();
+    mockShownSnapshotHashes.current = undefined;
+    jest.mocked(search).mockClear();
     Onyx.merge(ONYXKEYS.COLLECTION.REPORT, {});
     Onyx.merge(ONYXKEYS.COLLECTION.POLICY, {});
 });
@@ -323,21 +384,187 @@ describe('ExpenseGroupedSearchView', () => {
         expect(countArmedExitAnimations(root)).toBe(0);
     });
 
-    it('keeps the FadeOutUp exit armed for a group whose every child transaction is pending delete', async () => {
-        // The group carries no pendingAction of its own; the pending delete lives on its children, and once they are all
-        // deleted the group row itself leaves the list, so it must arm its exit.
-        const {UNSAFE_root: root} = renderView({data: createMockGroupData([{transactionCount: 2, deletedTransactions: new Set([0, 1])}, {transactionCount: 1}])});
+    it('drops a group row flagged pending delete from the list', async () => {
+        renderView({data: createMockGroupData([{transactionCount: 2, isPendingDelete: true}, {transactionCount: 1}])});
         await waitForBatchedUpdates();
 
-        expect(countArmedExitAnimations(root)).toBe(1);
+        expect(screen.queryByTestId('row-group-0')).toBeNull();
+        expect(screen.getByTestId('row-group-1')).toBeOnTheScreen();
     });
 
-    it('does not arm the FadeOutUp exit on a group that survives a partial delete', async () => {
-        // Only one of the group's transactions is pending delete, so the group row stays mounted: arming its exit would
-        // bring the flicker back for that group on remount.
-        const {UNSAFE_root: root} = renderView({data: createMockGroupData([{transactionCount: 2, deletedTransactions: new Set([0])}, {transactionCount: 1}])});
+    it('keeps a group row flagged pending delete out of the list after its child transactions are cleared', async () => {
+        // Deleting every expense in a group clears the children from their sub-snapshot before the next Search
+        // response drops the group entry. The row must not come back across that window.
+        const {setData} = renderView({data: createMockGroupData([{transactionCount: 2, isPendingDelete: true}, {transactionCount: 1}])});
         await waitForBatchedUpdates();
 
-        expect(countArmedExitAnimations(root)).toBe(0);
+        act(() => setData(createMockGroupData([{transactionCount: 0, isPendingDelete: true}, {transactionCount: 1}])));
+        await waitForBatchedUpdates();
+
+        expect(screen.queryByTestId('row-group-0')).toBeNull();
+    });
+
+    it('brings a group row back when a failed delete clears its pending-delete flag', async () => {
+        const {setData} = renderView({data: createMockGroupData([{transactionCount: 2, isPendingDelete: true}, {transactionCount: 1}])});
+        await waitForBatchedUpdates();
+        expect(screen.queryByTestId('row-group-0')).toBeNull();
+
+        act(() => setData(createMockGroupData([{transactionCount: 2}, {transactionCount: 1}])));
+        await waitForBatchedUpdates();
+
+        expect(screen.getByTestId('row-group-0')).toBeOnTheScreen();
+    });
+
+    it('keeps a group row flagged pending delete visible while offline so its pending-delete styling shows', async () => {
+        mockIsOffline.current = true;
+        renderView({data: createMockGroupData([{transactionCount: 2, isPendingDelete: true}, {transactionCount: 1}])});
+        await waitForBatchedUpdates();
+
+        expect(screen.getByTestId('row-group-0')).toBeOnTheScreen();
+    });
+
+    it('keeps a group row whose child transactions are all pending delete, since only the group flag removes a row', async () => {
+        // A group is deleted by flagging its own snapshot entry. Reading the state off the children instead is what
+        // made the row flicker, because the children are cleared before the group entry is.
+        renderView({data: createMockGroupData([{transactionCount: 2, deletedTransactions: new Set([0, 1])}, {transactionCount: 1}])});
+        await waitForBatchedUpdates();
+
+        expect(screen.getByTestId('row-group-0')).toBeOnTheScreen();
+    });
+
+    it('keeps a group row whose transactions have not loaded yet', async () => {
+        // An empty transaction list also means "this group's sub-snapshot has not arrived", so an empty group that is
+        // not flagged must still render.
+        renderView({data: createMockGroupData([{transactionCount: 0}, {transactionCount: 1}])});
+        await waitForBatchedUpdates();
+
+        expect(screen.getByTestId('row-group-0')).toBeOnTheScreen();
+    });
+});
+
+describe('ExpenseGroupedSearchView open groups on narrow layouts', () => {
+    it("fetches a group's expenses when a click opens it, and not when it closes", async () => {
+        // Given a list grouped by card on a narrow layout, where each group fetches its expenses with its own query
+        renderView({
+            data: createMockGroupData([
+                {transactionCount: 1, hasTransactionsQuery: true},
+                {transactionCount: 1, hasTransactionsQuery: true},
+            ]),
+        });
+        await waitForBatchedUpdates();
+
+        // When the first group is clicked open
+        act(() => mockRowToggle['group-0']?.());
+
+        // Then its first page is fetched once, with its own query
+        expect(search).toHaveBeenCalledTimes(1);
+        expect(search).toHaveBeenCalledWith(expect.objectContaining({queryJSON: {hash: 100}, offset: 0}));
+
+        // When it is clicked closed
+        act(() => mockRowToggle['group-0']?.());
+
+        // Then nothing more is fetched, since there is nothing to show
+        expect(search).toHaveBeenCalledTimes(1);
+    });
+
+    it("fetches a group's expenses when Enter opens it", async () => {
+        // Given a list grouped by card on a narrow layout, where each group fetches its expenses with its own query
+        renderView({data: createMockGroupData([{transactionCount: 1, hasTransactionsQuery: true}])});
+        await waitForBatchedUpdates();
+
+        // When Enter is pressed on the group
+        activateRow('group-0');
+
+        // Then its first page is fetched once, the same as when it is clicked open
+        expect(search).toHaveBeenCalledTimes(1);
+        expect(search).toHaveBeenCalledWith(expect.objectContaining({queryJSON: {hash: 100}, offset: 0}));
+    });
+
+    it('opens and closes a group that is not a report when Enter is pressed on it, the same as clicking it', async () => {
+        // Given a list grouped by card on a narrow layout, where each group renders as one row that opens and closes on click
+        const onSelectRow = jest.fn();
+        renderView({data: createMockGroupData([{transactionCount: 1}, {transactionCount: 1}]), onSelectRow});
+        await waitForBatchedUpdates();
+        expect(mockRowExpanded['group-0']).toBe(false);
+
+        // When Enter is pressed on the first group
+        activateRow('group-0');
+
+        // Then it opens, and nothing is selected because a card group has no page to open
+        expect(mockRowExpanded['group-0']).toBe(true);
+        expect(mockRowExpanded['group-1']).toBe(false);
+        expect(onSelectRow).not.toHaveBeenCalled();
+
+        // When Enter is pressed on it again
+        activateRow('group-0');
+
+        // Then it closes
+        expect(mockRowExpanded['group-0']).toBe(false);
+    });
+
+    it('opens the report when Enter is pressed on a report group', async () => {
+        // Given a list of expense reports, where clicking a report opens it
+        const onSelectRow = jest.fn();
+        renderView({
+            data: createMockGroupData([{transactionCount: 1}]),
+            onSelectRow,
+            queryJSON: {...STABLE_QUERY_JSON, type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT},
+        });
+        await waitForBatchedUpdates();
+
+        // When Enter is pressed on it
+        activateRow('group-0');
+
+        // Then the report is selected under its own key, and the row doesn't open
+        expect(onSelectRow).toHaveBeenCalledTimes(1);
+        expect(onSelectRow).toHaveBeenCalledWith(expect.objectContaining({keyForList: 'group-0'}));
+        expect(mockRowExpanded['group-0']).toBe(false);
+    });
+
+    it('does not open a group that is pending delete when Enter is pressed on it', async () => {
+        // Given an offline list, where a group whose expenses were all deleted stays in place with pending-delete styling
+        mockIsOffline.current = true;
+        const onSelectRow = jest.fn();
+        renderView({data: createMockGroupData([{transactionCount: 2, isPendingDelete: true}, {transactionCount: 1}]), onSelectRow});
+        await waitForBatchedUpdates();
+
+        // When Enter is pressed on that group
+        activateRow('group-0');
+
+        // Then it stays closed and nothing is selected
+        expect(mockRowExpanded['group-0']).toBe(false);
+        expect(onSelectRow).not.toHaveBeenCalled();
+    });
+
+    it("keeps an open group's snapshot shown, since the row that opened it is recycled once scrolled away", async () => {
+        // Given groups whose expenses load from their own snapshots
+        renderView({
+            data: createMockGroupData([
+                {transactionCount: 1, hasTransactionsQuery: true},
+                {transactionCount: 1, hasTransactionsQuery: true},
+            ]),
+        });
+        await waitForBatchedUpdates();
+
+        // When the first group is clicked open
+        act(() => mockRowToggle['group-0']?.());
+
+        // Then the list keeps that group's snapshot shown, so the cache cannot evict it
+        expect(mockShownSnapshotHashes.current).toEqual([100]);
+    });
+
+    it('closes an open group once every expense in it is pending delete', async () => {
+        // Given a group the user opened by clicking it
+        const {setData} = renderView({data: createMockGroupData([{transactionCount: 2}, {transactionCount: 1}])});
+        await waitForBatchedUpdates();
+        act(() => mockRowToggle['group-0']?.());
+        expect(mockRowExpanded['group-0']).toBe(true);
+
+        // When every expense in it is deleted, which leaves the group itself in the list
+        act(() => setData(createMockGroupData([{transactionCount: 2, deletedTransactions: new Set([0, 1])}, {transactionCount: 1}])));
+        await waitForBatchedUpdates();
+
+        // Then it closes, rather than keep showing only deleted expenses
+        expect(mockRowExpanded['group-0']).toBe(false);
     });
 });

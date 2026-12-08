@@ -8,7 +8,7 @@ import ReportActionComposeFocusManager from '@libs/ReportActionComposeFocusManag
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
-import type WithSentryLabel from '@src/types/utils/SentryLabel';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {PressableStateCallbackType} from 'react-native';
 
@@ -20,15 +20,12 @@ import type {PressableRef} from './Pressable/GenericPressable/types';
 import PressableWithoutFeedback from './Pressable/PressableWithoutFeedback';
 import Tooltip from './Tooltip/PopoverAnchorTooltip';
 
-type BaseMiniContextMenuItemProps = WithSentryLabel & {
+type BaseMiniContextMenuItemProps = WithRequiredSentryLabel & {
     /**
      * Text to display when hovering the menu item
      */
     tooltipText: string;
 
-    /**
-     * Callback to fire on press
-     */
     onPress: () => void;
 
     /**
@@ -45,9 +42,6 @@ type BaseMiniContextMenuItemProps = WithSentryLabel & {
      */
     shouldPreventDefaultFocusOnPress?: boolean;
 
-    /**
-     * Reference to the outer element
-     */
     ref?: PressableRef;
 };
 
@@ -98,7 +92,7 @@ function BaseMiniContextMenuItem({
                 sentryLabel={sentryLabel}
                 style={({hovered, pressed}) => [
                     styles.reportActionContextMenuMiniButton,
-                    StyleUtils.getButtonBackgroundColorStyle(getButtonState(hovered, pressed, isDelayButtonStateComplete), true),
+                    StyleUtils.getButtonBackgroundColorStyle(getButtonState({isActive: hovered, isPressed: pressed, isComplete: isDelayButtonStateComplete}), true),
                     isDelayButtonStateComplete && styles.cursorDefault,
                 ]}
             >

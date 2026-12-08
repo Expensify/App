@@ -1,10 +1,11 @@
-import AmountForm from '@components/AmountForm';
+import type {AmountEditingRef} from '@components/AmountEditingController';
+import AmountFormInline from '@components/AmountFormAdapters/AmountFormInline';
 import DatePicker from '@components/DatePicker';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
-import type {NumberWithSymbolFormRef} from '@components/NumberWithSymbolForm';
+import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import PercentageForm from '@components/PercentageForm';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TextInput from '@components/TextInput';
@@ -19,7 +20,8 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {buildOOOCommand, computeDurationDays, computeEndDate, parseDate} from '@libs/ChronosUtils';
+import {buildOOOCommand, computeDurationDays, computeEndDate} from '@libs/ChronosUtils';
+import DateUtils from '@libs/DateUtils';
 import {addErrorMessage} from '@libs/ErrorUtils';
 import {replaceCommasWithPeriod} from '@libs/MoneyRequestUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -35,6 +37,7 @@ import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/ChronosScheduleOOOForm';
 
 import {differenceInCalendarDays} from 'date-fns';
+import {Str} from 'expensify-common';
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
@@ -52,10 +55,12 @@ function ChronosScheduleOOOPage({route}: ChronosScheduleOOOPageProps) {
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [isDurationUnitModalVisible, setIsDurationUnitModalVisible] = useState(false);
     const [selectedDurationUnit, setSelectedDurationUnit] = useState<string>(CONST.CHRONOS.OOO_DURATION_UNITS.DAY);
+    const [isLeaveTypeModalVisible, setIsLeaveTypeModalVisible] = useState(false);
+    const [selectedLeaveType, setSelectedLeaveType] = useState<string>(CONST.CHRONOS.OOO_LEAVE_TYPES.NORMAL);
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
     const [durationAmount, setDurationAmount] = useState('');
-    const durationAmountRef = useRef<NumberWithSymbolFormRef | null>(null);
+    const durationAmountRef = useRef<AmountEditingRef | null>(null);
     const lastEditedRef = useRef<'duration' | 'endDate' | null>(null);
     const ancestors = useAncestors(report);
 
@@ -67,8 +72,16 @@ function ChronosScheduleOOOPage({route}: ChronosScheduleOOOPageProps) {
     ];
 
     const durationUnitButtonLabel = durationUnitItems.find((item) => item.value === selectedDurationUnit)?.label ?? '';
+    const leaveTypeItems = [
+        {value: CONST.CHRONOS.OOO_LEAVE_TYPES.NORMAL, label: translate('chronos.normalOOO')},
+        ...Object.values(CONST.CHRONOS.OOO_LEAVE_TYPES)
+            .filter((leaveType) => leaveType !== CONST.CHRONOS.OOO_LEAVE_TYPES.NORMAL)
+            .map((leaveType) => ({value: leaveType, label: Str.recapitalize(leaveType)})),
+    ];
+    const selectedLeaveTypeItem = leaveTypeItems.find((item) => item.value === selectedLeaveType);
+    const shouldShowReason = selectedLeaveType === CONST.CHRONOS.OOO_LEAVE_TYPES.NORMAL;
 
-    const startDateAsDate = parseDate(startDate);
+    const startDateAsDate = DateUtils.parseCalendarDate(startDate);
     const isHourDuration = selectedDurationUnit === CONST.CHRONOS.OOO_DURATION_UNITS.HOUR;
 
     const applyDurationDays = (days: number) => {
@@ -89,6 +102,13 @@ function ChronosScheduleOOOPage({route}: ChronosScheduleOOOPageProps) {
             }
         }
         setIsDurationUnitModalVisible(false);
+    };
+
+    const applyLeaveType = (item: ValuePickerItem) => {
+        if (item.value) {
+            setSelectedLeaveType(item.value);
+        }
+        setIsLeaveTypeModalVisible(false);
     };
 
     const applyStartDate = (newStartDate: string) => {
@@ -154,8 +174,8 @@ function ChronosScheduleOOOPage({route}: ChronosScheduleOOOPageProps) {
             addErrorMessage(errors, INPUT_IDS.DATE, translate('chronos.dateRequired'));
         }
 
-        const start = parseDate(values[INPUT_IDS.DATE] ?? '');
-        const end = parseDate(values[INPUT_IDS.END_DATE] ?? '');
+        const start = DateUtils.parseCalendarDate(values[INPUT_IDS.DATE]);
+        const end = DateUtils.parseCalendarDate(values[INPUT_IDS.END_DATE]);
         if (start && end && differenceInCalendarDays(end, start) < 0) {
             addErrorMessage(errors, INPUT_IDS.END_DATE, translate('chronos.endDateBeforeStart'));
         }
@@ -184,7 +204,7 @@ function ChronosScheduleOOOPage({route}: ChronosScheduleOOOPageProps) {
             time: values[INPUT_IDS.TIME],
             durationAmount: values[INPUT_IDS.DURATION_AMOUNT],
             durationUnit: selectedDurationUnit,
-            reason: values[INPUT_IDS.REASON],
+            reason: shouldShowReason ? values[INPUT_IDS.REASON] : selectedLeaveType,
             workingPercentage: values[INPUT_IDS.WORKING_PERCENTAGE],
         });
 
@@ -249,18 +269,17 @@ function ChronosScheduleOOOPage({route}: ChronosScheduleOOOPageProps) {
                             valueType="string"
                             label={translate('chronos.endDate')}
                             value={endDate}
-                            minDate={startDateAsDate ?? undefined}
+                            minDate={startDateAsDate}
                             onValueChange={applyEndDate}
                         />
                     </View>
                 )}
                 <View style={styles.mb4}>
                     <InputWrapper
-                        InputComponent={AmountForm}
+                        InputComponent={AmountFormInline}
                         inputID={INPUT_IDS.DURATION_AMOUNT}
                         valueType="string"
                         label={translate('chronos.durationAmount')}
-                        displayAsTextInput
                         hideCurrencySymbol
                         shouldShowCurrencyButton
                         currencyButtonLabel={durationUnitButtonLabel}
@@ -270,7 +289,6 @@ function ChronosScheduleOOOPage({route}: ChronosScheduleOOOPageProps) {
                         value={durationAmount}
                         onValueChange={applyDurationAmount}
                         onCurrencyButtonPress={() => setIsDurationUnitModalVisible(true)}
-                        isCurrencyPressable
                         numberFormRef={durationAmountRef}
                     />
                     <ValueSelectorModal
@@ -284,14 +302,36 @@ function ChronosScheduleOOOPage({route}: ChronosScheduleOOOPageProps) {
                         shouldEnableKeyboardAvoidingView={false}
                     />
                 </View>
+                {shouldShowReason && (
+                    <View style={styles.mb4}>
+                        <InputWrapper
+                            InputComponent={TextInput}
+                            inputID={INPUT_IDS.REASON}
+                            label={translate('chronos.reason')}
+                            accessibilityLabel={translate('chronos.reason')}
+                            role={CONST.ROLE.PRESENTATION}
+                            placeholder="on vacation"
+                        />
+                    </View>
+                )}
                 <View style={styles.mb4}>
-                    <InputWrapper
-                        InputComponent={TextInput}
-                        inputID={INPUT_IDS.REASON}
-                        label={translate('chronos.reason')}
-                        accessibilityLabel={translate('chronos.reason')}
-                        role={CONST.ROLE.PRESENTATION}
-                        placeholder="on vacation"
+                    <View style={styles.mhn5}>
+                        <MenuItemField
+                            sentryLabel={CONST.SENTRY_LABEL.REPORT.CHRONOS_OOO_LEAVE_TYPE_FIELD}
+                            name={translate('chronos.leaveType')}
+                            value={selectedLeaveTypeItem?.label ?? ''}
+                            onPress={() => setIsLeaveTypeModalVisible(true)}
+                        />
+                    </View>
+                    <ValueSelectorModal
+                        isVisible={isLeaveTypeModalVisible}
+                        label={translate('chronos.leaveType')}
+                        selectedItem={selectedLeaveTypeItem}
+                        items={leaveTypeItems}
+                        onClose={() => setIsLeaveTypeModalVisible(false)}
+                        onItemSelected={applyLeaveType}
+                        onBackdropPress={Navigation.dismissModal}
+                        shouldEnableKeyboardAvoidingView={false}
                     />
                 </View>
                 <View style={styles.mb4}>

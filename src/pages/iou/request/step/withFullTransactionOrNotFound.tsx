@@ -1,5 +1,4 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
-import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 
 import useOnyx from '@hooks/useOnyx';
 
@@ -8,13 +7,11 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {shouldUseTransactionDraft} from '@libs/IOUUtils';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {MoneyRequestNavigatorParamList} from '@libs/Navigation/types';
-import type {SkeletonSpanReasonAttributes} from '@libs/telemetry/useSkeletonSpan';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 import type {Transaction} from '@src/types/onyx';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {ComponentType} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
@@ -25,68 +22,61 @@ import React from 'react';
 type WithFullTransactionOrNotFoundOnyxProps = {
     /** Indicates whether the report data is loading */
     transaction: OnyxEntry<Transaction>;
-
-    /** Indicates whether the transaction data is loading */
-    isLoadingTransaction?: boolean;
 };
 
 type MoneyRequestRouteName =
     | typeof SCREENS.MONEY_REQUEST.CREATE
-    | typeof SCREENS.MONEY_REQUEST.STEP_DISTANCE
+    | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DISTANCE
     | typeof SCREENS.MONEY_REQUEST.STEP_AMOUNT
-    | typeof SCREENS.MONEY_REQUEST.STEP_WAYPOINT
-    | typeof SCREENS.MONEY_REQUEST.STEP_DESCRIPTION
-    | typeof SCREENS.MONEY_REQUEST.STEP_DATE
+    | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_WAYPOINT
+    | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESCRIPTION
+    | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DATE
     | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TAX_AMOUNT
-    | typeof SCREENS.MONEY_REQUEST.STEP_PARTICIPANTS
-    | typeof SCREENS.MONEY_REQUEST.STEP_MERCHANT
+    | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_PARTICIPANTS
+    | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_MERCHANT
     | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TAG
-    | typeof SCREENS.MONEY_REQUEST.STEP_DISTANCE_RATE
+    | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DISTANCE_RATE
     | typeof SCREENS.MONEY_REQUEST.STEP_CONFIRMATION
-    | typeof SCREENS.MONEY_REQUEST.STEP_CATEGORY
+    | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_CATEGORY
     | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TAX_RATE
     | typeof SCREENS.MONEY_REQUEST.STEP_VENDOR
-    | typeof SCREENS.MONEY_REQUEST.STEP_SCAN
+    | typeof SCREENS.MONEY_REQUEST.STEP_REUSE_ROUTE
+    | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_SCAN
     | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_SEND_FROM
     | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_REPORT
     | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_COMPANY_INFO
-    | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESTINATION
     | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESTINATION_EDIT
-    | typeof SCREENS.MONEY_REQUEST.STEP_TIME
-    | typeof SCREENS.MONEY_REQUEST.STEP_TIME_EDIT
-    | typeof SCREENS.MONEY_REQUEST.STEP_SUBRATE
+    | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TIME_EDIT
+    | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_SUBRATE_EDIT
     | typeof SCREENS.MONEY_REQUEST.STEP_DISTANCE_MAP
     | typeof SCREENS.MONEY_REQUEST.STEP_DISTANCE_GPS
     | typeof SCREENS.MONEY_REQUEST.GPS_TRIP_EDIT
     | typeof SCREENS.MONEY_REQUEST.DISTANCE_CREATE
-    | typeof SCREENS.MONEY_REQUEST.STEP_DISTANCE_MANUAL
+    | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DISTANCE_MANUAL
     | typeof SCREENS.MONEY_REQUEST.STEP_DISTANCE_ODOMETER
     | typeof SCREENS.MONEY_REQUEST.ODOMETER_IMAGE
     | typeof SCREENS.MONEY_REQUEST.STEP_TIME_RATE
     | typeof SCREENS.MONEY_REQUEST.STEP_HOURS
     | typeof SCREENS.MONEY_REQUEST.STEP_HOURS_EDIT
-    | typeof SCREENS.MONEY_REQUEST.STEP_CATEGORY_CREATE;
+    | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_CATEGORY_CREATE;
 
 type WithFullTransactionOrNotFoundProps<RouteName extends MoneyRequestRouteName> = WithFullTransactionOrNotFoundOnyxProps &
     PlatformStackScreenProps<MoneyRequestNavigatorParamList, RouteName>;
 
 type WithFullTransactionOrNotFoundImplProps<TProps extends WithFullTransactionOrNotFoundProps<MoneyRequestRouteName>> = {
     WrappedComponent: ComponentType<TProps>;
-    shouldShowLoadingIndicator: boolean;
 } & Omit<TProps, keyof WithFullTransactionOrNotFoundOnyxProps>;
 
 function WithFullTransactionOrNotFoundImpl<TProps extends WithFullTransactionOrNotFoundProps<MoneyRequestRouteName>>({
     WrappedComponent,
-    shouldShowLoadingIndicator,
     ...props
 }: WithFullTransactionOrNotFoundImplProps<TProps>) {
     const {route} = props;
     const transactionID = route.params.transactionID;
     const userAction = 'action' in route.params && route.params.action ? route.params.action : CONST.IOU.ACTION.CREATE;
 
-    const [transaction, transactionResult] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(transactionID)}`);
-    const [transactionDraft, transactionDraftResult] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${getNonEmptyStringOnyxID(transactionID)}`);
-    const isLoadingTransaction = isLoadingOnyxValue(transactionResult, transactionDraftResult);
+    const [transaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(transactionID)}`);
+    const [transactionDraft] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${getNonEmptyStringOnyxID(transactionID)}`);
 
     const [splitTransactionDraft] = useOnyx(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${getNonEmptyStringOnyxID(transactionID)}`);
 
@@ -103,31 +93,21 @@ function WithFullTransactionOrNotFoundImpl<TProps extends WithFullTransactionOrN
         return <FullPageNotFoundView shouldShow={isFocused} />;
     }
 
-    if (isLoadingTransaction && shouldShowLoadingIndicator) {
-        const reasonAttributes: SkeletonSpanReasonAttributes = {
-            context: 'withFullTransactionOrNotFound',
-            isLoadingTransaction,
-        };
-        return <FullScreenLoadingIndicator reasonAttributes={reasonAttributes} />;
-    }
     return (
         <WrappedComponent
             {...(props as unknown as TProps)}
             transaction={shouldUseTransactionDraft(userAction, userType) ? transactionDraftData : transaction}
-            isLoadingTransaction={isLoadingTransaction}
         />
     );
 }
 
 export default function <TProps extends WithFullTransactionOrNotFoundProps<MoneyRequestRouteName>>(
     WrappedComponent: ComponentType<TProps>,
-    shouldShowLoadingIndicator = false,
-): React.ComponentType<Omit<TProps, keyof WithFullTransactionOrNotFoundOnyxProps>> {
-    function WithFullTransactionOrNotFound(props: Omit<TProps, keyof WithFullTransactionOrNotFoundOnyxProps>) {
+): React.ComponentType<Omit<TProps, keyof WithFullTransactionOrNotFoundOnyxProps> & {shouldHideHeader?: boolean}> {
+    function WithFullTransactionOrNotFound(props: Omit<TProps, keyof WithFullTransactionOrNotFoundOnyxProps> & {shouldHideHeader?: boolean}) {
         return (
             <WithFullTransactionOrNotFoundImpl
                 WrappedComponent={WrappedComponent}
-                shouldShowLoadingIndicator={shouldShowLoadingIndicator}
                 {...props}
             />
         );

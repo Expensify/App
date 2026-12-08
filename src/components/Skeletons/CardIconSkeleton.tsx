@@ -1,36 +1,30 @@
-import SkeletonRect from '@components/SkeletonRect';
-import SkeletonViewContentLoader from '@components/SkeletonViewContentLoader';
+import Skeleton from '@components/Skeleton';
 
 import useTheme from '@hooks/useTheme';
-
-import type {SkeletonSpanReasonAttributes} from '@libs/telemetry/useSkeletonSpan';
-import useSkeletonSpan from '@libs/telemetry/useSkeletonSpan';
 
 import React from 'react';
 
 type CardIconSkeletonProps = {
     width: number;
     height: number;
-    reasonAttributes: SkeletonSpanReasonAttributes;
 };
 
-function CardIconSkeleton({width, height, reasonAttributes}: CardIconSkeletonProps) {
+function CardIconSkeleton({width, height}: CardIconSkeletonProps) {
     const theme = useTheme();
-    useSkeletonSpan('CardIconSkeleton', reasonAttributes);
 
     return (
-        <SkeletonViewContentLoader
-            animate
+        <Skeleton
+            shouldAnimate
             height={height}
             width={width}
             backgroundColor={theme.skeletonLHNIn}
             foregroundColor={theme.skeletonLHNOut}
         >
-            <SkeletonRect
+            <Skeleton.Rect
                 width={width}
                 height={height}
             />
-        </SkeletonViewContentLoader>
+        </Skeleton>
     );
 }
 

@@ -3,10 +3,11 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
 import useThemeStyles from '@hooks/useThemeStyles';
-import useWorkspaceConfirmationAvatar from '@hooks/useWorkspaceConfirmationAvatar';
 
 import {clearDraftValues} from '@libs/actions/FormActions';
+import type {PolicyOwner} from '@libs/actions/Policy/Policy';
 import {generateDefaultWorkspaceName, generatePolicyID} from '@libs/actions/Policy/Policy';
 import type {CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types';
 import {addErrorMessage} from '@libs/ErrorUtils';
@@ -14,31 +15,32 @@ import getFirstAlphaNumericCharacter from '@libs/getFirstAlphaNumericCharacter';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {getDefaultWorkspacePlanType, getUserFriendlyWorkspaceType} from '@libs/PolicyUtils';
-import {getDefaultWorkspaceAvatar} from '@libs/ReportUtils';
 import {isRequiredFulfilled} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
+import {accountIDSelector, displayNameSelector} from '@src/selectors/PersonalDetails';
 import {lastWorkspaceNumberSelector} from '@src/selectors/Policy';
 import type {PolicyType} from '@src/types/form/WorkspaceConfirmationForm';
 import INPUT_IDS from '@src/types/form/WorkspaceConfirmationForm';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
+import type {ComponentRef} from 'react';
 // eslint-disable-next-line no-restricted-imports -- Type import needed for ref typing; no wrapper available
 import type {ScrollView as RNScrollView} from 'react-native';
 
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import type {FormInputErrors, FormOnyxValues} from './Form/types';
 
+import WorkspaceAvatar from './Avatar/WorkspaceAvatar';
 import AvatarWithImagePicker from './AvatarWithImagePicker';
 import CurrencySelector from './CurrencySelector';
 import FormProvider from './Form/FormProvider';
 import InputWrapper from './Form/InputWrapper';
 import HeaderWithBackButton from './HeaderWithBackButton';
-import MenuItemWithTopDescription from './MenuItemWithTopDescription';
+import MenuItemFieldInput from './MenuItemFieldInput';
 import ScrollView from './ScrollView';
 import Switch from './Switch';
 import Text from './Text';
@@ -48,7 +50,7 @@ type WorkspaceConfirmationSubmitFunctionParams = {
     name: string;
     currency: string;
     planType?: PolicyType;
-    owner?: string;
+    owner?: PolicyOwner;
     makeMeAdmin: boolean;
     avatarFile: File | CustomRNImageManipulatorResult | undefined;
     policyID: string;
@@ -61,13 +63,11 @@ type WorkspaceConfirmationFormProps = {
      */
     policyOwnerEmail?: string;
 
-    /** Submit function */
-    onSubmit: (params: WorkspaceConfirmationSubmitFunctionParams) => void;
+    onSubmit: (params: WorkspaceConfirmationSubmitFunctionParams) => void | Promise<void>;
 
     /** Go back function */
     onBackButtonPress?: () => void;
 
-    /** Whether bottom safe area padding should be added */
     addBottomSafeAreaPadding?: boolean;
 
     /** Whether the submit button should display a loading spinner (e.g. while the new workspace is revealed) */
@@ -85,53 +85,51 @@ function WorkspaceConfirmationForm({
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {inputCallbackRef} = useAutoFocusInput();
-    const scrollViewRef = useRef<RNScrollView>(null);
+    const scrollViewRef = useRef<ComponentRef<typeof RNScrollView>>(null);
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const isApprovedAccountant = !!account?.isApprovedAccountant;
 
-    const validate = useCallback(
-        (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_CONFIRMATION_FORM>) => {
-            const errors: FormInputErrors<typeof ONYXKEYS.FORMS.WORKSPACE_CONFIRMATION_FORM> = {};
-            const name = values.name.trim();
+    const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_CONFIRMATION_FORM>) => {
+        const errors: FormInputErrors<typeof ONYXKEYS.FORMS.WORKSPACE_CONFIRMATION_FORM> = {};
+        const name = values.name.trim();
 
-            if (!isRequiredFulfilled(name)) {
-                errors.name = translate('workspace.editor.nameIsRequiredError');
-            } else if ([...name].length > CONST.TITLE_CHARACTER_LIMIT) {
-                // Uses the spread syntax to count the number of Unicode code points instead of the number of UTF-16
-                // code units.
-                addErrorMessage(errors, 'name', translate('common.error.characterLimitExceedCounter', [...name].length, CONST.TITLE_CHARACTER_LIMIT));
+        if (!isRequiredFulfilled(name)) {
+            errors.name = translate('workspace.editor.nameIsRequiredError');
+        } else if ([...name].length > CONST.TITLE_CHARACTER_LIMIT) {
+            // Uses the spread syntax to count the number of Unicode code points instead of the number of UTF-16
+            // code units.
+            addErrorMessage(errors, 'name', translate('common.error.characterLimitExceedCounter', [...name].length, CONST.TITLE_CHARACTER_LIMIT));
+        }
+
+        if (!isRequiredFulfilled(values[INPUT_IDS.CURRENCY])) {
+            errors[INPUT_IDS.CURRENCY] = translate('common.error.fieldRequired');
+        }
+
+        // Only validate plan type and owner for approved accountants
+        if (isApprovedAccountant) {
+            if (!isRequiredFulfilled(values[INPUT_IDS.PLAN_TYPE])) {
+                errors[INPUT_IDS.PLAN_TYPE] = translate('common.error.fieldRequired');
             }
 
-            if (!isRequiredFulfilled(values[INPUT_IDS.CURRENCY])) {
-                errors[INPUT_IDS.CURRENCY] = translate('common.error.fieldRequired');
+            if (!isRequiredFulfilled(values[INPUT_IDS.OWNER])) {
+                errors[INPUT_IDS.OWNER] = translate('common.error.fieldRequired');
             }
+        }
 
-            // Only validate plan type and owner for approved accountants
-            if (isApprovedAccountant) {
-                if (!isRequiredFulfilled(values[INPUT_IDS.PLAN_TYPE])) {
-                    errors[INPUT_IDS.PLAN_TYPE] = translate('common.error.fieldRequired');
-                }
+        return errors;
+    };
 
-                if (!isRequiredFulfilled(values[INPUT_IDS.OWNER])) {
-                    errors[INPUT_IDS.OWNER] = translate('common.error.fieldRequired');
-                }
-            }
-
-            return errors;
-        },
-        [translate, isApprovedAccountant],
-    );
-
-    const policyID = useMemo(() => generatePolicyID(), []);
-    const [session, metadata] = useOnyx(ONYXKEYS.SESSION);
+    const policyID = generatePolicyID();
+    const [session] = useOnyx(ONYXKEYS.SESSION);
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
 
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const [draftValues] = useOnyx(ONYXKEYS.FORMS.WORKSPACE_CONFIRMATION_FORM_DRAFT);
 
     const email = policyOwnerEmail || (session?.email ?? '');
-    const lastWorkspaceNumber = lastWorkspaceNumberSelector(policies, email);
-    const defaultWorkspaceName = generateDefaultWorkspaceName(email, lastWorkspaceNumber, translate);
+    const userDisplayName = usePersonalDetailByLogin(email, displayNameSelector);
+    const lastWorkspaceNumber = lastWorkspaceNumberSelector(policies, email, userDisplayName, translate);
+    const defaultWorkspaceName = generateDefaultWorkspaceName(email, userDisplayName, lastWorkspaceNumber, translate);
     const [workspaceNameFirstCharacter, setWorkspaceNameFirstCharacter] = useState(defaultWorkspaceName ?? '');
 
     const userCurrency = draftValues?.currency ?? currentUserPersonalDetails?.localCurrencyCode ?? CONST.CURRENCY.USD;
@@ -141,6 +139,7 @@ function WorkspaceConfirmationForm({
 
     const userOwner = draftValues?.owner ?? defaultOwner;
     const ownerDisplayName = userOwner;
+    const ownerAccountID = usePersonalDetailByLogin(userOwner, accountIDSelector);
 
     const [makeMeAdmin, setMakeMeAdmin] = useState(true);
     const currentUserEmail = session?.email ?? '';
@@ -161,12 +160,14 @@ function WorkspaceConfirmationForm({
 
     const stashedLocalAvatarImage = workspaceAvatar?.avatarUri ?? undefined;
 
-    const DefaultAvatar = useWorkspaceConfirmationAvatar({
-        policyID,
-        // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- nullish coalescing cannot be used if left side can be empty string
-        source: stashedLocalAvatarImage || getDefaultWorkspaceAvatar(workspaceNameFirstCharacter),
-        name: workspaceNameFirstCharacter,
-    });
+    const workspaceAvatarNode = (
+        <WorkspaceAvatar
+            source={stashedLocalAvatarImage}
+            size={CONST.AVATAR_SIZE.XXXX_LARGE}
+            name={workspaceNameFirstCharacter}
+            avatarID={policyID ?? CONST.DEFAULT_NUMBER_ID}
+        />
+    );
 
     return (
         <>
@@ -189,9 +190,10 @@ function WorkspaceConfirmationForm({
                     <Text style={[styles.mb3, styles.webViewStyles.baseFontStyle, styles.textSupporting]}>{translate('workspace.emptyWorkspace.subtitle')}</Text>
                 </View>
                 <AvatarWithImagePicker
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONFIRMATION_FORM_AVATAR}
                     isUsingDefaultAvatar={!stashedLocalAvatarImage}
-                    avatarID={policyID}
                     source={stashedLocalAvatarImage}
+                    avatar={workspaceAvatarNode}
                     onImageSelected={(image) => {
                         setAvatarFile(image);
                         setWorkspaceAvatar({avatarUri: image.uri ?? '', avatarFileName: image.name ?? '', avatarFileType: image.type});
@@ -200,13 +202,9 @@ function WorkspaceConfirmationForm({
                         setAvatarFile(undefined);
                         setWorkspaceAvatar({avatarUri: null, avatarFileName: null, avatarFileType: null});
                     }}
-                    size={CONST.AVATAR_SIZE.XXXX_LARGE}
-                    avatarStyle={styles.alignSelfCenter}
                     editIcon={icons.Camera}
                     editIconStyle={styles.smallEditIconAccount}
-                    type={CONST.ICON_TYPE_WORKSPACE}
                     style={[styles.w100, styles.alignItemsCenter, styles.mv4, styles.mb6, styles.alignSelfCenter, styles.ph5]}
-                    DefaultAvatar={DefaultAvatar}
                     editorMaskImage={icons.ImageCropSquareMask}
                 />
                 <FormProvider
@@ -221,7 +219,7 @@ function WorkspaceConfirmationForm({
                             name: val[INPUT_IDS.NAME],
                             currency: val[INPUT_IDS.CURRENCY],
                             planType: isApprovedAccountant ? val[INPUT_IDS.PLAN_TYPE] : undefined,
-                            owner: isApprovedAccountant ? val[INPUT_IDS.OWNER] : '',
+                            owner: isApprovedAccountant ? {email: val[INPUT_IDS.OWNER], accountID: ownerAccountID} : undefined,
                             makeMeAdmin: isApprovedAccountant && isOwnerDifferentFromCurrentUser ? makeMeAdmin : false,
                             avatarFile,
                             policyID,
@@ -232,24 +230,22 @@ function WorkspaceConfirmationForm({
                     shouldScrollToEnd={isApprovedAccountant}
                 >
                     <View style={styles.mb4}>
-                        {!isLoadingOnyxValue(metadata) && (
-                            <InputWrapper
-                                InputComponent={TextInput}
-                                role={CONST.ROLE.PRESENTATION}
-                                inputID={INPUT_IDS.NAME}
-                                label={translate('workspace.common.workspaceName')}
-                                accessibilityLabel={translate('workspace.common.workspaceName')}
-                                spellCheck={false}
-                                defaultValue={defaultWorkspaceName}
-                                onChangeText={(str) => {
-                                    if (getFirstAlphaNumericCharacter(str) === getFirstAlphaNumericCharacter(workspaceNameFirstCharacter)) {
-                                        return;
-                                    }
-                                    setWorkspaceNameFirstCharacter(str);
-                                }}
-                                ref={inputCallbackRef}
-                            />
-                        )}
+                        <InputWrapper
+                            InputComponent={TextInput}
+                            role={CONST.ROLE.PRESENTATION}
+                            inputID={INPUT_IDS.NAME}
+                            label={translate('workspace.common.workspaceName')}
+                            accessibilityLabel={translate('workspace.common.workspaceName')}
+                            spellCheck={false}
+                            defaultValue={defaultWorkspaceName}
+                            onChangeText={(str) => {
+                                if (getFirstAlphaNumericCharacter(str) === getFirstAlphaNumericCharacter(workspaceNameFirstCharacter)) {
+                                    return;
+                                }
+                                setWorkspaceNameFirstCharacter(str);
+                            }}
+                            ref={inputCallbackRef}
+                        />
 
                         <View style={[styles.mhn5, styles.mt4]}>
                             <InputWrapper
@@ -265,30 +261,28 @@ function WorkspaceConfirmationForm({
                             <>
                                 <View style={styles.mhn5}>
                                     <InputWrapper
-                                        InputComponent={MenuItemWithTopDescription}
+                                        InputComponent={MenuItemFieldInput}
                                         inputID={INPUT_IDS.PLAN_TYPE}
-                                        description={translate('workspace.common.planType')}
-                                        title={getUserFriendlyWorkspaceType(userPlanType, translate)}
-                                        interactive
-                                        shouldShowRightIcon
+                                        name={translate('workspace.common.planType')}
+                                        displayValue={getUserFriendlyWorkspaceType(userPlanType, translate)}
                                         onPress={() => {
                                             Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CONFIRMATION_PLAN_TYPE.path));
                                         }}
+                                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONFIRMATION_FORM_PLAN_TYPE}
                                         value={userPlanType}
                                     />
                                 </View>
 
                                 <View style={styles.mhn5}>
                                     <InputWrapper
-                                        InputComponent={MenuItemWithTopDescription}
+                                        InputComponent={MenuItemFieldInput}
                                         inputID={INPUT_IDS.OWNER}
-                                        description={translate('workspace.common.workspaceOwner')}
-                                        title={ownerDisplayName}
-                                        interactive
-                                        shouldShowRightIcon
+                                        name={translate('workspace.common.workspaceOwner')}
+                                        displayValue={ownerDisplayName}
                                         onPress={() => {
                                             Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.OWNER_SELECTOR.path));
                                         }}
+                                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONFIRMATION_FORM_OWNER}
                                         value={userOwner}
                                     />
                                 </View>
@@ -301,6 +295,7 @@ function WorkspaceConfirmationForm({
                                             </View>
                                             <Switch
                                                 accessibilityLabel={translate('workspace.common.keepMeAsAdmin')}
+                                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONFIRMATION_FORM_KEEP_ME_AS_ADMIN_SWITCH}
                                                 isOn={makeMeAdmin}
                                                 onToggle={setMakeMeAdmin}
                                             />

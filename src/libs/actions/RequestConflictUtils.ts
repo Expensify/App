@@ -1,7 +1,10 @@
-import type {DetachReceiptParams, OpenReportParams, UpdateCommentParams} from '@libs/API/parameters';
+import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
+import type {OpenReportParams, UpdateCommentParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import type {ApiRequestCommandParameters} from '@libs/API/types';
+import {splitExtensionFromFileName} from '@libs/fileDownload/FileUtils';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type OnyxRequest from '@src/types/onyx/Request';
 import type {AnyRequest, ConflictActionData} from '@src/types/onyx/Request';
@@ -30,11 +33,14 @@ const enablePolicyFeatureCommand = [
     WRITE_COMMANDS.ENABLE_POLICY_COMPANY_CARDS,
     WRITE_COMMANDS.ENABLE_POLICY_CONNECTIONS,
     WRITE_COMMANDS.ENABLE_POLICY_HR,
+    WRITE_COMMANDS.ENABLE_POLICY_RECRUITING,
+    WRITE_COMMANDS.ENABLE_POLICY_MCP,
     WRITE_COMMANDS.TOGGLE_RECEIPT_PARTNERS,
     WRITE_COMMANDS.ENABLE_POLICY_CATEGORIES,
     WRITE_COMMANDS.ENABLE_POLICY_TAGS,
     WRITE_COMMANDS.ENABLE_POLICY_TAXES,
     WRITE_COMMANDS.ENABLE_POLICY_REPORT_FIELDS,
+    WRITE_COMMANDS.ENABLE_POLICY_INVOICE_FIELDS,
     WRITE_COMMANDS.ENABLE_POLICY_WORKFLOWS,
     WRITE_COMMANDS.SET_POLICY_RULES_ENABLED,
     WRITE_COMMANDS.ENABLE_POLICY_INVOICING,
@@ -75,6 +81,25 @@ function resolveDuplicationConflictAction(persistedRequests: AnyRequest[], reque
     };
 }
 
+/**
+ * Duplicate resolver for an incoming OpenApp. See the Conflict Resolution section of
+ * contributingGuides/SEQUENTIAL_QUEUE.md.
+ *
+ * OpenApp re-fetches the whole account, so one already in flight makes an incoming one redundant. The generic
+ * resolver cannot see that, because the in-flight request has already left the persisted queue.
+ */
+function resolveOpenAppDuplicationConflictAction(persistedRequests: AnyRequest[], ongoingRequest: AnyRequest | null, shouldDedupeWithInFlight: boolean): ConflictActionData {
+    if (shouldDedupeWithInFlight && ongoingRequest?.command === WRITE_COMMANDS.OPEN_APP) {
+        return {
+            conflictAction: {
+                type: 'noAction',
+            },
+        };
+    }
+
+    return resolveDuplicationConflictAction(persistedRequests, (request) => request.command === WRITE_COMMANDS.OPEN_APP);
+}
+
 function resolveOpenReportDuplicationConflictAction<TKey extends OnyxKey>(persistedRequests: Array<OnyxRequest<TKey>>, parameters: OpenReportParams): ConflictActionData {
     for (let index = 0; index < persistedRequests.length; index++) {
         const request = persistedRequests.at(index);
@@ -93,9 +118,7 @@ function resolveOpenReportDuplicationConflictAction<TKey extends OnyxKey>(persis
             // ReportFetchHandler when the screen mounts has no participants. Replacing would drop the
             // accountIDList, leaving the server with no way to resolve the optimistic reportID — Auth
             // returns NIL reportSummary and PHP throws "Report not found" (da7984df).
-            // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
             const queuedHasParticipants = !!(request.data?.emailList || request.data?.accountIDList);
-            // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
             const newHasParticipants = !!(parameters.emailList || parameters.accountIDList);
             if (queuedHasParticipants && !newHasParticipants) {
                 return {
@@ -242,6 +265,8 @@ function resolveCommentDeletionConflicts<TKey extends OnyxKey>(persistedRequests
             },
         ];
         Onyx.update(rollbackData);
+        // The queued send is dropped before reaching the server, so clear any local Concierge turn waiting for it.
+        AgentZeroOptimisticStore.completeTurn(reportActionID);
     }
 
     return {
@@ -253,11 +278,43 @@ function resolveCommentDeletionConflicts<TKey extends OnyxKey>(persistedRequests
     };
 }
 
+/**
+ * The server reads the stored file's extension from the name it is uploaded under, and a download can only put back
+ * an extension the stored copy already has. So dropping it in a rename would leave the file with none for good.
+ */
+function keepExtension(currentName: string, newName: string): string {
+    if (splitExtensionFromFileName(newName).fileExtension) {
+        return newName;
+    }
+    const currentExtension = splitExtensionFromFileName(currentName).fileExtension;
+    return currentExtension ? `${newName}.${currentExtension}` : newName;
+}
+
+/**
+ * The server builds the stored attachment from the uploaded file, so a rename only survives if the queued file
+ * carries the new name. `File.name` is readonly on web, hence the rebuild; native picker results are plain objects.
+ */
+function renameQueuedAttachment(file: unknown, name: string): unknown {
+    if (typeof File !== 'undefined' && file instanceof File) {
+        // The constructor copies only the standard fields, so `uri` and `source` are put back: the native payload
+        // reads them to find the file on disk, and a share lands here as a File rather than a plain object.
+        const renamed = keepExtension(file.name, name);
+        return Object.assign(new File([file], renamed, {type: file.type, lastModified: file.lastModified}), {uri: file.uri, source: file.source});
+    }
+    if (typeof file !== 'object' || file === null) {
+        return file;
+    }
+    const currentName = 'name' in file && typeof file.name === 'string' ? file.name : '';
+    return {...file, name: keepExtension(currentName, name)};
+}
+
 function resolveEditCommentWithNewAddCommentRequest<TKey extends OnyxKey>(
     persistedRequests: Array<OnyxRequest<TKey>>,
     parameters: UpdateCommentParams,
     reportActionID: string,
     addCommentIndex: number,
+    removedAttachmentIDs: string[] = [],
+    renamedAttachmentLabels: Partial<Record<string, string>> = {},
 ): ConflictActionData {
     const indicesToDelete: number[] = [];
     for (const [index, request] of persistedRequests.entries()) {
@@ -271,6 +328,33 @@ function resolveEditCommentWithNewAddCommentRequest<TKey extends OnyxKey>(
     let nextAction = null;
     if (currentAddComment) {
         currentAddComment.data = {...currentAddComment.data, ...parameters};
+
+        // The queued request keeps its own files, so without dropping them the server would re-add attachments the edit removed.
+        if (removedAttachmentIDs.length > 0 || Object.keys(renamedAttachmentLabels).length > 0) {
+            const data = currentAddComment.data;
+            const fileKeys = ['file', ...Object.keys(data).filter((key) => CONST.ADDITIONAL_ATTACHMENT_FILE_KEY_REGEX.test(key))];
+            const attachmentIDs = typeof data.attachmentIDs === 'string' ? data.attachmentIDs.split(',') : [data.attachmentID];
+            const keptAttachments = fileKeys
+                .map((key, index) => ({file: data[key], attachmentID: attachmentIDs.at(index)}))
+                .filter(({file, attachmentID}) => !!file && !(typeof attachmentID === 'string' && removedAttachmentIDs.includes(attachmentID)))
+                .map(({file, attachmentID}) => {
+                    const renamedLabel = typeof attachmentID === 'string' ? renamedAttachmentLabels[attachmentID] : undefined;
+                    return {file: renamedLabel ? renameQueuedAttachment(file, renamedLabel) : file, attachmentID};
+                });
+
+            for (const key of fileKeys) {
+                delete data[key];
+            }
+            for (const [index, {file}] of keptAttachments.entries()) {
+                data[index === 0 ? 'file' : `file_${index}`] = file;
+            }
+            data.attachmentID = keptAttachments.at(0)?.attachmentID;
+            data.attachmentIDs = keptAttachments.length > 1 ? keptAttachments.map(({attachmentID}) => attachmentID).join(',') : undefined;
+            if (keptAttachments.length === 0) {
+                currentAddComment.command = WRITE_COMMANDS.ADD_COMMENT;
+            }
+        }
+
         nextAction = {
             type: 'replace',
             index: addCommentIndex,
@@ -320,20 +404,18 @@ function resolveEnableFeatureConflicts<TKey extends OnyxKey>(
     };
 }
 
-function resolveDetachReceiptConflicts<TKey extends OnyxKey>(persistedRequests: Array<OnyxRequest<TKey>>, parameters: DetachReceiptParams): ConflictActionData {
-    const indicesToDelete: number[] = [];
-    for (const [index, request] of persistedRequests.entries()) {
-        if (request.command !== WRITE_COMMANDS.REPLACE_RECEIPT || request.data?.transactionID !== parameters.transactionID) {
-            continue;
+/**
+ * Removing the vacation delegate supersedes any change to it still waiting in the queue, e.g. a clear after date changed offline
+ * before the removal. Sending that change first would let its response bring the removed delegate back until the removal lands.
+ * Only the current user's own delegate is matched, so a domain admin's change for a member is left alone.
+ */
+function resolveVacationDelegateDeletionConflicts<TKey extends OnyxKey>(persistedRequests: Array<OnyxRequest<TKey>>): ConflictActionData {
+    const indicesToDelete = persistedRequests.reduce<number[]>((indices, request, index) => {
+        if (request.command === WRITE_COMMANDS.SET_VACATION_DELEGATE && !request.data?.domainAccountID) {
+            indices.push(index);
         }
-        indicesToDelete.push(index);
-    }
-
-    // In the case the transaction doesn't have the receipt, remove all the replace receipt requests will make the detach receipt request invalid
-    // So we should keep the last replace receipt request to ensure the detach receipt request is always valid
-    if (indicesToDelete.length >= 1) {
-        indicesToDelete.pop();
-    }
+        return indices;
+    }, []);
 
     if (indicesToDelete.length === 0) {
         return {
@@ -352,18 +434,53 @@ function resolveDetachReceiptConflicts<TKey extends OnyxKey>(persistedRequests: 
     };
 }
 
+/**
+ * Replacements before a detach belong to the receipt history. An upload already attempted may also be stored on the
+ * server, so only later unsent replacements can be dropped. Return their indices oldest first for rollback inheritance.
+ */
+function getSupersededReplaceReceiptIndices(persistedRequests: AnyRequest[], transactionID: string): number[] {
+    const indices: number[] = [];
+    for (let index = persistedRequests.length - 1; index >= 0; index--) {
+        const request = persistedRequests.at(index);
+        if (request?.data?.transactionID !== transactionID) {
+            continue;
+        }
+        if (request.command === WRITE_COMMANDS.DETACH_RECEIPT || (request.command === WRITE_COMMANDS.REPLACE_RECEIPT && request.isRollback)) {
+            break;
+        }
+        if (request.command === WRITE_COMMANDS.REPLACE_RECEIPT) {
+            indices.unshift(index);
+        }
+    }
+    return indices;
+}
+
+/** Append the latest upload after dependencies queued since the superseded uploads, such as the thread's OpenReport. */
+function resolveReplaceReceiptConflicts(persistedRequests: AnyRequest[], transactionID: string): ConflictActionData {
+    const indices = getSupersededReplaceReceiptIndices(persistedRequests, transactionID);
+    if (indices.length === 0) {
+        return {conflictAction: {type: 'push'}};
+    }
+    return {conflictAction: {type: 'delete', indices, pushNewRequest: true}};
+}
+
 export {
+    getSupersededReplaceReceiptIndices,
+    resolveReplaceReceiptConflicts,
     resolveDuplicationConflictAction,
+    resolveOpenAppDuplicationConflictAction,
     resolveOpenReportDuplicationConflictAction,
     resolveReconnectDuplicationConflictAction,
     readUpdateIDFrom,
+    reconnectCoverageFrom,
     isFullDownloadRequest,
+    isReconnectFamilyRequest,
     resolveCommentDeletionConflicts,
     resolveEditCommentWithNewAddCommentRequest,
     createUpdateCommentMatcher,
     resolveEnableFeatureConflicts,
     enablePolicyFeatureCommand,
-    resolveDetachReceiptConflicts,
+    resolveVacationDelegateDeletionConflicts,
 };
 
 export type {EnablePolicyFeatureCommand, AnyRequestMatcher};

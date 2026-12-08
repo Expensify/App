@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
@@ -66,7 +66,7 @@ function DynamicExpenseLimitTypeSelectorPage({
                 enableEdgeToEdgeBottomSafeAreaPadding
                 testID="DynamicExpenseLimitTypeSelectorPage"
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('common.type')}
                     onBackButtonPress={() => Navigation.goBack(backPath)}
                 />
@@ -77,7 +77,7 @@ function DynamicExpenseLimitTypeSelectorPage({
                     shouldSingleExecuteRowSelect
                     style={{containerStyle: [styles.pt3]}}
                     initiallyFocusedItemKey={currentExpenseLimitType}
-                    alternateNumberOfSupportedLines={3}
+                    alternateNumberOfSupportedLines={4}
                     addBottomSafeAreaPadding
                 />
             </ScreenWrapper>

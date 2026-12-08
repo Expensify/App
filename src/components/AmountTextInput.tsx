@@ -2,7 +2,7 @@ import useLocalize from '@hooks/useLocalize';
 
 import CONST from '@src/CONST';
 
-import type {KeyboardTypeOptions, NativeSyntheticEvent, StyleProp, TextInputKeyPressEvent, TextInputSelectionChangeEvent, TextStyle, ViewStyle} from 'react-native';
+import type {KeyboardTypeOptions, StyleProp, TextInputKeyPressEvent, TextInputSelectionChangeEvent, TextStyle, ViewStyle} from 'react-native';
 
 import {useNavigation} from '@react-navigation/native';
 import React from 'react';
@@ -12,6 +12,15 @@ import type {BaseTextInputProps} from './TextInput/BaseTextInput/types';
 
 import TextInput from './TextInput';
 
+/**
+ * React Native's key press event has no `ctrlKey`. Only web key events carry it, so it is optional here and the
+ * Ctrl+D forward-delete check has to handle it being missing.
+ */
+type AmountTextInputKeyPressEvent = {
+    nativeEvent: Pick<TextInputKeyPressEvent['nativeEvent'], 'key'> & {ctrlKey?: boolean};
+    preventDefault: () => void;
+};
+
 type AmountTextInputProps = {
     /** Formatted amount in local currency  */
     formattedAmount: string;
@@ -19,28 +28,19 @@ type AmountTextInputProps = {
     /** Function to call when amount in text input is changed */
     onChangeAmount: (amount: string) => void;
 
-    /** Placeholder value for amount text input */
     placeholder: string;
-
-    /** Selection Object */
     selection?: TextSelection;
-
-    /** Function to call when selection in text input is changed */
     onSelectionChange?: (event: TextInputSelectionChangeEvent) => void;
-
-    /** Style for the input */
     style?: StyleProp<TextStyle>;
 
     /** Style for the container */
     touchableInputWrapperStyle?: StyleProp<ViewStyle>;
 
-    /** Whether to disable keyboard */
     disableKeyboard?: boolean;
 
     /** Function to call to handle key presses in the text input */
-    onKeyPress?: (event: NativeSyntheticEvent<KeyboardEvent>) => void;
+    onKeyPress?: (event: AmountTextInputKeyPressEvent) => void;
 
-    /** Style for the TextInput container */
     containerStyle?: StyleProp<ViewStyle>;
 
     /** Whether to apply padding to the input, some inputs doesn't require any padding, e.g. Amount input in money request flow */
@@ -52,12 +52,24 @@ type AmountTextInputProps = {
     /** A unique identifier for this text input for testing purposes */
     testID?: string;
 
-    /** Determines which keyboard to open */
     keyboardType?: KeyboardTypeOptions;
 
     /** Component to render on the right hand side of the input - only shown if clear button is not rendered */
     rightHandSideComponent?: React.ReactNode;
-} & Pick<BaseTextInputProps, 'autoFocus' | 'autoGrowExtraSpace' | 'submitBehavior' | 'ref' | 'onFocus' | 'onBlur' | 'disabled' | 'accessibilityLabel'>;
+} & Pick<
+    BaseTextInputProps,
+    | 'autoFocus'
+    | 'autoGrowExtraSpace'
+    | 'containerStyles'
+    | 'submitBehavior'
+    | 'ref'
+    | 'onFocus'
+    | 'onBlur'
+    | 'disabled'
+    | 'readOnly'
+    | 'accessibilityLabel'
+    | 'shouldAllowFocusInLandscapeMode'
+>;
 
 function AmountTextInput({
     formattedAmount,
@@ -102,7 +114,7 @@ function AmountTextInput({
             selection={selection}
             onSelectionChange={onSelectionChange}
             accessibilityLabel={accessibilityLabel ?? translate('iou.amount')}
-            onKeyPress={onKeyPress as (event: TextInputKeyPressEvent) => void}
+            onKeyPress={onKeyPress}
             touchableInputWrapperStyle={touchableInputWrapperStyle}
             // On iPad, even if the soft keyboard is hidden, the keyboard suggestion is still shown.
             // Setting both autoCorrect and spellCheck to false will hide the suggestion.
@@ -119,3 +131,4 @@ function AmountTextInput({
 }
 
 export default AmountTextInput;
+export type {AmountTextInputKeyPressEvent};

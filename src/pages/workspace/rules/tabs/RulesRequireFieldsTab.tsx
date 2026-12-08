@@ -1,3 +1,4 @@
+import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
 import Table from '@components/Table';
 import type {TableEmptyStateProps} from '@components/Table/TableEmptyStates/TableEmptyState';
 import WorkspaceRequireFieldsTable from '@components/Tables/WorkspaceRequireFieldsTable';
@@ -17,8 +18,10 @@ import {getRequireFieldsTableData} from '@libs/RequireFieldsRulesUtils';
 
 import variables from '@styles/variables';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import type DeepValueOf from '@src/types/utils/DeepValueOf';
 
 import React from 'react';
 
@@ -28,9 +31,13 @@ type RulesRequireFieldsTabProps = {
     selectedKeys: string[];
     onSelectionChange: (selectedRowKeys: string[]) => void;
     showReadOnlyModal: () => void;
+    headerComponent?: React.ReactElement;
+
+    /** The actions the selected rules support, offered in the floating bar the wide layout shows while rows are selected. */
+    bulkActionOptions?: Array<DropdownOption<DeepValueOf<typeof CONST.POLICY.BULK_ACTION_TYPES>>>;
 };
 
-function RulesRequireFieldsTab({policyID, canWriteRules, selectedKeys, onSelectionChange, showReadOnlyModal}: RulesRequireFieldsTabProps) {
+function RulesRequireFieldsTab({policyID, canWriteRules, selectedKeys, onSelectionChange, showReadOnlyModal, headerComponent, bulkActionOptions}: RulesRequireFieldsTabProps) {
     const {translate, localeCompare} = useLocalize();
     const {isOffline} = useNetwork();
     const styles = useThemeStyles();
@@ -67,21 +74,22 @@ function RulesRequireFieldsTab({policyID, canWriteRules, selectedKeys, onSelecti
         headerContentStyles: styles.sortingMachineRulesEmptyStateIllustration,
         title: translate('workspace.rules.requireFieldsEmptyState.title'),
         subtitle: translate('workspace.rules.requireFieldsEmptyState.subtitle'),
-        subtitleStyles: [styles.textLabel, styles.textSupporting],
+        subtitleStyles: [styles.textSupporting],
 
         containerStyles: [styles.alignItemsCenter, styles.w100, styles.alignSelfCenter, StyleUtils.getMaximumWidth(variables.cardRulesEmptyStateMaxWidth)],
         buttons: [
             {
-                success: true,
+                buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
                 isDisabled: !canWriteRules,
                 buttonText: translate('workspace.rules.requireFieldsEmptyState.cta'),
                 buttonAction: handleNewRequireFieldsRule,
+                sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.RULES.REQUIRE_FIELDS_EMPTY_STATE_ADD_RULE,
             },
         ],
     };
 
     if (arePolicyCategoriesLoading) {
-        return <Table.LoadingState context="RulesRequireFieldsTab" />;
+        return <Table.LoadingState />;
     }
 
     return (
@@ -90,6 +98,8 @@ function RulesRequireFieldsTab({policyID, canWriteRules, selectedKeys, onSelecti
             selectionEnabled={canWriteRules}
             selectedKeys={selectedKeys}
             onRowSelectionChange={onSelectionChange}
+            headerComponent={headerComponent}
+            bulkActionOptions={bulkActionOptions}
             emptyState={requireFieldsEmptyState}
         />
     );

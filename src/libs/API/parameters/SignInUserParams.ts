@@ -6,6 +6,8 @@ type SignInUserParams = {
     preferredLocale: Locale | null;
     validateCode?: string;
     deviceInfo: string;
+    authToken?: string;
+    isAdvertisingConsentGranted?: boolean;
 };
 
 export default SignInUserParams;

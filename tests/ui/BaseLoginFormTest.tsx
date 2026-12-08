@@ -1,8 +1,11 @@
+// cspell:ignore lpignore
 import {fireEvent, render, screen, waitFor} from '@testing-library/react-native';
+
+import TextInput from '@components/TextInput';
 
 import {LoginProvider} from '@pages/signin/SignInLoginContext';
 
-import {beginSignIn} from '@userActions/Session';
+import {beginSignIn, clearAccountMessages} from '@userActions/Session';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
@@ -74,7 +77,7 @@ jest.mock('@userActions/CloseAccount', () => ({
 // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access
 const BaseLoginForm = require('@pages/signin/LoginForm/BaseLoginForm').default;
 
-const mockBeginSignIn = beginSignIn as jest.MockedFunction<typeof beginSignIn>;
+const mockBeginSignIn = jest.mocked(beginSignIn);
 const Stack = createStackNavigator();
 
 function renderForm() {
@@ -105,6 +108,19 @@ describe('BaseLoginForm', () => {
             errors: null,
         });
         await waitForBatchedUpdates();
+    });
+
+    it('explicitly preserves password-manager autofill for the login input', () => {
+        // Given the real login form
+        // When the username field renders
+        renderForm();
+
+        // Then its shared input is exempt from email suppression and retains username autofill
+        const {props} = screen.getByTestId('username');
+        expect(screen.UNSAFE_getByType(TextInput).props.shouldIgnorePasswordManager).toBe(false);
+        expect(props.autoCompleteType).toBe('username');
+        expect(props.textContentType).toBe('username');
+        expect(props.name).toBe('username');
     });
 
     it('shows agent sign-in blocked error when an agent email is entered', async () => {
@@ -148,6 +164,41 @@ describe('BaseLoginForm', () => {
 
         await waitFor(() => {
             expect(mockBeginSignIn).toHaveBeenCalledWith('user@expensify.com');
+        });
+    });
+
+    it('does not clear the account message on mount when it is a freshly-set unlink success message', async () => {
+        // UnlinkLoginPage resets the stack to the sign-in page as soon as the unlink settles, so this
+        // mount is the one that has to render the result — clearing it here would show nothing.
+        await Onyx.set(ONYXKEYS.ACCOUNT, {
+            isLoading: false,
+            errors: null,
+            message: 'unlinkLoginForm.successfullyUnlinkedLogin',
+        });
+        await waitForBatchedUpdates();
+
+        renderForm();
+        await waitFor(() => {
+            expect(screen.getByText('unlinkLoginForm.successfullyUnlinkedLogin')).toBeTruthy();
+        });
+
+        expect(clearAccountMessages).not.toHaveBeenCalled();
+    });
+
+    it('still clears a stale account message on an ordinary mount (control case)', async () => {
+        // Regression guard: the skip above must be scoped to the unlink success value only — any other
+        // leftover message (e.g. from an earlier flow) must still be cleared as before.
+        await Onyx.set(ONYXKEYS.ACCOUNT, {
+            isLoading: false,
+            errors: null,
+            message: 'closeAccountPage.reasonForLeavingPrompt',
+        });
+        await waitForBatchedUpdates();
+
+        renderForm();
+
+        await waitFor(() => {
+            expect(clearAccountMessages).toHaveBeenCalled();
         });
     });
 });

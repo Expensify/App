@@ -1,19 +1,24 @@
+import {useSearchQueryActions} from '@components/Search/SearchContext';
 import type {SearchQueryJSON} from '@components/Search/types';
 
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 
 import Navigation from '@libs/Navigation/Navigation';
-import {buildFilterQueryWithSortDefaults} from '@libs/SearchQueryUtils';
+import {markQueryAsRefinement} from '@libs/SearchQueryRefinement';
+import {buildFilterQueryWithSortDefaults, buildSearchQueryJSON, hasValuesIncludeViolationFilter, isFilterSupported, VIOLATION_HAS_VALUES} from '@libs/SearchQueryUtils';
 import {filterValidHasValues} from '@libs/SearchUIUtils';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {SearchAdvancedFiltersForm} from '@src/types/form';
 import {getEmptyObject} from '@src/types/utils/EmptyObject';
 
 function useUpdateFilterQuery(queryJSON: SearchQueryJSON | undefined) {
     const {translate} = useLocalize();
+    const {getSearchKeyForQuery} = useSearchQueryActions();
     const [searchAdvancedFiltersForm = getEmptyObject<Partial<SearchAdvancedFiltersForm>>()] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM);
+    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
 
     function getUpdatedFilterFormValues(currentValues: Partial<SearchAdvancedFiltersForm>, newValues: Partial<SearchAdvancedFiltersForm>) {
         const updatedFilterFormValues: Partial<SearchAdvancedFiltersForm> = {
@@ -29,6 +34,28 @@ function useUpdateFilterQuery(queryJSON: SearchQueryJSON | undefined) {
             updatedFilterFormValues.hasNot = filterValidHasValues(updatedFilterFormValues.hasNot, updatedFilterFormValues.type, translate);
         }
 
+        const hasViolationStages = hasValuesIncludeViolationFilter(updatedFilterFormValues.has);
+
+        // Positive violation filters and grouping depend on explicit Has stages once selected. Clearing those stages,
+        // including through a Type change, clears their dependents; typed queries without explicit stages stay implicit.
+        if (hasValuesIncludeViolationFilter(currentValues.has) && !hasViolationStages) {
+            updatedFilterFormValues.violationName = undefined;
+            if (updatedFilterFormValues.groupBy === CONST.SEARCH.GROUP_BY.VIOLATION) {
+                updatedFilterFormValues.groupBy = undefined;
+            }
+        }
+
+        const isViolationGroupingAdded = updatedFilterFormValues.groupBy === CONST.SEARCH.GROUP_BY.VIOLATION && currentValues.groupBy !== CONST.SEARCH.GROUP_BY.VIOLATION;
+        const isPositiveViolationEdited =
+            CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION in newValues &&
+            !!updatedFilterFormValues.violationName?.length &&
+            isFilterSupported(CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION, updatedFilterFormValues.type ?? CONST.SEARCH.DATA_TYPES.EXPENSE);
+
+        // Only explicit Violation or grouping edits add stages. Negated Has must remain a single filter, not gain a conflicting positive Has.
+        if (!hasViolationStages && !updatedFilterFormValues.hasNot?.length && (isViolationGroupingAdded || isPositiveViolationEdited)) {
+            updatedFilterFormValues.has = [...(updatedFilterFormValues.has ?? []), ...VIOLATION_HAS_VALUES];
+        }
+
         if (updatedFilterFormValues.groupBy !== currentValues.groupBy) {
             updatedFilterFormValues.columns = [];
         }
@@ -37,17 +64,17 @@ function useUpdateFilterQuery(queryJSON: SearchQueryJSON | undefined) {
     }
 
     function setFilterQueryParams(values: Partial<SearchAdvancedFiltersForm>) {
-        const queryString =
-            buildFilterQueryWithSortDefaults(
-                values,
-                {view: searchAdvancedFiltersForm.view, groupBy: searchAdvancedFiltersForm.groupBy},
-                {sortBy: queryJSON?.sortBy, sortOrder: queryJSON?.sortOrder},
-            ) ?? '';
+        const queryString = buildFilterQueryWithSortDefaults(values, {view: searchAdvancedFiltersForm.view, groupBy: searchAdvancedFiltersForm.groupBy}, queryJSON ?? {}, policies) ?? '';
         if (!queryString) {
             return;
         }
 
-        Navigation.setParams({q: queryString, rawQuery: undefined});
+        // Mark the query as a refinement so SearchPage holds the previous results while it loads
+        markQueryAsRefinement(queryString);
+
+        const shouldResetSearchKey = !!values.type && values.type !== searchAdvancedFiltersForm.type;
+
+        Navigation.setParams({q: queryString, rawQuery: undefined, ...(shouldResetSearchKey && {searchKey: getSearchKeyForQuery(buildSearchQueryJSON(queryString))})});
     }
 
     function updateFilterQueryParams(values: Partial<SearchAdvancedFiltersForm>) {

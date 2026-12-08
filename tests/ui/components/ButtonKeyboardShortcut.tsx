@@ -1,8 +1,9 @@
 import {render} from '@testing-library/react-native';
 
-import Button from '@src/components/ButtonComposed/Button';
-import ButtonKeyboardShortcut from '@src/components/ButtonComposed/primitives/ButtonKeyboardShortcut';
-import type {ButtonKeyboardShortcutProps, ButtonProps} from '@src/components/ButtonComposed/types';
+import Button from '@src/components/Button/Button';
+import ButtonKeyboardShortcut from '@src/components/Button/primitives/ButtonKeyboardShortcut';
+import type {ButtonKeyboardShortcutProps, ButtonProps} from '@src/components/Button/types';
+import CONST from '@src/CONST';
 
 import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
@@ -13,7 +14,7 @@ import React from 'react';
 // events does not reach registered handlers. Instead the mock below captures
 // the callback and config that ButtonKeyboardShortcut passes to
 // useKeyboardShortcut, letting tests invoke the callback directly — the same
-// pattern used across the ButtonComposed test suite.
+// pattern used across the Button test suite.
 let enterKeyCallback: ((event?: KeyboardEvent) => void) | undefined;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let capturedShortcutConfig: Record<string, any> | undefined;
@@ -21,16 +22,17 @@ let capturedShortcutConfig: Record<string, any> | undefined;
 jest.mock('@hooks/useKeyboardShortcut', () =>
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (shortcut: {shortcutKey: string}, callback: (e?: KeyboardEvent) => void, config: Record<string, any> = {}) => {
-    if (shortcut.shortcutKey !== 'Enter' || !config.isActive) {
-        return;
-    }
-    enterKeyCallback = callback;
-    capturedShortcutConfig = config;
-});
+        if (shortcut.shortcutKey !== 'Enter' || !config.isActive) {
+            return;
+        }
+        enterKeyCallback = callback;
+        capturedShortcutConfig = config;
+    },
+);
 // ──────────────────────────────────────────────────────────────────────────────
 
 /**
- * Renders ButtonKeyboardShortcut inside a real Button (which owns ButtonContext) and a NavigationContainer.
+ * Renders ButtonKeyboardShortcut inside a real Button (which owns the Button state/actions contexts) and a NavigationContainer.
  * NavigationContainer is required because the component calls useIsFocused().
  * isPressOnEnterActive=true is the default here so the shortcut is active
  * even without a focused screen, keeping individual tests simple.
@@ -41,6 +43,7 @@ const renderShortcut = (props: Partial<ButtonKeyboardShortcutProps> = {}, button
         <NavigationContainer>
             <Button
                 accessibilityLabel="button"
+                sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
                 {...buttonProps}
             >
                 <ButtonKeyboardShortcut

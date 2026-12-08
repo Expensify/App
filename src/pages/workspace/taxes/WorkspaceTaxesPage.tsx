@@ -2,7 +2,7 @@ import ActivityIndicator from '@components/ActivityIndicator';
 import Button from '@components/Button';
 import ButtonWithDropdownMenu from '@components/ButtonWithDropdownMenu';
 import type {DropdownOption, WorkspaceTaxRatesBulkActionType} from '@components/ButtonWithDropdownMenu/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import ImportedFromAccountingSoftware from '@components/ImportedFromAccountingSoftware';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -12,13 +12,15 @@ import Text from '@components/Text';
 
 import useCleanupSelectedOptions from '@hooks/useCleanupSelectedOptions';
 import useConfirmModal from '@hooks/useConfirmModal';
-import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
+import useLayoutSpacing from '@hooks/useLayoutSpacing';
+import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useMobileSelectionMode from '@hooks/useMobileSelectionMode';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useSearchBackPress from '@hooks/useSearchBackPress';
 import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButtonsInSeparateLine';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -31,17 +33,18 @@ import {getLatestErrorFieldForAnyField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import {
-    canEditTaxRate as canEditTaxRatePolicyUtils,
+    canDisableOrDeleteTaxRate as canDisableOrDeleteTaxRateUtil,
     getConnectedIntegration,
-    getCurrentConnectionName,
     hasAccountingConnections as hasAccountingConnectionsPolicyUtils,
+    isControlPolicy,
+    isTaxCodeCustomized,
     shouldShowSyncError,
 } from '@libs/PolicyUtils';
-import type {SkeletonSpanReasonAttributes} from '@libs/telemetry/useSkeletonSpan';
 
 import type {WorkspaceSplitNavigatorParamList} from '@navigation/types';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
+import {getCurrentAccountingIntegrationName} from '@pages/workspace/accounting/utils';
 import type {WithPolicyAndFullscreenLoadingProps} from '@pages/workspace/withPolicyAndFullscreenLoading';
 import withPolicyAndFullscreenLoading from '@pages/workspace/withPolicyAndFullscreenLoading';
 
@@ -51,9 +54,8 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {TaxRate} from '@src/types/onyx';
 
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
 type WorkspaceTaxesPageProps = WithPolicyAndFullscreenLoadingProps & PlatformStackScreenProps<WorkspaceSplitNavigatorParamList, typeof SCREENS.WORKSPACE.TAXES>;
@@ -65,10 +67,12 @@ function WorkspaceTaxesPage({
     },
 }: WorkspaceTaxesPageProps) {
     useWorkspaceDocumentTitle(policy?.name, 'workspace.common.taxes');
-    const {shouldUseNarrowLayout, isInLandscapeMode} = useResponsiveLayout();
+    const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const {pageGutter} = useLayoutSpacing();
     const shouldDisplayButtonsInSeparateLine = useShouldDisplayButtonsInSeparateLine();
     const styles = useThemeStyles();
     const {translate, localeCompare} = useLocalize();
+    const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
     const [selectedTaxesIDs, setSelectedTaxesIDs] = useState<string[]>([]);
     const {showConfirmModal} = useConfirmModal();
     const isMobileSelectionModeEnabled = useMobileSelectionMode();
@@ -83,16 +87,15 @@ function WorkspaceTaxesPage({
 
     const connectedIntegration = getConnectedIntegration(policy) ?? syncingAccountingIntegration;
     const isConnectionVerified = connectedIntegration && !isConnectionUnverified(policy, connectedIntegration);
-    const currentConnectionName = getCurrentConnectionName(policy);
+    const currentConnectionName = getCurrentAccountingIntegrationName(policy, translate);
 
     const enabledRatesCount = selectedTaxesIDs.filter((taxID) => !policy?.taxRates?.taxes[taxID]?.isDisabled).length;
     const disabledRatesCount = selectedTaxesIDs.length - enabledRatesCount;
     const icons = useMemoizedLazyExpensifyIcons(['Checkmark', 'Close', 'Gear', 'Plus', 'Trashcan']);
-    const illustrations = useMemoizedLazyIllustrations(['Coins']);
 
-    const fetchTaxes = useCallback(() => {
+    const fetchTaxes = () => {
         openPolicyTaxesPage(policyID);
-    }, [policyID]);
+    };
 
     const {isOffline} = useNetwork({onReconnect: fetchTaxes});
 
@@ -101,9 +104,9 @@ function WorkspaceTaxesPage({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const clearTableSelection = useCallback(() => {
+    const clearTableSelection = () => {
         setSelectedTaxesIDs((prevSelectedTaxesIDs) => (prevSelectedTaxesIDs.length > 0 ? [] : prevSelectedTaxesIDs));
-    }, []);
+    };
 
     useCleanupSelectedOptions(clearTableSelection);
 
@@ -119,7 +122,7 @@ function WorkspaceTaxesPage({
                 if (
                     policy?.taxRates?.taxes?.[taxID] &&
                     policy?.taxRates?.taxes?.[taxID].pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&
-                    canEditTaxRatePolicyUtils(policy, taxID)
+                    canDisableOrDeleteTaxRateUtil(policy, taxID)
                 ) {
                     newSelectedTaxesIDs.push(taxID);
                 }
@@ -135,64 +138,53 @@ function WorkspaceTaxesPage({
         onNavigationCallBack: () => Navigation.goBack(),
     });
 
-    const textForDefault = useCallback(
-        (taxID: string, taxRate: TaxRate): string => {
-            let suffix;
-            if (taxID === defaultExternalID && taxID === foreignTaxDefault) {
-                suffix = translate('common.default');
-            } else if (taxID === defaultExternalID) {
-                suffix = translate('workspace.taxes.workspaceDefault');
-            } else if (taxID === foreignTaxDefault) {
-                suffix = translate('workspace.taxes.foreignDefault');
-            }
-            if (suffix) {
-                return `${taxRate.value} ${CONST.DOT_SEPARATOR} ${suffix}`;
-            }
-            return `${taxRate.value}`;
-        },
-        [defaultExternalID, foreignTaxDefault, translate],
-    );
-
-    const updateWorkspaceTaxEnabled = useCallback(
-        (value: boolean, taxID: string) => {
-            if (!canWriteTaxes) {
-                showReadOnlyModal();
-                return;
-            }
-            setPolicyTaxesEnabled(policy, [taxID], value);
-        },
-        [canWriteTaxes, policy, showReadOnlyModal],
-    );
-
-    const navigateToEditTaxRate = useCallback(
-        (taxID: string) => {
-            Navigation.navigate(ROUTES.WORKSPACE_TAX_EDIT.getRoute(policyID, taxID));
-        },
-        [policyID],
-    );
-
-    const taxRows = useMemo<WorkspaceTaxTableRowData[]>(() => {
-        if (!policy) {
-            return [];
+    const getDefaultLabel = (taxID: string): string => {
+        if (taxID === defaultExternalID && taxID === foreignTaxDefault) {
+            return translate('common.default');
         }
+        if (taxID === defaultExternalID) {
+            return translate('workspace.taxes.workspaceDefault');
+        }
+        if (taxID === foreignTaxDefault) {
+            return translate('workspace.taxes.foreignDefault');
+        }
+        return '';
+    };
 
-        return Object.entries(policy.taxRates?.taxes ?? {}).reduce<WorkspaceTaxTableRowData[]>((acc, [key, value]) => {
+    const updateWorkspaceTaxEnabled = (value: boolean, taxID: string) => {
+        if (!canWriteTaxes) {
+            showReadOnlyModal();
+            return;
+        }
+        setPolicyTaxesEnabled(policy, [taxID], value);
+    };
+
+    const navigateToEditTaxRate = (taxID: string) => {
+        Navigation.navigate(ROUTES.WORKSPACE_TAX_EDIT.getRoute(policyID, taxID));
+    };
+
+    let taxRows: WorkspaceTaxTableRowData[];
+    if (!policy) {
+        taxRows = [];
+    } else {
+        taxRows = Object.entries(policy.taxRates?.taxes ?? {}).reduce<WorkspaceTaxTableRowData[]>((acc, [key, value]) => {
             const isDeleting = value.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
-
             if (!isOffline && isDeleting) {
                 return acc;
             }
-
-            const canEditTaxRate = canWriteTaxes && canEditTaxRatePolicyUtils(policy, key);
-
+            const canDisableOrDeleteTaxRate = canWriteTaxes && canDisableOrDeleteTaxRateUtil(policy, key);
             acc.push({
                 keyForList: key,
                 name: value.name,
-                alternateText: textForDefault(key, value),
+                taxRateValue: value.value,
+                // The record is keyed by the tax code, but only a customized code is a code the admin set, so the rest
+                // are internal ids that would mean nothing in the column. This matches what WorkspaceEditTaxPage shows.
+                taxCode: isTaxCodeCustomized(key, policy) ? key : '',
+                defaultLabel: getDefaultLabel(key),
                 enabled: !value.isDisabled,
-                disabled: isDeleting || !canEditTaxRatePolicyUtils(policy, key),
-                isLocked: !canEditTaxRate,
-                isSwitchDisabled: !canEditTaxRate || isDeleting,
+                disabled: isDeleting || !canDisableOrDeleteTaxRateUtil(policy, key),
+                isLocked: !canDisableOrDeleteTaxRate,
+                isSwitchDisabled: !canDisableOrDeleteTaxRate || isDeleting,
                 pendingAction: value.pendingAction ?? (Object.keys(value.pendingFields ?? {}).length > 0 ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : null),
                 errors: value.errors ?? getLatestErrorFieldForAnyField(value),
                 action: () => navigateToEditTaxRate(key),
@@ -200,109 +192,102 @@ function WorkspaceTaxesPage({
                 onDisabledSwitchPress: withReadOnlyFallback(),
                 onClose: () => clearTaxRateError(policyID, key, value.pendingAction),
             });
-
             return acc;
         }, []);
-    }, [canWriteTaxes, isOffline, navigateToEditTaxRate, policy, policyID, textForDefault, updateWorkspaceTaxEnabled, withReadOnlyFallback]);
+    }
+
+    // Tax codes are a Control feature, and a Collect workspace is sent to the upgrade path instead of an editable code,
+    // so the column has nothing to show there.
+    // Purely a data question. The table owns the width at which the column stops being rendered.
+    const shouldShowTaxCodeColumn = isControlPolicy(policy) && taxRows.some((taxRow) => !!taxRow.taxCode);
 
     const hasVisibleTaxes = taxRows.length > 0;
     const isLoading = !isOffline && !policy?.taxRates;
-    const reasonAttributes: SkeletonSpanReasonAttributes = {context: 'WorkspaceTaxesPage', isOffline, isTaxesListUndefined: !policy?.taxRates};
 
-    const deleteTaxes = useCallback(() => {
+    const deleteTaxes = () => {
         if (!policy?.id) {
             return;
         }
-        deletePolicyTaxes(policy, selectedTaxesIDs, localeCompare);
+        deletePolicyTaxes(policy, selectedTaxesIDs, localeCompare, getReviewWorkspaceSettingsTaskCompletion());
 
         setSelectedTaxesIDs([]);
-    }, [policy, selectedTaxesIDs, localeCompare]);
+    };
 
-    const toggleTaxes = useCallback(
-        (isEnabled: boolean) => {
-            if (!policy?.id) {
-                return;
-            }
-            setPolicyTaxesEnabled(policy, selectedTaxesIDs, isEnabled);
-            setSelectedTaxesIDs([]);
-        },
-        [policy, selectedTaxesIDs],
-    );
-
-    const dropdownMenuOptions = useMemo(() => {
-        const isMultiple = selectedTaxesIDs.length > 1;
-        const options: Array<DropdownOption<WorkspaceTaxRatesBulkActionType>> = [];
-        if (!hasAccountingConnections) {
-            options.push({
-                icon: icons.Trashcan,
-                text: isMultiple ? translate('workspace.taxes.actions.deleteMultiple') : translate('workspace.taxes.actions.delete'),
-                value: CONST.POLICY.BULK_ACTION_TYPES.DELETE,
-                onSelected: async () => {
-                    const {action} = await showConfirmModal({
-                        title: translate('workspace.taxes.actions.delete'),
-                        prompt:
-                            selectedTaxesIDs.length > 1
-                                ? translate('workspace.taxes.deleteMultipleTaxConfirmation', selectedTaxesIDs.length)
-                                : translate('workspace.taxes.deleteTaxConfirmation'),
-                        confirmText: translate('common.delete'),
-                        cancelText: translate('common.cancel'),
-                        danger: true,
-                    });
-                    if (action === ModalActions.CONFIRM) {
-                        deleteTaxes();
-                    }
-                },
-            });
+    const toggleTaxes = (isEnabled: boolean) => {
+        if (!policy?.id) {
+            return;
         }
+        setPolicyTaxesEnabled(policy, selectedTaxesIDs, isEnabled);
+        setSelectedTaxesIDs([]);
+    };
 
-        // `Disable rates` when at least one enabled rate is selected.
-        if (selectedTaxesIDs.some((taxID) => !policy?.taxRates?.taxes[taxID]?.isDisabled)) {
-            options.push({
-                icon: icons.Close,
-                text: translate('workspace.taxes.actions.disableTaxRates', {count: enabledRatesCount}),
-                value: CONST.POLICY.BULK_ACTION_TYPES.DISABLE,
-                onSelected: () => toggleTaxes(false),
-            });
-        }
-
-        // `Enable rates` when at least one disabled rate is selected.
-        if (selectedTaxesIDs.some((taxID) => policy?.taxRates?.taxes[taxID]?.isDisabled)) {
-            options.push({
-                icon: icons.Checkmark,
-                text: translate('workspace.taxes.actions.enableTaxRates', {count: disabledRatesCount}),
-                value: CONST.POLICY.BULK_ACTION_TYPES.ENABLE,
-                onSelected: () => toggleTaxes(true),
-            });
-        }
-        return options;
-    }, [
-        hasAccountingConnections,
-        icons.Checkmark,
-        icons.Close,
-        icons.Trashcan,
-        policy?.taxRates?.taxes,
-        selectedTaxesIDs,
-        toggleTaxes,
-        translate,
-        enabledRatesCount,
-        disabledRatesCount,
-        showConfirmModal,
-        deleteTaxes,
-    ]);
-
-    const shouldShowBulkActionsButton = canWriteTaxes && (shouldUseNarrowLayout ? isMobileSelectionModeEnabled : selectedTaxesIDs.length > 0);
-
-    const secondaryActions = useMemo(
-        () => [
-            {
-                icon: icons.Gear,
-                text: translate('common.settings'),
-                onSelected: () => Navigation.navigate(ROUTES.WORKSPACE_TAXES_SETTINGS.getRoute(policyID)),
-                value: CONST.POLICY.SECONDARY_ACTIONS.SETTINGS,
+    const isMultiple = selectedTaxesIDs.length > 1;
+    const options: Array<DropdownOption<WorkspaceTaxRatesBulkActionType>> = [];
+    if (!hasAccountingConnections) {
+        options.push({
+            icon: icons.Trashcan,
+            text: isMultiple ? translate('workspace.taxes.actions.deleteMultiple') : translate('workspace.taxes.actions.delete'),
+            value: CONST.POLICY.BULK_ACTION_TYPES.DELETE,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.TAXES.BULK_ACTIONS_DELETE,
+            shouldSkipFocusRestore: true,
+            onSelected: async () => {
+                const {action} = await showConfirmModal({
+                    title: translate('workspace.taxes.actions.delete'),
+                    prompt:
+                        selectedTaxesIDs.length > 1
+                            ? translate('workspace.taxes.deleteMultipleTaxConfirmation', selectedTaxesIDs.length)
+                            : translate('workspace.taxes.deleteTaxConfirmation'),
+                    confirmText: translate('common.delete'),
+                    cancelText: translate('common.cancel'),
+                    buttonVariant: CONST.BUTTON_VARIANT.DANGER,
+                });
+                if (action === ModalActions.CONFIRM) {
+                    deleteTaxes();
+                }
             },
-        ],
-        [icons.Gear, policyID, translate],
-    );
+        });
+    }
+
+    // `Disable rates` when at least one enabled rate is selected.
+    if (selectedTaxesIDs.some((taxID) => !policy?.taxRates?.taxes[taxID]?.isDisabled)) {
+        options.push({
+            icon: icons.Close,
+            text: translate('workspace.taxes.actions.disableTaxRates', {
+                count: enabledRatesCount,
+            }),
+            value: CONST.POLICY.BULK_ACTION_TYPES.DISABLE,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.TAXES.BULK_ACTIONS.DISABLE,
+            onSelected: () => toggleTaxes(false),
+        });
+    }
+
+    // `Enable rates` when at least one disabled rate is selected.
+    if (selectedTaxesIDs.some((taxID) => policy?.taxRates?.taxes[taxID]?.isDisabled)) {
+        options.push({
+            icon: icons.Checkmark,
+            text: translate('workspace.taxes.actions.enableTaxRates', {
+                count: disabledRatesCount,
+            }),
+            value: CONST.POLICY.BULK_ACTION_TYPES.ENABLE,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.TAXES.BULK_ACTIONS.ENABLE,
+            onSelected: () => toggleTaxes(true),
+        });
+    }
+    const dropdownMenuOptions = options;
+
+    // The wide layout offers these actions in the floating bar over the table instead, so its header keeps the
+    // page's own buttons no matter what is selected.
+    const shouldShowBulkActionsButton = canWriteTaxes && shouldUseNarrowLayout && isMobileSelectionModeEnabled;
+
+    const secondaryActions = [
+        {
+            icon: icons.Gear,
+            text: translate('common.settings'),
+            onSelected: () => Navigation.navigate(ROUTES.WORKSPACE_TAXES_SETTINGS.getRoute(policyID)),
+            value: CONST.POLICY.SECONDARY_ACTIONS.SETTINGS,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.TAXES.MORE_MENU_SETTINGS,
+        },
+    ];
 
     const getHeaderButtons = () => {
         if (!canWriteTaxes) {
@@ -311,22 +296,23 @@ function WorkspaceTaxesPage({
 
         if (!shouldShowBulkActionsButton) {
             return (
-                <View style={[!isInLandscapeMode && styles.w100, styles.flexRow, styles.gap2, shouldDisplayButtonsInSeparateLine && styles.mb3]}>
+                <View style={[styles.flexRow, styles.gap2, shouldDisplayButtonsInSeparateLine && [styles.w100, styles.mb3]]}>
                     {!hasAccountingConnections && (
                         <Button
-                            success
+                            variant={CONST.BUTTON_VARIANT.SUCCESS}
                             onPress={() => Navigation.navigate(ROUTES.WORKSPACE_TAX_CREATE.getRoute(policyID))}
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.TAXES.ADD_BUTTON}
-                            icon={icons.Plus}
-                            text={translate('workspace.taxes.addRate')}
                             style={[shouldDisplayButtonsInSeparateLine && styles.flex1]}
-                        />
+                        >
+                            <Button.Icon src={icons.Plus} />
+                            <Button.Text>{translate('workspace.taxes.addRate')}</Button.Text>
+                        </Button>
                     )}
                     <ButtonWithDropdownMenu
                         onPress={() => {}}
                         shouldUseOptionIcon
                         customText={translate('common.more')}
-                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.TAXES.MORE_DROPDOWN}
+                        sentryLabel={secondaryActions.length > 1 ? CONST.SENTRY_LABEL.WORKSPACE.TAXES.MORE_DROPDOWN : CONST.SENTRY_LABEL.WORKSPACE.TAXES.MORE_MENU_SETTINGS}
                         options={secondaryActions}
                         isSplitButton={false}
                         wrapperStyle={hasAccountingConnections ? styles.flexGrow1 : styles.flexGrow0}
@@ -344,7 +330,7 @@ function WorkspaceTaxesPage({
                 customText={translate('workspace.common.selected', {count: selectedTaxesIDs.length})}
                 shouldAlwaysShowDropdownMenu
                 isSplitButton={false}
-                style={[shouldDisplayButtonsInSeparateLine && styles.flexGrow1, shouldDisplayButtonsInSeparateLine && styles.mb3]}
+                style={shouldDisplayButtonsInSeparateLine && [styles.flexGrow1, styles.mb3]}
                 isDisabled={!selectedTaxesIDs.length}
                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.TAXES.BULK_ACTIONS_DROPDOWN}
             />
@@ -385,12 +371,9 @@ function WorkspaceTaxesPage({
                 shouldShowOfflineIndicatorInWideScreen
                 offlineIndicatorStyle={styles.mtAuto}
             >
-                <HeaderWithBackButton
-                    icon={!selectionModeHeader ? illustrations.Coins : undefined}
-                    shouldUseHeadlineHeader={!selectionModeHeader}
+                <HeaderCentralPane
                     title={translate(selectionModeHeader ? 'common.selectMultiple' : 'workspace.common.taxes')}
-                    shouldShowBackButton={shouldUseNarrowLayout}
-                    shouldDisplayHelpButton
+                    isHeadline={!selectionModeHeader}
                     onBackButtonPress={() => {
                         if (isMobileSelectionModeEnabled) {
                             clearTableSelection();
@@ -401,27 +384,25 @@ function WorkspaceTaxesPage({
                     }}
                 >
                     {!shouldDisplayButtonsInSeparateLine && headerButtons}
-                </HeaderWithBackButton>
-                {shouldDisplayButtonsInSeparateLine && !!headerButtons && <View style={[styles.pl5, styles.pr5]}>{headerButtons}</View>}
+                </HeaderCentralPane>
+                {shouldDisplayButtonsInSeparateLine && !!headerButtons && <View style={pageGutter}>{headerButtons}</View>}
                 {(!hasVisibleTaxes || isLoading) && headerContent}
                 {isLoading && (
                     <ActivityIndicator
                         size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE}
                         style={[styles.flex1]}
-                        reasonAttributes={reasonAttributes}
                     />
                 )}
                 {!isLoading && (
-                    <>
-                        {hasVisibleTaxes && headerContent}
-
-                        <WorkspaceTaxesTable
-                            taxes={taxRows}
-                            selectionEnabled={canWriteTaxes}
-                            selectedKeys={selectedTaxesIDs}
-                            onRowSelectionChange={setSelectedTaxesIDs}
-                        />
-                    </>
+                    <WorkspaceTaxesTable
+                        taxes={taxRows}
+                        selectionEnabled={canWriteTaxes}
+                        selectedKeys={selectedTaxesIDs}
+                        shouldShowTaxCodeColumn={shouldShowTaxCodeColumn}
+                        onRowSelectionChange={setSelectedTaxesIDs}
+                        headerComponent={hasVisibleTaxes ? headerContent : undefined}
+                        bulkActionOptions={canWriteTaxes ? dropdownMenuOptions : undefined}
+                    />
                 )}
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>

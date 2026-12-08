@@ -5,22 +5,29 @@ import SearchRowSkeleton from '@components/Skeletons/SearchRowSkeleton';
 import StatusBadge from '@components/StatusBadge';
 import TransactionItemRow from '@components/TransactionItemRow';
 
+import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import useDelegateAccountID from '@hooks/useDelegateAccountID';
+import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {hasDeferredWrite} from '@libs/deferredLayoutWrite';
 import Navigation from '@libs/Navigation/Navigation';
+import {hasPendingSearchWrite} from '@libs/pendingSearchWrite';
 import {getReportStatusColorStyle, getReportStatusTooltipTranslation, getReportStatusTranslation, isOneTransactionReport} from '@libs/ReportUtils';
-import {createAndOpenSearchTransactionThread, getSections, getSortedSections, getValidGroupBy} from '@libs/SearchUIUtils';
+import {getEffectiveSortBy, getValidGroupBy} from '@libs/SearchQueryUtils';
+import {createAndOpenSearchTransactionThread, getSections, getSortedSections, isCreatedDateType, isTransactionEntry} from '@libs/SearchUIUtils';
+import {isDeletedTransaction} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import {hasCompletedGuidedSetupFlowSelector, hasSeenTourSelector} from '@src/selectors/Onboarding';
+import {fullPolicySnapshotLastModifiedByPolicyIDSelector} from '@src/selectors/Policy';
 import type {SearchResults} from '@src/types/onyx';
 
 import type {ListRenderItemInfo, StyleProp, ViewStyle} from 'react-native';
@@ -52,8 +59,6 @@ import SearchTableHeader from './SearchTableHeader';
 const STATIC_LIST_MAX_ITEMS = 10;
 const DEFAULT_COLUMNS: SearchColumnType[] = [];
 
-const PENDING_EXPENSE_REASON_ATTRIBUTES = {context: 'SearchStaticList.PendingExpensePlaceholder'} as const;
-
 type SearchStaticListProps = {
     searchResults: SearchResults | undefined;
     queryJSON: SearchQueryJSON;
@@ -76,24 +81,35 @@ function SearchStaticList({
     columns = DEFAULT_COLUMNS,
 }: SearchStaticListProps) {
     const styles = useThemeStyles();
+    const {pageGutterMargin} = useLayoutSpacing();
     const theme = useTheme();
     const StyleUtils = useStyleUtils();
-    const {translate, localeCompare, formatPhoneNumber} = useLocalize();
-    const {convertToDisplayString} = useCurrencyListActions();
+    const {translate, localeCompare, formatPhoneNumber, dateFnsLocale} = useLocalize();
+    const {getCurrencyDecimals, convertToDisplayString} = useCurrencyListActions();
     const session = useSession();
     const accountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
     const email = session?.email;
     const [isSelfTourViewed] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: hasSeenTourSelector});
     const [hasCompletedGuidedSetupFlow] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: hasCompletedGuidedSetupFlowSelector});
+    const delegateAccountID = useDelegateAccountID();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
+    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
+    const [fullPolicySnapshotLastModifiedByPolicyID] = useOnyx(ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT, {selector: fullPolicySnapshotLastModifiedByPolicyIDSelector});
 
-    const [showPendingExpensePlaceholder, setShowPendingExpensePlaceholder] = useState(
-        () => hasDeferredWrite(CONST.DEFERRED_LAYOUT_WRITE_KEYS.SEARCH) || Navigation.getIsFullscreenPreInsertedUnderRHP(),
-    );
+    const [showPendingExpensePlaceholder, setShowPendingExpensePlaceholder] = useState(() => hasPendingSearchWrite() || Navigation.getIsFullscreenPreInsertedUnderRHP());
+
+    const searchData = searchResults?.data;
+    const mentionHtml = searchData
+        ? Object.keys(searchData)
+              .filter(isTransactionEntry)
+              .map((key) => searchData[key]?.comment?.comment)
+              .filter(Boolean)
+              .join(' ')
+        : undefined;
+    const accountIDToName = useMentionedAccountIDToNameMap(mentionHtml);
 
     const {type, sortBy, sortOrder, groupBy} = queryJSON;
     const validGroupBy = getValidGroupBy(groupBy);
-    const searchData = searchResults?.data;
 
     const sortedData = (() => {
         if (!searchData) {
@@ -101,6 +117,7 @@ function SearchStaticList({
         }
 
         const [filteredData] = getSections({
+            dateFnsLocale,
             type,
             data: searchData,
             currentAccountID: accountID,
@@ -108,21 +125,24 @@ function SearchStaticList({
             translate,
             formatPhoneNumber,
             bankAccountList: undefined,
+            approvalRulesByPolicyID,
             conciergeReportID,
             convertToDisplayString,
             reportAttributesDerivedValue: undefined,
+            accountIDToName,
         });
 
-        return getSortedSections(type, filteredData, localeCompare, translate, sortBy, sortOrder, validGroupBy)
+        return getSortedSections(type, filteredData, localeCompare, translate, getEffectiveSortBy(queryJSON), sortOrder, validGroupBy)
             .filter((item): item is TransactionListItemType => 'transactionID' in item && item.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
             .slice(0, STATIC_LIST_MAX_ITEMS);
     })();
+    const [personalDetails] = usePersonalDetailsByIDs([accountID, ...sortedData.flatMap((item) => [item.reportAction?.actorAccountID, item.report?.ownerAccountID])]);
 
     // Sync the pending-expense placeholder on focus and notify the parent that
     // the destination is visible (focus signal for the dual-gate span ending).
     useFocusEffect(
         useCallback(() => {
-            const hasPendingWrite = hasDeferredWrite(CONST.DEFERRED_LAYOUT_WRITE_KEYS.SEARCH);
+            const hasPendingWrite = hasPendingSearchWrite();
             if (!showPendingExpensePlaceholder && hasPendingWrite) {
                 setShowPendingExpensePlaceholder(true);
             } else if (showPendingExpensePlaceholder && !hasPendingWrite && sortedData.length > 0) {
@@ -138,20 +158,25 @@ function SearchStaticList({
 
         if (!item.reportAction?.childReportID) {
             const shouldOpenTransactionThread = !isOneTransactionReport(item.report) || item.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
-            // betas and introSelected are passed as undefined to avoid extra Onyx subscriptions in this lightweight placeholder.
+            // introSelected and conciergeChat are passed as undefined to avoid extra Onyx subscriptions in this lightweight placeholder.
             // They're only used for guided-setup onboarding data, which is gated behind introSelected/onboarding checks
             // that won't apply here - the user has already completed onboarding if they're submitting expenses.
             createAndOpenSearchTransactionThread({
+                getCurrencyDecimals,
                 item,
                 introSelected: undefined,
+                conciergeChat: undefined,
                 backTo,
                 currentUserLogin: email ?? '',
                 currentUserAccountID: accountID,
-                betas: undefined,
+                personalDetails,
                 isSelfTourViewed,
                 hasCompletedGuidedSetupFlow,
+                delegateAccountID,
                 IOUTransactionID: item.reportAction?.childReportID,
                 shouldNavigate: shouldOpenTransactionThread,
+                fullPolicySnapshotLastModifiedByPolicyID,
+                snapshotHash: queryJSON.hash,
             });
             if (shouldOpenTransactionThread) {
                 return;
@@ -185,20 +210,21 @@ function SearchStaticList({
 
         const stateNum = item.report?.stateNum;
         const statusNum = item.report?.statusNum;
-        const statusText = getReportStatusTranslation({stateNum, statusNum, translate});
-        const reportStatusColorStyle = getReportStatusColorStyle(theme, stateNum, statusNum);
-        const statusTooltipText = getReportStatusTooltipTranslation({stateNum, statusNum, translate});
+        const isDeleted = isDeletedTransaction(item);
+        const statusText = getReportStatusTranslation({stateNum, statusNum, translate, isDeleted});
+        const reportStatusColorStyle = getReportStatusColorStyle(theme, stateNum, statusNum, isDeleted);
+        const statusTooltipText = getReportStatusTooltipTranslation({stateNum, statusNum, translate, isDeleted});
 
         return (
             <PressableWithoutFeedback
-                sentryLabel="SearchStaticList-item"
+                sentryLabel={CONST.SENTRY_LABEL.SEARCH.STATIC_LIST_ITEM}
                 accessibilityRole="button"
                 accessibilityLabel=""
                 onPress={() => onPressItem(item)}
             >
                 <View
                     style={[
-                        styles.mh5,
+                        pageGutterMargin,
                         styles.flex1,
                         styles.userSelectNone,
                         {backgroundColor: theme.highlightBG},
@@ -262,10 +288,17 @@ function SearchStaticList({
 
         return (
             <View
-                style={[styles.mh5, styles.flex1, {backgroundColor: theme.highlightBG}, styles.userSelectNone, isLastItem && styles.tableBottomRadius, isLastItem && styles.overflowHidden]}
+                style={[
+                    pageGutterMargin,
+                    styles.flex1,
+                    {backgroundColor: theme.highlightBG},
+                    styles.userSelectNone,
+                    isLastItem && styles.tableBottomRadius,
+                    isLastItem && styles.overflowHidden,
+                ]}
             >
                 <PressableWithoutFeedback
-                    sentryLabel="SearchStaticList-wide-item"
+                    sentryLabel={CONST.SENTRY_LABEL.SEARCH.STATIC_LIST_WIDE_ITEM}
                     accessibilityRole="button"
                     accessibilityLabel=""
                     onPress={() => onPressItem(item)}
@@ -288,8 +321,10 @@ function SearchStaticList({
                         isSelected={false}
                         isDisabled
                         shouldShowCheckbox={canSelectMultiple}
+                        checkboxSentryLabel={CONST.SENTRY_LABEL.SEARCH.STATIC_LIST_ITEM_CHECKBOX}
                         shouldShowErrors
                         violations={item.violations}
+                        isDateColumnCreated={isCreatedDateType(type)}
                         dateColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
                         amountColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
                         taxAmountColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
@@ -314,8 +349,6 @@ function SearchStaticList({
         onLayoutProp?.();
     };
 
-    const pendingExpenseReasonAttributes = PENDING_EXPENSE_REASON_ATTRIBUTES;
-
     if (sortedData.length === 0 && showPendingExpensePlaceholder) {
         return (
             <View
@@ -326,7 +359,6 @@ function SearchStaticList({
                     shouldAnimate
                     fixedNumItems={1}
                     containerStyle={contentContainerStyle}
-                    reasonAttributes={pendingExpenseReasonAttributes}
                 />
             </View>
         );
@@ -342,13 +374,16 @@ function SearchStaticList({
             onLayout={onLayout}
         >
             {!shouldUseNarrowLayout && columns.length > 0 && (
-                <View style={[styles.searchListHeaderContainerStyle, styles.listTableHeaderCompact, styles.searchListHeaderTableStyle, styles.mh5]}>
+                // The headings span the row's full height, so the checkbox carries the vertical padding instead.
+                <View style={[styles.searchListHeaderContainerStyle, styles.listTableHeaderCompact, styles.searchListHeaderTableStyle, styles.pv0, styles.pb0, pageGutterMargin]}>
                     {canSelectMultiple && (
                         <View
+                            style={styles.pv2}
                             accessibilityElementsHidden
                             importantForAccessibility="no-hide-descendants"
                         >
                             <Checkbox
+                                sentryLabel={CONST.SENTRY_LABEL.SEARCH.SELECT_ALL_CHECKBOX}
                                 accessibilityLabel={translate('workspace.people.selectAll')}
                                 isChecked={false}
                                 disabled
@@ -357,7 +392,7 @@ function SearchStaticList({
                             />
                         </View>
                     )}
-                    <View style={[styles.pr9, styles.flex1]}>
+                    <View style={[styles.pr9, styles.flex1, styles.alignSelfStretch]}>
                         <SearchTableHeader
                             canSelectMultiple={canSelectMultiple}
                             columns={columns}
@@ -387,7 +422,6 @@ function SearchStaticList({
                             shouldAnimate
                             fixedNumItems={1}
                             isLoadMore
-                            reasonAttributes={pendingExpenseReasonAttributes}
                         />
                     ) : undefined
                 }

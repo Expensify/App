@@ -1,23 +1,31 @@
 import CONST from '@src/CONST';
-import type {CardFeeds, Domain, DomainErrors, DomainPendingActions, DomainSecurityGroup, DomainSettings} from '@src/types/onyx';
+import ONYXKEYS from '@src/ONYXKEYS';
+import type {CardFeeds, Domain, DomainAccountMergeRequest, DomainErrors, DomainPendingActions, DomainSecurityGroup, DomainSettings} from '@src/types/onyx';
 import type {BaseVacationDelegate} from '@src/types/onyx/VacationDelegate';
 
-import type {OnyxEntry} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {
     accountLockSelector,
     adminAccountIDsSelector,
     adminPendingActionSelector,
+    adminshipRequesterPendingActionSelector,
+    getPendingAccountMergeApprovals,
     defaultSecurityGroupIDSelector,
     domainEmailSelector,
     domainSecurityGroupSettingErrorsSelector,
     domainSecurityGroupSettingPendingActionSelector,
     domainSettingsPrimaryContactSelector,
+    domainValidatedSelector,
+    getPendingDomainAdminRequests,
     groupsSelector,
+    hasPendingAdminshipRequestSelector,
     isAdminSelector,
     isSecurityGroupEntry,
     isSecurityGroupPendingDeleteSelector,
     memberAccountIDsSelector,
+    pendingAdminRequesterAccountIDsSelector,
+    pendingMergeRequestByRequesterSelector,
     selectRestrictedPrimaryPolicyID,
     selectSecurityGroupForAccount,
     technicalContactSettingsSelector,
@@ -25,6 +33,57 @@ import {
 } from '@selectors/Domain';
 
 const domainDefaultSecurityGroupIDKey = 'domain_defaultSecurityGroupID' as const;
+
+describe('pendingMergeRequestByRequesterSelector', () => {
+    const requesterAccountID = 1;
+    const request: DomainAccountMergeRequest = {
+        requestID: '123',
+        requesterAccountID,
+        sourceAccountID: 2,
+        targetAccountID: 3,
+        sourceDomainAccountID: 4,
+        targetDomainAccountID: 5,
+        createdAt: '2026-11-20T00:00:00Z',
+    };
+
+    it.each([undefined, {}])('returns undefined for an absent or empty collection: %s', (collection) => {
+        // Given no stored requests to select
+        const selector = pendingMergeRequestByRequesterSelector(requesterAccountID);
+
+        // When the collection has not loaded or has been cleared
+        const result = selector(collection);
+
+        // Then the user has no pending request
+        expect(result).toBeUndefined();
+    });
+
+    it('matches the requester rather than the source or target account and skips deleted entries', () => {
+        // Given unrelated requests involving this account and a deleted collection member
+        const collection: OnyxCollection<DomainAccountMergeRequest> = {
+            [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUEST}deleted`]: undefined,
+            [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUEST}source`]: {...request, requesterAccountID: 2, sourceAccountID: requesterAccountID},
+            [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUEST}target`]: {...request, requesterAccountID: 3, targetAccountID: requesterAccountID},
+            [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUEST}${request.requestID}`]: request,
+        };
+
+        // When selecting the user's own request
+        const result = pendingMergeRequestByRequesterSelector(requesterAccountID)(collection);
+
+        // Then the original matching entry is returned, not another participant's request
+        expect(result).toBe(request);
+    });
+
+    it('returns undefined when only another user has a pending request', () => {
+        // Given a collection containing another requester's entry
+        const collection = {[`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUEST}${request.requestID}`]: request};
+
+        // When selecting for a different requester
+        const result = pendingMergeRequestByRequesterSelector(2)(collection);
+
+        // Then another user's request cannot trigger the pending screen
+        expect(result).toBeUndefined();
+    });
+});
 
 const domainFixture: Domain = {
     validated: true,
@@ -139,6 +198,18 @@ describe('domainSelectors', () => {
             const domain = createDomainFixture({empty: true});
             expect(adminAccountIDsSelector(domain)).toEqual([]);
         });
+
+        it('Should list an account once when several permission keys point at it', () => {
+            const domain = createDomainFixture({
+                admins: [
+                    ['0', 123],
+                    ['123', 123],
+                    ['1', 321],
+                ],
+            });
+
+            expect(adminAccountIDsSelector(domain)).toEqual([123, 321]);
+        });
     });
 
     describe('technicalContactSettingsSelector', () => {
@@ -213,6 +284,33 @@ describe('domainSelectors', () => {
             const domain = createDomainFixture({empty: true});
 
             expect(domainEmailSelector(domain)).toBeUndefined();
+        });
+    });
+
+    describe('domainValidatedSelector', () => {
+        it('should return true for a verified domain', () => {
+            // Given a domain the admin has verified
+            const domain: Domain = {...createDomainFixture(), validated: true};
+
+            // When the selector reads it
+            // Then it reports the domain as verified, so pages show its settings rather than the verify prompt
+            expect(domainValidatedSelector(domain)).toBe(true);
+        });
+
+        it('should return false for a domain that is not verified', () => {
+            // Given a domain that has not been verified yet
+            const domain: Domain = {...createDomainFixture(), validated: false};
+
+            // When the selector reads it
+            // Then it reports the domain as not verified
+            expect(domainValidatedSelector(domain)).toBe(false);
+        });
+
+        it('should return false when the domain is not loaded', () => {
+            // Given the domain is missing from Onyx
+            // When the selector reads it
+            // Then it returns a plain boolean, so subscribers get a stable value while the domain loads
+            expect(domainValidatedSelector(undefined)).toBe(false);
         });
     });
 
@@ -843,6 +941,181 @@ describe('domainSelectors', () => {
         });
     });
 
+    describe('hasPendingAdminshipRequestSelector', () => {
+        it('Should return false if domain is undefined', () => {
+            expect(hasPendingAdminshipRequestSelector(userID1)(undefined)).toBe(false);
+        });
+
+        it('Should return false if accountID is undefined', () => {
+            const domain = createDomainFixture({boundaryEntries: {domain_adminRequesters: {[userID1]: 'read'}}});
+            expect(hasPendingAdminshipRequestSelector(undefined)(domain)).toBe(false);
+        });
+
+        it('Should return true when the account has a pending request entry', () => {
+            const domain = createDomainFixture({boundaryEntries: {domain_adminRequesters: {[userID1]: 'read'}}});
+            expect(hasPendingAdminshipRequestSelector(userID1)(domain)).toBe(true);
+        });
+
+        it('Should return false when the account has no entry in domain_adminRequesters', () => {
+            const domain = createDomainFixture({boundaryEntries: {domain_adminRequesters: {[userID2]: 'read'}}});
+            expect(hasPendingAdminshipRequestSelector(userID1)(domain)).toBe(false);
+        });
+
+        it('Should return false when the account entry is a null tombstone (declined/accepted)', () => {
+            const domain = createDomainFixture({boundaryEntries: {domain_adminRequesters: {[userID1]: null}}});
+            expect(hasPendingAdminshipRequestSelector(userID1)(domain)).toBe(false);
+        });
+
+        it('Should return false when domain_adminRequesters is missing entirely', () => {
+            const domain = createDomainFixture();
+            expect(hasPendingAdminshipRequestSelector(userID1)(domain)).toBe(false);
+        });
+    });
+
+    describe('pendingAdminRequesterAccountIDsSelector', () => {
+        it('Should return an empty array if the domain object is undefined', () => {
+            expect(pendingAdminRequesterAccountIDsSelector(undefined)).toEqual([]);
+        });
+
+        it('Should return an empty array when domain_adminRequesters is missing entirely', () => {
+            const domain = createDomainFixture();
+            expect(pendingAdminRequesterAccountIDsSelector(domain)).toEqual([]);
+        });
+
+        it('Should return accountIDs with truthy values and skip null tombstones', () => {
+            const domain = createDomainFixture({
+                boundaryEntries: {
+                    domain_adminRequesters: {[userID1]: 'read', [userID2]: null},
+                },
+            });
+
+            expect(pendingAdminRequesterAccountIDsSelector(domain)).toEqual([userID1]);
+        });
+
+        it('Should return an empty array when domain_adminRequesters is empty', () => {
+            const domain = createDomainFixture({boundaryEntries: {domain_adminRequesters: {}}});
+            expect(pendingAdminRequesterAccountIDsSelector(domain)).toEqual([]);
+        });
+    });
+
+    describe('getPendingDomainAdminRequests', () => {
+        it('Should return an empty result if the domains collection is undefined', () => {
+            expect(getPendingDomainAdminRequests(undefined, undefined, userID1)).toEqual({count: 0, domainAccountIDs: []});
+        });
+
+        it('Should return an empty result if the current user accountID is undefined', () => {
+            const domains: OnyxCollection<Domain> = {
+                [`${ONYXKEYS.COLLECTION.DOMAIN}1`]: createDomainFixture({
+                    admins: [['1', userID1]],
+                    boundaryEntries: {accountID: 1, domain_adminRequesters: {[userID2]: 'read'}},
+                }),
+            };
+            expect(getPendingDomainAdminRequests(domains, undefined, undefined)).toEqual({count: 0, domainAccountIDs: []});
+        });
+
+        it('Should count pending requesters only on domains the current user administers', () => {
+            const domains: OnyxCollection<Domain> = {
+                [`${ONYXKEYS.COLLECTION.DOMAIN}1`]: createDomainFixture({
+                    admins: [['1', userID1]],
+                    boundaryEntries: {accountID: 1, domain_adminRequesters: {[userID2]: 'read'}},
+                }),
+                [`${ONYXKEYS.COLLECTION.DOMAIN}2`]: createDomainFixture({
+                    // The current user is a requester, not an admin, on this domain (the "Request sent" state).
+                    boundaryEntries: {accountID: 2, domain_adminRequesters: {[userID1]: 'read'}},
+                }),
+            };
+
+            expect(getPendingDomainAdminRequests(domains, undefined, userID1)).toEqual({count: 1, domainAccountIDs: [1]});
+        });
+
+        it('Should ignore null tombstones and exclude the current user from their own requester count', () => {
+            const domains: OnyxCollection<Domain> = {
+                [`${ONYXKEYS.COLLECTION.DOMAIN}1`]: createDomainFixture({
+                    admins: [['1', userID1]],
+                    boundaryEntries: {accountID: 1, domain_adminRequesters: {[userID1]: 'read', [userID2]: null}},
+                }),
+            };
+
+            expect(getPendingDomainAdminRequests(domains, undefined, userID1)).toEqual({count: 0, domainAccountIDs: []});
+        });
+
+        it('Should sum counts and collect accountIDs across multiple admin domains', () => {
+            const userID3 = 789;
+            const domains: OnyxCollection<Domain> = {
+                [`${ONYXKEYS.COLLECTION.DOMAIN}1`]: createDomainFixture({
+                    admins: [['1', userID1]],
+                    boundaryEntries: {accountID: 1, domain_adminRequesters: {[userID2]: 'read'}},
+                }),
+                [`${ONYXKEYS.COLLECTION.DOMAIN}2`]: createDomainFixture({
+                    admins: [['1', userID1]],
+                    boundaryEntries: {accountID: 2, domain_adminRequesters: {[userID2]: 'read', [userID3]: 'read'}},
+                }),
+            };
+
+            expect(getPendingDomainAdminRequests(domains, undefined, userID1)).toEqual({count: 3, domainAccountIDs: [1, 2]});
+        });
+
+        it('Should exclude requesters whose decline is optimistically pending (DELETE)', () => {
+            const userID3 = 789;
+            const domains: OnyxCollection<Domain> = {
+                [`${ONYXKEYS.COLLECTION.DOMAIN}1`]: createDomainFixture({
+                    admins: [['1', userID1]],
+                    boundaryEntries: {accountID: 1, domain_adminRequesters: {[userID2]: 'read', [userID3]: 'read'}},
+                }),
+            };
+            const allDomainPendingActions: OnyxCollection<DomainPendingActions> = {
+                [`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}1`]: {
+                    adminshipRequester: {
+                        [userID2]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                    },
+                },
+            };
+
+            expect(getPendingDomainAdminRequests(domains, allDomainPendingActions, userID1)).toEqual({count: 1, domainAccountIDs: [1]});
+        });
+
+        it('Should return an empty result when every pending requester has been optimistically declined', () => {
+            const domains: OnyxCollection<Domain> = {
+                [`${ONYXKEYS.COLLECTION.DOMAIN}1`]: createDomainFixture({
+                    admins: [['1', userID1]],
+                    boundaryEntries: {accountID: 1, domain_adminRequesters: {[userID2]: 'read'}},
+                }),
+            };
+            const allDomainPendingActions: OnyxCollection<DomainPendingActions> = {
+                [`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}1`]: {
+                    adminshipRequester: {
+                        [userID2]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                    },
+                },
+            };
+
+            expect(getPendingDomainAdminRequests(domains, allDomainPendingActions, userID1)).toEqual({count: 0, domainAccountIDs: []});
+        });
+    });
+
+    describe('adminshipRequesterPendingActionSelector', () => {
+        it.each([
+            ['undefined', undefined, {}],
+            ['empty object', createFixture(domainPendingActionsFixture), {}],
+        ])('Should return empty object when pendingAction is %s', (_description, pendingAction, expected) => {
+            expect(adminshipRequesterPendingActionSelector(pendingAction)).toEqual(expected);
+        });
+
+        it('Should return the adminship requester pending actions when they exist', () => {
+            const pendingAction: OnyxEntry<DomainPendingActions> = {
+                adminshipRequester: {
+                    [userID1]: {
+                        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                    },
+                },
+            };
+
+            expect(adminshipRequesterPendingActionSelector(pendingAction)).toEqual({
+                [userID1]: {pendingAction: 'delete'},
+            });
+        });
+    });
+
     describe('accountLockSelector', () => {
         it('Should return lock state for the given account ID', () => {
             const accountID = 123;
@@ -908,6 +1181,78 @@ describe('domainSelectors', () => {
                 g2: makeGroup(true, 'pB'),
             });
             expect(selectRestrictedPrimaryPolicyID('g2')(domain)).toBe('pB');
+        });
+    });
+
+    describe('getPendingAccountMergeApprovals', () => {
+        const request: DomainAccountMergeRequest = {
+            requestID: 'request1',
+            requesterAccountID: 1,
+            sourceAccountID: 2,
+            targetAccountID: 3,
+            sourceDomainAccountID: 4,
+            targetDomainAccountID: 5,
+            createdAt: '2026-11-20T00:00:00Z',
+        };
+
+        it('returns an empty result when the summary is missing', () => {
+            // Given no review collection has been hydrated yet (Onyx returns undefined before the first fetch)
+            // When the selector runs against the missing collection
+            // Then it reports zero approvable requests so the Home task stays hidden
+            expect(getPendingAccountMergeApprovals(undefined)).toEqual({count: 0, domainAccountIDs: []});
+        });
+
+        it('returns an empty result when the collection is empty', () => {
+            // Given the collection exists but holds no domain entries
+            // When the selector runs against the empty collection
+            // Then it reports zero approvable requests so the Home task stays hidden
+            expect(getPendingAccountMergeApprovals({})).toEqual({count: 0, domainAccountIDs: []});
+        });
+
+        it('sums a single domain count', () => {
+            // Given one domain has two pending merge requests the admin can approve
+            // When the selector counts that domain's requests
+            // Then the total matches the request count and the domain appears once for its GBR indicator
+            expect(
+                getPendingAccountMergeApprovals({
+                    [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}1`]: {
+                        request1: request,
+                        request2: {...request, requestID: 'request2'},
+                    },
+                }),
+            ).toEqual({count: 2, domainAccountIDs: [1]});
+        });
+
+        it('sums counts across domains and lists each affected domain once', () => {
+            // Given two domains each have pending requests the admin can approve
+            // When the selector aggregates across domains
+            // Then the total sums every request and each contributing domain is listed once for navigation
+            expect(
+                getPendingAccountMergeApprovals({
+                    [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}1`]: {
+                        request1: request,
+                        request2: {...request, requestID: 'request2'},
+                    },
+                    [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}2`]: {
+                        request3: {...request, requestID: 'request3'},
+                    },
+                }),
+            ).toEqual({count: 3, domainAccountIDs: [1, 2]});
+        });
+
+        it('skips empty or missing domain entries', () => {
+            // Given the collection mixes an empty domain, an undefined domain, and one domain with a real request
+            // When the selector filters out the empty and missing entries
+            // Then only the domain with a real request contributes to the count and the domain list
+            expect(
+                getPendingAccountMergeApprovals({
+                    [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}1`]: {},
+                    [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}2`]: undefined,
+                    [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}3`]: {
+                        request1: request,
+                    },
+                }),
+            ).toEqual({count: 1, domainAccountIDs: [3]});
         });
     });
 });

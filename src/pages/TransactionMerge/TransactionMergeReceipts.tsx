@@ -73,8 +73,8 @@ function TransactionMergeReceipts({transactions, selectedReceiptID, onSelect}: T
                                 />
                                 <View style={[styles.pAbsolute, styles.b2, styles.r2]}>
                                     <Button
+                                        sentryLabel={CONST.SENTRY_LABEL.MERGE_EXPENSE.VIEW_RECEIPT_BUTTON}
                                         innerStyles={styles.arrowIcon}
-                                        icon={expensifyIcons.Zoom}
                                         onPress={() => {
                                             Navigation.navigate(
                                                 ROUTES.TRANSACTION_RECEIPT.getRoute(
@@ -84,7 +84,9 @@ function TransactionMergeReceipts({transactions, selectedReceiptID, onSelect}: T
                                                 ),
                                             );
                                         }}
-                                    />
+                                    >
+                                        <Button.Icon src={expensifyIcons.Zoom} />
+                                    </Button>
                                 </View>
                             </View>
                         </PressableWithFeedback>

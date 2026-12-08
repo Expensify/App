@@ -8,20 +8,28 @@ import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import DateUtils from '@libs/DateUtils';
+import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 
 import CONST from '@src/CONST';
 
-import React, {useEffect, useMemo, useState} from 'react';
+import {Str} from 'expensify-common';
+import React, {useEffect, useState} from 'react';
 import {Keyboard} from 'react-native';
 
-type MonthPickerModalProps = {
-    /** Whether the modal is visible */
+import type CalendarPickerListItem from './types';
+
+type MonthPickerModalProps = ForwardedFSClassProps & {
     isVisible: boolean;
 
-    /** Currently selected month (0-indexed) */
-    currentMonth?: number;
+    /** The month (0-indexed) the calendar shows, which the list marks as selected */
+    currentMonth: number;
 
-    /** Function to call when the user selects a month */
+    /** The first month (0-indexed) of the shown year that can be picked. Earlier months are greyed out. */
+    minMonth: number;
+
+    /** The last month (0-indexed) of the shown year that can be picked. Later months are greyed out. */
+    maxMonth: number;
+
     onMonthChange?: (month: number) => void;
 
     /** Function to call when the user closes the month picker */
@@ -31,21 +39,22 @@ type MonthPickerModalProps = {
     shouldEnableBackdropInNarrowPane?: boolean;
 };
 
-function MonthPickerModal({isVisible, currentMonth = new Date().getMonth(), onMonthChange, onClose, shouldEnableBackdropInNarrowPane = false}: MonthPickerModalProps) {
+function MonthPickerModal({isVisible, currentMonth, minMonth, maxMonth, onMonthChange, onClose, shouldEnableBackdropInNarrowPane = false, forwardedFSClass}: MonthPickerModalProps) {
     const styles = useThemeStyles();
-    const {translate} = useLocalize();
+    const {translate, dateFnsLocale} = useLocalize();
     const [searchText, setSearchText] = useState('');
-    const monthNames = DateUtils.getMonthNames();
+    // The rows are built here from numbers, so the compiler can cache them across the calendar's re-renders.
+    const months: CalendarPickerListItem[] = DateUtils.getMonthNames(dateFnsLocale).map((month, index) => ({
+        text: Str.UCFirst(month),
+        value: index,
+        keyForList: index.toString(),
+        isSelected: index === currentMonth,
+        isDisabled: index < minMonth || index > maxMonth,
+    }));
 
-    const allMonths = useMemo(() => DateUtils.getFilteredMonthItems(monthNames, currentMonth), [monthNames, currentMonth]);
-
-    const {data, headerMessage} = useMemo(() => {
-        const filteredMonths = searchText === '' ? allMonths : allMonths.filter((month) => month.text.toLowerCase().includes(searchText.toLowerCase()));
-        return {
-            headerMessage: !filteredMonths.length ? translate('common.noResultsFound') : '',
-            data: filteredMonths,
-        };
-    }, [allMonths, searchText, translate]);
+    const filteredMonths = searchText === '' ? months : months.filter((month) => month.text?.toLowerCase().includes(searchText.toLowerCase()));
+    const headerMessage = !filteredMonths.length ? translate('common.noResultsFound') : '';
+    const data = filteredMonths;
 
     useEffect(() => {
         if (isVisible) {
@@ -54,15 +63,12 @@ function MonthPickerModal({isVisible, currentMonth = new Date().getMonth(), onMo
         setSearchText('');
     }, [isVisible]);
 
-    const textInputOptions = useMemo(
-        () => ({
-            label: translate('monthPickerPage.selectMonth'),
-            value: searchText,
-            onChangeText: setSearchText,
-            headerMessage,
-        }),
-        [headerMessage, searchText, translate],
-    );
+    const textInputOptions = {
+        label: translate('monthPickerPage.selectMonth'),
+        value: searchText,
+        onChangeText: setSearchText,
+        headerMessage,
+    };
 
     return (
         <Modal
@@ -75,11 +81,13 @@ function MonthPickerModal({isVisible, currentMonth = new Date().getMonth(), onMo
             onBackdropPress={onClose}
             shouldKeepRightDockedBackdropInNarrowPane={shouldEnableBackdropInNarrowPane}
             enableEdgeToEdgeBottomSafeAreaPadding
+            forwardedFSClass={forwardedFSClass}
         >
             <ScreenWrapper
                 style={[styles.pb0]}
                 includePaddingTop={false}
                 enableEdgeToEdgeBottomSafeAreaPadding
+                forwardedFSClass={forwardedFSClass}
                 testID="MonthPickerModal"
             >
                 <HeaderWithBackButton

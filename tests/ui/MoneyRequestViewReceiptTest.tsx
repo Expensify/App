@@ -23,6 +23,9 @@ import * as LHNTestUtils from '../utils/LHNTestUtils';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
+// The component renders outside a NavigationContainer here, so the screen-bound hook cannot read focus.
+jest.mock('@hooks/useScreenBoundDynamicRoute', () => () => (suffix: string) => suffix);
+
 jest.mock('@hooks/useLocalize', () =>
     jest.fn(() => ({
         translate: jest.fn((key: string) => key),
@@ -40,6 +43,8 @@ jest.mock('@react-navigation/native', () => ({
         addListener: jest.fn(() => jest.fn()),
     })),
     useIsFocused: jest.fn(() => true),
+    // Inline field inputs subscribe to screen focus, and these tests render the view outside a navigator
+    useFocusEffect: jest.fn(),
     useRoute: jest.fn(() => ({key: 'central-report', name: '', params: {reportID: '1'}})),
 }));
 
@@ -59,19 +64,10 @@ jest.mock('@components/ReportActionItem/MoneyRequestReceiptView', () => {
     return () => <RN.View testID="money-request-receipt-view" />;
 });
 
-jest.mock('@pages/inbox/report/AnimatedEmptyStateBackground', () => {
-    const RN = jest.requireActual<Record<string, React.ComponentType<{testID?: string}>>>('react-native');
-    return () => <RN.View testID="animated-bg" />;
-});
-
-jest.mock('@components/MenuItemWithTopDescription', () => {
-    const RN = jest.requireActual<Record<string, React.ComponentType<{testID?: string; children?: React.ReactNode}>>>('react-native');
-    return ({description}: {description?: string}) => <RN.View testID={`menu-item-${description}`} />;
-});
-
 jest.mock('@components/MenuItem', () => {
     const RN = jest.requireActual<Record<string, React.ComponentType<{testID?: string; children?: React.ReactNode}>>>('react-native');
-    return ({title}: {title?: string}) => <RN.Text testID={`menu-item-simple-${title}`}>{title}</RN.Text>;
+    const {default: actualMenuItem} = jest.requireActual<{default: Record<string, unknown>}>('@components/MenuItem');
+    return Object.assign(({title}: {title?: string}) => <RN.Text testID={`menu-item-simple-${title}`}>{title}</RN.Text>, {...actualMenuItem});
 });
 
 jest.mock('@hooks/useCardFeedsForDisplay', () => jest.fn(() => ({defaultCardFeed: null, cardFeedsByPolicy: {}})));
@@ -127,7 +123,6 @@ const expensePolicy: Policy = {
     role: CONST.POLICY.ROLE.ADMIN,
     owner: currentUserEmail,
     outputCurrency: CONST.CURRENCY.USD,
-    isPolicyExpenseChatEnabled: true,
 };
 
 const renderMoneyRequestView = () =>
@@ -137,7 +132,6 @@ const renderMoneyRequestView = () =>
                 transactionThreadReport={threadReport}
                 parentReportID={expenseReportID}
                 expensePolicy={expensePolicy}
-                shouldShowAnimatedBackground={false}
             />
         </ComposeProviders>,
     );
@@ -179,7 +173,6 @@ const setupTestData = async () => {
             name: 'Test Policy',
             owner: currentUserEmail,
             outputCurrency: CONST.CURRENCY.USD,
-            isPolicyExpenseChatEnabled: true,
         });
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, {
             reportID: expenseReportID,
@@ -244,7 +237,7 @@ describe('MoneyRequestView receipt visibility with a wide RHP open', () => {
 
         await waitFor(() => {
             // Anchor on an always-rendered field so the absence below reflects the hidden receipt, not an unrendered view.
-            expect(screen.getByTestId('menu-item-common.merchant')).toBeOnTheScreen();
+            expect(screen.getByLabelText('common.merchant')).toBeOnTheScreen();
             expect(screen.queryByTestId('money-request-receipt-view')).not.toBeOnTheScreen();
         });
     });

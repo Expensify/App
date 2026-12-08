@@ -1,17 +1,14 @@
-import Button from '@components/ButtonComposed';
+import CollapsibleHeaderOnKeyboard from '@components/CollapsibleHeaderOnKeyboard';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues, FormRef} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
-import {ModalActions} from '@components/Modal/Global/ModalContext';
+import Header from '@components/Header';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
-import useConfirmModal from '@hooks/useConfirmModal';
-import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
 import useLocalize from '@hooks/useLocalize';
-import usePermissions from '@hooks/usePermissions';
 import usePolicy from '@hooks/usePolicy';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -21,6 +18,9 @@ import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 
 import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
+import ImpossibleRuleNotice from '@pages/workspace/rules/ImpossibleRuleNotice';
+import useRuleDeleteHeaderProps from '@pages/workspace/rules/useRuleDeleteHeaderProps';
+import useSuggestionButtonRow from '@pages/workspace/rules/useSuggestionButtonRow';
 
 import {deletePolicyAgentRule, updatePolicyAgentRule} from '@userActions/Policy/Rules';
 
@@ -29,10 +29,14 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/EditAgentRuleForm';
 
-import type {StyleProp, TextInputKeyPressEvent, ViewStyle} from 'react-native';
+import type {TextInputKeyPressEvent} from 'react-native';
 
 import React, {useRef} from 'react';
 import {View} from 'react-native';
+
+import useAgentPromptInputStyles from './useAgentPromptInputStyles';
+import useAgentRulePromptCheck from './useAgentRulePromptCheck';
+import useShouldUseExpandedRevampFormLayout from './useShouldUseExpandedRevampFormLayout';
 
 type EditAgentRulePageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.RULES_AGENT_EDIT>;
 type EditAgentRuleFormID = typeof ONYXKEYS.FORMS.EDIT_AGENT_RULE_FORM;
@@ -44,22 +48,19 @@ function EditAgentRulePage({
 }: EditAgentRulePageProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    const shouldUseScrollableLayout = useIsInLandscapeMode();
-    const {showConfirmModal} = useConfirmModal();
-    const {isBetaEnabled} = usePermissions();
-    const isCustomAgentEnabled = isBetaEnabled(CONST.BETAS.CUSTOM_AGENT);
-    const isRulesRevampEnabled = isBetaEnabled(CONST.BETAS.RULES_REVAMP);
-    const shouldUseExpandedRevampFormLayout = isRulesRevampEnabled && !shouldUseScrollableLayout;
+    const shouldUseExpandedRevampFormLayout = useShouldUseExpandedRevampFormLayout();
     const policy = usePolicy(policyID);
     const agentRule = policy?.rules?.agentRules?.[ruleID];
     const formRef = useRef<FormRef>(null);
-    const describeRuleLabel = isRulesRevampEnabled ? translate('workspace.rules.agentRules.describeRuleForConcierge') : translate('workspace.rules.agentRules.describeRuleTitle');
+    const describeRuleLabel = translate('workspace.rules.agentRules.describeRuleForConcierge');
 
     const submitFormOnModEnter = (event: TextInputKeyPressEvent | KeyboardEvent) => {
         if (!('key' in event)) {
             return;
         }
         if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+            // The markdown input inserts a line break for any Enter keydown whose default is not already prevented, so the submit combo has to claim it first.
+            event.preventDefault();
             formRef.current?.submit();
         }
     };
@@ -72,8 +73,7 @@ function EditAgentRulePage({
         return errors;
     };
 
-    const saveRule = (values: FormOnyxValues<EditAgentRuleFormID>): void => {
-        const newPrompt = values[INPUT_IDS.PROMPT];
+    const saveRule = (newPrompt: string): void => {
         const previousPrompt = agentRule?.prompt ?? '';
         if (newPrompt !== previousPrompt) {
             updatePolicyAgentRule(policyID, ruleID, newPrompt, previousPrompt, agentRule?.title);
@@ -81,39 +81,39 @@ function EditAgentRulePage({
         Navigation.goBack();
     };
 
-    const handleDelete = () => {
-        if (!policy || !agentRule) {
-            return;
-        }
+    const {refusal, isChecking, checkThenSavePrompt, trySuggestedPrompt, resetCheck} = useAgentRulePromptCheck({
+        policyID,
+        formID: ONYXKEYS.FORMS.EDIT_AGENT_RULE_FORM,
+        formRef,
+        checkedPrompt: agentRule?.prompt,
+        savePrompt: saveRule,
+    });
+    const suggestionButtonRow = useSuggestionButtonRow(refusal?.suggestedPrompt, trySuggestedPrompt);
 
-        showConfirmModal({
-            title: translate('workspace.rules.agentRules.deleteRule'),
-            prompt: translate('workspace.rules.agentRules.deleteRuleConfirmation'),
-            confirmText: translate('common.delete'),
-            cancelText: translate('common.cancel'),
-            danger: true,
-        }).then((result) => {
-            if (result.action !== ModalActions.CONFIRM) {
-                return;
+    const inputWrapperStyles = useAgentPromptInputStyles();
+
+    // The save at the end of the check goes back one page. If the delete confirmation is open at that time, the delete goes back one more page.
+    const {deleteIconButtonProps} = useRuleDeleteHeaderProps({
+        canDelete: !!policy && !!agentRule && agentRule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && !isChecking,
+        onDelete: () => {
+            if (!policy) {
+                return false;
             }
-
             deletePolicyAgentRule(policy, ruleID);
-            Navigation.goBack();
-        });
-    };
+            return true;
+        },
+        sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.RULES.AGENT_RULE_DELETE,
+        titleKey: 'workspace.rules.agentRules.deleteRule',
+        promptKey: 'workspace.rules.agentRules.deleteRuleConfirmation',
+    });
 
     if (!agentRule) {
         return <NotFoundPage />;
     }
 
-    const inputWrapperStyles: StyleProp<ViewStyle> = shouldUseExpandedRevampFormLayout
-        ? [styles.flex1, styles.mnh0, styles.agentRulePromptInput]
-        : [styles.flex1, shouldUseScrollableLayout && styles.minHeight42];
-
     return (
         <AccessOrNotFoundWrapper
             policyID={policyID}
-            shouldBeBlocked={!isCustomAgentEnabled}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_RULES_ENABLED}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.PAID, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
         >
@@ -121,36 +121,33 @@ function EditAgentRulePage({
                 testID="EditAgentRulePage"
                 offlineIndicatorStyle={styles.mtAuto}
                 includeSafeAreaPaddingBottom
-                shouldEnableMaxHeight={shouldUseScrollableLayout || shouldUseExpandedRevampFormLayout}
+                shouldEnableMaxHeight={shouldUseExpandedRevampFormLayout}
             >
-                <HeaderWithBackButton title={translate('workspace.rules.agentRules.editRuleTitle')} />
+                <CollapsibleHeaderOnKeyboard>
+                    <HeaderWithBackButtonAndTitle title={translate('workspace.rules.agentRules.editRuleTitle')}>
+                        {!!deleteIconButtonProps && <Header.IconButton {...deleteIconButtonProps} />}
+                    </HeaderWithBackButtonAndTitle>
+                </CollapsibleHeaderOnKeyboard>
                 <FormProvider
                     ref={formRef}
                     formID={ONYXKEYS.FORMS.EDIT_AGENT_RULE_FORM}
                     validate={validate}
-                    onSubmit={saveRule}
-                    submitButtonText={translate('common.save')}
+                    onSubmit={(values) => checkThenSavePrompt(values[INPUT_IDS.PROMPT])}
+                    submitButtonText={translate(refusal ? 'workspace.rules.agentRules.saveAnyway' : 'common.save')}
                     style={[styles.flex1, styles.ph5]}
-                    shouldUseScrollView={shouldUseScrollableLayout}
-                    submitFlexEnabled={shouldUseScrollableLayout ? undefined : false}
+                    shouldUseScrollView={false}
+                    submitFlexEnabled={false}
                     enabledWhenOffline
                     shouldHideFixErrorsAlert
+                    isSubmitButtonNeutral={suggestionButtonRow.isSubmitButtonNeutral}
+                    submitButtonAndFooterContainerStyles={suggestionButtonRow.containerStyles}
+                    submitButtonInnerStyles={suggestionButtonRow.submitButtonStyles}
+                    footerContent={suggestionButtonRow.footerContent}
                     shouldValidateOnChange
                     shouldValidateOnBlur
                     keyboardSubmitBehavior={CONST.KEYBOARD_SUBMIT_BEHAVIOR.SUBMIT_ONLY}
-                    shouldRenderFooterAboveSubmit
-                    footerContent={
-                        <Button
-                            onPress={handleDelete}
-                            style={[styles.mb4]}
-                            size={CONST.BUTTON_SIZE.LARGE}
-                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.AGENT_RULE_DELETE}
-                        >
-                            <Button.Text>{translate('workspace.rules.agentRules.deleteRule')}</Button.Text>
-                        </Button>
-                    }
                 >
-                    <View style={styles.flex1}>
+                    <View style={styles.flexGrow1}>
                         <View style={inputWrapperStyles}>
                             <InputWrapper
                                 InputComponent={TextInput}
@@ -158,17 +155,22 @@ function EditAgentRulePage({
                                 label={describeRuleLabel}
                                 accessibilityLabel={describeRuleLabel}
                                 role={CONST.ROLE.PRESENTATION}
+                                type="markdown"
+                                excludedMarkdownStyles={['mentionReport']}
                                 onKeyPress={submitFormOnModEnter}
+                                onValueChange={resetCheck}
                                 defaultValue={agentRule.prompt}
                                 multiline
                                 shouldLabelStayOnSingleLine
-                                containerStyles={[styles.flex1]}
+                                containerStyles={[styles.h100]}
                                 touchableInputWrapperStyle={[styles.flex1]}
-                                textInputContainerStyles={[styles.flex1]}
                                 inputStyle={[styles.flex1, styles.textAlignVerticalTop]}
                             />
                         </View>
-                        <Text style={[styles.textMicroSupporting, styles.textAlignCenter, styles.mt2]}>{translate('workspace.rules.agentRules.disclaimer')}</Text>
+                        {!!refusal && <ImpossibleRuleNotice refusal={refusal} />}
+                        <Text style={[styles.textMicroSupporting, styles.textAlignCenter, styles.mt2]}>
+                            {translate(isChecking ? 'workspace.rules.agentRules.checkingRule' : 'workspace.rules.agentRules.disclaimer')}
+                        </Text>
                     </View>
                 </FormProvider>
             </ScreenWrapper>

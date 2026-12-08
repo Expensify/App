@@ -1,5 +1,6 @@
 import applyOnyxUpdatesReliably from '@libs/actions/applyOnyxUpdatesReliably';
 import Log from '@libs/Log';
+import NativeModules from '@libs/NativeModules';
 import Navigation from '@libs/Navigation/Navigation';
 import Visibility from '@libs/Visibility';
 
@@ -14,7 +15,6 @@ import type {OnyxUpdatesFromServer} from '@src/types/onyx';
 
 import type {OnyxKey} from 'react-native-onyx';
 
-import {NativeModules} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import type {AnyPushNotificationData, PushNotificationData} from './NotificationType';
@@ -114,6 +114,13 @@ function applyOnyxData<TKey extends OnyxKey>({reportID, onyxData, lastUpdateID, 
      */
     return getLastUpdateIDAppliedToClient()
         .then((lastUpdateIDAppliedToClient) => applyOnyxUpdatesReliably(updates, {shouldRunSync: true, clientLastUpdateID: lastUpdateIDAppliedToClient}))
+        .catch((error: unknown) => {
+            Log.alert('[PushNotification] Applying the updates failed, the watermark is held so the next update recovers the range', {
+                lastUpdateID,
+                previousUpdateID,
+                error: error instanceof Error ? error.message : String(error),
+            });
+        })
         .then(() => NativeModules.PushNotificationBridge?.finishBackgroundProcessing());
 }
 

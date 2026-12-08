@@ -3,7 +3,6 @@ import Icon from '@components/Icon';
 import getBankIcon from '@components/Icon/BankIcons';
 import RenderHTML from '@components/RenderHTML';
 import type {SearchColumnType} from '@components/Search/types';
-import type {ListItem} from '@components/SelectionList/types';
 import StatusBadge from '@components/StatusBadge';
 import TextWithTooltip from '@components/TextWithTooltip';
 
@@ -32,12 +31,9 @@ import ExpandCollapseArrowButton from './ExpandCollapseArrowButton';
 import TextCell from './TextCell';
 import TotalCell from './TotalCell';
 
-type WithdrawalIDListItemHeaderProps<TItem extends ListItem> = {
-    /** The withdrawal ID currently being looked at */
+type WithdrawalIDListItemHeaderProps = {
     withdrawalID: TransactionWithdrawalIDGroupListItemType;
-
-    /** Callback to fire when a checkbox is pressed */
-    onCheckboxPress?: (item: TItem) => void;
+    onCheckboxPress?: (item: TransactionWithdrawalIDGroupListItemType) => void;
 
     /** Whether this section items disabled for selection */
     isDisabled?: boolean | null;
@@ -51,7 +47,6 @@ type WithdrawalIDListItemHeaderProps<TItem extends ListItem> = {
     /** Whether only some transactions are selected */
     isIndeterminate?: boolean;
 
-    /** Callback for when the down arrow is clicked */
     onDownArrowClick?: () => void;
 
     /** Whether the down arrow is expanded */
@@ -61,11 +56,7 @@ type WithdrawalIDListItemHeaderProps<TItem extends ListItem> = {
     columns?: SearchColumnType[];
 };
 
-/**
- * Non-generic implementation so OXC's React Compiler can memoize the component.
- * OXC bails on type params inside components ("Unsupported declaration type for hoisting").
- */
-function WithdrawalIDListItemHeaderImpl({
+function WithdrawalIDListItemHeader({
     withdrawalID: withdrawalIDItem,
     onCheckboxPress,
     isDisabled,
@@ -75,12 +66,12 @@ function WithdrawalIDListItemHeaderImpl({
     onDownArrowClick,
     isExpanded,
     columns,
-}: WithdrawalIDListItemHeaderProps<ListItem>) {
+}: WithdrawalIDListItemHeaderProps) {
     const {isLargeScreenWidth} = useResponsiveLayout();
     const theme = useTheme();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
-    const {translate} = useLocalize();
+    const {translate, dateFnsLocale} = useLocalize();
     const {environmentURL} = useEnvironment();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['DotIndicator']);
 
@@ -89,12 +80,12 @@ function WithdrawalIDListItemHeaderImpl({
     const accountLabel = `${formattedBankName} ${maskedNumber}`;
 
     const {icon, iconSize, iconStyles} = getBankIcon({bankName: withdrawalIDItem.bankName, styles, maxIconSize: isLargeScreenWidth ? variables.w28 : undefined});
-    const formattedWithdrawalDate = DateUtils.formatWithUTCTimeZone(
-        withdrawalIDItem.debitPosted,
-        DateUtils.doesDateBelongToAPastYear(withdrawalIDItem.debitPosted) ? CONST.DATE.MONTH_DAY_YEAR_ABBR_FORMAT : CONST.DATE.MONTH_DAY_ABBR_FORMAT,
-    );
-    const badgeProps = getSettlementStatusBadgeProps(withdrawalIDItem.state, translate, theme);
-    const settlementStatus = getSettlementStatus(withdrawalIDItem.state);
+    const formattedWithdrawalDate = DateUtils.formatToMonthDayWithOptionalYearInUTC(withdrawalIDItem.debitPosted, dateFnsLocale);
+    const {debitedAmount, debitedCurrency, creditedAmount, creditedCurrency} = withdrawalIDItem;
+
+    const isCashBack = !!withdrawalIDItem.isCashBack;
+    const badgeProps = getSettlementStatusBadgeProps(withdrawalIDItem.state, translate, theme, isCashBack);
+    const settlementStatus = isCashBack ? undefined : getSettlementStatus(withdrawalIDItem.state);
     const statusBadge = !!badgeProps && (
         <StatusBadge
             text={badgeProps.text}
@@ -112,7 +103,7 @@ function WithdrawalIDListItemHeaderImpl({
                   return translate('settlement.failedError', {link: walletLink});
               })();
 
-    const columnComponents = {
+    const columnComponents: Partial<Record<SearchColumnType, React.JSX.Element>> = {
         [CONST.SEARCH.TABLE_COLUMNS.AVATAR]: (
             <View
                 key={CONST.SEARCH.TABLE_COLUMNS.AVATAR}
@@ -134,6 +125,7 @@ function WithdrawalIDListItemHeaderImpl({
                 <TextWithTooltip
                     text={accountLabel}
                     style={[styles.optionDisplayName, styles.lineHeightLarge, styles.pre]}
+                    isSelectable
                 />
             </View>
         ),
@@ -147,6 +139,7 @@ function WithdrawalIDListItemHeaderImpl({
                 <TextWithTooltip
                     text={formattedWithdrawalDate}
                     style={[styles.optionDisplayName, styles.lineHeightLarge, styles.pre]}
+                    isSelectable
                 />
             </View>
         ),
@@ -166,6 +159,7 @@ function WithdrawalIDListItemHeaderImpl({
                 <TextWithTooltip
                     text={withdrawalIDItem.entryID?.toString() ?? ''}
                     style={[styles.optionDisplayName, styles.lineHeightLarge, styles.pre]}
+                    isSelectable
                 />
             </View>
         ),
@@ -174,7 +168,34 @@ function WithdrawalIDListItemHeaderImpl({
                 key={CONST.SEARCH.TABLE_COLUMNS.EXPENSES}
                 style={StyleUtils.getReportTableColumnStyles(CONST.SEARCH.TABLE_COLUMNS.EXPENSES)}
             >
-                <TextCell text={String(withdrawalIDItem.count)} />
+                <TextCell text={isCashBack ? '' : String(withdrawalIDItem.count)} />
+            </View>
+        ),
+        // A settlement that did not convert currencies reports neither amount, and an amount says nothing without the currency it moved in.
+        [CONST.SEARCH.TABLE_COLUMNS.GROUP_AMOUNT_DEBITED]: (
+            <View
+                key={CONST.SEARCH.TABLE_COLUMNS.GROUP_AMOUNT_DEBITED}
+                style={StyleUtils.getReportTableColumnStyles(CONST.SEARCH.TABLE_COLUMNS.GROUP_AMOUNT_DEBITED)}
+            >
+                {!!debitedAmount && !!debitedCurrency && (
+                    <TotalCell
+                        total={debitedAmount}
+                        currency={debitedCurrency}
+                    />
+                )}
+            </View>
+        ),
+        [CONST.SEARCH.TABLE_COLUMNS.GROUP_AMOUNT_REIMBURSED]: (
+            <View
+                key={CONST.SEARCH.TABLE_COLUMNS.GROUP_AMOUNT_REIMBURSED}
+                style={StyleUtils.getReportTableColumnStyles(CONST.SEARCH.TABLE_COLUMNS.GROUP_AMOUNT_REIMBURSED)}
+            >
+                {!!creditedAmount && !!creditedCurrency && (
+                    <TotalCell
+                        total={creditedAmount}
+                        currency={creditedCurrency}
+                    />
+                )}
             </View>
         ),
         [CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL]: (
@@ -196,7 +217,8 @@ function WithdrawalIDListItemHeaderImpl({
                 <View style={[styles.flexRow, styles.alignItemsCenter, styles.mnh40, styles.flex1, styles.gap3]}>
                     {!!canSelectMultiple && (
                         <Checkbox
-                            onPress={() => onCheckboxPress?.(withdrawalIDItem as ListItem)}
+                            sentryLabel={CONST.SENTRY_LABEL.SEARCH.GROUP_SELECT_ALL_CHECKBOX}
+                            onPress={() => onCheckboxPress?.(withdrawalIDItem)}
                             isChecked={isSelectAllChecked}
                             disabled={!!isDisabled || withdrawalIDItem.isDisabledCheckbox}
                             accessibilityLabel={translate('common.select')}
@@ -216,18 +238,20 @@ function WithdrawalIDListItemHeaderImpl({
                                 <TextWithTooltip
                                     text={`${formattedBankName} xx${withdrawalIDItem.accountNumber.slice(-4)}`}
                                     style={[styles.optionDisplayName, styles.sidebarLinkTextBold, styles.pre, styles.fontWeightNormal]}
+                                    isSelectable
                                 />
                                 <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap1]}>
                                     {statusBadge}
                                     <TextWithTooltip
                                         text={withdrawalInfoText}
                                         style={[styles.textLabelSupporting, styles.lh16, styles.pre, styles.flexShrink1]}
+                                        isSelectable
                                     />
                                 </View>
                             </View>
                         </View>
                     )}
-                    {isLargeScreenWidth && columns?.map((column) => columnComponents[column as keyof typeof columnComponents])}
+                    {isLargeScreenWidth && columns?.map((column) => columnComponents[column])}
                 </View>
                 {!isLargeScreenWidth && (
                     <View style={[styles.flexShrink0, styles.flexRow, styles.alignItemsCenter]}>
@@ -240,6 +264,12 @@ function WithdrawalIDListItemHeaderImpl({
                                 isExpanded={isExpanded ?? false}
                                 onPress={onDownArrowClick}
                             />
+                        )}
+                        {!onDownArrowClick && isCashBack && (
+                            // Reserves the arrow's footprint so the total stays aligned with the settlement rows.
+                            <View style={[styles.pl3, styles.justifyContentCenter, styles.alignItemsEnd]}>
+                                <View style={StyleUtils.getWidthAndHeightStyle(variables.iconSizeNormal)} />
+                            </View>
                         )}
                     </View>
                 )}
@@ -259,10 +289,6 @@ function WithdrawalIDListItemHeaderImpl({
             )}
         </View>
     );
-}
-
-function WithdrawalIDListItemHeader<TItem extends ListItem>(props: WithdrawalIDListItemHeaderProps<TItem>) {
-    return <WithdrawalIDListItemHeaderImpl {...(props as WithdrawalIDListItemHeaderProps<ListItem>)} />;
 }
 
 export default WithdrawalIDListItemHeader;

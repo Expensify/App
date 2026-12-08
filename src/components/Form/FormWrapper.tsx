@@ -1,5 +1,6 @@
 import FormAlertWithSubmitButton from '@components/FormAlertWithSubmitButton';
 import FormElement from '@components/FormElement';
+import FSClassView from '@components/FSClassView';
 import ScrollView from '@components/ScrollView';
 import ScrollViewWithContext from '@components/ScrollViewWithContext';
 import Text from '@components/Text';
@@ -16,12 +17,12 @@ import type {ErrorFields} from '@src/types/onyx/OnyxCommon';
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import type {ForwardedRef, RefObject} from 'react';
+import type {ComponentRef, ForwardedRef, RefObject} from 'react';
 // eslint-disable-next-line no-restricted-imports
-import type {ScrollView as RNScrollView, StyleProp, ViewStyle} from 'react-native';
+import type {ScrollView as RNScrollView, StyleProp, View, ViewStyle} from 'react-native';
 
 import React, {useContext, useImperativeHandle, useRef} from 'react';
-import {Keyboard, View} from 'react-native';
+import {Keyboard} from 'react-native';
 
 import type {FormInputErrors, FormProps, FormWrapperRef, InputRefs} from './types';
 
@@ -29,7 +30,6 @@ import FormContext from './FormContext';
 
 type FormWrapperProps = ChildrenProps &
     FormProps & {
-        /** Submit button styles */
         submitButtonStyles?: StyleProp<ViewStyle>;
 
         /** Whether to apply flex to the submit button */
@@ -44,13 +44,14 @@ type FormWrapperProps = ChildrenProps &
         /** Whether the submit button is disabled */
         isSubmitDisabled?: boolean;
 
-        /** Callback to submit the form */
         onSubmit: () => void;
 
         /** should render the extra button above submit button */
         shouldRenderFooterAboveSubmit?: boolean;
 
-        /** Whether the form is loading */
+        /** Whether to render the footer above the alert, so the alert sits directly above the submit button */
+        shouldRenderFooterAboveAlert?: boolean;
+
         isLoading?: boolean;
 
         /** Whether the fix errors alert should be visible */
@@ -59,23 +60,13 @@ type FormWrapperProps = ChildrenProps &
         /** Server side field errors keyed by field name */
         serverErrorFields?: ErrorFields | null;
 
-        /** Server side error message */
         serverErrorMessage?: string;
 
         /** If enabled, the content will have a bottom padding equal to account for the safe bottom area inset. */
         addBottomSafeAreaPadding?: boolean;
 
-        /** Whether to add bottom safe area padding to the content. */
         addOfflineIndicatorBottomSafeAreaPadding?: boolean;
-
-        /** Whether the submit button should stick to the bottom of the screen. */
         shouldSubmitButtonStickToBottom?: boolean;
-
-        /**
-         * Whether the button should have a background layer in the color of theme.appBG.
-         * This is needed for buttons that allow content to display under them.
-         */
-        shouldSubmitButtonBlendOpacity?: boolean;
 
         /** Fires at most once per frame during scrolling. */
         onScroll?: () => void;
@@ -84,6 +75,10 @@ type FormWrapperProps = ChildrenProps &
         shouldPreventDefaultFocusOnPressSubmit?: boolean;
 
         ref?: ForwardedRef<FormWrapperRef>;
+        submitButtonAndFooterContainerStyles?: StyleProp<ViewStyle>;
+
+        /** Styles for the submit button itself (`submitButtonStyles` targets the wrapping container) */
+        submitButtonInnerStyles?: StyleProp<ViewStyle>;
     };
 
 function FormWrapper({
@@ -98,7 +93,8 @@ function FormWrapper({
     submitButtonStyles,
     submitFlexEnabled = true,
     enabledWhenOffline,
-    isSubmitActionDangerous = false,
+    buttonVariant,
+    isSubmitButtonNeutral = false,
     formID,
     shouldUseScrollView = true,
     scrollContextEnabled = false,
@@ -106,24 +102,29 @@ function FormWrapper({
     enterKeyEventListenerPriority = 1,
     isSubmitDisabled = false,
     shouldRenderFooterAboveSubmit = false,
+    shouldRenderFooterAboveAlert = false,
     isLoading = false,
     isAlertVisible = false,
     serverErrorFields,
     serverErrorMessage,
     shouldScrollToEnd = false,
+    shouldScrollChildToFocus = true,
     addBottomSafeAreaPadding,
     addOfflineIndicatorBottomSafeAreaPadding,
     shouldSubmitButtonStickToBottom: shouldSubmitButtonStickToBottomProp,
-    shouldSubmitButtonBlendOpacity = false,
     shouldPreventDefaultFocusOnPressSubmit = false,
     onScroll = () => {},
+    scrollViewRef,
     forwardedFSClass,
     sentryLabel = CONST.SENTRY_LABEL.FORM.SUBMIT_BUTTON,
     ref,
+    submitButtonAndFooterContainerStyles,
+    submitButtonInnerStyles,
 }: FormWrapperProps) {
     const styles = useThemeStyles();
-    const formRef = useRef<RNScrollView>(null);
-    const formContentRef = useRef<View>(null);
+    const internalFormRef = useRef<ComponentRef<typeof RNScrollView>>(null);
+    const formRef = scrollViewRef ?? internalFormRef;
+    const formContentRef = useRef<ComponentRef<typeof View>>(null);
     const {getErrorAnnouncementKey, getFallbackAnnouncementMessage} = useContext(FormContext);
     const errorAnnouncementKey = getErrorAnnouncementKey();
     const fallbackAnnouncementMessage = getFallbackAnnouncementMessage();
@@ -216,13 +217,16 @@ function FormWrapper({
                 shouldSubmitButtonStickToBottom && [styles.stickToBottom, style],
             ]}
             enabledWhenOffline={enabledWhenOffline}
-            isSubmitActionDangerous={isSubmitActionDangerous}
+            buttonVariant={buttonVariant}
+            isButtonNeutral={isSubmitButtonNeutral}
             disablePressOnEnter={disablePressOnEnter}
             enterKeyEventListenerPriority={enterKeyEventListenerPriority}
             shouldRenderFooterAboveSubmit={shouldRenderFooterAboveSubmit}
-            shouldBlendOpacity={shouldSubmitButtonBlendOpacity}
+            shouldRenderFooterAboveAlert={shouldRenderFooterAboveAlert}
             shouldPreventDefaultFocusOnPress={shouldPreventDefaultFocusOnPressSubmit}
             sentryLabel={sentryLabel}
+            buttonAndFooterContainerStyles={submitButtonAndFooterContainerStyles}
+            buttonStyles={submitButtonInnerStyles}
         />
     );
 
@@ -254,28 +258,41 @@ function FormWrapper({
     );
 
     if (!shouldUseScrollView) {
-        if (shouldSubmitButtonStickToBottom) {
-            return (
-                <>
-                    {scrollViewContent()}
-                    {SubmitButton}
-                </>
-            );
+        const content = shouldSubmitButtonStickToBottom ? (
+            <>
+                {scrollViewContent()}
+                {SubmitButton}
+            </>
+        ) : (
+            scrollViewContent()
+        );
+
+        // Without the scroll view there's no FSClassView around the form, so one is added when a class is passed. Forms without a class keep their layout.
+        if (!forwardedFSClass) {
+            return content;
         }
 
-        return scrollViewContent();
+        return (
+            <FSClassView
+                style={styles.flex1}
+                forwardedFSClass={forwardedFSClass}
+            >
+                {content}
+            </FSClassView>
+        );
     }
 
     return (
-        <View
+        <FSClassView
             style={styles.flex1}
-            fsClass={forwardedFSClass}
+            forwardedFSClass={forwardedFSClass}
         >
             {scrollContextEnabled ? (
                 <ScrollViewWithContext
                     style={[styles.w100, styles.flex1]}
                     contentContainerStyle={styles.flexGrow1}
                     keyboardShouldPersistTaps="handled"
+                    scrollsChildToFocus={shouldScrollChildToFocus}
                     addBottomSafeAreaPadding={shouldApplyBottomSafeAreaPadding}
                     addOfflineIndicatorBottomSafeAreaPadding={addOfflineIndicatorBottomSafeAreaPadding}
                     ref={formRef}
@@ -287,6 +304,7 @@ function FormWrapper({
                     style={[styles.w100, styles.flex1]}
                     contentContainerStyle={styles.flexGrow1}
                     keyboardShouldPersistTaps="handled"
+                    scrollsChildToFocus={shouldScrollChildToFocus}
                     addBottomSafeAreaPadding={shouldApplyBottomSafeAreaPadding}
                     addOfflineIndicatorBottomSafeAreaPadding={addOfflineIndicatorBottomSafeAreaPadding}
                     ref={formRef}
@@ -296,7 +314,7 @@ function FormWrapper({
                 </ScrollView>
             )}
             {shouldSubmitButtonStickToBottom && SubmitButton}
-        </View>
+        </FSClassView>
     );
 }
 

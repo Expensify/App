@@ -1,3 +1,5 @@
+import {toViewStyle} from '@libs/WebOnlyStyleUtils';
+
 import type {ViewStyle} from 'react-native';
 
 /**
@@ -37,6 +39,10 @@ export default {
         height: 52,
     },
 
+    h42: {
+        height: 168,
+    },
+
     w15: {
         width: '15%',
     },
@@ -53,17 +59,17 @@ export default {
         maxHeight: '100%',
     },
 
-    mh45vh: {
+    mh45vh: toViewStyle({
         maxHeight: '45vh',
-    },
+    }),
 
-    mh65vh: {
+    mh65vh: toViewStyle({
         maxHeight: '65vh',
-    },
+    }),
 
-    mh85vh: {
+    mh85vh: toViewStyle({
         maxHeight: '85vh',
-    },
+    }),
 
     mnh100: {
         minHeight: '100%',
@@ -82,6 +88,10 @@ export default {
 
     mnh13: {
         minHeight: 52,
+    },
+
+    mnh16: {
+        minHeight: 64,
     },
 
     mnw0: {
@@ -163,7 +173,7 @@ export default {
         width: 'auto',
     },
 
-    wFitContent: {
+    wFitContent: toViewStyle({
         width: 'fit-content',
-    },
+    }),
 } satisfies Record<string, ViewStyle>;

@@ -92,7 +92,7 @@ describe('useReceiptPreviewsSizes', () => {
             // initialReceiptsAmount = (windowHeight - submitButtonHeight - tabSelectorButtonHeight - contentHeaderHeight) / previewItemSize
             // submitButtonHeight = singleAvatarXLarge.height = 52
             // tabSelectorButtonHeight = tabSelectorButtonHeight (40) + pb4.paddingBottom (16) = 56
-            // contentHeaderHeight = 100 (variables.contentHeaderHeight capped at maxValue in test environment)
+            // contentHeaderHeight = 100 (useContentHeaderHeight's value capped at maxValue in test environment)
             // = (800 - 52 - 56 - 100) / 60 = 592 / 60
             expect(result.current.initialReceiptsAmount).toBe(592 / 60);
         });
@@ -113,6 +113,30 @@ describe('useReceiptPreviewsSizes', () => {
 
             expect(result.current.previewsSize).toBe(92);
             expect(result.current.previewItemSize).toBe(60);
+        });
+    });
+
+    describe('zero-size window', () => {
+        it('should not return a negative initialReceiptsAmount in portrait when the window has no width', () => {
+            // Given iOS reports a zero window width while the app is in the background
+            mockUseWindowDimensions.mockReturnValue({windowWidth: 0, windowHeight: 0});
+
+            // When the sizes are computed for the portrait previews strip
+            const {result} = renderHook(() => useReceiptPreviewsSizes(false));
+
+            // Then the amount is clamped to 0, because a negative initialNumToRender crashes VirtualizedList
+            expect(result.current.initialReceiptsAmount).toBe(0);
+        });
+
+        it('should not return a negative initialReceiptsAmount in landscape when the window has no height', () => {
+            // Given iOS reports a zero window height while the app is in the background
+            mockUseWindowDimensions.mockReturnValue({windowWidth: 0, windowHeight: 0});
+
+            // When the sizes are computed for the landscape previews strip
+            const {result} = renderHook(() => useReceiptPreviewsSizes(true));
+
+            // Then the amount is clamped to 0, because a negative initialNumToRender crashes VirtualizedList
+            expect(result.current.initialReceiptsAmount).toBe(0);
         });
     });
 

@@ -1,26 +1,61 @@
 import EXPENSIFY_ICON_URL from '@assets/images/expensify-logo-round-clearspace.png';
 
-import * as AppUpdate from '@libs/actions/AppUpdate';
-import {convertToDisplayString} from '@libs/CurrencyUtils';
-import {translateLocal} from '@libs/Localize';
+import type {CurrencyListActionsContextType} from '@components/CurrencyListContextProvider/types';
+import type {LocaleContextProps} from '@components/LocaleContextProvider';
+
+import {convertToFrontendAmountAsInteger, sanitizeCurrencyCode} from '@libs/CurrencyUtils';
+import {translate, translateLocal} from '@libs/Localize';
 import Log from '@libs/Log';
 import {getForReportAction} from '@libs/ModifiedExpenseMessage';
 import NotificationPermission from '@libs/Notification/notificationPermission';
-import {getTextFromHtml} from '@libs/ReportActionsUtils';
-import {deprecatedGetReportName} from '@libs/ReportNameUtils';
+import {format} from '@libs/NumberFormatUtils';
+import {getTextFromHtml} from '@libs/ReportActionMessageUtils';
+import {getOriginalMessage, isActionOfType} from '@libs/ReportActionsUtils';
+import {getReportName} from '@libs/ReportNameUtils';
 import * as ReportUtils from '@libs/ReportUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
 
-import type {Report, ReportAction, ReportAttributesDerivedValue} from '@src/types/onyx';
+import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
+import ONYXKEYS from '@src/ONYXKEYS';
+import type {CurrencyList, Report, ReportAction} from '@src/types/onyx';
+import type {Message} from '@src/types/onyx/ReportAction';
 
 import type {ImageSourcePropType} from 'react-native';
 
 // Web implementation only. Do not import for direct use. Use LocalNotification.
 import {SafeString, Str} from 'expensify-common';
+import Onyx from 'react-native-onyx';
 
 import type {LocalNotificationClickHandler, LocalNotificationData, LocalNotificationModifiedExpensePushParams} from './types';
 
 const notificationCache: Record<string, Notification> = {};
+
+// The browser-notification pipeline is driven by Pusher events outside React, so there is no component to inject the
+// currency formatter from CurrencyListContextProvider. Subscribe to the currency list here and mirror the provider's
+// implementation instead of relying on CurrencyUtils' module-scope fallback.
+let currencyList: CurrencyList = {};
+Onyx.connectWithoutView({
+    key: ONYXKEYS.CURRENCY_LIST,
+    callback: (value) => {
+        currencyList = value ?? {};
+    },
+});
+const convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'] = (amountInCents, currencyCode) => {
+    const sanitizedCurrency = sanitizeCurrencyCode(currencyCode);
+    const decimals = currencyList?.[sanitizedCurrency]?.decimals ?? CONST.DEFAULT_CURRENCY_DECIMALS;
+    const convertedAmount = convertToFrontendAmountAsInteger(amountInCents ?? 0, decimals);
+    return format(IntlStore.getCurrentLocale(), convertedAmount, {
+        style: 'currency',
+        currency: sanitizedCurrency,
+
+        // We are forcing the number of decimals because we override the default number of decimals in the backend for some currencies
+        // See: https://github.com/Expensify/PHP-Libs/pull/834
+        minimumFractionDigits: decimals,
+        // For currencies that have decimal places > 2, floor to 2 instead as we don't support more than 2 decimal places.
+        maximumFractionDigits: 2,
+    });
+};
 
 /**
  * Checks if the user has granted permission to show browser notifications, prompting them
@@ -109,13 +144,16 @@ export default {
      * Create a report comment notification
      *
      * @param usesIcon true if notification uses right circular icon
+     * @param reportIDToName names for the rooms the comment mentions by reportID, so they aren't shown as #Hidden
      */
     pushReportCommentNotification(
         report: Report,
         reportAction: ReportAction,
         onClick: LocalNotificationClickHandler,
+        derivedReportName: string | undefined,
+        formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
         usesIcon = false,
-        reportAttributes?: ReportAttributesDerivedValue['reports'],
+        reportIDToName?: Record<string, string>,
     ) {
         let title;
         let body;
@@ -124,18 +162,33 @@ export default {
         const isRoomOrGroupChat = ReportUtils.isChatRoom(report) || ReportUtils.isPolicyExpenseChat(report) || ReportUtils.isGroupChat(report);
 
         const {person, message} = reportAction;
-        const plainTextPerson = person?.map((f) => Str.removeSMSDomain(f.text ?? '')).join() ?? '';
+        const plainTextPerson = person?.map((f) => (Str.isSMSLogin(f.text ?? '') ? formatPhoneNumber(f.text ?? '') : (f.text ?? ''))).join() ?? '';
 
-        // Specifically target the comment part of the message
+        // Specifically target the comment part of the message, falling back to the action's full text
+        // for system actions (e.g. MARKEDREIMBURSED) that have no COMMENT-type message fragment.
         let plainTextMessage = '';
         if (Array.isArray(message)) {
-            plainTextMessage = getTextFromHtml(message?.find((f) => f?.type === 'COMMENT')?.html);
+            plainTextMessage = getTextFromHtml(message?.find((f) => f?.type === 'COMMENT')?.html, undefined, reportIDToName);
         } else {
-            plainTextMessage = message?.type === 'COMMENT' ? getTextFromHtml(message?.html) : '';
+            plainTextMessage = message?.type === 'COMMENT' ? getTextFromHtml(message?.html, undefined, reportIDToName) : '';
+        }
+        if (!plainTextMessage) {
+            if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED)) {
+                const originalMessage = getOriginalMessage(reportAction);
+                plainTextMessage = translate(IntlStore.getCurrentLocale(), 'iou.paidElsewhere', undefined, originalMessage?.message?.trim());
+            } else {
+                const rawMessage = reportAction.message;
+                const messages: Message[] = Array.isArray(rawMessage) ? rawMessage.filter((m): m is Message => m !== undefined) : [];
+                plainTextMessage = messages
+                    .map((m) => m.text ?? '')
+                    .join(' ')
+                    .trim();
+            }
         }
 
-        if (isRoomOrGroupChat) {
-            const roomName = deprecatedGetReportName(report, reportAttributes);
+        const isExpenseReport = ReportUtils.isExpenseReport(report);
+        if (isRoomOrGroupChat || isExpenseReport) {
+            const roomName = getReportName(report, derivedReportName);
             title = roomName;
             body = `${plainTextPerson}: ${plainTextMessage}`;
         } else {
@@ -159,21 +212,24 @@ export default {
         usesIcon = false,
         policyTags,
         policy,
+        currentUserAccountID,
         currentUserLogin,
-        reportAttributes,
+        derivedMovedFromReportName,
+        formatPhoneNumber,
     }: LocalNotificationModifiedExpensePushParams) {
         const title = reportAction.person?.map((f) => f.text).join(', ') ?? '';
         const bodyWithHTML = getForReportAction({
             translate: translateLocal,
-            // Non-React call path (pusher/notification pipeline): pass the standalone util, which falls back to the module-scope currency list.
             convertToDisplayString,
             reportAction,
             policy,
             movedFromReport,
             movedToReport,
             policyTags,
+            currentUserAccountID,
             currentUserLogin,
-            reportAttributes,
+            movedFromReportName: derivedMovedFromReportName,
+            formatPhoneNumber,
         });
         // Strip HTML tags for plain text notification body
         const body = getTextFromHtml(bodyWithHTML);
@@ -182,23 +238,6 @@ export default {
             reportID: report.reportID,
         };
         push(title, body, icon, data, onClick);
-    },
-
-    /**
-     * Create a notification to indicate that an update is available.
-     */
-    pushUpdateAvailableNotification() {
-        push(
-            'Update available',
-            'A new version of this app is available!',
-            '',
-            {},
-            () => {
-                AppUpdate.triggerUpdateAvailable();
-            },
-            false,
-            'UpdateAvailable',
-        );
     },
 
     /**

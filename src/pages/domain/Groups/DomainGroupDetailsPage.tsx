@@ -1,5 +1,5 @@
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
+import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
@@ -17,6 +17,7 @@ import DomainNotFoundPageWrapper from '@pages/domain/DomainNotFoundPageWrapper';
 
 import {clearDomainSecurityGroupSettingError} from '@userActions/Domain';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
@@ -75,11 +76,12 @@ function DomainGroupDetailsPage({route}: DomainGroupDetailsPageProps) {
                         onClose={() => clearDomainSecurityGroupSettingError(domainAccountID, groupID, 'nameErrors')}
                         errorRowStyles={[styles.mh5]}
                     >
-                        <MenuItemWithTopDescription
-                            description={translate('common.name')}
-                            title={group?.name}
-                            shouldShowRightIcon
+                        <MenuItemField
+                            sentryLabel={CONST.SENTRY_LABEL.DOMAIN.GROUPS.NAME}
+                            name={translate('common.name')}
                             onPress={() => Navigation.navigate(ROUTES.DOMAIN_GROUP_EDIT_NAME.getRoute(domainAccountID, groupID))}
+                            linkRoute={ROUTES.DOMAIN_GROUP_EDIT_NAME.getRoute(domainAccountID, groupID)}
+                            value={group?.name}
                         />
                     </OfflineWithFeedback>
                     <DefaultGroupToggle

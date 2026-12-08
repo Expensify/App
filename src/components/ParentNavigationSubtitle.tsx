@@ -8,6 +8,7 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {isFullScreenName} from '@libs/Navigation/helpers/isNavigatorName';
 import Navigation from '@libs/Navigation/Navigation';
 import type {RightModalNavigatorParamList} from '@libs/Navigation/types';
@@ -24,6 +25,8 @@ import SCREENS from '@src/SCREENS';
 import type {ColorValue, StyleProp, TextStyle, ViewStyle} from 'react-native';
 
 import {useRoute} from '@react-navigation/native';
+import {getReportHasParentAccess, getReportType} from '@selectors/Report';
+import {reportVisibleActionsSelector} from '@selectors/ReportAction';
 import React from 'react';
 import {View} from 'react-native';
 
@@ -37,13 +40,8 @@ type ParentNavigationSubtitleProps = {
     /** Current Report ID (to check hasParentAccess) */
     reportID?: string;
 
-    /** parent Report ID */
     parentReportID?: string;
-
-    /** parent Report Action ID */
     parentReportActionID?: string;
-
-    /** PressableWithoutFeedback additional styles */
     pressableStyles?: StyleProp<TextStyle>;
 
     /** Whether to open the parent report link in the current tab if possible */
@@ -55,19 +53,10 @@ type ParentNavigationSubtitleProps = {
     /** Text to display in a tooltip shown on hover of the status badge */
     statusTooltipText?: string;
 
-    /** The style of the text */
     textStyles?: StyleProp<TextStyle>;
-
-    /** The background color for the status text */
     statusTextBackgroundColor?: ColorValue;
-
-    /** The text color for the status text */
     statusTextColor?: ColorValue;
-
-    /** The style of the status text container */
     statusTextContainerStyles?: StyleProp<ViewStyle>;
-
-    /** The number of lines for the subtitle */
     subtitleNumberOfLines?: number;
 
     /** AccountID of the human agent assisting Concierge, gates the "- assisted by [...]" suffix */
@@ -76,7 +65,6 @@ type ParentNavigationSubtitleProps = {
     /** Display name of the human agent; falls back to a generic label when missing */
     humanAgentName?: string;
 
-    /** Whether to show the "from" prefix */
     shouldShowFromPrefix?: boolean;
 };
 
@@ -113,12 +101,13 @@ function ParentNavigationSubtitle({
 
     const {workspaceName, reportName} = parentNavigationSubtitleData;
     const {translate} = useLocalize();
-    const [currentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
-    const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`);
-    const [visibleReportActionsData] = useOnyx(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
-    const isReportArchived = useReportIsArchived(report?.reportID);
-    const canUserPerformWriteAction = canUserPerformWriteActionReportUtils(report, isReportArchived);
-    const hasAccessToParentReport = currentReport?.hasParentAccess !== false;
+    const [hasParentAccess] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: getReportHasParentAccess});
+    const [reportType] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: getReportType});
+    const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(parentReportID)}`);
+    const [visibleReportActionsData] = useOnyx(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS, {selector: reportVisibleActionsSelector(parentReportID)});
+    const isReportArchived = useReportIsArchived(parentReport?.reportID);
+    const canUserPerformWriteAction = canUserPerformWriteActionReportUtils(parentReport, isReportArchived);
+    const hasAccessToParentReport = hasParentAccess !== false;
     const {currentFullScreenRoute, currentFocusedNavigator} = useRootNavigationState((state) => {
         // Find the tab navigator, which wraps all full-screen navigators
         const tabNavigatorRoute = state?.routes?.findLast((route) => route.name === NAVIGATORS.TAB_NAVIGATOR);
@@ -148,12 +137,19 @@ function ParentNavigationSubtitle({
             currentFocusedNavigator?.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR &&
             currentFullScreenRoute?.name === NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
 
+    // Bills have no parent chat, so their subtitle shows only the policy name.
+    const shouldShowPolicyNameOnly = reportType === CONST.REPORT.TYPE.BILL && !reportName && !!workspaceName;
+
     // We should not display the parent navigation subtitle if the user does not have access to the parent chat (the reportName is empty in this case)
-    if (!reportName) {
+    if (!reportName && !shouldShowPolicyNameOnly) {
         return;
     }
 
     const onPress = () => {
+        if (!parentReportID) {
+            return;
+        }
+
         const parentAction = getReportAction(parentReportID, parentReportActionID);
         const isVisibleAction = isReportActionVisible(parentAction, parentReportID, canUserPerformWriteAction, visibleReportActionsData);
 
@@ -162,7 +158,7 @@ function ParentNavigationSubtitle({
 
         if (openParentReportInCurrentTab && isReportInRHP) {
             // If the report is displayed in RHP in Reports tab, we want to stay in the current tab after opening the parent report
-            if (currentFullScreenRoute?.name === NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR && isMoneyRequestReport(report)) {
+            if (currentFullScreenRoute?.name === NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR && isMoneyRequestReport(parentReport)) {
                 // Dismiss wide RHP and go back to already opened super wide RHP if the parent report is already opened there
                 if (currentFocusedNavigator?.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR && currentReportIndex && currentReportIndex > 0) {
                     const previousRoute = focusedNavigatorState.routes[currentReportIndex - 1];
@@ -245,7 +241,7 @@ function ParentNavigationSubtitle({
             // and the parent isn't already in the stack — otherwise the REPORT_WITH_ID fallback
             // would yank the user to Inbox.
             if (isReportInRHP) {
-                if (!isSmallScreenWidth && isMoneyRequestReport(report)) {
+                if (!isSmallScreenWidth && isMoneyRequestReport(parentReport)) {
                     Navigation.navigate(ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: parentReportID}));
                     return;
                 }
@@ -304,7 +300,8 @@ function ParentNavigationSubtitle({
                                 onMouseEnter={onMouseEnter}
                                 onMouseLeave={onMouseLeave}
                                 onPress={onPress}
-                                accessibilityLabel={translate('threads.parentNavigationSummary', {reportName, workspaceName})}
+                                sentryLabel={CONST.SENTRY_LABEL.PARENT_NAVIGATION_SUBTITLE.PARENT_REPORT_LINK}
+                                accessibilityLabel={translate('threads.parentNavigationSummary', reportName, workspaceName)}
                                 style={[
                                     pressableStyles,
                                     styles.optionAlternateText,
@@ -327,7 +324,9 @@ function ParentNavigationSubtitle({
                     </Text>
                 )}
                 {!!workspaceName && workspaceName !== reportName && (
-                    <Text style={[styles.optionAlternateText, styles.textLabelSupporting, textStyles]}>{` ${translate('threads.in')} ${workspaceName}`}</Text>
+                    <Text style={[styles.optionAlternateText, styles.textLabelSupporting, textStyles]}>
+                        {shouldShowPolicyNameOnly ? workspaceName : ` ${translate('threads.in')} ${workspaceName}`}
+                    </Text>
                 )}
             </Text>
         </View>

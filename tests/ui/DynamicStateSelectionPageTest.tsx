@@ -2,6 +2,7 @@ import {act, render} from '@testing-library/react-native';
 
 import SelectionList from '@components/SelectionList';
 
+import Navigation from '@libs/Navigation/Navigation';
 import searchOptions from '@libs/searchOptions';
 import StringUtils from '@libs/StringUtils';
 
@@ -29,7 +30,6 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
-jest.mock('@components/HeaderWithBackButton', () => jest.fn(() => null));
 jest.mock('@components/ScreenWrapper', () => jest.fn(({children}: {children: React.ReactNode}) => children));
 jest.mock('@components/SelectionList', () => jest.fn(() => null));
 jest.mock('@components/SelectionList/ListItem/SingleSelectListItem', () => jest.fn(() => null));
@@ -48,9 +48,11 @@ jest.mock('@hooks/useLocalize', () =>
             }
 
             const [, stateKey, property] = key.split('.');
-            // stateKey is parsed from an `allStates.<key>.*` path generated from mockStates itself, so it is guaranteed valid.
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-            const state = mockStates[stateKey as keyof typeof mockStates];
+            const stateEntry = Object.entries(mockStates).find(([keyName]) => keyName === stateKey);
+            if (!stateEntry) {
+                throw new Error(`Unknown state key: ${stateKey}`);
+            }
+            const state = stateEntry[1];
 
             if (property === 'stateName') {
                 return state.stateName;
@@ -108,18 +110,13 @@ describe('DynamicStateSelectionPage', () => {
         const searchedProps = mockedSelectionList.mock.lastCall?.[0];
         const expectedSearchResults = searchOptions(
             'New',
-            Object.keys(mockStates).map((stateKey) => {
-                // stateKey comes from Object.keys(mockStates) itself, so it is guaranteed valid.
-                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-                const state = mockStates[stateKey as keyof typeof mockStates];
-                return {
-                    value: state.stateISO,
-                    keyForList: state.stateISO,
-                    text: state.stateName,
-                    isSelected: state.stateISO === 'NY',
-                    searchValue: StringUtils.sanitizeString(`${state.stateISO}${state.stateName}`),
-                };
-            }),
+            Object.values(mockStates).map((state) => ({
+                value: state.stateISO,
+                keyForList: state.stateISO,
+                text: state.stateName,
+                isSelected: state.stateISO === 'NY',
+                searchValue: StringUtils.sanitizeString(`${state.stateISO}${state.stateName}`),
+            })),
         );
 
         expect(searchedProps?.data.map((item) => item.keyForList)).toEqual(expectedSearchResults.map((item) => item.keyForList));
@@ -137,5 +134,32 @@ describe('DynamicStateSelectionPage', () => {
         const selectionListProps = mockedSelectionList.mock.lastCall?.[0];
         expect(selectionListProps?.initiallyFocusedItemKey).toBeUndefined();
         expect(selectionListProps?.data.every((item) => !item.isSelected)).toBe(true);
+    });
+
+    it('maps every state in source order and returns the selected ISO', () => {
+        // Given every state in the installed producer and no saved selection.
+
+        // When the page builds the choices, the full producer list must reach the selection UI.
+        render(
+            <DynamicStateSelectionPage
+                route={createMock<DynamicStateSelectionPageProps['route']>({})}
+                navigation={createMock<DynamicStateSelectionPageProps['navigation']>({})}
+            />,
+        );
+        const props = mockedSelectionList.mock.lastCall?.[0];
+        const expected = Object.values(mockStates).map(({stateISO, stateName}) => ({value: stateISO, keyForList: stateISO, text: stateName}));
+
+        // Then names, ISO values, and order come from the real constant through the page's translation calls.
+        expect(props?.data.map((item) => ({value: 'value' in item ? item.value : undefined, keyForList: item.keyForList, text: item.text}))).toEqual(expected);
+
+        // When a state is chosen, the dynamic back path receives that ISO.
+        const ny = props?.data.find((item) => item.keyForList === 'NY');
+        expect(ny).toBeDefined();
+        if (ny) {
+            act(() => props?.onSelectRow(ny));
+        }
+
+        // Then navigation keeps the selected ISO in the dynamic back path.
+        expect(Navigation.goBack).toHaveBeenCalledWith('settings/profile/address?state=NY', {compareParams: false});
     });
 });

@@ -1,15 +1,8 @@
 /** Model of user metadata */
 type UserMetadata = {
-    /** Type of user plan */
     planType?: string;
-
-    /** Type of user role */
     role?: string;
-
-    /** Whether the user is on a free trial */
     freeTrial?: boolean;
-
-    /** User's account ID */
     accountID?: number;
 
     /** User email so we can filter out certain accounts */
@@ -21,14 +14,20 @@ type UserMetadata = {
     /** Information if user dismissed the try new dot popup before. Can be "empty", true or false */
     tryNewDotDismissed?: 'empty' | boolean;
 
-    /** Start date of the user's trial, if existing */
     freeTrialStartDate?: string;
-
-    /** End date of the user's trial, if existing */
     freeTrialEndDate?: string;
 
     /** Information if the user is a paid member in any policy they're part of */
     paidMember?: boolean;
+
+    /** The user's most recent NPS score */
+    npsScore?: number;
+
+    /** When the user gave their most recent NPS score, in ISO 8601 */
+    npsResponseDate?: string;
+
+    /** When the user was nudged to New Expensify, as a UTC `YYYY-MM-DD HH:MM:SS` timestamp. Only set for nudged users */
+    nudgedDate?: string;
 };
 
 export default UserMetadata;

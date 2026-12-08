@@ -1,4 +1,4 @@
-import SubmitPlanWelcomeModalGuard, {resetSessionFlag} from '@libs/Navigation/guards/SubmitPlanWelcomeModalGuard';
+import SubmitPlanWelcomeModalGuard, {resetSessionFlag, suppressWelcomeModalForSubmitDeeplink} from '@libs/Navigation/guards/SubmitPlanWelcomeModalGuard';
 import type {GuardContext} from '@libs/Navigation/guards/types';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 // eslint-disable-next-line no-restricted-imports -- type-only namespace import used solely to type jest.requireActual for the module mock below
@@ -35,7 +35,6 @@ const submitPlanWelcomeRoute = createDynamicRoute(DYNAMIC_ROUTES.SUBMIT_PLAN_WEL
 /** Enables all trigger conditions so the guard would redirect. */
 async function setUpEligibleUser() {
     mockGetGroupPoliciesWhereReportCanBeCreated.mockReturnValue([]);
-    await Onyx.merge(ONYXKEYS.BETAS, [CONST.BETAS.SUBMIT_2026]);
     await Onyx.merge(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.EMPLOYER});
     await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
     // HAS_LOADED_APP flips to true only after OpenApp finishes loading this session's account data (incl. the
@@ -73,6 +72,7 @@ describe('SubmitPlanWelcomeModalGuard', () => {
         isLoading: false,
         currentUrl: '',
         isSupportalSession: false,
+        isDelegateSession: false,
     };
 
     beforeEach(async () => {
@@ -97,15 +97,6 @@ describe('SubmitPlanWelcomeModalGuard', () => {
         if (result.type === 'REDIRECT') {
             expect(result.route).toBe(submitPlanWelcomeRoute);
         }
-    });
-
-    it('should allow when the SUBMIT_2026 beta is not enabled', async () => {
-        await setUpEligibleUser();
-        await Onyx.merge(ONYXKEYS.BETAS, []);
-        await waitForBatchedUpdates();
-
-        const result = SubmitPlanWelcomeModalGuard.evaluate(mockState, mockAction, defaultContext);
-        expect(result.type).toBe('ALLOW');
     });
 
     it('should allow when the user did not select the EMPLOYER intent', async () => {
@@ -139,13 +130,20 @@ describe('SubmitPlanWelcomeModalGuard', () => {
         // The eligible user's domain security group forbids creating workspaces, so the modal (whose CTA
         // creates a Submit workspace) must not be shown.
         const restrictedDomain = 'restricted.example.com';
-        await Onyx.merge(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {[restrictedDomain]: 'group1'});
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.SECURITY_GROUP}group1`, {enableRestrictedPolicyCreation: true});
+        const securityGroupID = '654321';
+        const ownerAccountID = 456;
+        await Onyx.merge(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {[restrictedDomain]: {securityGroupID, ownerAccountID}});
+
+        // Given the group forbids creating workspaces
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.SHARED_NVP_SECURITY_GROUP}${securityGroupID}_${ownerAccountID}`, {enableRestrictedPolicyCreation: true});
         await waitForBatchedUpdates();
         // The guard reads the email from its cached session, populated via its SESSION subscription.
         await markSessionReady({authToken: 'test-token', accountID: 123, email: `employee@${restrictedDomain}`});
 
+        // When the guard evaluates a navigation action
         const result = SubmitPlanWelcomeModalGuard.evaluate(mockState, mockAction, defaultContext);
+
+        // Then navigation is allowed, since a restricted user must not see the modal
         expect(result.type).toBe('ALLOW');
     });
 
@@ -168,6 +166,14 @@ describe('SubmitPlanWelcomeModalGuard', () => {
 
         const secondResult = SubmitPlanWelcomeModalGuard.evaluate(mockState, mockAction, defaultContext);
         expect(secondResult.type).toBe('ALLOW');
+    });
+
+    it('should allow when an intent=submit deeplink is creating the workspace already', async () => {
+        await setUpEligibleUser();
+        suppressWelcomeModalForSubmitDeeplink();
+
+        const result = SubmitPlanWelcomeModalGuard.evaluate(mockState, mockAction, defaultContext);
+        expect(result.type).toBe('ALLOW');
     });
 
     it('should allow when already on the submit plan welcome modal screen', async () => {
@@ -200,6 +206,16 @@ describe('SubmitPlanWelcomeModalGuard', () => {
             await markSessionReady({authToken: 'test-token', accountID: 123});
 
             expect(mockNavigate).toHaveBeenCalledWith(submitPlanWelcomeRoute);
+        });
+
+        it('should not navigate when an intent=submit deeplink is creating the workspace already', async () => {
+            await setUpEligibleUser();
+            suppressWelcomeModalForSubmitDeeplink();
+            mockNavigate.mockClear();
+
+            await markSessionReady({authToken: 'test-token', accountID: 123});
+
+            expect(mockNavigate).not.toHaveBeenCalled();
         });
 
         it('should not navigate when there is no session', async () => {
@@ -240,6 +256,59 @@ describe('SubmitPlanWelcomeModalGuard', () => {
 
             await markSessionReady({authToken: 'test-token', accountID: 123});
 
+            expect(mockNavigate).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('proactive navigation on workspace changes', () => {
+        it('should navigate when the user loses their last reportable workspace, such as an offline delete', async () => {
+            // Given a fully loaded user who would be eligible except that they have a reportable workspace
+            await setUpEligibleUser();
+            mockGetGroupPoliciesWhereReportCanBeCreated.mockReturnValue([{id: 'policy1'}]);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {id: 'policy1'});
+            await markSessionReady({authToken: 'test-token', accountID: 123});
+            await waitForBatchedUpdates();
+            mockNavigate.mockClear();
+
+            // When the workspace is deleted offline, which only marks it pending delete and doesn't navigate or reload
+            mockGetGroupPoliciesWhereReportCanBeCreated.mockReturnValue([]);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
+            await waitForBatchedUpdates();
+
+            // Then the modal opens without waiting for a refresh or a navigation action
+            expect(mockNavigate).toHaveBeenCalledWith(submitPlanWelcomeRoute);
+        });
+
+        it('should not navigate on a workspace update while the user still has a reportable workspace', async () => {
+            // Given a fully loaded user who has a reportable workspace
+            await setUpEligibleUser();
+            mockGetGroupPoliciesWhereReportCanBeCreated.mockReturnValue([{id: 'policy1'}]);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {id: 'policy1'});
+            await markSessionReady({authToken: 'test-token', accountID: 123});
+            await waitForBatchedUpdates();
+            mockNavigate.mockClear();
+
+            // When an unrelated workspace update arrives
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {name: 'Renamed'});
+            await waitForBatchedUpdates();
+
+            // Then the modal is not opened, because the user can still create reports
+            expect(mockNavigate).not.toHaveBeenCalled();
+        });
+
+        it('should not recompute workspace eligibility for users without the EMPLOYER intent', async () => {
+            // Given a user who picked a different onboarding intent
+            await setUpEligibleUser();
+            await Onyx.merge(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM});
+            await markSessionReady({authToken: 'test-token', accountID: 123});
+            mockGetGroupPoliciesWhereReportCanBeCreated.mockClear();
+
+            // When a workspace update arrives
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
+            await waitForBatchedUpdates();
+
+            // Then the guard skips the eligibility check, so policy churn stays cheap for everyone else
+            expect(mockGetGroupPoliciesWhereReportCanBeCreated).not.toHaveBeenCalled();
             expect(mockNavigate).not.toHaveBeenCalled();
         });
     });

@@ -2,8 +2,10 @@ import {ModalActions} from '@components/Modal/Global/ModalContext';
 
 import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useIsApproverOfOutstandingPolicyReports from '@hooks/useIsApproverOfOutstandingPolicyReports';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import {usePersonalDetail} from '@hooks/usePersonalDetails';
 
 import {close} from '@libs/actions/Modal';
 import {leaveWorkspace} from '@libs/actions/Policy/Policy';
@@ -11,10 +13,7 @@ import {getLeaveWorkspaceConfirmationPrompt} from '@libs/WorkspacesSettingsUtils
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {PersonalDetailsList} from '@src/types/onyx';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
-
-import type {OnyxEntry} from 'react-native-onyx';
+import {displayNameSelector} from '@src/selectors/PersonalDetails';
 
 import {useEffect, useRef} from 'react';
 
@@ -24,61 +23,75 @@ type LeaveWorkspaceFlowProps = {
 
     /** Called when the flow is finished or abandoned, so the parent can unmount this component */
     onDismiss: () => void;
+
+    /** Called after initiating departure, but not when cancelled or blocked by the reimburser restriction. */
+    onLeave?: () => void;
 };
 
-const ownerDisplayNameSelector = (ownerAccountID: number) => (personalDetailsList: OnyxEntry<PersonalDetailsList>) => personalDetailsList?.[ownerAccountID]?.displayName ?? '';
-
 /**
- * Self-contained "leave workspace" flow, mounted only after the user picks Leave in the row menu.
+ * Self-contained "leave workspace" flow, mounted after the user selects Leave workspace from the workspace list, Members, or member details.
  * The full policy entry needed to build the confirmation prompt is subscribed to only for the
  * lifetime of the flow, so the workspaces list rows don't re-render on every policy change.
  */
-function LeaveWorkspaceFlow({policyID, onDismiss}: LeaveWorkspaceFlowProps) {
+function LeaveWorkspaceFlow({policyID, onDismiss, onLeave}: LeaveWorkspaceFlowProps) {
     const {translate} = useLocalize();
     const {showConfirmModal} = useConfirmModal();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
-    const [policy, policyResult] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
     const ownerAccountID = policy?.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID;
-    const [policyOwnerDisplayName] = useOnyx(ONYXKEYS.PERSONAL_DETAILS_LIST, {selector: ownerDisplayNameSelector(ownerAccountID)});
+    const [policyOwnerDisplayName = ''] = usePersonalDetail(ownerAccountID, displayNameSelector);
+    const isApproverOfOutstandingReports = useIsApproverOfOutstandingPolicyReports(policyID);
 
-    const isLoadingData = isLoadingOnyxValue(policyResult);
-
-    // Closes the row popover (if still open) and shows the confirmation modal once the policy entry has loaded.
-    const hasStartedRef = useRef(false);
+    // The global confirmation can outlive this flow, but its parent callbacks must not run after unmount.
+    const isMountedRef = useRef(false);
     useEffect(() => {
-        if (hasStartedRef.current || isLoadingData) {
-            return;
-        }
-        hasStartedRef.current = true;
+        isMountedRef.current = true;
+        return () => {
+            isMountedRef.current = false;
+        };
+    }, []);
 
+    // Closes the row popover (if still open) and shows the confirmation modal once, when the flow mounts.
+    useEffect(() => {
         close(() => {
             const userLogin = currentUserPersonalDetails.login ?? '';
-            const prompt = getLeaveWorkspaceConfirmationPrompt(policy, userLogin, policyOwnerDisplayName ?? '', translate);
+            const prompt = getLeaveWorkspaceConfirmationPrompt(policy, userLogin, policyOwnerDisplayName ?? '', translate, isApproverOfOutstandingReports);
             if (policy?.achAccount?.reimburser === userLogin) {
                 showConfirmModal({
-                    title: translate('common.leaveWorkspace'),
+                    title: policy?.name ? translate('common.leaveWorkspaceTitle', policy.name) : translate('common.leaveWorkspace'),
                     prompt,
                     confirmText: translate('common.buttonConfirm'),
-                    success: true,
+                    buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
                     shouldShowCancelButton: false,
-                }).then(() => onDismiss());
+                }).then(() => {
+                    if (!isMountedRef.current) {
+                        return;
+                    }
+                    onDismiss();
+                });
                 return;
             }
 
             showConfirmModal({
-                title: translate('common.leaveWorkspace'),
+                title: policy?.name ? translate('common.leaveWorkspaceTitle', policy.name) : translate('common.leaveWorkspace'),
                 prompt,
-                confirmText: translate('common.leaveWorkspace'),
+                confirmText: translate('common.leave'),
                 cancelText: translate('common.cancel'),
-                danger: true,
+                buttonVariant: CONST.BUTTON_VARIANT.DANGER,
             }).then((result) => {
                 if (result.action === ModalActions.CONFIRM && policy) {
                     leaveWorkspace(currentUserPersonalDetails.accountID, currentUserPersonalDetails.login ?? '', policy);
+                    if (isMountedRef.current) {
+                        onLeave?.();
+                    }
                 }
-                onDismiss();
+                if (isMountedRef.current) {
+                    onDismiss();
+                }
             });
         });
-    });
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- run only on mount, re-running would reopen the modal
+    }, []);
 
     return null;
 }

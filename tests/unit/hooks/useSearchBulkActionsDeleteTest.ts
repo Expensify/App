@@ -6,14 +6,20 @@ import type {SearchQueryJSON, SelectedReports, SelectedTransactions} from '@comp
 import useSearchBulkActions from '@hooks/useSearchBulkActions';
 
 import {deleteMoneyRequest} from '@libs/actions/IOU/DeleteMoneyRequest';
+import {deleteAppReport} from '@libs/actions/Report';
+import type * as SearchActions from '@libs/actions/Search';
+import type * as SearchUIUtilsModule from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportAction, SearchResults} from '@src/types/onyx';
+import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 
 import Onyx from 'react-native-onyx';
 
 import type * as MockUsePaymentContextUtil from '../../utils/mockUsePaymentContext';
+
+import createMock from '../../utils/createMock';
 
 // ---------------------------------------------------------------------------
 // Module mocks
@@ -32,6 +38,11 @@ jest.mock('@libs/actions/SplitExpenses.ts', () => ({
     default: jest.fn(),
 }));
 
+jest.mock('@libs/actions/PaymentMethods', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/PaymentMethods'),
+    openPaymentMethods: jest.fn(),
+}));
+
 jest.mock('@libs/actions/Report', () => ({
     deleteAppReport: jest.fn(),
     moveIOUReportToPolicy: jest.fn(),
@@ -41,6 +52,10 @@ jest.mock('@libs/actions/Report', () => ({
 }));
 
 jest.mock('@libs/actions/Search', () => ({
+    getPolicyFromSearchSnapshot: jest.requireActual<typeof SearchActions>('@libs/actions/Search').getPolicyFromSearchSnapshot,
+    openSearchCardFiltersPage: jest.fn(),
+    getReportFromSearchSnapshot: jest.requireActual<typeof SearchActions>('@libs/actions/Search').getReportFromSearchSnapshot,
+    getReportActionsFromSearchSnapshot: jest.requireActual<typeof SearchActions>('@libs/actions/Search').getReportActionsFromSearchSnapshot,
     getExportTemplates: jest.fn(() => ({customTemplates: [], defaultTemplates: []})),
     exportSearchItemsToCSV: jest.fn(),
     queueExportSearchItemsToCSV: jest.fn(),
@@ -114,7 +129,7 @@ jest.mock('@hooks/useConfirmModal', () => ({
 
 jest.mock('@hooks/usePermissions', () => ({
     __esModule: true,
-    default: () => ({isBetaEnabled: () => false}),
+    default: () => ({isBetaEnabled: () => false, isBetaEnabledOrUnknown: () => false}),
 }));
 
 jest.mock('@hooks/useSelfDMReport', () => ({
@@ -160,26 +175,18 @@ jest.mock('@hooks/useUndeleteTransactions', () => ({
 let mockShouldShowDeleteOption = false;
 jest.mock('@libs/SearchUIUtils', () => ({
     shouldShowDeleteOption: () => mockShouldShowDeleteOption,
+    isGroupEntry: jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils').isGroupEntry,
     getSelectedGroupFilterEntry: jest.fn(),
     navigateToSearchRHP: jest.fn(),
-    getValidGroupBy: jest.fn(),
     getColumnsToShow: jest.fn(() => []),
     getSearchColumnTranslationKey: jest.fn(),
+    // The bulk pay check reads each report's expenses from the search snapshot, so keep the real lookup
+    getTransactionsByReportID: jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils').getTransactionsByReportID,
 }));
 
 jest.mock('@hooks/useDuplicateTransactionsAndViolations', () => ({
     __esModule: true,
     default: () => ({duplicateTransactions: {}, duplicateTransactionViolations: {}}),
-}));
-
-// Make InteractionManager execute callbacks immediately so we don't need fake timers
-jest.mock('react-native', () => ({
-    InteractionManager: {
-        runAfterInteractions: (callback: () => void | Promise<void>) => {
-            callback();
-            return {cancel: jest.fn()};
-        },
-    },
 }));
 
 // Make TransitionTracker execute callbacks immediately too (it can't wait for a real
@@ -267,7 +274,7 @@ const baseQueryJSON: SearchQueryJSON = {
 
 /** Minimal IOU report action that references our test transaction */
 function makeIOUAction(overrides: Partial<ReportAction> = {}): ReportAction {
-    return {
+    return createMock<ReportAction>({
         reportActionID: IOU_ACTION_ID,
         actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
         actorAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -282,7 +289,7 @@ function makeIOUAction(overrides: Partial<ReportAction> = {}): ReportAction {
         person: [],
         shouldShow: true,
         ...overrides,
-    } as unknown as ReportAction;
+    });
 }
 
 function makeSelectedTransaction(overrides: Partial<SelectedTransactions[string]> = {}): SelectedTransactions[string] {
@@ -292,13 +299,13 @@ function makeSelectedTransaction(overrides: Partial<SelectedTransactions[string]
         canHold: false,
         canSplit: false,
         hasBeenSplit: false,
-        canChangeReport: false,
         isHeld: false,
         canUnhold: false,
         action: CONST.SEARCH.ACTION_TYPES.VIEW,
         reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
         policyID: undefined,
         amount: 100,
+        displayAmount: 100,
         currency: 'USD',
         isFromOneTransactionReport: false,
         ...overrides,
@@ -348,7 +355,7 @@ describe('useSearchBulkActions - delete unreported expenses', () => {
         const iouAction = makeIOUAction();
 
         // Snapshot contains the IOU action (simulates what the search API returns).
-        mockCurrentSearchResults = {
+        const searchResults = createMock<SearchResults>({
             search: {
                 type: CONST.SEARCH.DATA_TYPES.EXPENSE,
                 offset: 0,
@@ -359,12 +366,11 @@ describe('useSearchBulkActions - delete unreported expenses', () => {
                 total: 100,
                 currency: 'USD',
             },
-            data: {
-                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${SELF_DM_REPORT_ID}`]: {
-                    [IOU_ACTION_ID]: iouAction,
-                },
-            },
-        } as unknown as SearchResults;
+            data: {},
+        });
+        const searchData: SearchResultDataType = searchResults.data;
+        searchData[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${SELF_DM_REPORT_ID}`] = {[IOU_ACTION_ID]: iouAction};
+        mockCurrentSearchResults = searchResults;
 
         // The transaction itself is available in Onyx (used by useAllTransactions).
         await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, {
@@ -419,17 +425,15 @@ describe('useSearchBulkActions - delete unreported expenses', () => {
         });
     });
 
-    it('does NOT call deleteMoneyRequest when the IOU action is absent from both snapshot and Onyx REPORT_ACTIONS', async () => {
+    it('calls deleteMoneyRequest without a report action when the IOU action is absent from both snapshot and Onyx REPORT_ACTIONS', async () => {
         /**
          * Given: an unreported expense with no IOU action anywhere (neither in the
          *        search snapshot nor in the real Onyx REPORT_ACTIONS collection).
          *
          * When: the user confirms bulk delete.
          *
-         * Then: deleteMoneyRequest is NOT called — the transaction is silently skipped.
-         *
-         * This is a known graceful no-op: without the action there is no IOUReportID
-         * and nothing to delete server-side.
+         * Then: deleteMoneyRequest is still called for the transaction, without a report action,
+         *       because the API deletes the expense by transactionID alone.
          */
 
         // No snapshot data at all.
@@ -465,10 +469,82 @@ describe('useSearchBulkActions - delete unreported expenses', () => {
         });
 
         await waitFor(() => {
-            expect(mockShowConfirmModal).toHaveBeenCalled();
+            expect(deleteMoneyRequest).toHaveBeenCalledTimes(1);
+            expect(deleteMoneyRequest).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    transactionID: TRANSACTION_ID,
+                    reportAction: undefined,
+                }),
+            );
+        });
+    });
+
+    it('passes the report and reportActions from the search snapshot to deleteAppReport when the report is not in Onyx', async () => {
+        const REPORT_ID = 'report-1';
+        const REPORT_ACTION_ID = 'report-action-1';
+
+        // Given: a whole-report row selected for bulk delete, where the report and its
+        // report actions exist in the search snapshot but not in the Onyx.
+        const snapshotAction = createMock<ReportAction>({
+            reportActionID: REPORT_ACTION_ID,
+            actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
+            actorAccountID: CURRENT_USER_ACCOUNT_ID,
+            created: '2026-01-01 10:00:00',
+            person: [],
+            shouldShow: true,
+        });
+        const searchResults = createMock<SearchResults>({
+            search: {
+                type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                offset: 0,
+                hasMoreResults: false,
+                hasResults: true,
+                isLoading: false,
+                count: 1,
+                total: 100,
+                currency: 'USD',
+            },
+            data: {},
+        });
+        const searchData: SearchResultDataType = searchResults.data;
+        searchData[`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`] = {
+            reportID: REPORT_ID,
+            reportName: 'Report',
+            type: CONST.REPORT.TYPE.EXPENSE,
+        };
+        searchData[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`] = {[REPORT_ACTION_ID]: snapshotAction};
+        mockCurrentSearchResults = searchResults;
+        mockSelectedTransactions = {
+            [REPORT_ID]: makeSelectedTransaction({reportID: REPORT_ID}),
+        };
+        mockShouldShowDeleteOption = true;
+        mockShowConfirmModal.mockResolvedValue({action: 'CONFIRM'});
+
+        const {result} = renderHookWithProvider(() => useSearchBulkActions({queryJSON: baseQueryJSON}));
+
+        await waitFor(() => {
+            expect(result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DELETE)).toBeDefined();
         });
 
-        // No deleteMoneyRequest call — no action was found.
-        expect(deleteMoneyRequest).not.toHaveBeenCalled();
+        // When: the user confirms bulk delete.
+        await act(async () => {
+            result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DELETE)?.onSelected?.();
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+
+        // Then: deleteAppReport still receives the report and reportActions resolved
+        // from the snapshot (snapshot-first fallback), instead of undefined.
+        await waitFor(() => {
+            expect(deleteAppReport).toHaveBeenCalledTimes(1);
+            expect(deleteAppReport).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    report: expect.objectContaining({reportID: REPORT_ID}),
+                    reportActions: expect.objectContaining({
+                        [REPORT_ACTION_ID]: expect.objectContaining({reportActionID: REPORT_ACTION_ID}),
+                    }),
+                }),
+            );
+        });
     });
 });

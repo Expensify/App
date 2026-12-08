@@ -7,13 +7,16 @@ import useHasPhoneNumberLogin from '@hooks/useHasPhoneNumberLogin';
 
 import CONST from '@src/CONST';
 
+import type ReactNative from 'react-native';
+
+import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
 
 jest.mock('@hooks/useHasLoggedIntoMobileApp');
 jest.mock('@hooks/useHasPhoneNumberLogin');
 jest.mock('@components/RenderHTML', () => {
-    const ReactMock = require('react') as typeof React;
-    const {Text} = require('react-native') as {Text: React.ComponentType<{children?: React.ReactNode}>};
+    const ReactMock = jest.requireActual<typeof React>('react');
+    const {Text} = jest.requireActual<typeof ReactNative>('react-native');
 
     return ({html}: {html: string}) => {
         const plainText = html.replaceAll(/<[^>]*>/g, '');
@@ -64,8 +67,16 @@ jest.mock('@hooks/useLocalize', () =>
         },
     })),
 );
-const mockUseHasLoggedIntoMobileApp = useHasLoggedIntoMobileApp as jest.MockedFunction<typeof useHasLoggedIntoMobileApp>;
-const mockUseHasPhoneNumberLogin = useHasPhoneNumberLogin as jest.MockedFunction<typeof useHasPhoneNumberLogin>;
+const mockUseHasLoggedIntoMobileApp = jest.mocked(useHasLoggedIntoMobileApp);
+const mockUseHasPhoneNumberLogin = jest.mocked(useHasPhoneNumberLogin);
+
+function renderComponent() {
+    return render(
+        <NavigationContainer>
+            <ReceiptAlternativeMethods />
+        </NavigationContainer>,
+    );
+}
 
 describe('ReceiptAlternativeMethods', () => {
     afterEach(() => {
@@ -74,10 +85,10 @@ describe('ReceiptAlternativeMethods', () => {
     });
 
     it('renders all options when user has neither app nor phone number', () => {
-        mockUseHasLoggedIntoMobileApp.mockReturnValue({hasLoggedIntoMobileApp: false, isLastMobileAppLoginLoaded: true});
-        mockUseHasPhoneNumberLogin.mockReturnValue({hasPhoneNumberLogin: false, isPhoneNumberLoaded: true});
+        mockUseHasLoggedIntoMobileApp.mockReturnValue({hasLoggedIntoMobileApp: false});
+        mockUseHasPhoneNumberLogin.mockReturnValue({hasPhoneNumberLogin: false});
 
-        render(<ReceiptAlternativeMethods />);
+        renderComponent();
 
         expect(screen.getByText('Other ways to add receipts:')).toBeTruthy();
         expect(screen.getByText('Download the app to scan from your phone')).toBeTruthy();
@@ -87,10 +98,10 @@ describe('ReceiptAlternativeMethods', () => {
     });
 
     it('shows add number option when user has app but no phone number', () => {
-        mockUseHasLoggedIntoMobileApp.mockReturnValue({hasLoggedIntoMobileApp: true, isLastMobileAppLoginLoaded: true});
-        mockUseHasPhoneNumberLogin.mockReturnValue({hasPhoneNumberLogin: false, isPhoneNumberLoaded: true});
+        mockUseHasLoggedIntoMobileApp.mockReturnValue({hasLoggedIntoMobileApp: true});
+        mockUseHasPhoneNumberLogin.mockReturnValue({hasPhoneNumberLogin: false});
 
-        render(<ReceiptAlternativeMethods />);
+        renderComponent();
 
         expect(screen.queryByText('Download the app to scan from your phone')).toBeNull();
         expect(screen.getByText(`Add your number to text receipts to ${CONST.SMS.RECEIPTS_PHONE_NUMBER}`)).toBeTruthy();
@@ -98,10 +109,10 @@ describe('ReceiptAlternativeMethods', () => {
     });
 
     it('shows SMS instructions when user has phone but no app login', () => {
-        mockUseHasLoggedIntoMobileApp.mockReturnValue({hasLoggedIntoMobileApp: false, isLastMobileAppLoginLoaded: true});
-        mockUseHasPhoneNumberLogin.mockReturnValue({hasPhoneNumberLogin: true, isPhoneNumberLoaded: true});
+        mockUseHasLoggedIntoMobileApp.mockReturnValue({hasLoggedIntoMobileApp: false});
+        mockUseHasPhoneNumberLogin.mockReturnValue({hasPhoneNumberLogin: true});
 
-        render(<ReceiptAlternativeMethods />);
+        renderComponent();
 
         expect(screen.getByText('Download the app to scan from your phone')).toBeTruthy();
         expect(screen.getByText(`Text receipts to ${CONST.SMS.RECEIPTS_PHONE_NUMBER} (US numbers only)`)).toBeTruthy();
@@ -109,22 +120,13 @@ describe('ReceiptAlternativeMethods', () => {
     });
 
     it('shows minimal options when user has both app and phone number', () => {
-        mockUseHasLoggedIntoMobileApp.mockReturnValue({hasLoggedIntoMobileApp: true, isLastMobileAppLoginLoaded: true});
-        mockUseHasPhoneNumberLogin.mockReturnValue({hasPhoneNumberLogin: true, isPhoneNumberLoaded: true});
+        mockUseHasLoggedIntoMobileApp.mockReturnValue({hasLoggedIntoMobileApp: true});
+        mockUseHasPhoneNumberLogin.mockReturnValue({hasPhoneNumberLogin: true});
 
-        render(<ReceiptAlternativeMethods />);
+        renderComponent();
 
         expect(screen.queryByText('Download the app to scan from your phone')).toBeNull();
         expect(screen.queryByText('Add your number')).toBeNull();
         expect(screen.getByText(`Text receipts to ${CONST.SMS.RECEIPTS_PHONE_NUMBER} (US numbers only)`)).toBeTruthy();
-    });
-
-    it('does not render until hooks have loaded', () => {
-        mockUseHasLoggedIntoMobileApp.mockReturnValue({hasLoggedIntoMobileApp: false, isLastMobileAppLoginLoaded: false});
-        mockUseHasPhoneNumberLogin.mockReturnValue({hasPhoneNumberLogin: false, isPhoneNumberLoaded: false});
-
-        const {toJSON} = render(<ReceiptAlternativeMethods />);
-
-        expect(toJSON()).toBeNull();
     });
 });

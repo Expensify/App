@@ -2,6 +2,7 @@ import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {isMoneyRequest, isMoneyRequestReport, isOneTransactionReport} from '@libs/ReportUtils';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import ROUTES from '@src/ROUTES';
@@ -46,6 +47,16 @@ Onyx.connectWithoutView({
 
 let allReports: OnyxCollection<Report>;
 
+// Onyx.connectWithoutView is used here only because this value is consumed inside another Onyx.connectWithoutView callback.
+// Do not use sessionAccountID for other purposes.
+let sessionAccountID: number | undefined;
+Onyx.connectWithoutView({
+    key: ONYXKEYS.SESSION,
+    callback: (value) => {
+        sessionAccountID = value?.accountID;
+    },
+});
+
 let allReportActions: OnyxCollection<ReportActions> = {};
 // Report actions are cached only to resolve parent actions for IOU cleanup; no UI subscribes, so connectWithoutView() is used.
 Onyx.connectWithoutView({
@@ -55,7 +66,7 @@ Onyx.connectWithoutView({
     },
 });
 
-function replaceOptimisticReportWithActualReport(report: Report, draftReportComment: string | undefined) {
+function replaceOptimisticReportWithActualReport(report: Report, draftReportComment: string | undefined, currentUserAccountID: number) {
     const {reportID, preexistingReportID, parentReportID, parentReportActionID} = report;
 
     if (!reportID || !preexistingReportID) {
@@ -89,28 +100,33 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
             // Or we optimistically created a thread report under a comment that already has an associated child chat report.
             // In this case, the API will let us know by returning a preexistingReportID.
             // We should clear out the optimistically created report and re-route the user to the preexisting report.
-            const existingReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${preexistingReportID}`];
             const parentReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`];
             let callback = () => {
+                // Read at call time, since this callback can run after the draft is saved
+                const existingReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${preexistingReportID}`];
+                // Keep the existing report's server fields (e.g. type) and its own errors, so an optimistic "Report not found" error never lands on it
+                const mergedReport = {
+                    ...existingReport,
+                    ...report,
+                    reportID: preexistingReportID,
+                    preexistingReportID: null,
+                    errors: existingReport?.errors,
+                    errorFields: existingReport?.errorFields,
+                    pendingFields: existingReport?.pendingFields,
+                };
                 Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, null);
                 Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${reportID}`, null);
 
                 if (!parentReportActionID) {
                     // DMs and group-DMs don't have parent actions, so we only need to merge report data and preserve existing participants
                     Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${preexistingReportID}`, {
-                        ...report,
-                        reportID: preexistingReportID,
-                        preexistingReportID: null,
+                        ...mergedReport,
                         // Replacing the existing report's participants to avoid duplicates
                         participants: existingReport?.participants ?? report.participants,
                     });
                 } else {
                     // Thread reports have parent actions that need their childReportID updated to point to the preexisting thread
-                    Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${preexistingReportID}`, {
-                        ...report,
-                        reportID: preexistingReportID,
-                        preexistingReportID: null,
-                    });
+                    Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${preexistingReportID}`, mergedReport);
                     // Non-optimistic parent actions already exist, so we update their childReportID;
                     // optimistic actions were already cleaned up above
                     const parentReportAction = parentReportID ? allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`]?.[parentReportActionID] : null;
@@ -207,19 +223,35 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
                         callback();
 
                         // We are already on the parent one expense report, so just call the API to fetch report data
-                        // betas is safe to pass as undefined because introSelected is undefined, so the code path
-                        // that uses betas is never reached. Passing it explicitly so the compiler flags this when
-                        // betas becomes required. Refactor issue: https://github.com/Expensify/App/issues/66424
-                        openReport({reportID: parentReportID, introSelected: undefined, betas: undefined, hasReportActions});
+                        // conciergeChat is safe to pass as undefined because introSelected is undefined, so the
+                        // guided-setup code path that uses it is never reached. Passing it explicitly so the compiler
+                        // flags this when it becomes required. Refactor issues: https://github.com/Expensify/App/issues/66424
+                        // personalDetails is undefined because the parent report already exists, so no optimistic report is created and they are never read.
+                        openReport({
+                            reportID: parentReportID,
+                            introSelected: undefined,
+                            conciergeChat: undefined,
+                            personalDetails: undefined,
+                            hasReportActions,
+                            currentUserAccountID,
+                        });
                     });
                 } else {
                     callback();
 
                     // We are already on the parent one expense report, so just call the API to fetch report data
-                    // betas is safe to pass as undefined because introSelected is undefined, so the code path
-                    // that uses betas is never reached. Passing it explicitly so the compiler flags this when
-                    // betas becomes required. Refactor issue: https://github.com/Expensify/App/issues/66424
-                    openReport({reportID: parentReportID, introSelected: undefined, betas: undefined, hasReportActions});
+                    // conciergeChat is safe to pass as undefined because introSelected is undefined, so the
+                    // guided-setup code path that uses it is never reached. Passing it explicitly so the compiler
+                    // flags this when it becomes required. Refactor issues: https://github.com/Expensify/App/issues/66424
+                    // personalDetails is undefined because the parent report already exists, so no optimistic report is created and they are never read.
+                    openReport({
+                        reportID: parentReportID,
+                        introSelected: undefined,
+                        conciergeChat: undefined,
+                        personalDetails: undefined,
+                        hasReportActions,
+                        currentUserAccountID,
+                    });
                 }
                 return;
             }
@@ -251,7 +283,11 @@ Onyx.connectWithoutView({
                 continue;
             }
 
-            replaceOptimisticReportWithActualReport(report, allReportDraftComments?.[`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${report.reportID}`]);
+            replaceOptimisticReportWithActualReport(
+                report,
+                allReportDraftComments?.[`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${report.reportID}`],
+                sessionAccountID ?? CONST.DEFAULT_NUMBER_ID,
+            );
         }
     },
 });

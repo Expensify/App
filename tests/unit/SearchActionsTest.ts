@@ -1,26 +1,80 @@
-import {getExportTemplates, getFooterConvertedAmounts, openSearch, queueExportSearchItemsToCSV, queueExportSearchWithTemplate} from '@libs/actions/Search';
-import {read, write} from '@libs/API';
+import type {LocalizedTranslate} from '@components/LocaleContextProvider';
+import type {SelectedReports, SelectedTransactions} from '@components/Search/types';
+
+import {rejectExpenseReport} from '@libs/actions/IOU/RejectMoneyRequest';
+import {
+    deleteSavedSearch,
+    exportSearchItemsToCSV,
+    getChatReportWithFallback,
+    getExportTemplates,
+    getFooterConvertedAmounts,
+    getPayOption,
+    openSearch,
+    openSearchTagFiltersPage,
+    openSearchUserFiltersPage,
+    queueExportSearchItemsToCSV,
+    queueExportSearchWithTemplate,
+    rejectExpenseReportsOnSearch,
+    rejectMoneyRequestsOnSearch,
+    saveSearch,
+    saveSearchFilters,
+    search,
+    setSearchUserFiltersState,
+} from '@libs/actions/Search';
+import {makeRequestWithSideEffects, waitForWrites, read, write} from '@libs/API';
+import type {OpenSearchTagFiltersPageResponse, OpenSearchUserFiltersPageResponse} from '@libs/API/parameters';
 import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
-import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
-import type {SearchKey} from '@libs/SearchUIUtils';
+import fileDownload from '@libs/fileDownload';
+import {translate} from '@libs/Localize';
+import Log from '@libs/Log';
+import enhanceParameters from '@libs/Network/enhanceParameters';
+import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
+import type {SearchKey} from '@libs/SearchKeyUtils';
+import {buildSearchQueryJSON, normalizeDatePresetsInQuery} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ExportTemplate} from '@src/types/onyx';
+import ROUTES from '@src/ROUTES';
+import type {ExportTemplate, Policy, Report, SearchTagFilterItem, SearchUserFiltersState} from '@src/types/onyx';
+import type {ReportTransactionsAndViolationsDerivedValue} from '@src/types/onyx/DerivedValues';
 import type {AnyOnyxUpdate} from '@src/types/onyx/Request';
+import type Response from '@src/types/onyx/Response';
+import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 
+import Onyx from 'react-native-onyx';
+
+import createRandomPolicy from '../utils/collections/policies';
+import {createRandomReport} from '../utils/collections/reports';
+import createRandomTransaction from '../utils/collections/transaction';
+import createMock from '../utils/createMock';
 import {translateLocal} from '../utils/TestHelper';
+import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
+
+const translateForTest: LocalizedTranslate = (path, ...parameters) => translate(CONST.LOCALES.EN, path, ...parameters);
 
 jest.mock('@libs/API');
+jest.mock('@libs/fileDownload');
+jest.mock('@expensify/react-native-hybrid-app', () => ({
+    __esModule: true,
+    default: {
+        isHybridApp: jest.fn(() => false),
+    },
+}));
 jest.mock('@libs/Network/enhanceParameters', () => ({
     __esModule: true,
-    default: (_: string, params: Record<string, unknown>) => params,
+    default: jest.fn((_: string, params: Record<string, unknown>) => params),
+}));
+jest.mock('@libs/actions/IOU/RejectMoneyRequest', () => ({
+    rejectMoneyRequest: jest.fn(),
+    prepareRejectMoneyRequestData: jest.fn(),
+    rejectExpenseReport: jest.fn(),
 }));
 
 const mockWrite = jest.mocked(write);
+const mockMakeRequestWithSideEffects = jest.mocked(makeRequestWithSideEffects);
+const mockWaitForWrites = jest.mocked(waitForWrites);
+const mockFileDownload = jest.mocked(fileDownload);
 const mockRead = jest.mocked(read);
-
-beforeEach(() => jest.clearAllMocks());
 
 function getWriteOptions(): {optimisticData: AnyOnyxUpdate[]; failureData: AnyOnyxUpdate[]} {
     const options = mockWrite.mock.calls.at(-1)?.at(2);
@@ -52,8 +106,8 @@ function getReadOptions(): {optimisticData: AnyOnyxUpdate[]; failureData: AnyOny
     return {optimisticData: options.optimisticData, failureData: options.failureData};
 }
 
-function getQueryJSON() {
-    const queryJSON = buildSearchQueryJSON('');
+function getQueryJSON(query = '') {
+    const queryJSON = buildSearchQueryJSON(query);
     if (!queryJSON) {
         throw new Error('Query JSON should be defined for test setup');
     }
@@ -61,53 +115,533 @@ function getQueryJSON() {
     return queryJSON;
 }
 
-describe('openSearchPage', () => {
-    it('does not persist a completion flag that a failed request could strand', () => {
-        openSearch({includePartiallySetupBankAccounts: false, includeLockedBankAccounts: false});
+describe('SearchActions', () => {
+    beforeEach(() => jest.clearAllMocks());
 
-        expect(mockRead).toHaveBeenCalledWith(READ_COMMANDS.OPEN_SEARCH_PAGE, {
-            includePartiallySetupBankAccounts: false,
-            includeLockedBankAccounts: false,
+    describe('saveSearch', () => {
+        const savedSearchID = '123456789';
+        const queryJSON = getQueryJSON('type:expense status:all');
+
+        it('keys the optimistic, failure, and success data by the provided savedSearchID', () => {
+            saveSearch({id: savedSearchID, queryJSON, newName: 'My search'});
+
+            expect(mockWrite).toHaveBeenCalledWith(
+                WRITE_COMMANDS.SAVE_SEARCH,
+                {jsonQuery: JSON.stringify(queryJSON), savedSearchID, newName: 'My search'},
+                {
+                    optimisticData: [
+                        {
+                            onyxMethod: Onyx.METHOD.MERGE,
+                            key: ONYXKEYS.SAVED_SEARCHES,
+                            value: {[savedSearchID]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD, name: 'My search', query: queryJSON.inputQuery}},
+                        },
+                    ],
+                    failureData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SAVED_SEARCHES, value: {[savedSearchID]: null}}],
+                    successData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SAVED_SEARCHES, value: {[savedSearchID]: {pendingAction: null}}}],
+                },
+            );
+        });
+
+        it('falls back to the input query for the name when no name is given', () => {
+            saveSearch({id: savedSearchID, queryJSON});
+
+            expect(mockWrite).toHaveBeenCalledWith(
+                WRITE_COMMANDS.SAVE_SEARCH,
+                {jsonQuery: JSON.stringify(queryJSON), savedSearchID, newName: queryJSON.inputQuery},
+                expect.objectContaining({
+                    optimisticData: [
+                        {
+                            onyxMethod: Onyx.METHOD.MERGE,
+                            key: ONYXKEYS.SAVED_SEARCHES,
+                            value: {[savedSearchID]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD, name: queryJSON.inputQuery, query: queryJSON.inputQuery}},
+                        },
+                    ],
+                }),
+            );
+        });
+
+        it('saves a year to date query with this year', () => {
+            // Given a query on the deprecated year to date preset
+            const yearToDateQueryJSON = getQueryJSON('type:expense date:year-to-date');
+
+            // When it's saved
+            saveSearch({id: savedSearchID, queryJSON: yearToDateQueryJSON, newName: 'My search'});
+
+            // Then the saved query uses this year, so the saved search opens with the preset the date picker lists
+            const savedQueryJSON = getQueryJSON(normalizeDatePresetsInQuery(yearToDateQueryJSON.inputQuery));
+            expect(savedQueryJSON.inputQuery).toContain(`date:${CONST.SEARCH.DATE_PRESETS.THIS_YEAR}`);
+            expect(mockWrite).toHaveBeenCalledWith(
+                WRITE_COMMANDS.SAVE_SEARCH,
+                {jsonQuery: JSON.stringify(savedQueryJSON), savedSearchID, newName: 'My search'},
+                expect.objectContaining({
+                    optimisticData: [
+                        {
+                            onyxMethod: Onyx.METHOD.MERGE,
+                            key: ONYXKEYS.SAVED_SEARCHES,
+                            value: {[savedSearchID]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD, name: 'My search', query: savedQueryJSON.inputQuery}},
+                        },
+                    ],
+                }),
+            );
         });
     });
-});
 
-describe('queueExportSearchItemsToCSV', () => {
-    it('sets optimistic Onyx data with state preparing and returns exportID', () => {
-        const exportID = queueExportSearchItemsToCSV({
-            jsonQuery: '{}',
-            reportIDList: [],
-            transactionIDList: [],
-            isBasicExport: true,
-            exportColumnLabels: '{}',
-            exportName: 'Basic export',
+    describe('deleteSavedSearch', () => {
+        it('sends the optimistic DELETE, failure revert, and success removal of the search and its column widths', () => {
+            // Given a saved search
+            const savedSearchID = '987654321';
+
+            // When it's deleted
+            deleteSavedSearch(savedSearchID);
+
+            // Then once the server confirms, its column widths go too, for every data type its query could have had
+            expect(mockWrite).toHaveBeenCalledWith(
+                WRITE_COMMANDS.DELETE_SAVED_SEARCH,
+                {savedSearchID},
+                {
+                    optimisticData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SAVED_SEARCHES, value: {[savedSearchID]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}}}],
+                    failureData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SAVED_SEARCHES, value: {[savedSearchID]: {pendingAction: null}}}],
+                    successData: [
+                        {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SAVED_SEARCHES, value: {[savedSearchID]: null}},
+                        {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SEARCH_FILTERS, value: {[savedSearchIDToSearchKey(savedSearchID)]: null}},
+                        {
+                            onyxMethod: Onyx.METHOD.MERGE,
+                            key: ONYXKEYS.TABLE_COLUMN_WIDTHS,
+                            value: {
+                                [`search:expense:${savedSearchIDToSearchKey(savedSearchID)}`]: null,
+                                [`search:expense-report:${savedSearchIDToSearchKey(savedSearchID)}`]: null,
+                                [`search:invoice:${savedSearchIDToSearchKey(savedSearchID)}`]: null,
+                                [`search:task:${savedSearchIDToSearchKey(savedSearchID)}`]: null,
+                                [`search:trip:${savedSearchIDToSearchKey(savedSearchID)}`]: null,
+                                [`search:chat:${savedSearchIDToSearchKey(savedSearchID)}`]: null,
+                            },
+                        },
+                    ],
+                },
+            );
+        });
+    });
+
+    describe('saveSearchFilters', () => {
+        it('stores the query as the one the Spend tab restores, locally and on the server', () => {
+            // Given a query that differs from the stored one by its pins alone, a change that sends no search
+            const query = 'type:expense left-pinned-columns:category';
+
+            // When it's saved for the Expenses tab
+            saveSearchFilters(CONST.SEARCH.SEARCH_KEYS.EXPENSES, query);
+
+            // Then the tab reads it at once, and the server keeps it for the next session
+            expect(mockWrite).toHaveBeenCalledWith(
+                WRITE_COMMANDS.SAVE_SEARCH_FILTERS,
+                {jsonQuery: JSON.stringify({searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES, inputQuery: query})},
+                {optimisticData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SEARCH_FILTERS, value: {[CONST.SEARCH.SEARCH_KEYS.EXPENSES]: {query}}}]},
+            );
+        });
+    });
+
+    describe('search', () => {
+        beforeEach(() => {
+            mockWaitForWrites.mockResolvedValue(undefined);
         });
 
-        expect(typeof exportID).toBe('string');
-        expect(exportID.length).toBeGreaterThan(0);
+        it('optimistically merges the current query into SEARCH_FILTERS for the search key', async () => {
+            const searchKey = CONST.SEARCH.SEARCH_KEYS.EXPENSES;
+            const queryJSON = getQueryJSON('type:expense status:all');
 
-        expect(mockWrite).toHaveBeenCalledWith(
-            WRITE_COMMANDS.QUEUE_EXPORT_SEARCH_ITEMS_TO_CSV,
-            expect.objectContaining({exportID}),
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-            expect.objectContaining({optimisticData: expect.any(Array), failureData: expect.any(Array)}),
-        );
+            await search({queryJSON, searchKey, isLoading: false});
 
-        const {optimisticData, failureData} = getWriteOptions();
-        const exportDownloadUpdate = optimisticData.find((u) => u.key === `${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${exportID}`);
-        expect(exportDownloadUpdate).toBeDefined();
-        expect(exportDownloadUpdate?.value).toEqual({state: CONST.EXPORT_DOWNLOAD.STATE.PREPARING, exportType: CONST.EXPORT_DOWNLOAD.TYPE.CSV});
-
-        const failureUpdate = failureData.find((u) => u.key === `${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${exportID}`);
-        expect(failureUpdate).toBeDefined();
-        expect(failureUpdate?.value).toEqual({state: CONST.EXPORT_DOWNLOAD.STATE.FAILED, exportType: CONST.EXPORT_DOWNLOAD.TYPE.CSV});
+            expect(mockMakeRequestWithSideEffects).toHaveBeenCalledWith(
+                READ_COMMANDS.SEARCH,
+                expect.anything(),
+                expect.objectContaining({
+                    optimisticData: expect.arrayContaining([{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SEARCH_FILTERS, value: {[searchKey]: {query: queryJSON.inputQuery}}}]),
+                }),
+            );
+        });
     });
-});
 
-describe('queueExportSearchWithTemplate', () => {
-    it('sets optimistic Onyx data with state preparing and returns exportID when tracking progress', () => {
-        const exportID = queueExportSearchWithTemplate(
-            {
+    describe('queueExportSearchItemsToCSV', () => {
+        it('passes the groups-only option to the queued export', () => {
+            // Given a summary-only export of a grouped search.
+            const parameters = {
+                jsonQuery: '{}',
+                reportIDList: [],
+                transactionIDList: [],
+                isBasicExport: false,
+                exportColumnLabels: '{}',
+                exportName: 'Current view (groups only)',
+                isGroupsOnly: true,
+            };
+
+            // When the export is queued.
+            queueExportSearchItemsToCSV(parameters);
+
+            // Then the worker receives the summary-only flag.
+            expect(mockWrite).toHaveBeenCalledWith(WRITE_COMMANDS.QUEUE_EXPORT_SEARCH_ITEMS_TO_CSV, expect.objectContaining({isGroupsOnly: true}), expect.any(Object));
+        });
+
+        it('sets optimistic Onyx data with state preparing and returns exportID', () => {
+            const exportID = queueExportSearchItemsToCSV({
+                jsonQuery: '{}',
+                reportIDList: [],
+                transactionIDList: [],
+                isBasicExport: true,
+                exportColumnLabels: '{}',
+                exportName: 'Basic export',
+            });
+
+            expect(typeof exportID).toBe('string');
+            expect(exportID.length).toBeGreaterThan(0);
+
+            expect(mockWrite).toHaveBeenCalledWith(
+                WRITE_COMMANDS.QUEUE_EXPORT_SEARCH_ITEMS_TO_CSV,
+                expect.objectContaining({exportID}),
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+                expect.objectContaining({optimisticData: expect.any(Array), failureData: expect.any(Array)}),
+            );
+
+            const {optimisticData, failureData} = getWriteOptions();
+            const exportDownloadUpdate = optimisticData.find((u) => u.key === `${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${exportID}`);
+            expect(exportDownloadUpdate).toBeDefined();
+            expect(exportDownloadUpdate?.value).toEqual({state: CONST.EXPORT_DOWNLOAD.STATE.PREPARING, exportType: CONST.EXPORT_DOWNLOAD.TYPE.CSV});
+
+            const failureUpdate = failureData.find((u) => u.key === `${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${exportID}`);
+            expect(failureUpdate).toBeDefined();
+            expect(failureUpdate?.value).toEqual({state: CONST.EXPORT_DOWNLOAD.STATE.FAILED, exportType: CONST.EXPORT_DOWNLOAD.TYPE.CSV});
+        });
+
+        it('includes excluded transaction IDs in the queued CSV payload', () => {
+            queueExportSearchItemsToCSV({
+                jsonQuery: '{}',
+                reportIDList: [],
+                transactionIDList: ['tx1'],
+                excludedTransactionIDList: ['tx2'],
+                isBasicExport: true,
+                exportColumnLabels: '{}',
+                exportName: 'Basic export',
+            });
+
+            expect(mockWrite).toHaveBeenCalledWith(WRITE_COMMANDS.QUEUE_EXPORT_SEARCH_ITEMS_TO_CSV, expect.objectContaining({excludedTransactionIDList: ['tx2']}), expect.any(Object));
+        });
+
+        it('does not add an exclusion field when there are no exclusions', () => {
+            queueExportSearchItemsToCSV({
+                jsonQuery: '{}',
+                reportIDList: [],
+                transactionIDList: ['tx1'],
+                isBasicExport: true,
+                exportColumnLabels: '{}',
+                exportName: 'Basic export',
+            });
+
+            expect(mockWrite.mock.calls.at(-1)?.at(1)).not.toHaveProperty('excludedTransactionIDList');
+        });
+
+        it('leaves the session to the queue instead of baking an authToken into the persisted request', () => {
+            // Given a basic CSV export
+            // When it is queued
+            queueExportSearchItemsToCSV({
+                jsonQuery: '{}',
+                reportIDList: [],
+                transactionIDList: [],
+                isBasicExport: true,
+                exportColumnLabels: '{}',
+                exportName: 'Basic export',
+            });
+
+            // Then the parameters are not enhanced up front, so a reauthenticated retry sends the current token instead of a stale one
+            expect(enhanceParameters).not.toHaveBeenCalledWith(WRITE_COMMANDS.QUEUE_EXPORT_SEARCH_ITEMS_TO_CSV, expect.anything());
+        });
+    });
+
+    describe('exportSearchItemsToCSV', () => {
+        beforeEach(() => jest.clearAllMocks());
+
+        it('passes the groups-only option in the direct CSV form payload', () => {
+            // Given a summary-only export of a grouped search.
+            const appendSpy = jest.spyOn(FormData.prototype, 'append');
+
+            // When the export is downloaded directly.
+            exportSearchItemsToCSV(
+                {
+                    jsonQuery: '{}',
+                    reportIDList: [],
+                    transactionIDList: [],
+                    isBasicExport: false,
+                    exportColumnLabels: '{}',
+                    exportName: 'Current view (groups only)',
+                    isGroupsOnly: true,
+                },
+                jest.fn(),
+                translateForTest,
+                undefined,
+            );
+
+            // Then the API receives the summary-only flag.
+            expect(appendSpy).toHaveBeenCalledWith('isGroupsOnly', 'true');
+            appendSpy.mockRestore();
+        });
+
+        it('includes excluded transaction IDs in the direct CSV form payload', () => {
+            const appendSpy = jest.spyOn(FormData.prototype, 'append');
+
+            exportSearchItemsToCSV(
+                {
+                    jsonQuery: '{}',
+                    reportIDList: [],
+                    transactionIDList: ['tx1'],
+                    excludedTransactionIDList: ['tx2'],
+                    isBasicExport: true,
+                    exportColumnLabels: '{}',
+                    exportName: 'Basic export',
+                },
+                jest.fn(),
+                translateForTest,
+                undefined,
+            );
+
+            expect(appendSpy).toHaveBeenCalledWith('excludedTransactionIDList', 'tx2');
+            expect(mockFileDownload).toHaveBeenCalled();
+            appendSpy.mockRestore();
+        });
+
+        it('includes the report in reportIDList when all of its transactions are selected', () => {
+            const appendSpy = jest.spyOn(FormData.prototype, 'append');
+            const transaction = {...createRandomTransaction(1), transactionID: 'tx1', reportID: 'report1'};
+            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsDerivedValue = {
+                report1: {transactions: {[transaction.transactionID]: transaction}, violations: {}},
+            };
+
+            exportSearchItemsToCSV(
+                {
+                    jsonQuery: '{}',
+                    reportIDList: ['report1'],
+                    transactionIDList: ['tx1'],
+                    isBasicExport: true,
+                    exportColumnLabels: '{}',
+                    exportName: 'Basic export',
+                },
+                jest.fn(),
+                translateForTest,
+                allReportsTransactionsAndViolations,
+            );
+
+            expect(appendSpy).toHaveBeenCalledWith('reportIDList', 'report1');
+            appendSpy.mockRestore();
+        });
+
+        it('excludes the report from reportIDList when one of its transactions is not selected', () => {
+            const appendSpy = jest.spyOn(FormData.prototype, 'append');
+            const includedTransaction = {...createRandomTransaction(1), transactionID: 'tx1', reportID: 'report1'};
+            const excludedTransaction = {...createRandomTransaction(2), transactionID: 'tx2', reportID: 'report1'};
+            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsDerivedValue = {
+                report1: {
+                    transactions: {[includedTransaction.transactionID]: includedTransaction, [excludedTransaction.transactionID]: excludedTransaction},
+                    violations: {},
+                },
+            };
+
+            exportSearchItemsToCSV(
+                {
+                    jsonQuery: '{}',
+                    reportIDList: ['report1'],
+                    transactionIDList: ['tx1'],
+                    isBasicExport: true,
+                    exportColumnLabels: '{}',
+                    exportName: 'Basic export',
+                },
+                jest.fn(),
+                translateForTest,
+                allReportsTransactionsAndViolations,
+            );
+
+            expect(appendSpy).toHaveBeenCalledWith('reportIDList', '');
+            appendSpy.mockRestore();
+        });
+    });
+
+    describe('rejectMoneyRequestsOnSearch', () => {
+        beforeEach(() => jest.clearAllMocks());
+
+        const reportID = 'report1';
+        const chatReportID = 'chat1';
+        const baseReport: Report = {...createRandomReport(1), reportID, chatReportID, transactionCount: 2};
+
+        function reject(allReportsTransactionsAndViolations: ReportTransactionsAndViolationsDerivedValue | undefined) {
+            return rejectMoneyRequestsOnSearch({
+                hash: 123,
+                selectedTransactions: {tx1: {reportID}},
+                comment: 'rejecting',
+                allPolicies: {},
+                allReports: {[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]: baseReport},
+                allReportNameValuePairs: {},
+                currentUserAccountIDParam: 1,
+                currentUserLogin: 'test@example.com',
+                isASAPSubmitBetaEnabled: false,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: jest.fn(() => 2),
+                allReportsTransactionsAndViolations,
+                rules: undefined,
+            });
+        }
+
+        it('treats a pending-delete transaction as already gone when checking if all expenses are selected', () => {
+            // The report's transactionCount (2) still counts the pending-delete transaction, so without subtracting it
+            // the single selected transaction would look like a partial selection instead of the full report.
+            const pendingDeleteTransaction = {
+                ...createRandomTransaction(2),
+                transactionID: 'tx2',
+                reportID,
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+            };
+            const allReportsTransactionsAndViolations: ReportTransactionsAndViolationsDerivedValue = {
+                [reportID]: {transactions: {[pendingDeleteTransaction.transactionID]: pendingDeleteTransaction}, violations: {}},
+            };
+
+            const urlToNavigateBack = reject(allReportsTransactionsAndViolations);
+
+            expect(urlToNavigateBack).toBe(ROUTES.REPORT_WITH_ID.getRoute(chatReportID));
+        });
+
+        it('does not treat the selection as complete when the pending-delete transaction is unknown', () => {
+            const urlToNavigateBack = reject(undefined);
+
+            expect(urlToNavigateBack).toBeUndefined();
+        });
+    });
+
+    describe('rejectExpenseReportsOnSearch', () => {
+        const mockRejectExpenseReport = jest.mocked(rejectExpenseReport);
+        const comment = 'Missing receipts';
+        const LIVE_REPORT_ID = 'liveReport';
+        const SNAPSHOT_ONLY_REPORT_ID = 'snapshotOnlyReport';
+        const liveReport: Report = {...createRandomReport(1, undefined), reportID: LIVE_REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: 11};
+
+        function rejectReports(reportIDs: string[], searchData?: SearchResultDataType, currentSearchKey?: SearchKey) {
+            rejectExpenseReportsOnSearch({
+                hash: 123,
+                currentSearchKey,
+                reportIDs,
+                comment,
+                searchData,
+                allReports: {[`${ONYXKEYS.COLLECTION.REPORT}${LIVE_REPORT_ID}`]: liveReport},
+                currentUserAccountID: 1,
+                currentUserDisplayName: 'Approver',
+                currentUserAvatarSource: undefined,
+                isTrackIntentUser: false,
+                delegateAccountID: undefined,
+                rules: undefined,
+            });
+        }
+
+        it('rejects each selected report back to its submitter with the same reason', () => {
+            // Given two selected reports, one the user has opened and one that only the search results hold
+            const searchData: SearchResultDataType = {};
+            searchData[`${ONYXKEYS.COLLECTION.REPORT}${SNAPSHOT_ONLY_REPORT_ID}`] = {reportID: SNAPSHOT_ONLY_REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: 22};
+
+            // When both reports are rejected
+            rejectReports([LIVE_REPORT_ID, SNAPSHOT_ONLY_REPORT_ID], searchData);
+
+            // Then each report gets its own reject call to its submitter, so a report the server fails to reject doesn't roll back the other
+            expect(mockRejectExpenseReport.mock.calls.map(([report, targetAccountID, rejectComment]) => [report.reportID, targetAccountID, rejectComment])).toEqual([
+                [LIVE_REPORT_ID, 11, comment],
+                [SNAPSHOT_ONLY_REPORT_ID, 22, comment],
+            ]);
+        });
+
+        it('rejects the live report rather than its search snapshot', () => {
+            // Given a report whose search snapshot is older than the live report, e.g. its approver changed after the search ran
+            const searchData: SearchResultDataType = {};
+            searchData[`${ONYXKEYS.COLLECTION.REPORT}${LIVE_REPORT_ID}`] = {reportID: LIVE_REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: 11, managerID: 99};
+
+            // When the report is rejected
+            rejectReports([LIVE_REPORT_ID], searchData);
+
+            // Then the live report is used, so a failed reject restores the values the report really has
+            const [rejectedReport] = mockRejectExpenseReport.mock.calls.at(0) ?? [];
+            expect(rejectedReport).toBe(liveReport);
+        });
+
+        it('skips a report it cannot find and still rejects the others', () => {
+            // Given a selection where one report is neither in Onyx nor in the search results
+            const logSpy = jest.spyOn(Log, 'info');
+
+            // When the reports are rejected
+            rejectReports(['missingReport', LIVE_REPORT_ID]);
+
+            // Then the missing report is logged and skipped, because there is no submitter to send it back to, and the other report is still rejected
+            expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('[BulkRejectReports]'), false, {reportID: 'missingReport'});
+            expect(mockRejectExpenseReport.mock.calls.map(([report]) => report.reportID)).toEqual([LIVE_REPORT_ID]);
+            logSpy.mockRestore();
+        });
+
+        it('removes a rejected report from the Approve to-do only after the server confirms it', () => {
+            // Given the user is on the Approve to-do, where a rejected report no longer waits on them
+
+            // When a report is rejected
+            rejectReports([LIVE_REPORT_ID], undefined, CONST.SEARCH.SEARCH_KEYS.APPROVE);
+
+            // Then the row shows a loading state right away and leaves the snapshot on success, so a failed reject keeps the row with its error
+            const [, , , , , , , , , additionalOnyxData] = mockRejectExpenseReport.mock.calls.at(0) ?? [];
+            const loadingKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${LIVE_REPORT_ID}`;
+            expect(additionalOnyxData?.optimisticData).toContainEqual({onyxMethod: Onyx.METHOD.MERGE, key: loadingKey, value: {isActionLoading: true}});
+            expect(additionalOnyxData?.successData).toContainEqual({
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.SNAPSHOT}123`,
+                value: {data: {[`${ONYXKEYS.COLLECTION.REPORT}${LIVE_REPORT_ID}`]: null}},
+            });
+            expect(additionalOnyxData?.failureData).not.toContainEqual(expect.objectContaining({key: `${ONYXKEYS.COLLECTION.SNAPSHOT}123`}));
+        });
+
+        it('keeps a rejected report in the snapshot of a search that still lists it', () => {
+            // Given the user is on the Reports search, which still lists a rejected report under its new status
+
+            // When a report is rejected
+            rejectReports([LIVE_REPORT_ID], undefined, CONST.SEARCH.SEARCH_KEYS.REPORTS);
+
+            // Then nothing removes the report from the snapshot
+            const [, , , , , , , , , additionalOnyxData] = mockRejectExpenseReport.mock.calls.at(0) ?? [];
+            expect(additionalOnyxData?.successData).not.toContainEqual(expect.objectContaining({key: `${ONYXKEYS.COLLECTION.SNAPSHOT}123`}));
+        });
+    });
+
+    describe('queueExportSearchWithTemplate', () => {
+        it('sets optimistic Onyx data with state preparing and returns exportID when tracking progress', () => {
+            const exportID = queueExportSearchWithTemplate(
+                {
+                    templateName: 'Test Template',
+                    templateType: 'csv',
+                    jsonQuery: '{}',
+                    reportIDList: [],
+                    transactionIDList: [],
+                    policyID: 'policy123',
+                    exportName: 'Test Template',
+                },
+                true,
+            );
+
+            expect(typeof exportID).toBe('string');
+            expect(exportID.length).toBeGreaterThan(0);
+
+            expect(mockWrite).toHaveBeenCalledWith(
+                WRITE_COMMANDS.QUEUE_EXPORT_SEARCH_WITH_TEMPLATE,
+                expect.objectContaining({exportID}),
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+                expect.objectContaining({optimisticData: expect.any(Array), failureData: expect.any(Array)}),
+            );
+
+            const {optimisticData, failureData} = getWriteOptions();
+            const exportDownloadUpdate = optimisticData.find((u) => u.key === `${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${exportID}`);
+            expect(exportDownloadUpdate).toBeDefined();
+            expect(exportDownloadUpdate?.value).toEqual({state: CONST.EXPORT_DOWNLOAD.STATE.PREPARING, exportType: CONST.EXPORT_DOWNLOAD.TYPE.CSV});
+
+            const failureUpdate = failureData.find((u) => u.key === `${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${exportID}`);
+            expect(failureUpdate).toBeDefined();
+            expect(failureUpdate?.value).toEqual({state: CONST.EXPORT_DOWNLOAD.STATE.FAILED, exportType: CONST.EXPORT_DOWNLOAD.TYPE.CSV});
+        });
+
+        it('keeps the legacy request shape (no exportID, no optimistic data) when not tracking progress', () => {
+            queueExportSearchWithTemplate({
                 templateName: 'Test Template',
                 templateType: 'csv',
                 jsonQuery: '{}',
@@ -115,147 +649,625 @@ describe('queueExportSearchWithTemplate', () => {
                 transactionIDList: [],
                 policyID: 'policy123',
                 exportName: 'Test Template',
-            },
-            true,
-        );
+            });
 
-        expect(typeof exportID).toBe('string');
-        expect(exportID.length).toBeGreaterThan(0);
+            const finalParameters = mockWrite.mock.calls.at(-1)?.at(1);
+            expect(finalParameters).not.toHaveProperty('exportID');
 
-        expect(mockWrite).toHaveBeenCalledWith(
-            WRITE_COMMANDS.QUEUE_EXPORT_SEARCH_WITH_TEMPLATE,
-            expect.objectContaining({exportID}),
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-            expect.objectContaining({optimisticData: expect.any(Array), failureData: expect.any(Array)}),
-        );
-
-        const {optimisticData, failureData} = getWriteOptions();
-        const exportDownloadUpdate = optimisticData.find((u) => u.key === `${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${exportID}`);
-        expect(exportDownloadUpdate).toBeDefined();
-        expect(exportDownloadUpdate?.value).toEqual({state: CONST.EXPORT_DOWNLOAD.STATE.PREPARING, exportType: CONST.EXPORT_DOWNLOAD.TYPE.CSV});
-
-        const failureUpdate = failureData.find((u) => u.key === `${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${exportID}`);
-        expect(failureUpdate).toBeDefined();
-        expect(failureUpdate?.value).toEqual({state: CONST.EXPORT_DOWNLOAD.STATE.FAILED, exportType: CONST.EXPORT_DOWNLOAD.TYPE.CSV});
-    });
-
-    it('keeps the legacy request shape (no exportID, no optimistic data) when not tracking progress', () => {
-        queueExportSearchWithTemplate({
-            templateName: 'Test Template',
-            templateType: 'csv',
-            jsonQuery: '{}',
-            reportIDList: [],
-            transactionIDList: [],
-            policyID: 'policy123',
-            exportName: 'Test Template',
+            const options = mockWrite.mock.calls.at(-1)?.at(2);
+            expect(options).toEqual({});
         });
 
-        const finalParameters = mockWrite.mock.calls.at(-1)?.at(1);
-        expect(finalParameters).not.toHaveProperty('exportID');
+        it('leaves the session to the queue instead of baking an authToken into the persisted request', () => {
+            // Given a template export
+            // When it is queued
+            queueExportSearchWithTemplate({
+                templateName: 'Test Template',
+                templateType: 'csv',
+                jsonQuery: '{}',
+                reportIDList: [],
+                transactionIDList: [],
+                policyID: 'policy123',
+                exportName: 'Test Template',
+            });
 
-        const options = mockWrite.mock.calls.at(-1)?.at(2);
-        expect(options).toEqual({});
+            // Then the parameters are not enhanced up front, so a reauthenticated retry sends the current token instead of a stale one
+            expect(enhanceParameters).not.toHaveBeenCalledWith(WRITE_COMMANDS.QUEUE_EXPORT_SEARCH_WITH_TEMPLATE, expect.anything());
+        });
+    });
+
+    describe('getExportTemplates', () => {
+        const translateForTemplates = translateLocal;
+        const localeCompare = (first: string, second: string) => first.localeCompare(second);
+        const makeTemplate = (name: string): ExportTemplate => ({name, templateName: name, type: '', policyID: undefined, description: ''});
+        const makePolicyWithOutputCurrency = (outputCurrency: string): Policy => ({...createRandomPolicy(1), outputCurrency});
+
+        it('returns the custom templates and the default templates as separate groups, each sorted alphabetically', () => {
+            const integrationsExportTemplates: ExportTemplate[] = [makeTemplate('Zebra integration'), makeTemplate('Apple integration')];
+            const csvExportLayouts: Record<string, ExportTemplate> = {
+                mango: makeTemplate('Mango layout'),
+                banana: makeTemplate('Banana layout'),
+            };
+
+            const {customTemplates, defaultTemplates} = getExportTemplates(integrationsExportTemplates, csvExportLayouts, translateForTemplates, localeCompare);
+
+            // Custom group (custom integrations + in-app templates) is sorted alphabetically
+            expect(customTemplates.map((template) => template.name)).toEqual(['Apple integration', 'Banana layout', 'Mango layout', 'Zebra integration']);
+
+            // Default group (expense/report level) is sorted alphabetically
+            expect(defaultTemplates.map((template) => template.name)).toEqual([translateForTemplates('export.expenseLevelExport'), translateForTemplates('export.reportLevelExport')]);
+        });
+
+        it('excludes the report level export template when includeReportLevelExport is false', () => {
+            const {defaultTemplates} = getExportTemplates([], {}, translateForTemplates, localeCompare, undefined, false);
+            const templateNames = defaultTemplates.map((template) => template.templateName);
+
+            expect(templateNames).toContain(CONST.REPORT.EXPORT_OPTIONS.EXPENSE_LEVEL_EXPORT);
+            expect(templateNames).not.toContain(CONST.REPORT.EXPORT_OPTIONS.REPORT_LEVEL_EXPORT);
+        });
+
+        it('excludes the basic export template by default', () => {
+            const {defaultTemplates} = getExportTemplates([], {}, translateForTemplates, localeCompare);
+            const templateNames = defaultTemplates.map((template) => template.templateName);
+
+            expect(templateNames).not.toContain(CONST.REPORT.EXPORT_OPTIONS.DOWNLOAD_CSV);
+        });
+
+        it('includes the basic export template in the default group (sorted alphabetically) when includeBasicExport is true', () => {
+            const {defaultTemplates} = getExportTemplates([], {}, translateForTemplates, localeCompare, undefined, true, true);
+            const names = defaultTemplates.map((template) => template.name);
+
+            // Basic export is sorted alphabetically alongside the other default templates, not pinned to the bottom
+            expect(names).toEqual(
+                [translateForTemplates('export.expenseLevelExport'), translateForTemplates('export.reportLevelExport'), translateForTemplates('export.basicExport')].sort(localeCompare),
+            );
+        });
+
+        it('includes the Canadian Multiple Tax Export template when the policy outputs in CAD', () => {
+            const {defaultTemplates} = getExportTemplates([], {}, translateForTemplates, localeCompare, makePolicyWithOutputCurrency(CONST.CURRENCY.CAD));
+
+            expect(defaultTemplates.map((template) => template.templateName)).toContain(CONST.REPORT.EXPORT_OPTIONS.MULTIPLE_TAX_EXPORT);
+        });
+
+        it('excludes the Canadian Multiple Tax Export template when the policy outputs in another currency', () => {
+            const {defaultTemplates} = getExportTemplates([], {}, translateForTemplates, localeCompare, makePolicyWithOutputCurrency(CONST.CURRENCY.USD));
+
+            expect(defaultTemplates.map((template) => template.templateName)).not.toContain(CONST.REPORT.EXPORT_OPTIONS.MULTIPLE_TAX_EXPORT);
+        });
+
+        it('includes the Canadian Multiple Tax Export template when includeMultipleTaxExport is true without a policy', () => {
+            const {defaultTemplates} = getExportTemplates([], {}, translateForTemplates, localeCompare, undefined, true, false, true);
+
+            expect(defaultTemplates.map((template) => template.templateName)).toContain(CONST.REPORT.EXPORT_OPTIONS.MULTIPLE_TAX_EXPORT);
+        });
+
+        it('excludes the Canadian Multiple Tax Export template when includeMultipleTaxExport is false for a CAD policy', () => {
+            const {defaultTemplates} = getExportTemplates([], {}, translateForTemplates, localeCompare, makePolicyWithOutputCurrency(CONST.CURRENCY.CAD), true, false, false);
+
+            expect(defaultTemplates.map((template) => template.templateName)).not.toContain(CONST.REPORT.EXPORT_OPTIONS.MULTIPLE_TAX_EXPORT);
+        });
+
+        it('includes the Reconciliation - All Expenses template when the user is a workspace admin of a policy with company cards enabled', () => {
+            const {defaultTemplates} = getExportTemplates([], {}, translateForTemplates, localeCompare, {
+                ...createRandomPolicy(1),
+                role: CONST.POLICY.ROLE.ADMIN,
+                areCompanyCardsEnabled: true,
+            });
+
+            expect(defaultTemplates.map((template) => template.templateName)).toContain(CONST.REPORT.EXPORT_OPTIONS.RECONCILIATION_ALL_EXPENSES);
+        });
+
+        it('includes the Reconciliation - All Expenses template when the user is a card admin of a policy with the Expensify Card enabled', () => {
+            const {defaultTemplates} = getExportTemplates([], {}, translateForTemplates, localeCompare, {
+                ...createRandomPolicy(1),
+                role: CONST.POLICY.ROLE.CARD_ADMIN,
+                areExpensifyCardsEnabled: true,
+            });
+
+            expect(defaultTemplates.map((template) => template.templateName)).toContain(CONST.REPORT.EXPORT_OPTIONS.RECONCILIATION_ALL_EXPENSES);
+        });
+
+        it('excludes the Reconciliation - All Expenses template when the user is a workspace member', () => {
+            const {defaultTemplates} = getExportTemplates([], {}, translateForTemplates, localeCompare, {
+                ...createRandomPolicy(1),
+                role: CONST.POLICY.ROLE.USER,
+                areCompanyCardsEnabled: true,
+            });
+
+            expect(defaultTemplates.map((template) => template.templateName)).not.toContain(CONST.REPORT.EXPORT_OPTIONS.RECONCILIATION_ALL_EXPENSES);
+        });
+
+        it('excludes the Reconciliation - All Expenses template when the admin policy has no card product enabled', () => {
+            const {defaultTemplates} = getExportTemplates([], {}, translateForTemplates, localeCompare, {
+                ...createRandomPolicy(1),
+                role: CONST.POLICY.ROLE.ADMIN,
+                areCompanyCardsEnabled: false,
+                areExpensifyCardsEnabled: false,
+            });
+
+            expect(defaultTemplates.map((template) => template.templateName)).not.toContain(CONST.REPORT.EXPORT_OPTIONS.RECONCILIATION_ALL_EXPENSES);
+        });
+
+        it('includes the Reconciliation - All Expenses template when includeReconciliationAllExpenses is true without a policy', () => {
+            const {defaultTemplates} = getExportTemplates([], {}, translateForTemplates, localeCompare, undefined, true, false, false, true);
+
+            expect(defaultTemplates.map((template) => template.templateName)).toContain(CONST.REPORT.EXPORT_OPTIONS.RECONCILIATION_ALL_EXPENSES);
+        });
+
+        it('excludes the Reconciliation - All Expenses template when includeReconciliationAllExpenses is false for an admin policy', () => {
+            const {defaultTemplates} = getExportTemplates(
+                [],
+                {},
+                translateForTemplates,
+                localeCompare,
+                {...createRandomPolicy(1), role: CONST.POLICY.ROLE.ADMIN, areCompanyCardsEnabled: true},
+                true,
+                false,
+                false,
+                false,
+            );
+
+            expect(defaultTemplates.map((template) => template.templateName)).not.toContain(CONST.REPORT.EXPORT_OPTIONS.RECONCILIATION_ALL_EXPENSES);
+        });
+    });
+
+    describe('getFooterConvertedAmounts', () => {
+        it('does not call API.read when the target currency is empty', () => {
+            getFooterConvertedAmounts({queryJSON: getQueryJSON(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES as SearchKey, targetCurrency: ''});
+
+            expect(mockRead).not.toHaveBeenCalled();
+        });
+
+        it('requests the whole-search conversion when no transaction or report IDs are given', () => {
+            getFooterConvertedAmounts({queryJSON: getQueryJSON(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES as SearchKey, targetCurrency: 'EUR'});
+
+            expect(mockRead).toHaveBeenCalledWith(
+                READ_COMMANDS.GET_TRANSACTIONS_CONVERTED_AMOUNT,
+                expect.objectContaining({targetCurrency: 'EUR'}),
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+                expect.objectContaining({optimisticData: expect.any(Array), failureData: expect.any(Array)}),
+            );
+
+            const params = mockRead.mock.calls.at(-1)?.at(1);
+            expect(params).not.toHaveProperty('transactionIDList');
+            expect(params).not.toHaveProperty('reportIDList');
+        });
+
+        it('scopes the request to the given transaction and report IDs', () => {
+            getFooterConvertedAmounts({
+                queryJSON: getQueryJSON(),
+                searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES as SearchKey,
+                targetCurrency: 'EUR',
+                transactionIDList: '1,2',
+                reportIDList: '3,4',
+            });
+
+            expect(mockRead).toHaveBeenCalledWith(
+                READ_COMMANDS.GET_TRANSACTIONS_CONVERTED_AMOUNT,
+                expect.objectContaining({transactionIDList: '1,2', reportIDList: '3,4'}),
+                expect.anything(),
+            );
+        });
+
+        it('optimistically stamps the sources and clears any prior failure for the target currency', () => {
+            const sources = {transactions: {transaction1: {USD: 42.5}}};
+
+            getFooterConvertedAmounts({queryJSON: getQueryJSON(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES as SearchKey, targetCurrency: 'EUR', sources});
+
+            const {optimisticData} = getReadOptions();
+            const conversionUpdate = optimisticData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
+            expect(conversionUpdate).toBeDefined();
+            expect(conversionUpdate?.value).toEqual({sources, failedCurrencies: {EUR: null}});
+        });
+
+        it('clears the search total it re-stamps until the request answers', () => {
+            // Given a whole-search total stamped against new source figures, while an earlier answer is still cached
+            const sources = {searchTotals: {hash1: {EUR: 600}}};
+
+            // When the conversion is requested
+            getFooterConvertedAmounts({queryJSON: getQueryJSON(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES, targetCurrency: 'EUR', sources});
+
+            // Then the earlier answer is cleared with the new stamp, so neither the request in flight nor a failed one leaves it looking fresh
+            const {optimisticData} = getReadOptions();
+            const conversionUpdate = optimisticData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
+            expect(conversionUpdate?.value).toEqual({sources, searchTotals: {hash1: {EUR: null}}, failedCurrencies: {EUR: null}});
+        });
+
+        it('marks the target currency as failed on failureData', () => {
+            getFooterConvertedAmounts({queryJSON: getQueryJSON(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES as SearchKey, targetCurrency: 'EUR'});
+
+            const {failureData} = getReadOptions();
+            const conversionUpdate = failureData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
+            expect(conversionUpdate).toBeDefined();
+            expect(conversionUpdate?.value).toEqual({failedCurrencies: {EUR: true}});
+        });
+    });
+
+    describe('openSearchPage', () => {
+        it('does not persist a completion flag that a failed request could strand', () => {
+            openSearch({includePartiallySetupBankAccounts: false, includeLockedBankAccounts: false});
+
+            expect(mockRead).toHaveBeenCalledWith(READ_COMMANDS.OPEN_SEARCH_PAGE, {
+                includePartiallySetupBankAccounts: false,
+                includeLockedBankAccounts: false,
+            });
+        });
+    });
+
+    describe('getChatReportWithFallback', () => {
+        const loadedChatReport = {reportID: 'chat1', policyID: 'policyA', type: CONST.REPORT.TYPE.CHAT} as Report;
+
+        it('returns the loaded chat report when it is available', () => {
+            expect(getChatReportWithFallback(loadedChatReport, 'chat2', 'policyB')).toEqual({chatReport: loadedChatReport, isFallbackChatReport: false});
+        });
+
+        it('builds a fallback chat report from the known IDs when the chat is not loaded', () => {
+            expect(getChatReportWithFallback(undefined, 'chat2', 'policyB')).toEqual({chatReport: {reportID: 'chat2', policyID: 'policyB'}, isFallbackChatReport: true});
+        });
+
+        it('returns no chat report when the chat is not loaded and there is no fallback chatReportID', () => {
+            expect(getChatReportWithFallback(undefined, undefined, 'policyB')).toEqual({chatReport: undefined, isFallbackChatReport: false});
+        });
     });
 });
 
-describe('getFooterConvertedAmounts', () => {
-    beforeEach(() => jest.clearAllMocks());
+describe('getPayOption', () => {
+    function makeSelectedReport(reportID: string, canPay: boolean): SelectedReports {
+        return {
+            reportID,
+            policyID: 'policy1',
+            chatReportID: 'chat1',
+            total: 100,
+            action: canPay ? CONST.SEARCH.ACTION_TYPES.PAY : CONST.SEARCH.ACTION_TYPES.VIEW,
+            canPay,
+            canApprove: false,
+            canSubmit: false,
+            canChangeApprover: false,
+            canReject: false,
+        };
+    }
 
-    it('does not call API.read when the target currency is empty', () => {
-        getFooterConvertedAmounts({queryJSON: getQueryJSON(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES as SearchKey, targetCurrency: ''});
+    function getShouldEnableBulkPayOption(selectedReports: SelectedReports[]) {
+        return getPayOption(
+            selectedReports,
+            {},
+            undefined,
+            selectedReports.map((report) => report.reportID).filter((reportID) => reportID !== undefined),
+            undefined,
+        ).shouldEnableBulkPayOption;
+    }
 
-        expect(mockRead).not.toHaveBeenCalled();
+    it('enables bulk pay when every selected report is payable', () => {
+        expect(getShouldEnableBulkPayOption([makeSelectedReport('1', true), makeSelectedReport('2', true)])).toBe(true);
     });
 
-    it('requests the whole-search conversion when no transaction or report IDs are given', () => {
-        getFooterConvertedAmounts({queryJSON: getQueryJSON(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES as SearchKey, targetCurrency: 'EUR'});
+    it('disables bulk pay when only some of the selected reports are payable', () => {
+        // Given a selection mixing two payable reports with one the viewer cannot pay (it only offers View)
 
-        expect(mockRead).toHaveBeenCalledWith(
-            READ_COMMANDS.GET_TRANSACTIONS_CONVERTED_AMOUNT,
-            expect.objectContaining({targetCurrency: 'EUR'}),
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-            expect.objectContaining({optimisticData: expect.any(Array), failureData: expect.any(Array)}),
-        );
+        // When the bulk pay eligibility is computed
+        const shouldEnableBulkPayOption = getShouldEnableBulkPayOption([makeSelectedReport('1', true), makeSelectedReport('2', true), makeSelectedReport('3', false)]);
 
-        const params = mockRead.mock.calls.at(-1)?.at(1);
-        expect(params).not.toHaveProperty('transactionIDList');
-        expect(params).not.toHaveProperty('reportIDList');
+        // Then bulk pay is disabled, the same way Approve needs every selected report to be approvable
+        expect(shouldEnableBulkPayOption).toBe(false);
     });
 
-    it('scopes the request to the given transaction and report IDs', () => {
-        getFooterConvertedAmounts({
-            queryJSON: getQueryJSON(),
-            searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES as SearchKey,
-            targetCurrency: 'EUR',
-            transactionIDList: '1,2',
-            reportIDList: '3,4',
-        });
-
-        expect(mockRead).toHaveBeenCalledWith(READ_COMMANDS.GET_TRANSACTIONS_CONVERTED_AMOUNT, expect.objectContaining({transactionIDList: '1,2', reportIDList: '3,4'}), expect.anything());
+    it('disables bulk pay when no selected report is payable', () => {
+        expect(getShouldEnableBulkPayOption([makeSelectedReport('1', false), makeSelectedReport('2', false)])).toBe(false);
     });
 
-    it('optimistically stamps the sources and clears any prior failure for the target currency', () => {
-        const sources = {transactions: {transaction1: {USD: 42.5}}};
-
-        getFooterConvertedAmounts({queryJSON: getQueryJSON(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES as SearchKey, targetCurrency: 'EUR', sources});
-
-        const {optimisticData} = getReadOptions();
-        const conversionUpdate = optimisticData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
-        expect(conversionUpdate).toBeDefined();
-        expect(conversionUpdate?.value).toEqual({sources, failedCurrencies: {EUR: null}});
-    });
-
-    it('marks the target currency as failed on failureData', () => {
-        getFooterConvertedAmounts({queryJSON: getQueryJSON(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES as SearchKey, targetCurrency: 'EUR'});
-
-        const {failureData} = getReadOptions();
-        const conversionUpdate = failureData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
-        expect(conversionUpdate).toBeDefined();
-        expect(conversionUpdate?.value).toEqual({failedCurrencies: {EUR: true}});
-    });
-});
-
-describe('getExportTemplates', () => {
-    const translate = translateLocal;
-    const localeCompare = (first: string, second: string) => first.localeCompare(second);
-    const makeTemplate = (name: string): ExportTemplate => ({name, templateName: name, type: '', policyID: undefined, description: ''});
-
-    it('returns the custom templates and the default templates as separate groups, each sorted alphabetically', () => {
-        const integrationsExportTemplates: ExportTemplate[] = [makeTemplate('Zebra integration'), makeTemplate('Apple integration')];
-        const csvExportLayouts: Record<string, ExportTemplate> = {
-            mango: makeTemplate('Mango layout'),
-            banana: makeTemplate('Banana layout'),
+    it('keeps transaction selections all-or-nothing', () => {
+        // Given a transaction-level selection where one transaction cannot be paid
+        function makeSelectedTransaction(reportID: string, action: SelectedTransactions[string]['action']): SelectedTransactions[string] {
+            return {
+                isSelected: true,
+                canReject: false,
+                canHold: false,
+                canSplit: false,
+                hasBeenSplit: false,
+                isHeld: false,
+                canUnhold: false,
+                action,
+                reportID,
+                policyID: 'policy1',
+                amount: 100,
+                displayAmount: 100,
+                currency: 'USD',
+                isFromOneTransactionReport: false,
+            };
+        }
+        const selectedTransactions: SelectedTransactions = {
+            tx1: makeSelectedTransaction('1', CONST.SEARCH.ACTION_TYPES.PAY),
+            tx2: makeSelectedTransaction('2', CONST.SEARCH.ACTION_TYPES.VIEW),
         };
 
-        const {customTemplates, defaultTemplates} = getExportTemplates(integrationsExportTemplates, csvExportLayouts, translate, localeCompare);
+        // When the bulk pay eligibility is computed
 
-        // Custom group (custom integrations + in-app templates) is sorted alphabetically
-        expect(customTemplates.map((template) => template.name)).toEqual(['Apple integration', 'Banana layout', 'Mango layout', 'Zebra integration']);
-
-        // Default group (expense/report level) is sorted alphabetically
-        expect(defaultTemplates.map((template) => template.name)).toEqual([translate('export.expenseLevelExport'), translate('export.reportLevelExport')]);
+        // Then bulk pay is unavailable
+        expect(getPayOption([], selectedTransactions, undefined, [], undefined).shouldEnableBulkPayOption).toBe(false);
     });
 
-    it('excludes the report level export template when includeReportLevelExport is false', () => {
-        const {defaultTemplates} = getExportTemplates([], {}, translate, localeCompare, undefined, false);
-        const templateNames = defaultTemplates.map((template) => template.templateName);
+    it('enables bulk pay when a payable report is not loaded into Onyx but the selection knows its type', async () => {
+        // Given a whole-page selection of two payable expense reports where only the first has ever been opened, so
+        // only it exists in the Onyx report collection. Selecting a page routinely mixes opened and unopened reports.
+        Onyx.init({keys: ONYXKEYS});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}1`, {reportID: '1', type: CONST.REPORT.TYPE.EXPENSE});
+        await waitForBatchedUpdates();
 
-        expect(templateNames).toContain(CONST.REPORT.EXPORT_OPTIONS.EXPENSE_LEVEL_EXPORT);
-        expect(templateNames).not.toContain(CONST.REPORT.EXPORT_OPTIONS.REPORT_LEVEL_EXPORT);
+        const selectedReports = [
+            {...makeSelectedReport('1', true), type: CONST.REPORT.TYPE.EXPENSE},
+            {...makeSelectedReport('2', true), type: CONST.REPORT.TYPE.EXPENSE},
+        ];
+
+        // When the bulk pay eligibility is computed
+        const shouldEnableBulkPayOption = getShouldEnableBulkPayOption(selectedReports);
+
+        // Then bulk pay is enabled, because the report type comes from the search snapshot carried on the selection
+        // rather than from live Onyx, which reports undefined for the report the viewer has never opened
+        expect(shouldEnableBulkPayOption).toBe(true);
+
+        await Onyx.clear();
     });
 
-    it('excludes the basic export template by default', () => {
-        const {defaultTemplates} = getExportTemplates([], {}, translate, localeCompare);
-        const templateNames = defaultTemplates.map((template) => template.templateName);
+    it('disables bulk pay when the payable reports are of different types', async () => {
+        // Given payable reports mixing an expense report with an IOU report. Bulk pay resolves one payment method
+        // for the whole group, so mixed types genuinely cannot be paid together.
+        Onyx.init({keys: ONYXKEYS});
+        await Onyx.clear();
 
-        expect(templateNames).not.toContain(CONST.REPORT.EXPORT_OPTIONS.DOWNLOAD_CSV);
+        const selectedReports = [
+            {...makeSelectedReport('1', true), type: CONST.REPORT.TYPE.EXPENSE},
+            {...makeSelectedReport('2', true), type: CONST.REPORT.TYPE.IOU},
+        ];
+
+        // When the bulk pay eligibility is computed
+
+        // Then bulk pay stays disabled — scoping the type lookup to the snapshot must not drop the check itself
+        expect(getShouldEnableBulkPayOption(selectedReports)).toBe(false);
     });
 
-    it('includes the basic export template in the default group (sorted alphabetically) when includeBasicExport is true', () => {
-        const {defaultTemplates} = getExportTemplates([], {}, translate, localeCompare, undefined, true, true);
-        const names = defaultTemplates.map((template) => template.name);
+    describe('with transactions selected next to reports', () => {
+        function makeSelectedTransaction(reportID: string | undefined, action: SelectedTransactions[string]['action']): SelectedTransactions[string] {
+            return {
+                isSelected: true,
+                canReject: false,
+                canHold: false,
+                canSplit: false,
+                hasBeenSplit: false,
+                isHeld: false,
+                canUnhold: false,
+                action,
+                reportID,
+                policyID: 'policy1',
+                amount: 100,
+                displayAmount: 100,
+                currency: 'USD',
+                isFromOneTransactionReport: false,
+            };
+        }
 
-        // Basic export is sorted alphabetically alongside the other default templates, not pinned to the bottom
-        expect(names).toEqual([translate('export.expenseLevelExport'), translate('export.reportLevelExport'), translate('export.basicExport')].sort(localeCompare));
+        it('ignores transactions that cannot be paid when they belong to a selected report', () => {
+            // Given two payable reports and an expense that cannot be paid inside one of them, so the report selection already covers it
+            const selectedReports = [makeSelectedReport('1', true), makeSelectedReport('2', true)];
+            const selectedTransactions: SelectedTransactions = {
+                tx1: makeSelectedTransaction('2', CONST.SEARCH.ACTION_TYPES.VIEW),
+            };
+
+            // When the bulk pay eligibility is computed
+            const {shouldEnableBulkPayOption} = getPayOption(selectedReports, selectedTransactions, undefined, ['1', '2'], undefined);
+
+            // Then bulk pay stays enabled, because only expenses outside the selected reports have to be payable on their own
+            expect(shouldEnableBulkPayOption).toBe(true);
+        });
+
+        it('disables bulk pay when a transaction that cannot be paid belongs to a report that is not selected', () => {
+            // Given a payable report plus an expense from another report and an expense without a report, neither of which can be paid
+            const selectedReports = [makeSelectedReport('1', true)];
+            const selectedTransactions: SelectedTransactions = {
+                tx1: makeSelectedTransaction('3', CONST.SEARCH.ACTION_TYPES.VIEW),
+                tx2: makeSelectedTransaction(undefined, CONST.SEARCH.ACTION_TYPES.VIEW),
+            };
+
+            // When the bulk pay eligibility is computed
+            const {shouldEnableBulkPayOption} = getPayOption(selectedReports, selectedTransactions, undefined, ['1'], undefined);
+
+            // Then bulk pay is disabled by the expense from report 3, while the expense without a report is not checked at all
+            expect(shouldEnableBulkPayOption).toBe(false);
+        });
+
+        it('enables bulk pay when every transaction outside the selected reports is payable', () => {
+            // Given a payable report plus payable expenses from another report, and an expense without a report that cannot be paid, which is never checked
+            const selectedReports = [makeSelectedReport('1', true)];
+            const selectedTransactions: SelectedTransactions = {
+                tx1: makeSelectedTransaction('3', CONST.SEARCH.ACTION_TYPES.PAY),
+                tx2: makeSelectedTransaction('3', CONST.SEARCH.ACTION_TYPES.PAY),
+                tx3: makeSelectedTransaction(undefined, CONST.SEARCH.ACTION_TYPES.VIEW),
+            };
+
+            // When the bulk pay eligibility is computed
+            const {shouldEnableBulkPayOption} = getPayOption(selectedReports, selectedTransactions, undefined, ['1'], undefined);
+
+            // Then bulk pay is enabled
+            expect(shouldEnableBulkPayOption).toBe(true);
+        });
+    });
+
+    describe('openSearchTagFiltersPage', () => {
+        beforeEach(async () => {
+            Onyx.init({keys: ONYXKEYS});
+            await Onyx.clear();
+        });
+
+        it('writes first-page tag results to scoped resultsKey for a non-empty search query', async () => {
+            const policyIDs = 'policy-1';
+            const tags: SearchTagFilterItem[] = [{tagName: 'Marketing', tagListName: 'Department'}];
+            mockMakeRequestWithSideEffects.mockResolvedValueOnce(
+                createMock<Response<never> & OpenSearchTagFiltersPageResponse>({
+                    hasMore: false,
+                    nextCursor: '',
+                    tags,
+                }),
+            );
+
+            await openSearchTagFiltersPage(
+                {
+                    searchQuery: 'Market',
+                    limit: CONST.SEARCH.TAG_FILTER_PAGE_SIZE,
+                    cursor: '',
+                    policyIDs,
+                },
+                true,
+            );
+
+            await waitForBatchedUpdates();
+
+            const resultsKey: `${typeof ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_TAG_FILTERS_RESULTS}${string}` = `${ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_TAG_FILTERS_RESULTS}${policyIDs}`;
+            let storedResults: SearchTagFilterItem[] | null = null;
+            const connection = Onyx.connect({
+                key: resultsKey,
+                callback: (val) => {
+                    storedResults = val ?? null;
+                },
+            });
+            await waitForBatchedUpdates();
+            connection.unsubscribe();
+
+            expect(storedResults).toEqual(tags);
+        });
+
+        it('appends next-page tag results to existing results when cursor is provided', async () => {
+            const policyIDs = 'policy-1';
+            const existingTags: SearchTagFilterItem[] = [{tagName: 'Tag1', tagListName: 'Department'}];
+            const nextTags: SearchTagFilterItem[] = [{tagName: 'Tag2', tagListName: 'Department'}];
+            mockMakeRequestWithSideEffects.mockResolvedValueOnce(
+                createMock<Response<never> & OpenSearchTagFiltersPageResponse>({
+                    hasMore: false,
+                    nextCursor: '',
+                    tags: nextTags,
+                }),
+            );
+
+            await openSearchTagFiltersPage(
+                {
+                    searchQuery: 'Tag',
+                    limit: CONST.SEARCH.TAG_FILTER_PAGE_SIZE,
+                    cursor: 'cursor-1',
+                    policyIDs,
+                },
+                false,
+                existingTags,
+            );
+
+            await waitForBatchedUpdates();
+
+            const resultsKey: `${typeof ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_TAG_FILTERS_RESULTS}${string}` = `${ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_TAG_FILTERS_RESULTS}${policyIDs}`;
+            let storedResults: SearchTagFilterItem[] | null = null;
+            const connection = Onyx.connect({
+                key: resultsKey,
+                callback: (val) => {
+                    storedResults = val ?? null;
+                },
+            });
+            await waitForBatchedUpdates();
+            connection.unsubscribe();
+
+            expect(storedResults).toEqual([...existingTags, ...nextTags]);
+        });
+    });
+
+    describe('setSearchUserFiltersState', () => {
+        it('stores user filter lookup state under the policy scope key or all when unscoped', async () => {
+            // Given a workspace-scoped state and an unscoped state
+            const scopedState: SearchUserFiltersState = {
+                hasLoadedBase: true,
+                hasMore: true,
+                nextCursor: '50',
+                scopedLogins: ['removed@example.com'],
+            };
+            const unscopedState: SearchUserFiltersState = {
+                hasLoadedBase: true,
+                hasMore: false,
+                nextCursor: '',
+            };
+
+            // When setSearchUserFiltersState is called for both scopes
+            setSearchUserFiltersState('policy-1', scopedState);
+            setSearchUserFiltersState('', unscopedState);
+            await waitForBatchedUpdates();
+
+            // Then each state is saved under its RAM-only Onyx collection key
+            let storedScoped: SearchUserFiltersState | undefined;
+            let storedUnscoped: SearchUserFiltersState | undefined;
+            const scopedConnection = Onyx.connect({
+                key: `${ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_USER_FILTERS_STATE}policy-1`,
+                callback: (val) => {
+                    storedScoped = val;
+                },
+            });
+            const unscopedConnection = Onyx.connect({
+                key: `${ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_USER_FILTERS_STATE}all`,
+                callback: (val) => {
+                    storedUnscoped = val;
+                },
+            });
+            await waitForBatchedUpdates();
+            scopedConnection.unsubscribe();
+            unscopedConnection.unsubscribe();
+
+            expect(storedScoped).toEqual(scopedState);
+            expect(storedUnscoped).toEqual(unscopedState);
+        });
+    });
+
+    describe('openSearchUserFiltersPage', () => {
+        it('returns pagination and logins when the server responds with jsonCode 200', async () => {
+            // Given a successful OpenSearchUserFiltersPage response with personal details updates
+            const accountID = 101;
+            const response: Response<typeof ONYXKEYS.PERSONAL_DETAILS_LIST> & OpenSearchUserFiltersPageResponse = {
+                jsonCode: CONST.JSON_CODE.SUCCESS,
+                hasMore: true,
+                nextCursor: '50',
+                onyxData: [
+                    {
+                        onyxMethod: Onyx.METHOD.MERGE,
+                        key: ONYXKEYS.PERSONAL_DETAILS_LIST,
+                        value: {
+                            [accountID]: {accountID, login: 'removed@example.com'},
+                        },
+                    },
+                ],
+            };
+            mockMakeRequestWithSideEffects.mockResolvedValueOnce(response);
+
+            // When openSearchUserFiltersPage is called
+            const result = await openSearchUserFiltersPage({searchQuery: '', cursor: '', limit: CONST.SEARCH.USER_FILTER_PAGE_SIZE, policyIDs: 'policy-1'}, true);
+
+            // Then pagination metadata and extracted logins are returned
+            expect(result).toEqual({
+                hasMore: true,
+                nextCursor: '50',
+                logins: ['removed@example.com'],
+            });
+        });
+
+        it('rejects when the request resolves with a non-success jsonCode or undefined response', async () => {
+            // Given Reauthentication resolves a network failure with UNABLE_TO_RETRY
+            mockMakeRequestWithSideEffects.mockResolvedValueOnce(
+                createMock<Response<never>>({
+                    jsonCode: CONST.JSON_CODE.UNABLE_TO_RETRY,
+                }),
+            );
+
+            // When openSearchUserFiltersPage is called
+            // Then the promise rejects instead of returning an empty page
+            await expect(openSearchUserFiltersPage({searchQuery: '', cursor: '', limit: CONST.SEARCH.USER_FILTER_PAGE_SIZE, policyIDs: 'policy-1'}, true)).rejects.toThrow(
+                'Failed to load search user filters',
+            );
+
+            // Given an undefined response
+            mockMakeRequestWithSideEffects.mockResolvedValueOnce(undefined);
+
+            // Then the promise also rejects
+            await expect(openSearchUserFiltersPage({searchQuery: '', cursor: '', limit: CONST.SEARCH.USER_FILTER_PAGE_SIZE}, true)).rejects.toThrow('Failed to load search user filters');
+        });
     });
 });

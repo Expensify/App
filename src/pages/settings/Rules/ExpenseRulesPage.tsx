@@ -1,16 +1,17 @@
-import ActivityIndicator from '@components/ActivityIndicator';
 import Button from '@components/Button';
 import ButtonWithDropdownMenu from '@components/ButtonWithDropdownMenu';
 import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
-import ConfirmModal from '@components/ConfirmModal';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
+import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 import type {PersonalExpenseRuleRowData} from '@components/Tables/PersonalExpenseRulesTable';
 import PersonalExpenseRulesTable from '@components/Tables/PersonalExpenseRulesTable';
 import Text from '@components/Text';
 
+import useConfirmModal from '@hooks/useConfirmModal';
 import useDocumentTitle from '@hooks/useDocumentTitle';
-import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
+import useLayoutSpacing from '@hooks/useLayoutSpacing';
+import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useMobileSelectionMode from '@hooks/useMobileSelectionMode';
 import useNetwork from '@hooks/useNetwork';
@@ -24,7 +25,6 @@ import {clearDraftRule, clearExpenseRuleErrors, deleteExpenseRules, setDraftRule
 import {formatExpenseRuleChanges, getKeyForRule} from '@libs/ExpenseRuleUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import Parser from '@libs/Parser';
-import type {SkeletonSpanReasonAttributes} from '@libs/telemetry/useSkeletonSpan';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -32,9 +32,8 @@ import ROUTES from '@src/ROUTES';
 import type {ExpenseRule} from '@src/types/onyx';
 import type DeepValueOf from '@src/types/utils/DeepValueOf';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 const getKeyForList = (rule: ExpenseRule, index: number) => `${getKeyForRule(rule)}-${index}`;
@@ -46,13 +45,13 @@ function ExpenseRulesPage() {
     const styles = useThemeStyles();
     const {isOffline} = useNetwork();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const {pageGutter} = useLayoutSpacing();
     const isMobileSelectionModeEnabled = useMobileSelectionMode();
-    const illustrations = useMemoizedLazyIllustrations(['Flash']);
     const icons = useMemoizedLazyExpensifyIcons(['Pencil', 'Plus', 'Trashcan']);
-    const [expenseRules = getEmptyArray<ExpenseRule>(), expenseRulesResult] = useOnyx(ONYXKEYS.NVP_EXPENSE_RULES);
+    const [expenseRules = getEmptyArray<ExpenseRule>()] = useOnyx(ONYXKEYS.NVP_EXPENSE_RULES);
 
     const [selectedRules, setSelectedRules] = useState<string[]>([]);
-    const [deleteConfirmModalVisible, setDeleteConfirmModalVisible] = useState(false);
+    const {showConfirmModal} = useConfirmModal();
 
     useEffect(() => {
         // Clear selection when rule is changed as hash is outdated
@@ -60,12 +59,21 @@ function ExpenseRulesPage() {
         setSelectedRules([]);
     }, [expenseRules]);
 
+    // The confirmation modal is global, so its promise resolves in a closure holding the rules from the render that opened it.
+    // This ref exposes the collection as it is at confirmation time so that snapshot can be checked for staleness.
+    const latestExpenseRulesRef = useRef(expenseRules);
+    useEffect(() => {
+        latestExpenseRulesRef.current = expenseRules;
+    }, [expenseRules]);
+
     const hasRules = expenseRules.filter((rule) => isOffline || rule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE).length > 0;
-    const isLoading = !hasRules && isLoadingOnyxValue(expenseRulesResult);
 
     const canSelectMultiple = !shouldUseNarrowLayout || isMobileSelectionModeEnabled;
     const selectionModeHeader = isMobileSelectionModeEnabled && shouldUseNarrowLayout;
-    const isInSelectionMode = shouldUseNarrowLayout ? canSelectMultiple : selectedRules.length > 0;
+
+    // The wide layout offers the bulk actions in the floating bar over the table instead, so its header keeps the
+    // page's own buttons no matter what is selected.
+    const isInSelectionMode = shouldUseNarrowLayout && canSelectMultiple;
 
     const navigateToNewRulePage = () => {
         clearDraftRule();
@@ -93,13 +101,41 @@ function ExpenseRulesPage() {
         Navigation.navigate(ROUTES.SETTINGS_RULES_EDIT.getRoute(hash));
     };
 
-    const handleDeleteRules = () => {
-        if (selectedRules.length > 0) {
-            deleteExpenseRules(expenseRules, selectedRules, getKeyForRule);
+    const handleDeleteRules = (rulesToDelete: string[]) => {
+        if (rulesToDelete.length > 0) {
+            deleteExpenseRules(expenseRules, rulesToDelete, getKeyForRule);
         }
-        setDeleteConfirmModalVisible(false);
         turnOffMobileSelectionMode();
         setSelectedRules([]);
+    };
+
+    const askForConfirmationToDelete = () => {
+        const isSingleRule = selectedRules.length === 1;
+        const rulesToDelete = selectedRules;
+        const expenseRulesWhenShown = expenseRules;
+
+        showConfirmModal({
+            title: translate(isSingleRule ? 'expenseRulesPage.deleteRule.deleteSingle' : 'expenseRulesPage.deleteRule.deleteMultiple'),
+            prompt: translate(isSingleRule ? 'expenseRulesPage.deleteRule.deleteSinglePrompt' : 'expenseRulesPage.deleteRule.deleteMultiplePrompt'),
+            confirmText: translate('common.delete'),
+            cancelText: translate('common.cancel'),
+            buttonVariant: CONST.BUTTON_VARIANT.DANGER,
+        }).then(({action}) => {
+            if (action !== ModalActions.CONFIRM) {
+                return;
+            }
+
+            // `deleteExpenseRules` rewrites the whole rule collection from the array it is given, so applying a snapshot
+            // taken before the rules changed would revive deleted rules and drop ones added while the modal was open.
+            // The keys are index based, so they cannot be remapped onto the new collection — drop the deletion instead,
+            // which is what happened before the modal became global and the effect above cleared the selection first.
+            if (latestExpenseRulesRef.current !== expenseRulesWhenShown) {
+                handleDeleteRules([]);
+                return;
+            }
+
+            handleDeleteRules(rulesToDelete);
+        });
     };
 
     const personalExpenseRules: PersonalExpenseRuleRowData[] = expenseRules
@@ -116,26 +152,32 @@ function ExpenseRulesPage() {
         .filter((rule) => isOffline || rule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
 
     const headerDropdownOptions: Array<DropdownOption<DeepValueOf<typeof CONST.EXPENSE_RULES.BULK_ACTION_TYPES>>> = [
+        ...(selectedRules.length === 1
+            ? [
+                  {
+                      icon: icons.Pencil,
+                      text: translate('expenseRulesPage.editRule.title'),
+                      value: CONST.EXPENSE_RULES.BULK_ACTION_TYPES.EDIT,
+                      sentryLabel: CONST.SENTRY_LABEL.SETTINGS_RULES.BULK_ACTIONS_MENU_EDIT,
+                      onSelected: () => navigateToEditRulePage(selectedRules.at(0)),
+                  },
+              ]
+            : []),
         {
             icon: icons.Trashcan,
             text: translate(selectedRules.length === 1 ? 'expenseRulesPage.deleteRule.deleteSingle' : 'expenseRulesPage.deleteRule.deleteMultiple'),
             value: CONST.EXPENSE_RULES.BULK_ACTION_TYPES.DELETE,
-            onSelected: () => setDeleteConfirmModalVisible(true),
+            sentryLabel: CONST.SENTRY_LABEL.SETTINGS_RULES.BULK_ACTIONS_MENU_DELETE,
+            shouldSkipFocusRestore: true,
+            onSelected: askForConfirmationToDelete,
         },
     ];
-    if (selectedRules.length === 1) {
-        headerDropdownOptions.unshift({
-            icon: icons.Pencil,
-            text: translate('expenseRulesPage.editRule.title'),
-            value: CONST.EXPENSE_RULES.BULK_ACTION_TYPES.EDIT,
-            onSelected: () => navigateToEditRulePage(selectedRules.at(0)),
-        });
-    }
 
     const shouldDisplayButtonsInSeparateLine = useShouldDisplayButtonsInSeparateLine();
 
     const headerButton = isInSelectionMode ? (
         <ButtonWithDropdownMenu
+            sentryLabel={CONST.SENTRY_LABEL.SETTINGS_RULES.BULK_ACTIONS}
             variant={CONST.BUTTON_VARIANT.SUCCESS}
             size={CONST.BUTTON_SIZE.MEDIUM}
             customText={translate('workspace.common.selected', {count: selectedRules.length})}
@@ -144,26 +186,26 @@ function ExpenseRulesPage() {
             onPress={() => null}
             options={headerDropdownOptions}
             shouldAlwaysShowDropdownMenu
-            style={[shouldDisplayButtonsInSeparateLine && styles.flexGrow1, shouldDisplayButtonsInSeparateLine && styles.mb3]}
+            style={shouldDisplayButtonsInSeparateLine && [styles.flexGrow1, styles.mb3]}
             testID="ExpenseRulesPage-header-dropdown-menu-button"
         />
     ) : (
-        <View style={[styles.flexRow, styles.gap2, shouldDisplayButtonsInSeparateLine && styles.mb3]}>
-            <Button
-                success
-                onPress={navigateToNewRulePage}
-                icon={icons.Plus}
-                text={translate('expenseRulesPage.newRule')}
-                style={[shouldDisplayButtonsInSeparateLine && styles.flex1]}
-                sentryLabel={CONST.SENTRY_LABEL.SETTINGS_RULES.NEW_RULE}
-            />
-        </View>
+        <Button
+            variant={CONST.BUTTON_VARIANT.SUCCESS}
+            onPress={navigateToNewRulePage}
+            style={shouldDisplayButtonsInSeparateLine && styles.mb3}
+            sentryLabel={CONST.SENTRY_LABEL.SETTINGS_RULES.NEW_RULE}
+        >
+            <Button.Icon src={icons.Plus} />
+            <Button.Text>{translate('expenseRulesPage.newRule')}</Button.Text>
+        </Button>
     );
 
-    const loadingReasonAttributes: SkeletonSpanReasonAttributes = {
-        context: 'ExpenseRulesPage.loading',
-        isLoading,
-    };
+    const expenseRulesSubtitle = (
+        <View style={[styles.ph5, styles.pb5, styles.pt3, shouldUseNarrowLayout && styles.workspaceSectionMobile]}>
+            <Text style={[styles.textNormal, styles.colorMuted]}>{translate('expenseRulesPage.subtitle')}</Text>
+        </View>
+    );
 
     return (
         <ScreenWrapper
@@ -173,8 +215,7 @@ function ExpenseRulesPage() {
             shouldShowOfflineIndicatorInWideScreen
             offlineIndicatorStyle={styles.mtAuto}
         >
-            <HeaderWithBackButton
-                icon={!selectionModeHeader ? illustrations.Flash : undefined}
+            <HeaderCentralPane
                 onBackButtonPress={() => {
                     if (isMobileSelectionModeEnabled) {
                         setSelectedRules([]);
@@ -184,44 +225,21 @@ function ExpenseRulesPage() {
 
                     Navigation.goBack();
                 }}
-                shouldShowBackButton={shouldUseNarrowLayout}
-                shouldUseHeadlineHeader={!selectionModeHeader}
-                shouldDisplayHelpButton
+                isHeadline={!selectionModeHeader}
                 title={selectionModeHeader ? translate('common.selectMultiple') : translate('expenseRulesPage.title')}
             >
                 {!shouldDisplayButtonsInSeparateLine && hasRules && headerButton}
-            </HeaderWithBackButton>
-            {shouldDisplayButtonsInSeparateLine && hasRules && <View style={[styles.pl5, styles.pr5]}>{headerButton}</View>}
+            </HeaderCentralPane>
+            {shouldDisplayButtonsInSeparateLine && hasRules && <View style={pageGutter}>{headerButton}</View>}
 
-            <View style={[styles.ph5, styles.pb5, styles.pt3, shouldUseNarrowLayout && styles.workspaceSectionMobile]}>
-                <Text style={[styles.textNormal, styles.colorMuted]}>{translate('expenseRulesPage.subtitle')}</Text>
-            </View>
+            {!hasRules && expenseRulesSubtitle}
 
-            {!hasRules && isLoading && (
-                <ActivityIndicator
-                    size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE}
-                    style={[styles.flex1]}
-                    reasonAttributes={loadingReasonAttributes}
-                />
-            )}
-
-            {!isLoading && (
-                <PersonalExpenseRulesTable
-                    selectedKeys={selectedRules}
-                    personalExpenseRules={personalExpenseRules}
-                    onRowSelectionChange={setSelectedRules}
-                />
-            )}
-
-            <ConfirmModal
-                isVisible={deleteConfirmModalVisible}
-                onConfirm={handleDeleteRules}
-                onCancel={() => setDeleteConfirmModalVisible(false)}
-                title={translate(selectedRules.length === 1 ? 'expenseRulesPage.deleteRule.deleteSingle' : 'expenseRulesPage.deleteRule.deleteMultiple')}
-                prompt={translate(selectedRules.length === 1 ? 'expenseRulesPage.deleteRule.deleteSinglePrompt' : 'expenseRulesPage.deleteRule.deleteMultiplePrompt')}
-                confirmText={translate('common.delete')}
-                cancelText={translate('common.cancel')}
-                danger
+            <PersonalExpenseRulesTable
+                selectedKeys={selectedRules}
+                personalExpenseRules={personalExpenseRules}
+                onRowSelectionChange={setSelectedRules}
+                headerComponent={hasRules ? expenseRulesSubtitle : undefined}
+                bulkActionOptions={headerDropdownOptions}
             />
         </ScreenWrapper>
     );

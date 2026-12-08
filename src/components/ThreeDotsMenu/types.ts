@@ -4,13 +4,24 @@ import type {TranslationPaths} from '@src/languages/types';
 import type {AnchorPosition} from '@src/styles';
 import type AnchorAlignment from '@src/types/utils/AnchorAlignment';
 import type IconAsset from '@src/types/utils/IconAsset';
-import type WithSentryLabel from '@src/types/utils/SentryLabel';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {GestureResponderEvent, StyleProp, ViewStyle} from 'react-native';
 
-type ThreeDotsMenuProps = WithSentryLabel & {
+type ThreeDotsMenuHandle = {
+    hidePopoverMenu: () => void;
+    isPopupMenuVisible: boolean;
+
+    /** Re-measures the anchor of the open menu, for callers that know the anchor has moved */
+    updateMenuPosition?: () => void;
+};
+
+type ThreeDotsMenuProps = WithRequiredSentryLabel & {
     /** Tooltip for the popup icon */
     iconTooltip?: TranslationPaths;
+
+    /** Screen reader name of the trigger, when it should say more than the tooltip, such as which card it belongs to */
+    accessibilityLabel?: string;
 
     /** icon for the popup trigger */
     icon?: IconAsset;
@@ -33,49 +44,38 @@ type ThreeDotsMenuProps = WithSentryLabel & {
     /** Whether the trigger icon turns green while the menu is open. Defaults to true. */
     shouldChangeFillOnOpen?: boolean;
 
-    /** Test ID for the trigger */
     testID?: string;
-
-    /** Function to call on icon press */
     onIconPress?: (() => void) | ((e?: GestureResponderEvent | KeyboardEvent | undefined) => void);
+
+    /** Called once the menu has fully closed and its modal is gone from the screen */
+    onModalHide?: () => void;
 
     /** menuItems that'll show up on toggle of the popup menu */
     menuItems: PopoverMenuItem[];
 
-    /** The anchor alignment of the menu */
     anchorAlignment?: AnchorAlignment;
 
     /** Whether the popover menu should overlay the current view */
     shouldOverlay?: boolean;
 
-    /** Whether the menu is disabled */
     disabled?: boolean;
 
     /** Should we announce the Modal visibility changes? */
     shouldSetModalVisibility?: boolean;
 
-    /** Function to hide the product training tooltip */
     hideProductTrainingTooltip?: () => void;
-
-    /** Tooltip content to render */
     renderProductTrainingTooltipContent?: () => React.JSX.Element;
-
-    /** Should we render the tooltip */
     shouldShowProductTrainingTooltip?: boolean;
 
     /** Is the menu nested? This prop is used to omit html warning when we are nesting a button inside another button */
     isNested?: boolean;
 
-    /** Ref to the menu */
-    threeDotsMenuRef?: React.RefObject<{hidePopoverMenu: () => void; isPopupMenuVisible: boolean} | null>;
-
-    /** Whether the menu is focused */
+    threeDotsMenuRef?: React.RefObject<ThreeDotsMenuHandle | null>;
     isContainerFocused?: boolean;
 };
 
 type ThreeDotsMenuWithOptionalAnchorProps =
     | (ThreeDotsMenuProps & {
-          /** The anchor position of the menu */
           anchorPosition: AnchorPosition;
 
           /** A callback to get the anchor position dynamically */
@@ -85,7 +85,6 @@ type ThreeDotsMenuWithOptionalAnchorProps =
           shouldSelfPosition?: false;
       })
     | (ThreeDotsMenuProps & {
-          /** The anchor position of the menu */
           anchorPosition?: never;
 
           /** A callback to get the anchor position dynamically */
@@ -95,7 +94,6 @@ type ThreeDotsMenuWithOptionalAnchorProps =
           shouldSelfPosition?: false;
       })
     | (ThreeDotsMenuProps & {
-          /** The anchor position of the menu */
           anchorPosition?: never;
 
           /** A callback to get the anchor position dynamically */
@@ -106,3 +104,4 @@ type ThreeDotsMenuWithOptionalAnchorProps =
       });
 
 export default ThreeDotsMenuWithOptionalAnchorProps;
+export type {ThreeDotsMenuHandle};

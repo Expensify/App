@@ -23,6 +23,9 @@ type ImportMerchantRulesOptionParams = {
 
     /** Icon shown next to the option */
     icon: IconAsset;
+
+    /** Sends plans without merchant rules to the upgrade flow. Returns true when it navigated. */
+    tryNavigateToUpgrade?: () => boolean;
 };
 
 /**
@@ -35,14 +38,19 @@ function getImportMerchantRulesOption({
     showReadOnlyModal,
     translate,
     icon,
+    tryNavigateToUpgrade,
 }: ImportMerchantRulesOptionParams): DropdownOption<DeepValueOf<typeof CONST.POLICY.SECONDARY_ACTIONS>> {
     return {
         icon,
         text: translate('workspace.rules.merchantRules.importRulesTitle'),
         value: CONST.POLICY.SECONDARY_ACTIONS.IMPORT_SPREADSHEET,
+        sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.RULES.MORE_MENU_IMPORT_SPREADSHEET,
         onSelected: () => {
             if (!canWriteRules) {
                 showReadOnlyModal();
+                return;
+            }
+            if (tryNavigateToUpgrade?.()) {
                 return;
             }
             Navigation.navigate(ROUTES.RULES_MERCHANT_IMPORT.getRoute(policyID));

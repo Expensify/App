@@ -1,5 +1,6 @@
+import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
 import type {CompareItemsCallback, IsItemInSearchCallback, TableColumn, TableData} from '@components/Table';
-import Table from '@components/Table';
+import Table, {composeTableListHeader} from '@components/Table';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -9,10 +10,13 @@ import {clearDraftRule} from '@libs/actions/User';
 import Navigation from '@libs/Navigation/Navigation';
 import tokenizedSearch from '@libs/tokenizedSearch';
 
+import {fontScale} from '@styles/typography';
 import variables from '@styles/variables';
 
+import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type {Errors, PendingAction} from '@src/types/onyx/OnyxCommon';
+import type DeepValueOf from '@src/types/utils/DeepValueOf';
 
 import type {ListRenderItemInfo} from '@shopify/flash-list';
 
@@ -32,26 +36,36 @@ type PersonalExpenseRuleRowData = TableData & {
 };
 
 type PersonalExpenseRulesTableProps = {
+    headerComponent?: React.ReactElement;
     personalExpenseRules: PersonalExpenseRuleRowData[];
     selectedKeys: string[];
     onRowSelectionChange: (selectedRowKeys: string[]) => void;
+
+    /** The actions the selected rules support, offered in the floating bar the wide layout shows while rows are selected. */
+    bulkActionOptions?: Array<DropdownOption<DeepValueOf<typeof CONST.EXPENSE_RULES.BULK_ACTION_TYPES>>>;
 };
 
-export default function PersonalExpenseRulesTable({personalExpenseRules, selectedKeys, onRowSelectionChange}: PersonalExpenseRulesTableProps) {
+export default function PersonalExpenseRulesTable({headerComponent, personalExpenseRules, selectedKeys, onRowSelectionChange, bulkActionOptions}: PersonalExpenseRulesTableProps) {
     const {translate, localeCompare} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Plus']);
     const {shouldUseNarrowLayout, isMediumScreenWidth} = useResponsiveLayout();
 
-    const personalExpenseRulesTableColumns: Array<TableColumn<PersonalExpenseRulesTableColumnKey>> = [
+    const personalExpenseRulesTableColumns: Array<TableColumn<PersonalExpenseRulesTableColumnKey, PersonalExpenseRuleRowData>> = [
         {
             key: 'merchant',
             label: translate('common.merchant'),
             sortable: true,
+            dynamicSizing: {
+                getContentToMeasure: (item) => [{text: item.merchant, fontSize: fontScale.text}],
+            },
         },
         {
             key: 'changes',
             label: translate('common.change'),
             sortable: true,
+            dynamicSizing: {
+                getContentToMeasure: (item) => [{text: item.changes, fontSize: fontScale.text}],
+            },
         },
         {
             key: 'actions',
@@ -94,8 +108,13 @@ export default function PersonalExpenseRulesTable({personalExpenseRules, selecte
         Navigation.navigate(ROUTES.SETTINGS_RULES_ADD.getRoute());
     };
 
+    const searchBarComponent = <Table.FilterBar label={translate('expenseRulesPage.findRule')} />;
+    const tableHeaderComponent = composeTableListHeader(headerComponent, searchBarComponent);
+
     return (
         <Table
+            shouldUseDynamicColumns
+            columnResizingID={CONST.TABLES.COLUMN_RESIZING_IDS.PERSONAL_EXPENSE_RULES}
             selectionEnabled
             title={translate('expenseRulesPage.title')}
             initialSortColumn="merchant"
@@ -108,24 +127,26 @@ export default function PersonalExpenseRulesTable({personalExpenseRules, selecte
             onRowSelectionChange={onRowSelectionChange}
             keyExtractor={(rule) => rule.keyForList}
         >
-            <Table.FilterBar label={translate('expenseRulesPage.findRule')} />
+            <Table.ListHeader>{tableHeaderComponent}</Table.ListHeader>
             <Table.EmptyState
                 title={translate('expenseRulesPage.emptyRules.title')}
                 subtitle={translate('expenseRulesPage.emptyRules.subtitle')}
                 buttons={[
                     {
-                        success: true,
+                        buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
                         buttonAction: navigateToNewRulePage,
                         icon: icons.Plus,
                         buttonText: translate('expenseRulesPage.newRule'),
+                        sentryLabel: CONST.SENTRY_LABEL.EXPENSE_RULES.EMPTY_STATE_NEW_RULE,
                     },
                 ]}
             />
             <Table.NoResultsState />
             <Table.Header />
             <Table.Body />
+            {!!bulkActionOptions && <Table.BulkActionBar options={bulkActionOptions} />}
         </Table>
     );
 }
 
-export type {PersonalExpenseRuleRowData, PersonalExpenseRulesTableColumnKey};
+export type {PersonalExpenseRuleRowData};

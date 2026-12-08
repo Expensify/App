@@ -1,14 +1,16 @@
 import TransactionPreview from '@components/ReportActionItem/TransactionPreview';
+import {useIsOnSearch} from '@components/Search/SearchScopeProvider';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
-import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import getReportRouteForCurrentContext from '@libs/Navigation/helpers/getReportRouteForCurrentContext';
 import Navigation from '@libs/Navigation/Navigation';
+import {getAllPersonalDetails} from '@libs/PersonalDetailsStore';
 import {getIOUReportIDFromReportActionPreview, isSplitBillAction, isTrackExpenseAction} from '@libs/ReportActionsUtils';
 
 import {createTransactionThreadReport} from '@userActions/Report';
@@ -19,8 +21,11 @@ import type * as OnyxTypes from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
+import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
+import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
 import React from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type ChatTransactionPreviewProps = {
     /** All the data of the action, used for showing context menu and deriving the IOU report */
@@ -38,7 +43,6 @@ type ChatTransactionPreviewProps = {
     /** Whether the preview should navigate to the split bill details screen on press */
     shouldShowSplitPreview: boolean;
 
-    /** The ID of the transaction to preview */
     transactionID: string | undefined;
 };
 
@@ -46,9 +50,35 @@ function ChatTransactionPreview({action, reportID, chatReport, iouReport, should
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const isOnSearch = useIsOnSearch();
     const personalDetail = useCurrentUserPersonalDetails();
-    const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
-    const [betas] = useOnyx(ONYXKEYS.BETAS);
+
+    const createAndOpenTransactionThread = async () => {
+        const [introSelected, conciergeReportID, onboarding, fullPolicySnapshotData] = await Onyx.multiGet([
+            ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.CONCIERGE_REPORT_ID,
+            ONYXKEYS.NVP_ONBOARDING,
+            `${ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT}${getNonEmptyStringOnyxID(iouReport?.policyID)}`,
+        ]);
+        const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
+        const {isSelfTourViewed, hasCompletedGuidedSetupFlow} = guidedSetupAndTourStatusSelector(onboarding);
+        const createdTransactionThreadReport = createTransactionThreadReport({
+            introSelected,
+            conciergeChat,
+            isSelfTourViewed,
+            hasCompletedGuidedSetupFlow,
+            currentUserLogin: personalDetail.email ?? '',
+            currentUserAccountID: personalDetail.accountID,
+            iouReport,
+            iouReportAction: action,
+            personalDetails: getAllPersonalDetails(),
+            fullPolicySnapshotLastModified: fullPolicySnapshotLastModifiedSelector(fullPolicySnapshotData),
+        });
+        if (!createdTransactionThreadReport?.reportID) {
+            return;
+        }
+        Navigation.navigate(getReportRouteForCurrentContext({reportID: createdTransactionThreadReport.reportID}));
+    };
 
     const reportPreviewStyles = StyleUtils.getMoneyRequestReportPreviewStyle(shouldUseNarrowLayout, 1, undefined, undefined);
 
@@ -65,24 +95,13 @@ function ChatTransactionPreview({action, reportID, chatReport, iouReport, should
                 transactionPreviewWidth={reportPreviewStyles.transactionPreviewStandaloneStyle.width}
                 onPreviewPressed={() => {
                     if (shouldShowSplitPreview) {
-                        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.SPLIT_BILL_DETAILS.getRoute(action.reportActionID)));
+                        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.SPLIT_BILL_DETAILS.getRoute(action.reportActionID, isOnSearch ? reportID : undefined)));
                         return;
                     }
 
                     // If no childReportID exists, create transaction thread on-demand
                     if (!action.childReportID) {
-                        const createdTransactionThreadReport = createTransactionThreadReport({
-                            introSelected,
-                            currentUserLogin: personalDetail.email ?? '',
-                            currentUserAccountID: personalDetail.accountID,
-                            betas,
-                            iouReport,
-                            iouReportAction: action,
-                        });
-                        if (createdTransactionThreadReport?.reportID) {
-                            Navigation.navigate(getReportRouteForCurrentContext({reportID: createdTransactionThreadReport.reportID}));
-                            return;
-                        }
+                        createAndOpenTransactionThread();
                         return;
                     }
 

@@ -1,16 +1,16 @@
-import {usePersonalDetails} from '@components/OnyxListItemProvider';
+import {useSession} from '@components/OnyxListItemProvider';
 import RenderHTML from '@components/RenderHTML';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useEnvironment from '@hooks/useEnvironment';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import {openLink} from '@libs/actions/Link';
 import {explain} from '@libs/actions/Report';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
+import {getAllPersonalDetails} from '@libs/PersonalDetailsStore';
 import {getParticipantsPersonalDetails} from '@libs/PersonalDetailsUtils';
 import {hasReasoning} from '@libs/ReportActionsUtils';
 
@@ -23,17 +23,13 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {hasSeenTourSelector} from '@selectors/Onboarding';
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 import ReportActionItemBasicMessage from './ReportActionItemBasicMessage';
 
 type ReportActionItemMessageWithExplainProps = {
-    /** The message to display */
     message: string;
-
-    /** All the data of the action item */
     action: OnyxEntry<ReportAction>;
-
-    /** The child report of the action item */
     childReport: OnyxEntry<Report>;
 
     /** Original report from which the given reportAction is first created */
@@ -48,38 +44,43 @@ function ReportActionItemMessageWithExplain({message, action, childReport, origi
     const {translate} = useLocalize();
     const personalDetail = useCurrentUserPersonalDetails();
     const {environmentURL} = useEnvironment();
+    const session = useSession();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
-    const [isSelfTourViewed] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: hasSeenTourSelector});
-    const [betas] = useOnyx(ONYXKEYS.BETAS);
     const delegateAccountID = useDelegateAccountID();
-    const personalDetails = usePersonalDetails();
 
     const actionHasReasoning = hasReasoning(action);
     const computedMessage = actionHasReasoning ? `${message}${translate('iou.AskToExplain')}` : message;
 
+    const explainAction = async () => {
+        const [introSelected, onboarding, conciergeReportID] = await Onyx.multiGet([ONYXKEYS.NVP_INTRO_SELECTED, ONYXKEYS.NVP_ONBOARDING, ONYXKEYS.CONCIERGE_REPORT_ID]);
+        const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
+        const participantsPersonalDetails = getParticipantsPersonalDetails([personalDetail.accountID, Number(action?.actorAccountID)], getAllPersonalDetails());
+        explain({
+            childReport,
+            originalReport,
+            reportAction: action,
+            translate,
+            currentUserAccountID: personalDetail.accountID,
+            introSelected,
+            conciergeChat,
+            isSelfTourViewed: hasSeenTourSelector(onboarding),
+            // The stored flag, so openReport keeps its own fallback when the NVP has no flag
+            hasCompletedGuidedSetupFlow: onboarding?.hasCompletedGuidedSetupFlow,
+            delegateAccountID,
+            participantsPersonalDetails,
+            timezone: personalDetail?.timezone,
+        });
+    };
+
     const handleLinkPress = (event: GestureResponderEvent | KeyboardEvent, href: string) => {
         // Handle the special "Explain" link
         if (href.endsWith(CONST.CONCIERGE_EXPLAIN_LINK_PATH)) {
-            const participantsPersonalDetails = getParticipantsPersonalDetails([personalDetail.accountID, Number(action?.actorAccountID)], personalDetails);
-            explain(
-                childReport,
-                originalReport,
-                action,
-                translate,
-                personalDetail.accountID,
-                introSelected,
-                betas,
-                isSelfTourViewed,
-                delegateAccountID,
-                participantsPersonalDetails,
-                personalDetail?.timezone,
-            );
+            explainAction();
             return;
         }
 
         // For all other links, use the default link handler
-        openLink(href, environmentURL);
+        openLink(href, environmentURL, false, session);
     };
 
     return (

@@ -7,7 +7,9 @@ import type {FileObject} from '@src/types/utils/Attachment';
 import type {ValueOf} from 'type-fest';
 
 import type {BankName} from './Bank';
+import type {DynamicFormSavedValues} from './DynamicFormField';
 import type * as OnyxCommon from './OnyxCommon';
+import type {WiseKYCRequirement} from './WiseKYCReview';
 
 /** Steps to setup a reimbursement bank account */
 type BankAccountStep = ValueOf<typeof CONST.BANK_ACCOUNT.STEP>;
@@ -26,7 +28,6 @@ type CorpayBeneficialOwner = {
     /** Residential address of the owner */
     residentialAddress?: string;
 
-    /** Ownership percentage */
     ownershipPercentage?: string;
 
     /** Nationality of the owner */
@@ -168,7 +169,6 @@ type ACHData = Partial<BeneficialOwnersStepProps & CompanyStepProps & RequestorS
     /** Bank account number */
     accountNumber?: string;
 
-    /** Bank account name */
     bankName?: BankName;
 
     /** Policy ID of the workspace the bank account is being set up on */
@@ -183,7 +183,6 @@ type ACHData = Partial<BeneficialOwnersStepProps & CompanyStepProps & RequestorS
     /** Last 4 digits of the account number */
     mask?: string;
 
-    /** Unique identifier for this account in Plaid */
     plaidAccountID?: string;
 
     /** Bank Account setup type (plaid or manual) */
@@ -217,8 +216,13 @@ type ACHData = Partial<BeneficialOwnersStepProps & CompanyStepProps & RequestorS
     /** Country user selects in first step */
     [INPUT_IDS.ADDITIONAL_DATA.COUNTRY]: Country | '';
 
-    /** Corpay fields */
     corpay: Corpay;
+
+    /** Global reimbursement provider, derived by the server */
+    globalReimbursementProvider?: ValueOf<typeof CONST.GLOBAL_REIMBURSEMENT_PROVIDER>;
+
+    /** The business's Wise onboarding, the Wise counterpart of `corpay` above. The admin doing the setup sees the whole object here */
+    wise?: WiseBusinessOnboarding;
 
     /** Date the corpay bank account was created */
     created?: string;
@@ -232,17 +236,14 @@ type ACHData = Partial<BeneficialOwnersStepProps & CompanyStepProps & RequestorS
         externalApiResponses?: {
             /** provider name */
             companyTaxID?: {
-                /** status of check */
                 status: string;
             };
             /** provider name */
             lexisNexisInstantIDResult?: {
-                /** status of check */
                 status: string;
             };
             /** provider name */
             requestorIdentityID?: {
-                /** status of check */
                 status: string;
                 /** result with validation errors */
                 apiResult?: {
@@ -260,6 +261,37 @@ type ACHData = Partial<BeneficialOwnersStepProps & CompanyStepProps & RequestorS
             };
         };
     };
+};
+
+/** One source of the company's money, as Wise's BUSINESS_SOURCE_OF_WEALTH_INFO takes it */
+type WiseSourceOfWealthEntry = {
+    /** Wise's source of wealth value, such as REVENUE */
+    businessSourceOfWealthInfo: string;
+
+    /** Whether the source funds the business's daily operations. Missing until the user answers it. */
+    isSourceOfFund?: boolean;
+};
+
+/** Wise onboarding data, stored under additionalData.wise */
+type WiseBusinessOnboarding = {
+    /** Onboarding status */
+    status?: ValueOf<typeof CONST.WISE.ONBOARDING_STATUS>;
+
+    /** The bank account's currency */
+    currency?: string;
+
+    /** The answers of each saved intake page, by page key. A key a later save dropped comes back as null. */
+    pages?: Record<string, DynamicFormSavedValues | {sourceOfWealthList?: WiseSourceOfWealthEntry[]}>;
+
+    /** Uploaded file keys, by page key then by field */
+    documents?: Record<string, Record<string, string[]>>;
+
+    /**
+     * What the application still needs, one entry per Wise requirement type.
+     * Built by the server on every send and never stored. Before Submit it lists what the
+     * intake pre-collects; after Submit it is Wise's live review list.
+     */
+    kycRequirements?: WiseKYCRequirement[];
 };
 
 /** The step in an reimbursement account's ach data */
@@ -309,13 +341,18 @@ type ReimbursementAccount = OnyxCommon.OnyxValueWithOfflineFeedback<{
     /** Whether we are saving agreements accepted by user via the API (non USD flow Step 6) */
     isFinishingCorpayBankAccountOnboarding?: boolean;
 
+    /** Whether the Wise business onboarding is being submitted from the terms page */
+    isSubmittingWiseBusinessOnboarding?: boolean;
+
+    /** Whether the last Wise business onboarding submission succeeded. Kept apart from `isSuccess`, which the other bank account flows read. */
+    isWiseBusinessOnboardingSubmitSuccessful?: boolean;
+
     /** Whether we are sending a reminder about filling signer information via the API */
     isSendingReminderForCorpaySignerInformation?: boolean;
 
     /** Where the request is successful */
     isSuccess?: boolean;
 
-    /** A date that indicates the user has been throttled */
     throttledDate?: string;
 
     /** Additional data for the account in setup */
@@ -336,9 +373,18 @@ type ReimbursementAccount = OnyxCommon.OnyxValueWithOfflineFeedback<{
     /** Draft step of the setup flow from Onyx */
     draftStep?: BankAccountStep;
 
-    /** Should display modal to reset data */
     shouldShowResetModal?: boolean;
 }>;
 
 export default ReimbursementAccount;
-export type {Corpay, BankAccountStep, BankAccountSubStep, ACHData, ReimbursementAccountStep, ReimbursementAccountSubStep, ACHDataReimbursementAccount};
+export type {
+    Corpay,
+    WiseBusinessOnboarding,
+    WiseSourceOfWealthEntry,
+    BankAccountStep,
+    BankAccountSubStep,
+    ACHData,
+    ReimbursementAccountStep,
+    ReimbursementAccountSubStep,
+    ACHDataReimbursementAccount,
+};

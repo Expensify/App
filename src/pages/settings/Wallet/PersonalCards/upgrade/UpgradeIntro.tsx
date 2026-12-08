@@ -1,5 +1,5 @@
 import Badge from '@components/Badge';
-import Button from '@components/ButtonComposed';
+import Button from '@components/Button';
 import Icon from '@components/Icon';
 import RenderHTML from '@components/RenderHTML';
 import Text from '@components/Text';
@@ -78,6 +78,7 @@ function UpgradeIntro({onUpgrade, buttonDisabled}: Props) {
                     </View>
                 </View>
                 <Button
+                    sentryLabel={CONST.SENTRY_LABEL.PERSONAL_CARD.UPGRADE_CREATE_WORKSPACE}
                     testID="upgrade-button"
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                     onPress={onUpgrade}

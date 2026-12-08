@@ -1,18 +1,16 @@
+/** At most one of onGrant, onDeny, or resetPermissionFlow fires per permission flow; none fires if the caller aborts the flow or unmounts. */
 type LocationPermissionModalProps = {
-    /** A callback to call when the permission has been granted */
+    /** Called when the permission is granted. */
     onGrant: () => void;
 
-    /** A callback to call when the permission has been denied */
+    /** Called when permission is denied. wasUserInitiated is true when the user tapped "Not now" (false when the OS denied it). */
     onDeny: (wasUserInitiated: boolean) => void;
 
-    /** Should start the permission flow? */
+    /** The flow runs while this is true, and switching it to false closes the prompt. */
     startPermissionFlow: boolean;
 
-    /** Reset the permission flow */
+    /** Called when the flow ends without a decision (e.g. backdrop press or opening OS settings). */
     resetPermissionFlow: () => void;
-
-    /** A callback to call when the initial get location is completed */
-    onInitialGetLocationCompleted?: () => void;
 };
 
 export default LocationPermissionModalProps;

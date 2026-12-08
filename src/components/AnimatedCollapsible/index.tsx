@@ -8,7 +8,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
-import type WithSentryLabel from '@src/types/utils/SentryLabel';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ReactNode} from 'react';
 import type {StyleProp, ViewStyle} from 'react-native';
@@ -18,8 +18,7 @@ import {View} from 'react-native';
 import Animated, {useAnimatedStyle, useDerivedValue, useSharedValue, withTiming} from 'react-native-reanimated';
 import {scheduleOnRN} from 'react-native-worklets';
 
-type AnimatedCollapsibleProps = WithSentryLabel & {
-    /** Whether the component is expanded */
+type AnimatedCollapsibleProps = WithRequiredSentryLabel & {
     isExpanded: boolean;
 
     /** Element that is inside the collapsible area */
@@ -43,7 +42,6 @@ type AnimatedCollapsibleProps = WithSentryLabel & {
     /** Style for the content container */
     contentStyle?: StyleProp<ViewStyle>;
 
-    /** Style for the toggle button */
     expandButtonStyle?: StyleProp<ViewStyle>;
 
     /** Whether the toggle button is disabled */
@@ -52,10 +50,7 @@ type AnimatedCollapsibleProps = WithSentryLabel & {
     /** Callback for when the toggle button is pressed */
     onPress: () => void;
 
-    /** Whether to show the toggle button */
     shouldShowToggleButton?: boolean;
-
-    /** Style for the border bottom */
     borderBottomStyle?: StyleProp<ViewStyle>;
 };
 

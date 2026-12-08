@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import Header from '@components/Header';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
@@ -8,9 +8,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
-import React, {useCallback, useEffect, useRef} from 'react';
+import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
 
 import type {ValidateCodeActionContentProps} from './type';
@@ -23,12 +22,15 @@ function ValidateCodeActionContent({
     descriptionPrimary,
     descriptionSecondary,
     onClose,
+    shouldShowCloseButton = false,
     validateError,
     validatePendingAction,
     validateCodeActionErrorField,
     handleSubmitForm,
     clearError,
+    shouldClearErrorOnClose = true,
     sendValidateCode,
+    validateCodeReasonCode,
     isLoading,
     threeDotsMenuItems = [],
     onThreeDotsButtonPress = () => {},
@@ -36,32 +38,35 @@ function ValidateCodeActionContent({
 }: ValidateCodeActionContentProps) {
     const themeStyles = useThemeStyles();
     const validateCodeFormRef = useRef<ValidateCodeFormHandle>(null);
-    const [validateCodeAction, validateCodeActionMetadata] = useOnyx(ONYXKEYS.VALIDATE_ACTION_CODE);
+    const [validateCodeAction] = useOnyx(ONYXKEYS.VALIDATE_ACTION_CODE);
     const firstRenderRef = useRef(true);
 
     useEffect(() => {
-        // Wait for Onyx to hydrate before deciding, otherwise on reload we read undefined and wrongly re-send
-        if (isLoadingOnyxValue(validateCodeActionMetadata) || !firstRenderRef.current) {
+        if (!firstRenderRef.current) {
             return;
         }
         firstRenderRef.current = false;
 
-        // The validateCode is account-level, so skip sending if one was already requested within the resend window (e.g. a page reload)
+        // The validateCode is account-level, so skip sending if one was already requested within the resend window (e.g. a page reload).
+        // When this screen declares a reason, only suppress if the recent request was for the same flow.
         const requestedAt = validateCodeAction?.lastValidateCodeRequestedAt;
         const sentRecently = !!requestedAt && Date.now() - requestedAt < CONST.REQUEST_CODE_DELAY * CONST.MILLISECONDS_PER_SECOND;
-        if (sentRecently) {
+        const sentRecentlyForSameReason = sentRecently && (!validateCodeReasonCode || validateCodeAction?.lastValidateCodeReason === validateCodeReasonCode);
+        if (sentRecentlyForSameReason) {
             return;
         }
 
         sendValidateCode();
-        // We only want to decide whether to send once Onyx has hydrated, so we depend on the hydration metadata rather than the value
+        // We decide whether to send once, on mount, so later changes to the last request must not run it again
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [sendValidateCode, validateCodeActionMetadata]);
+    }, [sendValidateCode]);
 
-    const hide = useCallback(() => {
-        clearError();
+    const hide = () => {
+        if (shouldClearErrorOnClose) {
+            clearError();
+        }
         onClose?.();
-    }, [onClose, clearError]);
+    };
 
     return (
         <ScreenWrapper
@@ -72,14 +77,18 @@ function ValidateCodeActionContent({
             offlineIndicatorStyle={themeStyles.mtAuto}
             shouldShowOfflineIndicatorInWideScreen
         >
-            <HeaderWithBackButton
-                title={title}
-                onBackButtonPress={hide}
-                threeDotsMenuItems={threeDotsMenuItems}
-                shouldShowThreeDotsButton={threeDotsMenuItems.length > 0}
-                shouldOverlayDots
-                onThreeDotsButtonPress={onThreeDotsButtonPress}
-            />
+            <Header>
+                {!shouldShowCloseButton && <Header.BackButton onPress={hide} />}
+                <Header.Title title={title} />
+                {threeDotsMenuItems.length > 0 && (
+                    <Header.ThreeDotsMenu
+                        items={threeDotsMenuItems}
+                        onIconPress={onThreeDotsButtonPress}
+                        shouldOverlay
+                    />
+                )}
+                {shouldShowCloseButton && <Header.CloseButton onPress={hide} />}
+            </Header>
 
             <ScrollView
                 style={[themeStyles.w100, themeStyles.h100, themeStyles.flex1]}

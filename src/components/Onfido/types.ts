@@ -1,16 +1,32 @@
-import type {OnfidoResult} from '@onfido/react-native-sdk';
-import type {Handle} from 'onfido-sdk-ui/types/Onfido';
+import type CONST from '@src/CONST';
+
 import type {CompleteData} from 'onfido-sdk-ui/types/shared/SdkParameters';
 import type {ForwardedRef} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
-type OnfidoData = CompleteData | OnfidoResult;
+/**
+ * The result shape the native Onfido SDK used to return. The Entrust IDV SDK that replaced it returns a different shape,
+ * so we map its result back to this one to keep the payload sent to the backend unchanged.
+ */
+type NativeOnfidoResult = {
+    document?: {
+        front: {id: string};
+        back?: {id: string};
+    };
+    face?: {
+        id: string;
+        variant: ValueOf<typeof CONST.ONFIDO.NATIVE_FACE_VARIANT>;
+    };
+};
+
+type OnfidoData = CompleteData | NativeOnfidoResult;
 
 type OnfidoDataWithApplicantID = OnfidoData & {
     applicantID: OnyxEntry<string>;
 };
 
-type OnfidoElement = HTMLDivElement & {onfidoOut?: Handle};
+type OnfidoElement = HTMLDivElement;
 
 type OnfidoProps = {
     /** Token used to initialize the Onfido SDK */
@@ -25,12 +41,7 @@ type OnfidoProps = {
     /** Called when Onfido throws an error */
     onError: (error?: string) => void;
 
-    /** Reference to the outer element */
     ref?: ForwardedRef<OnfidoElement>;
 };
 
-type OnfidoError = Error & {
-    type?: string;
-};
-
-export type {OnfidoProps, OnfidoElement, OnfidoData, OnfidoDataWithApplicantID, OnfidoError};
+export type {OnfidoProps, OnfidoElement, OnfidoData, OnfidoDataWithApplicantID, NativeOnfidoResult};

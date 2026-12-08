@@ -6,6 +6,7 @@ import {hasInvoicingDetails} from '@userActions/Policy/Policy';
 
 import type {IOUType} from '@src/CONST';
 import type * as OnyxTypes from '@src/types/onyx';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -15,9 +16,6 @@ type UseConfirmationCtaTextParams = {
 
     /** Whether the current IOU type is invoice */
     isTypeInvoice: boolean;
-
-    /** Whether the current IOU type is track-expense */
-    isTypeTrackExpense: boolean;
 
     /** Whether the current IOU type is split */
     isTypeSplit: boolean;
@@ -46,21 +44,20 @@ type UseConfirmationCtaTextParams = {
     /** Whether the transaction is a per-diem request */
     isPerDiemRequest: boolean;
 
-    /** Whether the new manual expense flow beta is enabled */
-    isNewManualExpenseFlowEnabled: boolean;
+    /** Sentry label of the confirm button, which the single option shares */
+    sentryLabel: SentryLabel;
 };
 
 /**
  * Computes the primary confirm button label for the Money Request confirmation flow.
  *
- * Picks between create / create-with-amount / split / invoice / next variants based on
- * the IOU type, manual-expense-flow beta, bulk-expense count, and amount, returning a
- * single-entry DropdownOption array shaped for the ButtonWithDropdownMenu consumer.
+ * Picks between create / split / invoice / next variants based on the IOU type and
+ * bulk-expense count, returning a single-entry DropdownOption array shaped for the
+ * ButtonWithDropdownMenu consumer.
  */
 function useConfirmationCtaText({
     expensesNumber,
     isTypeInvoice,
-    isTypeTrackExpense,
     isTypeSplit,
     isTypeRequest,
     iouAmount,
@@ -70,7 +67,7 @@ function useConfirmationCtaText({
     receiptPath,
     isDistanceRequestWithPendingRoute,
     isPerDiemRequest,
-    isNewManualExpenseFlowEnabled,
+    sentryLabel,
 }: UseConfirmationCtaTextParams): Array<DropdownOption<string>> {
     const {translate} = useLocalize();
 
@@ -83,34 +80,22 @@ function useConfirmationCtaText({
         } else {
             text = translate('common.next');
         }
-    } else if (isTypeTrackExpense) {
-        text = translate('iou.createExpense');
-        if (iouAmount !== 0 && !isNewManualExpenseFlowEnabled) {
-            text = translate('iou.createExpenseWithAmount', {amount: formattedAmount});
-        }
     } else if (isTypeSplit && iouAmount === 0) {
         text = translate('iou.splitExpense');
     } else if ((receiptPath && isTypeRequest) || isDistanceRequestWithPendingRoute || isPerDiemRequest) {
+        // Sits between the two split branches on purpose: a non-zero split with a pending distance route or per diem
+        // keeps the create copy rather than falling through to "Split expense".
         text = translate('iou.createExpense');
-        if (iouAmount !== 0 && !isNewManualExpenseFlowEnabled) {
-            text = translate('iou.createExpenseWithAmount', {amount: formattedAmount});
-        }
     } else if (isTypeSplit) {
-        text = translate('iou.splitAmount', formattedAmount);
-        if (isNewManualExpenseFlowEnabled) {
-            text = translate('iou.splitExpense');
-        }
-    } else if (iouAmount === 0) {
-        text = translate('iou.createExpense');
-    } else if (isNewManualExpenseFlowEnabled) {
-        text = translate('iou.createExpense');
+        text = translate('iou.splitExpense');
     } else {
-        text = translate('iou.createExpenseWithAmount', {amount: formattedAmount});
+        text = translate('iou.createExpense');
     }
     return [
         {
             text: text[0].toUpperCase() + text.slice(1),
             value: iouType,
+            sentryLabel,
         },
     ];
 }

@@ -1,14 +1,19 @@
 /**
- * Returns the confirm-approval handler shared by the report-preview Approve and Pay buttons,
- * handling delegate-access restrictions, held expenses, and the approveMoneyRequest call.
+ * Returns the confirm-approval handler for the report-preview Approve button, handling delegate-access and
+ * locked-account restrictions and the approveMoneyRequest call. The partial/full choice for reports with held expenses is
+ * surfaced up front by `ExpenseHeaderApprovalButton`, so it arrives here as the `full` flag.
  */
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
+import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 
+import useConfirmApproveReportViolations from '@hooks/useConfirmApproveReportViolations';
+import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 
-import {hasHeldExpensesFromTransactions as hasHeldExpensesReportUtils} from '@libs/ReportUtils';
+import {filterRulesForPolicy} from '@libs/RuleUtils';
 
 import {approveMoneyRequest} from '@userActions/IOU/ReportWorkflow';
 
@@ -24,41 +29,53 @@ import {useReportPreviewActions, useReportPreviewActionState} from './MoneyReque
 
 function useConfirmApproveReportAction(actionButtonData: ReturnType<typeof useReportPreviewActionButtonData>, transactions: Transaction[], hasViolations: boolean) {
     const currentUserDetails = useCurrentUserPersonalDetails();
+    const {getCurrencyDecimals} = useCurrencyListActions();
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const {isBetaEnabled} = usePermissions();
     const {isDelegateAccessRestricted} = useDelegateNoAccessState();
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
-    const {shouldShowPayButton} = useReportPreviewActionState();
-    const {startApprovedAnimation, onHoldMenuOpen} = useReportPreviewActions();
-    const [betas] = useOnyx(ONYXKEYS.BETAS);
+    const {isAccountLocked} = useLockedAccountState();
+    const {showLockedAccountModal} = useLockedAccountActions();
+    const {startApprovedAnimation} = useReportPreviewActions();
+    const {isChatReportArchived} = useReportPreviewActionState();
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
+    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: (allRules) => filterRulesForPolicy(allRules, actionButtonData.iouReport?.policyID)});
+    const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
 
-    const {iouReport, policy, ownerLogin, userBillingGracePeriodEnds, iouReportNextStep, amountOwed, ownerBillingGracePeriodEnd, delegateEmail, delegateAccountID} = actionButtonData;
+    const {iouReport, policy, ownerLogin, userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd, delegateEmail, delegateAccountID} = actionButtonData;
+    const confirmApproveReportViolations = useConfirmApproveReportViolations({report: iouReport, policy});
 
-    return () => {
+    return (full = true) => {
         if (isDelegateAccessRestricted) {
             showDelegateNoAccessModal();
-        } else if (hasHeldExpensesReportUtils(transactions)) {
-            onHoldMenuOpen(CONST.IOU.REPORT_ACTION_TYPE.APPROVE, undefined, shouldShowPayButton);
+        } else if (isAccountLocked) {
+            showLockedAccountModal();
         } else {
-            approveMoneyRequest({
-                expenseReport: iouReport,
-                expenseReportPolicy: policy,
-                currentUserAccountIDParam: currentUserDetails.accountID,
-                currentUserEmailParam: currentUserDetails.email ?? '',
-                hasViolations,
-                isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
-                expenseReportCurrentNextStepDeprecated: iouReportNextStep,
-                betas,
-                userBillingGracePeriodEnds,
-                amountOwed,
-                ownerBillingGracePeriodEnd,
-                ownerLogin,
-                full: true,
-                onApproved: startApprovedAnimation,
-                delegateEmail,
-                delegateAccountID,
-                isTrackIntentUser,
-            });
+            confirmApproveReportViolations(() => {
+                approveMoneyRequest({
+                    personalDetailsByLogins: getPersonalDetailsByLogin(),
+                    getCurrencyDecimals,
+                    expenseReport: iouReport,
+                    expenseReportTransactions: transactions,
+                    expenseReportPolicy: policy,
+                    rules,
+                    currentUserAccountIDParam: currentUserDetails.accountID,
+                    currentUserEmailParam: currentUserDetails.email ?? '',
+                    hasViolations,
+                    isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
+                    userBillingGracePeriodEnds,
+                    amountOwed,
+                    ownerBillingGracePeriodEnd,
+                    ownerLogin,
+                    full,
+                    onApproved: startApprovedAnimation,
+                    delegateEmail,
+                    delegateAccountID,
+                    isTrackIntentUser,
+                    allTransactionViolations,
+                    isChatReportArchived,
+                });
+            }, full);
         }
     };
 }

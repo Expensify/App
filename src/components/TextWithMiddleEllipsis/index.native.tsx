@@ -5,22 +5,21 @@ import type {StyleProp, TextStyle} from 'react-native';
 import React from 'react';
 
 type TextWithMiddleEllipsisProps = {
-    /** The text to display */
     text: string;
-
-    /** Additional styles */
     style?: StyleProp<TextStyle>;
-
-    /** Additional text styles */
     textStyle?: StyleProp<TextStyle>;
+
+    /** Lets another element point at the text, for example to be described by it */
+    nativeID?: string;
 };
 
-function TextWithMiddleEllipsis({text, style, textStyle}: TextWithMiddleEllipsisProps) {
+function TextWithMiddleEllipsis({text, style, textStyle, nativeID}: TextWithMiddleEllipsisProps) {
     return (
         <Text
             style={[style, textStyle]}
             ellipsizeMode="middle"
             numberOfLines={1}
+            nativeID={nativeID}
         >
             {text}
         </Text>

@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
@@ -6,8 +6,8 @@ import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelec
 import Text from '@components/Text';
 import TextLink from '@components/TextLink';
 
+import useCanConfigureCurrencyConversionFees from '@hooks/useCanConfigureCurrencyConversionFees';
 import useLocalize from '@hooks/useLocalize';
-import usePermissions from '@hooks/usePermissions';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getLatestErrorField} from '@libs/ErrorUtils';
@@ -24,7 +24,7 @@ import {clearPolicyErrorField, setWorkspaceCurrencyConversionFeesPreference} fro
 import CONST from '@src/CONST';
 import type SCREENS from '@src/SCREENS';
 
-import React from 'react';
+import React, {useState} from 'react';
 
 type CurrencyConversionFeesPreferenceKey = typeof CONST.POLICY.GLOBAL_REIMBURSEMENT_FX_PREFERENCE.COMPANY | typeof CONST.POLICY.GLOBAL_REIMBURSEMENT_FX_PREFERENCE.EMPLOYEE;
 
@@ -40,27 +40,34 @@ type CurrencyConversionFeesItem = {
 function WorkspaceWorkflowsCurrencyConversionFeesPage({policy, route}: WorkspaceWorkflowsCurrencyConversionFeesPageProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    const {isBetaEnabled} = usePermissions();
+    const canConfigureCurrencyConversionFees = useCanConfigureCurrencyConversionFees(policy);
 
     const selectedPreference = policy?.globalReimbursementFXPreferCompany
         ? CONST.POLICY.GLOBAL_REIMBURSEMENT_FX_PREFERENCE.COMPANY
         : CONST.POLICY.GLOBAL_REIMBURSEMENT_FX_PREFERENCE.EMPLOYEE;
 
+    const [draftPreference, setDraftPreference] = useState<CurrencyConversionFeesPreferenceKey>();
+    const currentPreference = draftPreference ?? selectedPreference;
+
     const items: CurrencyConversionFeesItem[] = [
         {
             text: translate('workflowsCurrencyConversionFeesPage.companyPays'),
             keyForList: CONST.POLICY.GLOBAL_REIMBURSEMENT_FX_PREFERENCE.COMPANY,
-            isSelected: selectedPreference === CONST.POLICY.GLOBAL_REIMBURSEMENT_FX_PREFERENCE.COMPANY,
+            isSelected: currentPreference === CONST.POLICY.GLOBAL_REIMBURSEMENT_FX_PREFERENCE.COMPANY,
         },
         {
             text: translate('workflowsCurrencyConversionFeesPage.employeePays'),
             keyForList: CONST.POLICY.GLOBAL_REIMBURSEMENT_FX_PREFERENCE.EMPLOYEE,
-            isSelected: selectedPreference === CONST.POLICY.GLOBAL_REIMBURSEMENT_FX_PREFERENCE.EMPLOYEE,
+            isSelected: currentPreference === CONST.POLICY.GLOBAL_REIMBURSEMENT_FX_PREFERENCE.EMPLOYEE,
         },
     ];
 
     const onSelectPreference = (item: CurrencyConversionFeesItem) => {
-        const shouldPreferCompany = item.keyForList === CONST.POLICY.GLOBAL_REIMBURSEMENT_FX_PREFERENCE.COMPANY;
+        setDraftPreference(item.keyForList);
+    };
+
+    const saveCurrencyConversionFeesPreference = () => {
+        const shouldPreferCompany = currentPreference === CONST.POLICY.GLOBAL_REIMBURSEMENT_FX_PREFERENCE.COMPANY;
         if (!!policy?.id && shouldPreferCompany !== !!policy.globalReimbursementFXPreferCompany) {
             setWorkspaceCurrencyConversionFeesPreference(policy.id, shouldPreferCompany, policy.globalReimbursementFXPreferCompany);
         }
@@ -68,10 +75,18 @@ function WorkspaceWorkflowsCurrencyConversionFeesPage({policy, route}: Workspace
         Navigation.goBack();
     };
 
+    const confirmButtonOptions = {
+        showButton: true,
+        text: translate('common.save'),
+        onConfirm: saveCurrencyConversionFeesPreference,
+        isDisabled: currentPreference === selectedPreference,
+    };
+
     const listHeaderContent = (
         <Text style={[styles.mh5, styles.mv3, styles.textLabelSupportingNormal]}>
             {translate('workflowsCurrencyConversionFeesPage.subtitle')}{' '}
             <TextLink
+                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.CURRENCY_CONVERSION_FEES_LEARN_MORE_LINK}
                 style={[styles.textLabel, styles.link]}
                 href={CONST.ENABLE_GLOBAL_REIMBURSEMENT_HELP_URL}
             >
@@ -87,20 +102,13 @@ function WorkspaceWorkflowsCurrencyConversionFeesPage({policy, route}: Workspace
             featureName={CONST.POLICY.MORE_FEATURES.ARE_WORKFLOWS_ENABLED}
             policyFeature={CONST.POLICY.POLICY_FEATURE.WORKFLOWS_PAYMENTS}
             policyFeatureAccess={CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE}
-            shouldBeBlocked={
-                !isBetaEnabled(CONST.BETAS.GLOBAL_REIMBURSEMENTS) ||
-                !isBetaEnabled(CONST.BETAS.GLOBAL_REIMBURSEMENT_FX) ||
-                policy?.reimbursementChoice !== CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES
-            }
+            shouldBeBlocked={!canConfigureCurrencyConversionFees}
         >
             <ScreenWrapper
                 enableEdgeToEdgeBottomSafeAreaPadding
                 testID="WorkspaceWorkflowsCurrencyConversionFeesPage"
             >
-                <HeaderWithBackButton
-                    title={translate('workflowsCurrencyConversionFeesPage.title')}
-                    onBackButtonPress={Navigation.goBack}
-                />
+                <HeaderWithBackButtonAndTitle title={translate('workflowsCurrencyConversionFeesPage.title')} />
                 <OfflineWithFeedback
                     pendingAction={policy?.pendingFields?.globalReimbursementFXPreferCompany}
                     errors={getLatestErrorField(policy ?? {}, CONST.POLICY.COLLECTION_KEYS.GLOBAL_REIMBURSEMENT_FX_PREFER_COMPANY)}
@@ -114,6 +122,7 @@ function WorkspaceWorkflowsCurrencyConversionFeesPage({policy, route}: Workspace
                         onSelectRow={onSelectPreference}
                         initiallyFocusedItemKey={selectedPreference}
                         customListHeaderContent={listHeaderContent}
+                        confirmButtonOptions={confirmButtonOptions}
                         addBottomSafeAreaPadding
                     />
                 </OfflineWithFeedback>

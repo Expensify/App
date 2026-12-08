@@ -7,9 +7,9 @@ inputs:
   PROPOSAL_POLICE_API_KEY:
     description: 'OpenAI API key for accessing AI services'
     required: true
-  PROPOSAL_POLICE_ASSISTANT_ID:
-    description: 'OpenAI Assistant ID for personalized AI assistant'
-    required: true
+  OS_BOTIFY_TOKEN:
+    description: OSBotify token for org team membership (read:org). Absent on fork-triggered runs, which don't receive org secrets.
+    required: false
 runs:
   using: 'node24'
   main: './index.js'

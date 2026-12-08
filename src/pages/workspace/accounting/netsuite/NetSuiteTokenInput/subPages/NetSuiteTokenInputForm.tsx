@@ -6,7 +6,9 @@ import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
+import useEnvironment from '@hooks/useEnvironment';
 import useLocalize from '@hooks/useLocalize';
+import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -16,53 +18,62 @@ import {isMobileSafari} from '@libs/Browser';
 import {addErrorMessage} from '@libs/ErrorUtils';
 import Parser from '@libs/Parser';
 
+import NetSuiteTokenAuthenticationLink from '@pages/workspace/accounting/netsuite/NetSuiteTokenInput/NetSuiteTokenAuthenticationLink';
 import type {CustomSubPageTokenInputProps} from '@pages/workspace/accounting/netsuite/types';
+import {hasNetSuiteOAuthConnection} from '@pages/workspace/accounting/netsuite/utils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/NetSuiteTokenInputForm';
 
-import React, {useCallback} from 'react';
+import {authTokenTypeSelector} from '@selectors/Session';
+import React from 'react';
 import {View} from 'react-native';
 
-function NetSuiteTokenInputForm({onNext, policyID}: CustomSubPageTokenInputProps) {
+import connectToNetSuiteOAuthSetup from './connectToNetSuiteOAuthSetup';
+
+function NetSuiteTokenInputForm({onNext, policyID, isOAuthFlow, isMigration, shouldShowTokenAuthenticationLink}: CustomSubPageTokenInputProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const policy = usePolicy(policyID);
     const {inputCallbackRef} = useAutoFocusInput();
+    const {environmentURL} = useEnvironment();
+    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
 
-    const formInputs = Object.values(INPUT_IDS);
+    const formInputs = isOAuthFlow ? [INPUT_IDS.NETSUITE_ACCOUNT_ID] : Object.values(INPUT_IDS);
 
-    const validate = useCallback(
-        (formValues: FormOnyxValues<typeof ONYXKEYS.FORMS.NETSUITE_TOKEN_INPUT_FORM>) => {
-            const errors: FormInputErrors<typeof ONYXKEYS.FORMS.NETSUITE_TOKEN_INPUT_FORM> = {};
+    const validate = (formValues: FormOnyxValues<typeof ONYXKEYS.FORMS.NETSUITE_TOKEN_INPUT_FORM>) => {
+        const errors: FormInputErrors<typeof ONYXKEYS.FORMS.NETSUITE_TOKEN_INPUT_FORM> = {};
+        const inputs = isOAuthFlow ? [INPUT_IDS.NETSUITE_ACCOUNT_ID] : Object.values(INPUT_IDS);
 
-            for (const formInput of formInputs) {
-                if (formValues[formInput]) {
-                    continue;
-                }
-                addErrorMessage(errors, formInput, translate('common.error.fieldRequired'));
+        for (const formInput of inputs) {
+            if (formValues[formInput]) {
+                continue;
             }
-            return errors;
-        },
-        [formInputs, translate],
-    );
+            addErrorMessage(errors, formInput, translate('common.error.fieldRequired'));
+        }
+        return errors;
+    };
 
-    const connectPolicy = useCallback(
-        (formValues: FormOnyxValues<typeof ONYXKEYS.FORMS.NETSUITE_TOKEN_INPUT_FORM>) => {
-            if (!policyID) {
-                return;
-            }
+    const connectPolicy = (formValues: FormOnyxValues<typeof ONYXKEYS.FORMS.NETSUITE_TOKEN_INPUT_FORM>) => {
+        if (!policyID) {
+            return;
+        }
 
-            if (shouldUseUpdateNetSuiteTokens(policy)) {
-                updateNetSuiteTokens(policyID, formValues);
-            } else {
-                connectPolicyToNetSuite(policyID, formValues);
-            }
-            onNext();
-        },
-        [onNext, policyID, policy],
-    );
+        if (isOAuthFlow) {
+            connectToNetSuiteOAuthSetup(policyID, formValues[INPUT_IDS.NETSUITE_ACCOUNT_ID], environmentURL, isMigration, session);
+            return;
+        }
+
+        // An OAuth connection is unverified until its first sync succeeds, but it can hold the settings of the TBA connection that it replaced.
+        // A new connection resets those settings. Therefore the form always updates the tokens of an OAuth connection.
+        if (hasNetSuiteOAuthConnection(policy) || shouldUseUpdateNetSuiteTokens(policy)) {
+            updateNetSuiteTokens(policyID, formValues);
+        } else {
+            connectPolicyToNetSuite(policyID, formValues);
+        }
+        onNext();
+    };
 
     return (
         <>
@@ -72,10 +83,12 @@ function NetSuiteTokenInputForm({onNext, policyID}: CustomSubPageTokenInputProps
                 style={[styles.flexGrow1, styles.ph5]}
                 validate={validate}
                 onSubmit={connectPolicy}
-                submitButtonText={translate('common.confirm')}
+                submitButtonText={translate(isOAuthFlow ? 'workspace.accounting.setup' : 'common.confirm')}
                 shouldValidateOnBlur
                 shouldValidateOnChange
                 addBottomSafeAreaPadding={!isMobileSafari()}
+                keyboardSubmitBehavior={isOAuthFlow ? CONST.KEYBOARD_SUBMIT_BEHAVIOR.SUBMIT_ONLY : undefined}
+                shouldShowLoadingImmediatelyOnPress={!isOAuthFlow}
             >
                 {formInputs.map((formInput, index) => (
                     <View
@@ -90,8 +103,9 @@ function NetSuiteTokenInputForm({onNext, policyID}: CustomSubPageTokenInputProps
                             aria-label={translate(`workspace.netsuite.tokenInput.formSteps.enterCredentials.formInputs.${formInput}`)}
                             role={CONST.ROLE.PRESENTATION}
                             spellCheck={false}
+                            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                         />
-                        {formInput === INPUT_IDS.NETSUITE_ACCOUNT_ID && (
+                        {formInput === INPUT_IDS.NETSUITE_ACCOUNT_ID && !isOAuthFlow && (
                             <View style={[styles.flexRow, styles.pt2]}>
                                 <RenderHTML
                                     html={`<comment><muted-text>${Parser.replace(
@@ -102,6 +116,7 @@ function NetSuiteTokenInputForm({onNext, policyID}: CustomSubPageTokenInputProps
                         )}
                     </View>
                 ))}
+                {shouldShowTokenAuthenticationLink && <NetSuiteTokenAuthenticationLink policyID={policyID} />}
             </FormProvider>
         </>
     );

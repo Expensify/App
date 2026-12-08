@@ -5,9 +5,13 @@ import CONST from '@src/CONST';
 import type {Country} from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import type {OnyxFormKey} from '@src/ONYXKEYS';
+import type ONYXKEYS from '@src/ONYXKEYS';
+import type {HomeAddressForm} from '@src/types/form/HomeAddressForm';
+import type ADDRESS_INPUT_IDS from '@src/types/form/HomeAddressForm';
 import type {Report, TaxRates} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
 import {addYears, endOfMonth, format, isAfter, isBefore, isSameDay, isValid, isWithinInterval, parse, parseISO, startOfDay, subYears} from 'date-fns';
 import {CONST as COMMON_CONST, PUBLIC_DOMAINS_SET, Str, TLD_REGEX, Url} from 'expensify-common';
@@ -15,7 +19,9 @@ import isEmpty from 'lodash/isEmpty';
 import isObject from 'lodash/isObject';
 
 import {getMonthFromExpirationDateString, getYearFromExpirationDateString} from './CardUtils';
+import containsHtmlTag from './containsHtmlTag';
 import DateUtils from './DateUtils';
+import {addErrorMessage} from './ErrorUtils';
 import {getPhoneNumberWithoutSpecialChars} from './LoginUtils';
 import {parsePhoneNumber} from './PhoneNumber';
 import StringUtils from './StringUtils';
@@ -130,7 +136,7 @@ function isValidPastDate(date: string | Date): boolean {
  * Used to validate a value that is "required".
  * @param value - field value
  */
-function isRequiredFulfilled(value?: FormValue | number[] | string[] | Record<string, string>): boolean {
+function isRequiredFulfilled(value?: unknown): boolean {
     if (!value) {
         return false;
     }
@@ -160,11 +166,40 @@ function getFieldRequiredErrors<TFormID extends OnyxFormKey>(
     const errors: FormInputErrors<TFormID> = {};
 
     for (const fieldKey of requiredFields) {
-        if (isRequiredFulfilled(values[fieldKey] as FormValue)) {
+        if (isRequiredFulfilled(values[fieldKey])) {
             continue;
         }
 
         errors[fieldKey] = translate('common.error.fieldRequired');
+    }
+
+    return errors;
+}
+
+/**
+ * Builds the errors for a first and last name that a display name is made of.
+ */
+function getDisplayNameErrors(firstName: string, lastName: string, translate: LocalizedTranslate): FormInputErrors<typeof ONYXKEYS.FORMS.DISPLAY_NAME_FORM> {
+    const errors: FormInputErrors<typeof ONYXKEYS.FORMS.DISPLAY_NAME_FORM> = {};
+
+    if (!isValidDisplayName(firstName)) {
+        addErrorMessage(errors, 'firstName', translate('personalDetails.error.hasInvalidCharacter'));
+    } else if (firstName.length > CONST.DISPLAY_NAME.MAX_LENGTH) {
+        addErrorMessage(errors, 'firstName', translate('common.error.characterLimitExceedCounter', firstName.length, CONST.DISPLAY_NAME.MAX_LENGTH));
+    } else if (!isRequiredFulfilled(firstName)) {
+        addErrorMessage(errors, 'firstName', translate('personalDetails.error.requiredFirstName'));
+    }
+    if (doesContainReservedWord(firstName, CONST.DISPLAY_NAME.RESERVED_NAMES)) {
+        addErrorMessage(errors, 'firstName', translate('personalDetails.error.containsReservedWord'));
+    }
+
+    if (!isValidDisplayName(lastName)) {
+        addErrorMessage(errors, 'lastName', translate('personalDetails.error.hasInvalidCharacter'));
+    } else if (lastName.length > CONST.DISPLAY_NAME.MAX_LENGTH) {
+        addErrorMessage(errors, 'lastName', translate('common.error.characterLimitExceedCounter', lastName.length, CONST.DISPLAY_NAME.MAX_LENGTH));
+    }
+    if (doesContainReservedWord(lastName, CONST.DISPLAY_NAME.RESERVED_NAMES)) {
+        addErrorMessage(errors, 'lastName', translate('personalDetails.error.containsReservedWord'));
     }
 
     return errors;
@@ -219,7 +254,7 @@ function getCountryZipRegexDetails(country?: Country | ''): CountryZipRegex | un
         return undefined;
     }
 
-    return COMMON_CONST.COUNTRY_ZIP_REGEX_DATA[country] as CountryZipRegex | undefined;
+    return COMMON_CONST.COUNTRY_ZIP_REGEX_DATA[country];
 }
 
 function isValidZipCodeForCountry(zipCode: string, country?: Country | ''): boolean {
@@ -231,6 +266,60 @@ function isValidZipCodeForCountry(zipCode: string, country?: Country | ''): bool
     }
 
     return COMMON_CONST.GENERIC_ZIP_CODE_REGEX.test(normalizedZipCode);
+}
+
+/** Values of the address inputs rendered by AddressFields */
+type AddressFieldValues = Partial<Pick<HomeAddressForm, ValueOf<typeof ADDRESS_INPUT_IDS>>>;
+
+/** Errors for the address inputs rendered by AddressFields */
+type AddressFieldErrors = Partial<Record<keyof AddressFieldValues, string>>;
+
+/** Legal name inputs an Expensify Card is shipped or activated with */
+type LegalNameValues = Partial<Record<'legalFirstName' | 'legalLastName', string>>;
+
+/** Character, length and reserved word errors for the legal name an Expensify Card is shipped or activated with */
+function getLegalNameErrors(values: LegalNameValues, translate: LocalizedTranslate): LegalNameValues {
+    const errors: LegalNameValues = {};
+    for (const legalNameInputID of ['legalFirstName', 'legalLastName'] as const) {
+        const legalName = values[legalNameInputID];
+        if (!legalName) {
+            continue;
+        }
+        if (!isValidDisplayName(legalName)) {
+            errors[legalNameInputID] = translate('privatePersonalDetails.error.cannotIncludeCommaOrSemicolon');
+        } else if (legalName.length > CONST.LEGAL_NAME.MAX_LENGTH) {
+            errors[legalNameInputID] = translate('common.error.characterLimitExceedCounter', legalName.length, CONST.LEGAL_NAME.MAX_LENGTH);
+        } else if (doesContainReservedWord(legalName, CONST.DISPLAY_NAME.RESERVED_NAMES)) {
+            errors[legalNameInputID] = translate('personalDetails.error.containsReservedWord');
+        }
+    }
+    return errors;
+}
+
+/** Length and zip format errors for the inputs rendered by AddressFields */
+function getAddressFieldErrors(values: AddressFieldValues, translate: LocalizedTranslate): AddressFieldErrors {
+    const errors: AddressFieldErrors = {};
+    for (const addressInputID of ['addressLine1', 'addressLine2', 'city'] as const) {
+        const addressPart = values[addressInputID] ?? '';
+        if (addressPart.length > CONST.FORM_CHARACTER_LIMIT) {
+            errors[addressInputID] = translate('common.error.characterLimitExceedCounter', addressPart.length, CONST.FORM_CHARACTER_LIMIT);
+        }
+    }
+    for (const streetInputID of ['addressLine1', 'addressLine2'] as const) {
+        const street = values[streetInputID] ?? '';
+        // Cards can ship to a PO box, so only a street with invalid characters is rejected
+        if (street && !errors[streetInputID] && getInvalidAddressErrorTranslationPath(street) === 'bankAccount.error.addressStreet') {
+            errors[streetInputID] = translate('bankAccount.error.addressStreet');
+        }
+    }
+    const state = values.state ?? '';
+    if (values.country !== CONST.COUNTRY.US && state.length > CONST.STATE_CHARACTER_LIMIT) {
+        errors.state = translate('common.error.characterLimitExceedCounter', state.length, CONST.STATE_CHARACTER_LIMIT);
+    }
+    if (values.zipPostCode && !isValidZipCodeForCountry(values.zipPostCode, values.country)) {
+        errors.zipPostCode = translate('privatePersonalDetails.error.incorrectZipFormat', getCountryZipRegexDetails(values.country)?.samples);
+    }
+    return errors;
 }
 
 function isValidPaymentZipCode(zipCode: string): boolean {
@@ -341,27 +430,6 @@ function isValidUSPhone(phoneNumber = '', isCountryCodeOptional?: boolean): bool
     return parsedPhoneNumber.possible && validUSRegionCodes.includes(parsedPhoneNumber.regionCode ?? '');
 }
 
-/**
- * Validates a phone number from the North American Numbering Plan (+1 calling code).
- * Accepts the US, US territories, and Canada. Canada shares the +1 calling code under NANP
- * but parses to its own ISO region code (CA), so isValidUSPhone rejects it.
- */
-function isValidNANPPhone(phoneNumber = '', isCountryCodeOptional?: boolean): boolean {
-    const phone = phoneNumber || '';
-    const regionCode = isCountryCodeOptional ? CONST.COUNTRY.US : undefined;
-
-    // When we pass regionCode as an option to parsePhoneNumber it wrongly assumes inputs like '=15123456789' as valid
-    // so we need to check if it is a valid phone.
-    if (regionCode && !Str.isValidPhoneFormat(phone)) {
-        return false;
-    }
-
-    const parsedPhoneNumber = parsePhoneNumber(phone, {regionCode});
-
-    const validNANPRegionCodes: string[] = [CONST.COUNTRY.US, CONST.COUNTRY.PR, CONST.COUNTRY.GU, CONST.COUNTRY.VI, CONST.COUNTRY.AS, CONST.COUNTRY.MP, CONST.COUNTRY.CA];
-    return parsedPhoneNumber.possible && validNANPRegionCodes.includes(parsedPhoneNumber.regionCode ?? '');
-}
-
 function isValidPhoneNumber(phoneNumber: string): boolean {
     if (!CONST.ACCEPTED_PHONE_CHARACTER_REGEX.test(phoneNumber) || CONST.REPEATED_SPECIAL_CHAR_PATTERN.test(phoneNumber)) {
         return false;
@@ -422,10 +490,11 @@ function isValidDisplayName(name: string): boolean {
 }
 
 /**
- * Checks that the provided legal name doesn't contain special characters
+ * Checks that the provided name on card does not contain HTML-like tags (e.g. `<script>`).
+ * Lone `<` or `>` characters are allowed; the backend sanitizes the value before embossing.
  */
-function isValidLegalName(name: string): boolean {
-    return CONST.REGEX.ALPHABETIC_AND_LATIN_CHARS.test(name);
+function isValidNameOnCard(name: string): boolean {
+    return !CONST.REGEX.NAME_ON_CARD_INVALID_CHARS.test(name);
 }
 
 /**
@@ -715,7 +784,7 @@ type EUCountry = keyof typeof CONST.ALL_EUROPEAN_UNION_COUNTRIES;
  * Validates the given value if it is EU member country
  * @param country
  */
-function isEUMember(country: Country | ''): boolean {
+function isEUMember(country: Country | ''): country is EUCountry {
     return country in CONST.ALL_EUROPEAN_UNION_COUNTRIES;
 }
 
@@ -736,7 +805,7 @@ function isValidEURegistrationNumber(registrationNumber: string, country: EUCoun
  */
 function isValidRegistrationNumber(registrationNumber: string, country: Country | '') {
     if (isEUMember(country)) {
-        return isValidEURegistrationNumber(registrationNumber, country as EUCountry);
+        return isValidEURegistrationNumber(registrationNumber, country);
     }
 
     switch (country) {
@@ -759,7 +828,10 @@ function isValidRegistrationNumber(registrationNumber: string, country: Country 
  */
 function isValidInputLength(inputValue: string, byteLength: number) {
     const valueByteLength = StringUtils.getUTF8ByteLength(inputValue);
-    return {isValid: valueByteLength <= byteLength, byteLength: valueByteLength};
+    return {
+        isValid: valueByteLength <= byteLength,
+        byteLength: valueByteLength,
+    };
 }
 
 /**
@@ -828,6 +900,77 @@ function isInvalidMerchantValue(merchant?: string): boolean {
     return merchant === '' || merchant === CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT || merchant === CONST.TRANSACTION.DEFAULT_MERCHANT;
 }
 
+type MerchantValidationError =
+    | {type: typeof CONST.INPUT_VALIDATION_ERRORS.REQUIRED}
+    | {type: typeof CONST.INPUT_VALIDATION_ERRORS.INVALID}
+    | {type: typeof CONST.INPUT_VALIDATION_ERRORS.TOO_LONG; byteLength: number};
+
+/**
+ * Copy for a merchant validation error on the merchant form.
+ */
+function getMerchantErrorMessage(translate: LocalizedTranslate, error: MerchantValidationError): string {
+    // Disabling the default-case lint rule here is actually safer as this forces us to make the switch cases exhaustive
+    // eslint-disable-next-line default-case
+    switch (error.type) {
+        case CONST.INPUT_VALIDATION_ERRORS.REQUIRED:
+            return translate('common.error.fieldRequired');
+        case CONST.INPUT_VALIDATION_ERRORS.INVALID:
+            return translate('iou.error.invalidMerchant');
+        case CONST.INPUT_VALIDATION_ERRORS.TOO_LONG:
+            return translate('common.error.characterLimitExceedCounter', error.byteLength, CONST.MERCHANT_NAME_MAX_BYTES);
+    }
+}
+
+/**
+ * Returns the first merchant validation error (required, invalid value, or too long), or `undefined` if the merchant is valid.
+ */
+function getMerchantError(merchant: string | undefined, isMerchantRequired: boolean): MerchantValidationError | undefined {
+    const trimmedMerchant = merchant?.trim() ?? '';
+
+    if (isMerchantRequired && !trimmedMerchant) {
+        return {type: CONST.INPUT_VALIDATION_ERRORS.REQUIRED};
+    }
+    if (trimmedMerchant && isInvalidMerchantValue(trimmedMerchant)) {
+        return {type: CONST.INPUT_VALIDATION_ERRORS.INVALID};
+    }
+    const {isValid: isLengthValid, byteLength} = isValidInputLength(trimmedMerchant, CONST.MERCHANT_NAME_MAX_BYTES);
+    if (!isLengthValid) {
+        return {type: CONST.INPUT_VALIDATION_ERRORS.TOO_LONG, byteLength};
+    }
+    return undefined;
+}
+
+/**
+ * The error for a merchant edited outside the merchant form, checked the way the form checks it, or `undefined` when
+ * the merchant can be saved.
+ */
+function getInlineMerchantErrorMessage(translate: LocalizedTranslate, merchant: string, isMerchantRequired: boolean): string | undefined {
+    // The merchant form uses strict HTML validation, which also rejects values like <✓>. FormProvider runs that
+    // check after validate and overwrites any length error, so a value that fails both must show invalid character.
+    if (containsHtmlTag(merchant, true)) {
+        return translate('common.error.invalidCharacter');
+    }
+    const merchantError = getMerchantError(merchant, isMerchantRequired);
+    return merchantError ? getMerchantErrorMessage(translate, merchantError) : undefined;
+}
+
+/**
+ * Checks if a merchant is a placeholder the user never typed: the flow seeded the "Expense" / "(none)" value,
+ * so it should be treated as empty rather than as an invalid entry the user is responsible for.
+ */
+function isUntypedPlaceholderMerchant(isMerchantSet: boolean | undefined, merchant?: string): boolean {
+    return !isMerchantSet && isInvalidMerchantValue(merchant);
+}
+
+/**
+ * Checks if the merchant field is empty from the user's point of view: nothing but whitespace, or a placeholder the
+ * flow seeded and the user never typed.
+ */
+function isMerchantBlank(isMerchantSet: boolean | undefined, merchant?: string): boolean {
+    const trimmedMerchant = merchant?.trim() ?? '';
+    return !trimmedMerchant || isUntypedPlaceholderMerchant(isMerchantSet, trimmedMerchant);
+}
+
 /**
  * Validates a 4-digit PIN for UK/EU Expensify Card.
  * PIN must be exactly 4 digits and not in the list of invalid/weak PINs.
@@ -837,44 +980,6 @@ function isValidPIN(pin: string): boolean {
         return false;
     }
     return !(CONST.EXPENSIFY_CARD.PIN.INVALID_PINS as readonly string[]).includes(pin);
-}
-
-/**
- * Returns true if the given string contains a non-whitelisted HTML-like tag.
- *
- * Mirrors the HTML-tag check in FormProvider.onValidate so callers that don't go through
- * FormProvider (e.g. inline edit-in-place sections) can produce the same `Invalid character`
- * error for inputs like `<script>...</script>` while still allowing the harmless tokens listed
- * in CONST.WHITELISTED_TAGS (`<>`, `<->`, `<br>`, etc.).
- *
- * @param strict - When true, uses STRICT_VALIDATE_FOR_HTML_TAG_REGEX, which also flags
- * non-standard angle-bracket content (e.g. `<✓>`). Defaults to the non-strict variant
- * to match FormProvider's default.
- */
-function containsHtmlTag(value: string, strict = false): boolean {
-    if (!value) {
-        return false;
-    }
-    const tagRegex = strict ? CONST.STRICT_VALIDATE_FOR_HTML_TAG_REGEX : CONST.VALIDATE_FOR_HTML_TAG_REGEX;
-    const foundHtmlTagIndex = value.search(tagRegex);
-    const leadingSpaceIndex = value.search(CONST.VALIDATE_FOR_LEADING_SPACES_HTML_TAG_REGEX);
-
-    if (leadingSpaceIndex === -1 && foundHtmlTagIndex === -1) {
-        return false;
-    }
-
-    const matchedHtmlTags = value.match(tagRegex);
-    let isWhitelisted = CONST.WHITELISTED_TAGS.some((regex) => regex.test(value));
-    if (matchedHtmlTags) {
-        for (const htmlTag of matchedHtmlTags) {
-            isWhitelisted = CONST.WHITELISTED_TAGS.some((regex) => regex.test(htmlTag));
-            if (!isWhitelisted) {
-                break;
-            }
-        }
-    }
-
-    return !(isWhitelisted && leadingSpaceIndex === -1);
 }
 
 export {
@@ -893,11 +998,13 @@ export {
     isValidZipCode,
     getCountryZipRegexDetails,
     isValidZipCodeForCountry,
+    getAddressFieldErrors,
+    getLegalNameErrors,
     isValidPaymentZipCode,
     isRequiredFulfilled,
+    getDisplayNameErrors,
     getFieldRequiredErrors,
     isValidUSPhone,
-    isValidNANPPhone,
     isValidPhoneNumber,
     isValidWebsite,
     isValidTwoFactorCode,
@@ -912,8 +1019,8 @@ export {
     isValidTaxID,
     isValidValidateCode,
     isValidCompanyName,
+    isValidNameOnCard,
     isValidDisplayName,
-    isValidLegalName,
     doesContainReservedWord,
     isNumeric,
     isValidAccountRoute,
@@ -936,6 +1043,11 @@ export {
     isValidInputLength,
     isValidTaxIDEINNumber,
     isInvalidMerchantValue,
+    getMerchantError,
+    getMerchantErrorMessage,
+    getInlineMerchantErrorMessage,
+    isUntypedPlaceholderMerchant,
+    isMerchantBlank,
     isValidPIN,
     containsHtmlTag,
 };

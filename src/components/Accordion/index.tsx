@@ -1,3 +1,5 @@
+import {toViewStyle} from '@libs/WebOnlyStyleUtils';
+
 import type {ReactNode} from 'react';
 import type {StyleProp, ViewStyle} from 'react-native';
 import type {SharedValue} from 'react-native-reanimated';
@@ -19,9 +21,11 @@ type AccordionProps = {
     /** Additional external style */
     style?: StyleProp<ViewStyle>;
 
-    /** Was toggle triggered */
     isToggleTriggered: SharedValue<boolean>;
 };
+
+// The web-only values the animated style switches to when expanded, typed once instead of on every animation frame
+const EXPANDED_WEB_STYLE = toViewStyle({display: 'inline', maxHeight: 'none'});
 
 function Accordion({isExpanded, children, duration = 300, isToggleTriggered, style}: AccordionProps) {
     const height = useSharedValue(0);
@@ -55,6 +59,9 @@ function Accordion({isExpanded, children, duration = 300, isToggleTriggered, sty
                     return;
                 }
                 isAnimating.set(false);
+
+                // Reset the toggled-state so we don't keep animating the accordion on remount
+                isToggleTriggered.set(false);
             },
         );
     });
@@ -68,14 +75,14 @@ function Accordion({isExpanded, children, duration = 300, isToggleTriggered, sty
             };
         }
 
-        let display = 'inline';
+        let display = EXPANDED_WEB_STYLE.display;
         if (!isExpanded.get() && !isAnimating.get()) {
             display = 'none';
         }
 
         return {
-            height: !isToggleTriggered.get() ? undefined : derivedHeight.get(),
-            maxHeight: !isToggleTriggered.get() ? undefined : derivedHeight.get(),
+            height: !isToggleTriggered.get() ? 'auto' : derivedHeight.get(),
+            maxHeight: !isToggleTriggered.get() ? EXPANDED_WEB_STYLE.maxHeight : derivedHeight.get(),
             opacity: derivedOpacity.get(),
             overflow: isAnimating.get() ? 'hidden' : 'visible',
             display,

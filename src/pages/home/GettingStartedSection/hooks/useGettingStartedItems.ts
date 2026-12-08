@@ -4,9 +4,9 @@ import useLocalize from '@hooks/useLocalize';
 import useOnboardingIntent from '@hooks/useOnboardingIntent';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useRulesPrefetch from '@hooks/useRulesPrefetch';
 import useWorkspaceAccountID from '@hooks/useWorkspaceAccountID';
 
-import {startMoneyRequest} from '@libs/actions/IOU/MoneyRequest';
 import {hasCompanyCardFeeds} from '@libs/CardUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -16,14 +16,15 @@ import {
     hasAccountingFeatureConnection,
     hasConfiguredRules,
     hasCustomApprovalWorkflow,
-    hasCustomCategories,
+    hasSetUpCategories,
+    isConnectPageConnectionName,
     isPaidGroupPolicy,
     isPendingDeletePolicy,
     isPolicyAdmin,
+    isPolicyOwner,
+    isSubmitPolicy,
     isWorkspaceProvisionedForTravel,
 } from '@libs/PolicyUtils';
-import {generateReportID} from '@libs/ReportUtils';
-import {isDeletedTransaction, isTransactionPendingDelete} from '@libs/TransactionUtils';
 
 import isWithinGettingStartedPeriod from '@pages/home/GettingStartedSection/utils/isWithinGettingStartedPeriod';
 
@@ -33,12 +34,32 @@ import type {Route} from '@src/ROUTES';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 
 import {hasIssuedExpensifyCardSelector} from '@selectors/Card';
-import {validTransactionDraftIDsSelector} from '@selectors/TransactionDraft';
+import {createHasExpenseDefaultRulesSelector} from '@selectors/Rule';
+import {accountIDSelector} from '@selectors/Session';
+
+import useAddFirstReceiptItem from './useAddFirstReceiptItem';
 
 const MIN_MEMBERS_FOR_ACCOUNTANT_INVITED = 2;
 
+type GettingStartedItemKey =
+    | 'createWorkspace'
+    | 'addFirstReceipt'
+    | 'customizeExpenseCategories'
+    | 'customizeSpendCategories'
+    | 'customizeCategories'
+    | 'linkPersonalCard'
+    | 'linkCompanyCards'
+    | 'issueExpensifyCards'
+    | 'setupTravel'
+    | 'inviteAccountant'
+    | 'connectAccounting'
+    | 'configureApprovals'
+    | 'setupRules'
+    | 'addName'
+    | 'downloadApp';
+
 type GettingStartedItem = {
-    key: string;
+    key: GettingStartedItemKey;
     label: string;
     subText: string;
     isComplete: boolean;
@@ -52,12 +73,16 @@ type UseGettingStartedItemsResult = {
     items: GettingStartedItem[];
 };
 
+// Onboarding accounting options that link to the Connections page. Keep in sync with `CONST.ONBOARDING_ACCOUNTING_MAPPING`.
 const DIRECT_CONNECT_INTEGRATIONS = new Set<string>([
     CONST.POLICY.CONNECTIONS.NAME.QBO,
+    CONST.POLICY.CONNECTIONS.ACCOUNTING_INTEGRATION_ALIASES.INTUIT_ENTERPRISE_SUITE,
     CONST.POLICY.CONNECTIONS.NAME.QBD,
     CONST.POLICY.CONNECTIONS.NAME.XERO,
     CONST.POLICY.CONNECTIONS.NAME.NETSUITE,
     CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT,
+    CONST.POLICY.CONNECTIONS.NAME.CERTINIA,
+    CONST.POLICY.CONNECTIONS.NAME.RILLET,
 ]);
 
 function useGettingStartedItems(): UseGettingStartedItemsResult {
@@ -65,10 +90,19 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const intent = useOnboardingIntent();
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
+    const [hasMerchantRules] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: createHasExpenseDefaultRulesSelector(activePolicyID)});
+    const [currentUserAccountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
     const [firstDayFreeTrial] = useOnyx(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL);
-    const [reportedIntegration] = useOnyx(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION);
+    // The onboarding key is local only and is cleared on sign out or "Clear cache and restart", so prefer the server copy.
+    // The local key covers the moment between finishing onboarding and the server response.
+    const [serverReportedIntegration] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: (introSelected) => introSelected?.userReportedIntegration});
+    const [localReportedIntegration] = useOnyx(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION);
+    const reportedIntegration = serverReportedIntegration ?? localReportedIntegration;
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`);
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${activePolicyID}`);
+
+    // The checklist reads the rules collection, and nothing on Home opens a workspace to populate it.
+    useRulesPrefetch(activePolicyID, arePolicyRulesEnabled(policy, policyCategories));
     const [allCardFeeds] = useCardFeeds(activePolicyID);
     const workspaceAccountID = useWorkspaceAccountID(activePolicyID);
 
@@ -78,10 +112,7 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
     const [hasIssuedExpensifyCard = false] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${workspaceAccountID}_${CONST.EXPENSIFY_CARD.BANK}`, {
         selector: hasIssuedExpensifyCardSelector,
     });
-    const [hasCreatedExpense = false] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {
-        selector: (transactions) => Object.values(transactions ?? {}).some((transaction) => !!transaction && !isDeletedTransaction(transaction) && !isTransactionPendingDelete(transaction)),
-    });
-    const [draftTransactionIDs] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: validTransactionDraftIDsSelector});
+    const {addFirstReceiptItem} = useAddFirstReceiptItem();
     const personalCards = useBankLinkedPersonalCards();
     const isAccountingEnabled = !!policy?.areConnectionsEnabled || hasAccountingFeatureConnection(policy);
 
@@ -96,17 +127,37 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
         return {shouldShowSection: true, items: builtItems};
     };
 
-    if (intent !== CONST.ONBOARDING_CHOICES.MANAGE_TEAM && intent !== CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE && intent !== CONST.ONBOARDING_CHOICES.TRACK_PERSONAL) {
+    // "Submit expenses to my employer" writes EMPLOYER when the user picks it themselves and SUBMIT when they were
+    // invited to someone else's workspace. Only the former should see this section, which the ownership gate below enforces.
+    const isSubmitIntent = intent === CONST.ONBOARDING_CHOICES.EMPLOYER || intent === CONST.ONBOARDING_CHOICES.SUBMIT;
+
+    if (intent !== CONST.ONBOARDING_CHOICES.MANAGE_TEAM && intent !== CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE && intent !== CONST.ONBOARDING_CHOICES.TRACK_PERSONAL && !isSubmitIntent) {
         return emptyResult;
     }
 
-    if (!isWithinGettingStartedPeriod(firstDayFreeTrial)) {
+    // Submit is a free plan, so nvp_private_firstDayFreeTrial is only ever written if the user later upgrades, and by then the
+    // workspace is a paid one that the isSubmitPolicy gate below excludes. nvp_private_firstPolicyCreatedDate is no good
+    // either: it points at the account's very first workspace, which can be an older one the user has since deleted, so a
+    // brand-new Submit workspace would inherit an expired window. Anchor on the Submit workspace's own creation time, which
+    // createWorkspace also writes optimistically so the section still renders while the user is offline.
+    if (!isWithinGettingStartedPeriod(isSubmitIntent ? policy?.created : firstDayFreeTrial)) {
         return emptyResult;
     }
 
-    // When there is no active paid workspace to run onboarding against (e.g. the user just deleted their only
+    const hasUsableWorkspace = !!activePolicyID && !!policy && !isPendingDeletePolicy(policy);
+
+    // These steps describe a Submit workspace, and the one for this intent is auto-created by useAutoCreateSubmitWorkspace, so
+    // there is no "Create a workspace" step to offer. That step would also send the user to WORKSPACE_CONFIRMATION, which
+    // creates a paid workspace, and completing it would make the section disappear rather than advance. Hide instead. This
+    // also covers the user who already owns an editable Team or Corporate workspace, for whom useAutoCreateSubmitWorkspace
+    // deliberately creates nothing, so these steps would otherwise run against a workspace they do not describe.
+    if (isSubmitIntent && (!hasUsableWorkspace || !isSubmitPolicy(policy))) {
+        return emptyResult;
+    }
+
+    // When there is no active workspace to run onboarding against (e.g. the user just deleted their only
     // workspace), keep the section visible with a single actionable step to create one instead of hiding it.
-    if (!activePolicyID || !policy || isPendingDeletePolicy(policy) || !isPaidGroupPolicy(policy)) {
+    if (!isSubmitIntent && (!hasUsableWorkspace || !isPaidGroupPolicy(policy))) {
         return {
             shouldShowSection: true,
             items: [
@@ -121,8 +172,46 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
         };
     }
 
-    if (!isPolicyAdmin(policy)) {
+    // Both guards above already return when there is no usable workspace. This repeats the check so TypeScript narrows
+    // activePolicyID and policy for the rest of the hook.
+    if (!activePolicyID || !policy) {
         return emptyResult;
+    }
+
+    // Submit workspaces use a flat role model. `getRoleForCallerOnNewPolicy` hands even the creator the `editor` role, and
+    // `updateWorkspaceMembersRole` refuses to change it, so `isPolicyAdmin` is never true for them. Gate the Submit intent on
+    // ownership instead: true for the workspace auto-created during onboarding, false for members invited to someone else's.
+    if (isSubmitIntent ? !isPolicyOwner(policy, currentUserAccountID) : !isPolicyAdmin(policy)) {
+        return emptyResult;
+    }
+
+    // The Submit intent has no "Create a workspace" step, because the workspace already exists here.
+    if (isSubmitIntent) {
+        const submitItems: GettingStartedItem[] = [];
+
+        // Only surface the categories step while the Categories feature is enabled. Disabling it from the
+        // More features menu hides this step, and re-enabling it brings the step back.
+        if (policy.areCategoriesEnabled) {
+            submitItems.push({
+                key: 'customizeExpenseCategories',
+                label: translate('homePage.gettingStartedSection.customizeExpenseCategories'),
+                subText: translate('homePage.gettingStartedSection.customizeExpenseCategoriesSubText'),
+                isComplete: hasSetUpCategories(policyCategories),
+                route: ROUTES.WORKSPACE_CATEGORIES.getRoute(activePolicyID),
+            });
+        }
+
+        submitItems.push(addFirstReceiptItem);
+
+        submitItems.push({
+            key: 'linkPersonalCard',
+            label: translate('homePage.gettingStartedSection.linkPersonalCard'),
+            subText: translate('homePage.gettingStartedSection.linkPersonalCardSubText'),
+            isComplete: Object.keys(personalCards).length > 0,
+            route: ROUTES.SETTINGS_WALLET,
+        });
+
+        return buildResult(submitItems);
     }
 
     const items: GettingStartedItem[] = [];
@@ -143,19 +232,13 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
                 key: 'customizeSpendCategories',
                 label: translate('homePage.gettingStartedSection.customizeSpendCategories'),
                 subText: translate('homePage.gettingStartedSection.customizeSpendCategoriesSubText'),
-                isComplete: hasCustomCategories(policyCategories),
+                isComplete: hasSetUpCategories(policyCategories),
                 route: ROUTES.WORKSPACE_CATEGORIES.getRoute(activePolicyID),
                 isFeatureEnabled: true,
             });
         }
 
-        items.push({
-            key: 'createExpense',
-            label: translate('homePage.gettingStartedSection.createExpense'),
-            subText: translate('homePage.gettingStartedSection.createExpenseSubText'),
-            isComplete: hasCreatedExpense,
-            onPress: () => startMoneyRequest(CONST.IOU.TYPE.CREATE, generateReportID(), draftTransactionIDs),
-        });
+        items.push(addFirstReceiptItem);
 
         items.push({
             key: 'linkPersonalCard',
@@ -174,10 +257,12 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
                 key: 'customizeCategories',
                 label: translate('homePage.gettingStartedSection.customizeCategories'),
                 subText: translate('homePage.gettingStartedSection.customizeCategoriesSubText'),
-                isComplete: hasCustomCategories(policyCategories),
+                isComplete: hasSetUpCategories(policyCategories),
                 route: ROUTES.WORKSPACE_CATEGORIES.getRoute(activePolicyID),
             });
         }
+
+        items.push(addFirstReceiptItem);
 
         if (policy.areCompanyCardsEnabled) {
             items.push({
@@ -221,19 +306,36 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
         const integrationName = isDirectConnect
             ? (CONST.ONBOARDING_ACCOUNTING_MAPPING[reportedIntegration as keyof typeof CONST.ONBOARDING_ACCOUNTING_MAPPING] ?? String(reportedIntegration))
             : undefined;
+        const isConnectAccountingComplete = !!getValidConnectedIntegration(policy) || Object.values(policy?.connections ?? {}).some((conn) => !!conn?.lastSync?.successfulDate);
+        // Onboarding reports Intuit Enterprise Suite by its own name, while the workspace connects to it through QBO
+        const isIntuitEnterpriseSuite = reportedIntegration === CONST.POLICY.CONNECTIONS.ACCOUNTING_INTEGRATION_ALIASES.INTUIT_ENTERPRISE_SUITE;
+        const reportedConnectionName = isIntuitEnterpriseSuite ? CONST.POLICY.CONNECTIONS.NAME.QBO : reportedIntegration;
+        const connectPageRoute =
+            !isConnectAccountingComplete && isConnectPageConnectionName(reportedConnectionName)
+                ? ROUTES.POLICY_ACCOUNTING_CONNECT.getRoute(activePolicyID, reportedConnectionName, isIntuitEnterpriseSuite)
+                : undefined;
         items.push({
             key: 'connectAccounting',
             label: integrationName ? translate('homePage.gettingStartedSection.connectAccounting', {integrationName}) : translate('homePage.gettingStartedSection.connectAccountingDefault'),
             subText: translate('homePage.gettingStartedSection.connectAccountingSubText'),
-            isComplete: !!getValidConnectedIntegration(policy) || Object.values(policy?.connections ?? {}).some((conn) => !!conn?.lastSync?.successfulDate),
-            route: ROUTES.WORKSPACE_ACCOUNTING.getRoute(activePolicyID),
+            isComplete: isConnectAccountingComplete,
+            route: connectPageRoute ? undefined : ROUTES.WORKSPACE_CONNECTIONS.getRoute(activePolicyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.ACCOUNTING),
+            // Opening the Connections page first keeps Home in the browser history, so Back returns to Home
+            onPress: connectPageRoute
+                ? () => {
+                      Navigation.navigate(ROUTES.POLICY_ACCOUNTING.getRoute(activePolicyID));
+                      Navigation.setNavigationActionToMicrotaskQueue(() => {
+                          Navigation.navigate(connectPageRoute);
+                      });
+                  }
+                : undefined,
         });
     } else if (policy.areCategoriesEnabled) {
         items.push({
             key: 'customizeCategories',
             label: translate('homePage.gettingStartedSection.customizeCategories'),
             subText: translate('homePage.gettingStartedSection.customizeCategoriesSubText'),
-            isComplete: hasCustomCategories(policyCategories),
+            isComplete: hasSetUpCategories(policyCategories),
             route: ROUTES.WORKSPACE_CATEGORIES.getRoute(activePolicyID),
         });
     }
@@ -275,7 +377,7 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
             label: translate('homePage.gettingStartedSection.configureApprovals'),
             subText: translate('homePage.gettingStartedSection.configureApprovalsSubText'),
             isComplete: hasCustomApprovalWorkflow(policy),
-            route: ROUTES.WORKSPACE_WORKFLOWS.getRoute(activePolicyID),
+            route: ROUTES.WORKSPACE_WORKFLOWS.getRoute(activePolicyID, CONST.TAB.WORKFLOWS.APPROVALS),
         });
     }
 
@@ -284,7 +386,7 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
             key: 'setupRules',
             label: translate('homePage.gettingStartedSection.setupRules'),
             subText: translate('homePage.gettingStartedSection.setupRulesSubText'),
-            isComplete: hasConfiguredRules(policy, policyCategories),
+            isComplete: hasConfiguredRules(policy, policyCategories, hasMerchantRules ?? false),
             route: ROUTES.WORKSPACE_RULES.getRoute(activePolicyID),
         });
     }
@@ -293,4 +395,4 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
 }
 
 export default useGettingStartedItems;
-export type {GettingStartedItem};
+export type {GettingStartedItem, GettingStartedItemKey};

@@ -3,19 +3,25 @@ on:
   issue_comment:
     types: [created, edited]
 
+concurrency:
+  # Serializes runs per-issue so two comments posted close together can't each create their own
+  # OpenAI Conversation for duplicate-check, splitting an issue's duplicate-detection history in two.
+  group: proposal-police-${{ github.event.issue.number }}
+  cancel-in-progress: false
+  queue: max
+
 jobs:
   proposal-police-workflow:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
-    if: '!contains(fromJSON(''["OSBotify", "imgbot[bot]", "melvin-bot[bot]", "codecov[bot]"]''), github.actor)'
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
+    if: '!contains(fromJSON(''["OSBotify", "imgbot[bot]", "melvin-bot[bot]", "codecov[bot]"]''), github.actor) && !contains(github.event.issue.assignees.*.login, github.event.comment.user.login)'
     steps:
-      - uses: useblacksmith/checkout@1c9394c220d293645707b625ba9d79685f093a8f # v1
+      - uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
 
-      # Checks if the comment is created and follows the template OR
-      # if the comment is edited and if proposal template is followed.
-      # Action type logic can be found in the script files.
+      # Classifies new comments that don't follow the proposal template, detects duplicate proposals,
+      # and grades edits to existing proposals. Action type logic can be found in the script files.
       - name: Run ProposalPolice™ Comment Check Script
         uses: ./.github/actions/javascript/proposalPoliceComment
         with:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PROPOSAL_POLICE_API_KEY: ${{ secrets.PROPOSAL_POLICE_API_KEY }}
-          PROPOSAL_POLICE_ASSISTANT_ID: ${{ secrets.PROPOSAL_POLICE_ASSISTANT_ID }}
+          OS_BOTIFY_TOKEN: ${{ secrets.OS_BOTIFY_TOKEN }}

@@ -10,6 +10,7 @@ import CONST from '@src/CONST';
 
 type NavigationSuggestionSourceItem = SearchQueryItem & {
     matchTerms?: string[];
+    sortText?: string;
 };
 
 const MAX_NAVIGATION_SUGGESTIONS = 8;
@@ -30,6 +31,10 @@ function stripNavigationIntentPrefix(query: string) {
 
 function isNavigationIntentOnlyQuery(query: string) {
     return /^go(?:\s+to)?$/i.test(query.trim());
+}
+
+function canQueryMatchNavigationSuggestions(query: string) {
+    return !!query.trim();
 }
 
 function toMatchKey(value: string | undefined) {
@@ -59,6 +64,11 @@ function sortNavigationSuggestionItems<T extends NavigationSuggestionSourceItem>
             return textComparison;
         }
 
+        const sortTextComparison = localeCompare(toMatchKey(firstItem.sortText), toMatchKey(secondItem.sortText));
+        if (sortTextComparison !== 0) {
+            return sortTextComparison;
+        }
+
         return localeCompare(firstItem.keyForList ?? '', secondItem.keyForList ?? '');
     });
 }
@@ -68,12 +78,13 @@ function getGoToText(translate: LocaleContextProps['translate'], destination: st
 }
 
 function buildNavigationSuggestions(query: string, sources: NavigationSuggestionSourceItem[][], localeCompare: LocaleContextProps['localeCompare']): SearchQueryItem[] {
+    if (!canQueryMatchNavigationSuggestions(query)) {
+        return [];
+    }
+
     const trimmedQuery = query.trim();
     const isNavigationIntentOnly = isNavigationIntentOnlyQuery(trimmedQuery);
     const matchQuery = stripNavigationIntentPrefix(trimmedQuery);
-    if (!matchQuery && !isNavigationIntentOnly) {
-        return [];
-    }
 
     const shouldMatchExactDestination = matchQuery.length < MIN_NAVIGATION_QUERY_LENGTH && !isNavigationIntentOnly;
 
@@ -85,12 +96,21 @@ function buildNavigationSuggestions(query: string, sources: NavigationSuggestion
                 isNavigationIntentOnly ||
                 (shouldMatchExactDestination ? matchesNavigationQueryExactly(matchQuery, ...(item.matchTerms ?? [])) : matchesNavigationQuery(matchQuery, ...(item.matchTerms ?? []))),
         )
-        .map(({matchTerms, ...item}) => ({
+        .map(({matchTerms, sortText, ...item}) => ({
             ...item,
             searchItemType: CONST.SEARCH.SEARCH_ROUTER_ITEM_TYPE.NAVIGATE,
         }))
         .slice(0, MAX_NAVIGATION_SUGGESTIONS);
 }
 
-export {stripNavigationIntentPrefix, isNavigationIntentOnlyQuery, matchesNavigationQuery, sortNavigationSuggestionItems, getGoToText, buildNavigationSuggestions, MAX_NAVIGATION_SUGGESTIONS};
+export {
+    stripNavigationIntentPrefix,
+    isNavigationIntentOnlyQuery,
+    canQueryMatchNavigationSuggestions,
+    matchesNavigationQuery,
+    sortNavigationSuggestionItems,
+    getGoToText,
+    buildNavigationSuggestions,
+    MAX_NAVIGATION_SUGGESTIONS,
+};
 export type {NavigationSuggestionSourceItem};

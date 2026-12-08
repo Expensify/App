@@ -35,7 +35,10 @@ type ScenarioActionAuthenticationParams = {
     authenticationMethod: AuthTypeInfo['marqetaValue'];
 };
 
-type RunScenarioAction = (authentication: ScenarioActionAuthenticationParams) => Promise<MFAResult<MultifactorAuthenticationScenarioResponse>>;
+/** Lets a scenario action stop the local work it can still stop, such as opening the native wallet sheet. A request already sent is not taken back. */
+type ScenarioActionContext = {signal: AbortSignal};
+
+type RunScenarioAction = (authentication: ScenarioActionAuthenticationParams, context: ScenarioActionContext) => Promise<MFAResult<MultifactorAuthenticationScenarioResponse>>;
 
 /** Normalizes a scenario API response into the result shape consumed by the machine. */
 async function processScenarioAction(runAction: () => Promise<MultifactorAuthenticationScenarioResponse>): Promise<MFAResult<MultifactorAuthenticationScenarioResponse>> {
@@ -64,7 +67,7 @@ function createScenarioActionRunner<T extends MultifactorAuthenticationScenario>
     action: MultifactorAuthenticationScenarioConfigFor<NoInfer<T>>['action'],
     payload: MultifactorAuthenticationScenarioParams<NoInfer<T>> | undefined,
 ): RunScenarioAction {
-    return (authentication) => {
+    return (authentication, context) => {
         // The public payload may contain optional authentication fields, so actor-owned ceremony data
         // is spread last. TypeScript cannot normalize this generic intersection after object spread.
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
@@ -73,8 +76,8 @@ function createScenarioActionRunner<T extends MultifactorAuthenticationScenario>
         // around TypeScript's inability to call an indexed generic function; the returned runner keeps
         // the already-validated pair closed over and exposes no action/payload inputs to the machine.
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-        const boundAction = action as (params: MultifactorAuthenticationScenarioParameters[T]) => Promise<MultifactorAuthenticationScenarioResponse>;
-        return processScenarioAction(() => boundAction(actionParams));
+        const boundAction = action as (params: MultifactorAuthenticationScenarioParameters[T], context: ScenarioActionContext) => Promise<MultifactorAuthenticationScenarioResponse>;
+        return processScenarioAction(() => boundAction(actionParams, context));
     };
 }
 

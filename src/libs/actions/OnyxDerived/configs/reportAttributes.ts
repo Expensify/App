@@ -1,32 +1,52 @@
-import type {LocalizedTranslate} from '@components/LocaleContextProvider';
+import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
 
-import {getReportPreviewAction} from '@libs/actions/IOU/MoneyRequestBuilder';
+import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
+
+import computeReportName from '@libs/computeReportName';
+import {convertToFrontendAmountAsInteger, sanitizeCurrencyCode} from '@libs/CurrencyUtils';
+import {formatPhoneNumberWithCountryCode} from '@libs/LocalePhoneNumber';
 import {translate as translateForLocale} from '@libs/Localize';
 import {getIsOffline} from '@libs/NetworkState';
+import {format, formatToParts} from '@libs/NumberFormatUtils';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {isPolicyFieldListEmpty} from '@libs/PolicyUtils';
-import {getLinkedTransactionID, isDeletedAction} from '@libs/ReportActionsUtils';
-import {computeReportName} from '@libs/ReportNameUtils';
+import {getLinkedTransactionID, getOriginalMessage, isActionableCardFraudAlert, isDeletedAction, isReportPreviewAction} from '@libs/ReportActionsUtils';
 import {
     generateIsEmptyReport,
     generateReportAttributes,
     hasViolations,
     hasVisibleReportFieldViolations,
     isArchivedReport,
+    isChatRoom,
     isOpenReport,
     isPolicyAdmin,
     isPolicyExpenseChat,
     isProcessingReport,
+    isSupportTicket,
+    getPendingDeleteMemberAccountIDs,
     isValidReport,
 } from '@libs/ReportUtils';
 import SidebarUtils from '@libs/SidebarUtils';
+import {buildTransactionsByReportID} from '@libs/TodosUtils';
 
 import createOnyxDerivedValueConfig from '@userActions/OnyxDerived/createOnyxDerivedValueConfig';
 import {hasKeyTriggeredCompute} from '@userActions/OnyxDerived/utils';
 
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {PersonalDetails, PersonalDetailsList, Policy, Report, ReportAttributesDerivedValue, TransactionViolation} from '@src/types/onyx';
+import type {
+    CardList,
+    PersonalDetails,
+    PersonalDetailsList,
+    Policy,
+    Report,
+    ReportAction,
+    ReportActions,
+    ReportAttributesDerivedValue,
+    Transaction,
+    TransactionViolation,
+} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -35,7 +55,14 @@ import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 // The name-related fields we saw for each account last time, so we can spot which accounts changed.
 let previousDisplayNames: Record<string, string> = {};
 let previousPersonalDetails: OnyxEntry<PersonalDetailsList> | undefined;
+let hasStartedFirstFlush = false;
 let previousPolicies: OnyxCollection<Policy>;
+let previousReportsTransactions: Record<string, Transaction[]> | undefined;
+let previousFraudAlertReportIDs: Set<string> | undefined;
+let previousCardList: OnyxEntry<CardList>;
+let previousChildReportIDsWithError: Set<string> | undefined;
+let previousChildReportIDsByChat: Map<string, Set<string>> | undefined;
+let previousChatReportIDByChildReportID: Map<string, string> | undefined;
 
 const RECOMPUTE_ALL = 'all' as const;
 
@@ -157,26 +184,71 @@ const reportReferencesAccountIDs = (report: Report, accountIDs: Set<number>): bo
     return false;
 };
 
+// A chat's actions keep the same object until they change, so each chat's index is reused across computes.
+const previewActionsByChatReportActions = new WeakMap<ReportActions, Map<string, ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW>>>();
+
+// Keeps the first preview action for each child report, the one getReportPreviewReportAction finds.
+const getPreviewActionsByChildReportID = (chatReportActions: ReportActions) => {
+    const cachedPreviewActions = previewActionsByChatReportActions.get(chatReportActions);
+    if (cachedPreviewActions) {
+        return cachedPreviewActions;
+    }
+    const previewActions = new Map<string, ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW>>();
+    for (const reportAction of Object.values(chatReportActions)) {
+        if (!reportAction || !isReportPreviewAction(reportAction)) {
+            continue;
+        }
+        const linkedReportID = getOriginalMessage(reportAction)?.linkedReportID;
+        if (linkedReportID && !previewActions.has(linkedReportID)) {
+            previewActions.set(linkedReportID, reportAction);
+        }
+    }
+    previewActionsByChatReportActions.set(chatReportActions, previewActions);
+    return previewActions;
+};
+
 // Returns the report-preview action ID of the oldest child in `reportIDs` matching `predicate`
 // (oldest by preview-action creation time), or undefined when none match.
-const getOldestPreviewActionID = (chatReportID: string, reportIDs: string[] | undefined, reports: OnyxCollection<Report>, predicate?: (childReport: OnyxEntry<Report>) => boolean) => {
+const getOldestPreviewActionID = (
+    reportIDs: Iterable<string> | undefined,
+    reports: OnyxCollection<Report>,
+    chatReportActions: OnyxEntry<ReportActions>,
+    predicate?: (childReport: OnyxEntry<Report>) => boolean,
+) => {
+    if (!chatReportActions) {
+        return undefined;
+    }
+    // A busy chat has thousands of actions, so they're indexed once instead of searched again for every child.
+    const previewActionsByChildReportID = getPreviewActionsByChildReportID(chatReportActions);
     let oldestCreated: string | undefined;
     let targetReportActionID: string | undefined;
     for (const childReportID of reportIDs ?? []) {
         if (predicate && !predicate(reports?.[`${ONYXKEYS.COLLECTION.REPORT}${childReportID}`])) {
             continue;
         }
-        const reportPreviewAction = getReportPreviewAction(chatReportID, childReportID);
+        const reportPreviewAction = previewActionsByChildReportID.get(childReportID);
         if (!reportPreviewAction) {
             continue;
         }
-        if (oldestCreated === undefined || reportPreviewAction.created < oldestCreated) {
+        // Ties go to the lower reportActionID, so the pick doesn't depend on the order reports were stored in.
+        const isOlder = oldestCreated === undefined || reportPreviewAction.created < oldestCreated;
+        const isSameAgeWithLowerID = !!targetReportActionID && reportPreviewAction.created === oldestCreated && reportPreviewAction.reportActionID < targetReportActionID;
+        if (isOlder || isSameAgeWithLowerID) {
             oldestCreated = reportPreviewAction.created;
             targetReportActionID = reportPreviewAction.reportActionID;
         }
     }
     return targetReportActionID;
 };
+
+// The child's own brickRoadStatus is hidden when its workspace chat is accessible, so needsParentChatErrorPropagation is read too.
+const needsErrorOnParentChat = (report: OnyxEntry<Report>, attributes: ReportAttributesDerivedValue['reports'][string] | undefined) =>
+    !!report?.reportID &&
+    !!report.chatReportID &&
+    report.reportID !== report.chatReportID &&
+    (!!attributes?.needsParentChatErrorPropagation || attributes?.brickRoadStatus === CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
+
+const getParentChatReportID = (report: OnyxEntry<Report>) => (report?.reportID && report.chatReportID && report.reportID !== report.chatReportID ? report.chatReportID : undefined);
 
 const isActionable = (childReport: OnyxEntry<Report>) => isOpenReport(childReport) || isProcessingReport(childReport);
 
@@ -205,6 +277,7 @@ export default createOnyxDerivedValueConfig({
     dependencies: [
         ONYXKEYS.COLLECTION.REPORT,
         ONYXKEYS.NVP_PREFERRED_LOCALE,
+        ONYXKEYS.COUNTRY_CODE,
         ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
         ONYXKEYS.COLLECTION.REPORT_ACTIONS,
         ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS,
@@ -216,12 +289,15 @@ export default createOnyxDerivedValueConfig({
         ONYXKEYS.CONCIERGE_REPORT_ID,
         ONYXKEYS.NVP_INTRO_SELECTED,
         ONYXKEYS.COLLECTION.REPORT_METADATA,
-        ONYXKEYS.NETWORK,
+        ONYXKEYS.CURRENCY_LIST,
+        ONYXKEYS.COLLECTION.RULE,
+        ONYXKEYS.CARD_LIST,
     ],
     compute: (
         [
             reports,
             preferredLocale,
+            countryCodeByIP,
             transactionViolations,
             reportActions,
             reportNameValuePairs,
@@ -232,26 +308,66 @@ export default createOnyxDerivedValueConfig({
             policyTags,
             conciergeReportID,
             introSelected,
+            reportMetadata,
+            currencyList,
+            rules,
+            cardList,
         ],
         {currentValue, sourceValues, triggeredKeys},
     ) => {
-        // Read the in-memory offline state directly (NETWORK is a dependency so recompute still fires when it changes).
+        // Read the in-memory offline state directly. Going offline doesn't trigger a recompute.
         const isOffline = getIsOffline();
+        const dateFnsLocale = IntlStore.getDateFnsLocale(preferredLocale);
         const translate: LocalizedTranslate = (path, ...parameters) => translateForLocale(preferredLocale, path, ...parameters);
+        const formatPhoneNumber: LocaleContextProps['formatPhoneNumber'] = (phoneNumber) => formatPhoneNumberWithCountryCode(phoneNumber, countryCodeByIP ?? CONST.DEFAULT_COUNTRY_CODE);
+        // Non-React computation: there is no component to inject the currency formatters from CurrencyListContextProvider,
+        // so mirror the provider's implementations here using the CURRENCY_LIST dependency and the preferred locale.
+        const getCurrencyDecimals = (currencyCode: string): number => currencyList?.[currencyCode]?.decimals ?? CONST.DEFAULT_CURRENCY_DECIMALS;
+        const getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'] = (currencyCode) => currencyList?.[currencyCode]?.symbol;
+        const convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'] = (amountInCents, currencyCode) => {
+            const sanitizedCurrency = sanitizeCurrencyCode(currencyCode);
+            const decimals = getCurrencyDecimals(sanitizedCurrency);
+            const convertedAmount = convertToFrontendAmountAsInteger(amountInCents ?? 0, decimals);
+            return format(preferredLocale, convertedAmount, {
+                style: 'currency',
+                currency: sanitizedCurrency,
+
+                // We are forcing the number of decimals because we override the default number of decimals in the backend for some currencies
+                // See: https://github.com/Expensify/PHP-Libs/pull/834
+                minimumFractionDigits: decimals,
+                // For currencies that have decimal places > 2, floor to 2 instead as we don't support more than 2 decimal places.
+                maximumFractionDigits: 2,
+            });
+        };
+        const convertToDisplayStringWithoutCurrency: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'] = (amountInCents, currencyCode = CONST.CURRENCY.USD) => {
+            const sanitizedCurrency = sanitizeCurrencyCode(currencyCode);
+            const decimals = getCurrencyDecimals(sanitizedCurrency);
+            const convertedAmount = convertToFrontendAmountAsInteger(amountInCents, decimals);
+            return formatToParts(preferredLocale, convertedAmount, {
+                style: 'currency',
+                currency: sanitizedCurrency,
+                minimumFractionDigits: decimals,
+                maximumFractionDigits: 2,
+            })
+                .filter((x) => x.type !== 'currency')
+                .filter((x) => x.type !== 'literal' || x.value.trim().length !== 0)
+                .map((x) => x.value)
+                .join('');
+        };
         // Check if display names changed when personal details are updated
         let displayNameChanges: Set<number> | typeof RECOMPUTE_ALL | null = null;
-        if (hasKeyTriggeredCompute(ONYXKEYS.PERSONAL_DETAILS_LIST, triggeredKeys)) {
+        // The first flush saves the names; later flushes, including its retry after a throw, diff against them.
+        const isFirstFlush = !sourceValues && !hasStartedFirstFlush;
+        hasStartedFirstFlush = true;
+        if (!isFirstFlush && hasKeyTriggeredCompute(ONYXKEYS.PERSONAL_DETAILS_LIST, triggeredKeys)) {
             displayNameChanges = getDisplayNameChanges(personalDetails);
 
             // Only short-circuit when personal details were the sole trigger; coalescing can batch them
             // with report/transaction changes, and returning early would drop those.
             const personalDetailsIsOnlyTrigger = triggeredKeys?.size === 1;
-            if (!displayNameChanges && personalDetailsIsOnlyTrigger) {
-                return currentValue ?? {reports: {}, locale: null};
+            if (!displayNameChanges && personalDetailsIsOnlyTrigger && currentValue) {
+                return currentValue;
             }
-        } else if (!sourceValues) {
-            previousDisplayNames = {};
-            previousPersonalDetails = undefined;
         } else {
             // Save the current names now, so the first real name change can be narrowed to the reports it affects.
             seedDisplayNamesBaseline(personalDetails);
@@ -270,7 +386,10 @@ export default createOnyxDerivedValueConfig({
             (hasKeyTriggeredCompute(ONYXKEYS.NVP_PREFERRED_LOCALE, triggeredKeys) && preferredLocale !== currentValue?.locale) ||
             displayNameChanges === RECOMPUTE_ALL ||
             hasKeyTriggeredCompute(ONYXKEYS.CONCIERGE_REPORT_ID, triggeredKeys) ||
-            hasKeyTriggeredCompute(ONYXKEYS.NVP_INTRO_SELECTED, triggeredKeys);
+            hasKeyTriggeredCompute(ONYXKEYS.NVP_INTRO_SELECTED, triggeredKeys) ||
+            // Amount-bearing report names format with the currency list's decimals/symbols, so names computed before
+            // the list arrived (or with a stale list) must all be redone. This loads roughly once per session.
+            hasKeyTriggeredCompute(ONYXKEYS.CURRENCY_LIST, triggeredKeys);
 
         const policyChangedReportKeys: string[] = [];
         // Reports whose policy change touched only fields that don't feed the report name (type, approvalMode,
@@ -349,12 +468,46 @@ export default createOnyxDerivedValueConfig({
             previousPolicies = policies;
         }
 
+        // A card's live fraud decides the fraud alert green dot on the report its fraudAlertReportID points at.
+        // Clearing possibleFraud drops that ID from the card, so the previous IDs are needed to refresh the report.
+        const cardChangedReportKeys: string[] = [];
+
+        const isFirstCompute = previousFraudAlertReportIDs === undefined;
+        if (isFirstCompute) {
+            // REPORT_ATTRIBUTES is persisted, so a stored fraud alert dot may come from older code or from before the fraud
+            // was cleared, with no card pointing at its report anymore. A fraud alert dot stores the alert as its target action.
+            previousFraudAlertReportIDs = new Set(
+                Object.entries(currentValue?.reports ?? {})
+                    .filter(
+                        ([reportID, {requiresAttention, actionTargetReportActionID}]) =>
+                            requiresAttention &&
+                            !!actionTargetReportActionID &&
+                            isActionableCardFraudAlert(reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`]?.[actionTargetReportActionID]),
+                    )
+                    .map(([reportID]) => reportID),
+            );
+        }
+
+        if (isFirstCompute || previousCardList !== cardList) {
+            const fraudAlertReportIDs = new Set(
+                Object.values(cardList ?? {}).flatMap((card) => {
+                    const id = card?.nameValuePairs?.possibleFraud?.fraudAlertReportID;
+                    return id ? [String(id)] : [];
+                }),
+            );
+            for (const reportID of new Set([...(previousFraudAlertReportIDs ?? []), ...fraudAlertReportIDs])) {
+                cardChangedReportKeys.push(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            }
+            previousFraudAlertReportIDs = fraudAlertReportIDs;
+            previousCardList = cardList;
+        }
+
         // Use incremental updates when currentValue is already populated and no full recompute is required.
         // If currentValue has no reports (fresh install or cleared storage), fall back to a full scan.
         const useIncrementalUpdates = !!currentValue?.reports && Object.keys(currentValue.reports).length > 0 && !needsFullRecompute;
 
         // if we already computed the report attributes and there is no new reports data, return the current value
-        if ((useIncrementalUpdates && !sourceValues) || !reports) {
+        if ((useIncrementalUpdates && !sourceValues && cardChangedReportKeys.length === 0 && !(displayNameChanges instanceof Set)) || !reports) {
             return currentValue ?? {reports: {}, locale: null};
         }
 
@@ -366,7 +519,7 @@ export default createOnyxDerivedValueConfig({
         const transactionViolationsUpdates = sourceValues?.[ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS];
         const policyTagsUpdates = sourceValues?.[ONYXKEYS.COLLECTION.POLICY_TAGS];
 
-        let dataToIterate = Object.keys(reports);
+        let dataToIterate = useIncrementalUpdates ? [] : Object.keys(reports);
         // check if there are any report-related updates
 
         const reportUpdatesRelatedToReportActions = new Set<string>();
@@ -407,13 +560,20 @@ export default createOnyxDerivedValueConfig({
             ...personalDetailsChangedReportKeys,
         ];
 
-        const updates = [...nonPolicyUpdates, ...policyChangedReportKeys];
+        const nameAndParentUpdates = [...nonPolicyUpdates, ...policyChangedReportKeys];
+        const updates = [...nameAndParentUpdates, ...cardChangedReportKeys];
 
-        // Keys that reuse their cached name. Starts as the name-irrelevant policy reports; every other change
+        // Keys that reuse their cached name. Starts as the name-irrelevant policy and card reports; every other change
         // source (report/action/nvp/personal-details updates here, transactions and policy tags below) deletes
-        // its keys, so a report skips computeReportName only when a name-irrelevant policy change is its sole
+        // its keys, so a report skips computeReportName only when a name-irrelevant change is its sole
         // reason to be here. Parent-chat enqueues don't delete: a child update never feeds the parent chat's own name.
-        const nameSkipKeys = new Set(prepareReportKeys(nameSkipPolicyReportKeys));
+        const nameRelevantPolicyReportKeys = new Set(policyChangedReportKeys);
+        for (const key of nameSkipPolicyReportKeys) {
+            nameRelevantPolicyReportKeys.delete(key);
+        }
+        const nameSkipKeys = new Set(
+            prepareReportKeys([...nameSkipPolicyReportKeys, ...(useIncrementalUpdates ? cardChangedReportKeys.filter((key) => !nameRelevantPolicyReportKeys.has(key)) : [])]),
+        );
         for (const key of prepareReportKeys(nonPolicyUpdates)) {
             nameSkipKeys.delete(key);
         }
@@ -426,8 +586,9 @@ export default createOnyxDerivedValueConfig({
                     dataToIterate = prepareReportKeys(updates);
 
                     // When an IOU report changes, we need to re-evaluate its parent chat report as well.
+                    // A card's fraud alert dot only affects the report holding the alert, so card changes don't enqueue parents.
                     const parentChatReportIDsToUpdate = new Set<string>();
-                    for (const reportKey of dataToIterate) {
+                    for (const reportKey of prepareReportKeys(nameAndParentUpdates)) {
                         const report = reports[reportKey];
                         if (report?.chatReportID && report.reportID !== report.chatReportID) {
                             parentChatReportIDsToUpdate.add(`${ONYXKEYS.COLLECTION.REPORT}${report.chatReportID}`);
@@ -510,6 +671,15 @@ export default createOnyxDerivedValueConfig({
                 return currentValue ?? {reports: {}, locale: null};
             }
         }
+        // Only regroup transactions by reportID when the TRANSACTION collection itself changed - this rebuild
+        // otherwise re-runs over every transaction on every recompute (e.g. a REPORT_ACTIONS-only update),
+        // even though the grouping it produces couldn't have changed. `!sourceValues` also forces a rebuild:
+        // it signals a full recompute (e.g. Onyx.clear() on logout), and without it this cache would keep
+        // serving the previous session's stale transaction groupings until a TRANSACTION update happened to fire.
+        if (!previousReportsTransactions || !sourceValues || hasKeyTriggeredCompute(ONYXKEYS.COLLECTION.TRANSACTION, triggeredKeys)) {
+            previousReportsTransactions = buildTransactionsByReportID(transactions);
+        }
+        const reportsTransactions = previousReportsTransactions;
 
         const reportAttributes = dataToIterate.reduce<ReportAttributesDerivedValue['reports']>(
             (acc, key) => {
@@ -528,6 +698,7 @@ export default createOnyxDerivedValueConfig({
                 const reportNameValuePair = reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`];
                 const reportActionsList = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`];
                 const isReportArchived = isArchivedReport(reportNameValuePair);
+                const reportReportMetadata = reportMetadata?.[`${ONYXKEYS.COLLECTION.REPORT_METADATA}${report.reportID}`];
                 const {
                     hasAnyViolations,
                     requiresAttention,
@@ -544,30 +715,44 @@ export default createOnyxDerivedValueConfig({
                     allTransactions: transactions,
                     reports,
                     policies,
+                    reportMetadata: reportReportMetadata,
+                    cardList,
                     currentUserAccountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
                     currentUserLogin: session?.email ?? '',
+                    isOffline,
+                    reportsTransactions,
                 });
 
                 const policy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`];
-                const hasFieldViolations = hasVisibleReportFieldViolations(report, policy, session?.accountID);
+                const hasFieldViolations = hasVisibleReportFieldViolations(
+                    report,
+                    policy,
+                    session?.accountID,
+                    rules,
+                    getLoginByAccountID(report.ownerAccountID, personalDetails),
+                    getLoginByAccountID(report.managerID, personalDetails),
+                    reportNameValuePair,
+                    reportActionsList ?? {},
+                );
 
                 let brickRoadStatus;
                 let actionBadge;
                 let actionTargetReportActionID;
                 let needsParentChatErrorPropagation = false;
-                const reasonAndReportAction = SidebarUtils.getReasonAndReportActionThatHasRedBrickRoad(
+                const reasonAndReportAction = SidebarUtils.getReasonAndReportActionThatHasRedBrickRoad({
                     report,
+                    policy,
                     chatReport,
-                    reportActionsList,
-                    hasAnyViolations || hasFieldViolations,
+                    reportActions: reportActionsList,
+                    hasViolations: hasAnyViolations || hasFieldViolations,
                     reportErrors,
                     transactions,
                     isOffline,
-                    session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
+                    currentUserAccountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
                     transactionViolations,
-                    !!isReportArchived,
+                    isReportArchived: !!isReportArchived,
                     reports,
-                );
+                });
 
                 // When the report is ready to submit, always show the green Submit badge
                 // regardless of violations — the user can submit without fix.
@@ -575,7 +760,7 @@ export default createOnyxDerivedValueConfig({
 
                 // if report has errors or violations, show red dot
                 // Also skip setting ERROR when we'll show the green Submit badge — let the user submit without fix.
-                if (reasonAndReportAction && !willShowGreenSubmit) {
+                if (!isSupportTicket(report) && reasonAndReportAction && !willShowGreenSubmit) {
                     needsParentChatErrorPropagation = true;
 
                     // RBR/Fix mirrors GBR's access rule: only show on the child when the user can't already
@@ -597,6 +782,7 @@ export default createOnyxDerivedValueConfig({
                     actionTargetReportActionID = actionGreenTargetReportActionID;
                 }
 
+                const pendingDeleteMemberAccountIDs = getPendingDeleteMemberAccountIDs(reportReportMetadata?.pendingChatMembers);
                 // Skip computeReportName when the name can't have changed (see nameSkipKeys).
                 const cachedName = currentValue?.reports?.[report.reportID]?.reportName;
                 const canReuseCachedName = cachedName !== undefined && nameSkipKeys.has(key);
@@ -615,11 +801,20 @@ export default createOnyxDerivedValueConfig({
                               currentUserAccountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
                               currentUserLogin: session?.email ?? '',
                               translate,
+                              dateFnsLocale,
                               allPolicyTags: policyTags,
                               conciergeReportID: conciergeReportID ?? undefined,
                               reportAttributes: currentValue?.reports,
+                              reportTransactions: reportsTransactions ?? {},
                               isTrackIntentUser: isTrackIntentUserSelector(introSelected),
+                              convertToDisplayString,
+                              convertToDisplayStringWithoutCurrency,
+                              getCurrencySymbol,
+                              pendingDeleteMemberAccountIDs,
+                              formatPhoneNumber,
+                              rules,
                           }),
+                    rawReportName: isChatRoom(report) ? report.reportName : undefined,
                     isEmpty: generateIsEmptyReport(report, isReportArchived),
                     brickRoadStatus,
                     requiresAttention,
@@ -638,16 +833,34 @@ export default createOnyxDerivedValueConfig({
         // Propagate errors from IOU reports to their parent chat reports.
         const currentUserAccountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
         const currentUserEmail = session?.email ?? '';
+
+        // Only the reports recomputed in this run can start or stop needing their error shown on the parent chat.
+        let childReportIDsWithError = previousChildReportIDsWithError;
+        if (!useIncrementalUpdates || !childReportIDsWithError) {
+            childReportIDsWithError = new Set();
+            for (const report of Object.values(reports)) {
+                if (report && needsErrorOnParentChat(report, reportAttributes[report.reportID])) {
+                    childReportIDsWithError.add(report.reportID);
+                }
+            }
+        } else {
+            for (const key of dataToIterate) {
+                const reportID = key.replace(ONYXKEYS.COLLECTION.REPORT, '');
+                if (needsErrorOnParentChat(reports[key], reportAttributes[reportID])) {
+                    childReportIDsWithError.add(reportID);
+                } else {
+                    childReportIDsWithError.delete(reportID);
+                }
+            }
+        }
+        previousChildReportIDsWithError = childReportIDsWithError;
+
         const erroredChildReportIDsByChat = new Map<string, string[]>();
-        const childReportIDsByChat = new Map<string, string[]>();
-        for (const report of Object.values(reports)) {
-            if (!report?.reportID || !report.chatReportID || report.reportID === report.chatReportID) {
+        for (const reportID of childReportIDsWithError) {
+            const report = reports[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+            if (!report?.chatReportID) {
                 continue;
             }
-
-            const childReportIDs = childReportIDsByChat.get(report.chatReportID) ?? [];
-            childReportIDs.push(report.reportID);
-            childReportIDsByChat.set(report.chatReportID, childReportIDs);
 
             // When the child IOU's parent action in the chat is deleted (e.g. another user deleted the request
             // while an optimistic pay was queued offline), the chat has no actionable surface for the error.
@@ -659,18 +872,50 @@ export default createOnyxDerivedValueConfig({
                 continue;
             }
 
-            // If this is an IOU report and its calculated attributes have an error,
-            // then we need to mark its parent chat report.
-            // We read `needsParentChatErrorPropagation` rather than `brickRoadStatus` because the per-report
-            // pass suppresses the child's own brickRoadStatus when the parent workspace chat is accessible —
-            // we still need to propagate the error up so the parent shows the indicator.
-            const attributes = reportAttributes[report.reportID];
-            if (attributes?.needsParentChatErrorPropagation || attributes?.brickRoadStatus === CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR) {
-                const erroredChildReportIDs = erroredChildReportIDsByChat.get(report.chatReportID) ?? [];
-                erroredChildReportIDs.push(report.reportID);
-                erroredChildReportIDsByChat.set(report.chatReportID, erroredChildReportIDs);
-            }
+            const erroredChildReportIDs = erroredChildReportIDsByChat.get(report.chatReportID) ?? [];
+            erroredChildReportIDs.push(report.reportID);
+            erroredChildReportIDsByChat.set(report.chatReportID, erroredChildReportIDs);
         }
+
+        // Every child of a chat is only needed when none of its errored children can be acted on, so they're collected on first use.
+        // A settled report keeps its error across runs, so the list is kept too and updated with the reports changed in this run.
+        let childReportIDsByChat = useIncrementalUpdates ? previousChildReportIDsByChat : undefined;
+        let chatReportIDByChildReportID = useIncrementalUpdates ? previousChatReportIDByChildReportID : undefined;
+        const setParentChat = (reportID: string, chatReportID: string | undefined) => {
+            if (!childReportIDsByChat || !chatReportIDByChildReportID) {
+                return;
+            }
+            const previousChatReportID = chatReportIDByChildReportID.get(reportID);
+            if (previousChatReportID === chatReportID) {
+                return;
+            }
+            if (previousChatReportID) {
+                childReportIDsByChat.get(previousChatReportID)?.delete(reportID);
+            }
+            if (!chatReportID) {
+                chatReportIDByChildReportID.delete(reportID);
+                return;
+            }
+            chatReportIDByChildReportID.set(reportID, chatReportID);
+            const childReportIDs = childReportIDsByChat.get(chatReportID) ?? new Set<string>();
+            childReportIDs.add(reportID);
+            childReportIDsByChat.set(chatReportID, childReportIDs);
+        };
+        for (const key of childReportIDsByChat ? dataToIterate : []) {
+            setParentChat(key.replace(ONYXKEYS.COLLECTION.REPORT, ''), getParentChatReportID(reports[key]));
+        }
+        const getChildReportIDs = (chatReportID: string) => {
+            if (!childReportIDsByChat || !chatReportIDByChildReportID) {
+                childReportIDsByChat = new Map();
+                chatReportIDByChildReportID = new Map();
+                for (const report of Object.values(reports)) {
+                    if (report?.reportID) {
+                        setParentChat(report.reportID, getParentChatReportID(report));
+                    }
+                }
+            }
+            return childReportIDsByChat.get(chatReportID);
+        };
 
         // Apply the error status to the parent chat reports.
         for (const [chatReportID, erroredChildReportIDs] of erroredChildReportIDsByChat) {
@@ -680,10 +925,11 @@ export default createOnyxDerivedValueConfig({
 
             const chatAttributes = reportAttributes[chatReportID];
             let actionTargetReportActionID = chatAttributes.actionTargetReportActionID;
+            const chatReportActions = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReportID}`];
 
             actionTargetReportActionID =
-                getOldestPreviewActionID(chatReportID, erroredChildReportIDs, reports, isActionable) ??
-                getOldestPreviewActionID(chatReportID, childReportIDsByChat.get(chatReportID), reports, (childReport) =>
+                getOldestPreviewActionID(erroredChildReportIDs, reports, chatReportActions, isActionable) ??
+                getOldestPreviewActionID(getChildReportIDs(chatReportID), reports, chatReportActions, (childReport) =>
                     needsViolationFix(
                         childReport,
                         getLoginByAccountID(childReport?.ownerAccountID, personalDetails),
@@ -693,7 +939,7 @@ export default createOnyxDerivedValueConfig({
                         currentUserEmail,
                     ),
                 ) ??
-                getOldestPreviewActionID(chatReportID, erroredChildReportIDs, reports) ??
+                getOldestPreviewActionID(erroredChildReportIDs, reports, chatReportActions) ??
                 actionTargetReportActionID;
 
             // Clone the entry before mutating — it may be a reference carried over from
@@ -704,7 +950,14 @@ export default createOnyxDerivedValueConfig({
                 actionBadge: CONST.REPORT.ACTION_BADGE.FIX,
                 actionTargetReportActionID,
             };
+            // A chat that is itself a child now has an error of its own to pass up on the next run.
+            if (needsErrorOnParentChat(reports[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`], reportAttributes[chatReportID])) {
+                childReportIDsWithError.add(chatReportID);
+            }
         }
+
+        previousChildReportIDsByChat = childReportIDsByChat;
+        previousChatReportIDByChildReportID = chatReportIDByChildReportID;
 
         return {
             reports: reportAttributes,
@@ -717,8 +970,14 @@ export default createOnyxDerivedValueConfig({
     onReset: () => {
         previousDisplayNames = {};
         previousPersonalDetails = undefined;
+        hasStartedFirstFlush = false;
         previousPolicies = undefined;
+        previousFraudAlertReportIDs = undefined;
+        previousCardList = undefined;
+        previousChildReportIDsWithError = undefined;
+        previousChildReportIDsByChat = undefined;
+        previousChatReportIDByChildReportID = undefined;
     },
 });
 
-export {hasPolicyRelevantFieldChanged};
+export {hasPolicyRelevantFieldChanged, getOldestPreviewActionID};

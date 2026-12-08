@@ -1,8 +1,22 @@
 import CONST from '@src/CONST';
 import type {OnboardingInvite} from '@src/CONST';
-import type {IntroSelected, JoinablePolicies, OnboardingPurpose} from '@src/types/onyx';
+import type {IntroSelected, OnboardingPurpose, Policy} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
+
+import {PUBLIC_DOMAINS_SET} from 'expensify-common';
+
+import type {getOnboardingMessages, OnboardingMessage} from './actions/Welcome/OnboardingFlow';
+
+import {getEmailDomain} from './LoginUtils';
+
+type GetJoinWorkspaceMessageParams = {
+    joinWorkspaceMessages: ReturnType<typeof getOnboardingMessages>['joinWorkspaceMessages'];
+    onboardingPolicyID: OnyxEntry<string>;
+    onboardingPolicy: OnyxEntry<Policy>;
+    workEmail: string;
+    isValidated: boolean;
+};
 
 type SupportedInviteOnboardingChoice = typeof CONST.ONBOARDING_CHOICES.ADMIN | typeof CONST.ONBOARDING_CHOICES.SUBMIT | typeof CONST.ONBOARDING_CHOICES.CHAT_SPLIT;
 type SupportedPendingInviteIntroSelected = IntroSelected & {
@@ -19,16 +33,6 @@ type SupportedPendingInviteIntroSelected = IntroSelected & {
  */
 function isTrackOnboardingChoice(choice: OnyxEntry<OnboardingPurpose>): choice is OnboardingPurpose {
     return choice === CONST.ONBOARDING_CHOICES.TRACK_BUSINESS || choice === CONST.ONBOARDING_CHOICES.TRACK_PERSONAL || choice === CONST.ONBOARDING_CHOICES.PERSONAL_SPEND;
-}
-
-/**
- * Counts the joinable policies that are actually surfaced during onboarding. SUBMIT-type policies are hidden
- * unless the SUBMIT_2026 beta is enabled, mirroring the filter the Workspaces and PrivateDomain screens use to
- * render/skip. Centralizing it keeps the step counter and EMPLOYEES back button in sync with what the user sees,
- * so a user whose only joinable policies are hidden SUBMIT policies never gets a phantom WORKSPACES step.
- */
-function getVisibleJoinablePoliciesCount(joinablePolicies: OnyxEntry<JoinablePolicies>, canUseSubmit2026: boolean): number {
-    return Object.values(joinablePolicies ?? {}).filter((policy) => policy.policyType !== CONST.POLICY.TYPE.SUBMIT || canUseSubmit2026).length;
 }
 
 function isSupportedInviteOnboardingChoice(choice: OnyxEntry<OnboardingPurpose>): choice is SupportedInviteOnboardingChoice {
@@ -48,4 +52,20 @@ function isSupportedPendingInviteOnboarding(introSelected: OnyxEntry<IntroSelect
 
     return isSupportedInviteOnboardingChoice(introSelected.choice) && !isInviteIOUorInvoice;
 }
-export {getVisibleJoinablePoliciesCount, isSupportedInviteOnboardingChoice, isSupportedPendingInviteOnboarding, isTrackOnboardingChoice};
+
+/** Selects the Join Workspace completion message for both saved-name and personal-details onboarding. */
+function getJoinWorkspaceMessage({joinWorkspaceMessages, onboardingPolicyID, onboardingPolicy, workEmail, isValidated}: GetJoinWorkspaceMessageParams): OnboardingMessage {
+    if (onboardingPolicyID) {
+        // A workspace that is already in Onyx was joined directly, so its join task is done and the message drops it.
+        return onboardingPolicy ? {...joinWorkspaceMessages.joinWorkspace, tasks: []} : joinWorkspaceMessages.joinWorkspace;
+    }
+    if (PUBLIC_DOMAINS_SET.has(getEmailDomain(workEmail))) {
+        return joinWorkspaceMessages.addWorkEmail;
+    }
+    if (!isValidated) {
+        return joinWorkspaceMessages.validateEmail;
+    }
+    return joinWorkspaceMessages.empty;
+}
+
+export {getJoinWorkspaceMessage, isSupportedInviteOnboardingChoice, isSupportedPendingInviteOnboarding, isTrackOnboardingChoice};

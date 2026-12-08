@@ -1,39 +1,30 @@
-import SkeletonRect from '@components/SkeletonRect';
-import SkeletonViewContentLoader from '@components/SkeletonViewContentLoader';
+import Skeleton from '@components/Skeleton';
 
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
-
-import type {SkeletonSpanReasonAttributes} from '@libs/telemetry/useSkeletonSpan';
-import useSkeletonSpan from '@libs/telemetry/useSkeletonSpan';
 
 import variables from '@styles/variables';
 
 import React from 'react';
 import {View} from 'react-native';
 
-type SearchInputSelectionSkeletonProps = {
-    reasonAttributes: SkeletonSpanReasonAttributes;
-};
-
-function SearchInputSelectionSkeleton({reasonAttributes}: SearchInputSelectionSkeletonProps) {
+function SearchInputSelectionSkeleton() {
     const theme = useTheme();
     const styles = useThemeStyles();
-    useSkeletonSpan('SearchInputSelectionSkeleton', reasonAttributes);
 
     return (
         <View style={[styles.searchRouterTextInputContainer, styles.searchAutocompleteInputResults, styles.searchInputSkeleton]}>
-            <SkeletonViewContentLoader
+            <Skeleton
                 height={variables.searchAutocompleteInputSkeletonHeight}
                 backgroundColor={theme.skeletonLHNIn}
                 foregroundColor={theme.skeletonLHNOut}
                 style={[styles.ml1]}
             >
-                <SkeletonRect
+                <Skeleton.Rect
                     width={variables.searchAutocompleteInputSkeletonWidth}
                     height={variables.searchAutocompleteInputSkeletonHeight}
                 />
-            </SkeletonViewContentLoader>
+            </Skeleton>
         </View>
     );
 }

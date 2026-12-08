@@ -1,16 +1,12 @@
 import type {SharedValue} from 'react-native-reanimated';
 
 type TextInputLabelProps = {
-    /** Label */
     label: string;
 
     /** Label vertical translate */
     labelTranslateY: SharedValue<number>;
 
-    /** Label scale */
     labelScale: SharedValue<number>;
-
-    /** Whether the input is multiline */
     isMultiline?: boolean;
 
     /** Force the floating label to render on a single line and ellipsize even when the input is multiline */
@@ -18,6 +14,9 @@ type TextInputLabelProps = {
 
     /** For attribute for label */
     for?: string;
+
+    /** Called with whether the label is cut off, whenever that may have changed. Web only, since there is no hover on native. */
+    onTruncationChange?: (isTruncated: boolean) => void;
 };
 
 export default TextInputLabelProps;

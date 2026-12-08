@@ -16,6 +16,12 @@ type FilterConfigEntry = {
     label: string;
     filterType?: ValueOf<typeof CONST.TABLES.FILTER_TYPE>;
     options: Array<{label: string; value: string}>;
+
+    /**
+     * When true, the filter's options render inline in the popover and each selection applies immediately,
+     * instead of being staged behind an "Apply" button. Only takes effect for `MULTI_SELECT` filters.
+     */
+    immediate?: boolean;
 };
 
 /**
@@ -32,10 +38,7 @@ type IsItemInFilterCallback<DataType extends TableData> = (item: DataType, value
  *  Methods exposed by the table to control filtering.
  */
 type FilteringMethods<FilterKey extends string = string> = {
-    /** Callback to update a filter value. */
     updateFilter: (params: {key: FilterKey; value: string[]}) => void;
-
-    /** Callback to get the active filters. */
     getActiveFilters: () => Record<FilterKey, string[]>;
 };
 
@@ -113,6 +116,17 @@ type FilteringMiddlewareParams<DataType extends TableData, FilterKey extends str
     isItemInFilter?: IsItemInFilterCallback<DataType>;
 };
 
+type FilteredDataCacheEntry = {
+    filters: unknown;
+    currentFilters: unknown;
+    isItemInFilter: unknown;
+    filteredData: unknown[];
+};
+
+// Filtering builds a new array on every render, which would defeat the sort and selection caches that are keyed by the array.
+// The last result is kept per data array so those caches still hit when only the selection changed.
+const filteredDataCache = new WeakMap<WeakKey, FilteredDataCacheEntry>();
+
 // Filters table data based on the current filters.
 function filter<DataType extends TableData, FilterKey extends string = string>({data, filters, currentFilters, isItemInFilter}: FilteringMiddlewareParams<DataType, FilterKey>): DataType[] {
     if (!filters) {
@@ -120,25 +134,28 @@ function filter<DataType extends TableData, FilterKey extends string = string>({
         return data;
     }
 
+    const cachedEntry = filteredDataCache.get(data);
+    if (cachedEntry && cachedEntry.filters === filters && cachedEntry.currentFilters === currentFilters && cachedEntry.isItemInFilter === isItemInFilter) {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the entry was stored for this exact data array, so its items have the same type
+        return cachedEntry.filteredData as DataType[];
+    }
+
     const filterKeys = getObjectKeys(filters);
 
-    return data.filter((item) => {
+    const filteredData = data.filter((item) => {
         return filterKeys.every((filterKey) => {
-            const filterValue = currentFilters[filterKey];
-
-            // When no filter value is set, we keep the item.
-            if (!filterValue?.length) {
-                return true;
-            }
+            const filterValue = currentFilters[filterKey] ?? [];
 
             if (!isItemInFilter) {
-                // Without a filter callback, we do not exclude any items.
                 return true;
             }
 
             return isItemInFilter(item, filterValue);
         });
     });
+    filteredDataCache.set(data, {filters, currentFilters, isItemInFilter, filteredData});
+
+    return filteredData;
 }
 
 export default useFiltering;

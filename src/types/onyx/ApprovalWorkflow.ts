@@ -64,19 +64,36 @@ type Approver = {
     isCircularReference?: boolean;
 
     /**
-     * If report total is above this limit, the report will be forwarded to 'overLimitForwardsTo' instead of 'forwardsTo'
+     * Is this approver no longer a workspace member. Members can still submit to them when they were removed without
+     * their submitters being reassigned, so the workflow is shown with an error until an admin fixes it.
      */
-    approvalLimit?: number | null;
+    isNotWorkspaceMember?: boolean;
 
     /**
-     * Email of the user this user forwards all approved reports to when report total is above 'approvalLimit'
+     * Report total, in cents, that the approver only gets the reports over, which makes them an optional over-limit approver.
+     * Undefined when they get every report.
      */
-    overLimitForwardsTo?: string;
+    overLimitAmount?: number;
 
     /**
-     * Display name of the user this user forwards all approved reports to when report total is above 'approvalLimit'
+     * Who gets the reports that leave the workflow right after the approver, by report total, since the approver's own
+     * employee settings send them somewhere other than the approver the workflow has next. Approval workflow rules can only
+     * send a report along the workflow, so the workflow keeps routing by employee settings until an admin removes its
+     * forks. Undefined when every report follows it.
      */
-    overLimitForwardsToDisplayName?: string;
+    forkBranches?: ApproverForkBranch[];
+};
+
+/** Where employee settings send the reports of a range of totals once the approver approves them */
+type ApproverForkBranch = {
+    /** Report total, in cents, the branch gets the reports over. Undefined when it gets the lowest totals that reach the approver. */
+    over?: number;
+
+    /** Report total, in cents, the branch gets the reports up to, inclusive. Undefined when it gets the highest totals. */
+    upTo?: number;
+
+    /** Who gets the reports after the approver, in order. Empty when the approver final approves them. */
+    approvers: Array<Pick<Approver, 'email' | 'displayName'>>;
 };
 
 /**
@@ -121,9 +138,14 @@ type ApprovalWorkflow = OnyxValueWithOfflineFeedback<{
     approvers: Approver[];
 
     /**
-     * Is this the default workflow for the policy (first approver of this workflow is the same as the policy's default approver)
+     * Is this the default workflow for the policy
      */
     isDefault: boolean;
+
+    /**
+     * Errors of a failed save of the approval workflow rules that route its members
+     */
+    errors?: Errors;
 }>;
 
 /**
@@ -152,9 +174,6 @@ type ApprovalWorkflowOnyx = Omit<ApprovalWorkflow, 'approvers'> & {
      */
     usedApproverEmails: string[];
 
-    /**
-     * Errors for the workflow
-     */
     errors?: Record<string, TranslationPaths>;
 
     /**
@@ -163,10 +182,34 @@ type ApprovalWorkflowOnyx = Omit<ApprovalWorkflow, 'approvers'> & {
     originalApprovers: Approver[];
 
     /**
+     * List of original members in the workflow, used to work out which members were removed by an edit
+     */
+    originalMembers?: Member[];
+
+    /** Candidate selection passed to invitation confirmation; not accepted into members until invitations are sent. */
+    pendingInviteMembers?: Member[];
+
+    /**
+     * The policy's default workflow, where members taken out of this workflow go back to
+     */
+    defaultApprovalWorkflow?: ApprovalWorkflow;
+
+    /**
+     * Email of the member whose workflow this edit session belongs to.
+     */
+    memberEmail?: string;
+
+    /**
      * Whether the user is in the initial creation flow
      */
     isInitialFlow?: boolean;
+
+    /**
+     * Whether this edit session was opened from the "+N more" shortcut on the workflows page. No edit page is
+     * behind it, so the members page has to save the workflow itself.
+     */
+    isFastEdit?: boolean;
 };
 
 export default ApprovalWorkflow;
-export type {ApprovalWorkflowOnyx, Approver, Member};
+export type {ApprovalWorkflowOnyx, Approver, ApproverForkBranch, Member};

@@ -1,11 +1,15 @@
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useFilesValidation from '@hooks/useFilesValidation';
 import useOnyx from '@hooks/useOnyx';
+import useParentReportAction from '@hooks/useParentReportAction';
+import usePermissions from '@hooks/usePermissions';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 
 import {getFilesFromClipboardEvent} from '@libs/fileDownload/FileUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {hasOnlyPersonalPolicies as hasOnlyPersonalPoliciesUtil} from '@libs/PolicyUtils';
+import {resolveTransactionThreadReport} from '@libs/ReportActionsUtils';
 import {isSelfDM} from '@libs/ReportUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 
@@ -23,6 +27,7 @@ import type {FileObject} from '@src/types/utils/Attachment';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
+import {transactionThreadReportIDSelector} from '@selectors/ReportAction';
 import {validTransactionDraftIDsSelector} from '@selectors/TransactionDraft';
 
 type UseReceiptDropParams = {
@@ -34,6 +39,8 @@ type UseReceiptDropParams = {
 
 function useReceiptDrop({reportID, report, shouldAddOrReplaceReceipt, transactionID}: UseReceiptDropParams) {
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
+    const {isBetaEnabledOrUnknown} = usePermissions();
+    const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`);
     const [newParentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`);
     const [currentDate] = useOnyx(ONYXKEYS.CURRENT_DATE);
@@ -48,23 +55,38 @@ function useReceiptDrop({reportID, report, shouldAddOrReplaceReceipt, transactio
     const [transactionViolations] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${getNonEmptyStringOnyxID(transactionID)}`);
     const [transaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(transactionID)}`);
     const [transactionReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`);
+    const [transactionThreadReportID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(transaction?.reportID)}`, {
+        selector: transactionThreadReportIDSelector(transaction?.transactionID),
+    });
+    const [transactionThreadReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(transactionThreadReportID)}`);
+    const parentReportAction = useParentReportAction(report);
+    const delegateAccountID = useDelegateAccountID();
 
     const onFilesValidated = (files: FileObject[]) => {
-        if (files.length === 0) {
+        // Dropped files come from the browser, so they are always Files. Check all of them before any draft is written.
+        if (files.length === 0 || !files.every((file): file is FileObject & File => file instanceof File)) {
             return;
         }
 
         if (shouldAddOrReplaceReceipt && transactionID) {
-            const source = URL.createObjectURL(files.at(0) as Blob);
+            const file = files.at(0);
+            if (!file) {
+                return;
+            }
+            const source = URL.createObjectURL(file);
             replaceReceipt({
+                isVendorMatchingBetaEnabled,
                 transaction,
-                file: files.at(0) as File,
+                file,
                 source,
                 transactionPolicy: policy,
                 transactionPolicyCategories: policyCategories,
                 transactionPolicyTagList: policyTagList,
                 transactionViolations,
                 transactionReport,
+                delegateAccountID,
+                currentUserPersonalDetails,
+                transactionThreadReport: resolveTransactionThreadReport(transaction, transactionThreadReport, report, parentReportAction),
             });
             return;
         }
@@ -76,19 +98,17 @@ function useReceiptDrop({reportID, report, shouldAddOrReplaceReceipt, transactio
             report,
             parentReport: newParentReport,
             currentDate,
-            currentUserPersonalDetails,
             hasOnlyPersonalPolicies,
             draftTransactionIDs,
         });
 
         for (const [index, file] of files.entries()) {
-            const source = URL.createObjectURL(file as Blob);
+            const source = URL.createObjectURL(file);
             const newTransaction =
                 index === 0
-                    ? (initialTransaction as Partial<OnyxTypes.Transaction>)
+                    ? initialTransaction
                     : buildOptimisticTransactionAndCreateDraft({
-                          initialTransaction: initialTransaction as Partial<OnyxTypes.Transaction>,
-                          currentUserPersonalDetails,
+                          initialTransaction: initialTransaction ?? {},
                           reportID,
                       });
             const newTransactionID = newTransaction?.transactionID ?? CONST.IOU.OPTIMISTIC_TRANSACTION_ID;
@@ -105,7 +125,7 @@ function useReceiptDrop({reportID, report, shouldAddOrReplaceReceipt, transactio
         );
     };
 
-    const {validateFiles, PDFValidationComponent, ErrorModal} = useFilesValidation(onFilesValidated);
+    const {validateFiles, PDFValidationComponent} = useFilesValidation(onFilesValidated);
 
     const onReceiptDropped = (e: DragEvent) => {
         if (policy && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, currentUserPersonalDetails.accountID)) {
@@ -129,7 +149,7 @@ function useReceiptDrop({reportID, report, shouldAddOrReplaceReceipt, transactio
         validateFiles(files, items, {isValidatingReceipts: true});
     };
 
-    return {onReceiptDropped, PDFValidationComponent, ErrorModal};
+    return {onReceiptDropped, PDFValidationComponent};
 }
 
 export default useReceiptDrop;

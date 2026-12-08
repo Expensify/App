@@ -4,6 +4,7 @@ import {
     removeMoneyRequestOdometerImage,
     saveOdometerDraft,
     setMoneyRequestOdometerImage,
+    setMoneyRequestOdometerReading,
 } from '@libs/actions/OdometerTransactionUtils';
 import type {OdometerUnsavedChangesState} from '@libs/actions/OdometerTransactionUtils';
 import '@libs/actions/IOU/MoneyRequest';
@@ -57,29 +58,8 @@ jest.mock('@src/libs/Navigation/Navigation', () => ({
 
 jest.mock('@react-navigation/native');
 
-jest.mock('@src/libs/actions/Report', () => {
-    const originalModule = jest.requireActual('@src/libs/actions/Report');
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
-    return {
-        ...originalModule,
-        notifyNewAction: jest.fn(),
-    };
-});
 jest.mock('@libs/Navigation/helpers/isSearchTopmostFullScreenRoute', () => jest.fn());
 jest.mock('@libs/Navigation/helpers/isReportTopmostSplitNavigator', () => jest.fn());
-// In production, requestMoney defers its API.write() call until the target screen's
-// content lays out (or a safety timeout fires). In tests there is no target component
-// to flush the deferred write, so we bypass the deferral by executing the callback immediately
-jest.mock('@libs/deferredLayoutWrite', () => ({
-    registerDeferredWrite: (_key: string, callback: () => void) => callback(),
-    flushDeferredWrite: jest.fn(),
-    cancelDeferredWrite: jest.fn(),
-    hasDeferredWrite: () => false,
-    getOptimisticWatchKey: () => undefined,
-    deferOrExecuteWrite: (apiWrite: () => void) => apiWrite(),
-    reserveDeferredWriteChannel: jest.fn(),
-    resetForTesting: jest.fn(),
-}));
 jest.mock('@hooks/useCardFeedsForDisplay', () => jest.fn(() => ({defaultCardFeed: null, cardFeedsByPolicy: {}})));
 
 const unapprovedCashHash = 71801560;
@@ -142,6 +122,34 @@ describe('actions/OdometerTransactionUtils', () => {
 
     afterEach(() => {
         jest.clearAllMocks();
+    });
+
+    describe('setMoneyRequestOdometerReading', () => {
+        it('stores the unit the readings were entered in, and clears it with the readings', async () => {
+            // Given a draft transaction
+            const transaction = createRandomTransaction(1);
+            const transactionID = transaction.transactionID;
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, transaction);
+
+            // When readings are entered in km
+            setMoneyRequestOdometerReading(transactionID, 2, 6, true, CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS);
+            await waitForBatchedUpdates();
+
+            // Then the unit is saved next to the readings, so it can be sent to the backend later
+            let draftTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`);
+            expect(draftTransaction?.comment?.odometerStart).toBe(2);
+            expect(draftTransaction?.comment?.odometerEnd).toBe(6);
+            expect(draftTransaction?.comment?.odometerUnit).toBe(CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS);
+
+            // When the readings are cleared
+            setMoneyRequestOdometerReading(transactionID, null, null, true);
+            await waitForBatchedUpdates();
+
+            // Then the unit is cleared too, so the next readings take the current rate's unit
+            draftTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`);
+            expect(draftTransaction?.comment?.odometerStart).toBeUndefined();
+            expect(draftTransaction?.comment?.odometerUnit).toBeUndefined();
+        });
     });
 
     describe('setMoneyRequestOdometerImage and removeMoneyRequestOdometerImage', () => {

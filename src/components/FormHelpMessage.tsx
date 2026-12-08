@@ -1,4 +1,5 @@
 import useAccessibilityAnnouncement from '@hooks/useAccessibilityAnnouncement';
+import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -8,13 +9,14 @@ import Parser from '@libs/Parser';
 
 import CONST from '@src/CONST';
 
-import type {StyleProp, ViewStyle} from 'react-native';
+import type {StyleProp, TextStyle, ViewProps, ViewStyle} from 'react-native';
 
 import isEmpty from 'lodash/isEmpty';
-import React, {useContext, useMemo} from 'react';
+import React, {useContext} from 'react';
 import {View} from 'react-native';
 
 import FormContext from './Form/FormContext';
+import FSClassView from './FSClassView';
 import Icon from './Icon';
 import RenderHTML from './RenderHTML';
 import Text from './Text';
@@ -31,6 +33,12 @@ type FormHelpMessageProps = {
 
     /** Container style props */
     style?: StyleProp<ViewStyle>;
+
+    /** Message text style props */
+    messageStyle?: StyleProp<TextStyle>;
+
+    /** Data attributes applied to the message container. */
+    dataSet?: ViewProps['dataSet'];
 
     /** Whether to show dot indicator */
     shouldShowRedDotIndicator?: boolean;
@@ -55,6 +63,8 @@ function FormHelpMessage({
     children,
     isError = true,
     style,
+    messageStyle,
+    dataSet,
     shouldShowRedDotIndicator = true,
     shouldRenderMessageAsHTML = false,
     isInfo = false,
@@ -73,16 +83,17 @@ function FormHelpMessage({
     const visibleMessageRole = shouldUseSeparateWebLiveAnnouncement || !shouldAnnounceError ? undefined : CONST.ROLE.ALERT;
     const visibleMessageLiveRegion = shouldUseSeparateWebLiveAnnouncement || !shouldAnnounceError ? undefined : 'assertive';
 
-    const errorAnnouncementText = useMemo(() => {
-        if (!isError || typeof message !== 'string') {
-            return '';
-        }
-        const trimmedMessage = message.trim();
-        if (!trimmedMessage) {
-            return '';
-        }
-        return shouldRenderMessageAsHTML ? Parser.htmlToText(trimmedMessage) : trimmedMessage;
-    }, [isError, message, shouldRenderMessageAsHTML]);
+    const trimmedMessage = typeof message === 'string' ? message.trim() : '';
+    const accountIDToName = useMentionedAccountIDToNameMap(shouldRenderMessageAsHTML ? trimmedMessage : undefined);
+
+    let errorAnnouncementText;
+    if (!isError || typeof message !== 'string') {
+        errorAnnouncementText = '';
+    } else if (!trimmedMessage) {
+        errorAnnouncementText = '';
+    } else {
+        errorAnnouncementText = shouldRenderMessageAsHTML ? Parser.htmlToText(trimmedMessage, {accountIDToName}) : trimmedMessage;
+    }
 
     const hasError = errorAnnouncementText.length > 0;
 
@@ -94,19 +105,23 @@ function FormHelpMessage({
         announcementKey: errorAnnouncementKey,
     });
 
-    const HTMLMessage = useMemo(() => {
-        if (typeof message !== 'string' || !shouldRenderMessageAsHTML) {
-            return '';
-        }
-
-        const replacedText = Parser.replace(message, {shouldEscapeText: false});
-
+    let HTMLMessage;
+    if (typeof message !== 'string' || !shouldRenderMessageAsHTML) {
+        HTMLMessage = '';
+    } else {
+        // Messages that are already HTML (for example a saved category description hint) must not be parsed again,
+        // or ExpensiMark re-wraps their mentions and the mention renders blank.
+        const replacedText = Parser.isHTML(message)
+            ? message
+            : Parser.replace(message, {
+                  shouldEscapeText: false,
+              });
         if (isError) {
-            return `<alert-text>${replacedText}</alert-text>`;
+            HTMLMessage = `<alert-text>${replacedText}</alert-text>`;
+        } else {
+            HTMLMessage = `<muted-text-label>${replacedText}</muted-text-label>`;
         }
-
-        return `<muted-text-label>${replacedText}</muted-text-label>`;
-    }, [isError, message, shouldRenderMessageAsHTML]);
+    }
 
     const errorIconLabel = isError && shouldShowRedDotIndicator ? CONST.ACCESSIBILITY_LABELS.ERROR : undefined;
 
@@ -115,7 +130,12 @@ function FormHelpMessage({
     }
 
     return (
-        <View style={[styles.flexRow, styles.alignItemsCenter, styles.mt2, styles.mb1, style]}>
+        // Help and error messages are text we write, not user data, so they stay readable in session recordings even under a masked field
+        <FSClassView
+            style={[styles.flexRow, styles.alignItemsCenter, styles.mt2, styles.mb1, style]}
+            dataSet={dataSet}
+            forwardedFSClass={CONST.FULLSTORY.CLASS.UNMASK}
+        >
             {isError && shouldShowRedDotIndicator && (
                 <View
                     accessible
@@ -142,7 +162,7 @@ function FormHelpMessage({
                         <RenderHTML html={HTMLMessage} />
                     ) : (
                         <Text
-                            style={[isError ? styles.formError : styles.formHelp, styles.mb0]}
+                            style={[isError ? styles.formError : styles.formHelp, styles.mb0, messageStyle]}
                             nativeID={nativeID}
                             role={visibleMessageRole}
                             accessibilityRole={!isWeb && shouldAnnounceError ? CONST.ROLE.ALERT : undefined}
@@ -171,7 +191,7 @@ function FormHelpMessage({
                     </Text>
                 )}
             </View>
-        </View>
+        </FSClassView>
     );
 }
 

@@ -1,6 +1,7 @@
 import {PromotedActions} from '@components/PromotedActionsBar';
 
 import Navigation from '@libs/Navigation/Navigation';
+import {generateAccountID} from '@libs/UserUtils';
 
 import {navigateToAndOpenReport, navigateToAndOpenReportWithAccountIDs} from '@userActions/Report';
 
@@ -14,7 +15,7 @@ jest.mock('@userActions/Report', () => ({
 }));
 
 jest.mock('@userActions/Session', () => ({
-    callFunctionIfActionIsAllowed: (fn: () => void) => fn,
+    callIfAuthenticated: (fn: () => void) => fn,
 }));
 
 jest.mock('@libs/Navigation/Navigation', () => ({
@@ -34,62 +35,112 @@ describe('PromotedActions.message', () => {
     it('should pass introSelected to navigateToAndOpenReport when login is provided', () => {
         const introSelected = {choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM};
         const action = PromotedActions.message({
+            isSupportalSession: false,
+            conciergeChat: undefined,
+            personalDetailsByLogin: {},
+            accountID: 42,
             login: 'test@example.com',
             currentUserAccountID: 1,
             personalDetails: {},
             introSelected,
             isSelfTourViewed: false,
             hasCompletedGuidedSetupFlow: undefined,
-            betas: undefined,
+            hasReportActions: false,
         });
 
         action.onSelected();
 
-        expect(mockNavigateToAndOpenReport).toHaveBeenCalledWith(['test@example.com'], {}, 1, introSelected, false, undefined, undefined, false, true);
+        expect(mockNavigateToAndOpenReport).toHaveBeenCalledWith({
+            isSupportalSession: false,
+            login: 'test@example.com',
+            personalDetailsByLogin: {},
+            personalDetails: {},
+            currentUserAccountID: 1,
+            introSelected,
+            isSelfTourViewed: false,
+            hasCompletedGuidedSetupFlow: undefined,
+            shouldDismissModal: false,
+            shouldRevalidateExistingChat: true,
+            hasReportActions: false,
+        });
+    });
+
+    it('should still open the chat by login when the generated accountID of the login is 0', () => {
+        // Given an invited user whose login hashes to a generated accountID of 0, which is falsy
+        const login = 'zsjfzqo@example.com';
+        const action = PromotedActions.message({
+            isSupportalSession: false,
+            conciergeChat: undefined,
+            personalDetailsByLogin: {},
+            accountID: generateAccountID(login),
+            login,
+            currentUserAccountID: 1,
+            personalDetails: {},
+            introSelected: undefined,
+            isSelfTourViewed: false,
+            hasCompletedGuidedSetupFlow: undefined,
+            hasReportActions: false,
+        });
+
+        // When the message action is selected
+        action.onSelected();
+
+        // Then the chat is still opened by login, instead of the falsy accountID blocking it
+        expect(generateAccountID(login)).toBe(0);
+        expect(mockNavigateToAndOpenReport).toHaveBeenCalledWith(expect.objectContaining({login}));
     });
 
     it('should pass introSelected to navigateToAndOpenReportWithAccountIDs when accountID is provided', () => {
         const introSelected = {choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM};
         const action = PromotedActions.message({
+            isSupportalSession: false,
+            conciergeChat: undefined,
+            personalDetailsByLogin: {},
             accountID: 42,
             currentUserAccountID: 1,
             personalDetails: {},
             introSelected,
             isSelfTourViewed: false,
             hasCompletedGuidedSetupFlow: undefined,
-            betas: undefined,
+            hasReportActions: false,
         });
 
         action.onSelected();
 
-        expect(mockNavigateToAndOpenReportWithAccountIDs).toHaveBeenCalledWith([42], 1, introSelected, false, undefined, undefined, {}, true);
+        expect(mockNavigateToAndOpenReportWithAccountIDs).toHaveBeenCalledWith([42], 1, introSelected, false, undefined, {}, undefined, true, false);
     });
 
     it('should pass undefined introSelected when not provided', () => {
         const action = PromotedActions.message({
+            isSupportalSession: false,
+            conciergeChat: undefined,
+            personalDetailsByLogin: {},
             accountID: 42,
             currentUserAccountID: 1,
             personalDetails: {},
             introSelected: undefined,
             isSelfTourViewed: undefined,
             hasCompletedGuidedSetupFlow: undefined,
-            betas: undefined,
+            hasReportActions: false,
         });
 
         action.onSelected();
 
-        expect(mockNavigateToAndOpenReportWithAccountIDs).toHaveBeenCalledWith([42], 1, undefined, undefined, undefined, undefined, {}, true);
+        expect(mockNavigateToAndOpenReportWithAccountIDs).toHaveBeenCalledWith([42], 1, undefined, undefined, undefined, {}, undefined, true, false);
     });
 
     it('should navigate to report directly when reportID is provided', () => {
         const action = PromotedActions.message({
+            isSupportalSession: false,
+            conciergeChat: undefined,
+            personalDetailsByLogin: {},
             reportID: 'report123',
             currentUserAccountID: 1,
             personalDetails: {},
             introSelected: undefined,
             isSelfTourViewed: undefined,
             hasCompletedGuidedSetupFlow: undefined,
-            betas: undefined,
+            hasReportActions: false,
         });
 
         action.onSelected();
@@ -102,6 +153,9 @@ describe('PromotedActions.message', () => {
     it('should prefer login over accountID when both are provided', () => {
         const introSelected = {choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM};
         const action = PromotedActions.message({
+            isSupportalSession: false,
+            conciergeChat: undefined,
+            personalDetailsByLogin: {},
             accountID: 42,
             personalDetails: {},
             login: 'test@example.com',
@@ -109,70 +163,73 @@ describe('PromotedActions.message', () => {
             introSelected,
             isSelfTourViewed: false,
             hasCompletedGuidedSetupFlow: undefined,
-            betas: undefined,
+            hasReportActions: false,
         });
 
         action.onSelected();
 
-        expect(mockNavigateToAndOpenReport).toHaveBeenCalledWith(['test@example.com'], {}, 1, introSelected, false, undefined, undefined, false, true);
-        expect(mockNavigateToAndOpenReportWithAccountIDs).not.toHaveBeenCalled();
-    });
-
-    it('should pass betas to navigateToAndOpenReportWithAccountIDs when accountID is provided', () => {
-        const introSelected = {choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM};
-        const betas = [CONST.BETAS.ALL];
-        const action = PromotedActions.message({
-            accountID: 42,
+        expect(mockNavigateToAndOpenReport).toHaveBeenCalledWith({
+            isSupportalSession: false,
+            login: 'test@example.com',
+            personalDetailsByLogin: {},
             personalDetails: {},
             currentUserAccountID: 1,
             introSelected,
             isSelfTourViewed: false,
             hasCompletedGuidedSetupFlow: undefined,
-            betas,
+            shouldDismissModal: false,
+            shouldRevalidateExistingChat: true,
+            hasReportActions: false,
         });
-
-        action.onSelected();
-
-        expect(mockNavigateToAndOpenReportWithAccountIDs).toHaveBeenCalledWith([42], 1, introSelected, false, undefined, betas, {}, true);
+        expect(mockNavigateToAndOpenReportWithAccountIDs).not.toHaveBeenCalled();
     });
 
     it('should call navigateToAndOpenReportWithAccountIDs with isSelfTourViewed=true when self tour has been viewed and accountID is provided', () => {
         const introSelected = {choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM};
         const action = PromotedActions.message({
+            isSupportalSession: false,
+            conciergeChat: undefined,
+            personalDetailsByLogin: {},
             accountID: 42,
             currentUserAccountID: 1,
             introSelected,
             isSelfTourViewed: true,
             hasCompletedGuidedSetupFlow: undefined,
-            betas: undefined,
             personalDetails: {},
+            hasReportActions: false,
         });
 
         action.onSelected();
 
-        expect(mockNavigateToAndOpenReportWithAccountIDs).toHaveBeenCalledWith([42], 1, introSelected, true, undefined, undefined, {}, true);
+        expect(mockNavigateToAndOpenReportWithAccountIDs).toHaveBeenCalledWith([42], 1, introSelected, true, undefined, {}, undefined, true, false);
     });
 
-    it('should pass betas to navigateToAndOpenReport when login is provided', () => {
+    it('should pass hasReportActions to navigateToAndOpenReport when the existing chat already has report actions', () => {
         const introSelected = {choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM};
-        const betas = [CONST.BETAS.ALL];
         const action = PromotedActions.message({
+            isSupportalSession: false,
+            conciergeChat: undefined,
+            personalDetailsByLogin: {},
+            accountID: 42,
             login: 'test@example.com',
             currentUserAccountID: 1,
-            introSelected,
             personalDetails: {},
+            introSelected,
             isSelfTourViewed: false,
             hasCompletedGuidedSetupFlow: undefined,
-            betas,
+            hasReportActions: true,
         });
 
         action.onSelected();
 
-        expect(mockNavigateToAndOpenReport).toHaveBeenCalledWith(['test@example.com'], {}, 1, introSelected, false, undefined, betas, false, true);
+        expect(mockNavigateToAndOpenReport).toHaveBeenCalledWith(expect.objectContaining({hasReportActions: true}));
     });
 
     it('should prefer reportID for self profile message action', () => {
         const action = PromotedActions.message({
+            isSupportalSession: false,
+            conciergeChat: undefined,
+            personalDetailsByLogin: {},
             reportID: 'selfReport123',
             accountID: 1,
             currentUserAccountID: 1,
@@ -180,7 +237,7 @@ describe('PromotedActions.message', () => {
             introSelected: undefined,
             isSelfTourViewed: undefined,
             hasCompletedGuidedSetupFlow: undefined,
-            betas: undefined,
+            hasReportActions: false,
         });
 
         action.onSelected();

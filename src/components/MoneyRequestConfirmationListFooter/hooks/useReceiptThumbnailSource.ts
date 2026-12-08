@@ -1,4 +1,5 @@
 import useLocalReceiptThumbnail from '@hooks/useLocalReceiptThumbnail';
+import useReceiptUpgradeCount from '@hooks/useReceiptUpgradeCount';
 
 import type {ThumbnailAndImageURI} from '@libs/ReceiptUtils';
 import {getThumbnailAndImageURIs} from '@libs/ReceiptUtils';
@@ -33,7 +34,10 @@ function useReceiptThumbnailSource({transaction, receiptPath, receiptFilename}: 
     const resolvedThumbnail = isLocalFile ? receiptThumbnail : tryResolveUrlFromApiRoot(receiptThumbnail ?? '');
     const resolvedReceiptImage = isLocalFile ? receiptImage : tryResolveUrlFromApiRoot(receiptImage ?? '');
 
-    const {thumbnailUri} = useLocalReceiptThumbnail(resolvedReceiptImage as string, !!isLocalFile);
+    // Confirmation keeps the first source it displays, so generating a thumbnail later can't replace a blob preview.
+    const {thumbnailUri} = useLocalReceiptThumbnail(resolvedReceiptImage as string, !!isLocalFile, {
+        generateIfMissing: !(typeof resolvedReceiptImage === 'string' && resolvedReceiptImage.startsWith('blob:')),
+    });
 
     // Capture the thumbnail source on first render (or when the underlying image changes) to
     // avoid a visible source swap (flash) when the thumbnail arrives late for local files.
@@ -42,13 +46,19 @@ function useReceiptThumbnailSource({transaction, receiptPath, receiptFilename}: 
     // (react-hooks/refs). React handles this synchronously before painting, so there is no visible
     // double-render or layout thrash.
     const resolvedReceiptImageStr = resolvedReceiptImage != null ? String(resolvedReceiptImage) : undefined;
-    const [initialLocalSource, setInitialLocalSource] = useState<{source: string | undefined; resolvedImage: string | undefined}>({source: undefined, resolvedImage: undefined});
-    if (isLocalFile && (initialLocalSource.source === undefined || initialLocalSource.resolvedImage !== resolvedReceiptImageStr)) {
-        // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string fallback is intentional: we want to skip the empty-string case in the OR chain, not treat it as a valid source
-        setInitialLocalSource({source: thumbnailUri || resolvedReceiptImageStr || '', resolvedImage: resolvedReceiptImageStr});
+
+    const upgradeCount = useReceiptUpgradeCount(resolvedReceiptImageStr);
+    const [initialLocalSource, setInitialLocalSource] = useState<{source: string | undefined; resolvedImage: string | undefined; upgradeCount: number}>({
+        source: undefined,
+        resolvedImage: undefined,
+        upgradeCount: 0,
+    });
+    if (isLocalFile && (initialLocalSource.source === undefined || initialLocalSource.resolvedImage !== resolvedReceiptImageStr || initialLocalSource.upgradeCount !== upgradeCount)) {
+        // empty string fallback is intentional: we want to skip the empty-string case in the OR chain, not treat it as a valid source
+        setInitialLocalSource({source: thumbnailUri || resolvedReceiptImageStr || '', resolvedImage: resolvedReceiptImageStr, upgradeCount});
     }
 
-    // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string fallback is intentional: we want to skip the empty-string case in the OR chain, not treat it as a valid source
+    // empty string fallback is intentional: we want to skip the empty-string case in the OR chain, not treat it as a valid source
     const effectiveReceiptSource = isLocalFile ? initialLocalSource.source || '' : resolvedThumbnail || resolvedReceiptImage || '';
 
     const hasReceiptImageOrThumbnail = !!(receiptImage ?? receiptThumbnail);

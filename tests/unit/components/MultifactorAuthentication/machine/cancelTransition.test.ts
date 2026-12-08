@@ -760,7 +760,9 @@ describe('MFA cancel', () => {
 
             // Then the scenario action is sent with that challenge, so dismissing the dialog leaves the flow working normally
             expect(matchesState(openAt(EXECUTING_SCENARIO_ACTION), actor.getSnapshot().value)).toBe(true);
-            expect(scenarioActionInputs).toEqual([{runScenarioAction: context.runScenarioAction, signedChallenge: MFA_TEST_SIGNED_CHALLENGE, authenticationMethod: MFA_TEST_AUTH_METHOD}]);
+            expect(scenarioActionInputs).toMatchObject([
+                {runScenarioAction: context.runScenarioAction, signedChallenge: MFA_TEST_SIGNED_CHALLENGE, authenticationMethod: MFA_TEST_AUTH_METHOD},
+            ]);
 
             actor.stop();
         });

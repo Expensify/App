@@ -13,7 +13,6 @@ type SubscriptAvatarFrameProps = {
     /** Size of the subscript stack */
     size: ValueOf<typeof CONST.AVATAR_SIZE>;
 
-    /** Style for the avatar container */
     containerStyle?: StyleProp<ViewStyle>;
 
     /** Content of the primary slot */
@@ -33,7 +32,7 @@ function SubscriptAvatarFrame({size, containerStyle, primary, secondary}: Subscr
     return (
         <View
             style={[StyleUtils.getContainerStyles(size), containerStyle]}
-            testID="ReportActionAvatars-Subscript"
+            testID="Avatar-Subscript"
         >
             {primary}
             {secondary}

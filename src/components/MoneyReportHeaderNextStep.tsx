@@ -1,11 +1,21 @@
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import {useIsReportLoadPending} from '@hooks/useInFlightRequests';
+import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
-import useOptimisticNextStep from '@hooks/useOptimisticNextStep';
+import useNextStep from '@hooks/useNextStep';
+import useOnyx from '@hooks/useOnyx';
 
-import type {SkeletonSpanReasonAttributes} from '@libs/telemetry/useSkeletonSpan';
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import {buildNextStepMessage} from '@libs/NextStepUtils';
+import Parser from '@libs/Parser';
 
+import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+
+import {getReportType} from '@selectors/Report';
 import React from 'react';
 
+import MoneyReportHeaderHistoryButton from './MoneyReportHeaderHistoryButton';
 import MoneyReportHeaderStatusBar from './MoneyReportHeaderStatusBar';
 import MoneyReportHeaderStatusBarSkeleton from './MoneyReportHeaderStatusBarSkeleton';
 
@@ -19,24 +29,30 @@ type MoneyReportHeaderNextStepProps = {
 function MoneyReportHeaderNextStep({reportID}: MoneyReportHeaderNextStepProps) {
     const {isOffline} = useNetwork();
     const isLoadingInitialReportActions = useIsReportLoadPending(reportID);
-    const optimisticNextStep = useOptimisticNextStep(reportID);
+    const nextStep = useNextStep(reportID);
+    const {translate, formatPhoneNumber, dateFnsLocale} = useLocalize();
+    const currentUserPersonalDetails = useCurrentUserPersonalDetails();
+    const [reportType] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`, {selector: getReportType});
 
-    const showNextStepBar = !!optimisticNextStep && (('message' in optimisticNextStep && !!optimisticNextStep.message?.length) || 'messageKey' in optimisticNextStep);
-    const showNextStepSkeleton = !optimisticNextStep && !!isLoadingInitialReportActions && !isOffline;
+    const showNextStepBar = !!nextStep;
+    const showNextStepSkeleton = !nextStep && !!isLoadingInitialReportActions && !isOffline;
 
     if (showNextStepBar) {
-        return <MoneyReportHeaderStatusBar nextStep={optimisticNextStep} />;
+        return (
+            <MoneyReportHeaderHistoryButton
+                message={Parser.htmlToText(buildNextStepMessage(nextStep, translate, dateFnsLocale, currentUserPersonalDetails.accountID, formatPhoneNumber, reportType))}
+                sentryLabel={CONST.SENTRY_LABEL.REPORT.MONEY_REPORT_HEADER_NEXT_STEP}
+            >
+                <MoneyReportHeaderStatusBar
+                    nextStep={nextStep}
+                    reportType={reportType}
+                />
+            </MoneyReportHeaderHistoryButton>
+        );
     }
 
     if (showNextStepSkeleton) {
-        const nextStepSkeletonReasonAttributes: SkeletonSpanReasonAttributes = {
-            context: 'MoneyReportHeaderNextStep',
-            isLoadingInitialReportActions: !!isLoadingInitialReportActions,
-            isOffline,
-            hasOptimisticNextStep: !!optimisticNextStep,
-        };
-
-        return <MoneyReportHeaderStatusBarSkeleton reasonAttributes={nextStepSkeletonReasonAttributes} />;
+        return <MoneyReportHeaderStatusBarSkeleton />;
     }
 
     return null;

@@ -98,6 +98,9 @@ type MfaContext = {
     /** The scenario action's result while `cancellingInFlight`, held until `cancellingInFlight` decides the outcome. */
     scenarioActionResult: ExecuteScenarioActionOutput | undefined;
 
+    /** Aborts the running scenario action's local work once the user confirms a cancel. Set on entering `executingScenarioAction`. */
+    scenarioActionAbortController: AbortController | undefined;
+
     /** How many times this flow went back to re-registration after a recoverable credential failure. Once it reaches the limit, such a failure ends the flow instead. */
     recoveryAttempts: number;
 
@@ -197,6 +200,7 @@ type AuthorizeOutput = MFAResult<{signedChallenge: SignedChallenge; authenticati
 /** Input the machine passes to the scenario-action actor: the runner bound at INIT and the ceremony's result. */
 type ExecuteScenarioActionInput = {
     runScenarioAction: RunScenarioAction;
+    abortController: AbortController;
     signedChallenge: SignedChallenge;
     authenticationMethod: AuthTypeInfo;
 };

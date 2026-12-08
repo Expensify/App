@@ -1,6 +1,7 @@
 import AddReaction from '@assets/images/add-reaction.svg';
 import All from '@assets/images/all.svg';
 import Android from '@assets/images/android.svg';
+import ApplePayMark from '@assets/images/apple-pay-mark.svg';
 import Apple from '@assets/images/apple.svg';
 import ArrowCircleClockwise from '@assets/images/arrow-circle-clockwise.svg';
 import ArrowCollapse from '@assets/images/arrow-collapse.svg';
@@ -9,6 +10,7 @@ import ArrowRightLong from '@assets/images/arrow-right-long.svg';
 import ArrowRight from '@assets/images/arrow-right.svg';
 import ArrowSplit from '@assets/images/arrow-split.svg';
 import ArrowUpLong from '@assets/images/arrow-up-long.svg';
+import ArrowUpRight from '@assets/images/arrow-up-right.svg';
 import UpArrow from '@assets/images/arrow-up.svg';
 import ArrowsLeftRight from '@assets/images/arrows-leftright.svg';
 import AttachmentNotFound from '@assets/images/attachment-not-found.svg';
@@ -28,6 +30,7 @@ import Bill from '@assets/images/bill.svg';
 import Binoculars from '@assets/images/binoculars.svg';
 import boltSlash from '@assets/images/bolt-slash.svg';
 import Bolt from '@assets/images/bolt.svg';
+import Book from '@assets/images/book.svg';
 import Bookmark from '@assets/images/bookmark.svg';
 import Bot from '@assets/images/bot.svg';
 import Box from '@assets/images/box.svg';
@@ -37,6 +40,7 @@ import Building from '@assets/images/building.svg';
 import Buildings from '@assets/images/buildings.svg';
 import CalendarSolid from '@assets/images/calendar-solid.svg';
 import Calendar from '@assets/images/calendar.svg';
+import CameraFlip from '@assets/images/camera-flip.svg';
 import Camera from '@assets/images/camera.svg';
 import CarCircleSlash from '@assets/images/car-circle-slash.svg';
 import CarPlus from '@assets/images/car-plus.svg';
@@ -62,11 +66,13 @@ import CoinsButton from '@assets/images/coins-button.svg';
 import Coins from '@assets/images/coins.svg';
 import Collapse from '@assets/images/collapse.svg';
 import Columns from '@assets/images/columns.svg';
+import CommentBubbleBookmark from '@assets/images/comment-bubble-bookmark.svg';
 import CommentBubbles from '@assets/images/comment-bubbles.svg';
 import Compass from '@assets/images/compass.svg';
 import Concierge from '@assets/images/concierge.svg';
 import Connect from '@assets/images/connect.svg';
 import ConnectionComplete from '@assets/images/connection-complete.svg';
+import Contactless from '@assets/images/contactless.svg';
 import Copy from '@assets/images/copy.svg';
 import CreditCardExclamation from '@assets/images/credit-card-exclamation.svg';
 import CreditCardHourglass from '@assets/images/credit-card-hourglass.svg';
@@ -77,6 +83,8 @@ import CreditCardWithPlane from '@assets/images/credit-card-with-plane.svg';
 import CreditCard from '@assets/images/creditcard.svg';
 import Crop from '@assets/images/crop.svg';
 import Crosshair from '@assets/images/crosshair.svg';
+import DocumentBookmark from '@assets/images/document-bookmark.svg';
+import DocumentCheck from '@assets/images/document-check.svg';
 import DocumentMagicWand from '@assets/images/document-magic-wand.svg';
 import DocumentMerge from '@assets/images/document-merge.svg';
 import DocumentPlus from '@assets/images/document-plus.svg';
@@ -121,6 +129,7 @@ import GalleryNotFound from '@assets/images/gallery-not-found.svg';
 import GalleryPlus from '@assets/images/gallery-plus.svg';
 import Gallery from '@assets/images/gallery.svg';
 import Gear from '@assets/images/gear.svg';
+import GlobeWithCard from '@assets/images/globe-with-card.svg';
 import Globe from '@assets/images/globe.svg';
 import Hashtag from '@assets/images/hashtag.svg';
 import Heart from '@assets/images/heart.svg';
@@ -131,16 +140,36 @@ import ImageCropCircleMask from '@assets/images/image-crop-circle-mask.svg';
 import ImageCropSquareMask from '@assets/images/image-crop-square-mask.svg';
 import Inbox from '@assets/images/inbox.svg';
 import Info from '@assets/images/info.svg';
+import AcumaticaSquare from '@assets/images/integrationicons/acumatica-icon-square.svg';
+import AmericanAirlines from '@assets/images/integrationicons/american-airlines.svg';
 import BillComSquare from '@assets/images/integrationicons/bill-com-icon-square.svg';
+import CampfireSquare from '@assets/images/integrationicons/campfire-icon-square.svg';
 import CertiniaSquare from '@assets/images/integrationicons/certinia-icon-square.svg';
+import ChatGPTSquare from '@assets/images/integrationicons/chatgpt-icon-square.svg';
 import CircleSlash from '@assets/images/integrationicons/circle-slash.svg';
+import ClaudeSquare from '@assets/images/integrationicons/claude-icon-square.svg';
+import CountSquare from '@assets/images/integrationicons/count-icon-square.svg';
+import CursorSquare from '@assets/images/integrationicons/cursor-icon-square.svg';
+import Delta from '@assets/images/integrationicons/delta.svg';
+import DigitsSquare from '@assets/images/integrationicons/digits-icon-square.svg';
+import DoorDash from '@assets/images/integrationicons/doordash.svg';
+import DualEntrySquare from '@assets/images/integrationicons/dualentry-icon-square.svg';
+import ExactOnlineSquare from '@assets/images/integrationicons/exact-online-icon-square.svg';
 import NetSuiteExport from '@assets/images/integrationicons/export/netsuite-icon.svg';
 import QBOExport from '@assets/images/integrationicons/export/qbo-icon.svg';
 import SageIntacctExport from '@assets/images/integrationicons/export/sage-intacct-icon.svg';
 import XeroExport from '@assets/images/integrationicons/export/xero-icon.svg';
+import GmailSquare from '@assets/images/integrationicons/gmail-icon-square.svg';
+import GrokSquare from '@assets/images/integrationicons/grok-icon-square.svg';
 import GustoSquare from '@assets/images/integrationicons/gusto-icon-square.svg';
+import Instacart from '@assets/images/integrationicons/instacart.svg';
+import IntuitSquare from '@assets/images/integrationicons/intuit-icon-square.svg';
+import Kayak from '@assets/images/integrationicons/kayak.svg';
+import Lyft from '@assets/images/integrationicons/lyft.svg';
+import MCPSquare from '@assets/images/integrationicons/mcp-icon-square.svg';
 import MicrosoftDynamicsSquare from '@assets/images/integrationicons/microsoft-dynamics-icon-square.svg';
 import NetSuiteSquare from '@assets/images/integrationicons/netsuite-icon-square.svg';
+import OdooSquare from '@assets/images/integrationicons/odoo-icon-square.svg';
 import OracleSquare from '@assets/images/integrationicons/oracle-icon-square.svg';
 import QBDSquare from '@assets/images/integrationicons/qbd-icon-square.svg';
 import QBOCircle from '@assets/images/integrationicons/qbo-icon-circle.svg';
@@ -150,9 +179,12 @@ import SageIntacctSquare from '@assets/images/integrationicons/sage-intacct-icon
 import SapSquare from '@assets/images/integrationicons/sap-icon-square.svg';
 import TriNetSquare from '@assets/images/integrationicons/trinet-icon-square.svg';
 import Uber from '@assets/images/integrationicons/uber.svg';
+import United from '@assets/images/integrationicons/united.svg';
 import XeroCircle from '@assets/images/integrationicons/xero-icon-circle.svg';
 import XeroSquare from '@assets/images/integrationicons/xero-icon-square.svg';
 import ZenefitsSquare from '@assets/images/integrationicons/zenefits-icon-square.svg';
+import ZohoBooksSquare from '@assets/images/integrationicons/zoho-books-icon-square.svg';
+import InvoiceBookmark from '@assets/images/invoice-bookmark.svg';
 import InvoiceGeneric from '@assets/images/invoice-generic.svg';
 import Invoice from '@assets/images/invoice.svg';
 import Key from '@assets/images/key.svg';
@@ -162,6 +194,7 @@ import Link from '@assets/images/link.svg';
 import LocationAdd from '@assets/images/location-add.svg';
 import Location from '@assets/images/location.svg';
 import Lock from '@assets/images/lock.svg';
+import LuggageBookmark from '@assets/images/luggage-bookmark.svg';
 import LuggageWithLinesPlus from '@assets/images/luggage-with-lines-plus.svg';
 import LuggageWithLines from '@assets/images/luggage-with-lines.svg';
 import Luggage from '@assets/images/luggage.svg';
@@ -196,6 +229,7 @@ import Paycheck from '@assets/images/paycheck.svg';
 import Pencil from '@assets/images/pencil.svg';
 import Percent from '@assets/images/percent.svg';
 import Phone from '@assets/images/phone.svg';
+import PieChart from '@assets/images/pie-chart.svg';
 import Pin from '@assets/images/pin.svg';
 import PlaneCircleSlash from '@assets/images/plane-circle-slash.svg';
 import Plane from '@assets/images/plane.svg';
@@ -207,6 +241,7 @@ import Profile from '@assets/images/profile.svg';
 import QrCode from '@assets/images/qrcode.svg';
 import QuestionMark from '@assets/images/question-mark-circle.svg';
 import ReceiptBody from '@assets/images/receipt-body.svg';
+import ReceiptBookmark from '@assets/images/receipt-bookmark.svg';
 import ReceiptCheck from '@assets/images/receipt-check.svg';
 import ReceiptMultiple from '@assets/images/receipt-multiple.svg';
 import ReceiptPlaceholderPlus from '@assets/images/receipt-placeholder-plus.svg';
@@ -243,6 +278,7 @@ import Sync from '@assets/images/sync.svg';
 import TablePencil from '@assets/images/table-pencil.svg';
 import Table from '@assets/images/table.svg';
 import Tag from '@assets/images/tag.svg';
+import TaskBookmark from '@assets/images/task-bookmark.svg';
 import Task from '@assets/images/task.svg';
 import Thread from '@assets/images/thread.svg';
 import ThreeDots from '@assets/images/three-dots.svg';
@@ -252,6 +288,7 @@ import ThumbsUp from '@assets/images/thumbs-up.svg';
 import TrainCircleSlash from '@assets/images/train-circle-slash.svg';
 import Train from '@assets/images/train.svg';
 import Transfer from '@assets/images/transfer.svg';
+import Translate from '@assets/images/translate.svg';
 import Trashcan from '@assets/images/trashcan.svg';
 import TreasureChestGreenWithSparkle from '@assets/images/treasure-chest-green-with-sparkle.svg';
 import TreasureChest from '@assets/images/treasure-chest.svg';
@@ -263,7 +300,9 @@ import UserCheck from '@assets/images/user-check.svg';
 import UserEye from '@assets/images/user-eye.svg';
 import UserLock from '@assets/images/user-lock.svg';
 import UserMinus from '@assets/images/user-minus.svg';
+import UserPencil from '@assets/images/user-pencil.svg';
 import UserPlus from '@assets/images/user-plus.svg';
+import UserSearch from '@assets/images/user-search.svg';
 import UserShield from '@assets/images/user-shield.svg';
 import User from '@assets/images/user.svg';
 import Users from '@assets/images/users.svg';
@@ -273,11 +312,13 @@ import VolumeLow from '@assets/images/volume-low.svg';
 import Wallet from '@assets/images/wallet.svg';
 import Workflows from '@assets/images/workflows.svg';
 import Workspace from '@assets/images/workspace-default-avatar.svg';
+import Wrench from '@assets/images/wrench.svg';
 import Clear from '@assets/images/x-circle.svg';
 import Zoom from '@assets/images/zoom.svg';
 
-// These icons are React components because they have
+// These icons are React components. BusinessCentralSquare needs gradient ids unique to each rendered copy, and the map icons have
 // drop shadow that is NOT handled by babel-plugin-transform-react-native-svg
+import BusinessCentralSquare from '@components/Icon/BusinessCentralSquare';
 import MapCurrentLocation from '@components/MapView/Icons/MapCurrentLocation';
 import MapCurrentLocationPuck from '@components/MapView/Icons/MapCurrentLocationPuck';
 import MapStartWaypoint from '@components/MapView/Icons/MapStartWaypoint';
@@ -300,6 +341,7 @@ const Expensicons = {
     ArrowRightLong,
     ArrowsLeftRight,
     ArrowUpLong,
+    ArrowUpRight,
     ArrowDownLong,
     AttachmentNotFound,
     BackArrow,
@@ -312,14 +354,17 @@ const Expensicons = {
     Bell,
     Binoculars,
     Bolt,
+    Book,
     Bot,
     Box,
     Briefcase,
     Bug,
     Building,
     Buildings,
+    BusinessCentralSquare,
     Calendar,
     Camera,
+    CameraFlip,
     Car,
     CarPlus,
     Cash,
@@ -333,6 +378,7 @@ const Expensicons = {
     ClosedSign,
     Collapse,
     Columns,
+    CommentBubbleBookmark,
     CommentBubbles,
     Concierge,
     ConciergeAvatar,
@@ -350,6 +396,7 @@ const Expensicons = {
     CreditCardWithPlaneHourglass,
     CircleSlash,
     Document,
+    DocumentBookmark,
     DocumentMagicWand,
     DocumentMerge,
     DocumentPlus,
@@ -395,6 +442,7 @@ const Expensicons = {
     GalleryPlus,
     Gear,
     Globe,
+    GlobeWithCard,
     GoogleLogo,
     Hashtag,
     Heart,
@@ -406,7 +454,9 @@ const Expensicons = {
     ImageCropSquareMask,
     Info,
     Invoice,
+    InvoiceBookmark,
     InvoiceGeneric,
+    IntuitSquare,
     Key,
     Keyboard,
     Link,
@@ -416,6 +466,7 @@ const Expensicons = {
     Lock,
     UserMinus,
     Luggage,
+    LuggageBookmark,
     MagnifyingGlass,
     Mail,
     MakeAdmin,
@@ -451,6 +502,7 @@ const Expensicons = {
     Pencil,
     Percent,
     Phone,
+    PieChart,
     Pin,
     Play,
     Plus,
@@ -462,6 +514,7 @@ const Expensicons = {
     QuestionMark,
     TreasureChest,
     Receipt,
+    ReceiptBookmark,
     ReceiptCheck,
     ReceiptPlaceholderPlus,
     ReceiptPlus,
@@ -473,6 +526,10 @@ const Expensicons = {
     ReplaceReceipt,
     ReceiptMultiple,
     RilletSquare,
+    DualEntrySquare,
+    ExactOnlineSquare,
+    OdooSquare,
+    AcumaticaSquare,
     Rotate,
     RotateLeft,
     Scan,
@@ -483,14 +540,23 @@ const Expensicons = {
     Suitcase,
     Sync,
     Task,
+    TaskBookmark,
     ThumbsUp,
     ThumbsUpHourglass,
     ThreeDots,
     Transfer,
+    Translate,
     Trashcan,
     TriNetSquare,
     ZenefitsSquare,
     Uber,
+    AmericanAirlines,
+    Delta,
+    DoorDash,
+    Instacart,
+    Kayak,
+    Lyft,
+    United,
     Unlock,
     UpArrow,
     Upload,
@@ -505,8 +571,15 @@ const Expensicons = {
     Wallet,
     Workflows,
     Workspace,
+    Wrench,
     XeroSquare,
     GustoSquare,
+    ChatGPTSquare,
+    ClaudeSquare,
+    CursorSquare,
+    GmailSquare,
+    GrokSquare,
+    MCPSquare,
     IntacctSquare: SageIntacctSquare,
     AdvancedApprovalsSquare,
     Zoom,
@@ -539,7 +612,9 @@ const Expensicons = {
     CalendarSolid,
     Filter,
     UserEye,
+    UserSearch,
     CaretUpDown,
+    UserPencil,
     UserPlus,
     Feed,
     Table,
@@ -565,10 +640,17 @@ const Expensicons = {
     XeroExport,
     ArrowCircleClockwise,
     LuggageWithLines,
+    DocumentCheck,
     LuggageWithLinesPlus,
     TreasureChestGreenWithSparkle,
     UserShield,
     Compass,
+    ApplePayMark,
+    Contactless,
+    CampfireSquare,
+    ZohoBooksSquare,
+    DigitsSquare,
+    CountSquare,
 };
 
 // Create the ExpensifyIcons object from the imported Expensicons

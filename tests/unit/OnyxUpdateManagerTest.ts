@@ -1,20 +1,22 @@
 import {isClientTheLeader} from '@libs/ActiveClientManager';
+import {WRITE_COMMANDS} from '@libs/API/types';
 import Log from '@libs/Log';
 import * as SequentialQueue from '@libs/Network/SequentialQueue';
 
 import type {AppActionsMock} from '@userActions/__mocks__/App';
 import type {OnyxUpdatesMock} from '@userActions/__mocks__/OnyxUpdates';
-import * as AppImport from '@userActions/App';
 import * as OnyxUpdateManager from '@userActions/OnyxUpdateManager';
-import * as OnyxUpdateManagerUtilsImport from '@userActions/OnyxUpdateManager/utils';
 import type {OnyxUpdateManagerUtilsMock} from '@userActions/OnyxUpdateManager/utils/__mocks__';
 import type {ApplyUpdatesMock} from '@userActions/OnyxUpdateManager/utils/__mocks__/applyUpdates';
-import * as ApplyUpdatesImport from '@userActions/OnyxUpdateManager/utils/applyUpdates';
-import * as OnyxUpdatesImport from '@userActions/OnyxUpdates';
+import type * as OnyxUpdatesImport from '@userActions/OnyxUpdates';
+import * as PersistedRequests from '@userActions/PersistedRequests';
 
 import CONST from '@src/CONST';
+import applyOnyxUpdatesReliably from '@src/libs/actions/applyOnyxUpdatesReliably';
+import {flushQueue} from '@src/libs/actions/QueuedOnyxUpdates';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {OnyxUpdatesFromServer} from '@src/types/onyx';
+import type {AnyRequest} from '@src/types/onyx/Request';
 
 import Onyx from 'react-native-onyx';
 
@@ -41,14 +43,15 @@ jest.mock('@libs/ActiveClientManager', () => ({
     isClientTheLeader: jest.fn(() => true),
     isReady: jest.fn(() => Promise.resolve()),
     init: jest.fn(),
+    getLogTab: jest.fn(),
 }));
 const mockedIsClientTheLeader = jest.mocked(isClientTheLeader);
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const OnyxUpdates = OnyxUpdatesImport as OnyxUpdatesMock<any>;
-const App = AppImport as AppActionsMock;
-const ApplyUpdates = ApplyUpdatesImport as ApplyUpdatesMock;
-const OnyxUpdateManagerUtils = OnyxUpdateManagerUtilsImport as OnyxUpdateManagerUtilsMock;
+const OnyxUpdates = jest.requireMock<OnyxUpdatesMock<never>>('@userActions/OnyxUpdates');
+const ActualOnyxUpdates = jest.requireActual<typeof OnyxUpdatesImport>('@userActions/OnyxUpdates');
+const App = jest.requireMock<AppActionsMock>('@userActions/App');
+const ApplyUpdates = jest.requireMock<ApplyUpdatesMock>('@userActions/OnyxUpdateManager/utils/applyUpdates');
+const OnyxUpdateManagerUtils = jest.requireMock<OnyxUpdateManagerUtilsMock>('@userActions/OnyxUpdateManager/utils');
 
 const update2: OnyxUpdatesFromServer<never> = OnyxUpdateMockUtils.createUpdate(2);
 const pendingUpdateUpTo2 = OnyxUpdateMockUtils.createPendingUpdate(2);
@@ -573,20 +576,246 @@ describe('OnyxUpdateManager', () => {
         expect(App.reconnectApp).not.toHaveBeenCalled();
     });
 
-    it('should not escalate or back off when the fetch response reports progress', async () => {
-        // Progress is read from the response itself: its lastUpdateID is past the ID the fetch was fired
-        // from, so this is not a stall even though nothing was applied yet.
+    it('should escalate when the fetch response is ahead of the client but the client did not move', async () => {
         App.mockValues.missingOnyxUpdatesResponse = {jsonCode: 200, lastUpdateID: 2, onyxData: []};
 
         OnyxUpdateManager.handleMissingOnyxUpdates(update3);
         await OnyxUpdateManager.queryPromise;
-        expect(App.reconnectApp).not.toHaveBeenCalled();
-        const fetchCalls = App.getMissingOnyxUpdates.mock.calls.length;
 
-        OnyxUpdateManager.handleMissingOnyxUpdates(update5);
+        expect(lastUpdateIDAppliedToClient).toBe(1);
+        expect(App.reconnectApp).toHaveBeenCalledTimes(1);
+        expect(App.reconnectApp).toHaveBeenCalledWith(1);
+    });
+
+    it('should escalate when a WRITE staged for the deferred flush sits above the fetch origin', async () => {
+        // Given a WRITE staged for the deferred flush, which raises the pending marker above the persisted watermark
+        await ActualOnyxUpdates.apply({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: 1,
+            lastUpdateID: 500,
+            request: {command: 'AddComment', data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}},
+            response: {jsonCode: 200, onyxData: []},
+        });
+        await waitForBatchedUpdates();
+        expect(ActualOnyxUpdates.getEffectiveLastUpdateID()).toBe(500);
+        expect(ActualOnyxUpdates.getPersistedLastUpdateID()).toBe(1);
+
+        // When a fetch fired from the persisted watermark (the push notification path) answers without applying anything
+        App.mockValues.missingOnyxUpdatesResponse = {jsonCode: 200, onyxData: []};
+        OnyxUpdateManager.handleMissingOnyxUpdates(update3, 1);
         await OnyxUpdateManager.queryPromise;
-        expect(App.getMissingOnyxUpdates.mock.calls.length).toBeGreaterThan(fetchCalls);
+
+        // Then the staged WRITE does not count as progress, because it never served the requested range
+        expect(App.reconnectApp).toHaveBeenCalledTimes(1);
+        expect(App.reconnectApp).toHaveBeenCalledWith(1);
+
+        await flushQueue();
+        await waitForBatchedUpdates();
+    });
+
+    it('should not escalate, and should apply deferred updates after the flush, when the catch-up response is queued behind staged WRITE updates', async () => {
+        // Given a WRITE staged for the deferred flush, so the persisted watermark (1) lags the pending marker (2)
+        await ActualOnyxUpdates.apply({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: 1,
+            lastUpdateID: 2,
+            request: {command: 'AddComment', data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}},
+            response: {jsonCode: 200, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_PRIORITY_MODE, value: CONST.PRIORITY_MODE.GSD}]},
+        });
+        await waitForBatchedUpdates();
+
+        // When the gap fetch answers with a response that covers the gap, which gets queued behind the staged WRITE
+        // instead of advancing the persisted watermark right away
+        const catchUpResponse = {jsonCode: 200, previousUpdateID: 2, lastUpdateID: 3, onyxData: []};
+        App.getMissingOnyxUpdates.mockImplementationOnce(async () => {
+            await ActualOnyxUpdates.apply({
+                type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+                previousUpdateID: 2,
+                lastUpdateID: 3,
+                request: {command: 'GetMissingOnyxMessages', data: {updateIDFrom: 2, updateIDTo: 3}},
+                response: catchUpResponse,
+            });
+            return catchUpResponse;
+        });
+        const alertSpy = jest.spyOn(Log, 'alert');
+        OnyxUpdateManager.handleMissingOnyxUpdates(update4);
+        await OnyxUpdateManager.queryPromise;
+
+        // Then the queued catch-up counts as progress: no stall alert and no needless ReconnectApp
+        expect(alertSpy).not.toHaveBeenCalledWith(expect.stringContaining('GetMissingOnyxMessages did not advance the client'), expect.anything());
         expect(App.reconnectApp).not.toHaveBeenCalled();
+
+        // Then the deferred update4 waits: applied now, it would land before the queued catch-up and be rewound by it
+        expect(ApplyUpdates.applyUpdates).not.toHaveBeenCalled();
+
+        // When the staged updates flush
+        await flushQueue();
+        await waitForBatchedUpdates();
+
+        // Then update4 is applied after the catch-up instead of being dropped
+        expect(ApplyUpdates.applyUpdates).toHaveBeenCalledWith({[update4.lastUpdateID]: update4});
+        expect(lastUpdateIDAppliedToClient).toBe(4);
+    });
+
+    it('should apply every held batch when two catch-ups queue behind the same staged WRITE flush', async () => {
+        // Given a WRITE staged for the deferred flush
+        await ActualOnyxUpdates.apply({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: 1,
+            lastUpdateID: 2,
+            request: {command: 'AddComment', data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}},
+            response: {jsonCode: 200, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_PRIORITY_MODE, value: CONST.PRIORITY_MODE.GSD}]},
+        });
+        await waitForBatchedUpdates();
+
+        // When two gap fetches each get a catch-up queued behind it before the flush, holding back update4 and then update6
+        const mockQueuedCatchUp = (previousUpdateID: number, lastUpdateID: number) => {
+            const catchUpResponse = {jsonCode: 200, previousUpdateID, lastUpdateID, onyxData: []};
+            App.getMissingOnyxUpdates.mockImplementationOnce(async () => {
+                await ActualOnyxUpdates.apply({
+                    type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+                    previousUpdateID,
+                    lastUpdateID,
+                    request: {command: 'GetMissingOnyxMessages', data: {updateIDFrom: previousUpdateID, updateIDTo: lastUpdateID}},
+                    response: catchUpResponse,
+                });
+                return catchUpResponse;
+            });
+        };
+        mockQueuedCatchUp(2, 3);
+        OnyxUpdateManager.handleMissingOnyxUpdates(update4);
+        await OnyxUpdateManager.queryPromise;
+        mockQueuedCatchUp(3, 5);
+        OnyxUpdateManager.handleMissingOnyxUpdates(update6);
+        await OnyxUpdateManager.queryPromise;
+        expect(ApplyUpdates.applyUpdates).not.toHaveBeenCalled();
+
+        // When the staged updates flush and both held batches replay
+        await flushQueue();
+        await waitForBatchedUpdates();
+
+        // Then the second batch waits for the first batch's cycle instead of joining it and being cleared when it finishes
+        expect(ApplyUpdates.applyUpdates).toHaveBeenCalledWith({[update6.lastUpdateID]: update6});
+        expect(lastUpdateIDAppliedToClient).toBe(6);
+    });
+
+    it('should not pause the SequentialQueue after the flush when a queued pending-updates catch-up held nothing back', async () => {
+        // Given a WRITE staged for the deferred flush
+        await ActualOnyxUpdates.apply({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: 1,
+            lastUpdateID: 2,
+            request: {command: 'AddComment', data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}},
+            response: {jsonCode: 200, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_PRIORITY_MODE, value: CONST.PRIORITY_MODE.GSD}]},
+        });
+        await waitForBatchedUpdates();
+
+        // When a pending-updates fetch gets its catch-up queued behind it, with no deferred updates to hold back
+        const catchUpResponse = {jsonCode: 200, previousUpdateID: 2, lastUpdateID: 3, onyxData: []};
+        App.getMissingOnyxUpdates.mockImplementationOnce(async () => {
+            await ActualOnyxUpdates.apply({
+                type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+                previousUpdateID: 2,
+                lastUpdateID: 3,
+                request: {command: 'GetMissingOnyxMessages', data: {updateIDFrom: 2, updateIDTo: 3}},
+                response: catchUpResponse,
+            });
+            return catchUpResponse;
+        });
+        OnyxUpdateManager.handleMissingOnyxUpdates(pendingUpdateUpTo3);
+        await OnyxUpdateManager.queryPromise;
+        const pauseSpy = jest.spyOn(SequentialQueue, 'pause');
+
+        // When the staged updates flush
+        await flushQueue();
+        await waitForBatchedUpdates();
+
+        // Then no empty replay cycle pauses the queue again
+        expect(pauseSpy).not.toHaveBeenCalled();
+        expect(lastUpdateIDAppliedToClient).toBe(3);
+    });
+
+    it('should hold back deferred updates after a further gap when its catch-up is queued behind staged WRITE updates', async () => {
+        // Given a WRITE staged for the deferred flush, so the persisted watermark (1) lags the pending marker (2)
+        await ActualOnyxUpdates.apply({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: 1,
+            lastUpdateID: 2,
+            request: {command: 'AddComment', data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}},
+            response: {jsonCode: 200, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_PRIORITY_MODE, value: CONST.PRIORITY_MODE.GSD}]},
+        });
+        await waitForBatchedUpdates();
+
+        // Given deferred update4 and update6, so after the first fetch closes the gap to 3 and update4 applies, validation finds a further gap to 5
+        // When that second fetch gets its catch-up queued behind the staged WRITE instead of advancing the persisted watermark
+        const firstFetch = App.getMissingOnyxUpdates.getMockImplementation();
+        const catchUpResponse = {jsonCode: 200, previousUpdateID: 4, lastUpdateID: 5, onyxData: []};
+        App.getMissingOnyxUpdates.mockImplementationOnce((updateIDFrom, updateIDTo) => firstFetch?.(updateIDFrom, updateIDTo) ?? Promise.resolve());
+        App.getMissingOnyxUpdates.mockImplementationOnce(async () => {
+            await ActualOnyxUpdates.apply({
+                type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+                previousUpdateID: 4,
+                lastUpdateID: 5,
+                request: {command: 'GetMissingOnyxMessages', data: {updateIDFrom: 4, updateIDTo: 5}},
+                response: catchUpResponse,
+            });
+            return catchUpResponse;
+        });
+        OnyxUpdateManager.handleMissingOnyxUpdates(update4);
+        OnyxUpdateManager.handleMissingOnyxUpdates(update6);
+        await OnyxUpdateManager.queryPromise;
+
+        // Then the second fetch was fired from 4 for the gap up to 5
+        expect(App.getMissingOnyxUpdates).toHaveBeenCalledTimes(2);
+        expect(App.getMissingOnyxUpdates).toHaveBeenLastCalledWith(4, 5);
+
+        // Then update6 waits: applied now, it would land before the queued catch-up and be rewound by it
+        expect(ApplyUpdates.applyUpdates).toHaveBeenCalledTimes(1);
+        expect(ApplyUpdates.applyUpdates).toHaveBeenCalledWith({[update4.lastUpdateID]: update4});
+
+        // When the staged updates flush
+        await flushQueue();
+        await waitForBatchedUpdates();
+
+        // Then update6 is applied after the catch-up instead of being dropped
+        expect(ApplyUpdates.applyUpdates).toHaveBeenLastCalledWith({[update6.lastUpdateID]: update6});
+        expect(lastUpdateIDAppliedToClient).toBe(6);
+    });
+
+    it('should drop the held deferred updates when the user signs out before the queued catch-up flushes', async () => {
+        // Given a signed-in user with a WRITE staged for the deferred flush
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1});
+        await ActualOnyxUpdates.apply({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: 1,
+            lastUpdateID: 2,
+            request: {command: 'AddComment', data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}},
+            response: {jsonCode: 200, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_PRIORITY_MODE, value: CONST.PRIORITY_MODE.GSD}]},
+        });
+        await waitForBatchedUpdates();
+
+        // When the gap fetch's catch-up is queued behind it, so the deferred update4 is held back until the flush
+        const catchUpResponse = {jsonCode: 200, previousUpdateID: 2, lastUpdateID: 3, onyxData: []};
+        App.getMissingOnyxUpdates.mockImplementationOnce(async () => {
+            await ActualOnyxUpdates.apply({
+                type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+                previousUpdateID: 2,
+                lastUpdateID: 3,
+                request: {command: 'GetMissingOnyxMessages', data: {updateIDFrom: 2, updateIDTo: 3}},
+                response: catchUpResponse,
+            });
+            return catchUpResponse;
+        });
+        OnyxUpdateManager.handleMissingOnyxUpdates(update4);
+        await OnyxUpdateManager.queryPromise;
+
+        // When the user signs out before the flush, which then advances the cleared watermark back to the catch-up's ID
+        await Onyx.clear();
+        await flushQueue();
+        await waitForBatchedUpdates();
+
+        // Then the previous session's update4 is not written into the cleared storage
+        expect(ApplyUpdates.applyUpdates).not.toHaveBeenCalled();
     });
 
     it('should not escalate when the client advances through another path while the fetch is in flight', async () => {
@@ -726,6 +955,107 @@ describe('OnyxUpdateManager', () => {
             OnyxUpdateManager.handleMissingOnyxUpdates(update3);
             await OnyxUpdateManager.queryPromise;
             expect(App.getMissingOnyxUpdates).not.toHaveBeenCalled();
+        });
+    });
+
+    it('should fetch a range covering an update whose apply failed once the next update arrives', async () => {
+        // Given an update with no gap before it, so nothing would trigger a fetch on its own
+        const failing: OnyxUpdatesFromServer<never> = OnyxUpdateMockUtils.createUpdate(2);
+
+        // And its apply fails, leaving the watermark behind it
+        OnyxUpdates.apply.mockImplementationOnce(() => Promise.reject(new Error('apply failed')));
+
+        // When it is applied
+        await expect(applyOnyxUpdatesReliably(failing, {shouldRunSync: true})).rejects.toThrow('apply failed');
+
+        // Then the failure alone asks the server for nothing, because a range ending below it cannot recover it
+        expect(App.getMissingOnyxUpdates).not.toHaveBeenCalled();
+
+        // When the next update arrives against the held watermark
+        await applyOnyxUpdatesReliably(OnyxUpdateMockUtils.createUpdate(3), {shouldRunSync: true});
+
+        // Then the range fetched covers the update that failed
+        expect(App.getMissingOnyxUpdates).toHaveBeenCalledTimes(1);
+        expect(App.getMissingOnyxUpdates).toHaveBeenCalledWith(1, 2);
+    });
+
+    describe('in-flight reconnect coverage', () => {
+        const putReconnectOnTheWire = (data: {updateIDFrom?: number}) => {
+            let landTheReconnect: () => void = () => {};
+            const reconnectLanded = new Promise<void>((resolve) => {
+                landTheReconnect = resolve;
+            });
+            jest.spyOn(PersistedRequests, 'getOngoingRequest').mockReturnValue({command: WRITE_COMMANDS.RECONNECT_APP, data} as AnyRequest);
+            jest.spyOn(SequentialQueue, 'getCurrentRequest').mockReturnValue(reconnectLanded);
+            return landTheReconnect;
+        };
+
+        it('should wait for an in-flight ReconnectApp that already covers the gap instead of asking for the same range again', async () => {
+            // Given a reconnect on the wire asking from where the client stopped, whose flight nothing on the client records today.
+            const landTheReconnect = putReconnectOnTheWire({updateIDFrom: 1});
+
+            // When an update arrives whose predecessor falls inside the range that reconnect is already carrying.
+            const cycle = OnyxUpdateManager.handleMissingOnyxUpdates(update3);
+            await waitForBatchedUpdates();
+
+            // Then nothing is asked for on top of it, because 97.8% of these fetches re-requested a range wholly inside the reconnect.
+            expect(App.getMissingOnyxUpdates).not.toHaveBeenCalled();
+
+            // When that reconnect lands without closing the hole.
+            landTheReconnect();
+            await cycle;
+
+            // Then the range it left open is still fetched, which is what stops the suppression from swallowing a real gap.
+            expect(App.getMissingOnyxUpdates).toHaveBeenCalledTimes(1);
+            expect(App.getMissingOnyxUpdates).toHaveBeenCalledWith(1, 2);
+        });
+
+        it('should treat a full ReconnectApp on the wire as covering every gap, since it re-downloads everything', async () => {
+            // Given a full reconnect on the wire, which carries no updateIDFrom and so cannot start above the client.
+            const landTheReconnect = putReconnectOnTheWire({});
+
+            // When a gap is detected. Reading "no updateIDFrom" as "covers nothing" would leave the app's widest catch-up double-fetching.
+            const cycle = OnyxUpdateManager.handleMissingOnyxUpdates(update3);
+            await waitForBatchedUpdates();
+
+            // Then nothing is asked for on top of it.
+            expect(App.getMissingOnyxUpdates).not.toHaveBeenCalled();
+
+            landTheReconnect();
+            await cycle;
+        });
+
+        it('should fall back to the normal fetch when the ongoing reconnect is a stale record with nothing on the wire', async () => {
+            // Given a persisted ongoing reconnect restored on boot, naming a request that is no longer in flight.
+            jest.spyOn(PersistedRequests, 'getOngoingRequest').mockReturnValue({command: WRITE_COMMANDS.RECONNECT_APP, data: {updateIDFrom: 1}} as AnyRequest);
+
+            // When a gap is detected against it.
+            await OnyxUpdateManager.handleMissingOnyxUpdates(update3);
+
+            // Then it self-heals into a fetch rather than holding the queue paused until the watchdog.
+            expect(App.getMissingOnyxUpdates).toHaveBeenCalledWith(1, 2);
+        });
+
+        it('should still fetch when the in-flight ReconnectApp starts ahead of the client, so a real hole is never jumped', async () => {
+            // Given a reconnect on the wire asking from update 2 while the client is still at update 1.
+            putReconnectOnTheWire({updateIDFrom: 2});
+
+            // When a gap is detected. Its response cannot close a hole below its own updateIDFrom.
+            await OnyxUpdateManager.handleMissingOnyxUpdates(update3);
+
+            // Then the normal fetch still runs, instead of stranding the client one update short forever.
+            expect(App.getMissingOnyxUpdates).toHaveBeenCalledTimes(1);
+        });
+
+        it('should still fetch when the request on the wire is not a reconnect, because no other command returns a range', async () => {
+            // Given an ordinary WRITE on the wire, which brings no update range back.
+            jest.spyOn(PersistedRequests, 'getOngoingRequest').mockReturnValue({command: WRITE_COMMANDS.ADD_COMMENT, data: {}} as AnyRequest);
+
+            // When a gap is detected.
+            await OnyxUpdateManager.handleMissingOnyxUpdates(update3);
+
+            // Then the gap is closed the usual way.
+            expect(App.getMissingOnyxUpdates).toHaveBeenCalledTimes(1);
         });
     });
 

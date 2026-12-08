@@ -5,9 +5,12 @@ import CONST from '@src/CONST';
 import noop from 'lodash/noop';
 import React, {useContext, useEffect, useRef, useState} from 'react';
 
+import useDismissModalsOnSessionChange from './useDismissModalsOnSessionChange';
+
 const ModalActions = {
     CONFIRM: 'CONFIRM',
     CLOSE: 'CLOSE',
+    DISMISS: 'DISMISS',
 } as const;
 
 type ModalAction = (typeof ModalActions)[keyof typeof ModalActions];
@@ -20,19 +23,24 @@ type ModalProps = {
 };
 
 type ModalContextType = {
+    /** Pending interactions are abandoned on session changes unless their caller explicitly opts into settlement. */
     showModal<P extends ModalProps>(options: {
         component: React.FunctionComponent<P>;
         props?: Omit<P, 'closeModal' | 'resolveModal'>;
         id?: string;
         isCloseable?: boolean;
+        /** If true, this modal's promise resolves with DISMISS on sign-out or account switch. If false, the promise neither resolves nor rejects in that case. */
+        settleOnSessionChange?: boolean;
     }): Promise<ModalStateChangePayload>;
     closeModal(data?: ModalStateChangePayload): void;
+    closeModalByID(id: string, data?: ModalStateChangePayload): void;
     resolveModal(data?: ModalStateChangePayload): void;
 };
 
 const ModalContext = React.createContext<ModalContextType>({
     showModal: () => Promise.resolve({action: 'CLOSE'}),
     closeModal: noop,
+    closeModalByID: noop,
     resolveModal: noop,
 });
 
@@ -45,7 +53,7 @@ type ModalInfo = {
     isCloseable: boolean;
 };
 
-type CloseModalPromiseWithResolvers = ReturnType<typeof Promise.withResolvers<ModalStateChangePayload>>;
+type CloseModalPromiseWithResolvers = ReturnType<typeof Promise.withResolvers<ModalStateChangePayload>> & {settleOnSessionChange: boolean};
 
 function ModalProvider({children}: {children: React.ReactNode}) {
     const [modalStack, setModalStack] = useState<{modals: ModalInfo[]}>({modals: []});
@@ -59,7 +67,23 @@ function ModalProvider({children}: {children: React.ReactNode}) {
         modalStackRef.current = modalStack;
     }, [modalStack]);
 
-    const showModal: ModalContextType['showModal'] = ({component, props, id, isCloseable = true}) => {
+    const dismissModals = () => {
+        const pendingInteractions = Object.values(modalPromisesStack.current);
+        modalPromisesStack.current = {};
+        modalStackRef.current = {modals: []};
+        setModalStack({modals: []});
+
+        // Most callers cannot safely resume in another account. Audited callers can opt in to release their resources.
+        for (const interaction of pendingInteractions) {
+            if (interaction.settleOnSessionChange) {
+                interaction.resolve({action: ModalActions.DISMISS});
+            }
+        }
+    };
+
+    useDismissModalsOnSessionChange(dismissModals);
+
+    const showModal: ModalContextType['showModal'] = ({component, props, id, isCloseable = true, settleOnSessionChange = false}) => {
         // This is a promise that will resolve when the modal is closed
         let closeModalPromise: CloseModalPromiseWithResolvers | null = id ? modalPromisesStack.current?.[id] : null;
 
@@ -68,7 +92,7 @@ function ModalProvider({children}: {children: React.ReactNode}) {
         if (!closeModalPromise) {
             // Create a new promise with resolvers to be resolved when the modal is closed
             const promiseWithResolvers = Promise.withResolvers<ModalStateChangePayload>();
-            closeModalPromise = promiseWithResolvers;
+            closeModalPromise = {...promiseWithResolvers, settleOnSessionChange};
 
             // New modal => update modals stack
             setModalStack((prevState) => ({
@@ -131,11 +155,33 @@ function ModalProvider({children}: {children: React.ReactNode}) {
         });
     };
 
+    // Closes one named entry wherever it sits in the stack, which a caller needs when the thing its modal was asking
+    // about has gone away and the user never answered. Such a caller cannot use `closeModal`, because by then another
+    // modal may sit above it and that is the one `closeModal` would take down.
+    const closeModalByID: ModalContextType['closeModalByID'] = (id, data = {action: ModalActions.CLOSE}) => {
+        setModalStack((prevState) => {
+            if (!prevState.modals.some((modal) => modal.id === id)) {
+                return prevState;
+            }
+
+            const modalPromise = modalPromisesStack.current?.[id];
+            if (modalPromise) {
+                modalPromise.resolve(data);
+                delete modalPromisesStack.current[id];
+            }
+
+            return {
+                ...prevState,
+                modals: prevState.modals.filter((modal) => modal.id !== id),
+            };
+        });
+    };
+
     const modalToRender = modalStack.modals.length > 0 ? modalStack.modals.at(modalStack.modals.length - 1) : null;
     const ModalComponent = modalToRender?.component;
 
     return (
-        <ModalContext.Provider value={{showModal, closeModal, resolveModal}}>
+        <ModalContext.Provider value={{showModal, closeModal, closeModalByID, resolveModal}}>
             {children}
             {!!ModalComponent && (
                 <ModalComponent
@@ -149,5 +195,5 @@ function ModalProvider({children}: {children: React.ReactNode}) {
     );
 }
 
-export type {ModalProps};
+export type {ModalProps, ModalStateChangePayload};
 export {ModalProvider, useModal, ModalActions};

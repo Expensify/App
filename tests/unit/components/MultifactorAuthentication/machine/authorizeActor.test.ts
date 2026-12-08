@@ -68,6 +68,7 @@ const AUTHORIZE_INPUT: AuthorizeInput = {
 
 const EXECUTE_SCENARIO_ACTION_INPUT: ExecuteScenarioActionInput = {
     runScenarioAction: mockRunScenarioAction,
+    abortController: new AbortController(),
     signedChallenge: MFA_TEST_SIGNED_CHALLENGE,
     authenticationMethod: MFA_TEST_AUTH_METHOD,
 };
@@ -333,10 +334,13 @@ describe('executeScenarioAction actor', () => {
 
         // Then the runner gets the signature and the marqeta value, since that is the form the backend expects the method in
         expect(mockRunScenarioAction).toHaveBeenCalledTimes(1);
-        expect(mockRunScenarioAction).toHaveBeenCalledWith({
-            signedChallenge: MFA_TEST_SIGNED_CHALLENGE,
-            authenticationMethod: MFA_TEST_AUTH_METHOD.marqetaValue,
-        });
+        expect(mockRunScenarioAction).toHaveBeenCalledWith(
+            {
+                signedChallenge: MFA_TEST_SIGNED_CHALLENGE,
+                authenticationMethod: MFA_TEST_AUTH_METHOD.marqetaValue,
+            },
+            {signal: EXECUTE_SCENARIO_ACTION_INPUT.abortController.signal},
+        );
     });
 
     it('returns the exact scenario response on success', async () => {

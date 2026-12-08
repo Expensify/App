@@ -2,6 +2,7 @@ import {write} from '@libs/API';
 import type {
     ConnectPolicyToRilletParams,
     UpdateRilletAccountingMethodParams,
+    UpdateRilletAutoCreateVendorParams,
     UpdateRilletAutoSyncParams,
     UpdateRilletBillPaymentAccountParams,
     UpdateRilletCardProgramAccountParams,
@@ -12,20 +13,23 @@ import type {
     UpdateRilletExporterParams,
     UpdateRilletExportToMultipleAccountsParams,
     UpdateRilletFieldMappingParams,
+    UpdateRilletFxExpenseAccountParams,
+    UpdateRilletReimbursableExpensesExportDestinationParams,
+    UpdateRilletReimbursementAccountParams,
     UpdateRilletSettlementsAccountParams,
     UpdateRilletSubsidiaryParams,
     UpdateRilletSyncExpensifyCardSettlementsParams,
     UpdateRilletSyncReimbursedReportsParams,
     UpdateRilletSyncTaxRatesParams,
-    UpdateRilletSyncTravelInvoicingSettlementsParams,
-    UpdateRilletTravelInvoicingSettlementsAccountParams,
+    UpdateRilletSyncTravelBillingSettlementsParams,
+    UpdateRilletTravelBillingSettlementsAccountParams,
 } from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {RilletAutoSync, RilletCoding, RilletConnectionsConfig, RilletExport, RilletSync} from '@src/types/onyx/Policy';
+import type {RilletAccount, RilletAutoSync, RilletCoding, RilletConnectionsConfig, RilletExport, RilletExportReimbursable, RilletSync} from '@src/types/onyx/Policy';
 
 import type {OnyxUpdate} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -643,6 +647,28 @@ function updateRilletExporter(policyID: string, email: RilletExport['exporter'],
     write(WRITE_COMMANDS.UPDATE_RILLET_EXPORTER, parameters, onyxData);
 }
 
+function updateRilletReimbursableExpensesExportDestination(policyID: string, value: RilletExportReimbursable, oldValue?: RilletExportReimbursable) {
+    const onyxData = prepareRilletExportOnyxData(policyID, CONST.RILLET_CONFIG.REIMBURSABLE, value, oldValue ?? null);
+    const parameters: UpdateRilletReimbursableExpensesExportDestinationParams = {
+        policyID,
+        value,
+    };
+    write(WRITE_COMMANDS.UPDATE_RILLET_REIMBURSABLE_EXPENSES_EXPORT_DESTINATION, parameters, onyxData);
+}
+
+function updateRilletReimbursementAccount(
+    policyID: string,
+    reimbursementAccountCode: RilletExport['reimbursementAccountCode'],
+    oldReimbursementAccountCode?: RilletExport['reimbursementAccountCode'],
+) {
+    const onyxData = prepareRilletExportOnyxData(policyID, CONST.RILLET_CONFIG.REIMBURSEMENT_ACCOUNT_CODE, reimbursementAccountCode, oldReimbursementAccountCode ?? null);
+    const parameters: UpdateRilletReimbursementAccountParams = {
+        policyID,
+        reimbursementAccountCode,
+    };
+    write(WRITE_COMMANDS.UPDATE_RILLET_REIMBURSEMENT_ACCOUNT, parameters, onyxData);
+}
+
 function updateRilletExportDate(policyID: string, value: RilletExport['exportDate'], oldValue?: RilletExport['exportDate']) {
     const onyxData = prepareRilletExportOnyxData(policyID, CONST.RILLET_CONFIG.EXPORT_DATE, value, oldValue ?? null);
     const parameters: UpdateRilletExportDateParams = {
@@ -688,6 +714,15 @@ function updateRilletAccountingMethod(policyID: string, accountingMethod: Rillet
     write(WRITE_COMMANDS.UPDATE_RILLET_ACCOUNTING_METHOD, parameters, onyxData);
 }
 
+function updateRilletAutoCreateVendor(policyID: string, enabled: RilletExport['autoCreateVendor'], oldEnabled?: RilletExport['autoCreateVendor']) {
+    const onyxData = prepareRilletExportOnyxData(policyID, CONST.RILLET_CONFIG.AUTO_CREATE_VENDOR, enabled, oldEnabled ?? null);
+    const parameters: UpdateRilletAutoCreateVendorParams = {
+        policyID,
+        enabled,
+    };
+    write(WRITE_COMMANDS.UPDATE_RILLET_AUTO_CREATE_VENDOR, parameters, onyxData);
+}
+
 function updateRilletSyncReimbursedReports(policyID: string, enabled: RilletSync['syncReimbursedReports'], oldEnabled?: RilletSync['syncReimbursedReports']) {
     const onyxData = prepareRilletSyncOnyxData(policyID, CONST.RILLET_CONFIG.SYNC_REIMBURSED_REPORTS, enabled, oldEnabled ?? null);
     const parameters: UpdateRilletSyncReimbursedReportsParams = {
@@ -704,6 +739,15 @@ function updateRilletBillPaymentAccount(policyID: string, billPaymentAccountCode
         billPaymentAccountCode,
     };
     write(WRITE_COMMANDS.UPDATE_RILLET_BILL_PAYMENT_ACCOUNT, parameters, onyxData);
+}
+
+function updateRilletFxExpenseAccount(policyID: string, fxExpenseAccountCode: RilletAccount['code'], oldFxExpenseAccountCode?: RilletSync['fxExpenseAccountCode']) {
+    const onyxData = prepareRilletSyncOnyxData(policyID, CONST.RILLET_CONFIG.FX_EXPENSE_ACCOUNT_CODE, fxExpenseAccountCode, oldFxExpenseAccountCode ?? null);
+    const parameters: UpdateRilletFxExpenseAccountParams = {
+        policyID,
+        fxExpenseAccountCode,
+    };
+    write(WRITE_COMMANDS.UPDATE_RILLET_FX_EXPENSE_ACCOUNT, parameters, onyxData);
 }
 
 function updateRilletSyncExpensifyCardSettlements(policyID: string, enabled: RilletSync['syncExpensifyCardSettlements'], oldEnabled?: RilletSync['syncExpensifyCardSettlements']) {
@@ -728,31 +772,31 @@ function updateRilletSettlementsAccount(
     write(WRITE_COMMANDS.UPDATE_RILLET_SETTLEMENTS_ACCOUNT, parameters, onyxData);
 }
 
-function updateRilletSyncTravelInvoicingSettlements(policyID: string, enabled: RilletSync['syncTravelInvoicingSettlements'], oldEnabled?: RilletSync['syncTravelInvoicingSettlements']) {
-    const onyxData = prepareRilletSyncOnyxData(policyID, CONST.RILLET_CONFIG.SYNC_TRAVEL_INVOICING_SETTLEMENTS, enabled, oldEnabled ?? null);
-    const parameters: UpdateRilletSyncTravelInvoicingSettlementsParams = {
+function updateRilletSyncTravelBillingSettlements(policyID: string, enabled: RilletSync['syncTravelInvoicingSettlements'], oldEnabled?: RilletSync['syncTravelInvoicingSettlements']) {
+    const onyxData = prepareRilletSyncOnyxData(policyID, CONST.RILLET_CONFIG.SYNC_TRAVEL_BILLING_SETTLEMENTS, enabled, oldEnabled ?? null);
+    const parameters: UpdateRilletSyncTravelBillingSettlementsParams = {
         policyID,
         enabled,
     };
-    write(WRITE_COMMANDS.UPDATE_RILLET_SYNC_TRAVEL_INVOICING_SETTLEMENTS, parameters, onyxData);
+    write(WRITE_COMMANDS.UPDATE_RILLET_SYNC_TRAVEL_BILLING_SETTLEMENTS, parameters, onyxData);
 }
 
-function updateRilletTravelInvoicingSettlementsAccount(
+function updateRilletTravelBillingSettlementsAccount(
     policyID: string,
-    travelInvoicingSettlementsBankAccountID: RilletSync['travelInvoicingSettlementsBankAccountID'],
-    oldTravelInvoicingSettlementsBankAccountID?: RilletSync['travelInvoicingSettlementsBankAccountID'],
+    travelBillingSettlementsBankAccountID: RilletSync['travelInvoicingSettlementsBankAccountID'],
+    oldTravelBillingSettlementsBankAccountID?: RilletSync['travelInvoicingSettlementsBankAccountID'],
 ) {
     const onyxData = prepareRilletSyncOnyxData(
         policyID,
-        CONST.RILLET_CONFIG.TRAVEL_INVOICING_SETTLEMENTS_BANK_ACCOUNT_ID,
-        travelInvoicingSettlementsBankAccountID,
-        oldTravelInvoicingSettlementsBankAccountID ?? null,
+        CONST.RILLET_CONFIG.TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID,
+        travelBillingSettlementsBankAccountID,
+        oldTravelBillingSettlementsBankAccountID ?? null,
     );
-    const parameters: UpdateRilletTravelInvoicingSettlementsAccountParams = {
+    const parameters: UpdateRilletTravelBillingSettlementsAccountParams = {
         policyID,
-        travelInvoicingSettlementsBankAccountID,
+        travelBillingSettlementsBankAccountID,
     };
-    write(WRITE_COMMANDS.UPDATE_RILLET_TRAVEL_INVOICING_SETTLEMENTS_ACCOUNT, parameters, onyxData);
+    write(WRITE_COMMANDS.UPDATE_RILLET_TRAVEL_BILLING_SETTLEMENTS_ACCOUNT, parameters, onyxData);
 }
 
 function updateRilletExportToMultipleAccounts(policyID: string, enabled: RilletExport['exportToMultipleAccounts'], oldEnabled?: RilletExport['exportToMultipleAccounts']) {
@@ -787,17 +831,21 @@ export {
     updateRilletSyncTaxRates,
     updateRilletFieldMapping,
     updateRilletExporter,
+    updateRilletReimbursableExpensesExportDestination,
+    updateRilletReimbursementAccount,
     updateRilletExportDate,
     updateRilletDefaultVendor,
     updateRilletCreditCardAccount,
     updateRilletAutoSync,
     updateRilletAccountingMethod,
+    updateRilletAutoCreateVendor,
     updateRilletSyncReimbursedReports,
     updateRilletBillPaymentAccount,
+    updateRilletFxExpenseAccount,
     updateRilletSyncExpensifyCardSettlements,
     updateRilletSettlementsAccount,
-    updateRilletSyncTravelInvoicingSettlements,
-    updateRilletTravelInvoicingSettlementsAccount,
+    updateRilletSyncTravelBillingSettlements,
+    updateRilletTravelBillingSettlementsAccount,
     updateRilletExportToMultipleAccounts,
     updateRilletCardProgramAccount,
 };

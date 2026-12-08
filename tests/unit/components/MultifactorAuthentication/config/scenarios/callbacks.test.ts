@@ -8,8 +8,11 @@ import createActors from '@components/MultifactorAuthentication/machine/mfaActor
 import type {FinalizeOutcomeInput} from '@components/MultifactorAuthentication/machine/types';
 
 import {clearDraftValues} from '@libs/actions/FormActions';
+import {getPaymentMethods} from '@libs/actions/PaymentMethods';
+import refreshCardWalletStatus from '@libs/actions/refreshCardWalletStatus';
 import type {MFAError} from '@libs/MultifactorAuthentication/shared/MFAResult';
 import {createLocalMFAError, createMFAErrorFromApiResponse} from '@libs/MultifactorAuthentication/shared/MFAResult';
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {setRevealedPhysicalCardPin, setRevealedVirtualCardDetails} from '@libs/RevealedCardSecretsStore';
 
@@ -17,13 +20,16 @@ import {fireAndForgetDenyTransaction} from '@userActions/MultifactorAuthenticati
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
+import type {Card} from '@src/types/onyx';
 
 import {createActor, waitFor} from 'xstate';
 
+import createMock from '../../../../../utils/createMock';
+
 // The rest of the finalize-outcome suite (`machine/finalizeOutcomeActor.test.ts`) drives the actor with
 // synthetic callbacks to pin the actor's own decisions. This suite drives the same real actor with the
-// six *resolved* scenario configs, so the side effects each callback is responsible for - storing card
+// *resolved* scenario configs, so the side effects each callback is responsible for - storing card
 // secrets, navigating, denying the transaction - and its SHOW-versus-SKIP answer are proven through the
 // boundary the machine actually uses.
 
@@ -37,6 +43,10 @@ jest.mock('@components/MultifactorAuthentication/observability/trackMFAFlowOutco
 jest.mock('@libs/RevealedCardSecretsStore', () => ({setRevealedPhysicalCardPin: jest.fn(), setRevealedVirtualCardDetails: jest.fn()}));
 
 jest.mock('@libs/actions/FormActions', () => ({clearDraftValues: jest.fn()}));
+
+jest.mock('@libs/actions/PaymentMethods', () => ({getPaymentMethods: jest.fn()}));
+
+jest.mock('@libs/actions/refreshCardWalletStatus', () => ({__esModule: true, default: jest.fn()}));
 
 // The shared Navigation mock has no `closeRHPFlow`, which two of these callbacks call.
 jest.mock('@libs/Navigation/Navigation', () => ({__esModule: true, default: {navigate: jest.fn(), goBack: jest.fn(), closeRHPFlow: jest.fn()}}));
@@ -174,7 +184,7 @@ describe('MFA scenario callbacks through the finalize-outcome actor', () => {
             expect(setRevealedVirtualCardDetails).toHaveBeenCalledWith(CARD_ID, REVEALED_CARD_DETAILS);
             expect(clearDraftValues).toHaveBeenCalledWith(ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM);
             expect(Navigation.closeRHPFlow).toHaveBeenCalled();
-            expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SETTINGS_WALLET_DOMAIN_CARD.getRoute(CARD_ID));
+            expect(Navigation.navigate).toHaveBeenCalledWith(createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(CARD_ID), ROUTES.SETTINGS_WALLET));
         });
 
         it('stores the card secrets and stays put when the reveal was not entered from the missing-details form', async () => {
@@ -210,7 +220,7 @@ describe('MFA scenario callbacks through the finalize-outcome actor', () => {
             expect(output).toEqual({callbackResponse: CALLBACK_RESPONSE.SKIP_OUTCOME_SCREEN});
             expect(clearDraftValues).toHaveBeenCalledWith(ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM);
             expect(Navigation.closeRHPFlow).toHaveBeenCalled();
-            expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SETTINGS_WALLET_DOMAIN_CARD.getRoute(CARD_ID));
+            expect(Navigation.navigate).toHaveBeenCalledWith(createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(CARD_ID), ROUTES.SETTINGS_WALLET));
         });
 
         it('keeps the user in place and shows the outcome screen on failure', async () => {
@@ -268,6 +278,60 @@ describe('MFA scenario callbacks through the finalize-outcome actor', () => {
             // Then no cleanup deny is sent on top of it, and the outcome screen still shows
             expect(output).toEqual({callbackResponse: CALLBACK_RESPONSE.SHOW_OUTCOME_SCREEN});
             expect(fireAndForgetDenyTransaction).not.toHaveBeenCalled();
+        });
+    });
+
+    describeScenario(SCENARIO.REVIEW_FRAUD_TRANSACTION, () => {
+        const payload = {transactionID: TRANSACTION_ID};
+
+        it('shows the outcome screen and touches nothing else on success', async () => {
+            const output = await runScenario(SCENARIO.REVIEW_FRAUD_TRANSACTION, {scenarioResponse: SUCCESS_RESPONSE, payload});
+
+            expect(output).toEqual({callbackResponse: CALLBACK_RESPONSE.SHOW_OUTCOME_SCREEN});
+            expect(Navigation.navigate).not.toHaveBeenCalled();
+            expect(fireAndForgetDenyTransaction).not.toHaveBeenCalled();
+        });
+
+        it('shows the outcome screen without denying the transaction on failure', async () => {
+            const output = await runScenario(SCENARIO.REVIEW_FRAUD_TRANSACTION, {error: CANCELED_ERROR, payload});
+
+            expect(output).toEqual({callbackResponse: CALLBACK_RESPONSE.SHOW_OUTCOME_SCREEN});
+            expect(fireAndForgetDenyTransaction).not.toHaveBeenCalled();
+        });
+    });
+
+    describeScenario(SCENARIO.ADD_TO_DIGITAL_WALLET, () => {
+        const card = createMock<Card>({cardID: Number(CARD_ID)});
+        const payload = {card, cardHolderName: 'John Doe', cardDescription: 'Card'};
+
+        it('refreshes the wallet status and skips the outcome screen on success', async () => {
+            const output = await runScenario(SCENARIO.ADD_TO_DIGITAL_WALLET, {scenarioResponse: SUCCESS_RESPONSE, payload});
+
+            expect(output).toEqual({callbackResponse: CALLBACK_RESPONSE.SKIP_OUTCOME_SCREEN});
+            expect(getPaymentMethods).toHaveBeenCalledTimes(1);
+            expect(refreshCardWalletStatus).toHaveBeenCalledWith(card);
+        });
+
+        it('skips the outcome screen and refreshes nothing when the user dismisses the wallet sheet', async () => {
+            const output = await runScenario(SCENARIO.ADD_TO_DIGITAL_WALLET, {
+                error: createLocalMFAError(REASON.LOCAL_ERRORS.WALLET_PROVISIONING_CANCELED, undefined),
+                payload,
+            });
+
+            expect(output).toEqual({callbackResponse: CALLBACK_RESPONSE.SKIP_OUTCOME_SCREEN});
+            expect(getPaymentMethods).not.toHaveBeenCalled();
+            expect(refreshCardWalletStatus).not.toHaveBeenCalled();
+        });
+
+        it('shows the outcome screen and refreshes nothing on failure', async () => {
+            const output = await runScenario(SCENARIO.ADD_TO_DIGITAL_WALLET, {
+                error: createLocalMFAError(REASON.LOCAL_ERRORS.WALLET_PROVISIONING_FAILED, undefined),
+                payload,
+            });
+
+            expect(output).toEqual({callbackResponse: CALLBACK_RESPONSE.SHOW_OUTCOME_SCREEN});
+            expect(getPaymentMethods).not.toHaveBeenCalled();
+            expect(refreshCardWalletStatus).not.toHaveBeenCalled();
         });
     });
 });

@@ -1,22 +1,30 @@
 import DateUtils from '@libs/DateUtils';
-import {buildOptimisticSelfDMReport, isSelfDM, isThread} from '@libs/ReportUtils';
+import {buildOptimisticSelfDMReport} from '@libs/ReportUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 
-import type {OnyxCollection} from 'react-native-onyx';
+import type {OnyxEntry} from 'react-native-onyx';
 
 import useOnyx from './useOnyx';
+import useSelfDMReportID from './useSelfDMReportID';
 
-const selfDMReportIDSelector = (reports: OnyxCollection<Report>) => {
-    return Object.values(reports ?? {}).find((report) => isSelfDM(report) && !isThread(report))?.reportID;
+type ResolvedSelfDMReport = {
+    /** The real self DM report, `undefined` while it is still loading or when the account has none yet. */
+    selfDMReport: OnyxEntry<Report>;
 };
 
+function useResolvedSelfDMReport(): ResolvedSelfDMReport {
+    const selfDMReportID = useSelfDMReportID();
+    const [selfDMReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`);
+    return {selfDMReport};
+}
+
 function useSelfDMReport() {
-    const [cachedSelfDMReportID] = useOnyx(ONYXKEYS.SELF_DM_REPORT_ID);
-    const [selfDMReportID] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: selfDMReportIDSelector});
-    const [selfDMReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${cachedSelfDMReportID ?? selfDMReportID}`);
+    const {selfDMReport} = useResolvedSelfDMReport();
     return selfDMReport ?? buildOptimisticSelfDMReport(DateUtils.getDBTime());
 }
 
+export {useResolvedSelfDMReport};
+export type {ResolvedSelfDMReport};
 export default useSelfDMReport;

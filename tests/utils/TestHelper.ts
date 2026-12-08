@@ -4,7 +4,8 @@ import type {ApiCommand, ApiRequestCommandParameters} from '@libs/API/types';
 import {convertToFrontendAmountAsInteger, sanitizeCurrencyCode} from '@libs/CurrencyUtils';
 import {formatPhoneNumberWithCountryCode} from '@libs/LocalePhoneNumber';
 import {translate} from '@libs/Localize';
-import {format as formatNumber} from '@libs/NumberFormatUtils';
+import registerMiddlewares from '@libs/Middleware/register';
+import {format as formatNumber, formatToParts} from '@libs/NumberFormatUtils';
 import Pusher from '@libs/Pusher';
 import PusherConnectionManager from '@libs/PusherConnectionManager';
 
@@ -24,15 +25,22 @@ import type {OnyxData} from '@src/types/onyx/Request';
 import type {ConnectOptions, OnyxEntry, OnyxKey} from 'react-native-onyx/dist/types';
 
 import {Str} from 'expensify-common';
-import {Linking} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import currencyListFixture from '../unit/currencyList.json';
+import createMock from './createMock';
+import {setInitialURL} from './ReactNativeMockUtils';
 import {isObject} from './typeGuards';
 import waitForBatchedUpdates from './waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from './waitForBatchedUpdatesWithAct';
 
-type MockFetch = jest.MockedFn<typeof fetch> & {
+// Every test that imports this module can make an API call without first calling setupApp(), so middlewares
+// must be registered here too. Idempotent, so this doesn't conflict with the appSetup() call inside setupApp().
+registerMiddlewares();
+
+type FetchMockParameters = [input: Parameters<typeof fetch>[0] | URL, init?: Parameters<typeof fetch>[1]];
+
+type MockFetch = jest.Mock<ReturnType<typeof fetch>, FetchMockParameters> & {
     pause: () => void;
     fail: () => void;
     succeed: () => void;
@@ -43,7 +51,7 @@ type MockFetch = jest.MockedFn<typeof fetch> & {
 type ConnectionCallback<TKey extends OnyxKey> = NonNullable<ConnectOptions<TKey>['callback']>;
 type ConnectionCallbackParams<TKey extends OnyxKey> = Parameters<ConnectionCallback<TKey>>;
 type APIWriteOnyxData = OnyxData<OnyxKey>;
-type APIWriteDataType = keyof Pick<APIWriteOnyxData, 'failureData' | 'optimisticData' | 'successData'>;
+type APIWriteDataType = keyof Pick<APIWriteOnyxData, 'failureData' | 'finallyData' | 'optimisticData' | 'successData'>;
 type ProductionAPIWriteOnyxUpdate = NonNullable<APIWriteOnyxData[APIWriteDataType]>[number];
 type APIWriteOnyxKey = Extract<ProductionAPIWriteOnyxUpdate['key'], string>;
 type APIWriteOnyxUpdate<TKey extends string = APIWriteOnyxKey> = {
@@ -54,9 +62,9 @@ type APIWriteOnyxUpdate<TKey extends string = APIWriteOnyxKey> = {
 type APIWriteOnyxUpdateWithObjectValue<TKey extends string = APIWriteOnyxKey> = Omit<APIWriteOnyxUpdate<TKey>, 'value'> & {value: Record<PropertyKey, unknown>};
 
 type QueueItem = {
-    resolve: (value: Partial<Response> | PromiseLike<Partial<Response>>) => void;
-    input: RequestInfo;
-    options?: RequestInit;
+    resolve: (value: Response | PromiseLike<Response>) => void;
+    input: FetchMockParameters[0];
+    options?: FetchMockParameters[1];
 };
 
 type FormData = {
@@ -84,7 +92,7 @@ const anyString: unknown = expect.any(String);
  */
 function setupApp(initialUrl = `https://new.expensify.com/${ROUTES.INBOX}`) {
     beforeAll(() => {
-        Linking.setInitialURL(initialUrl);
+        setInitialURL(initialUrl);
         appSetup();
 
         // Connect to Pusher
@@ -92,7 +100,6 @@ function setupApp(initialUrl = `https://new.expensify.com/${ROUTES.INBOX}`) {
         Pusher.init({
             appKey: CONFIG.PUSHER.APP_KEY,
             cluster: CONFIG.PUSHER.CLUSTER,
-            authEndpoint: `${CONFIG.EXPENSIFY.DEFAULT_API_ROOT}api/AuthenticatePusher?`,
         });
     });
 }
@@ -117,8 +124,8 @@ function getOnyxData<TKey extends OnyxKey>(options: ConnectOptions<TKey>) {
         const connectionID = Onyx.connect({
             ...options,
             callback: (...params: ConnectionCallbackParams<TKey>) => {
-                Onyx.disconnect(connectionID);
-                (options.callback as (...args: ConnectionCallbackParams<TKey>) => void)?.(...params);
+                connectionID.unsubscribe();
+                options.callback?.(...params);
                 resolve();
             },
         });
@@ -281,7 +288,7 @@ function signInWithTestUser(accountID = 1, login = 'test@user.com', password = '
                 // Return a Promise that resolves with the mocked response
                 return Promise.resolve(mockedResponse);
             });
-            Session.signIn(password, undefined);
+            Session.signIn(password, undefined, undefined, login, undefined, undefined, undefined);
             return waitForBatchedUpdates();
         })
         .then(() => {
@@ -289,7 +296,7 @@ function signInWithTestUser(accountID = 1, login = 'test@user.com', password = '
         });
 }
 
-function signOutTestUser() {
+async function signOutTestUser() {
     const originalXhr = HttpUtils.xhr;
     HttpUtils.xhr = jest.fn().mockImplementation(() => {
         const mockedResponse: OnyxResponse<never> = {
@@ -299,8 +306,10 @@ function signOutTestUser() {
         // Return a Promise that resolves with the mocked response
         return Promise.resolve(mockedResponse);
     });
-    Session.signOutAndRedirectToSignIn();
-    return waitForBatchedUpdates().then(() => (HttpUtils.xhr = originalXhr));
+    const [session, credentials] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.CREDENTIALS]);
+    await Session.signOutAndRedirectToSignIn(session, credentials);
+    await waitForBatchedUpdates();
+    HttpUtils.xhr = originalXhr;
 }
 
 /**
@@ -318,13 +327,13 @@ function createGlobalFetchMock(mockResponse?: Partial<Response>): MockFetch {
     let isPaused = false;
     let shouldFail = false;
 
-    const getResponse = (input: RequestInfo, options?: RequestInit): Partial<Response> =>
+    const getResponse = (input: FetchMockParameters[0], options?: FetchMockParameters[1]): Response =>
         shouldFail
-            ? {
+            ? createMock<Response>({
                   ok: true,
                   json: () => Promise.resolve({jsonCode: 400}),
-              }
-            : {
+              })
+            : createMock<Response>({
                   ok: true,
                   json: async () => {
                       const commandMatch = typeof input === 'string' ? input.match(/https:\/\/www.expensify.com.dev\/api\/(\w+)\?/) : null;
@@ -339,16 +348,34 @@ function createGlobalFetchMock(mockResponse?: Partial<Response>): MockFetch {
                       return Promise.resolve({jsonCode: 200});
                   },
                   ...mockResponse,
-              };
+              });
 
-    const mockFetch = jest.fn().mockImplementation((input: RequestInfo, options?: RequestInit) => {
-        if (!isPaused) {
-            return Promise.resolve(getResponse(input, options));
-        }
-        return new Promise((resolve) => {
-            queue.push({resolve, input, options});
-        });
-    }) as MockFetch;
+    const mockFetch = Object.assign(
+        jest.fn<ReturnType<typeof fetch>, FetchMockParameters>().mockImplementation((input: FetchMockParameters[0], options?: FetchMockParameters[1]) => {
+            if (!isPaused) {
+                return Promise.resolve(getResponse(input, options));
+            }
+            return new Promise<Response>((resolve) => {
+                queue.push({resolve, input, options});
+            });
+        }),
+        {
+            pause: () => (isPaused = true),
+            resume: () => {
+                isPaused = false;
+                for (const {resolve, input} of queue) {
+                    resolve(getResponse(input));
+                }
+                return waitForBatchedUpdates();
+            },
+            fail: () => (shouldFail = true),
+            succeed: () => (shouldFail = false),
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            mockAPICommand: <TCommand extends ApiCommand>(command: TCommand, responseHandler: (params: ApiRequestCommandParameters[TCommand]) => OnyxResponse<any>): void => {
+                responses.set(command, responseHandler);
+            },
+        },
+    );
 
     const baseMockReset = mockFetch.mockReset.bind(mockFetch);
     mockFetch.mockReset = () => {
@@ -360,42 +387,31 @@ function createGlobalFetchMock(mockResponse?: Partial<Response>): MockFetch {
         return mockFetch;
     };
 
-    mockFetch.pause = () => (isPaused = true);
-    mockFetch.resume = () => {
-        isPaused = false;
-        for (const {resolve, input} of queue) {
-            resolve(getResponse(input));
-        }
-        return waitForBatchedUpdates();
-    };
-    mockFetch.fail = () => (shouldFail = true);
-    mockFetch.succeed = () => (shouldFail = false);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    mockFetch.mockAPICommand = <TCommand extends ApiCommand>(command: TCommand, responseHandler: (params: ApiRequestCommandParameters[TCommand]) => OnyxResponse<any>): void => {
-        responses.set(command, responseHandler);
-    };
     return mockFetch;
 }
 
-function getGlobalFetchMock(mockResponse?: Partial<Response>): typeof fetch {
+function getGlobalFetchMock(mockResponse?: Partial<Response>): MockFetch {
     return createGlobalFetchMock(mockResponse);
 }
 
 function setupGlobalFetchMock(): MockFetch {
     const mockFetch = getGlobalFetchMock();
-    const originalFetch = global.fetch;
+    const originalFetch = globalThis.fetch;
 
-    global.fetch = mockFetch as unknown as typeof global.fetch;
+    globalThis.fetch = mockFetch;
 
     afterAll(() => {
-        global.fetch = originalFetch;
+        globalThis.fetch = originalFetch;
     });
 
-    return mockFetch as MockFetch;
+    return mockFetch;
 }
 
 function getFetchMockCalls(commandName: ApiCommand) {
-    return (global.fetch as MockFetch).mock.calls.filter((c) => c[0] === `https://www.expensify.com.dev/api/${commandName}?`);
+    if (!jest.isMockFunction(globalThis.fetch)) {
+        throw new Error('Expected global.fetch to be a Jest mock function.');
+    }
+    return jest.mocked(globalThis.fetch).mock.calls.filter((c) => c[0] === `https://www.expensify.com.dev/api/${commandName}?`);
 }
 
 /**
@@ -411,9 +427,16 @@ function expectAPICommandToHaveBeenCalled(commandName: ApiCommand, expectedCalls
 function expectAPICommandToHaveBeenCalledWith<TCommand extends ApiCommand>(commandName: TCommand, callIndex: number, expectedParams: ApiRequestCommandParameters[TCommand]) {
     const call = getFetchMockCalls(commandName).at(callIndex);
     expect(call).toBeTruthy();
-    const body = (call?.at(1) as RequestInit)?.body;
+    const body = call?.[1]?.body;
     const params = body instanceof FormData ? Object.fromEntries(body) : {};
-    expect(params).toEqual(expect.objectContaining(expectedParams));
+
+    // FormData coerces every value to a string, so a number or boolean in the expectation could never match.
+    const expectedEntries = Object.entries((expectedParams ?? {}) as Record<string, unknown>).map(([key, value]) => [
+        key,
+        typeof value === 'number' || typeof value === 'boolean' ? String(value) : value,
+    ]);
+
+    expect(params).toEqual(expect.objectContaining(Object.fromEntries(expectedEntries)));
 }
 
 function setPersonalDetails(login: string, accountID: number) {
@@ -473,6 +496,14 @@ function getCurrencyDecimalsLocal(currencyCode: string | undefined): number {
 }
 
 /**
+ * A local version of useCurrencyListActions().getCurrencySymbol for tests that call lib
+ * functions directly and need to inject the symbol resolver without the full app context.
+ */
+function getCurrencySymbolLocal(currencyCode: string | undefined): string | undefined {
+    return testCurrencyList?.[currencyCode ?? '']?.symbol;
+}
+
+/**
  * A local version of useCurrencyListActions().convertToDisplayString for tests that call lib
  * functions directly and need to inject the currency formatter without the full app context.
  * Mirrors the implementation in CurrencyListContextProvider, pinned to the `en` locale.
@@ -487,6 +518,26 @@ function convertToDisplayString(amountInCents: number | undefined, currencyCode:
         minimumFractionDigits: decimals,
         maximumFractionDigits: 2,
     });
+}
+
+/**
+ * A local version of useCurrencyListActions().convertToDisplayStringWithoutCurrency for tests that call lib
+ * functions directly and need to inject the symbol-less formatter without the full app context.
+ */
+function convertToDisplayStringWithoutCurrency(amountInCents: number, currencyCode: string = CONST.CURRENCY.USD): string {
+    const sanitizedCurrency = sanitizeCurrencyCode(currencyCode);
+    const decimals = getCurrencyDecimalsLocal(sanitizedCurrency);
+    const convertedAmount = convertToFrontendAmountAsInteger(amountInCents, decimals);
+    return formatToParts(CONST.LOCALES.EN, convertedAmount, {
+        style: 'currency',
+        currency: sanitizedCurrency,
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: 2,
+    })
+        .filter((x) => x.type !== 'currency')
+        .filter((x) => x.type !== 'literal' || x.value.trim().length !== 0)
+        .map((x) => x.value)
+        .join('');
 }
 
 function getNavigateToChatHintRegex(): RegExp {
@@ -513,13 +564,16 @@ function localeCompare(a: string, b: string): number {
     return customCollator.compare(a, b);
 }
 
-export type {MockFetch, FormData};
+export type {MockFetch};
 export {
     anyArray,
     anyObject,
     anyString,
     translateLocal,
     convertToDisplayString,
+    convertToDisplayStringWithoutCurrency,
+    getCurrencyDecimalsLocal,
+    getCurrencySymbolLocal,
     assertFormDataMatchesObject,
     buildPersonalDetails,
     buildTestReportComment,

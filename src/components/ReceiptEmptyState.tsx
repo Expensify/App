@@ -9,6 +9,7 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import type {FileObject} from '@src/types/utils/Attachment';
+import type {WithSentryLabelWhenPressable} from '@src/types/utils/SentryLabel';
 
 import type {StyleProp, ViewStyle} from 'react-native';
 
@@ -22,17 +23,15 @@ import PressableWithoutFeedback from './Pressable/PressableWithoutFeedback';
 import ReceiptAlternativeMethods from './ReceiptAlternativeMethods';
 import Text from './Text';
 
-type ReceiptEmptyStateProps = {
+// A wide RHP renders the placeholder as a pressable that opens the file picker, even without onPress.
+type ReceiptEmptyStateProps = WithSentryLabelWhenPressable<'onPress' | 'isDisplayedInWideRHP'> & {
     /** Callback to be called on onPress */
     onPress?: () => void;
 
     /** Whether the receipt action is disabled */
     disabled?: boolean;
 
-    /** Whether the receipt is a thumbnail */
     isThumbnail?: boolean;
-
-    /** Whether the receipt is in the money request view */
     isInMoneyRequestView?: boolean;
 
     /** Whether the receipt empty state should extend to the full height of the container. */
@@ -46,7 +45,6 @@ type ReceiptEmptyStateProps = {
     /** Callback to be called when the image loads */
     onLoad?: () => void;
 
-    /** Whether it's displayed in Wide RHP */
     isDisplayedInWideRHP?: boolean;
 
     /** Callback to be called when a receipt is selected */
@@ -75,6 +73,7 @@ function ReceiptPlaceholderPlusIcon({circleFill, plusFill, size}: {circleFill: s
 // Returns an SVG icon indicating that the user should attach a receipt
 function ReceiptEmptyState({
     onPress,
+    sentryLabel,
     disabled = false,
     isThumbnail = false,
     isInMoneyRequestView = false,
@@ -93,9 +92,10 @@ function ReceiptEmptyState({
     const [isHovered, setIsHovered] = useState(false);
     const icons = useMemoizedLazyExpensifyIcons(['Receipt', 'ReceiptPlus']);
 
-    const {validateFiles, PDFValidationComponent, ErrorModal} = useFilesValidation(setReceiptFile);
+    const {validateFiles, PDFValidationComponent} = useFilesValidation(setReceiptFile);
 
-    const Wrapper = onPress ? PressableWithoutFeedback : View;
+    const isInteractive = !!onPress || isDisplayedInWideRHP;
+    const wrapperStyle = [styles.flex1, styles.w100, styles.alignItemsCenter, styles.justifyContentCenter];
     const containerStyle = isCompact
         ? [styles.alignItemsCenter, styles.justifyContentCenter, styles.receiptEmptyStateCompact, styles.moneyRequestAttachReceipt, style]
         : [
@@ -116,76 +116,95 @@ function ReceiptEmptyState({
         onLoad?.();
     }, [onLoad]);
 
+    const placeholder = (
+        <>
+            {PDFValidationComponent}
+            {isCompact ? (
+                <View style={[styles.flexRow, styles.justifyContentCenter, styles.alignItemsCenter, styles.gap2]}>
+                    <Icon
+                        src={icons.ReceiptPlus}
+                        fill={isHovered ? theme.success : theme.icon}
+                        width={variables.iconSizeNormal}
+                        height={variables.iconSizeNormal}
+                    />
+                    <Text
+                        numberOfLines={1}
+                        style={[styles.textStrong, styles.flexShrink1]}
+                    >
+                        {translate('dropzone.addReceipt')}
+                    </Text>
+                </View>
+            ) : (
+                <View style={[styles.flex1, styles.justifyContentCenter, styles.alignItemsCenter]}>
+                    <View style={[styles.alignItemsCenter, styles.justifyContentCenter]}>
+                        <View style={styles.pRelative}>
+                            <Icon
+                                fill={theme.border}
+                                src={icons.Receipt}
+                                width={variables.eReceiptEmptyIconWidth}
+                                height={variables.eReceiptEmptyIconWidth}
+                            />
+                            {!isThumbnail && (
+                                <View style={[styles.moneyRequestAttachReceiptThumbnailIcon, StyleUtils.getWidthAndHeightStyle(StyleUtils.getAvatarSize(CONST.AVATAR_SIZE.SMALL))]}>
+                                    <ReceiptPlaceholderPlusIcon
+                                        circleFill={theme.success}
+                                        plusFill={theme.receiptPlaceholderPlus}
+                                        size={StyleUtils.getAvatarSize(CONST.AVATAR_SIZE.SMALL) - styles.moneyRequestAttachReceiptThumbnailIcon.borderWidth * 2}
+                                    />
+                                </View>
+                            )}
+                        </View>
+                        {!isThumbnail && isDisplayedInWideRHP && (
+                            <>
+                                <Text style={[styles.textHeadline, styles.mt4]}>{translate('receipt.addAReceipt.phrase1')}</Text>
+                                <Text style={[styles.textSupporting, styles.textNormal]}>{translate('receipt.addAReceipt.phrase2')}</Text>
+                            </>
+                        )}
+                    </View>
+                </View>
+            )}
+        </>
+    );
+
     return (
         <AttachmentPicker acceptedFileTypes={[...CONST.API_ATTACHMENT_VALIDATIONS.ALLOWED_RECEIPT_EXTENSIONS]}>
             {({openPicker}) => (
-                <Wrapper
-                    accessibilityRole="imagebutton"
-                    accessibilityLabel={translate('receipt.upload')}
-                    onPress={() => {
-                        if (isDisplayedInWideRHP) {
-                            openPicker({
-                                onPicked: validateFiles,
-                            });
-                            return;
-                        }
-                        onPress?.();
-                    }}
-                    disabled={disabled}
-                    disabledStyle={styles.cursorDefault}
-                    hoverStyle={onPress && isCompact ? styles.hoveredComponentBG : undefined}
-                    onHoverIn={onPress && isCompact ? () => setIsHovered(true) : undefined}
-                    onHoverOut={onPress && isCompact ? () => setIsHovered(false) : undefined}
-                    style={containerStyle}
-                >
-                    {PDFValidationComponent}
-                    {ErrorModal}
-                    {isCompact ? (
-                        <View style={[styles.flexRow, styles.justifyContentCenter, styles.alignItemsCenter, styles.gap2]}>
-                            <Icon
-                                src={icons.ReceiptPlus}
-                                fill={isHovered ? theme.success : theme.icon}
-                                width={variables.iconSizeNormal}
-                                height={variables.iconSizeNormal}
-                            />
-                            <Text
-                                numberOfLines={1}
-                                style={[styles.textStrong, styles.flexShrink1]}
-                            >
-                                {translate('dropzone.addReceipt')}
-                            </Text>
-                        </View>
+                <View style={containerStyle}>
+                    {/* The props require a label whenever the placeholder is pressable, but destructuring hides that from
+                    TypeScript, so the label is checked again before rendering the pressable. */}
+                    {isInteractive && sentryLabel ? (
+                        <PressableWithoutFeedback
+                            accessibilityRole={CONST.ROLE.BUTTON}
+                            accessibilityLabel={translate('receipt.upload')}
+                            sentryLabel={sentryLabel}
+                            onPress={() => {
+                                if (isDisplayedInWideRHP) {
+                                    openPicker({
+                                        onPicked: validateFiles,
+                                    });
+                                    return;
+                                }
+                                onPress?.();
+                            }}
+                            disabled={disabled}
+                            disabledStyle={styles.cursorDefault}
+                            hoverStyle={onPress && isCompact ? styles.hoveredComponentBG : undefined}
+                            onHoverIn={onPress && isCompact ? () => setIsHovered(true) : undefined}
+                            onHoverOut={onPress && isCompact ? () => setIsHovered(false) : undefined}
+                            style={wrapperStyle}
+                        >
+                            {placeholder}
+                        </PressableWithoutFeedback>
                     ) : (
-                        <View style={[styles.flex1, styles.justifyContentCenter, styles.alignItemsCenter]}>
-                            <View style={[styles.alignItemsCenter, styles.justifyContentCenter]}>
-                                <View style={styles.pRelative}>
-                                    <Icon
-                                        fill={theme.border}
-                                        src={icons.Receipt}
-                                        width={variables.eReceiptEmptyIconWidth}
-                                        height={variables.eReceiptEmptyIconWidth}
-                                    />
-                                    {!isThumbnail && (
-                                        <View style={[styles.moneyRequestAttachReceiptThumbnailIcon, StyleUtils.getWidthAndHeightStyle(StyleUtils.getAvatarSize(CONST.AVATAR_SIZE.SMALL))]}>
-                                            <ReceiptPlaceholderPlusIcon
-                                                circleFill={theme.success}
-                                                plusFill={theme.receiptPlaceholderPlus}
-                                                size={StyleUtils.getAvatarSize(CONST.AVATAR_SIZE.SMALL)}
-                                            />
-                                        </View>
-                                    )}
-                                </View>
-                                {!isThumbnail && isDisplayedInWideRHP && (
-                                    <>
-                                        <Text style={[styles.textHeadline, styles.mt4]}>{translate('receipt.addAReceipt.phrase1')}</Text>
-                                        <Text style={[styles.textSupporting, styles.textNormal]}>{translate('receipt.addAReceipt.phrase2')}</Text>
-                                    </>
-                                )}
-                            </View>
+                        <View
+                            accessibilityLabel={translate('receipt.upload')}
+                            style={wrapperStyle}
+                        >
+                            {placeholder}
                         </View>
                     )}
                     {isDisplayedInWideRHP && !disabled && <ReceiptAlternativeMethods />}
-                </Wrapper>
+                </View>
             )}
         </AttachmentPicker>
     );

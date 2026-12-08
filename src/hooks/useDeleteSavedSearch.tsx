@@ -3,45 +3,45 @@ import {useSearchQueryContext} from '@components/Search/SearchContext';
 
 import {deleteSavedSearch} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
+import {searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
 import {buildCannedSearchQuery} from '@libs/SearchQueryUtils';
 
+import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import {lastExpensesSearchQuerySelector} from '@src/selectors/SearchFilters';
 
-import {useCallback} from 'react';
+import Onyx from 'react-native-onyx';
 
 import useConfirmModal from './useConfirmModal';
 import useLocalize from './useLocalize';
 
 export default function useDeleteSavedSearch() {
     const {translate} = useLocalize();
-    const {currentSearchHash} = useSearchQueryContext();
+    const {currentSearchKey} = useSearchQueryContext();
     const {showConfirmModal} = useConfirmModal();
 
-    const handleDeleteSavedSearch = useCallback(
-        (hash: number) => {
-            showConfirmModal({
-                title: translate('search.deleteSavedSearch'),
-                prompt: translate('search.deleteSavedSearchConfirm'),
-                confirmText: translate('common.delete'),
-                cancelText: translate('common.cancel'),
-                danger: true,
-            }).then((result) => {
-                if (result.action !== ModalActions.CONFIRM) {
-                    return;
-                }
-                deleteSavedSearch(hash);
+    const handleDeleteSavedSearch = (savedSearchID: string) => {
+        showConfirmModal({
+            title: translate('search.deleteSavedSearch'),
+            prompt: translate('search.deleteSavedSearchConfirm'),
+            confirmText: translate('common.delete'),
+            cancelText: translate('common.cancel'),
+            buttonVariant: CONST.BUTTON_VARIANT.DANGER,
+        }).then(async (result) => {
+            if (result.action !== ModalActions.CONFIRM) {
+                return;
+            }
 
-                if (hash === currentSearchHash) {
-                    Navigation.navigate(
-                        ROUTES.SEARCH_ROOT.getRoute({
-                            query: buildCannedSearchQuery(),
-                        }),
-                    );
-                }
-            });
-        },
-        [showConfirmModal, translate, currentSearchHash],
-    );
+            deleteSavedSearch(savedSearchID);
+
+            if (savedSearchID === searchKeyToSavedSearchID(currentSearchKey)) {
+                const lastExpensesSearchQuery = lastExpensesSearchQuerySelector(await Onyx.get(ONYXKEYS.SEARCH_FILTERS));
+                const query = lastExpensesSearchQuery ?? buildCannedSearchQuery();
+                Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}));
+            }
+        });
+    };
 
     return {showDeleteModal: handleDeleteSavedSearch};
 }

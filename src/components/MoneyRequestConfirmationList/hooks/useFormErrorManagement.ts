@@ -1,21 +1,17 @@
 import useDebouncedState from '@hooks/useDebouncedState';
 import useLocalize from '@hooks/useLocalize';
 
-import {isAttendeeTrackingEnabled} from '@libs/PolicyUtils';
-import {areRequiredFieldsEmpty, getTag, hasMissingSmartscanFields, isMerchantMissing} from '@libs/TransactionUtils';
-import {isInvalidMerchantValue, isValidInputLength} from '@libs/ValidationUtils';
+import {areRequiredFieldsEmpty, getTag, hasMissingSmartscanFields} from '@libs/TransactionUtils';
 import {getIsViolationFixed} from '@libs/Violations/ViolationsUtils';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import type * as OnyxTypes from '@src/types/onyx';
-import type {Attendee} from '@src/types/onyx/IOU';
-import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {useIsFocused} from '@react-navigation/native';
-import {useEffect, useRef} from 'react';
+import {useEffect, useRef, useState} from 'react';
 
 type UseFormErrorManagementParams = {
     /** Transaction being confirmed */
@@ -24,14 +20,8 @@ type UseFormErrorManagementParams = {
     /** Report the IOU is being created on */
     transactionReport: OnyxEntry<OnyxTypes.Report>;
 
-    /** Current merchant value entered for the IOU */
-    iouMerchant: string | undefined;
-
     /** Currently selected category */
     iouCategory: string;
-
-    /** Currently selected attendees */
-    iouAttendees: Attendee[];
 
     /** Policy the IOU belongs to */
     policy: OnyxEntry<OnyxTypes.Policy>;
@@ -42,20 +32,8 @@ type UseFormErrorManagementParams = {
     /** Policy categories, used for category validation */
     policyCategories: OnyxEntry<OnyxTypes.PolicyCategories>;
 
-    /** Personal details of the current user */
-    currentUserPersonalDetails: CurrentUserPersonalDetails;
-
     /** Whether we are editing an existing split bill */
     isEditingSplitBill: boolean | undefined;
-
-    /** Whether this is a policy-expense chat (drives merchant requirement) */
-    isPolicyExpenseChat: boolean;
-
-    /** Whether the IOU was started from a SmartScan flow */
-    isScanRequest: boolean;
-
-    /** Whether the merchant field should be visible in the UI */
-    shouldShowMerchant: boolean;
 
     /** Whether SmartScan failed to read the receipt */
     hasSmartScanFailed: boolean | undefined;
@@ -72,11 +50,8 @@ type UseFormErrorManagementParams = {
     /** Whether splits are rendered read-only (suppresses some field errors) */
     shouldShowReadOnlySplits: boolean;
 
-    /** Whether the new manual expense flow is enabled (amount/date errors surface inline) */
-    isNewManualExpenseFlowEnabled: boolean;
-
-    /** Whether the transaction is a distance request (its amount is read-only, so amount errors are not shown inline) */
-    isDistanceRequest: boolean;
+    /** Whether the expense needs attendees it doesn't have, so a missing-attendees error in the footer clears once they are added or the category changes */
+    isMissingAttendees: boolean;
 };
 
 type UseFormErrorManagementResult = {
@@ -92,17 +67,14 @@ type UseFormErrorManagementResult = {
     /** Clears the current form error if it matches one of the provided keys */
     clearFormErrors: (errors: string[]) => void;
 
+    /** Sets the form error for a check that blocked confirming, and remembers that the confirm set it */
+    setConfirmError: (error: TranslationPaths) => void;
+
+    /** Drops the form error only while it is the one the last confirm set, so an error raised outside validation stays */
+    clearConfirmError: () => void;
+
     /** Whether per-field errors should be shown (only true when editing a split bill) */
     shouldDisplayFieldError: boolean;
-
-    /** Whether the merchant field is currently empty / partial */
-    isMerchantEmpty: boolean;
-
-    /** Whether the merchant field is required for this flow */
-    isMerchantRequired: boolean;
-
-    /** Whether the current merchant value passes validation */
-    isMerchantFieldValid: boolean;
 
     /** Whether a previously surfaced violation has been resolved */
     isViolationFixed: boolean;
@@ -115,34 +87,26 @@ type UseFormErrorManagementResult = {
  * Owns the form-error state for the Money Request confirmation flow.
  *
  * Holds a debounced form-error string, exposes setters and clearing helpers used by the
- * controllers, and derives merchant validity, the violation-fixed flag, and the user-
- * visible error message. `shouldDisplayFieldError` is gated on edit-split-bill mode so
- * field-level errors only render in that flow. `errorMessage` prefers `routeError`,
- * then suppresses errors that are already surfaced inline (missingAttendees, the tax amount
- * error, and the manual-flow amount/date/merchant required/invalid errors, except the distance-amount
- * error which has no inline surface) so they don't show twice.
+ * controllers, and derives the violation-fixed flag and the user-visible error message.
+ * `shouldDisplayFieldError` is gated on edit-split-bill mode so field-level errors only render in
+ * that flow. `errorMessage` prefers `routeError`, then the form error.
+ * The errors a field shows on itself aren't held here at all: they are derived by
+ * `getConfirmationFieldErrors` and shown through `useConfirmationFieldErrors`.
  */
 function useFormErrorManagement({
     transaction,
     transactionReport,
-    iouMerchant,
     iouCategory,
-    iouAttendees,
     policy,
     policyTags,
     policyCategories,
-    currentUserPersonalDetails,
     isEditingSplitBill,
-    isPolicyExpenseChat,
-    isScanRequest,
-    shouldShowMerchant,
     hasSmartScanFailed,
     didConfirmSplit,
     routeError,
     isTypeSplit,
     shouldShowReadOnlySplits,
-    isNewManualExpenseFlowEnabled,
-    isDistanceRequest,
+    isMissingAttendees,
 }: UseFormErrorManagementParams): UseFormErrorManagementResult {
     const isFocused = useIsFocused();
     const {translate} = useLocalize();
@@ -157,27 +121,25 @@ function useFormErrorManagement({
         setFormError('');
     };
 
+    // Validation raises a confirm's own error again on the next confirm, so a confirm blocked by a field error can drop it, but an error set outside validation would not come back and has to stay.
+    const [confirmErrorKey, setConfirmErrorKey] = useState<TranslationPaths | ''>('');
+
+    const setConfirmError = (error: TranslationPaths) => {
+        setConfirmErrorKey(error);
+        setFormError(error);
+    };
+
+    const clearConfirmError = () => {
+        if (!formError || formError !== confirmErrorKey) {
+            return;
+        }
+        setConfirmErrorKey('');
+        setFormError('');
+    };
+
     const shouldDisplayFieldError: boolean =
         !!isEditingSplitBill &&
         ((!!hasSmartScanFailed && hasMissingSmartscanFields(transaction, transactionReport)) || (didConfirmSplit && areRequiredFieldsEmpty(transaction, transactionReport)));
-
-    const isMerchantEmpty = !iouMerchant || isMerchantMissing(transaction);
-    const isMerchantRequired = isPolicyExpenseChat && (!isScanRequest || !!isEditingSplitBill) && shouldShowMerchant;
-    const isMerchantFieldValid = (() => {
-        const merchantValue = iouMerchant ?? '';
-        const trimmedMerchant = merchantValue.trim();
-        const {isValid} = isValidInputLength(merchantValue, CONST.MERCHANT_NAME_MAX_BYTES);
-
-        if (!isValid) {
-            return false;
-        }
-
-        if (!trimmedMerchant) {
-            return !isMerchantRequired;
-        }
-
-        return !isInvalidMerchantValue(trimmedMerchant);
-    })();
 
     const isViolationFixed = getIsViolationFixed(formError, {
         category: iouCategory,
@@ -187,10 +149,7 @@ function useFormErrorManagement({
         policyCategories,
         policyTagLists: policyTags,
         policyTaxRates: policy?.taxRates?.taxes,
-        iouAttendees,
-        currentUserPersonalDetails,
-        isAttendeeTrackingEnabled: isAttendeeTrackingEnabled(policy),
-        isControlPolicy: policy?.type === CONST.POLICY.TYPE.CORPORATE,
+        isMissingAttendees,
     });
 
     // Mirror formError into a ref so the effect below can read the current value without listing
@@ -201,13 +160,6 @@ function useFormErrorManagement({
     useEffect(() => {
         formErrorRef.current = formError;
     }, [formError]);
-
-    useEffect(() => {
-        if (formErrorRef.current !== 'iou.error.invalidMerchant' || !isMerchantFieldValid) {
-            return;
-        }
-        setFormError('');
-    }, [isMerchantFieldValid, setFormError]);
 
     useEffect(() => {
         const currentFormError = formErrorRef.current;
@@ -241,25 +193,6 @@ function useFormErrorManagement({
         if (isTypeSplit && !shouldShowReadOnlySplits) {
             return debouncedFormError ? translate(debouncedFormError) : undefined;
         }
-        // Don't show error at the bottom of the form for missing attendees — the field surfaces it inline.
-        if (formError === 'violations.missingAttendees') {
-            return undefined;
-        }
-        // The tax amount error is a parameterized message surfaced inline on the tax amount field, so skip it here.
-        if (formError === 'iou.error.invalidTaxAmount') {
-            return undefined;
-        }
-        // In the new manual expense flow the amount/date/merchant fields surface these required/invalid errors inline, so
-        // don't repeat them at the bottom of the form (which would show "This field is required" twice).
-        if (isNewManualExpenseFlowEnabled && (formError === 'common.error.fieldRequired' || formError === 'iou.error.invalidMerchant')) {
-            return undefined;
-        }
-        // `common.error.invalidAmount` is only surfaced inline when the editable amount input is rendered. Distance requests
-        // disable that input (the amount falls back to a read-only menu row that doesn't show this error), so keep the
-        // distance-amount validation error in the footer — otherwise an invalid distance expense would fail silently.
-        if (isNewManualExpenseFlowEnabled && !isDistanceRequest && formError === 'common.error.invalidAmount') {
-            return undefined;
-        }
         return formError ? translate(formError) : undefined;
     };
     const errorMessage = computeErrorMessage();
@@ -269,10 +202,9 @@ function useFormErrorManagement({
         debouncedFormError,
         setFormError,
         clearFormErrors,
+        setConfirmError,
+        clearConfirmError,
         shouldDisplayFieldError,
-        isMerchantEmpty,
-        isMerchantRequired,
-        isMerchantFieldValid,
         isViolationFixed,
         errorMessage,
     };

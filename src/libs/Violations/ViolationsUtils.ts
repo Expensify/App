@@ -2,15 +2,14 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
-import {convertAttendeesToArray, getIsMissingAttendeesViolation} from '@libs/AttendeeUtils';
+import {convertAttendeesToArray, getAttendeesMinusOwnerCount} from '@libs/AttendeeUtils';
 import {isPersonalCard} from '@libs/CardUtils';
-import {getDecodedCategoryName, isCategoryMissing} from '@libs/CategoryUtils';
+import {getDecodedCategoryName, isCategoryMissing, isCategoryVisibleToMember} from '@libs/CategoryUtils';
 import DateUtils from '@libs/DateUtils';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {isReceiptError} from '@libs/ErrorUtils';
 import {getCurrentUserEmail} from '@libs/Network/NetworkStore';
 import Parser from '@libs/Parser';
-import Permissions from '@libs/Permissions';
 import {
     arePolicyRulesEnabled,
     getDistanceRateCustomUnitRate,
@@ -22,20 +21,36 @@ import {
     isDefaultTagName,
     isMatchingVendorListLoaded,
     isTaxTrackingEnabled,
-    isXeroActiveMatchingSource,
+    resolveCurrentTaxCode,
 } from '@libs/PolicyUtils';
 import {isCurrentUserSubmitter} from '@libs/ReportUtils';
+import {isRuleFilterNode} from '@libs/RuleUtils';
 import * as TransactionUtils from '@libs/TransactionUtils';
 import {hasValidModifiedAmount, isViolationDismissed, shouldShowViolation} from '@libs/TransactionUtils';
 
-import CONST from '@src/CONST';
+import CONST, {HAS_VALUE_TRANSLATION_KEYS} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Beta, Card, CardList, Policy, PolicyCategories, PolicyTagLists, PolicyTags, Report, ReportAction, Transaction, TransactionViolation, ViolationName} from '@src/types/onyx';
+import type {
+    Card,
+    CardList,
+    Policy,
+    PolicyCategories,
+    PolicyTagLists,
+    PolicyTags,
+    PolicyVendors,
+    Report,
+    ReportAction,
+    Transaction,
+    TransactionViolation,
+    ViolationName,
+} from '@src/types/onyx';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 import type {Unit} from '@src/types/onyx/Policy';
+import type {RuleFilterNode} from '@src/types/onyx/RuleFilters';
 import type {ReceiptError, ReceiptErrors} from '@src/types/onyx/Transaction';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
+import type {Locale as DateFnsLocale} from 'date-fns';
 import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
 import isEmpty from 'lodash/isEmpty';
@@ -45,17 +60,12 @@ import Onyx from 'react-native-onyx';
 
 import type ViolationFixParams from './types';
 
-let allBetas: OnyxEntry<Beta[]>;
-Onyx.connectWithoutView({
-    key: ONYXKEYS.BETAS,
-    callback: (value) => {
-        allBetas = value;
-    },
-});
+import {getNonDefaultViolationTranslation, isNonDefaultViolationName} from './getNonDefaultViolationTranslation';
 
 type ViolationTranslationParams = {
     violation: TransactionViolation;
     translate: LocaleContextProps['translate'];
+    dateFnsLocale: LocaleContextProps['dateFnsLocale'];
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
     canEdit?: boolean;
     tags?: PolicyTagLists;
@@ -63,15 +73,17 @@ type ViolationTranslationParams = {
     connectionLink?: string;
     card?: Card;
     isMarkAsCash?: boolean;
-    routeDistanceMeters?: number;
+    routeDistanceMeters?: number | null;
     distanceUnit?: Unit;
+    policyVendors?: PolicyVendors;
+    transactionCurrency?: string;
 };
 
 /**
  * Filters out receiptRequired violation when itemizedReceiptRequired is also present.
  * Itemized receipt requirement supersedes regular receipt requirement.
  */
-function filterReceiptViolations(violations: TransactionViolation[]): TransactionViolation[] {
+function filterReceiptViolations<TViolation extends {name: string}>(violations: TViolation[]): TViolation[] {
     const hasItemizedReceiptViolation = violations.some((v) => v.name === CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED);
     const hasReceiptRequiredViolation = violations.some((v) => v.name === CONST.VIOLATIONS.RECEIPT_REQUIRED);
 
@@ -215,7 +227,7 @@ function getTagViolationForIndependentTags(policyTagList: PolicyTagLists, transa
                 continue;
             }
             const tags = policyTagList[policyTagKeys[i]].tags;
-            const isTagInPolicy = !!tags[selectedTag]?.enabled;
+            const isTagInPolicy = !!tags?.[selectedTag]?.enabled;
             if (!isTagInPolicy) {
                 newTransactionViolations.push({
                     name: CONST.VIOLATIONS.TAG_OUT_OF_POLICY,
@@ -276,12 +288,219 @@ function getTagViolationMessagesForMultiLevelTags(tagName: string | undefined, e
     return errorIndexes.map((i) => translate('violations.someTagLevelsRequired', tagsWithIndexes[i]?.name)).join('. ');
 }
 
-function formatViolationDate(date?: string): string | undefined {
+function formatViolationDate(date: string | undefined, dateFnsLocale: DateFnsLocale | undefined): string | undefined {
     if (!date) {
         return undefined;
     }
 
-    return DateUtils.formatWithUTCTimeZone(date, CONST.DATE.MONTH_DAY_YEAR_FORMAT);
+    return DateUtils.formatToLongDateInUTC(date, dateFnsLocale);
+}
+
+const RULE_VIOLATION_FILTER_ORDER = [
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPENSE_TYPE,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.BILLABLE,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.REIMBURSABLE,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.VENDOR,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.TAG,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.CURRENCY,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.PURCHASE_CURRENCY,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.HAS,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.MCC,
+];
+
+function flattenRuleViolationAndFilters(filters: RuleFilterNode, filtersByName: Map<string, RuleFilterNode[]>): boolean {
+    if (filters.operator === CONST.SEARCH.SYNTAX_OPERATORS.AND) {
+        if (!isRuleFilterNode(filters.left) || !isRuleFilterNode(filters.right)) {
+            return false;
+        }
+        return flattenRuleViolationAndFilters(filters.left, filtersByName) && flattenRuleViolationAndFilters(filters.right, filtersByName);
+    }
+
+    if (typeof filters.left !== 'string' || !filters.left) {
+        return false;
+    }
+
+    filtersByName.set(filters.left, [...(filtersByName.get(filters.left) ?? []), filters]);
+    return true;
+}
+
+function normalizeRuleViolationFilterValues(value: RuleFilterNode['right']): string[] {
+    if (isRuleFilterNode(value)) {
+        return [];
+    }
+    return (Array.isArray(value) ? value : [value]).map(String);
+}
+
+function buildRuleViolationMessage(
+    filters: RuleFilterNode | undefined,
+    currency: string,
+    convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
+    translate: LocaleContextProps['translate'],
+    policyVendors?: PolicyVendors,
+): string {
+    if (!filters || !isRuleFilterNode(filters)) {
+        return translate('violations.ruleViolation.fallback');
+    }
+
+    const filtersByName = new Map<string, RuleFilterNode[]>();
+    if (!flattenRuleViolationAndFilters(filters, filtersByName)) {
+        return translate('violations.ruleViolation.fallback');
+    }
+
+    const phrases: string[] = [];
+    const adjectives: string[] = [];
+
+    let isAnyExpense = false;
+    let hasMerchant = false;
+
+    const orderedFilters = RULE_VIOLATION_FILTER_ORDER.flatMap((filterName) => filtersByName.get(filterName) ?? []);
+    for (const filter of orderedFilters) {
+        if (typeof filter.left !== 'string') {
+            continue;
+        }
+
+        const filterName = filter.left;
+        const values = normalizeRuleViolationFilterValues(filter.right);
+        if (values.length === 0) {
+            continue;
+        }
+
+        const firstValue = values.at(0) ?? '';
+        const hasSingleValue = values.length === 1;
+        const filterValuesString = values.join(` ${translate('common.or')} `);
+        const op = filter.operator;
+
+        if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPENSE_TYPE) {
+            const expenseTypesString = values
+                .map((value) => (value === CONST.SEARCH.TRANSACTION_TYPE.PER_DIEM ? translate('violations.ruleViolation.perDiem') : value))
+                .join(` ${translate('common.or')} `);
+
+            const capitalizedExpenseTypesString = `${expenseTypesString.charAt(0).toUpperCase()}${expenseTypesString.slice(1)}`;
+            if (op === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO) {
+                adjectives.push(capitalizedExpenseTypesString);
+            } else if (op === CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO) {
+                phrases.push(translate('violations.ruleViolation.notExpenseType', capitalizedExpenseTypesString));
+            }
+        } else if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.BILLABLE || filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.REIMBURSABLE) {
+            if (op !== CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && op !== CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO) {
+                continue;
+            }
+
+            const isTrue = (firstValue === CONST.SEARCH.BOOLEAN.YES) !== (op === CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO);
+            if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.BILLABLE) {
+                adjectives.push(translate(isTrue ? 'violations.ruleViolation.billable.enabled' : 'violations.ruleViolation.billable.disabled'));
+            } else {
+                adjectives.push(translate(isTrue ? 'violations.ruleViolation.reimbursable.enabled' : 'violations.ruleViolation.reimbursable.disabled'));
+            }
+        } else if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY) {
+            if (op !== CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO) {
+                continue;
+            }
+
+            if (hasSingleValue && (firstValue === CONST.SEARCH.CATEGORY_EMPTY_VALUE || firstValue === CONST.SEARCH.CATEGORY_DEFAULT_VALUE)) {
+                phrases.push(translate('violations.ruleViolation.withoutCategory'));
+            } else {
+                adjectives.push(filterValuesString);
+            }
+        } else if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT) {
+            // If the merchant filter equals '.', we match on any merchant
+            if (op === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && hasSingleValue && firstValue === '.') {
+                isAnyExpense = true;
+            } else if (op === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO) {
+                phrases.push(translate('violations.ruleViolation.fromMerchant', filterValuesString));
+                hasMerchant = true;
+            } else if (op === CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO) {
+                phrases.push(translate('violations.ruleViolation.notFromMerchant', filterValuesString));
+                hasMerchant = true;
+            } else if (op === CONST.SEARCH.SYNTAX_OPERATORS.CONTAINS) {
+                phrases.push(translate('violations.ruleViolation.fromMerchantsContaining', filterValuesString));
+                hasMerchant = true;
+            } else if (op === CONST.SEARCH.SYNTAX_OPERATORS.NOT_CONTAINS) {
+                phrases.push(translate('violations.ruleViolation.notFromMerchantsContaining', filterValuesString));
+                hasMerchant = true;
+            }
+        } else if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.VENDOR) {
+            const vendorNamesString = values.map((value) => policyVendors?.[value]?.name ?? value).join(` ${translate('common.or')} `);
+            if (op === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO) {
+                const vendorTranslationKey = hasMerchant ? 'violations.ruleViolation.withVendor' : 'violations.ruleViolation.fromVendor';
+                phrases.push(translate(vendorTranslationKey, vendorNamesString));
+            } else if (op === CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO) {
+                const vendorTranslationKey = hasMerchant ? 'violations.ruleViolation.withoutVendor' : 'violations.ruleViolation.notFromVendor';
+                phrases.push(translate(vendorTranslationKey, vendorNamesString));
+            }
+        } else if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT) {
+            const formattedAmountsString = values.map((value) => convertToDisplayString(Math.abs(Number(value)), currency)).join(` ${translate('common.or')} `);
+            if (op === CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN) {
+                phrases.push(translate('violations.ruleViolation.overAmount', formattedAmountsString));
+            } else if (op === CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN_OR_EQUAL_TO) {
+                phrases.push(translate('violations.ruleViolation.amountOrMore', formattedAmountsString));
+            } else if (op === CONST.SEARCH.SYNTAX_OPERATORS.LOWER_THAN) {
+                phrases.push(translate('violations.ruleViolation.underAmount', formattedAmountsString));
+            } else if (op === CONST.SEARCH.SYNTAX_OPERATORS.LOWER_THAN_OR_EQUAL_TO) {
+                phrases.push(translate('violations.ruleViolation.amountOrLess', formattedAmountsString));
+            }
+        } else if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.TAG) {
+            if (op === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO) {
+                const phrase =
+                    hasSingleValue && firstValue === CONST.SEARCH.TAG_EMPTY_VALUE
+                        ? translate('violations.ruleViolation.withoutTag')
+                        : translate('violations.ruleViolation.tagged', filterValuesString);
+
+                phrases.push(phrase);
+            }
+        } else if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.CURRENCY) {
+            if (op === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO) {
+                phrases.push(translate('violations.ruleViolation.inCurrency', filterValuesString));
+            } else if (op === CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO) {
+                phrases.push(translate('violations.ruleViolation.notInCurrency', filterValuesString));
+            }
+        } else if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.PURCHASE_CURRENCY) {
+            if (op === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO) {
+                phrases.push(translate('violations.ruleViolation.paidInCurrency', filterValuesString));
+            } else if (op === CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO) {
+                phrases.push(translate('violations.ruleViolation.notPaidInCurrency', filterValuesString));
+            }
+        } else if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.HAS) {
+            const isNegated = op === CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO || op === CONST.SEARCH.SYNTAX_OPERATORS.NOT_CONTAINS;
+            const isEqualToOp = op === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO || op === CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO;
+            const isContainsOp = op === CONST.SEARCH.SYNTAX_OPERATORS.CONTAINS || op === CONST.SEARCH.SYNTAX_OPERATORS.NOT_CONTAINS;
+
+            if (!isEqualToOp && !isContainsOp) {
+                continue;
+            }
+
+            const attributes = values.map((value) => {
+                if (value === CONST.SEARCH.HAS_VALUES.ATTACHMENT) {
+                    return translate('violations.ruleViolation.attachment');
+                }
+
+                const translationKey = HAS_VALUE_TRANSLATION_KEYS[value];
+
+                if (translationKey) {
+                    return translate('violations.ruleViolation.attribute', translate(translationKey).toLowerCase());
+                }
+
+                return translate('violations.ruleViolation.attribute', value.toLowerCase());
+            });
+
+            const attributesTranslationKey = isNegated ? 'violations.ruleViolation.withoutAttributes' : 'violations.ruleViolation.withAttributes';
+            phrases.push(translate(attributesTranslationKey, attributes.join(` ${translate('common.or')} `)));
+        } else if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.MCC && op === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO) {
+            phrases.push(
+                translate('violations.ruleViolation.atMerchantCode', values.map((value) => translate('violations.ruleViolation.merchantCode', value)).join(` ${translate('common.or')} `)),
+            );
+        }
+    }
+
+    if (adjectives.length === 0 && phrases.length === 0) {
+        return isAnyExpense ? translate('violations.ruleViolation.anyExpense') : translate('violations.ruleViolation.fallback');
+    }
+
+    const message = translate('violations.ruleViolation.expense', adjectives.join(' '));
+    return phrases.length === 0 ? message : `${message} ${phrases.join(' ')}`;
 }
 
 /**
@@ -307,7 +526,9 @@ function extractErrorMessages(errors: Errors | ReceiptErrors, errorActions: Repo
         if (typeof errorValue === 'string') {
             uniqueMessages.add(errorValue);
         } else if (isReceiptError(errorValue)) {
-            uniqueMessages.add(translate('iou.error.receiptFailureMessageShort'));
+            // Use the server rejection message attached by reconcileFailureDataWithServerErrors when present
+            // so it deduplicates with transaction.errors, while keeping the generic copy for ordinary upload failures.
+            uniqueMessages.add(errorValue.message?.trim() ? errorValue.message : translate('iou.error.receiptFailureMessageShort'));
         } else {
             for (const nestedErrorValue of Object.values(errorValue)) {
                 if (!nestedErrorValue) {
@@ -326,21 +547,7 @@ function extractErrorMessages(errors: Errors | ReceiptErrors, errorActions: Repo
  * Returns true if the violation should be cleared, false if it should persist.
  */
 function getIsViolationFixed(violationError: string, params: ViolationFixParams): boolean {
-    const {
-        category,
-        tag,
-        taxCode,
-        taxValue,
-        policyCategories,
-        policyTagLists,
-        policyTaxRates,
-        iouAttendees,
-        currentUserPersonalDetails,
-        isAttendeeTrackingEnabled,
-        isControlPolicy,
-        mileageRate,
-        expenseDate,
-    } = params;
+    const {category, tag, taxCode, taxValue, policyCategories, policyTagLists, policyTaxRates, isMissingAttendees, mileageRate, expenseDate} = params;
 
     const violationValidators: Record<string, () => boolean> = {
         [`${CONST.VIOLATIONS_PREFIX}${CONST.VIOLATIONS.CATEGORY_OUT_OF_POLICY}`]: () => {
@@ -365,17 +572,14 @@ function getIsViolationFixed(violationError: string, params: ViolationFixParams)
             if (!taxCode || !policyTaxRates) {
                 return !taxCode;
             }
-            const matchingTaxRate = policyTaxRates[taxCode];
+            const matchingTaxRate = policyTaxRates[resolveCurrentTaxCode({taxRates: {taxes: policyTaxRates}}, taxCode)];
             if (!matchingTaxRate || matchingTaxRate.isDisabled) {
                 return false;
             }
             // If taxValue is provided, check that it matches the policy tax rate. If taxValue is not provided, just check that the tax code exists in the policy.
             return taxValue !== undefined ? matchingTaxRate.value === taxValue : true;
         },
-        [`${CONST.VIOLATIONS_PREFIX}${CONST.VIOLATIONS.MISSING_ATTENDEES}`]: () => {
-            // Attendees violation is fixed if getIsMissingAttendeesViolation returns false
-            return !getIsMissingAttendeesViolation(policyCategories, category, iouAttendees, currentUserPersonalDetails, isAttendeeTrackingEnabled, isControlPolicy);
-        },
+        [`${CONST.VIOLATIONS_PREFIX}${CONST.VIOLATIONS.MISSING_ATTENDEES}`]: () => !isMissingAttendees,
         [`${CONST.VIOLATIONS_PREFIX}${CONST.VIOLATIONS.CUSTOM_UNIT_RATE_OUT_OF_DATE_RANGE}`]: () => {
             if (!expenseDate || !mileageRate) {
                 return true;
@@ -450,6 +654,62 @@ function syncCustomUnitRateOutOfDateRangeViolation(violations: TransactionViolat
     );
 }
 
+/**
+ * Adds customUnitOutOfPolicy for a reported distance expense whose workspace rate is disabled.
+ * Disabling a rate does not write the violation, so this adds it at render time until the server
+ * sends it on the next report load or expense update.
+ * It never removes a violation. Clearing one hides warnings the server already wrote, such as a
+ * moved expense whose rate is still enabled on the original workspace, or a P2P rate whose
+ * participants field is missing when the expense is loaded from Search or another device.
+ */
+function syncCustomUnitOutOfPolicyViolation(
+    violations: TransactionViolation[],
+    transaction: OnyxEntry<Transaction>,
+    policy: OnyxEntry<Policy>,
+    distanceOriginalPolicy?: OnyxEntry<Policy>,
+): TransactionViolation[] {
+    if (!transaction || !TransactionUtils.isDistanceRequest(transaction) || TransactionUtils.isPerDiemRequest(transaction)) {
+        return violations;
+    }
+
+    // Unreported expenses are self-DM Track expenses (reportID '0'). Do not add the warning, and do not
+    // strip one already present. getViolationsOnyxData owns that case.
+    if (TransactionUtils.isExpenseUnreported(transaction)) {
+        return violations;
+    }
+
+    const customUnitRateID = transaction.comment?.customUnit?.customUnitRateID;
+    if (!customUnitRateID || TransactionUtils.isCustomUnitRateIDForP2P(transaction)) {
+        return violations;
+    }
+
+    let policyForCustomUnitRate = policy;
+    if (!getDistanceRateCustomUnitRate(policy, customUnitRateID)) {
+        policyForCustomUnitRate = distanceOriginalPolicy ?? policy;
+    }
+
+    const customRate = getDistanceRateCustomUnitRate(policyForCustomUnitRate, customUnitRateID);
+
+    // A missing rate (deleted) or an enabled rate stays as Onyx left it. Removing the violation here
+    // would hide a server warning when the rate still exists on the workspace that owns it.
+    if (!customRate || customRate.enabled !== false) {
+        return violations;
+    }
+
+    if (violations.some((violation) => violation.name === CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY)) {
+        return violations;
+    }
+
+    return [
+        ...violations,
+        {
+            name: CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY,
+            type: CONST.VIOLATION_TYPES.VIOLATION,
+            showInReview: true,
+        },
+    ];
+}
+
 const ViolationsUtils = {
     /**
      * Checks a transaction for policy violations and returns an object with Onyx method, key and updated transaction
@@ -469,6 +729,8 @@ const ViolationsUtils = {
         shouldRemoveRejectedExpenseViolation,
         distanceOriginalPolicy,
         ownerLogin: ownerLoginParam,
+        isVendorMatchingBetaEnabled,
+        policyVendors: policyVendorsParam,
     }: {
         updatedTransaction: Transaction;
         transactionViolations: TransactionViolation[];
@@ -483,6 +745,9 @@ const ViolationsUtils = {
         shouldRemoveRejectedExpenseViolation?: boolean;
         distanceOriginalPolicy?: OnyxEntry<Policy>;
         ownerLogin: string | undefined;
+        /** Undefined while the account betas are still loading, which leaves the inactive vendor violation untouched */
+        isVendorMatchingBetaEnabled: boolean | undefined;
+        policyVendors?: OnyxEntry<PolicyVendors>;
     }): OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS> {
         const isScanning = TransactionUtils.isScanning(updatedTransaction);
         const isScanRequest = TransactionUtils.isScanRequest(updatedTransaction);
@@ -523,6 +788,11 @@ const ViolationsUtils = {
             newTransactionViolations = reject(newTransactionViolations, {name: CONST.VIOLATIONS.SMARTSCAN_FAILED});
         }
 
+        // A cleared category cannot be restricted, even when the policy does not require categories.
+        if (isCategoryMissing(updatedTransaction.category)) {
+            newTransactionViolations = reject(newTransactionViolations, {name: CONST.VIOLATIONS.CATEGORY_NOT_ALLOWED});
+        }
+
         // Calculate client-side category violations. Also run when the transaction has a category (not just
         // when the policy requires one) so disabling that category flags it optimistically. Mirrors tags below.
         const policyRequiresCategories = (!!policy.requiresCategory || !!updatedTransaction.category) && !isSelfDM;
@@ -545,13 +815,20 @@ const ViolationsUtils = {
                 newTransactionViolations = reject(newTransactionViolations, {name: 'categoryOutOfPolicy'});
             }
 
+            // Category restrictions belong to the expense owner, not the user editing the expense.
+            const ownerAccountID = iouReport?.ownerAccountID;
+            const hasRestrictedCategoryViolation = transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.CATEGORY_NOT_ALLOWED);
+            if (hasRestrictedCategoryViolation && ownerAccountID && isCategoryVisibleToMember(categoryData, ownerAccountID)) {
+                newTransactionViolations = reject(newTransactionViolations, {name: CONST.VIOLATIONS.CATEGORY_NOT_ALLOWED});
+            }
+
             // Remove 'missingCategory' violation if category is valid according to policy
             if (hasMissingCategoryViolation && (isCategoryInPolicy || isSelfDM)) {
                 newTransactionViolations = reject(newTransactionViolations, {name: 'missingCategory'});
             }
 
             // Add 'missingCategory' violation when categories are required and none is set. isCategoryMissing also
-            // covers the 'Uncategorized'/'none' sentinel, mirroring the categoryOutOfPolicy check above.
+            // covers the 'Uncategorized'/'none' placeholder value, mirroring the categoryOutOfPolicy check above.
             if (!hasMissingCategoryViolation && !!policy.requiresCategory && isCategoryMissing(categoryKey) && !isSelfDM) {
                 newTransactionViolations.push({name: 'missingCategory', type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true});
             }
@@ -570,10 +847,10 @@ const ViolationsUtils = {
                     : getTagViolationsForMultiLevelTags(updatedTransaction, newTransactionViolations, policyTagList, hasDependentTags);
         }
 
-        // Inactive vendor violation, gated behind the `vendorMatching` beta. The transaction's
-        // vendor is never cleared here — admins need to see what was set so they can re-pick.
-        if (allBetas !== undefined) {
-            const isVendorMatchingBetaEnabled = Permissions.isBetaEnabled(CONST.BETAS.VENDOR_MATCHING, allBetas);
+        // Inactive vendor violation, gated on `hasVendorFeature`, which only consults the
+        // `vendorMatching` beta for integrations that haven't reached GA. The transaction's
+        // vendor is never cleared here because admins need to see what was set so they can re-pick.
+        if (isVendorMatchingBetaEnabled !== undefined) {
             const hasInactiveVendorViolation = newTransactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.INACTIVE_VENDOR);
             const isVendorFeatureActive = hasVendorFeature(policy, isVendorMatchingBetaEnabled);
             const transactionVendorID = updatedTransaction.comment?.vendor?.externalID;
@@ -591,46 +868,18 @@ const ViolationsUtils = {
                 // positive in Onyx, and rejecting it would strip a legitimate one. Leave the
                 // existing violation state untouched until the list arrives.
                 const matchedVendor = getMatchingVendorByID(policy, transactionVendorID);
+                const isVendorDisabled = policyVendorsParam?.[transactionVendorID]?.enabled === false;
+                const isVendorInactive = !matchedVendor || isVendorDisabled;
+                const canConfirmVendorEnabled = policyVendorsParam !== undefined && !isVendorDisabled;
 
-                // Stamp Xero-specific copy on the violation so the render site can use the
-                // "Supplier" wording the rest of the Xero UI uses; QBO/Intacct keep the default
-                // "Vendor" wording.
-                const isSupplierViolation = isXeroActiveMatchingSource(policy);
-                if (!matchedVendor && !hasInactiveVendorViolation) {
+                if (isVendorInactive && !hasInactiveVendorViolation) {
                     newTransactionViolations.push({
                         name: CONST.VIOLATIONS.INACTIVE_VENDOR,
                         type: CONST.VIOLATION_TYPES.VIOLATION,
                         showInReview: true,
-                        ...(isSupplierViolation ? {data: {isSupplierViolation: true}} : {}),
                     });
-                } else if (matchedVendor && hasInactiveVendorViolation) {
+                } else if (!isVendorInactive && canConfirmVendorEnabled && hasInactiveVendorViolation) {
                     newTransactionViolations = reject(newTransactionViolations, {name: CONST.VIOLATIONS.INACTIVE_VENDOR});
-                } else if (!matchedVendor && hasInactiveVendorViolation) {
-                    // Reconcile data.isSupplierViolation with the current active matching source.
-                    // Backfills the flag when Xero is now active (server-fired violation, or
-                    // persisted from before this code path existed). Strips a stale flag when the
-                    // workspace has switched back to QBO/Intacct as the active source — otherwise
-                    // the render layer would keep showing "Supplier" wording even though the picker
-                    // is back to "Vendor".
-                    const needsSupplierFlagReconciliation = newTransactionViolations.some(
-                        (violation) => violation.name === CONST.VIOLATIONS.INACTIVE_VENDOR && (violation.data?.isSupplierViolation === true) !== isSupplierViolation,
-                    );
-                    if (needsSupplierFlagReconciliation) {
-                        newTransactionViolations = newTransactionViolations.map((violation) => {
-                            if (violation.name !== CONST.VIOLATIONS.INACTIVE_VENDOR) {
-                                return violation;
-                            }
-                            const currentFlag = violation.data?.isSupplierViolation === true;
-                            if (currentFlag === isSupplierViolation) {
-                                return violation;
-                            }
-                            if (isSupplierViolation) {
-                                return {...violation, data: {...violation.data, isSupplierViolation: true}};
-                            }
-                            const {isSupplierViolation: stripped, ...remainingData} = violation.data ?? {};
-                            return Object.keys(remainingData).length > 0 ? {...violation, data: remainingData} : {...violation, data: undefined};
-                        });
-                    }
                 }
             } else if (!transactionVendorID && hasInactiveVendorViolation) {
                 // Vendor was cleared while the feature is still active — drop the now-stale violation.
@@ -661,14 +910,19 @@ const ViolationsUtils = {
                 }
 
                 const customRate = isPerDiem ? getPerDiemRateCustomUnitRate(policy, customUnitRateID) : getDistanceRateCustomUnitRate(policyForCustomUnitRate, customUnitRateID);
-                if (customRate && customRate.enabled !== false) {
+                // The server returns customUnitOutOfPolicy for a disabled distance rate, a deleted rate, and a rate pending deletion.
+                const isDisabledDistanceRate = isDistanceRequestForCustomUnit && customRate?.enabled === false;
+                const isRateValid = customRate?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && !isDisabledDistanceRate;
+                if (customRate && isRateValid) {
                     newTransactionViolations = reject(newTransactionViolations, {name: CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY});
                     newTransactionViolations = syncCustomUnitRateOutOfDateRangeViolation(newTransactionViolations, updatedTransaction, policyForCustomUnitRate);
-                } else if (isSelfDM && isDistanceRequestForCustomUnit) {
+                } else if ((isSelfDM || TransactionUtils.isExpenseUnreported(updatedTransaction)) && isDistanceRequestForCustomUnit) {
+                    // Unreported expenses are self-DM Track expenses. Keep them clear of this warning.
                     newTransactionViolations = reject(newTransactionViolations, {name: CONST.VIOLATIONS.CUSTOM_UNIT_RATE_OUT_OF_DATE_RANGE});
                     newTransactionViolations = reject(newTransactionViolations, {name: CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY});
                 } else {
                     newTransactionViolations = reject(newTransactionViolations, {name: CONST.VIOLATIONS.CUSTOM_UNIT_RATE_OUT_OF_DATE_RANGE});
+                    newTransactionViolations = reject(newTransactionViolations, {name: CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY});
                     newTransactionViolations.push({
                         name: CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY,
                         type: CONST.VIOLATION_TYPES.VIOLATION,
@@ -679,14 +933,18 @@ const ViolationsUtils = {
         }
 
         const isControlPolicy = policy.type === CONST.POLICY.TYPE.CORPORATE;
-        const inputDate = new Date(updatedTransaction.modifiedCreated ?? updatedTransaction.created);
-        const shouldDisplayFutureDateViolation = !isInvoiceTransaction && DateUtils.isFutureDay(inputDate) && isControlPolicy;
+        // `getCreated` rather than `modifiedCreated ?? created`: the backend sends `modifiedCreated: ''` when the date
+        // was never edited, and `??` only falls back on null/undefined, so the empty string would win.
+        const inputDate = TransactionUtils.getCreated(updatedTransaction);
+        const shouldDisplayFutureDateViolation = !isInvoiceTransaction && DateUtils.isTransactionDateFuture(inputDate) && isControlPolicy;
         const hasReceiptRequiredViolation = transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.RECEIPT_REQUIRED && violation.data);
         const hasCategoryReceiptRequiredViolation = transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.RECEIPT_REQUIRED && !violation.data);
         const hasItemizedReceiptRequiredViolation = transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.ITEMIZED_RECEIPT_REQUIRED);
-        const hasOverLimitViolation = transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.OVER_LIMIT);
+        const existingOverLimitViolation = transactionViolations.find((violation) => violation.name === CONST.VIOLATIONS.OVER_LIMIT);
+        const existingCategoryOverLimitViolation = transactionViolations.find((violation) => violation.name === CONST.VIOLATIONS.OVER_CATEGORY_LIMIT);
+        const hasOverLimitViolation = !!existingOverLimitViolation;
         const hasOverTripLimitViolation = transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.OVER_TRIP_LIMIT);
-        const hasCategoryOverLimitViolation = transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.OVER_CATEGORY_LIMIT);
+        const hasCategoryOverLimitViolation = !!existingCategoryOverLimitViolation;
         const hasMissingCommentViolation = transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.MISSING_COMMENT);
         const hasMissingAttendeesViolation = transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.MISSING_ATTENDEES);
         const hasTaxOutOfPolicyViolation = transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.TAX_OUT_OF_POLICY);
@@ -697,11 +955,11 @@ const ViolationsUtils = {
 
         // A disabled tax rate keeps its key (just `isDisabled: true`) but isn't valid, so it stays out of policy. A
         // key-only check would treat it as in-policy and drop the violation on any unrelated recompute (e.g. tag delete).
-        const taxRate = updatedTransaction.taxCode ? policy.taxRates?.taxes?.[updatedTransaction.taxCode] : undefined;
+        // The code is resolved first so a rate whose code was renamed isn't reported as out of policy.
+        const taxRate = updatedTransaction.taxCode ? policy.taxRates?.taxes?.[resolveCurrentTaxCode(policy, updatedTransaction.taxCode)] : undefined;
         const isTaxRateValid = !!taxRate && !taxRate.isDisabled;
 
         const amount = hasValidModifiedAmount(updatedTransaction) ? Number(updatedTransaction.modifiedAmount) : updatedTransaction.amount;
-        // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
         const currency = updatedTransaction.modifiedCurrency || updatedTransaction.currency;
         const canCalculateAmountViolations = policy.outputCurrency === currency;
 
@@ -712,6 +970,14 @@ const ViolationsUtils = {
         const maxAmountNoItemizedReceipt = policy.maxExpenseAmountNoItemizedReceipt;
         // Amount is stored with opposite sign (negative for expenses), so we negate it to get the actual expense amount
         const expenseAmount = -amount;
+
+        // A SmartScanned multi-day reservation is measured against its average nightly rate rather than its total
+        const reservationNights = TransactionUtils.getReservationNights(updatedTransaction);
+        const amountForLimitCheck = reservationNights > 0 ? expenseAmount / reservationNights : expenseAmount;
+        // The night count decides whether the violation reads as a nightly rate or a total, so an existing violation
+        // carrying a different count has to be rebuilt rather than left in place.
+        const expectedNights = reservationNights > 0 ? reservationNights : undefined;
+        const hasStaleCategoryOverLimitNights = hasCategoryOverLimitViolation && existingCategoryOverLimitViolation?.data?.nights !== expectedNights;
 
         // The category maxExpenseAmountNoReceipt and maxExpenseAmount settings override the respective policy settings.
         const shouldShowReceiptRequiredViolation =
@@ -748,6 +1014,9 @@ const ViolationsUtils = {
 
         const overLimitAmount = policy.maxExpenseAmount;
         const categoryOverLimit = policyCategories[categoryName ?? '']?.maxExpenseAmount;
+        const categoryExpenseLimitType = policyCategories[categoryName ?? '']?.expenseLimitType;
+        const isIndividualExpenseLimitType = categoryExpenseLimitType === CONST.POLICY.EXPENSE_LIMIT_TYPES.EXPENSE || categoryExpenseLimitType === undefined;
+        const amountForCategoryLimitCheck = isIndividualExpenseLimitType ? amountForLimitCheck : expenseAmount;
         const shouldShowOverLimitViolation =
             canCalculateAmountViolations &&
             !isInvoiceTransaction &&
@@ -761,7 +1030,7 @@ const ViolationsUtils = {
         const shouldShowOverTripLimitViolation =
             canCalculateAmountViolations && !isInvoiceTransaction && TransactionUtils.hasReservationList(updatedTransaction) && isSameCurrency && expenseAmount > -updatedTransaction.amount;
         const shouldCategoryShowOverLimitViolation =
-            canCalculateAmountViolations && !isInvoiceTransaction && typeof categoryOverLimit === 'number' && expenseAmount > categoryOverLimit && isControlPolicy;
+            canCalculateAmountViolations && !isInvoiceTransaction && typeof categoryOverLimit === 'number' && amountForCategoryLimitCheck > categoryOverLimit && isControlPolicy;
         const shouldShowMissingComment =
             !isInvoiceTransaction &&
             policyCategories?.[categoryName ?? '']?.areCommentsRequired &&
@@ -771,21 +1040,8 @@ const ViolationsUtils = {
         const rawAttendees = updatedTransaction.modifiedAttendees ?? updatedTransaction.comment?.attendees;
         const attendees = convertAttendeesToArray(rawAttendees);
         const isAttendeeTrackingEnabled = isAttendeeTrackingEnabledForPolicy(policy);
-        // Filter out the owner/creator when checking attendance count - expense is valid if at least one non-owner attendee is present
-        let attendeesMinusOwnerCount: number;
-        // Prefer the actual report owner's login; fall back to the current user when the report is unavailable (e.g. an offline-created expense)
-        const ownerLogin = ownerLoginParam ?? getCurrentUserEmail();
-        if (ownerLogin) {
-            // Filter by login or email to identify owner
-            attendeesMinusOwnerCount = attendees.filter((a) => {
-                const attendeeIdentifier = a?.email;
-                return attendeeIdentifier !== ownerLogin;
-            }).length;
-        } else {
-            // Can't identify owner at all - if there are attendees, assume owner is one of them
-            // This means we need at least 2 attendees to have a non-owner attendee
-            attendeesMinusOwnerCount = Math.max(0, attendees.length - 1);
-        }
+        // The expense is valid when at least one attendee isn't the owner. Use the current user as the owner when the report isn't available, e.g. for an expense created offline
+        const attendeesMinusOwnerCount = getAttendeesMinusOwnerCount(attendees, ownerLoginParam ?? getCurrentUserEmail());
 
         const shouldShowMissingAttendees =
             !isInvoiceTransaction &&
@@ -853,16 +1109,20 @@ const ViolationsUtils = {
             newTransactionViolations = reject(newTransactionViolations, {name: CONST.VIOLATIONS.OVER_LIMIT});
         }
 
-        if (canCalculateAmountViolations && hasCategoryOverLimitViolation && !shouldCategoryShowOverLimitViolation) {
+        if (canCalculateAmountViolations && hasCategoryOverLimitViolation && (!shouldCategoryShowOverLimitViolation || hasStaleCategoryOverLimitNights)) {
             newTransactionViolations = reject(newTransactionViolations, {name: CONST.VIOLATIONS.OVER_CATEGORY_LIMIT});
         }
 
-        if (canCalculateAmountViolations && ((!hasOverLimitViolation && !!shouldShowOverLimitViolation) || (!hasCategoryOverLimitViolation && shouldCategoryShowOverLimitViolation))) {
+        if (
+            canCalculateAmountViolations &&
+            ((!hasOverLimitViolation && !!shouldShowOverLimitViolation) || ((!hasCategoryOverLimitViolation || hasStaleCategoryOverLimitNights) && shouldCategoryShowOverLimitViolation))
+        ) {
             newTransactionViolations.push({
                 name: shouldCategoryShowOverLimitViolation ? CONST.VIOLATIONS.OVER_CATEGORY_LIMIT : CONST.VIOLATIONS.OVER_LIMIT,
                 data: {
                     amount: shouldCategoryShowOverLimitViolation ? categoryOverLimit : policy.maxExpenseAmount,
                     currency: policy.outputCurrency,
+                    ...(shouldCategoryShowOverLimitViolation && isIndividualExpenseLimitType && reservationNights > 0 ? {nights: reservationNights} : {}),
                 },
                 type: CONST.VIOLATION_TYPES.VIOLATION,
                 showInReview: true,
@@ -937,7 +1197,22 @@ const ViolationsUtils = {
      * functions.
      */
     getViolationTranslation(params: ViolationTranslationParams): string {
-        const {violation, translate, convertToDisplayString, canEdit = true, tags, companyCardPageURL, connectionLink, card, isMarkAsCash, routeDistanceMeters, distanceUnit} = params;
+        const {
+            violation,
+            translate,
+            dateFnsLocale,
+            convertToDisplayString,
+            canEdit = true,
+            tags,
+            companyCardPageURL,
+            connectionLink,
+            card,
+            isMarkAsCash,
+            routeDistanceMeters,
+            distanceUnit,
+            policyVendors,
+            transactionCurrency,
+        } = params;
         const {
             brokenBankConnection = false,
             isAdmin = false,
@@ -957,8 +1232,11 @@ const ViolationsUtils = {
             message = '',
             errorIndexes = [],
             missingFields = [],
-            isSupplierViolation = false,
         } = violation.data ?? {};
+
+        if (isNonDefaultViolationName(violation.name)) {
+            return getNonDefaultViolationTranslation(violation.name, translate);
+        }
 
         switch (violation.name) {
             case 'allTagLevelsRequired':
@@ -969,6 +1247,8 @@ const ViolationsUtils = {
                 return translate('violations.billableExpense');
             case 'cashExpenseWithNoReceipt':
                 return translate('violations.cashExpenseWithNoReceipt', !isEmptyObject(violation.data) ? convertToDisplayString(amount, currency) : undefined);
+            case 'categoryNotAllowed':
+                return translate('violations.categoryNotAllowed');
             case 'categoryOutOfPolicy':
                 return translate('violations.categoryOutOfPolicy');
             case 'conversionSurcharge':
@@ -977,8 +1257,8 @@ const ViolationsUtils = {
                 return translate('violations.customUnitOutOfPolicy');
             case CONST.VIOLATIONS.CUSTOM_UNIT_RATE_OUT_OF_DATE_RANGE: {
                 const {startDate, endDate} = violation.data ?? {};
-                const formattedStartDate = formatViolationDate(startDate);
-                const formattedEndDate = formatViolationDate(endDate);
+                const formattedStartDate = formatViolationDate(startDate, dateFnsLocale);
+                const formattedEndDate = formatViolationDate(endDate, dateFnsLocale);
                 if (formattedStartDate && formattedEndDate) {
                     return translate('violations.customUnitRateOutOfDateRange', {startDate: formattedStartDate, endDate: formattedEndDate});
                 }
@@ -997,7 +1277,7 @@ const ViolationsUtils = {
             case 'futureDate':
                 return translate('violations.futureDate');
             case 'inactiveVendor':
-                return translate('violations.inactiveVendor', {isSupplier: isSupplierViolation});
+                return translate('violations.inactiveVendor');
             case 'invoiceMarkup':
                 return translate('violations.invoiceMarkup', invoiceMarkup);
             case 'maxAge':
@@ -1011,20 +1291,22 @@ const ViolationsUtils = {
             case 'missingTag':
                 return translate('violations.missingTag', tagName);
             case 'modifiedAmount':
-                return translate('violations.modifiedAmount', {type, displayPercentVariance: violation.data?.displayPercentVariance});
+                return translate('violations.modifiedAmount', type, violation.data?.displayPercentVariance);
             case 'modifiedDate':
                 return translate('violations.modifiedDate');
             case 'increasedDistance': {
                 const distance = routeDistanceMeters ?? 0;
                 const formattedRouteDistance = distance > 0 && distanceUnit ? DistanceRequestUtils.getDistanceForDisplayLabel(distance, distanceUnit) : undefined;
-                return translate('violations.increasedDistance', {formattedRouteDistance});
+                return translate('violations.increasedDistance', formattedRouteDistance);
             }
             case 'nonExpensiworksExpense':
                 return translate('violations.nonExpensiworksExpense');
             case 'overAutoApprovalLimit':
                 return translate('violations.overAutoApprovalLimit', convertToDisplayString(amount, currency));
             case 'overCategoryLimit':
-                return translate('violations.overCategoryLimit', convertToDisplayString(amount, currency));
+                return violation.data?.nights
+                    ? translate('violations.overCategoryLimitPerNight', convertToDisplayString(amount, currency))
+                    : translate('violations.overCategoryLimit', convertToDisplayString(amount, currency));
             case 'overLimit':
                 return translate('violations.overLimit', convertToDisplayString(amount, currency));
             case 'overTripLimit':
@@ -1041,6 +1323,8 @@ const ViolationsUtils = {
                 return translate('violations.itemizedReceiptRequired', !isEmptyObject(violation.data) ? convertToDisplayString(amount, currency) : undefined);
             case 'customRules':
                 return translate('violations.customRules', message);
+            case 'ruleViolation':
+                return buildRuleViolationMessage(violation.data?.filters, transactionCurrency ?? currency, convertToDisplayString, translate, policyVendors);
             case 'rter': {
                 let isPersonalCardViolation = false;
                 if (cardID !== undefined && cardID !== null && card) {
@@ -1097,6 +1381,7 @@ const ViolationsUtils = {
         transaction,
         transactionViolations,
         translate,
+        dateFnsLocale,
         convertToDisplayString,
         missingFieldError,
         transactionThreadActions,
@@ -1106,10 +1391,12 @@ const ViolationsUtils = {
         cardList,
         isMarkAsCash,
         canEdit = true,
+        policyVendors,
     }: {
         transaction: Transaction;
         transactionViolations: TransactionViolation[];
         translate: LocaleContextProps['translate'];
+        dateFnsLocale: LocaleContextProps['dateFnsLocale'];
         convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
         missingFieldError?: string;
         transactionThreadActions?: ReportAction[];
@@ -1119,6 +1406,7 @@ const ViolationsUtils = {
         cardList?: CardList;
         isMarkAsCash?: boolean;
         canEdit?: boolean;
+        policyVendors?: PolicyVendors;
     }): string {
         const errorMessages = extractErrorMessages(transaction?.errors ?? {}, transactionThreadActions?.filter((e) => !!e.errors) ?? [], translate);
         const filteredViolations = filterReceiptViolations(transactionViolations);
@@ -1132,6 +1420,7 @@ const ViolationsUtils = {
                 const cardID = violation?.data?.cardID;
                 const card = cardID ? cardList?.[cardID] : undefined;
                 const message = ViolationsUtils.getViolationTranslation({
+                    dateFnsLocale,
                     violation,
                     translate,
                     convertToDisplayString,
@@ -1143,6 +1432,8 @@ const ViolationsUtils = {
                     isMarkAsCash,
                     routeDistanceMeters: transaction?.comment?.customUnit?.routeDistanceMeters,
                     distanceUnit: transaction?.comment?.customUnit?.distanceUnit,
+                    policyVendors,
+                    transactionCurrency: transaction.currency,
                 });
                 if (!message) {
                     return;
@@ -1159,6 +1450,10 @@ const ViolationsUtils = {
      * Checks if any transactions in the report have violations that should be visible to the current user.
      * Filters violations based on user role (submitter, admin, policy member) and report state.
      * Also filters out dismissed violations.
+     *
+     * `excludedViolationNames` lets a caller that is answering a narrower question than "is anything visible" drop
+     * violations by name first. Callers that pair this with their own name-filtered check must pass the same list here,
+     * otherwise an excluded-but-visible violation vouches for a violation that the caller has already filtered out.
      */
     hasVisibleViolationsForUser(
         report: OnyxEntry<Report>,
@@ -1167,6 +1462,7 @@ const ViolationsUtils = {
         currentUserAccountID: number,
         policy: OnyxEntry<Policy>,
         transactions: Transaction[],
+        excludedViolationNames: ViolationName[] = [],
     ): boolean {
         if (!report || !violations || !transactions) {
             return false;
@@ -1182,14 +1478,15 @@ const ViolationsUtils = {
             // Check if any violation is not dismissed and should be shown based on user role and violation type
             return transactionViolations.some((violation: TransactionViolation) => {
                 return (
+                    !excludedViolationNames.includes(violation.name) &&
                     !isViolationDismissed(transaction, violation, currentUserEmail, currentUserAccountID, report, currentUserEmail, policy) &&
-                    shouldShowViolation(report, policy, violation.name, currentUserEmail, true, transaction)
+                    shouldShowViolation(report, policy, violation.name, currentUserEmail, currentUserAccountID, true, transaction)
                 );
             });
         });
     },
 };
 
-export {getIsViolationFixed, isHardViolationOrRateDateWarning, syncCustomUnitRateOutOfDateRangeViolation};
+export {getIsViolationFixed, isHardViolationOrRateDateWarning, syncCustomUnitOutOfPolicyViolation, syncCustomUnitRateOutOfDateRangeViolation};
 export default ViolationsUtils;
 export {filterReceiptViolations};

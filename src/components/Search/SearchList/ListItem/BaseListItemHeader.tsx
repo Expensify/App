@@ -36,23 +36,26 @@ type GroupColumnKey =
     | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_CATEGORY
     | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_MERCHANT
     | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_TAG
+    | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_DAY
     | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_MONTH
     | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_WEEK
     | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_YEAR
-    | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_QUARTER;
+    | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_QUARTER
+    | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_VIOLATION;
 
 /** Supported column style keys for sizing */
 type ColumnStyleKey =
     | typeof CONST.SEARCH.TABLE_COLUMNS.CATEGORY
     | typeof CONST.SEARCH.TABLE_COLUMNS.MERCHANT
     | typeof CONST.SEARCH.TABLE_COLUMNS.TAG
+    | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_DAY
     | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_MONTH
     | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_WEEK
     | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_YEAR
-    | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_QUARTER;
+    | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_QUARTER
+    | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_VIOLATION;
 
 type BaseListItemHeaderProps<TItem extends ListItem> = {
-    /** The group item being rendered */
     item: BaseGroupListItemType;
 
     /** The display name to show for this group */
@@ -64,7 +67,6 @@ type BaseListItemHeaderProps<TItem extends ListItem> = {
     /** The column style key for sizing (e.g., CATEGORY, MERCHANT) */
     columnStyleKey: ColumnStyleKey;
 
-    /** Callback to fire when a checkbox is pressed */
     onCheckboxPress?: (item: TItem) => void;
 
     /** Whether this section items disabled for selection */
@@ -79,7 +81,6 @@ type BaseListItemHeaderProps<TItem extends ListItem> = {
     /** Whether only some transactions are selected */
     isIndeterminate?: boolean;
 
-    /** Callback for when the down arrow is clicked */
     onDownArrowClick?: () => void;
 
     /** Whether the down arrow is expanded */
@@ -122,6 +123,7 @@ function BaseListItemHeaderImpl({
                     <TextWithTooltip
                         text={displayName}
                         style={[styles.optionDisplayName, styles.sidebarLinkTextBold, styles.pre, styles.fontWeightNormal]}
+                        isSelectable
                     />
                 </View>
             </View>
@@ -168,6 +170,7 @@ function BaseListItemHeaderImpl({
                                 <TextWithTooltip
                                     text={displayName}
                                     style={[styles.optionDisplayName, styles.sidebarLinkTextBold, styles.pre, styles.fontWeightNormal]}
+                                    isSelectable
                                 />
                             </View>
                         </View>

@@ -1,6 +1,5 @@
 import {isDeletedAction} from '@libs/ReportActionsUtils';
 import {
-    decodeDeleteNavigateBackUrl,
     doesDeleteNavigateBackUrlIncludeDuplicatesReview,
     doesDeleteNavigateBackUrlIncludeSpecificDuplicatesReview,
     getParentReportActionDeletionStatus,
@@ -10,6 +9,8 @@ import {
 
 import CONST from '@src/CONST';
 import type {Report, ReportAction, ReportLoadingState} from '@src/types/onyx';
+
+import createMock from '../utils/createMock';
 
 jest.mock('@libs/ReportActionsUtils', () => ({
     isDeletedAction: jest.fn(),
@@ -56,35 +57,21 @@ describe('TransactionNavigationUtils', () => {
 
     describe('isThreadReportDeleted', () => {
         it('returns true for a closed report without reportID', () => {
-            const report = {statusNum: CONST.REPORT.STATUS_NUM.CLOSED} as Report;
+            const report = createMock<Report>({statusNum: CONST.REPORT.STATUS_NUM.CLOSED});
 
             expect(isThreadReportDeleted(report, createReportMetadata())).toBe(true);
         });
 
         it('returns true when report actions are loaded and reportID is missing', () => {
-            expect(isThreadReportDeleted({} as Report, createReportMetadata({hasOnceLoadedReportActions: true}))).toBe(true);
+            expect(isThreadReportDeleted(createMock<Report>({}), createReportMetadata({hasOnceLoadedReportActions: true}))).toBe(true);
         });
 
         it('returns false when report exists', () => {
-            expect(isThreadReportDeleted({reportID: '123'} as Report, createReportMetadata({hasOnceLoadedReportActions: true}))).toBe(false);
+            expect(isThreadReportDeleted(createMock<Report>({reportID: '123'}), createReportMetadata({hasOnceLoadedReportActions: true}))).toBe(false);
         });
 
         it('returns false while actions are not loaded yet', () => {
-            expect(isThreadReportDeleted({} as Report, createReportMetadata())).toBe(false);
-        });
-    });
-
-    describe('decodeDeleteNavigateBackUrl', () => {
-        it('decodes encoded URLs', () => {
-            expect(decodeDeleteNavigateBackUrl(ENCODED_DUPLICATES_REVIEW_URL)).toBe('/r//duplicates/review/123');
-        });
-
-        it('returns already-decoded URL unchanged', () => {
-            expect(decodeDeleteNavigateBackUrl(DUPLICATES_REVIEW_URL)).toBe(DUPLICATES_REVIEW_URL);
-        });
-
-        it('returns original URL when decoding fails', () => {
-            expect(decodeDeleteNavigateBackUrl('%E0%A4%A')).toBe('%E0%A4%A');
+            expect(isThreadReportDeleted(createMock<Report>({}), createReportMetadata())).toBe(false);
         });
     });
 
@@ -104,6 +91,17 @@ describe('TransactionNavigationUtils', () => {
         it('returns false for unrelated URL', () => {
             expect(doesDeleteNavigateBackUrlIncludeDuplicatesReview('/r/reports/123')).toBe(false);
         });
+
+        it('checks the raw URL when it has malformed percent-encoding', () => {
+            // Given a duplicates review URL with a truncated escape, which makes decodeURIComponent throw
+            const url = '/r/%E0%A4%A/duplicates/review/123';
+
+            // When it is checked for the duplicates review page
+            const includesDuplicatesReview = doesDeleteNavigateBackUrlIncludeDuplicatesReview(url);
+
+            // Then the raw URL is checked instead of the check throwing
+            expect(includesDuplicatesReview).toBe(true);
+        });
     });
 
     describe('doesDeleteNavigateBackUrlIncludeSpecificDuplicatesReview', () => {
@@ -122,7 +120,7 @@ describe('TransactionNavigationUtils', () => {
 
     describe('getParentReportActionDeletionStatus', () => {
         it('marks parent action as deleted when pending delete is set', () => {
-            const parentReportAction = {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE} as ReportAction;
+            const parentReportAction = createMock<ReportAction>({pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
 
             const result = getParentReportActionDeletionStatus({parentReportAction});
 
@@ -133,7 +131,7 @@ describe('TransactionNavigationUtils', () => {
         it('marks parent action as deleted when action is deleted', () => {
             mockedIsDeletedAction.mockReturnValue(true);
 
-            const result = getParentReportActionDeletionStatus({parentReportAction: {reportActionID: '1'} as ReportAction});
+            const result = getParentReportActionDeletionStatus({parentReportAction: createMock<ReportAction>({reportActionID: '1'})});
 
             expect(result.isParentActionDeleted).toBe(true);
             expect(result.wasParentActionDeleted).toBe(true);
@@ -164,7 +162,7 @@ describe('TransactionNavigationUtils', () => {
             const result = getParentReportActionDeletionStatus({
                 parentReportID: '123',
                 parentReportActionID: '456',
-                parentReportAction: {reportActionID: '456'} as ReportAction,
+                parentReportAction: createMock<ReportAction>({reportActionID: '456'}),
                 parentReportLoadingState: createReportMetadata({hasOnceLoadedReportActions: true}),
             });
 

@@ -1,19 +1,24 @@
+import type {PopoverMenuItem} from '@components/PopoverMenu';
 import type {TransactionReportGroupListItemType} from '@components/Search/SearchList/ListItem/types';
 
+import * as ReportWorkflow from '@libs/actions/IOU/ReportWorkflow';
 import {handleActionButtonPress, handleBulkPayItemSelected} from '@libs/actions/Search';
-import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
+// eslint-disable-next-line no-restricted-imports -- namespace import needed to spy on hasViolations in the approve-action test
+import * as ReportUtils from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
-import type {LastPaymentMethod, Policy, Report, SearchResults} from '@src/types/onyx';
+import ROUTES from '@src/ROUTES';
+import type {LastPaymentMethod, Policy, Report, SearchResults, TransactionViolations} from '@src/types/onyx';
 
-import type {OnyxEntry} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../../utils/collections/policies';
+import createMock from '../../utils/createMock';
+import {getCurrencyDecimalsLocal} from '../../utils/TestHelper';
 
 jest.mock('@src/components/ConfirmedRoute.tsx');
 jest.mock('@libs/deferModalPresentationAfterPopoverDismiss', () => ({
@@ -29,7 +34,7 @@ jest.mock('@src/libs/Navigation/Navigation', () => ({
     isNavigationReady: jest.fn(() => Promise.resolve()),
 }));
 
-const mockReportItemWithHold = {
+const mockReportItemWithHold = createMock<TransactionReportGroupListItemType>({
     groupedBy: 'expense-report',
     shouldAnimateInHighlight: false,
     accountID: 1206,
@@ -43,17 +48,14 @@ const mockReportItemWithHold = {
     created: '2024-12-04 23:18:33',
     submitted: '2024-12-04',
     approved: undefined,
-    posted: undefined,
     exported: undefined,
     currency: 'USD',
     isOneTransactionReport: false,
-    isPolicyExpenseChat: false,
     isWaitingOnBankAccount: false,
     managerID: 1206,
     nonReimbursableTotal: 0,
     ownerAccountID: 1206,
     policyID: '48D7178DE42EE9F9',
-    private_isArchived: '',
     reportID: '1350959062018695',
     reportName: 'Expense Report #1350959062018695',
     stateNum: 1,
@@ -95,7 +97,6 @@ const mockReportItemWithHold = {
     shouldShowYear: false,
     shouldShowYearSubmitted: false,
     shouldShowYearApproved: false,
-    shouldShowYearPosted: false,
     shouldShowYearExported: false,
     transactions: [
         {
@@ -109,7 +110,6 @@ const mockReportItemWithHold = {
                 owner: 'apb@apb.com',
                 name: 'Policy',
                 outputCurrency: 'USD',
-                isPolicyExpenseChatEnabled: true,
             },
             reportAction: {
                 reportActionID: '3042630993757922770',
@@ -137,7 +137,6 @@ const mockReportItemWithHold = {
             created: '2024-12-04',
             currency: 'USD',
             hasEReceipt: false,
-            managerID: 1206,
             merchant: 'Qatar',
             modifiedAmount: '',
             modifiedCreated: '',
@@ -150,7 +149,6 @@ const mockReportItemWithHold = {
             exported: undefined,
             policyID: '48D7178DE42EE9F9',
             reportID: '1350959062018695',
-            reportType: 'expense',
             tag: '',
             transactionID: '1049531721038862176',
             transactionThreadReportID: '2957345659269055',
@@ -213,7 +211,6 @@ const mockReportItemWithHold = {
                 owner: 'apb@apb.com',
                 name: 'Policy',
                 outputCurrency: 'USD',
-                isPolicyExpenseChatEnabled: true,
             },
             reportAction: {
                 reportActionID: '3042630993757922770',
@@ -281,7 +278,7 @@ const mockReportItemWithHold = {
         },
     ],
     isSelected: false,
-} as TransactionReportGroupListItemType;
+});
 
 const updatedMockReportItem = {
     ...mockReportItemWithHold,
@@ -298,24 +295,33 @@ const updatedMockReportItem = {
     }),
 };
 
-const mockSnapshotForItem: OnyxEntry<SearchResults> = {
-    // @ts-expect-error: Allow partial record in snapshot update for testing
-    data: {
-        [`${ONYXKEYS.COLLECTION.POLICY}${mockReportItemWithHold?.policyID}`]: {
-            ...(mockReportItemWithHold.policyID
-                ? {
-                      [String(mockReportItemWithHold.policyID)]: {
-                          type: 'policy',
-                          id: String(mockReportItemWithHold.policyID),
-                          role: 'admin',
-                          owner: 'apb@apb.com',
-                          ...mockReportItemWithHold,
-                      },
-                  }
-                : {}),
-        },
-    },
-};
+const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${mockReportItemWithHold.policyID}` satisfies keyof SearchResults['data'];
+const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${mockReportItemWithHold.reportID}` satisfies keyof SearchResults['data'];
+
+const mockSnapshotData: SearchResults['data'] = {};
+mockSnapshotData[policyKey] = createMock<Policy>({
+    id: String(mockReportItemWithHold.policyID),
+    name: 'Policy',
+    type: CONST.POLICY.TYPE.TEAM,
+    role: CONST.POLICY.ROLE.ADMIN,
+    owner: 'apb@apb.com',
+    ownerAccountID: mockReportItemWithHold.ownerAccountID,
+    outputCurrency: 'USD',
+});
+mockSnapshotData[reportKey] = createMock<Report>({
+    reportID: mockReportItemWithHold.reportID,
+    reportName: mockReportItemWithHold.reportName,
+    policyID: mockReportItemWithHold.policyID,
+    ownerAccountID: mockReportItemWithHold.ownerAccountID,
+    managerID: mockReportItemWithHold.managerID,
+    stateNum: mockReportItemWithHold.stateNum,
+    statusNum: mockReportItemWithHold.statusNum,
+});
+
+const mockSnapshotForItem = {
+    search: createMock<SearchResults['search']>({}),
+    data: mockSnapshotData,
+} satisfies SearchResults;
 
 const mockLastPaymentMethod: OnyxEntry<LastPaymentMethod> = {
     expense: 'Elsewhere',
@@ -325,90 +331,182 @@ const mockLastPaymentMethod: OnyxEntry<LastPaymentMethod> = {
 describe('handleActionButtonPress', () => {
     const searchHash = 1;
     beforeAll(() => {
-        Onyx.merge(
-            `${ONYXKEYS.COLLECTION.SNAPSHOT}${searchHash}`,
-            // @ts-expect-error: Allow partial record in snapshot update for testing
-            mockSnapshotForItem,
-        );
+        Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${searchHash}`, mockSnapshotForItem);
         Onyx.merge(ONYXKEYS.NVP_LAST_PAYMENT_METHOD, mockLastPaymentMethod);
     });
 
-    const snapshotReport = mockSnapshotForItem?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${mockReportItemWithHold.reportID}`] ?? {};
-    const snapshotPolicy = mockSnapshotForItem?.data?.[`${ONYXKEYS.COLLECTION.POLICY}${mockReportItemWithHold.policyID}`] ?? {};
+    const snapshotReport = mockSnapshotForItem.data[reportKey];
+    const snapshotPolicy = mockSnapshotForItem.data[policyKey];
 
-    test('Should not navigate to item when report has one transaction on hold and action is approve', () => {
-        const goToItem = jest.fn(() => {});
+    test('Should navigate to the report when the report has one transaction on hold and action is approve', () => {
+        // Given a report with a held transaction, whose approve action is handled by ApproveActionCell instead
+        const approveMoneyRequestMock = jest.spyOn(ReportWorkflow, 'approveMoneyRequest').mockImplementation(jest.fn());
+        const goToItem = jest.fn();
+
+        // When the action button is pressed
         handleActionButtonPress({
+            isWiseReimbursementsBetaEnabled: false,
+            isASAPSubmitBetaEnabled: false,
             conciergeChat: undefined,
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
             hash: searchHash,
             item: mockReportItemWithHold,
             goToItem,
-            snapshotReport: snapshotReport as Report,
-            snapshotPolicy: snapshotPolicy as Policy,
-            submitterLogin: undefined,
-            lastPaymentMethod: mockLastPaymentMethod,
-            personalPolicyID: undefined,
-            ownerBillingGracePeriodEnd: undefined,
-            amountOwed: undefined,
-            userBillingGracePeriodEnds: undefined,
-            onHoldMenuOpen: jest.fn(),
-            policy: snapshotPolicy as Policy,
-            chatReportActions: undefined,
-            currentUserAccountID: 1206,
-            delegateAccountID: undefined,
-            isTrackIntentUser: false,
-        });
-        expect(goToItem).not.toHaveBeenCalled();
-    });
-
-    test('Should open the hold menu when the report has one transaction on hold and action is approve', () => {
-        const onHoldMenuOpen = jest.fn();
-        handleActionButtonPress({
-            conciergeChat: undefined,
-            hash: searchHash,
-            item: mockReportItemWithHold,
-            goToItem: jest.fn(),
-            snapshotReport: snapshotReport as Report,
-            snapshotPolicy: snapshotPolicy as Policy,
+            policyID: snapshotReport.policyID,
+            snapshotReport,
+            snapshotPolicy,
             submitterLogin: undefined,
             lastPaymentMethod: mockLastPaymentMethod,
             personalPolicyID: undefined,
             userBillingGracePeriodEnds: undefined,
             ownerBillingGracePeriodEnd: undefined,
             amountOwed: undefined,
-            onHoldMenuOpen,
-            policy: snapshotPolicy as Policy,
+            policy: snapshotPolicy,
             chatReportActions: undefined,
             currentUserAccountID: 1206,
             delegateAccountID: undefined,
             isTrackIntentUser: false,
+            allViolations: undefined,
+            rules: undefined,
+            bankAccountList: undefined,
+            confirmSubmitReportViolations: jest.fn(),
+            confirmApproveReportViolations: (onProceed) => onProceed(),
+            personalDetailsByLogins: {},
         });
 
-        expect(onHoldMenuOpen).toHaveBeenCalledWith(mockReportItemWithHold, CONST.IOU.REPORT_ACTION_TYPE.APPROVE);
+        // Then the report opens instead of approving held expenses without a prompt
+        expect(goToItem).toHaveBeenCalled();
+        expect(approveMoneyRequestMock).not.toHaveBeenCalled();
+        approveMoneyRequestMock.mockRestore();
     });
 
     test('Should not navigate to item when the hold is removed', () => {
         const goToItem = jest.fn(() => {});
         handleActionButtonPress({
+            isWiseReimbursementsBetaEnabled: false,
+            isASAPSubmitBetaEnabled: false,
             conciergeChat: undefined,
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
             hash: searchHash,
             item: updatedMockReportItem,
             goToItem,
-            snapshotReport: snapshotReport as Report,
-            snapshotPolicy: snapshotPolicy as Policy,
+            policyID: snapshotReport.policyID,
+            snapshotReport,
+            snapshotPolicy,
             submitterLogin: undefined,
             lastPaymentMethod: mockLastPaymentMethod,
             personalPolicyID: undefined,
             ownerBillingGracePeriodEnd: undefined,
             amountOwed: undefined,
             userBillingGracePeriodEnds: undefined,
-            policy: snapshotPolicy as Policy,
+            policy: snapshotPolicy,
             chatReportActions: undefined,
             currentUserAccountID: 1206,
             delegateAccountID: undefined,
             isTrackIntentUser: false,
+            allViolations: undefined,
+            rules: undefined,
+            bankAccountList: undefined,
+            confirmSubmitReportViolations: jest.fn(),
+            confirmApproveReportViolations: (onProceed) => onProceed(),
+            personalDetailsByLogins: {},
         });
         expect(goToItem).toHaveBeenCalledTimes(0);
+    });
+
+    test('Should compute hasViolations from the passed allViolations param (not the global Onyx collection) and forward it to approveMoneyRequest', () => {
+        // Given: a report item with no held expenses so the approve action reaches getApproveActionCallback,
+        // and a violations collection passed explicitly through the params.
+        const allViolations: OnyxCollection<TransactionViolations> = {
+            [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}1049531721038862176`]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION}],
+        };
+
+        const hasViolationsMock = jest.spyOn(ReportUtils, 'hasViolations').mockReturnValue(true);
+        const approveMoneyRequestMock = jest.spyOn(ReportWorkflow, 'approveMoneyRequest').mockImplementation(jest.fn());
+
+        // When: the approve action button is pressed
+        handleActionButtonPress({
+            isWiseReimbursementsBetaEnabled: false,
+            isASAPSubmitBetaEnabled: false,
+            hash: searchHash,
+            item: updatedMockReportItem,
+            goToItem: jest.fn(),
+            policyID: snapshotReport.policyID,
+            snapshotReport,
+            snapshotPolicy,
+            submitterLogin: undefined,
+            lastPaymentMethod: mockLastPaymentMethod,
+            personalPolicyID: undefined,
+            ownerBillingGracePeriodEnd: undefined,
+            amountOwed: undefined,
+            userBillingGracePeriodEnds: undefined,
+            policy: snapshotPolicy,
+            chatReportActions: undefined,
+            currentUserAccountID: 1206,
+            delegateAccountID: undefined,
+            isTrackIntentUser: false,
+            allViolations,
+            rules: undefined,
+            personalDetailsByLogins: {},
+            conciergeChat: undefined,
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
+            bankAccountList: undefined,
+            confirmSubmitReportViolations: jest.fn(),
+            confirmApproveReportViolations: (onProceed) => onProceed(),
+        });
+
+        // Then: hasViolations is evaluated against the passed collection, proving the deprecated global getter is no longer used,
+        // and the resulting value is forwarded to approveMoneyRequest along with the same collection, so it doesn't read violations from Onyx itself.
+        expect(hasViolationsMock).toHaveBeenCalledWith(updatedMockReportItem.reportID, allViolations, 1206, '');
+        expect(approveMoneyRequestMock).toHaveBeenCalledWith(expect.objectContaining({hasViolations: true, allTransactionViolations: allViolations}));
+
+        hasViolationsMock.mockRestore();
+        approveMoneyRequestMock.mockRestore();
+    });
+
+    test('Should show the locked account modal and not approve when the account is locked', () => {
+        // Given a report item that would otherwise be approved, and a locked account
+        const approveMoneyRequestMock = jest.spyOn(ReportWorkflow, 'approveMoneyRequest').mockImplementation(jest.fn());
+        const onAccountLocked = jest.fn();
+
+        // When the approve action button is pressed
+        handleActionButtonPress({
+            isWiseReimbursementsBetaEnabled: false,
+            isASAPSubmitBetaEnabled: false,
+            hash: searchHash,
+            item: updatedMockReportItem,
+            goToItem: jest.fn(),
+            snapshotReport,
+            snapshotPolicy,
+            submitterLogin: undefined,
+            lastPaymentMethod: mockLastPaymentMethod,
+            personalPolicyID: undefined,
+            ownerBillingGracePeriodEnd: undefined,
+            amountOwed: undefined,
+            userBillingGracePeriodEnds: undefined,
+            policy: snapshotPolicy,
+            chatReportActions: undefined,
+            currentUserAccountID: 1206,
+            delegateAccountID: undefined,
+            isTrackIntentUser: false,
+            allViolations: undefined,
+            rules: undefined,
+            personalDetailsByLogins: {},
+            conciergeChat: undefined,
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
+            bankAccountList: undefined,
+            confirmSubmitReportViolations: jest.fn(),
+            isAccountLocked: true,
+            confirmApproveReportViolations: jest.fn(),
+            onAccountLocked,
+            policyID: snapshotReport.policyID,
+        });
+
+        // Then the locked account modal is shown instead of sending an approval the server will reject with a generic error
+        expect(onAccountLocked).toHaveBeenCalledTimes(1);
+        expect(approveMoneyRequestMock).not.toHaveBeenCalled();
+
+        approveMoneyRequestMock.mockRestore();
     });
 });
 
@@ -417,7 +515,7 @@ describe('handleBulkPayItemSelected', () => {
     const ownerAccountID = 1;
 
     const baseParams = {
-        item: {key: CONST.IOU.PAYMENT_TYPE.ELSEWHERE, text: 'Pay elsewhere', icon: () => null},
+        item: {key: CONST.IOU.PAYMENT_TYPE.ELSEWHERE, text: 'Pay elsewhere', icon: () => null, sentryLabel: CONST.SENTRY_LABEL.TEST.LABEL},
         triggerKYCFlow: jest.fn(),
         isAccountLocked: false,
         showLockedAccountModal: jest.fn(),
@@ -432,6 +530,10 @@ describe('handleBulkPayItemSelected', () => {
         bankAccountList: undefined,
         ownerBillingGracePeriodEnd: undefined,
         currentUserAccountID: ownerAccountID,
+        isOffline: false,
+        showOfflineModal: jest.fn(),
+        areAllMatchingItemsSelected: false,
+        verifyAccountAndResume: jest.fn<void, [(() => void) | undefined]>(),
     };
 
     beforeEach(async () => {
@@ -444,12 +546,12 @@ describe('handleBulkPayItemSelected', () => {
 
     it('should navigate to restricted action page when amountOwed > 0 and billing is past due', async () => {
         const pastDate = Math.floor(Date.now() / 1000) - 86400 * 30;
-        const policy = {
+        const policy: Policy = {
             ...createRandomPolicy(Number(policyID)),
             id: policyID,
             ownerAccountID,
             role: CONST.POLICY.ROLE.ADMIN,
-        } as Policy;
+        };
 
         await Onyx.multiSet({
             [`${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const]: policy,
@@ -469,12 +571,12 @@ describe('handleBulkPayItemSelected', () => {
     });
 
     it('should not navigate to restricted action page when amountOwed is 0', async () => {
-        const policy = {
+        const policy: Policy = {
             ...createRandomPolicy(Number(policyID)),
             id: policyID,
             ownerAccountID,
             role: CONST.POLICY.ROLE.ADMIN,
-        } as Policy;
+        };
 
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
 
@@ -489,10 +591,10 @@ describe('handleBulkPayItemSelected', () => {
     });
 
     it('should call showDelegateNoAccessModal when delegate access is restricted', () => {
-        const policy = {
+        const policy: Policy = {
             ...createRandomPolicy(Number(policyID)),
             id: policyID,
-        } as Policy;
+        };
 
         handleBulkPayItemSelected({
             ...baseParams,
@@ -506,10 +608,10 @@ describe('handleBulkPayItemSelected', () => {
     });
 
     it('should call showLockedAccountModal when account is locked', () => {
-        const policy = {
+        const policy: Policy = {
             ...createRandomPolicy(Number(policyID)),
             id: policyID,
-        } as Policy;
+        };
 
         handleBulkPayItemSelected({
             ...baseParams,
@@ -523,11 +625,11 @@ describe('handleBulkPayItemSelected', () => {
     });
 
     it('should call confirmPayment when no restrictions apply and amountOwed is 0', async () => {
-        const policy = {
+        const policy: Policy = {
             ...createRandomPolicy(Number(policyID)),
             id: policyID,
             ownerAccountID,
-        } as Policy;
+        };
 
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
 
@@ -540,12 +642,12 @@ describe('handleBulkPayItemSelected', () => {
         expect(baseParams.confirmPayment).toHaveBeenCalled();
     });
 
-    it('should not navigate to verify account and should call confirmPayment when user is unvalidated and item is Mark as paid (ELSEWHERE)', async () => {
-        const policy = {
+    it('should not trigger account verification and should call confirmPayment when user is unvalidated and item is Mark as paid (ELSEWHERE)', async () => {
+        const policy: Policy = {
             ...createRandomPolicy(Number(policyID)),
             id: policyID,
             ownerAccountID,
-        } as Policy;
+        };
 
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
 
@@ -554,41 +656,81 @@ describe('handleBulkPayItemSelected', () => {
             policy,
             amountOwed: 0,
             isUserValidated: false,
-            item: {key: CONST.IOU.PAYMENT_TYPE.ELSEWHERE, text: 'Pay elsewhere', icon: () => null},
+            item: {key: CONST.IOU.PAYMENT_TYPE.ELSEWHERE, text: 'Pay elsewhere', icon: () => null, sentryLabel: CONST.SENTRY_LABEL.TEST.LABEL},
         });
 
-        expect(Navigation.navigate).not.toHaveBeenCalledWith(createDynamicRoute(DYNAMIC_ROUTES.VERIFY_ACCOUNT.path));
+        expect(baseParams.verifyAccountAndResume).not.toHaveBeenCalled();
         expect(baseParams.confirmPayment).toHaveBeenCalled();
     });
 
-    it('should navigate to verify account when user is unvalidated and item is a bank-funded payment type (VBBA)', async () => {
-        const policy = {
+    it('should defer to verifyAccountAndResume when user is unvalidated and item is Pay via ABA', async () => {
+        // Given an unvalidated user on a workspace
+        const policy: Policy = {
             ...createRandomPolicy(Number(policyID)),
             id: policyID,
             ownerAccountID,
-        } as Policy;
-
+        };
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
 
+        // When they pick "Pay via ABA" from the bulk pay options
         handleBulkPayItemSelected({
             ...baseParams,
             policy,
             amountOwed: 0,
             isUserValidated: false,
-            item: {key: CONST.IOU.PAYMENT_TYPE.VBBA, text: 'Pay with bank account', icon: () => null},
+            item: {
+                key: CONST.PAYMENT_METHODS.ABA,
+                text: 'Pay via ABA',
+                icon: () => null,
+                sentryLabel: CONST.SENTRY_LABEL.TEST.LABEL,
+                additionalData: {paymentMethod: CONST.PAYMENT_METHODS.ABA},
+            },
         });
 
-        expect(Navigation.navigate).toHaveBeenCalledWith(createDynamicRoute(DYNAMIC_ROUTES.VERIFY_ACCOUNT.path));
+        // Then they verify their account before anything is paid, because unlike Mark as paid, the ABA file pays out of the workspace's bank account
+        expect(baseParams.verifyAccountAndResume).toHaveBeenCalled();
         expect(baseParams.confirmPayment).not.toHaveBeenCalled();
+    });
+
+    it('should defer to verifyAccountAndResume when user is unvalidated and item is a bank-funded payment type (VBBA), then resume the payment after validation', async () => {
+        const policy: Policy = {
+            ...createRandomPolicy(Number(policyID)),
+            id: policyID,
+            ownerAccountID,
+        };
+
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+
+        handleBulkPayItemSelected({
+            ...baseParams,
+            policy,
+            amountOwed: 0,
+            isUserValidated: false,
+            item: {key: CONST.IOU.PAYMENT_TYPE.VBBA, text: 'Pay with bank account', icon: () => null, sentryLabel: CONST.SENTRY_LABEL.TEST.LABEL},
+        });
+
+        expect(baseParams.verifyAccountAndResume).toHaveBeenCalledTimes(1);
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+        expect(baseParams.confirmPayment).not.toHaveBeenCalled();
+
+        // Invoke the stored retry closure, which is what the hook runs once the user validates.
+        const retry = baseParams.verifyAccountAndResume.mock.calls.at(0)?.at(0);
+        if (!retry) {
+            throw new Error('Expected verifyAccountAndResume to receive a retry callback');
+        }
+        retry();
+
+        expect(baseParams.verifyAccountAndResume).toHaveBeenCalledTimes(1);
+        expect(baseParams.confirmPayment).toHaveBeenCalled();
     });
 
     it('should call confirmPayment directly when an open business bank account is selected, even if it is not linked to the policy', async () => {
         const bankAccountID = 2409153;
-        const policy = {
+        const policy: Policy = {
             ...createRandomPolicy(Number(policyID)),
             id: policyID,
             ownerAccountID,
-        } as Policy;
+        };
 
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
 
@@ -607,21 +749,25 @@ describe('handleBulkPayItemSelected', () => {
                 key: CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT,
                 text: 'Business account',
                 icon: () => null,
+                sentryLabel: CONST.SENTRY_LABEL.TEST.LABEL,
                 additionalData: {bankAccountID, paymentMethod: CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT},
             },
         });
 
         expect(baseParams.triggerKYCFlow).not.toHaveBeenCalled();
-        expect(baseParams.confirmPayment).toHaveBeenCalledWith(CONST.IOU.PAYMENT_TYPE.VBBA, {bankAccountID, paymentMethod: CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT});
+        expect(baseParams.confirmPayment).toHaveBeenCalledWith(CONST.IOU.PAYMENT_TYPE.VBBA, {
+            bankAccountID,
+            paymentMethod: CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT,
+        });
     });
 
     it('should trigger the KYC flow when the selected business bank account is not open', async () => {
         const bankAccountID = 2409153;
-        const policy = {
+        const policy: Policy = {
             ...createRandomPolicy(Number(policyID)),
             id: policyID,
             ownerAccountID,
-        } as Policy;
+        };
 
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
 
@@ -633,18 +779,228 @@ describe('handleBulkPayItemSelected', () => {
                 [bankAccountID]: {
                     bankCurrency: CONST.CURRENCY.USD,
                     bankCountry: CONST.COUNTRY.US,
-                    accountData: {bankAccountID, type: CONST.BANK_ACCOUNT.TYPE.BUSINESS, state: CONST.BANK_ACCOUNT.STATE.LOCKED},
+                    accountData: {
+                        bankAccountID,
+                        type: CONST.BANK_ACCOUNT.TYPE.BUSINESS,
+                        state: CONST.BANK_ACCOUNT.STATE.LOCKED,
+                    },
                 },
             },
             item: {
                 key: CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT,
                 text: 'Business account',
                 icon: () => null,
+                sentryLabel: CONST.SENTRY_LABEL.TEST.LABEL,
                 additionalData: {bankAccountID, paymentMethod: CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT},
             },
         });
 
         expect(baseParams.triggerKYCFlow).toHaveBeenCalled();
         expect(baseParams.confirmPayment).not.toHaveBeenCalled();
+    });
+
+    describe('while offline', () => {
+        async function setUpAdminPolicy(): Promise<Policy> {
+            const policy: Policy = {
+                ...createRandomPolicy(Number(policyID)),
+                id: policyID,
+                ownerAccountID,
+                role: CONST.POLICY.ROLE.ADMIN,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+            return policy;
+        }
+
+        it.each([
+            {name: 'a business bank account', item: {key: CONST.IOU.PAYMENT_TYPE.VBBA, text: 'Pay with bank account', icon: () => null, sentryLabel: CONST.SENTRY_LABEL.TEST.LABEL}},
+            {name: 'Pay via workspace', item: {key: policyID, text: 'Pay via workspace', icon: () => null, sentryLabel: CONST.SENTRY_LABEL.TEST.LABEL}},
+            {
+                name: 'an invoice personal bank account',
+                item: {
+                    key: CONST.IOU.PAYMENT_TYPE.EXPENSIFY,
+                    text: 'Personal account',
+                    icon: () => null,
+                    sentryLabel: CONST.SENTRY_LABEL.TEST.LABEL,
+                    additionalData: {payAsBusiness: false, bankAccountID: 123, paymentMethod: CONST.PAYMENT_METHODS.PERSONAL_BANK_ACCOUNT},
+                },
+            },
+        ] satisfies Array<{name: string; item: PopoverMenuItem}>)('should show the offline modal for $name', async ({item}) => {
+            // Given an unvalidated admin who is offline
+            const policy = await setUpAdminPolicy();
+
+            // When they pick a payment method other than Mark as paid from the bulk Pay submenu
+            handleBulkPayItemSelected({
+                ...baseParams,
+                policy,
+                amountOwed: 0,
+                activeAdminPolicies: [policy],
+                isUserValidated: false,
+                isOffline: true,
+                item,
+            });
+
+            // Then only the offline modal is shown, because these payments may need KYC, verification or bank account
+            // setup, which can't be completed offline
+            expect(baseParams.showOfflineModal).toHaveBeenCalledTimes(1);
+            expect(baseParams.confirmPayment).not.toHaveBeenCalled();
+            expect(baseParams.triggerKYCFlow).not.toHaveBeenCalled();
+            expect(baseParams.verifyAccountAndResume).not.toHaveBeenCalled();
+            expect(Navigation.navigate).not.toHaveBeenCalled();
+        });
+
+        it('should show the offline modal for Mark as paid when all matching reports are selected', async () => {
+            // Given a user who is offline with "Select all" checked
+            const policy = await setUpAdminPolicy();
+
+            // When they pick Mark as paid from the bulk Pay submenu
+            handleBulkPayItemSelected({
+                ...baseParams,
+                policy,
+                amountOwed: 0,
+                areAllMatchingItemsSelected: true,
+                isOffline: true,
+            });
+
+            // Then the offline modal is shown, because the server resolves which reports the search query matches
+            expect(baseParams.showOfflineModal).toHaveBeenCalledTimes(1);
+            expect(baseParams.confirmPayment).not.toHaveBeenCalled();
+        });
+
+        it('should hand Mark as paid to confirmPayment', async () => {
+            // Given a user who is offline
+            const policy = await setUpAdminPolicy();
+
+            // When they pick Mark as paid from the bulk Pay submenu
+            handleBulkPayItemSelected({
+                ...baseParams,
+                policy,
+                amountOwed: 0,
+                isOffline: true,
+            });
+
+            // Then the payment goes to confirmPayment, because Mark as paid only records a payment made outside
+            // Expensify and can be queued until the user reconnects
+            expect(baseParams.showOfflineModal).not.toHaveBeenCalled();
+            expect(baseParams.confirmPayment).toHaveBeenCalledWith(CONST.IOU.PAYMENT_TYPE.ELSEWHERE, undefined);
+        });
+
+        it('should block Mark as paid for a locked account', async () => {
+            // Given a user with a locked account who is offline
+            const policy = await setUpAdminPolicy();
+
+            // When they pick Mark as paid from the bulk Pay submenu
+            handleBulkPayItemSelected({
+                ...baseParams,
+                policy,
+                amountOwed: 0,
+                isAccountLocked: true,
+                isOffline: true,
+            });
+
+            // Then the locked account modal is shown and nothing is paid, because offline Mark as paid must pass
+            // the same account checks as it does online
+            expect(baseParams.showLockedAccountModal).toHaveBeenCalled();
+            expect(baseParams.confirmPayment).not.toHaveBeenCalled();
+        });
+
+        it('should block Mark as paid for a restricted delegate', async () => {
+            // Given a delegate without pay access who is offline
+            const policy = await setUpAdminPolicy();
+
+            // When they pick Mark as paid from the bulk Pay submenu
+            handleBulkPayItemSelected({
+                ...baseParams,
+                policy,
+                amountOwed: 0,
+                isDelegateAccessRestricted: true,
+                isOffline: true,
+            });
+
+            // Then the delegate modal is shown and nothing is paid, because a delegate's access doesn't depend on
+            // the network
+            expect(baseParams.showDelegateNoAccessModal).toHaveBeenCalled();
+            expect(baseParams.confirmPayment).not.toHaveBeenCalled();
+        });
+
+        it('should block Mark as paid when billing is past due', async () => {
+            // Given a workspace owner with an overdue balance who is offline
+            const pastDate = Math.floor(Date.now() / 1000) - 86400 * 30;
+            const policy = await setUpAdminPolicy();
+            await Onyx.multiSet({
+                [ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END]: pastDate,
+                [ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED]: 100,
+            });
+
+            // When they pick Mark as paid from the bulk Pay submenu
+            handleBulkPayItemSelected({
+                ...baseParams,
+                policy,
+                amountOwed: 100,
+                ownerBillingGracePeriodEnd: pastDate,
+                isOffline: true,
+            });
+
+            // Then they are sent to the restricted action page and nothing is paid, because billable actions stay
+            // restricted while the balance is overdue
+            expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.RESTRICTED_ACTION.getRoute(policyID));
+            expect(baseParams.confirmPayment).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('when nothing is owed on any selected report', () => {
+        const businessAccountItem = {key: CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT, text: 'Pay with business account', icon: () => null, sentryLabel: CONST.SENTRY_LABEL.TEST.LABEL};
+
+        it('explains why instead of opening the bank account setup', async () => {
+            // Given an admin with no business bank account, so the pay menu only offers to set one up
+            const policy: Policy = {...createRandomPolicy(Number(policyID)), id: policyID, ownerAccountID};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+
+            // When they pick it for a selection where every report is non-reimbursable or totals $0 or less
+            handleBulkPayItemSelected({...baseParams, policy, amountOwed: 0, isBankPayBlockedForSelection: true, item: businessAccountItem});
+
+            // Then the payment goes straight to confirmPayment, which explains why nothing can be paid through the bank account,
+            // since setting up a bank account wouldn't let it pay any of these reports
+            expect(baseParams.triggerKYCFlow).not.toHaveBeenCalled();
+            expect(baseParams.confirmPayment).toHaveBeenCalledWith(CONST.IOU.PAYMENT_TYPE.VBBA, undefined);
+        });
+
+        it('explains why before asking an unvalidated user to validate their account', async () => {
+            // Given an admin who hasn't validated their account yet
+            const policy: Policy = {...createRandomPolicy(Number(policyID)), id: policyID, ownerAccountID};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+
+            // When they pick a bank payment for a selection with nothing owed
+            handleBulkPayItemSelected({...baseParams, policy, amountOwed: 0, isUserValidated: false, isBankPayBlockedForSelection: true, item: businessAccountItem});
+
+            // Then they see why nothing can be paid right away, without the magic code screen for a payment that wouldn't happen
+            expect(baseParams.verifyAccountAndResume).not.toHaveBeenCalled();
+            expect(baseParams.triggerKYCFlow).not.toHaveBeenCalled();
+            expect(baseParams.confirmPayment).toHaveBeenCalledWith(CONST.IOU.PAYMENT_TYPE.VBBA, undefined);
+        });
+
+        it('still shows the restricted action page when billing is past due', async () => {
+            // Given a workspace whose billing is past due
+            const pastDate = Math.floor(Date.now() / 1000) - 86400 * 30;
+            const policy: Policy = {...createRandomPolicy(Number(policyID)), id: policyID, ownerAccountID, role: CONST.POLICY.ROLE.ADMIN};
+            await Onyx.multiSet({
+                [`${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const]: policy,
+                [ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END]: pastDate,
+                [ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED]: 100,
+            });
+
+            // When a bank payment is picked for a selection with nothing owed
+            handleBulkPayItemSelected({
+                ...baseParams,
+                policy,
+                amountOwed: 100,
+                ownerBillingGracePeriodEnd: pastDate,
+                isBankPayBlockedForSelection: true,
+                item: businessAccountItem,
+            });
+
+            // Then the billing restriction still comes first, since it blocks every payment on the workspace
+            expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.RESTRICTED_ACTION.getRoute(policyID));
+            expect(baseParams.confirmPayment).not.toHaveBeenCalled();
+        });
     });
 });

@@ -2,20 +2,20 @@ import useHasTeam2025Pricing from '@hooks/useHasTeam2025Pricing';
 import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import usePermissions from '@hooks/usePermissions';
 import usePreferredCurrency from '@hooks/usePreferredCurrency';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {convertToShortDisplayString} from '@libs/CurrencyUtils';
-import {canAccessSubmitWorkspaceFeatures} from '@libs/PolicyUtils';
+import {isSubmitPolicy} from '@libs/PolicyUtils';
 
 import CONST, {SUBMIT_FEATURE_IDS} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ValueOf} from 'type-fest';
 
-import React, {useMemo} from 'react';
+import React from 'react';
 
 import GenericFeaturesView from './GenericFeaturesView';
 import UpgradeIntroView from './UpgradeIntroView';
@@ -24,7 +24,8 @@ type Props = {
     buttonDisabled?: boolean;
     loading?: boolean;
     feature?: ValueOf<Omit<typeof CONST.UPGRADE_FEATURE_INTRO_MAPPING, typeof CONST.UPGRADE_FEATURE_INTRO_MAPPING.policyPreventMemberChangingTitle.id>>;
-    onUpgrade: () => void;
+    onUpgrade: () => void | Promise<void>;
+    upgradeSentryLabel: SentryLabel;
     /** Whether is categorizing the expense */
     isCategorizing?: boolean;
     /** Whether is adding an unreported expense to a report */
@@ -36,30 +37,21 @@ type Props = {
     upgradePlanType?: ValueOf<typeof CONST.POLICY.TYPE>;
 };
 
-function UpgradeIntro({feature, onUpgrade, buttonDisabled, loading, isCategorizing, isDistanceRateUpgrade, isReporting, policyID, backTo, upgradePlanType}: Props) {
+function UpgradeIntro({feature, onUpgrade, upgradeSentryLabel, buttonDisabled, loading, isCategorizing, isDistanceRateUpgrade, isReporting, policyID, backTo, upgradePlanType}: Props) {
     const styles = useThemeStyles();
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
-    const {isBetaEnabled} = usePermissions();
-    const isSubmit2026BetaEnabled = isBetaEnabled(CONST.BETAS.SUBMIT_2026);
-    const isRulesRevampEnabled = isBetaEnabled(CONST.BETAS.RULES_REVAMP);
-    const isSubmitPolicy = canAccessSubmitWorkspaceFeatures(policy, isSubmit2026BetaEnabled);
+    const isCurrentPolicySubmit = isSubmitPolicy(policy);
     const {translate} = useLocalize();
     const preferredCurrency = usePreferredCurrency();
     const hasTeam2025Pricing = useHasTeam2025Pricing();
 
-    const isSubmitFeature = isSubmitPolicy && !!feature?.id && SUBMIT_FEATURE_IDS.has(feature.id);
+    const isSubmitFeature = isCurrentPolicySubmit && !!feature?.id && SUBMIT_FEATURE_IDS.has(feature.id);
 
-    const formattedPrice = useMemo(() => {
-        const upgradeCurrency = Object.hasOwn(CONST.SUBSCRIPTION_PRICES, preferredCurrency) ? preferredCurrency : CONST.PAYMENT_CARD_CURRENCY.USD;
-        // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-        const matchesTeamPricingHeuristics = isCategorizing || isDistanceRateUpgrade || isReporting || isSubmitFeature || upgradePlanType === CONST.POLICY.TYPE.TEAM;
-        // An explicit upgradePlanType (chosen in the Plan RHP) is authoritative over the feature-based heuristics, so pricing matches the plan title shown in GenericFeaturesView.
-        const shouldUseTeamPricing = upgradePlanType === CONST.POLICY.TYPE.CORPORATE ? false : matchesTeamPricingHeuristics;
-        return `${convertToShortDisplayString(
-            CONST.SUBSCRIPTION_PRICES[upgradeCurrency][shouldUseTeamPricing ? CONST.POLICY.TYPE.TEAM : CONST.POLICY.TYPE.CORPORATE][CONST.SUBSCRIPTION.TYPE.ANNUAL],
-            upgradeCurrency,
-        )} `;
-    }, [preferredCurrency, isCategorizing, isDistanceRateUpgrade, isReporting, isSubmitFeature, upgradePlanType]);
+    const upgradeCurrency = Object.hasOwn(CONST.SUBSCRIPTION_PRICES, preferredCurrency) ? preferredCurrency : CONST.PAYMENT_CARD_CURRENCY.USD;
+    const matchesTeamPricingHeuristics = isCategorizing || isDistanceRateUpgrade || isReporting || isSubmitFeature || upgradePlanType === CONST.POLICY.TYPE.TEAM;
+    // An explicit upgradePlanType (chosen in the Plan RHP) is authoritative over the feature-based heuristics, so pricing matches the plan title shown in GenericFeaturesView.
+    const shouldUseTeamPricing = upgradePlanType === CONST.POLICY.TYPE.CORPORATE ? false : matchesTeamPricingHeuristics;
+    const formattedPrice = `${convertToShortDisplayString(CONST.SUBSCRIPTION_PRICES[upgradeCurrency][shouldUseTeamPricing ? CONST.POLICY.TYPE.TEAM : CONST.POLICY.TYPE.CORPORATE][CONST.SUBSCRIPTION.TYPE.ANNUAL], upgradeCurrency)} `;
 
     const allIconNames = Object.values(CONST.UPGRADE_FEATURE_INTRO_MAPPING)
         .map((feat) => feat?.icon)
@@ -82,8 +74,23 @@ function UpgradeIntro({feature, onUpgrade, buttonDisabled, loading, isCategorizi
         'InvoiceBlue',
         'Members',
         'Approval',
+        'NewUser',
     ]);
-    const illustrationIcons = useMemoizedLazyExpensifyIcons(['IntacctSquare', 'NetSuiteSquare', 'QBDSquare', 'CertiniaSquare', 'RilletSquare', 'AdvancedApprovalsSquare', 'Unlock']);
+    const illustrationIcons = useMemoizedLazyExpensifyIcons([
+        'IntacctSquare',
+        'IntuitSquare',
+        'NetSuiteSquare',
+        'QBDSquare',
+        'QBOSquare',
+        'CertiniaSquare',
+        'RilletSquare',
+        'DualEntrySquare',
+        'CampfireSquare',
+        'DigitsSquare',
+        'BusinessCentralSquare',
+        'AdvancedApprovalsSquare',
+        'Unlock',
+    ]);
     const imported = new Set([...Object.keys(illustrations), ...Object.keys(illustrationIcons)]);
     const missing = allIconNames.filter((n): n is string => !!n && !imported.has(n));
     if (missing.length) {
@@ -96,11 +103,13 @@ function UpgradeIntro({feature, onUpgrade, buttonDisabled, loading, isCategorizi
      * However, the policyID check is only necessary when the user is not coming from the "Categorize" option.
      * The "isCategorizing" flag is set to true when the user accesses the "Categorize" option in the Self-DM whisper.
      * In such scenarios, a separate Categories upgrade UI is displayed.
+     * Auto-pay approved reports requires Control but not advanced approvals, so it also uses the generic Control upgrade view.
      */
-    if (!feature || (!isCategorizing && !isDistanceRateUpgrade && !isReporting && !policyID)) {
+    if (!feature || feature.id === CONST.UPGRADE_FEATURE_INTRO_MAPPING.autoPayApprovedReports.id || (!isCategorizing && !isDistanceRateUpgrade && !isReporting && !policyID)) {
         return (
             <GenericFeaturesView
                 onUpgrade={onUpgrade}
+                upgradeSentryLabel={upgradeSentryLabel}
                 buttonDisabled={buttonDisabled}
                 formattedPrice={formattedPrice}
                 loading={loading}
@@ -111,23 +120,19 @@ function UpgradeIntro({feature, onUpgrade, buttonDisabled, loading, isCategorizi
         );
     }
 
-    const isIllustration = feature.icon in illustrations;
-    const isIllustrationIcon = feature.icon in illustrationIcons;
-    let iconSrc;
-    if (isIllustrationIcon) {
-        iconSrc = illustrationIcons[feature.icon as keyof typeof illustrationIcons];
-    } else if (isIllustration) {
-        iconSrc = illustrations[feature.icon as keyof typeof illustrations];
-    }
+    const illustrationIcon = Object.entries(illustrationIcons).find(([name]) => name === feature.icon)?.[1];
+    const illustration = Object.entries(illustrations).find(([name]) => name === feature.icon)?.[1];
+    const isIllustration = illustration !== undefined;
+    const iconSrc = illustrationIcon ?? illustration;
 
     const iconAdditionalStyles = feature.id === CONST.UPGRADE_FEATURE_INTRO_MAPPING.approvals.id ? styles.br0 : undefined;
 
     const getOnlyAvailableOnPlanHTML = () => {
         const planParams = {formattedPrice, hasTeam2025Pricing};
-        if (feature.id === 'preventSelfApproval' || feature.id === 'autoApproveCompliantReports' || feature.id === 'autoPayApprovedReports') {
+        if (feature.id === CONST.UPGRADE_FEATURE_INTRO_MAPPING.preventSelfApproval.id || feature.id === CONST.UPGRADE_FEATURE_INTRO_MAPPING.autoApproveCompliantReports.id) {
             return translate('workspace.upgrade.approvals.onlyAvailableOnPlan', planParams);
         }
-        if (feature.id === CONST.UPGRADE_FEATURE_INTRO_MAPPING.rules.id && isRulesRevampEnabled) {
+        if (feature.id === CONST.UPGRADE_FEATURE_INTRO_MAPPING.rules.id) {
             return translate('workspace.upgrade.rules.onlyAvailableOnPlanUnlimited', planParams);
         }
         return translate(`workspace.upgrade.${feature.id}.onlyAvailableOnPlan`, planParams);
@@ -136,7 +141,9 @@ function UpgradeIntro({feature, onUpgrade, buttonDisabled, loading, isCategorizi
     const onlyAvailableOnPlanHTML = getOnlyAvailableOnPlanHTML();
 
     const buttonText =
-        isSubmitPolicy && feature.id === CONST.UPGRADE_FEATURE_INTRO_MAPPING.expensifyCard.id ? translate('workspace.upgrade.expensifyCard.upgradeButton') : translate('common.upgrade');
+        isCurrentPolicySubmit && feature.id === CONST.UPGRADE_FEATURE_INTRO_MAPPING.expensifyCard.id
+            ? translate('workspace.upgrade.expensifyCard.upgradeButton')
+            : translate('common.upgrade');
 
     return (
         <UpgradeIntroView
@@ -148,6 +155,7 @@ function UpgradeIntro({feature, onUpgrade, buttonDisabled, loading, isCategorizi
             onlyAvailableOnPlanHTML={onlyAvailableOnPlanHTML}
             buttonText={buttonText}
             onUpgrade={onUpgrade}
+            upgradeSentryLabel={upgradeSentryLabel}
             buttonDisabled={buttonDisabled}
             loading={loading}
         />

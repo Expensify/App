@@ -1,7 +1,9 @@
+import UserAvatar from '@components/Avatar/UserAvatar';
 import AvatarWithImagePicker from '@components/AvatarWithImagePicker';
 import Badge from '@components/Badge';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
+import MenuItem from '@components/MenuItem';
+import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 import InviteMemberListItem from '@components/SelectionList/ListItem/InviteMemberListItem';
@@ -10,9 +12,11 @@ import Text from '@components/Text';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
+import useIsSupportalSession from '@hooks/useIsSupportalSession';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types';
@@ -30,7 +34,6 @@ import ROUTES from '@src/ROUTES';
 import {guidedSetupAndTourStatusSelector} from '@src/selectors/Onboarding';
 import type {Participant} from '@src/types/onyx/IOU';
 import type {PersonalDetailsList} from '@src/types/onyx/PersonalDetails';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {RefObject} from 'react';
 
@@ -53,7 +56,7 @@ type AvatarAndGroupNameSectionProps = {
 function AvatarAndGroupNameSection({setAvatarFile, optimisticReportID}: AvatarAndGroupNameSectionProps) {
     const {translate, formatPhoneNumber} = useLocalize();
     const styles = useThemeStyles();
-    const [newGroupDraft, newGroupDraftMetaData] = useOnyx(ONYXKEYS.NEW_GROUP_CHAT_DRAFT);
+    const [newGroupDraft] = useOnyx(ONYXKEYS.NEW_GROUP_CHAT_DRAFT);
 
     const icons = useMemoizedLazyExpensifyIcons(['Camera']);
     const groupName = newGroupDraft?.reportName ? newGroupDraft?.reportName : getGroupChatName(formatPhoneNumber, translate, newGroupDraft?.participants);
@@ -61,7 +64,7 @@ function AvatarAndGroupNameSection({setAvatarFile, optimisticReportID}: AvatarAn
     const stashedLocalAvatarImage = newGroupDraft?.avatarUri;
 
     useEffect(() => {
-        if (!stashedLocalAvatarImage || isLoadingOnyxValue(newGroupDraftMetaData)) {
+        if (!stashedLocalAvatarImage) {
             return;
         }
 
@@ -78,16 +81,27 @@ function AvatarAndGroupNameSection({setAvatarFile, optimisticReportID}: AvatarAn
         // To handle this, we re-read the avatar image file from disk whenever the component re-mounts.
         readFileAsync(stashedLocalAvatarImage, newGroupDraft?.avatarFileName ?? '', onSuccess, onFailure, newGroupDraft?.avatarFileType ?? '');
 
-        // we only need to run this when the component re-mounted and when the onyx is loaded completely
+        // The file is read once, on mount. Later avatar changes come from the image picker below, which sets the file itself.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [newGroupDraftMetaData]);
+    }, []);
+
+    const groupAvatarSource = stashedLocalAvatarImage ?? getDefaultGroupAvatar(optimisticReportID.current);
+    const groupAvatar = groupAvatarSource ? (
+        <UserAvatar
+            source={groupAvatarSource}
+            size={CONST.AVATAR_SIZE.XXXX_LARGE}
+            accountID={CONST.DEFAULT_NUMBER_ID}
+        />
+    ) : null;
 
     return (
         <>
             <View style={styles.avatarSectionWrapper}>
                 <AvatarWithImagePicker
+                    sentryLabel={CONST.SENTRY_LABEL.NEW_CHAT.GROUP_AVATAR}
                     isUsingDefaultAvatar={!stashedLocalAvatarImage}
-                    source={stashedLocalAvatarImage ?? getDefaultGroupAvatar(optimisticReportID.current)}
+                    source={groupAvatarSource}
+                    avatar={groupAvatar}
                     onImageSelected={(image) => {
                         setAvatarFile(image);
                         setGroupDraft({avatarUri: image.uri ?? '', avatarFileName: image.name ?? '', avatarFileType: image.type});
@@ -96,20 +110,23 @@ function AvatarAndGroupNameSection({setAvatarFile, optimisticReportID}: AvatarAn
                         setAvatarFile(undefined);
                         setGroupDraft({avatarUri: null, avatarFileName: null, avatarFileType: null});
                     }}
-                    size={CONST.AVATAR_SIZE.XXXX_LARGE}
                     editIcon={icons.Camera}
                     editIconStyle={styles.smallEditIconAccount}
                     style={styles.w100}
                 />
             </View>
-            <MenuItemWithTopDescription
-                title={groupName}
+            <MenuItem.Root
+                sentryLabel={CONST.SENTRY_LABEL.NEW_CHAT.GROUP_NAME_FIELD}
                 onPress={navigateToEditChatName}
-                shouldShowRightIcon
-                shouldCheckActionAllowedOnPress={false}
-                description={translate('newRoomPage.groupName')}
-                wrapperStyle={[styles.ph4]}
-            />
+                style={styles.ph4}
+            >
+                <MenuItemField.Row
+                    name={translate('newRoomPage.groupName')}
+                    value={groupName}
+                >
+                    <MenuItem.Chevron />
+                </MenuItemField.Row>
+            </MenuItem.Root>
         </>
     );
 }
@@ -121,11 +138,13 @@ function NewChatConfirmPage() {
     const {translate, localeCompare} = useLocalize();
     const styles = useThemeStyles();
     const personalData = useCurrentUserPersonalDetails();
-    const [allPersonalDetails] = useOnyx(ONYXKEYS.PERSONAL_DETAILS_LIST);
+    const [allPersonalDetails] = useAllPersonalDetails();
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
-    const [betas] = useOnyx(ONYXKEYS.BETAS);
+    const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
+    const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
     const [newGroupDraft] = useOnyx(ONYXKEYS.NEW_GROUP_CHAT_DRAFT);
+    const isSupportalSession = useIsSupportalSession();
 
     const participants = newGroupDraft?.participants ?? [];
 
@@ -134,11 +153,14 @@ function NewChatConfirmPage() {
     );
 
     const selectedParticipants: ListItem[] = selectedOptions
-        .map((selectedOption: Participant) => {
+        .map((selectedOption: Participant, index) => {
             const accountID = selectedOption.accountID;
             const isAdmin = personalData.accountID === accountID;
             const section: ListItem = {
-                login: selectedOption?.login ?? '',
+                // Keep the draft's login so unselectOption can match the participant. Once a login created offline syncs,
+                // getParticipantsOption resolves it to the real account, whose login can differ (for example, a phone
+                // number saved without the SMS domain).
+                login: participants.at(index)?.login ?? '',
                 text: selectedOption?.text ?? '',
                 keyForList: selectedOption?.keyForList ?? '',
                 isSelected: !isAdmin,
@@ -191,8 +213,9 @@ function NewChatConfirmPage() {
             introSelected,
             isSelfTourViewed: !!guidedSetupAndTourStatus?.isSelfTourViewed,
             hasCompletedGuidedSetupFlow: !!guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
-            betas,
+            conciergeChat,
             currentUserAccountID: personalData.accountID,
+            isSupportalSession,
             avatarUri: newGroupDraft.avatarUri ?? '',
             avatarFile,
         });

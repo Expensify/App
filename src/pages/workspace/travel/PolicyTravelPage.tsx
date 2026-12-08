@@ -1,10 +1,10 @@
 import ButtonWithDropdownMenu from '@components/ButtonWithDropdownMenu';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollViewWithContext from '@components/ScrollViewWithContext';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
-import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
+import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
@@ -16,7 +16,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import useWorkspaceAccountID from '@hooks/useWorkspaceAccountID';
 import useWorkspaceDocumentTitle from '@hooks/useWorkspaceDocumentTitle';
 
-import {openPolicyTravelPage} from '@libs/actions/TravelInvoicing';
+import {openPolicyTravelPage} from '@libs/actions/TravelBilling';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
@@ -52,16 +52,15 @@ function WorkspaceTravelPage({
     const policy = usePolicy(policyID);
     useWorkspaceDocumentTitle(policy?.name, 'workspace.common.travel');
     const icons = useMemoizedLazyExpensifyIcons(['Exit']);
-    const illustrations = useMemoizedLazyIllustrations(['Luggage']);
     const workspaceAccountID = useWorkspaceAccountID(policyID);
 
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const {canWrite: canWriteMoreFeatures, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.MORE_FEATURES);
 
-    const fetchTravelData = useCallback(() => {
+    const fetchTravelData = () => {
         openPolicyTravelPage(policyID, workspaceAccountID);
-    }, [policyID, workspaceAccountID]);
+    };
 
     const isFocused = useIsFocused();
 
@@ -104,6 +103,7 @@ function WorkspaceTravelPage({
             icon: icons.Exit,
             text: translate('common.export'),
             value: CONST.POLICY.SECONDARY_ACTIONS.EXPORT,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.TRAVEL.EXPORT,
             onSelected: () => Navigation.navigate(ROUTES.WORKSPACE_TRAVEL_EXPORT.getRoute(policyID)),
         },
     ];
@@ -122,16 +122,11 @@ function WorkspaceTravelPage({
                 shouldShowOfflineIndicatorInWideScreen
                 offlineIndicatorStyle={styles.mtAuto}
             >
-                <HeaderWithBackButton
-                    icon={illustrations.Luggage}
-                    title={translate('workspace.moreFeatures.travel.title')}
-                    shouldUseHeadlineHeader
-                    shouldShowBackButton={shouldUseNarrowLayout}
-                    shouldDisplayHelpButton
-                    onBackButtonPress={Navigation.goBack}
-                >
+                <HeaderCentralPane title={translate('workspace.moreFeatures.travel.title')}>
                     {step === CONST.TRAVEL.STEPS.BOOK_OR_MANAGE_YOUR_TRIP && canWriteMoreFeatures && (
                         <ButtonWithDropdownMenu
+                            // With one option the dropdown renders that option as a plain button, so the label follows what is rendered.
+                            sentryLabel={secondaryActions.length > 1 ? CONST.SENTRY_LABEL.WORKSPACE.TRAVEL.MORE_DROPDOWN : CONST.SENTRY_LABEL.WORKSPACE.TRAVEL.EXPORT}
                             onPress={() => {}}
                             customText={translate('common.more')}
                             options={secondaryActions}
@@ -139,7 +134,7 @@ function WorkspaceTravelPage({
                             shouldUseOptionIcon
                         />
                     )}
-                </HeaderWithBackButton>
+                </HeaderCentralPane>
                 <ScrollViewWithContext addBottomSafeAreaPadding>
                     <View style={[styles.pt3, shouldUseNarrowLayout ? styles.workspaceSectionMobile : styles.workspaceSection]}>{mainContent}</View>
                 </ScrollViewWithContext>

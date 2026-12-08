@@ -12,7 +12,7 @@ import callOrReturn from '@src/types/utils/callOrReturn';
 
 import type {LayoutRectangle} from 'react-native';
 
-import React, {memo, useCallback, useEffect, useState} from 'react';
+import React, {useEffect, useLayoutEffect, useState} from 'react';
 import {cancelAnimation, useSharedValue, withDelay, withTiming} from 'react-native-reanimated';
 
 import type {GenericTooltipProps} from './types';
@@ -24,10 +24,12 @@ import TooltipSense from './TooltipSense';
  * The generic tooltip implementation, exposing the tooltip's state
  * while leaving the tooltip's target bounds computation to its parent.
  */
+const defaultTooltipMaxWidth = variables.sideBarWidth - 2 * variables.uploadViewMargin;
+
 function GenericTooltip({
     children,
     numberOfLines = CONST.TOOLTIP_MAX_LINES,
-    maxWidth = variables.sideBarWidth - 2 * variables.uploadViewMargin,
+    maxWidth = defaultTooltipMaxWidth,
     minWidth,
     text = '',
     renderTooltipContent,
@@ -51,8 +53,10 @@ function GenericTooltip({
     const {preferredLocale} = useLocalize();
     const {windowWidth} = useWindowDimensions();
 
-    // Is tooltip already rendered on the page's body? happens once.
-    const [isRendered, setIsRendered] = useState(false);
+    const currentKey = [text, ...renderTooltipContentKey, preferredLocale].join('-');
+
+    // Keep hidden content mounted only until its identity changes, so recycled rows don't measure unused tooltips.
+    const [renderedKey, setRenderedKey] = useState<string>();
 
     // Is the tooltip currently visible?
     const [isVisible, setIsVisible] = useState(false);
@@ -76,6 +80,10 @@ function GenericTooltip({
     const isAnimationCanceled = useSharedValue<boolean>(false);
     const prevText = usePrevious(text);
 
+    // The target bounds are only re-measured once the tooltip becomes visible. Showing instantly before that commit would
+    // paint the tooltip at its last position for a frame, e.g. after the target moved because the RHP was resized.
+    const shouldShowInstantlyOnCommit = useSharedValue<boolean>(false);
+
     useEffect(() => {
         if (!renderTooltipContent || !text) {
             return;
@@ -86,15 +94,21 @@ function GenericTooltip({
     /**
      * Display the tooltip in an animation.
      */
-    const showTooltip = useCallback(() => {
-        setIsRendered(true);
+    const showTooltip = () => {
+        setRenderedKey(currentKey);
         setIsVisible(true);
+        // Bring the overlay back, since a tap on it turned it off for the last showing
+        setShouldUseOverlay(shouldUseOverlayProp);
 
         cancelAnimation(animation);
 
         // When TooltipSense is active, immediately show the tooltip
         if (TooltipSense.isActive() && !shouldForceAnimate) {
-            animation.set(1);
+            if (isVisible) {
+                animation.set(1);
+            } else {
+                shouldShowInstantlyOnCommit.set(true);
+            }
         } else {
             isTooltipSenseInitiator.set(true);
             animation.set(
@@ -113,7 +127,17 @@ function GenericTooltip({
             );
         }
         TooltipSense.activate();
-    }, [animation, isAnimationCanceled, isTooltipSenseInitiator, shouldForceAnimate]);
+    };
+
+    // This must be a layout effect: it runs after BoundsObserver (a child) re-measured the target in componentDidUpdate,
+    // and React applies those bounds before paint, so the tooltip first appears at the correct position.
+    useLayoutEffect(() => {
+        if (!isVisible || !shouldShowInstantlyOnCommit.get()) {
+            return;
+        }
+        shouldShowInstantlyOnCommit.set(false);
+        animation.set(1);
+    }, [isVisible, animation, shouldShowInstantlyOnCommit]);
 
     // eslint-disable-next-line rulesdir/prefer-early-return
     useEffect(() => {
@@ -130,7 +154,7 @@ function GenericTooltip({
      */
     const updateTargetBounds = (bounds: LayoutRectangle) => {
         if (bounds.width === 0) {
-            setIsRendered(false);
+            setRenderedKey(undefined);
         }
         setWrapperWidth(bounds.width);
         setWrapperHeight(bounds.height);
@@ -141,8 +165,9 @@ function GenericTooltip({
     /**
      * Hide the tooltip in an animation.
      */
-    const hideTooltip = useCallback(() => {
+    const hideTooltip = () => {
         cancelAnimation(animation);
+        shouldShowInstantlyOnCommit.set(false);
 
         if (TooltipSense.isActive() && !isTooltipSenseInitiator.get()) {
             animation.set(0);
@@ -153,24 +178,29 @@ function GenericTooltip({
         }
         TooltipSense.deactivate();
         setIsVisible(false);
-    }, [animation, isTooltipSenseInitiator]);
+    };
 
-    const onPressOverlay = useCallback(() => {
+    const onPressOverlay = () => {
         if (!shouldUseOverlay) {
             return;
         }
         setShouldUseOverlay(false);
         hideTooltip();
-    }, [shouldUseOverlay, hideTooltip]);
+    };
 
-    // Skip the tooltip and return the children if the text is empty, we don't have a render function.
-    if (StringUtils.isEmptyString(text) && renderTooltipContent == null) {
-        return children({isVisible, showTooltip, hideTooltip, updateTargetBounds});
+    // Skip the tooltip if the text is empty and we don't have a render function. The children stay in the same place in the
+    // tree either way, so toggling `text` doesn't remount them (which would, for example, drop an input's focus).
+    const hasTooltipContent = !StringUtils.isEmptyString(text) || renderTooltipContent != null;
+
+    // Keep `renderedKey` in step with the bubble that is actually mounted. While visible the bubble follows `currentKey`,
+    // so retain that on hide; while hidden, a key change unmounts the bubble, so forget the key or it can re-match later.
+    if (renderedKey !== undefined && renderedKey !== currentKey) {
+        setRenderedKey(isVisible ? currentKey : undefined);
     }
 
     return (
         <>
-            {shouldRender && isRendered && (
+            {hasTooltipContent && shouldRender && renderedKey !== undefined && (isVisible || renderedKey === currentKey) && (
                 <BaseGenericTooltip
                     isEducationTooltip={isEducationTooltip}
                     animation={animation}
@@ -188,7 +218,7 @@ function GenericTooltip({
                     renderTooltipContent={renderTooltipContent}
                     // We pass a key, so whenever the content changes this component will completely remount with a fresh state.
                     // This prevents flickering/moving while remaining performant.
-                    key={[text, ...renderTooltipContentKey, preferredLocale].join('-')}
+                    key={currentKey}
                     shouldForceRenderingBelow={shouldForceRenderingBelow}
                     wrapperStyle={wrapperStyle}
                     anchorAlignment={anchorAlignment}
@@ -204,4 +234,4 @@ function GenericTooltip({
     );
 }
 
-export default memo(GenericTooltip);
+export default GenericTooltip;

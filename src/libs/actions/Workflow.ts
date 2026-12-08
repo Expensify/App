@@ -1,8 +1,36 @@
-import * as API from '@libs/API';
-import type {CreateWorkspaceApprovalParams, RemoveWorkspaceApprovalParams, UpdateWorkspaceApprovalParams} from '@libs/API/parameters';
+import {write} from '@libs/API';
+import type {CreateWorkspaceApprovalParams, RemoveWorkspaceApprovalParams, SetApprovalWorkflowParams, UpdateWorkspaceApprovalParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
-import {getDefaultApprover} from '@libs/PolicyUtils';
-import {calculateApprovers, convertApprovalWorkflowToPolicyEmployees, getOverLimitForwardsToDisplayName, mergeWorkflowMembersWithAvailableMembers} from '@libs/WorkflowUtils';
+import {getDefaultApprover, hasDynamicExternalWorkflow, shouldFilterExpensifyTeam} from '@libs/PolicyUtils';
+import type {ApprovalWorkflowRulesDiff} from '@libs/RuleUtils';
+import {getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
+import {
+    addMembersToDefaultWorkflowRules,
+    applyApprovalWorkflowRulesDiff,
+    buildApprovalWorkflowRules,
+    buildApprovalWorkflowRulesDiffToUnflagMembers,
+    buildApprovalWorkflowRulesForSave,
+    buildMembersFromEmails,
+    calculateApprovers,
+    convertApprovalWorkflowToPolicyEmployees,
+    extractSubmitterEmails,
+    getApproverChainKey,
+    getApproversFromImportedApprovers,
+    getDefaultFlaggedSubmittersOutsideWorkflow,
+    getMembersApprovalWorkflowRuleEntries,
+    getNonMemberApproverError,
+    getWorkflowMemberEmails,
+    hasRuleBasedDefaultWorkflow,
+    includesEveryWorkspaceMember,
+    INITIAL_APPROVAL_WORKFLOW,
+    isOverLimitAmountBelowPreviousApprover,
+    mergeApprovalWorkflowRulesDiffs,
+    mergeWorkflowMembersWithAvailableMembers,
+    reconcileApprovalWorkflowRulesForCreate,
+    reconcileApprovalWorkflowRulesForEdit,
+    reconcileApprovalWorkflowRulesForMembersChange,
+    reconcileApprovalWorkflowRulesForRemove,
+} from '@libs/WorkflowUtils';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
@@ -10,13 +38,21 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {ApprovalWorkflowOnyx, PersonalDetailsList, Policy, Report} from '@src/types/onyx';
 import type {Approver, Member} from '@src/types/onyx/ApprovalWorkflow';
 import type ApprovalWorkflow from '@src/types/onyx/ApprovalWorkflow';
+import type {ApprovalWorkflowRule} from '@src/types/onyx/ApprovalWorkflowRules';
+import type {ImportedSpreadsheetApprover} from '@src/types/onyx/ImportedSpreadsheetMemberData';
+import type {PolicyEmployeeList} from '@src/types/onyx/PolicyEmployee';
+import type Rule from '@src/types/onyx/Rule';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import type {NullishDeep, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
+import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
 import lodashDropRightWhile from 'lodash/dropRightWhile';
 import Onyx from 'react-native-onyx';
 
+import type {ApprovalWorkflowRulesOnyxDataParams} from './ApprovalWorkflowRulesOnyxData';
+
+import {buildApprovalWorkflowRulesOnyxData} from './ApprovalWorkflowRulesOnyxData';
 import {completeTask} from './Task';
 
 type CreateApprovalWorkflowParams = {
@@ -31,12 +67,38 @@ type SetApprovalWorkflowApproverParams = {
     currentApprovalWorkflow: ApprovalWorkflowOnyx | undefined;
     policy: OnyxEntry<Policy>;
     personalDetailsByEmail: OnyxEntry<PersonalDetailsList>;
+
+    /** Whether the workflow saves as approval workflow rules, where each workflow has its own chain rather than the approver's employee settings */
+    shouldUseApprovalWorkflowRules: boolean;
 };
 
 type ClearApprovalWorkflowApproverParams = {
     approverIndex: number;
     currentApprovalWorkflow: ApprovalWorkflowOnyx | undefined;
 };
+
+/**
+ * Dynamic External Workflow policies keep their approval mode when workflows are edited, since the backend does not change it
+ */
+function getOptimisticApprovalMode(policy: Policy, approvalMode: ValueOf<typeof CONST.POLICY.APPROVAL_MODE>) {
+    return hasDynamicExternalWorkflow(policy) ? policy.approvalMode : approvalMode;
+}
+
+/**
+ * Roll the policy's employees back to what they were before an approval workflow save.
+ *
+ * Restoring the previous values is not enough to undo the optimistic pending markers, because an Onyx merge leaves
+ * keys the rollback omits alone. Every employee the save touched has to null its `pendingFields` the same way
+ * `successData` does, or a surface reading those fields keeps the member dimmed for good.
+ */
+function getRolledBackEmployeeList(previousEmployeeList: NullishDeep<PolicyEmployeeList>, updatedEmployees: PolicyEmployeeList): NullishDeep<PolicyEmployeeList> {
+    return Object.fromEntries(
+        Object.keys({...previousEmployeeList, ...updatedEmployees}).map((email) => [
+            email,
+            updatedEmployees[email] ? {...previousEmployeeList[email], pendingAction: null, pendingFields: null} : previousEmployeeList[email],
+        ]),
+    );
+}
 
 function createApprovalWorkflow({approvalWorkflow, policy, addExpenseApprovalsTaskReport}: CreateApprovalWorkflowParams) {
     if (!policy) {
@@ -45,10 +107,20 @@ function createApprovalWorkflow({approvalWorkflow, policy, addExpenseApprovalsTa
 
     const previousEmployeeList = Object.fromEntries(Object.entries(policy.employeeList ?? {}).map(([key, value]) => [key, {...value, pendingAction: null}]));
     const previousApprovalMode = policy.approvalMode;
-    const updatedEmployees = convertApprovalWorkflowToPolicyEmployees({previousEmployeeList, approvalWorkflow, type: CONST.APPROVAL_WORKFLOW.TYPE.CREATE});
+    const previousDefaultApprover = getDefaultApprover(policy);
+    const firstApprover = approvalWorkflow.approvers.at(0)?.email;
 
-    // If there are no changes to the employees list, we can exit early
-    if (isEmptyObject(updatedEmployees)) {
+    // A default workflow's first approver is the policy's default approver, which only needs sending when it changes
+    const newDefaultApprover = approvalWorkflow.isDefault && firstApprover !== previousDefaultApprover ? firstApprover : undefined;
+    const updatedEmployees = convertApprovalWorkflowToPolicyEmployees({
+        previousEmployeeList,
+        approvalWorkflow,
+        type: CONST.APPROVAL_WORKFLOW.TYPE.CREATE,
+        defaultApprover: previousDefaultApprover,
+    });
+
+    // If there are no changes to the employees list or the default approver, we can exit early
+    if (isEmptyObject(updatedEmployees) && !newDefaultApprover) {
         return;
     }
 
@@ -63,7 +135,8 @@ function createApprovalWorkflow({approvalWorkflow, policy, addExpenseApprovalsTa
             key: `${ONYXKEYS.COLLECTION.POLICY}${policy.id}`,
             value: {
                 employeeList: updatedEmployees,
-                approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                approvalMode: getOptimisticApprovalMode(policy, CONST.POLICY.APPROVAL_MODE.ADVANCED),
+                ...(newDefaultApprover ? {approver: newDefaultApprover} : {}),
             },
         },
     ];
@@ -73,8 +146,9 @@ function createApprovalWorkflow({approvalWorkflow, policy, addExpenseApprovalsTa
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policy.id}`,
             value: {
-                employeeList: previousEmployeeList,
+                employeeList: getRolledBackEmployeeList(previousEmployeeList, updatedEmployees),
                 approvalMode: previousApprovalMode,
+                ...(newDefaultApprover ? {approver: previousDefaultApprover} : {}),
             },
         },
     ];
@@ -89,8 +163,8 @@ function createApprovalWorkflow({approvalWorkflow, policy, addExpenseApprovalsTa
         },
     ];
 
-    const parameters: CreateWorkspaceApprovalParams = {policyID: policy.id, employees: JSON.stringify(Object.values(updatedEmployees))};
-    API.write(WRITE_COMMANDS.CREATE_WORKSPACE_APPROVAL, parameters, {optimisticData, failureData, successData});
+    const parameters: CreateWorkspaceApprovalParams = {policyID: policy.id, employees: JSON.stringify(Object.values(updatedEmployees)), defaultApprover: newDefaultApprover};
+    write(WRITE_COMMANDS.CREATE_WORKSPACE_APPROVAL, parameters, {optimisticData, failureData, successData});
 
     if (
         addExpenseApprovalsTaskReport &&
@@ -157,7 +231,7 @@ function updateApprovalWorkflow(approvalWorkflow: ApprovalWorkflow, membersToRem
     const shouldKeepAdvancedMode = hasMultipleWorkflows || hasForwardsToChain;
     const previousApprovalMode = policy.approvalMode;
 
-    const updatedApprovalMode = shouldKeepAdvancedMode ? CONST.POLICY.APPROVAL_MODE.ADVANCED : CONST.POLICY.APPROVAL_MODE.BASIC;
+    const updatedApprovalMode = getOptimisticApprovalMode(policy, shouldKeepAdvancedMode ? CONST.POLICY.APPROVAL_MODE.ADVANCED : CONST.POLICY.APPROVAL_MODE.BASIC);
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.APPROVAL_WORKFLOW | typeof ONYXKEYS.COLLECTION.POLICY>> = [
         {
@@ -181,7 +255,7 @@ function updateApprovalWorkflow(approvalWorkflow: ApprovalWorkflow, membersToRem
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policy.id}`,
             value: {
-                employeeList: previousEmployeeList,
+                employeeList: getRolledBackEmployeeList(previousEmployeeList, updatedEmployees),
                 approvalMode: previousApprovalMode,
                 pendingFields: {employeeList: null},
                 ...(newDefaultApprover ? {approver: previousDefaultApprover} : {}),
@@ -204,7 +278,7 @@ function updateApprovalWorkflow(approvalWorkflow: ApprovalWorkflow, membersToRem
         employees: JSON.stringify(Object.values(updatedEmployees)),
         defaultApprover: newDefaultApprover,
     };
-    API.write(WRITE_COMMANDS.UPDATE_WORKSPACE_APPROVAL, parameters, {optimisticData, failureData, successData});
+    write(WRITE_COMMANDS.UPDATE_WORKSPACE_APPROVAL, parameters, {optimisticData, failureData, successData});
 }
 
 function removeApprovalWorkflow(approvalWorkflow: ApprovalWorkflow, policy: OnyxEntry<Policy>) {
@@ -213,17 +287,26 @@ function removeApprovalWorkflow(approvalWorkflow: ApprovalWorkflow, policy: Onyx
     }
 
     const previousEmployeeList = Object.fromEntries(Object.entries(policy.employeeList ?? {}).map(([key, value]) => [key, {...value, pendingAction: null}]));
-    const updatedEmployees = convertApprovalWorkflowToPolicyEmployees({previousEmployeeList, approvalWorkflow, type: CONST.APPROVAL_WORKFLOW.TYPE.REMOVE});
+    const defaultApprover = getDefaultApprover(policy);
+    const updatedEmployees = convertApprovalWorkflowToPolicyEmployees({previousEmployeeList, approvalWorkflow, type: CONST.APPROVAL_WORKFLOW.TYPE.REMOVE, defaultApprover});
     // Deep merge at the employee level to preserve fields not included in updatedEmployees (e.g., overLimitForwardsTo)
     const mergedEmployeeList = Object.fromEntries(Object.keys({...previousEmployeeList, ...updatedEmployees}).map((key) => [key, {...previousEmployeeList[key], ...updatedEmployees[key]}]));
 
-    const defaultApprover = getDefaultApprover(policy);
+    // The removed workflow's members are sent with an empty `submitsTo`, which the backend resolves to the default
+    // approver. Storing that empty value optimistically would instead read as "no approver at all" until the response
+    // lands, blanking these members everywhere their approver is shown (and indefinitely while offline), so the
+    // optimistic copy states the resolved value. The request itself still carries the empty string.
+    const optimisticEmployees = Object.fromEntries(
+        Object.entries(updatedEmployees).map(([email, employee]) => [email, employee?.submitsTo === '' ? {...employee, submitsTo: defaultApprover} : employee]),
+    );
+
     // If there is more than one workflow, we need to keep the advanced approval mode (first workflow is the default)
     const hasMoreThanOneWorkflow = Object.values(mergedEmployeeList).some((employee) => !!employee.submitsTo && employee.submitsTo !== defaultApprover);
     // The default workflow can still have a forwardsTo chain (multi-level approvers), which also requires advanced mode
     const defaultApproverEmployee = mergedEmployeeList[defaultApprover];
     const hasForwardsToChain = !!defaultApproverEmployee?.forwardsTo || !!defaultApproverEmployee?.overLimitForwardsTo;
     const shouldKeepAdvancedMode = hasMoreThanOneWorkflow || hasForwardsToChain;
+    const previousApprovalMode = policy.approvalMode;
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.APPROVAL_WORKFLOW | typeof ONYXKEYS.COLLECTION.POLICY>> = [
         {
@@ -235,8 +318,8 @@ function removeApprovalWorkflow(approvalWorkflow: ApprovalWorkflow, policy: Onyx
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policy.id}`,
             value: {
-                employeeList: updatedEmployees,
-                approvalMode: shouldKeepAdvancedMode ? CONST.POLICY.APPROVAL_MODE.ADVANCED : CONST.POLICY.APPROVAL_MODE.BASIC,
+                employeeList: optimisticEmployees,
+                approvalMode: getOptimisticApprovalMode(policy, shouldKeepAdvancedMode ? CONST.POLICY.APPROVAL_MODE.ADVANCED : CONST.POLICY.APPROVAL_MODE.BASIC),
             },
         },
     ];
@@ -246,8 +329,8 @@ function removeApprovalWorkflow(approvalWorkflow: ApprovalWorkflow, policy: Onyx
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policy.id}`,
             value: {
-                employeeList: previousEmployeeList,
-                approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                employeeList: getRolledBackEmployeeList(previousEmployeeList, updatedEmployees),
+                approvalMode: previousApprovalMode,
             },
         },
     ];
@@ -257,18 +340,375 @@ function removeApprovalWorkflow(approvalWorkflow: ApprovalWorkflow, policy: Onyx
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policy.id}`,
             value: {
-                employeeList: Object.fromEntries(Object.keys(updatedEmployees).map((key) => [key, {pendingAction: null}])),
+                employeeList: Object.fromEntries(Object.keys(updatedEmployees).map((key) => [key, {pendingAction: null, pendingFields: null}])),
             },
         },
     ];
 
     const parameters: RemoveWorkspaceApprovalParams = {policyID: policy.id, employees: JSON.stringify(Object.values(updatedEmployees))};
-    API.write(WRITE_COMMANDS.REMOVE_WORKSPACE_APPROVAL, parameters, {optimisticData, failureData, successData});
+    write(WRITE_COMMANDS.REMOVE_WORKSPACE_APPROVAL, parameters, {optimisticData, failureData, successData});
+}
+
+/**
+ * Apply a set of approval-workflow rule changes to a policy via the SetApprovalWorkflow Auth command.
+ */
+function setApprovalWorkflowRules({policyID, rulesDiff, previousRules, membersWithPendingApprover}: ApprovalWorkflowRulesOnyxDataParams) {
+    if (!policyID || isEmptyObject(rulesDiff)) {
+        return;
+    }
+
+    const parameters: SetApprovalWorkflowParams = {
+        policyID,
+        rules: JSON.stringify(rulesDiff),
+    };
+
+    write(WRITE_COMMANDS.SET_APPROVAL_WORKFLOW, parameters, buildApprovalWorkflowRulesOnyxData({policyID, rulesDiff, previousRules, membersWithPendingApprover}));
+}
+
+type CreateApprovalWorkflowRulesParams = CreateApprovalWorkflowParams & {
+    rules: OnyxCollection<Rule>;
+};
+
+/** Create an approval workflow using the rules-based backend structure. */
+function createApprovalWorkflowRules({approvalWorkflow, policy, addExpenseApprovalsTaskReport, rules}: CreateApprovalWorkflowRulesParams) {
+    if (!policy) {
+        return;
+    }
+
+    const existingRules = getApprovalWorkflowRulesForPolicy(rules, policy.id);
+    const memberEmails = getWorkflowMemberEmails(approvalWorkflow.members);
+
+    // A submitter can only belong to one workflow, so first drop these members from any OTHER
+    // workflow's rules, then add them to the new workflow.
+    const removeDiff = reconcileApprovalWorkflowRulesForRemove(memberEmails, {existingRules});
+    const rulesAfterRemoval = applyApprovalWorkflowRulesDiff(existingRules, removeDiff);
+
+    const newRules = buildApprovalWorkflowRulesForSave(approvalWorkflow, {
+        existingRules: rulesAfterRemoval,
+        employees: policy.employeeList ?? {},
+        defaultApprover: getDefaultApprover(policy),
+    });
+    const createDiff = reconcileApprovalWorkflowRulesForCreate(newRules, memberEmails, {existingRules: rulesAfterRemoval});
+
+    const rulesDiff = {...removeDiff, ...createDiff};
+
+    setApprovalWorkflowRules({policyID: policy.id, rulesDiff, previousRules: rules});
+    updatePolicyDefaultApprover(approvalWorkflow, policy);
+
+    if (
+        addExpenseApprovalsTaskReport &&
+        (addExpenseApprovalsTaskReport.stateNum !== CONST.REPORT.STATE_NUM.APPROVED || addExpenseApprovalsTaskReport.statusNum !== CONST.REPORT.STATUS_NUM.APPROVED)
+    ) {
+        completeTask(addExpenseApprovalsTaskReport, false, false, undefined, undefined, undefined, false);
+    }
+}
+
+/**
+ * Change the Policy's default first approver. Used to keep `policy.approver` in sync when we change
+ * who the first approver for the default workflow is
+ */
+function updatePolicyDefaultApprover(approvalWorkflow: ApprovalWorkflow, policy: Policy) {
+    if (!approvalWorkflow.isDefault) {
+        return;
+    }
+
+    const previousDefaultApprover = getDefaultApprover(policy);
+    const newDefaultApprover = approvalWorkflow.approvers.at(0)?.email;
+    if (!newDefaultApprover || newDefaultApprover === previousDefaultApprover) {
+        return;
+    }
+
+    const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
+
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [{onyxMethod: Onyx.METHOD.MERGE, key: policyKey, value: {approver: newDefaultApprover}}];
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [{onyxMethod: Onyx.METHOD.MERGE, key: policyKey, value: {approver: previousDefaultApprover}}];
+
+    const parameters: UpdateWorkspaceApprovalParams = {policyID: policy.id, employees: '[]', defaultApprover: newDefaultApprover};
+    write(WRITE_COMMANDS.UPDATE_WORKSPACE_APPROVAL, parameters, {optimisticData, failureData});
+}
+
+type UpdateApprovalWorkflowRulesParams = {
+    approvalWorkflow: ApprovalWorkflow;
+    initialApprovalWorkflow: ApprovalWorkflow;
+    policy: OnyxEntry<Policy>;
+    rules: OnyxCollection<Rule>;
+
+    /** The policy's default workflow, which members taken out of this workflow go back to. */
+    defaultApprovalWorkflow?: ApprovalWorkflow;
+
+    /** The current user's login, which decides whether the Workflows page hides Expensify team members. Without it, they count as shown. */
+    currentUserLogin?: string;
+};
+
+/** Update an existing workflow using the rules-based backend structure. */
+function updateApprovalWorkflowRules({approvalWorkflow, initialApprovalWorkflow, policy, rules, defaultApprovalWorkflow, currentUserLogin}: UpdateApprovalWorkflowRulesParams) {
+    if (!policy) {
+        return;
+    }
+
+    const existingRules = getApprovalWorkflowRulesForPolicy(rules, policy.id);
+    const employees = policy.employeeList ?? {};
+    const defaultApprover = getDefaultApprover(policy);
+    const previousMemberEmails = getWorkflowMemberEmails(initialApprovalWorkflow.members);
+    const newMemberEmails = getWorkflowMemberEmails(approvalWorkflow.members);
+    const previousMemberEmailSet = new Set(previousMemberEmails);
+    const newMemberEmailSet = new Set(newMemberEmails);
+
+    // A policy has a single default approval workflow, and the backend refuses a save that leaves a second default
+    // `ReportSubmit` rule. The default workflow's rules can list submitters the page doesn't show in it, and they would keep
+    // the old default rules alive, so a save of the default workflow moves every one of them.
+    const isDefaultWorkflowSave = !!approvalWorkflow.isDefault || !!initialApprovalWorkflow.isDefault;
+    const {unlistedSubmitterEmails, listedSubmitterEmails} = isDefaultWorkflowSave
+        ? getDefaultFlaggedSubmittersOutsideWorkflow(existingRules, employees, shouldFilterExpensifyTeam(policy.owner, currentUserLogin), [...previousMemberEmails, ...newMemberEmails])
+        : {unlistedSubmitterEmails: [], listedSubmitterEmails: []};
+
+    // 1. A submitter can only belong to one workflow, so drop joining members (those not previously in
+    // this workflow) from any OTHER workflow's rules first.
+    const joiningMemberEmails = newMemberEmails.filter((email) => !previousMemberEmailSet.has(email));
+    const removeFromOthersDiff = reconcileApprovalWorkflowRulesForRemove(joiningMemberEmails, {existingRules});
+    const rulesAfterRemoval = applyApprovalWorkflowRulesDiff(existingRules, removeFromOthersDiff);
+
+    // 2. Sync membership across this workflow's rules (add joiners, drop leavers).
+    const memberDiff = reconcileApprovalWorkflowRulesForMembersChange(previousMemberEmails, newMemberEmails, {existingRules: rulesAfterRemoval});
+    const rulesAfterMembers = applyApprovalWorkflowRulesDiff(rulesAfterRemoval, memberDiff);
+
+    // 3. Members the page shows in another workflow keep their routing, on rules that no longer claim to be the default workflow.
+    const unflagDiff = buildApprovalWorkflowRulesDiffToUnflagMembers(listedSubmitterEmails, rulesAfterMembers, employees);
+    const rulesAfterUnflag = applyApprovalWorkflowRulesDiff(rulesAfterMembers, unflagDiff);
+
+    // 4. Reconcile the approver chain with the membership-updated rules, carrying along the default workflow's submitters the
+    // page doesn't show, such as members removed from the policy, whose rules keep their workflow for when they rejoin.
+    const workflowToSave = {...approvalWorkflow, members: [...approvalWorkflow.members, ...buildMembersFromEmails(unlistedSubmitterEmails)]};
+    const newRules = buildApprovalWorkflowRulesForSave(workflowToSave, {existingRules: rulesAfterUnflag, employees, defaultApprover});
+    const chainDiff = reconcileApprovalWorkflowRulesForEdit(newRules, getWorkflowMemberEmails(workflowToSave.members), {existingRules: rulesAfterUnflag});
+
+    // 5. Members taken out of this workflow go back to the default workflow.
+    const returnToDefaultDiff = buildReturnToDefaultWorkflowDiff({
+        approvalWorkflow: {...initialApprovalWorkflow, members: initialApprovalWorkflow.members.filter((member) => !newMemberEmailSet.has(member.email))},
+        defaultApprovalWorkflow,
+        existingRules: applyApprovalWorkflowRulesDiff(rulesAfterUnflag, chainDiff),
+        employees,
+        defaultApprover,
+    });
+
+    const rulesDiff = mergeApprovalWorkflowRulesDiffs(existingRules, [removeFromOthersDiff, memberDiff, unflagDiff, chainDiff, returnToDefaultDiff]);
+
+    // Members taken out of this workflow are dropped from its rules, so nothing left in the rules records that their
+    // approver is changing. They are marked here instead.
+    const leavingMemberEmails = previousMemberEmails.filter((email) => !newMemberEmailSet.has(email));
+
+    setApprovalWorkflowRules({policyID: policy.id, rulesDiff, previousRules: rules, membersWithPendingApprover: leavingMemberEmails});
+    updatePolicyDefaultApprover(approvalWorkflow, policy);
+}
+
+type RemoveApprovalWorkflowForksParams = {
+    /** Workflow whose employee settings fork some reports away from it, as shown, with its forks */
+    approvalWorkflow: ApprovalWorkflow;
+    policy: OnyxEntry<Policy>;
+    rules: OnyxCollection<Rule>;
+};
+
+/**
+ * Remove every fork of a workflow by saving it as approval workflow rules, which send each report along the approvers
+ * shown. The employee settings that forked the reports stay as they are, since other workflows can still go through them.
+ */
+function removeApprovalWorkflowForks({approvalWorkflow, policy, rules}: RemoveApprovalWorkflowForksParams) {
+    updateApprovalWorkflowRules({approvalWorkflow, initialApprovalWorkflow: approvalWorkflow, policy, rules});
+}
+
+type ClearApprovalWorkflowRulesErrorsParams = {
+    /** Members of the workflow whose failed rules save is dismissed */
+    members: Member[];
+    rules: OnyxCollection<Rule>;
+};
+
+/**
+ * Dismiss the error of a failed save of the rules that route a workflow's members. A rule that failed to be added never
+ * reached the server, so it's removed, and the members go back to the routing they had.
+ */
+function clearApprovalWorkflowRulesErrors({members, rules}: ClearApprovalWorkflowRulesErrorsParams) {
+    for (const [ruleKey, rule] of getMembersApprovalWorkflowRuleEntries(members, rules)) {
+        if (isEmptyObject(rule.errors)) {
+            continue;
+        }
+        if (rule.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD) {
+            Onyx.set(ruleKey, null);
+            continue;
+        }
+        Onyx.merge(ruleKey, {errors: null});
+    }
+}
+
+type BuildReturnToDefaultWorkflowDiffParams = {
+    /** The workflow these members are leaving, because it is deleted or they are taken out of it, listing only them. */
+    approvalWorkflow: ApprovalWorkflow;
+
+    /** The policy's default workflow, or undefined when the page couldn't resolve one. */
+    defaultApprovalWorkflow: ApprovalWorkflow | undefined;
+
+    /** The policy's rules with these members already taken out of the workflow they are leaving. */
+    existingRules: Record<string, ApprovalWorkflowRule>;
+
+    /** The policy's employees, used to check where these members would fall back to without rules. */
+    employees: PolicyEmployeeList;
+
+    /** The policy's default approver. */
+    defaultApprover: string;
+};
+
+/**
+ * List the members leaving a workflow in the default workflow's rules.
+ */
+function buildReturnToDefaultWorkflowDiff({
+    approvalWorkflow,
+    defaultApprovalWorkflow,
+    existingRules,
+    employees,
+    defaultApprover,
+}: BuildReturnToDefaultWorkflowDiffParams): ApprovalWorkflowRulesDiff {
+    const memberEmails = getWorkflowMemberEmails(approvalWorkflow.members);
+    if (!defaultApprovalWorkflow || memberEmails.length === 0) {
+        return {};
+    }
+
+    const hasRuleBasedDefault = hasRuleBasedDefaultWorkflow(existingRules);
+    const buildDefaultRules = (isDefault: boolean) => buildApprovalWorkflowRules({...defaultApprovalWorkflow, members: approvalWorkflow.members, isDefault});
+
+    const foldDiff = reconcileApprovalWorkflowRulesForCreate(buildDefaultRules(hasRuleBasedDefault), memberEmails, {existingRules});
+    if (Object.keys(foldDiff).every((ruleID) => ruleID in existingRules)) {
+        return foldDiff;
+    }
+
+    // A policy has a single default workflow, so when its rules route differently from the chain we were handed, the
+    // members still join those rules. New rules declaring themselves default would stand up a second default workflow.
+    if (hasRuleBasedDefault) {
+        return addMembersToDefaultWorkflowRules(existingRules, defaultApprover, memberEmails);
+    }
+
+    if (memberEmails.every((email) => employees[email]?.submitsTo === defaultApprover)) {
+        return {};
+    }
+
+    return reconcileApprovalWorkflowRulesForCreate(buildDefaultRules(true), memberEmails, {existingRules});
+}
+
+/**
+ * Delete an approval workflow using the rules-based backend structure.
+ *
+ * Returns false without calling the API when the policy has no approval rules, so the caller can fall back to the `employeeList` path.
+ */
+function removeApprovalWorkflowRules(approvalWorkflow: ApprovalWorkflow, policy: OnyxEntry<Policy>, rules: OnyxCollection<Rule>, defaultApprovalWorkflow?: ApprovalWorkflow): boolean {
+    if (!policy) {
+        return false;
+    }
+
+    const existingRules = getApprovalWorkflowRulesForPolicy(rules, policy.id);
+    const memberEmails = getWorkflowMemberEmails(approvalWorkflow.members);
+    const removeDiff = reconcileApprovalWorkflowRulesForRemove(memberEmails, {existingRules});
+
+    // Members no rule covers still return to the default workflow through rules, since the backend rejects
+    // `employeeList` routing changes once a policy's approvals are rule-based.
+    if (isEmptyObject(removeDiff) && isEmptyObject(existingRules)) {
+        return false;
+    }
+
+    const returnToDefaultDiff = buildReturnToDefaultWorkflowDiff({
+        approvalWorkflow,
+        defaultApprovalWorkflow,
+        existingRules: applyApprovalWorkflowRulesDiff(existingRules, removeDiff),
+        employees: policy.employeeList ?? {},
+        defaultApprover: getDefaultApprover(policy),
+    });
+
+    setApprovalWorkflowRules({policyID: policy.id, rulesDiff: {...removeDiff, ...returnToDefaultDiff}, previousRules: rules});
+    return true;
+}
+
+type ImportApprovalWorkflowRulesParams = {
+    policy: OnyxEntry<Policy>;
+    rules: OnyxCollection<Rule>;
+
+    /** The imported members whose approvers the spreadsheet lists, with those approvers in order */
+    members: Array<{email: string; approvers: ImportedSpreadsheetApprover[]}>;
+
+    /** The members the import has just added to the policy */
+    addedMemberEmails: string[];
+
+    /** The current user's login, which decides whether the Workflows page hides Expensify team members. Without it, they count as shown. */
+    currentUserLogin?: string;
+};
+
+/** Move imported members into the workflows of the approvers the spreadsheet lists for them, using the rules-based backend structure. */
+function importApprovalWorkflowRules({policy, rules, members, addedMemberEmails, currentUserLogin}: ImportApprovalWorkflowRulesParams) {
+    if (!policy || members.length === 0) {
+        return;
+    }
+
+    const defaultApprover = getDefaultApprover(policy);
+    const existingRules = getApprovalWorkflowRulesForPolicy(rules, policy.id);
+
+    // The backend has given the added members the default approver as `submitsTo`, and listed them in the default workflow's
+    // rules unless a rule listed them already, so the workflows are worked out from there
+    const employees: PolicyEmployeeList = {...policy.employeeList};
+    for (const email of addedMemberEmails) {
+        employees[email] = {email, submitsTo: defaultApprover};
+    }
+    const listedSubmitterEmails = new Set(Object.values(existingRules).flatMap(extractSubmitterEmails));
+    const unlistedAddedMemberEmails = addedMemberEmails.filter((email) => !listedSubmitterEmails.has(email));
+    let rulesAfterImport = {...existingRules, ...addMembersToDefaultWorkflowRules(existingRules, defaultApprover, unlistedAddedMemberEmails)};
+
+    // Members listing the same approvers share a workflow
+    const workflowsByApprovers = new Map<string, ApprovalWorkflow>();
+    for (const member of members) {
+        const approvers = getApproversFromImportedApprovers(member.approvers);
+        const approversKey = getApproverChainKey(approvers);
+        const workflow: ApprovalWorkflow = workflowsByApprovers.get(approversKey) ?? {members: [], approvers, isDefault: false};
+        workflow.members.push({email: member.email, displayName: member.email});
+        workflowsByApprovers.set(approversKey, workflow);
+    }
+
+    const shouldFilterOutExpensifyTeam = shouldFilterExpensifyTeam(policy.owner, currentUserLogin);
+    const rulesDiffs: ApprovalWorkflowRulesDiff[] = [];
+    let defaultWorkflow: ApprovalWorkflow | undefined;
+    for (const workflow of workflowsByApprovers.values()) {
+        // A workflow with everyone in it leaves every other workflow empty, so it becomes the default one
+        const isDefault = includesEveryWorkspaceMember(getWorkflowMemberEmails(workflow.members), employees);
+        if (isDefault) {
+            defaultWorkflow = {...workflow, isDefault};
+        }
+
+        // The backend refuses a save that leaves a second default `ReportSubmit` rule, so the default workflow carries along
+        // the submitters the old default rules list that the page doesn't show, such as members removed from the policy.
+        // Every member the page shows is already in this workflow.
+        const unlistedSubmitterEmails = isDefault
+            ? getDefaultFlaggedSubmittersOutsideWorkflow(rulesAfterImport, employees, shouldFilterOutExpensifyTeam, getWorkflowMemberEmails(workflow.members)).unlistedSubmitterEmails
+            : [];
+        const workflowToSave = {...workflow, isDefault, members: [...workflow.members, ...buildMembersFromEmails(unlistedSubmitterEmails)]};
+        const memberEmails = getWorkflowMemberEmails(workflowToSave.members);
+
+        // A submitter can only belong to one workflow, so first drop these members from every workflow's rules
+        const removeDiff = reconcileApprovalWorkflowRulesForRemove(memberEmails, {existingRules: rulesAfterImport});
+        rulesAfterImport = applyApprovalWorkflowRulesDiff(rulesAfterImport, removeDiff);
+        const newRules = buildApprovalWorkflowRulesForSave(workflowToSave, {existingRules: rulesAfterImport, employees, defaultApprover});
+        const createDiff = reconcileApprovalWorkflowRulesForCreate(newRules, memberEmails, {existingRules: rulesAfterImport});
+        rulesAfterImport = applyApprovalWorkflowRulesDiff(rulesAfterImport, createDiff);
+        rulesDiffs.push(removeDiff, createDiff);
+    }
+
+    setApprovalWorkflowRules({policyID: policy.id, rulesDiff: mergeApprovalWorkflowRulesDiffs(existingRules, rulesDiffs), previousRules: rules});
+    if (defaultWorkflow) {
+        updatePolicyDefaultApprover(defaultWorkflow, policy);
+    }
 }
 
 /** Set the members of the approval workflow that is currently edited */
 function setApprovalWorkflowMembers(members: Member[]) {
-    Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {members, errors: null});
+    Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {members, pendingInviteMembers: null, errors: null});
+}
+
+/** Stage a selection for invitation confirmation without changing the parent editor's accepted members. */
+function setApprovalWorkflowPendingInviteMembers(members: Member[] | null) {
+    Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {pendingInviteMembers: members});
 }
 
 /**
@@ -277,31 +717,25 @@ function setApprovalWorkflowMembers(members: Member[]) {
  * @param approverIndex - The index of the approver to set
  * @param policy - The policy to set the approver for
  */
-function setApprovalWorkflowApprover({approver, approverIndex, currentApprovalWorkflow, policy, personalDetailsByEmail}: SetApprovalWorkflowApproverParams) {
+function setApprovalWorkflowApprover({approver, approverIndex, currentApprovalWorkflow, policy, personalDetailsByEmail, shouldUseApprovalWorkflowRules}: SetApprovalWorkflowApproverParams) {
     if (!currentApprovalWorkflow || !policy?.employeeList || !personalDetailsByEmail) {
         return;
     }
 
     const approvers: Array<Approver | undefined> = [...currentApprovalWorkflow.approvers];
-    const overLimitForwardsToDisplayName = getOverLimitForwardsToDisplayName(approver.overLimitForwardsTo, personalDetailsByEmail);
-    approvers[approverIndex] = {...approver, overLimitForwardsToDisplayName};
+    approvers[approverIndex] = approver;
 
-    // Check if the approver forwards to other approvers and add them to the list
-    if (policy.employeeList[approver.email]?.forwardsTo) {
+    // Employee settings decide who approves after the approver in every legacy workflow they're in, so the steps after them follow those settings.
+    // Approval workflow rules give each workflow its own steps, so the ones the admin set up stay.
+    if (!shouldUseApprovalWorkflowRules && policy.employeeList[approver.email]?.forwardsTo) {
         const additionalApprovers = calculateApprovers({employees: policy.employeeList, firstEmail: approver.email, personalDetailsByEmail});
 
         approvers.splice(approverIndex, approvers.length, ...additionalApprovers);
 
-        // Preserve the new approvalLimit and overLimitForwardsTo values that were passed in,
-        // since calculateApprovers reads from stale policy data
+        // Preserve the reports the approver gets that were passed in, since calculateApprovers reads from stale policy data
         const existingApprover = approvers.at(approverIndex);
         if (existingApprover) {
-            approvers[approverIndex] = {
-                ...existingApprover,
-                approvalLimit: approver.approvalLimit,
-                overLimitForwardsTo: approver.overLimitForwardsTo,
-                overLimitForwardsToDisplayName,
-            };
+            approvers[approverIndex] = {...existingApprover, overLimitAmount: approver.overLimitAmount};
         }
     }
 
@@ -342,6 +776,25 @@ function clearApprovalWorkflowApprover({approverIndex, currentApprovalWorkflow}:
     Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {approvers: lodashDropRightWhile(approvers, (approver) => !approver), errors: null});
 }
 
+/** Take the approver at the specified index out of the approval workflow that is currently edited, moving up the approvers after them */
+function removeApprovalWorkflowApprover({approverIndex, currentApprovalWorkflow}: ClearApprovalWorkflowApproverParams) {
+    if (!currentApprovalWorkflow) {
+        return;
+    }
+
+    const approvers = lodashDropRightWhile(
+        currentApprovalWorkflow.approvers.filter((approver, index) => index !== approverIndex),
+        (approver) => !approver,
+    );
+    Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {
+        // An approver after the removed one may only have repeated them
+        approvers: approvers.map(
+            (approver, index) => approver && {...approver, isCircularReference: approvers.slice(0, index).some((previousApprover) => previousApprover?.email === approver.email)},
+        ),
+        errors: null,
+    });
+}
+
 /** Clear all approvers of the approval workflow that is currently edited */
 function clearApprovalWorkflowApprovers() {
     Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {approvers: []});
@@ -356,6 +809,27 @@ function setApprovalWorkflow(approvalWorkflow: NullishDeep<ApprovalWorkflowOnyx>
     Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, approvalWorkflow);
 }
 
+type InitializeApprovalCreationDraftParams = {
+    /** Members not already in a workflow, used to populate the member picker. */
+    availableMembers: Member[];
+
+    /** Approver emails already taken by other workflows. */
+    usedApproverEmails: string[];
+
+    /** Whether the draft starts the step-by-step wizard (true) or opens straight on the create page (false). */
+    isInitialFlow?: boolean;
+};
+
+/** Seed an empty approval workflow draft for the create flow. */
+function initializeApprovalCreationDraft({availableMembers, usedApproverEmails, isInitialFlow = INITIAL_APPROVAL_WORKFLOW.isInitialFlow}: InitializeApprovalCreationDraftParams) {
+    setApprovalWorkflow({
+        ...INITIAL_APPROVAL_WORKFLOW,
+        isInitialFlow,
+        availableMembers,
+        usedApproverEmails,
+    });
+}
+
 type SelectApprovalWorkflowForEditParams = {
     workflow: ApprovalWorkflow;
     /** Members not already in this workflow — used to populate the picker. */
@@ -364,10 +838,24 @@ type SelectApprovalWorkflowForEditParams = {
     usedApproverEmails: string[];
     /** Override for the approvers list (the Edit page uses this to seed an optimistic agent). */
     approvers?: Approver[];
+    /** Identity anchor of the member whose workflow is being edited, preserved across sub-page back routes. */
+    memberEmail?: string;
+    /** The policy's default workflow, where members taken out of this workflow go back to. */
+    defaultApprovalWorkflow?: ApprovalWorkflow;
+    /** Set by the "+N more" shortcut, which skips the Edit RHP, so the members page knows to save the workflow itself. */
+    isFastEdit?: boolean;
 };
 
 /** Commits a workflow to onyx in EDIT mode so any sub-page can be entered directly, skipping the Edit RHP. */
-function selectApprovalWorkflowForEdit({workflow, defaultWorkflowMembers, usedApproverEmails, approvers}: SelectApprovalWorkflowForEditParams) {
+function selectApprovalWorkflowForEdit({
+    workflow,
+    defaultWorkflowMembers,
+    usedApproverEmails,
+    approvers,
+    memberEmail,
+    defaultApprovalWorkflow,
+    isFastEdit,
+}: SelectApprovalWorkflowForEditParams) {
     setApprovalWorkflow({
         ...workflow,
         approvers: approvers ?? workflow.approvers,
@@ -376,11 +864,52 @@ function selectApprovalWorkflowForEdit({workflow, defaultWorkflowMembers, usedAp
         action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
         errors: null,
         originalApprovers: workflow.approvers,
+        originalMembers: workflow.members,
+        defaultApprovalWorkflow,
+        memberEmail,
+        isFastEdit,
     });
 }
 
 function clearApprovalWorkflow() {
     Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, null);
+}
+
+type SaveFastEditApprovalWorkflowParams = {
+    approvalWorkflow: ApprovalWorkflowOnyx;
+    policy: OnyxEntry<Policy>;
+    rules: OnyxCollection<Rule>;
+
+    /** Whether the workflow is saved as approval workflow rules rather than on `employeeList` */
+    shouldUseApprovalWorkflowRules: boolean;
+
+    /** The current user's login, which decides whether the Workflows page hides Expensify team members. Without it, they count as shown. */
+    currentUserLogin?: string;
+};
+
+/** Saves the member changes made through the "+N more" shortcut and discards the draft, since no edit page will. */
+function saveFastEditApprovalWorkflow({approvalWorkflow, policy, rules, shouldUseApprovalWorkflowRules, currentUserLogin}: SaveFastEditApprovalWorkflowParams) {
+    // A workflow with everyone in it leaves every other workflow empty, so it becomes the default one
+    const isDefault = approvalWorkflow.isDefault || includesEveryWorkspaceMember(getWorkflowMemberEmails(approvalWorkflow.members), policy?.employeeList);
+    const workflow: ApprovalWorkflow = {...approvalWorkflow, isDefault, approvers: approvalWorkflow.approvers.filter((approver): approver is Approver => !!approver)};
+    const originalMembers = approvalWorkflow.originalMembers ?? [];
+
+    if (shouldUseApprovalWorkflowRules) {
+        updateApprovalWorkflowRules({
+            approvalWorkflow: workflow,
+            initialApprovalWorkflow: {...workflow, members: originalMembers},
+            policy,
+            rules,
+            defaultApprovalWorkflow: approvalWorkflow.defaultApprovalWorkflow,
+            currentUserLogin,
+        });
+    } else {
+        const memberEmails = new Set(workflow.members.map((member) => member.email));
+        const membersToRemove = originalMembers.filter((originalMember) => !memberEmails.has(originalMember.email));
+        updateApprovalWorkflow(workflow, membersToRemove, [], policy);
+    }
+
+    clearApprovalWorkflow();
 }
 
 type ApprovalWorkflowOnyxValidated = Omit<ApprovalWorkflowOnyx, 'approvers'> & {approvers: Approver[]};
@@ -402,14 +931,14 @@ function validateApprovalWorkflow(approvalWorkflow: ApprovalWorkflowOnyx): appro
             errors[`approver-${approverIndex}`] = 'workflowsPage.approverCircularReference';
         }
 
-        // Validate that if overLimitForwardsTo is set, approvalLimit must also be set
-        if (approver?.overLimitForwardsTo && (!approver?.approvalLimit || approver.approvalLimit <= 0)) {
-            errors[`approver-${approverIndex}`] = 'workflowsApprovalLimitPage.enterAmountError';
+        const nonMemberApproverError = getNonMemberApproverError(approver, approvalWorkflow.isDefault);
+        if (nonMemberApproverError) {
+            errors[`approver-${approverIndex}`] = nonMemberApproverError;
         }
 
-        // Validate that if approvalLimit is set, overLimitForwardsTo must also be set
-        if (approver?.approvalLimit && approver.approvalLimit > 0 && !approver?.overLimitForwardsTo) {
-            errors[`approver-${approverIndex}`] = 'workflowsApprovalLimitPage.enterApproverError';
+        const previousOverLimitAmount = approverIndex > 0 ? approvalWorkflow.approvers.at(approverIndex - 1)?.overLimitAmount : undefined;
+        if (isOverLimitAmountBelowPreviousApprover(approver?.overLimitAmount, previousOverLimitAmount)) {
+            errors[`approver-${approverIndex}`] = 'workflowsPage.overLimitAmountBelowPreviousApprover';
         }
     }
 
@@ -427,15 +956,25 @@ function validateApprovalWorkflow(approvalWorkflow: ApprovalWorkflowOnyx): appro
 
 export {
     createApprovalWorkflow,
+    createApprovalWorkflowRules,
+    importApprovalWorkflowRules,
+    removeApprovalWorkflowRules,
+    removeApprovalWorkflowForks,
+    clearApprovalWorkflowRulesErrors,
     updateApprovalWorkflow,
+    updateApprovalWorkflowRules,
     removeApprovalWorkflow,
     setApprovalWorkflowMembers,
+    setApprovalWorkflowPendingInviteMembers,
     setApprovalWorkflowApprover,
     setApprovalWorkflow,
+    initializeApprovalCreationDraft,
     selectApprovalWorkflowForEdit,
     clearApprovalWorkflowApprover,
+    removeApprovalWorkflowApprover,
     clearApprovalWorkflowApprovers,
     clearApprovalWorkflow,
+    saveFastEditApprovalWorkflow,
     validateApprovalWorkflow,
     setApprovalWorkflowIsInitialFlow,
 };

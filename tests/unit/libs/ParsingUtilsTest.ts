@@ -1,8 +1,12 @@
-import {decorateRangesWithShortMentions, getParsedMessageWithShortMentions} from '@libs/ParsingUtils';
+import {decorateRangesWithShortMentions, getParsedMessageWithShortMentions, parseExpensiMarkWithShortMentions} from '@libs/ParsingUtils';
+
+import CONST from '@src/CONST';
 
 import type {MarkdownRange} from '@expensify/react-native-live-markdown';
 
 const TEST_COMPANY_DOMAIN = 'myCompany.com';
+
+jest.unmock('@expensify/react-native-live-markdown');
 
 describe('decorateRangesWithShortMentions', () => {
     test('returns empty list for empty text', () => {
@@ -166,6 +170,19 @@ describe('decorateRangesWithShortMentions', () => {
 describe('getParsedMessageWithShortMentions', () => {
     const availableMentionLogins = ['person@myCompany.com', 'john.doe@myCompany.com', 'steven@someother.org'];
 
+    test('keeps base-62 report IDs as plain text alongside room mentions', () => {
+        // Given a message that includes copied invoice, bill, and formula titles with base-62 report IDs alongside room mentions
+        const text = 'See Invoice #R00SK9Qpc9BY, Bill #R00SK9Qpc9BZ, and Acme #R00SK9Qpc9Ba in #finance or #r00sk9qpc9by';
+
+        // When the message is parsed for sending
+        const result = getParsedMessageWithShortMentions({text, availableMentionLogins, parserOptions: {}});
+
+        // Then base-62 report IDs stay plain text while valid lowercase room names stay room mentions
+        expect(result).toBe(
+            'See Invoice #R00SK9Qpc9BY, Bill #R00SK9Qpc9BZ, and Acme #R00SK9Qpc9Ba in <mention-report>#finance</mention-report> or <mention-report>#r00sk9qpc9by</mention-report>',
+        );
+    });
+
     test('returns text without any mentions unchanged', () => {
         const result = getParsedMessageWithShortMentions({
             text: 'Be the change that you wish to see in the world',
@@ -221,5 +238,29 @@ describe('getParsedMessageWithShortMentions', () => {
     test("returns text with short mention that is followed by special ' char", () => {
         const result = getParsedMessageWithShortMentions({text: `this is @john.doe's mention`, availableMentionLogins, userEmailDomain: TEST_COMPANY_DOMAIN, parserOptions: {}});
         expect(result).toEqual(`this is <mention-user>@john.doe@myCompany.com</mention-user>&#x27;s mention`);
+    });
+});
+
+describe('parseExpensiMarkWithShortMentions', () => {
+    test('parses Markdown up to the App markup limit', () => {
+        // Given a bold Markdown range at the App markup limit, because live formatting must still work through the configured limit.
+        const text = `*${'a'.repeat(CONST.MAX_MARKUP_LENGTH - 2)}*`;
+
+        // When the message is parsed with short-mention support.
+        const result = parseExpensiMarkWithShortMentions(text, [], []);
+
+        // Then the parser should return the bold range instead of stopping at the library's lower default limit.
+        expect(result).toContainEqual({type: 'bold', start: 1, length: CONST.MAX_MARKUP_LENGTH - 2});
+    });
+
+    test('does not highlight base-62 report IDs as room mentions in the composer', () => {
+        // Given composer text containing copied report titles with base-62 report IDs and a workspace room mention
+        const text = 'See Invoice #R00SK9Qpc9BY, Bill #R00SK9Qpc9BZ, and Acme #R00SK9Qpc9Ba in #finance';
+
+        // When live Markdown parses the composer text
+        const result = parseExpensiMarkWithShortMentions(text, [], []);
+
+        // Then only the workspace room receives a mention-report range
+        expect(result).toEqual([{type: 'mention-report', start: text.indexOf('#finance'), length: '#finance'.length}]);
     });
 });

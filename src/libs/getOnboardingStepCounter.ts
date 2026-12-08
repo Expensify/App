@@ -22,7 +22,6 @@ type OnboardingFlowContext = {
 
 type OnboardingStepResult = {
     stepCounter: StepCounterParams;
-    progressBarPercentage: number;
 };
 
 const {ONBOARDING} = SCREENS;
@@ -45,6 +44,7 @@ const screenResolution: Record<OnboardingScreen, OnboardingScreen> = {
 const TRACK_PURPOSE_SUFFIXES = [ONBOARDING.PERSONAL_DETAILS];
 
 const purposeSuffixes = {
+    [ONBOARDING_CHOICES.JOIN_WORKSPACE]: [ONBOARDING.WORK_EMAIL, ONBOARDING.WORK_EMAIL_VALIDATION, ONBOARDING.WORKSPACES],
     [ONBOARDING_CHOICES.MANAGE_TEAM]: [ONBOARDING.EMPLOYEES, ONBOARDING.INTERESTED_FEATURES, ONBOARDING.ACCOUNTING],
     [ONBOARDING_CHOICES.TRACK_BUSINESS]: TRACK_PURPOSE_SUFFIXES,
     [ONBOARDING_CHOICES.TRACK_PERSONAL]: [ONBOARDING.PERSONAL_TRACK_GOAL, ...TRACK_PURPOSE_SUFFIXES],
@@ -63,9 +63,6 @@ const qualifierSuffixes = {
     [ONBOARDING_SIGNUP_QUALIFIERS.SMB]: [ONBOARDING.EMPLOYEES, ONBOARDING.INTERESTED_FEATURES, ONBOARDING.ACCOUNTING],
     [ONBOARDING_SIGNUP_QUALIFIERS.INDIVIDUAL]: null,
 } satisfies Record<ValueOf<typeof ONBOARDING_SIGNUP_QUALIFIERS>, OnboardingScreen[] | null>;
-
-const maxSuffixLength = Math.max(...Object.values(purposeSuffixes).map((s) => s.length));
-const maxPrivateSuffixLength = Math.max(...Object.values(purposeSuffixes).map((s) => s.filter((p) => p !== ONBOARDING.PERSONAL_DETAILS).length));
 
 function getAdjustedSuffix(suffix: OnboardingScreen[], context: OnboardingFlowContext): OnboardingScreen[] {
     if (context.isAccountingEnabled === false) {
@@ -137,11 +134,8 @@ function getOnboardingStepCounter(page: OnboardingScreen, context: OnboardingFlo
         if (index === -1) {
             return undefined;
         }
-        const isPrivateDomain = !context.isFromPublicDomain && !!context.hasAccessibleDomainPolicies;
-        const maxFlowLength = prefix.length + 1 + (isPrivateDomain ? maxPrivateSuffixLength : maxSuffixLength);
         return {
             stepCounter: {step: index + 1},
-            progressBarPercentage: Math.round(((index + 1) / maxFlowLength) * 100),
         };
     }
 
@@ -151,7 +145,6 @@ function getOnboardingStepCounter(page: OnboardingScreen, context: OnboardingFlo
     }
     return {
         stepCounter: {step: index + 1, total: flow.length},
-        progressBarPercentage: Math.round(((index + 1) / flow.length) * 100),
     };
 }
 

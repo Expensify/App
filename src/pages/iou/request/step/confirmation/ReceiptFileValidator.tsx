@@ -1,21 +1,22 @@
 import {isLocalFile as isLocalFileFileUtils} from '@libs/fileDownload/FileUtils';
 import validateReceiptFile from '@libs/fileDownload/validateReceiptFile';
 import {navigateToStartMoneyRequestStep} from '@libs/IOUUtils';
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import {hasAllManuallyEnteredScanFields} from '@libs/TransactionUtils';
 
 import {setMoneyRequestReceipt} from '@userActions/IOU/Receipt';
 import {removeDraftTransactionsByIDs} from '@userActions/TransactionEdit';
 
 import CONST from '@src/CONST';
 import type {IOUAction, IOURequestType, IOUType} from '@src/CONST';
-import ROUTES from '@src/ROUTES';
-import type {Report, Transaction} from '@src/types/onyx';
-import type {Participant} from '@src/types/onyx/IOU';
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
+import type {Transaction} from '@src/types/onyx';
 import type {Receipt} from '@src/types/onyx/Transaction';
+import type {FileObject} from '@src/types/utils/Attachment';
 
-import type {OnyxEntry} from 'react-native-onyx';
-
-import {useEffect} from 'react';
+import {deepEqual} from 'fast-equals';
+import {useEffect, useState} from 'react';
 
 type ReceiptFileValidatorProps = {
     transactions: Transaction[];
@@ -25,8 +26,6 @@ type ReceiptFileValidatorProps = {
     reportID: string;
     action: IOUAction;
     backToReport: string | undefined;
-    report: OnyxEntry<Report>;
-    participants: Participant[];
     draftTransactionIDs: string[] | undefined;
     /**
      * False if an upstream writer is still finalizing transaction receipts. The validator skips
@@ -34,12 +33,20 @@ type ReceiptFileValidatorProps = {
      * the validator.
      */
     isReceiptReady: boolean;
+    /**
+     * Whether the Scan confirmation lets the user fill in the amount / merchant / date themselves (new manual expense
+     * flow). When it does, a scan the user filled in is submitted with an `open` receipt so SmartScan never overwrites
+     * those values.
+     */
+    canEnterScanFieldsManually: boolean;
+    /** Whether the expense goes to a workspace chat, the only destination where a manually entered Scan needs a merchant. */
+    isPolicyExpenseChat: boolean;
     onReceiptFilesChange: (files: Record<string, Receipt>) => void;
 };
 
 /**
- * Side-effect-only component that validates receipt files when transactions,
- * participants, or report change. If blob URLs have expired (e.g. after a
+ * Side-effect-only component that validates receipt files when their validation
+ * inputs change. If blob URLs have expired (e.g. after a
  * browser refresh), navigates the user back to the start of the request flow.
  */
 function ReceiptFileValidator({
@@ -50,12 +57,27 @@ function ReceiptFileValidator({
     reportID,
     action,
     backToReport,
-    report,
-    participants,
     draftTransactionIDs,
     isReceiptReady,
+    canEnterScanFieldsManually,
+    isPolicyExpenseChat,
     onReceiptFilesChange,
 }: ReceiptFileValidatorProps) {
+    const validationInputs = transactions.map(({transactionID, receipt, iouRequestType, isAmountSet, isMerchantSet, isCreatedSet}) => ({
+        transactionID,
+        receipt,
+        iouRequestType,
+        isAmountSet,
+        isMerchantSet,
+        isCreatedSet,
+    }));
+    // Default writes and other unrelated draft edits must not read every receipt again.
+    // Compare by content because Onyx can also replace receipts with equivalent objects.
+    const [stableValidationInputs, setStableValidationInputs] = useState(validationInputs);
+    if (!deepEqual(stableValidationInputs, validationInputs)) {
+        setStableValidationInputs(validationInputs);
+    }
+
     // When the component mounts, if there is a receipt, see if the image can be read from the disk. If not, redirect the user to the starting step of the flow.
     // This is because until the request is saved, the receipt file is only stored in the browsers memory as a blob:// and if the browser is refreshed, then
     // the image ceases to exist. The best way for the user to recover from this is to start over from the start of the request process.
@@ -73,7 +95,7 @@ function ReceiptFileValidator({
         let resetInitialTransactionReceipt = false;
 
         Promise.all(
-            transactions.map((item) => {
+            stableValidationInputs.map((item) => {
                 const itemReceiptFilename = item.receipt?.filename;
                 const itemReceiptPath = item.receipt?.source;
                 const itemReceiptType = item.receipt?.type;
@@ -86,9 +108,9 @@ function ReceiptFileValidator({
                     return Promise.resolve();
                 }
 
-                const onSuccess = (file: File) => {
+                const onSuccess = (file: FileObject) => {
                     const receipt: Receipt = file;
-                    // Rebuilding the receipt from disk makes a fresh File without the trace id from capture, so copy it
+                    // Rebuilding the receipt from disk makes a fresh file object without the trace id from capture, so copy it
                     // back from the saved draft. This keeps the capture, submit, and enqueue logs tied to one receipt.
                     receipt.receiptTraceId = item.receipt?.receiptTraceId;
                     if (item?.receipt?.isTestReceipt) {
@@ -98,7 +120,12 @@ function ReceiptFileValidator({
                         receipt.isTestDriveReceipt = true;
                         receipt.state = CONST.IOU.RECEIPT_STATE.SCAN_COMPLETE;
                     } else {
-                        receipt.state = file && requestType === CONST.IOU.REQUEST_TYPE.MANUAL ? CONST.IOU.RECEIPT_STATE.OPEN : CONST.IOU.RECEIPT_STATE.SCAN_READY;
+                        // A scan whose amount / merchant / date the user filled in themselves is submitted the same way
+                        // as a manual expense with an attached receipt: `open` keeps SmartScan from re-reading the receipt
+                        // and overwriting what the user typed.
+                        const shouldSkipSmartScan =
+                            requestType === CONST.IOU.REQUEST_TYPE.MANUAL || (canEnterScanFieldsManually && hasAllManuallyEnteredScanFields(item, isPolicyExpenseChat));
+                        receipt.state = file && shouldSkipSmartScan ? CONST.IOU.RECEIPT_STATE.OPEN : CONST.IOU.RECEIPT_STATE.SCAN_READY;
                     }
 
                     newReceiptFiles = {...newReceiptFiles, [item.transactionID]: receipt};
@@ -128,7 +155,7 @@ function ReceiptFileValidator({
                 return;
             }
             if (requestType === CONST.IOU.REQUEST_TYPE.MANUAL) {
-                Navigation.navigate(ROUTES.MONEY_REQUEST_STEP_SCAN.getRoute(CONST.IOU.ACTION.CREATE, iouType, initialTransactionID, reportID, Navigation.getActiveRouteWithoutParams()));
+                Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_SCAN.getRoute(CONST.IOU.ACTION.CREATE, iouType, initialTransactionID, reportID)));
                 return;
             }
             removeDraftTransactionsByIDs(draftTransactionIDs, true);
@@ -141,7 +168,19 @@ function ReceiptFileValidator({
             ignore = true;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- draftTransactionIDs is intentionally excluded to avoid re-running on draft changes
-    }, [requestType, iouType, initialTransactionID, reportID, action, backToReport, report, transactions, participants, isReceiptReady, onReceiptFilesChange]);
+    }, [
+        requestType,
+        iouType,
+        initialTransactionID,
+        reportID,
+        action,
+        backToReport,
+        stableValidationInputs,
+        isReceiptReady,
+        canEnterScanFieldsManually,
+        isPolicyExpenseChat,
+        onReceiptFilesChange,
+    ]);
 
     return null;
 }

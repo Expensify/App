@@ -29,7 +29,6 @@ import type {WithReportOrNotFoundProps} from './withReportOrNotFound';
 import withReportOrNotFound from './withReportOrNotFound';
 
 type WithReportAndPrivateNotesOrNotFoundOnyxProps = {
-    /** ID of the current user */
     accountID?: number;
 };
 
@@ -64,8 +63,8 @@ function WithReportAndPrivateNotesOrNotFoundImpl<TProps extends WithReportAndPri
             return;
         }
 
-        getReportPrivateNote(report?.reportID);
-    }, [report?.reportID, isOffline, isPrivateNotesFetchTriggered, isReconnecting]);
+        getReportPrivateNote(report?.reportID, session);
+    }, [report?.reportID, session, isOffline, isPrivateNotesFetchTriggered, isReconnecting]);
 
     const shouldShowFullScreenLoadingIndicator = !isPrivateNotesFetchFinished;
 

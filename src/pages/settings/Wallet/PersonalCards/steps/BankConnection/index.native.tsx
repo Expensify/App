@@ -1,6 +1,6 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import LoadingIndicator from '@components/LoadingIndicator';
 import ScreenWrapper from '@components/ScreenWrapper';
 
@@ -9,8 +9,8 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {getLatestErrorMessage} from '@libs/ErrorUtils';
 import getUAForWebView from '@libs/getUAForWebView';
-import type {SkeletonSpanReasonAttributes} from '@libs/telemetry/useSkeletonSpan';
 
 import PersonalCardsErrorConfirmation from '@pages/settings/Wallet/PersonalCards/PersonalCardsErrorConfirmation';
 import useGetNewPersonalCard from '@pages/settings/Wallet/PersonalCards/useGetNewPersonalCard';
@@ -45,17 +45,9 @@ function BankConnection() {
     const onImportPlaidAccounts = useImportPersonalPlaidAccounts();
     const newCard = useGetNewPersonalCard();
     const isNewCardError = !isEmptyObject(addNewCard?.errors);
-    const fullscreenReasonAttributes: SkeletonSpanReasonAttributes = {
-        context: 'PersonalCardBankConnection',
-    };
-    const activityReasonAttributes: SkeletonSpanReasonAttributes = {
-        context: 'PersonalCardBankConnection',
-        isConnectionCompleted,
-        isPlaid,
-        isNewCardError,
-    };
+    const errorMessage = getLatestErrorMessage(addNewCard) || undefined;
 
-    const renderLoading = () => <LoadingIndicator reasonAttributes={fullscreenReasonAttributes} />;
+    const renderLoading = () => <LoadingIndicator />;
 
     const handleBackButtonPress = () => {
         setAddNewPersonalCardStepAndData({step: CONST.PERSONAL_CARDS.STEP.SELECT_BANK});
@@ -94,7 +86,7 @@ function BankConnection() {
             shouldEnablePickerAvoiding={false}
             shouldEnableMaxHeight
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={headerTitle}
                 onBackButtonPress={handleBackButtonPress}
             />
@@ -119,10 +111,9 @@ function BankConnection() {
                     <ActivityIndicator
                         size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE}
                         style={styles.flex1}
-                        reasonAttributes={activityReasonAttributes}
                     />
                 )}
-                {isNewCardError && <PersonalCardsErrorConfirmation />}
+                {isNewCardError && <PersonalCardsErrorConfirmation errorMessage={errorMessage} />}
             </FullPageOfflineBlockingView>
         </ScreenWrapper>
     );

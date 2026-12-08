@@ -1,5 +1,6 @@
+import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
 import type {CompareItemsCallback, IsItemInSearchCallback, TableColumn, TableData} from '@components/Table';
-import Table from '@components/Table';
+import Table, {composeTableListHeader} from '@components/Table';
 import type {TableEmptyStateProps} from '@components/Table/TableEmptyStates/TableEmptyState';
 
 import useLocalize from '@hooks/useLocalize';
@@ -9,9 +10,12 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import tokenizedSearch from '@libs/tokenizedSearch';
 import type {AvatarSource} from '@libs/UserAvatarUtils';
 
+import {fontScale} from '@styles/typography';
 import variables from '@styles/variables';
 
+import CONST from '@src/CONST';
 import type * as OnyxCommon from '@src/types/onyx/OnyxCommon';
+import type DeepValueOf from '@src/types/utils/DeepValueOf';
 
 import type {ListRenderItemInfo} from '@shopify/flash-list';
 
@@ -35,13 +39,17 @@ type WorkspaceTagTableRowData = TableData & {
     disabled?: boolean;
     errors?: OnyxCommon.Errors;
     pendingAction?: OnyxCommon.PendingAction;
+    /** Whether the enabled toggle has an optimistic update in flight (shows a spinner on the Switch) */
+    pending?: boolean;
     isLocked: boolean;
     isSwitchDisabled?: boolean;
     showEnabledSwitch: boolean;
-    showRequiredSwitch: boolean;
+    /** Only single-level tags opt in. */
+    canEditName?: boolean;
     action: () => void;
     onToggleEnabled?: (enabled: boolean) => void;
-    onToggleRequired?: (required: boolean) => void;
+    /** Provided only when `canEditName` is supported. */
+    onRenameName?: (newName: string) => void;
     onClose: () => void;
 };
 
@@ -55,6 +63,10 @@ type WorkspaceTagsTableProps = {
     shouldShowGLCodeColumn: boolean;
     shouldShowApproverColumn: boolean;
     emptyState: TableEmptyStateProps;
+    headerComponent?: React.ReactElement;
+
+    /** The actions the selected tags support, offered in the floating bar the wide layout shows while rows are selected. */
+    bulkActionOptions?: Array<DropdownOption<DeepValueOf<typeof CONST.POLICY.BULK_ACTION_TYPES>>>;
 };
 
 export default function WorkspaceTagsTable({
@@ -67,6 +79,8 @@ export default function WorkspaceTagsTable({
     hasDependentTags,
     shouldShowGLCodeColumn,
     shouldShowApproverColumn,
+    headerComponent,
+    bulkActionOptions,
 }: WorkspaceTagsTableProps) {
     const styles = useThemeStyles();
     const {translate, localeCompare} = useLocalize();
@@ -75,13 +89,21 @@ export default function WorkspaceTagsTable({
     const shouldUseNarrowTableLayout = shouldUseNarrowLayout || isMediumScreenWidth;
     const shouldShowTagCountColumn = isMultiLevelTags && !shouldUseNarrowTableLayout;
     const shouldShowEnabledColumn = !isMultiLevelTags;
-    const shouldShowRequiredColumn = isMultiLevelTags && !hasDependentTags;
 
-    const tagTableColumns: Array<TableColumn<WorkspaceTagTableColumnKey>> = [
+    const tagTableColumns: Array<TableColumn<WorkspaceTagTableColumnKey, WorkspaceTagTableRowData>> = [
         {
             key: 'name',
             label: translate('common.name'),
-            sortable: true,
+            // Multi-level tag levels keep the order they were imported in, so they can't be re-sorted.
+            sortable: !isMultiLevelTags,
+            styling: {
+                // editableCellHeader matches the padded name cell so the label and value share an edge.
+                containerStyles: [styles.editableCellHeader],
+            },
+            dynamicSizing: {
+                getContentToMeasure: (item) => [{text: item.name, fontSize: fontScale.text}],
+                extraWidth: variables.editableCellChromeWidth,
+            },
         },
         ...(shouldShowGLCodeColumn
             ? [
@@ -89,6 +111,9 @@ export default function WorkspaceTagsTable({
                       key: 'glCode' as const,
                       label: translate('workspace.tags.glCode'),
                       sortable: true,
+                      dynamicSizing: {
+                          getContentToMeasure: (item: WorkspaceTagTableRowData) => (item.glCode ? [{text: item.glCode, fontSize: fontScale.text}] : []),
+                      },
                   },
               ]
             : []),
@@ -98,6 +123,10 @@ export default function WorkspaceTagsTable({
                       key: 'approver' as const,
                       label: translate('common.approver'),
                       sortable: true,
+                      dynamicSizing: {
+                          getContentToMeasure: (item: WorkspaceTagTableRowData) => (item.approverDisplayName ? [{text: item.approverDisplayName, fontSize: fontScale.text}] : []),
+                          extraWidth: variables.tableInlineAvatarCellWidth,
+                      },
                   },
               ]
             : []),
@@ -106,7 +135,7 @@ export default function WorkspaceTagsTable({
                   {
                       key: 'tagCount' as const,
                       label: translate('common.count'),
-                      sortable: true,
+                      sortable: false,
                       width: variables.workspaceTagsTableCountColumnWidth,
                   },
               ]
@@ -119,20 +148,7 @@ export default function WorkspaceTagsTable({
                       sortable: true,
                       width: variables.tableSwitchColumnWidth,
                       styling: {
-                          containerStyles: [styles.justifyContentEnd],
-                      },
-                  },
-              ]
-            : []),
-        ...(shouldShowRequiredColumn
-            ? [
-                  {
-                      key: 'required' as const,
-                      label: translate('common.required'),
-                      sortable: true,
-                      width: variables.tableSwitchColumnWidth,
-                      styling: {
-                          containerStyles: [styles.justifyContentEnd],
+                          alignment: CONST.SEARCH.TABLE_COLUMN_ALIGNMENT.END,
                       },
                   },
               ]
@@ -199,10 +215,18 @@ export default function WorkspaceTagsTable({
         />
     );
 
+    const searchBarComponent = <Table.FilterBar label={translate('workspace.tags.findTag')} />;
+    const tableHeaderComponent = composeTableListHeader(headerComponent, searchBarComponent);
+
     return (
         <Table
+            // useSorting reads initialSortColumn only on mount, so remount the table when switching between single- and multi-level tags.
+            key={isMultiLevelTags ? 'multiLevelTags' : 'singleLevelTags'}
+            shouldUseDynamicColumns
+            columnResizingID={CONST.TABLES.COLUMN_RESIZING_IDS.WORKSPACE_TAGS}
             data={tags}
-            initialSortColumn="name"
+            // Without a sort column, multi-level tags keep their orderWeight (import) order from getTagLists.
+            initialSortColumn={isMultiLevelTags ? undefined : 'name'}
             selectionEnabled={selectionEnabled}
             title={translate('workspace.common.tags')}
             columns={tagTableColumns}
@@ -213,13 +237,14 @@ export default function WorkspaceTagsTable({
             keyExtractor={(tag) => tag.keyForList}
             onRowSelectionChange={onRowSelectionChange}
         >
-            <Table.FilterBar label={translate('workspace.tags.findTag')} />
+            <Table.ListHeader>{tableHeaderComponent}</Table.ListHeader>
             <Table.EmptyState {...emptyState} />
             <Table.NoResultsState />
             <Table.Header />
             <Table.Body />
+            {!!bulkActionOptions && <Table.BulkActionBar options={bulkActionOptions} />}
         </Table>
     );
 }
 
-export type {WorkspaceTagTableRowData, WorkspaceTagTableColumnKey};
+export type {WorkspaceTagTableRowData};

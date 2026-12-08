@@ -1,12 +1,9 @@
-import SkeletonRect from '@components/SkeletonRect';
+import Skeleton from '@components/Skeleton';
 
 import useContainerWidth from '@hooks/useContainerWidth';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import type {SkeletonSpanReasonAttributes} from '@libs/telemetry/useSkeletonSpan';
-import useSkeletonSpan from '@libs/telemetry/useSkeletonSpan';
-
-import React, {useCallback} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
 import ItemListSkeletonView from './ItemListSkeletonView';
@@ -39,43 +36,57 @@ function getExpenseAmountSkeletonWidth(index: number) {
 
 type UnreportedExpensesSkeletonProps = {
     fixedNumberOfItems?: number;
-    reasonAttributes: SkeletonSpanReasonAttributes;
 };
 
-function UnreportedExpensesSkeleton({fixedNumberOfItems, reasonAttributes}: UnreportedExpensesSkeletonProps) {
+function UnreportedExpensesSkeleton({fixedNumberOfItems}: UnreportedExpensesSkeletonProps) {
     const {onLayout, containerWidth: pageWidth} = useContainerWidth(40);
     const styles = useThemeStyles();
-    useSkeletonSpan('UnreportedExpensesSkeleton', reasonAttributes);
+    // Passed only when the skeleton is the footer appended below rows that are already on screen, so it gets a top
+    // divider joining it to the row above instead of rounding its own top corners.
+    const isPaginationFooter = !!fixedNumberOfItems;
 
-    const skeletonItem = useCallback(
-        (args: {itemIndex: number}) => {
-            return (
-                <>
-                    <SkeletonRect
-                        transform={[{translateX: 12}, {translateY: 22}]}
-                        width={20}
-                        height={20}
-                    />
-                    <SkeletonRect
-                        transform={[{translateX: 44}, {translateY: 12}]}
-                        width={36}
-                        height={40}
-                    />
-                    <SkeletonRect
-                        transform={[{translateX: 92}, {translateY: 26}]}
-                        width={getMessageSkeletonWidth(args.itemIndex)}
-                        height={12}
-                    />
-                    <SkeletonRect
-                        transform={[{translateX: pageWidth - 12 - getExpenseAmountSkeletonWidth(args.itemIndex)}, {translateY: 26}]}
-                        width={getExpenseAmountSkeletonWidth(args.itemIndex)}
-                        height={12}
-                    />
-                </>
-            );
-        },
-        [pageWidth],
-    );
+    const skeletonItem = (args: {itemIndex: number}) => {
+        return (
+            <>
+                <Skeleton.Rect
+                    x={16}
+                    y={26}
+                    width={20}
+                    height={20}
+                />
+                <Skeleton.Rect
+                    x={48}
+                    y={16}
+                    width={36}
+                    height={40}
+                />
+                <Skeleton.Rect
+                    x={96}
+                    y={18}
+                    width={getMessageSkeletonWidth(args.itemIndex)}
+                    height={12}
+                />
+                <Skeleton.Rect
+                    x={96}
+                    y={42}
+                    width={60}
+                    height={8}
+                />
+                <Skeleton.Rect
+                    x={pageWidth - 16 - getExpenseAmountSkeletonWidth(args.itemIndex)}
+                    y={18}
+                    width={getExpenseAmountSkeletonWidth(args.itemIndex)}
+                    height={12}
+                />
+                <Skeleton.Rect
+                    x={pageWidth - 16 - 32}
+                    y={42}
+                    width={32}
+                    height={8}
+                />
+            </>
+        );
+    };
 
     return (
         <View
@@ -83,8 +94,10 @@ function UnreportedExpensesSkeleton({fixedNumberOfItems, reasonAttributes}: Unre
             onLayout={onLayout}
         >
             <ItemListSkeletonView
-                itemViewHeight={64}
-                itemViewStyle={[styles.highlightBG, styles.mb2, styles.br2, styles.ml5, styles.mr5]}
+                itemViewHeight={72}
+                itemViewStyle={[styles.highlightBG, styles.mr0]}
+                itemContainerStyle={styles.borderBottom}
+                style={[styles.mh5, styles.overflowHidden, styles.tableBottomRadius, isPaginationFooter ? styles.borderTop : styles.tableTopRadius]}
                 shouldAnimate
                 fixedNumItems={fixedNumberOfItems}
                 renderSkeletonItem={skeletonItem}

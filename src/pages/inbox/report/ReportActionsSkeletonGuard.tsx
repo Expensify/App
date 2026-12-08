@@ -1,16 +1,18 @@
-import useCopySelectionHelper from '@hooks/useCopySelectionHelper';
+import useBackfillWhenNoVisibleActions from '@hooks/useBackfillWhenNoVisibleActions';
+import useCopySelectionEvent from '@hooks/useCopySelectionEvent';
 import {useIsReportLoadPending} from '@hooks/useInFlightRequests';
-import useMarkOpenReportEndOnSkeleton from '@hooks/useMarkOpenReportEndOnSkeleton';
 import usePendingConciergeResponse from '@hooks/usePendingConciergeResponse';
 import useReportActionsListModel from '@hooks/useReportActionsListModel';
-import useStartConciergeSession from '@hooks/useStartConciergeSession';
+
+import {useConciergeChatHistoryActions} from '@pages/inbox/ConciergeChatHistoryContext';
 
 import CONST from '@src/CONST';
 
 import type {ReactNode} from 'react';
 
-import React from 'react';
+import React, {useEffect, useState} from 'react';
 
+import AskConciergeWelcome from './AskConciergeWelcome';
 import {computeReportActionsSkeletonState, ReportActionsListActionsContext, ReportActionsListStateContext} from './ReportActionsListContext';
 import ReportActionsLoadingSkeleton from './ReportActionsLoadingSkeleton';
 
@@ -33,23 +35,51 @@ type ReportActionsSkeletonGuardProps = {
 function ReportActionsSkeletonGuard({reportID, children}: ReportActionsSkeletonGuardProps) {
     const isReportLoadPending = useIsReportLoadPending(reportID);
     const {readinessSignals, state, actions} = useReportActionsListModel(reportID, isReportLoadPending);
-    const {shouldShowLoadingSkeleton, shouldShowDerivedTimingSkeleton, shouldShowInitialSkeleton} = computeReportActionsSkeletonState(readinessSignals);
+    const [hasDisplayedReportActions, setHasDisplayedReportActions] = useState(false);
+    const {shouldShowLoadingSkeleton, shouldShowDerivedTimingSkeleton} = computeReportActionsSkeletonState(readinessSignals, hasDisplayedReportActions);
+    const isListDisplayed = !shouldShowLoadingSkeleton && !shouldShowDerivedTimingSkeleton;
+    // Remember for this mount that the list is on screen, so a load that resumes on reconnect doesn't remount it and lose the scroll position.
+    if (isListDisplayed && !hasDisplayedReportActions) {
+        setHasDisplayedReportActions(true);
+    }
 
-    const {report, isConciergeMainDM, oldestUnreadReportAction, hasOnceLoadedReportActions, hasCachedReportActions} = readinessSignals;
+    const {isMissingReportActions, hasOlderActions, hasNewerActions, isOffline, isLoadingOlderReportActions, hasLoadingOlderReportActionsError, oldestReportActionID} = readinessSignals;
 
     // Side effects that must run whenever the chat list is shown, including while the skeleton renders.
-    useCopySelectionHelper();
+    useCopySelectionEvent();
     usePendingConciergeResponse(reportID);
 
-    useStartConciergeSession({
+    // Opening the chat marks the unread message as read, so expand the history to keep it on screen afterwards.
+    const {setShowFullHistory: setConciergeShowFullHistory} = useConciergeChatHistoryActions();
+    const {hasUnreadConciergeMessageFromOthers} = readinessSignals;
+    useEffect(() => {
+        if (!hasUnreadConciergeMessageFromOthers) {
+            return;
+        }
+        setConciergeShowFullHistory(true);
+    }, [hasUnreadConciergeMessageFromOthers, setConciergeShowFullHistory]);
+
+    useBackfillWhenNoVisibleActions({
         reportID,
-        isConciergeMainDM,
-        oldestUnreadReportAction,
-        hasOnceLoadedReportActions,
-        hasCachedReportActions,
+        isMissingReportActions,
+        hasOlderActions,
+        hasNewerActions,
+        isOffline,
+        isReportLoadPending,
+        isLoadingOlderReportActions,
+        hasLoadingOlderReportActionsError,
+        oldestReportActionID,
+        loadOlderChats: actions.loadOlderChats,
     });
 
-    useMarkOpenReportEndOnSkeleton(report, shouldShowInitialSkeleton);
+    if ((shouldShowLoadingSkeleton || shouldShowDerivedTimingSkeleton) && state.shouldShowConciergeWelcome) {
+        return (
+            <AskConciergeWelcome
+                reportID={reportID}
+                onShowPreviousMessages={actions.handleShowPreviousMessages}
+            />
+        );
+    }
 
     if (shouldShowLoadingSkeleton) {
         return (

@@ -60,7 +60,6 @@ jest.mock('@components/ScreenWrapper', () => {
     MockScreenWrapper.displayName = 'ScreenWrapper';
     return MockScreenWrapper;
 });
-jest.mock('@components/HeaderWithBackButton', () => () => null);
 jest.mock('@components/ActivityIndicator', () => () => <MockView testID="setup-loading-indicator" />);
 jest.mock(
     '@components/BlockingViews/FullPageOfflineBlockingView',
@@ -104,15 +103,18 @@ describe('QuickbooksOnlineSetupPage', () => {
     });
 
     it('disables policy taxes because QBO does not support them', () => {
+        // Given a workspace connecting to QBO, which does not support taxes
+        // When the setup page mounts
         renderQuickbooksOnlineSetupPage();
 
-        expect(mockedEnablePolicyTaxes).toHaveBeenCalledWith(POLICY_ID, false);
+        // Then taxes are disabled without requesting optimistic government rates
+        expect(mockedEnablePolicyTaxes).toHaveBeenCalledWith(POLICY_ID, false, false, {});
     });
 
     it('shows the loading indicator until the authenticated setup URL resolves, then opens a WebView pointing at it', async () => {
         renderQuickbooksOnlineSetupPage();
 
-        expect(mockedGetQuickbooksOnlineSetupLink).toHaveBeenCalledWith(POLICY_ID);
+        expect(mockedGetQuickbooksOnlineSetupLink).toHaveBeenCalledWith(POLICY_ID, false, false);
         expect(mockedGetShortLivedAuthTokenURL).toHaveBeenCalledWith(`https://qbo-setup.example/${POLICY_ID}`);
 
         // Until the short-lived auth token resolves, only the loading indicator should be visible.

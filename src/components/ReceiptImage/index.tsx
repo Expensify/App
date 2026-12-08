@@ -1,9 +1,10 @@
+import DeferredImageWithLoading from '@components/DeferredImageWithLoading';
 import EReceiptStaticThumbnail from '@components/EReceiptStaticThumbnail';
 import EReceiptThumbnail from '@components/EReceiptThumbnail';
 import type {IconSize} from '@components/EReceiptThumbnail';
 import EReceiptWithSizeCalculation from '@components/EReceiptWithSizeCalculation';
 import type {FullScreenLoadingIndicatorIconSize} from '@components/FullscreenLoadingIndicator';
-import ImageWithLoading from '@components/ImageWithLoading';
+import type {ExpoImageStyle} from '@components/Image/types';
 import ReceiptEmptyState from '@components/ReceiptEmptyState';
 import LocalPDFReceiptPreview from '@components/ReportActionItem/LocalPDFReceiptPreview';
 import type {TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
@@ -11,14 +12,14 @@ import ThumbnailImage from '@components/ThumbnailImage';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import type {SkeletonSpanReasonAttributes} from '@libs/telemetry/useSkeletonSpan';
+import getImageRecyclingKey from '@libs/getImageRecyclingKey';
 
 import CONST from '@src/CONST';
 import type {Transaction} from '@src/types/onyx';
 import type {ReceiptSource} from '@src/types/onyx/Transaction';
 import type IconAsset from '@src/types/utils/IconAsset';
 
-import type {ImageResizeMode, ImageStyle, StyleProp, ViewStyle} from 'react-native';
+import type {ImageProps, StyleProp, ViewStyle} from 'react-native';
 
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
@@ -33,7 +34,6 @@ type ReceiptImageProps = (
           /** Transaction ID of the transaction the receipt belongs to */
           transactionID: string;
 
-          /** Whether it is EReceipt */
           isEReceipt: boolean;
 
           /** Whether it is receipt preview thumbnail we are displaying */
@@ -42,7 +42,6 @@ type ReceiptImageProps = (
           /** Url of the receipt image */
           source?: ReceiptSource;
 
-          /** Whether it is a pdf thumbnail we are displaying */
           isPDFThumbnail?: false;
       }
     | {
@@ -83,28 +82,19 @@ type ReceiptImageProps = (
     /** Whether the receipt image requires an authToken */
     isAuthTokenRequired?: boolean;
 
-    /** The file extension of the receipt file */
     fileExtension?: string;
 
     /** number of images displayed in the same parent container */
     iconSize?: IconSize;
 
-    /** The size of the loading indicator */
     loadingIconSize?: FullScreenLoadingIndicatorIconSize;
-
-    /** The style of the loading indicator */
     loadingIndicatorStyles?: StyleProp<ViewStyle>;
-
-    /** Styles applied to the thumbnail container */
     thumbnailContainerStyles?: StyleProp<ViewStyle>;
 
     /** If the image fails to load – show the provided fallback icon */
     fallbackIcon?: IconAsset;
 
-    /** The size of the fallback icon */
     fallbackIconSize?: number;
-
-    /** The color of the fallback icon */
     fallbackIconColor?: string;
 
     /** The background color of fallback icon */
@@ -112,13 +102,6 @@ type ReceiptImageProps = (
 
     isEmptyReceipt?: boolean;
 
-    /** Reason attributes for skeleton span telemetry */
-    reasonAttributes?: SkeletonSpanReasonAttributes;
-
-    /** Callback to be called on pressing the image */
-    onPress?: () => void;
-
-    /** Whether the receipt is a per diem request */
     isPerDiemRequest?: boolean;
 
     /** The transaction data in search */
@@ -133,11 +116,8 @@ type ReceiptImageProps = (
     /** Callback to be called when the image fails to load */
     onLoadFailure?: () => void;
 
-    /** The resize mode of the image */
-    resizeMode?: ImageResizeMode;
-
-    /** Any additional styles to apply */
-    style?: StyleProp<ViewStyle & ImageStyle>;
+    resizeMode?: ImageProps['resizeMode'];
+    style?: StyleProp<ViewStyle & ExpoImageStyle>;
 
     /** Low-resolution URI shown as a placeholder while the full image loads */
     previewUri?: string;
@@ -160,8 +140,6 @@ function ReceiptImage({
     fallbackIconColor,
     fallbackIconBackground,
     isEmptyReceipt = false,
-    reasonAttributes,
-    onPress,
     transactionItem,
     isPerDiemRequest,
     shouldUseFullHeight,
@@ -181,8 +159,7 @@ function ReceiptImage({
         return (
             <ReceiptEmptyState
                 isThumbnail
-                onPress={onPress}
-                disabled={!onPress}
+                disabled
                 shouldUseFullHeight={shouldUseFullHeight}
                 onLoad={onLoad}
             />
@@ -250,20 +227,23 @@ function ReceiptImage({
                 onLoad={onLoad}
                 onLoadFailure={onLoadFailure}
                 resizeMode={resizeMode}
-                reasonAttributes={reasonAttributes}
             />
         );
     }
 
+    const imageSource = typeof source === 'string' ? {uri: source} : source;
+
     return (
-        <ImageWithLoading
+        <DeferredImageWithLoading
+            // Remount on a new source so the next receipt in the same pane doesn't inherit the old load state
+            key={getImageRecyclingKey(imageSource)}
             onLayout={(e) => {
                 if (e.nativeEvent.layout.width !== receiptImageWidth && e.timeStamp - lastUpdateWidthTimestampRef.current > MIN_UPDATE_WIDTH_DIFF) {
                     setReceiptImageWidth(e.nativeEvent.layout.width);
                 }
                 lastUpdateWidthTimestampRef.current = e.timeStamp;
             }}
-            source={typeof source === 'string' ? {uri: source} : source}
+            source={imageSource}
             style={[style, styles.overflowHidden]}
             isAuthTokenRequired={!!isAuthTokenRequired}
             loadingIconSize={loadingIconSize}
@@ -275,7 +255,6 @@ function ReceiptImage({
             imageWidthToCalculateHeight={receiptImageWidth}
             onError={onLoadFailure}
             resizeMode={resizeMode}
-            reasonAttributes={reasonAttributes}
             previewUri={previewUri}
         />
     );

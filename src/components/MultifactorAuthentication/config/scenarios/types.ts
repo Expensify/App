@@ -4,10 +4,12 @@ import type AssertTypesEqual from '@src/types/utils/AssertTypesEqual';
 
 import type {EmptyObject} from 'type-fest';
 
+import type {Payload as AddToDigitalWalletPayload} from './AddToDigitalWallet';
 import type {Payload as AuthorizeTransactionPayload} from './AuthorizeTransaction';
 import type {Payload as ChangePINPayload} from './ChangePIN';
 import type {SCENARIO_NAMES} from './names';
 import type {Payload as RevealPINPayload} from './RevealPIN';
+import type {Payload as ReviewFraudTransactionPayload} from './ReviewFraudTransaction';
 import type {Payload as SetPersonalDetailsAndRevealCardDetailsPayload} from './SetPersonalDetailsAndRevealCardDetails';
 import type {Payload as SetPINOrderCardPayload} from './SetPINOrderCard';
 
@@ -20,9 +22,11 @@ import type {Payload as SetPINOrderCardPayload} from './SetPINOrderCard';
  * below turns a missing or extra entry into a compile error.
  */
 type ScenarioPayloadMap = {
+    [SCENARIO_NAMES.ADD_TO_DIGITAL_WALLET]: AddToDigitalWalletPayload;
     [SCENARIO_NAMES.BIOMETRICS_TEST]: EmptyObject;
     [SCENARIO_NAMES.SET_PIN_ORDER_CARD]: SetPINOrderCardPayload;
     [SCENARIO_NAMES.AUTHORIZE_TRANSACTION]: AuthorizeTransactionPayload;
+    [SCENARIO_NAMES.REVIEW_FRAUD_TRANSACTION]: ReviewFraudTransactionPayload;
     [SCENARIO_NAMES.REVEAL_PIN]: RevealPINPayload;
     [SCENARIO_NAMES.CHANGE_PIN]: ChangePINPayload;
     [SCENARIO_NAMES.SET_PERSONAL_DETAILS_AND_REVEAL_CARD_DETAILS]: SetPersonalDetailsAndRevealCardDetailsPayload;

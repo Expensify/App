@@ -5,12 +5,12 @@ import type CollectionDataSet from '@src/types/utils/CollectionDataSet';
 import type {ValueOf} from 'type-fest';
 
 import type * as OnyxCommon from './OnyxCommon';
+import type {TripData} from './TripData';
 
 /**
  * Model for scheduled called on the report
  */
 type CalendlyCall = {
-    /** Status of the call */
     status: ValueOf<typeof CONST.SCHEDULE_CALL_STATUS>;
 
     /** The account executive the user confirmed the call with */
@@ -19,20 +19,67 @@ type CalendlyCall = {
     /** The selected date and time in YYYY-MM-DD HH:MM:SS format for the call */
     eventTime: string;
 
-    /** Unique identifier of the event  */
     eventURI: string;
 
     /** The time the call was inserted in this NVP in YYYY-MM-DD HH:MM:SS format */
     inserted: string;
 };
 
+/** An approver of a travel booking, as Spotnana sent it */
+type BookingApprover = {
+    /** Name from Spotnana, which may differ from the Expensify display name */
+    name: string;
+
+    /** Email from Spotnana, which may not be an Expensify login */
+    email: string;
+
+    /** The approver's Spotnana user ID */
+    spotnanaUserID: string;
+};
+
+/** The approval state of one travel booking */
+type BookingApproval = OnyxCommon.OnyxValueWithOfflineFeedback<{
+    /** Where the booking is in its approval */
+    status: ValueOf<typeof CONST.TRAVEL.BOOKING_APPROVAL.STATUS>;
+
+    /** Spotnana's approval type */
+    approvalType: ValueOf<typeof CONST.TRAVEL.BOOKING_APPROVAL.TYPE>;
+
+    /** Spotnana's approval ID, needed to send a decision */
+    approvalID: string;
+
+    /** Approvers as Spotnana knows them; `approverAccountIDs` holds their Expensify accounts */
+    approvers?: BookingApprover[];
+
+    /** The approvers' Expensify accounts */
+    approverAccountIDs?: number[];
+
+    /** Spotnana's deadline: a local time and the time zone it is in */
+    deadline?: {
+        /** The deadline's local time, without an offset */
+        iso8601: string;
+
+        /** The time zone of the deadline */
+        zoneId: string;
+    };
+
+    /** The webhook time of the last event applied */
+    timestamp?: string;
+
+    /** Who approved or rejected the booking in Expensify */
+    decidedByAccountID?: number;
+
+    /** Errors from approving or rejecting the booking */
+    errors?: OnyxCommon.Errors;
+}>;
+
+/** The approval state of a trip's bookings, keyed by pnrID */
+type BookingApprovalState = Record<string, BookingApproval>;
+
 /**
  * Guide call schedule
  */
 type GuideCalendlySchedule = {
-    /**
-     * Guide Email
-     */
     guideEmail: string;
     /**
      * Available slots for the guide
@@ -66,6 +113,15 @@ type ReportNameValuePairs = OnyxCommon.OnyxValueWithOfflineFeedback<{
     /** Original reportID that spawned the current report */
     originalID?: string;
 
+    /** On an invoice, the reportID of the bill linked to it. Auth sends it as a number, and an empty value means no bill. */
+    billID?: string | number;
+
+    /** The follow-up support ticket created after this ticket was reopened */
+    reopenedAsReportID?: string;
+
+    /** Set on a thread the backend opened to collect feedback on a Concierge answer, naming the rated action */
+    conciergeFeedbackForReportActionID?: string;
+
     /** Scheduled calls for the user on #admin rooms */
     calendlyCalls?: CalendlyCall[];
 
@@ -81,7 +137,6 @@ type ReportNameValuePairs = OnyxCommon.OnyxValueWithOfflineFeedback<{
         errors?: OnyxCommon.Errors;
     };
 
-    /** The time the report export failed */
     exportFailedTime?: string;
 
     /**
@@ -93,19 +148,33 @@ type ReportNameValuePairs = OnyxCommon.OnyxValueWithOfflineFeedback<{
      */
     agentZeroProcessingRequestIndicator?: Record<string, string | null> | string;
 
-    /** Parent report ID */
     parentReportID?: string;
+
+    /** The trip data for a trip room */
+    tripData?: {
+        /** The start date of a trip */
+        startDate?: string;
+
+        /** The end date of a trip */
+        endDate?: string;
+
+        /** The trip ID in Spotnana */
+        tripID: string;
+
+        payload?: TripData;
+
+        /** Keyed by pnrID; missing when no booking in the trip needs approval */
+        bookingApprovalState?: BookingApprovalState;
+    };
 
     /** Title field configuration copied from policy - presence indicates auto-generated names are allowed */
     // eslint-disable-next-line @typescript-eslint/naming-convention
     expensify_text_title?: {
-        /** Name of the field */
         name: string;
 
         /** Default value assigned to the field */
         defaultValue: string;
 
-        /** Unique id of the field */
         fieldID: string;
 
         /** Position at which the field should show up relative to the other fields */
@@ -117,10 +186,7 @@ type ReportNameValuePairs = OnyxCommon.OnyxValueWithOfflineFeedback<{
         /** Tells if the field is required or not */
         deletable: boolean;
 
-        /** Value of the field */
         value?: string | null;
-
-        /** Value of the target */
         target?: 'expense' | 'invoice' | 'paycheck';
 
         /** Options to select from if field is of type dropdown */
@@ -154,4 +220,4 @@ type ReportNameValuePairsCollectionDataSet = CollectionDataSet<typeof ONYXKEYS.C
 
 export default ReportNameValuePairs;
 
-export type {ReportNameValuePairsCollectionDataSet, CalendlyCall};
+export type {ReportNameValuePairsCollectionDataSet, CalendlyCall, BookingApproval};

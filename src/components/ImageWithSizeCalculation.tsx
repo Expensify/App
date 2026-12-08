@@ -1,13 +1,14 @@
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import getImageRecyclingKey from '@libs/getImageRecyclingKey';
 import Log from '@libs/Log';
-import type {SkeletonSpanReasonAttributes} from '@libs/telemetry/useSkeletonSpan';
 
 import CONST from '@src/CONST';
+import type {SingleImageSource} from '@src/types/utils/ReactNativeCompat';
 
-import type {ImageResizeMode, ImageSourcePropType, StyleProp, ViewStyle} from 'react-native';
+import type {ImageProps, StyleProp, ViewStyle} from 'react-native';
 
-import React, {useMemo} from 'react';
+import React from 'react';
 
 import type {FullScreenLoadingIndicatorIconSize} from './FullscreenLoadingIndicator';
 import type {ImageObjectPosition} from './Image/types';
@@ -25,13 +26,8 @@ type OnLoadNativeEvent = {
 };
 
 type ImageWithSizeCalculationProps = {
-    /** Url for image to display */
-    url: string | ImageSourcePropType;
-
-    /** alt text for the image */
+    url: string | SingleImageSource;
     altText?: string;
-
-    /** Any additional styles to apply */
     style?: StyleProp<ViewStyle>;
 
     /** Callback fired when the image has been measured. */
@@ -42,26 +38,20 @@ type ImageWithSizeCalculationProps = {
     /** Whether the image requires an authToken */
     isAuthTokenRequired: boolean;
 
-    /** The object position of image */
     objectPosition?: ImageObjectPosition;
-
-    /** The size of the loading indicator */
     loadingIconSize?: FullScreenLoadingIndicatorIconSize;
-
-    /** The style of the loading indicator */
     loadingIndicatorStyles?: StyleProp<ViewStyle>;
 
     /** Callback to be called when the image loads */
     onLoad?: (event: {nativeEvent: {width: number; height: number}}) => void;
 
-    /** The resize mode of the image */
-    resizeMode?: ImageResizeMode;
-
-    /** Reason attributes for skeleton span telemetry */
-    reasonAttributes?: SkeletonSpanReasonAttributes;
+    resizeMode?: ImageProps['resizeMode'];
 
     /** Low-resolution URI shown as a placeholder while the full image loads */
     previewUri?: string;
+
+    /** Identity of the picture for the native image view, see BaseImageProps */
+    recyclingKey?: string;
 };
 
 /**
@@ -82,20 +72,24 @@ function ImageWithSizeCalculation({
     loadingIndicatorStyles,
     onLoad,
     resizeMode,
-    reasonAttributes,
     previewUri,
+    recyclingKey,
 }: ImageWithSizeCalculationProps) {
     const styles = useThemeStyles();
 
-    const source = useMemo(() => (typeof url === 'string' ? {uri: url} : url), [url]);
+    const source = typeof url === 'string' ? {uri: url} : url;
 
     const onError = () => {
-        Log.hmmm('Unable to fetch image to calculate size', {url});
+        Log.hmmm('Unable to fetch image to calculate size');
         onLoadFailure?.();
     };
 
     return (
+        // Thumbnails are sized for the image alone, so the Retry notice would be clipped inside them.
         <ImageWithLoading
+            // Remount on a new picture so a recycled row doesn't inherit the old stall state. Native blanks the view on a
+            // remount, so a new URI for the same picture (chat upload, upgraded scan) keeps the same key
+            key={recyclingKey ?? getImageRecyclingKey(source)}
             containerStyles={[styles.w100, styles.h100, style]}
             style={[styles.w100, styles.h100]}
             source={source}
@@ -113,12 +107,13 @@ function ImageWithSizeCalculation({
             objectPosition={objectPosition}
             loadingIconSize={loadingIconSize}
             loadingIndicatorStyles={loadingIndicatorStyles}
-            reasonAttributes={reasonAttributes}
             previewUri={previewUri}
+            recyclingKey={recyclingKey}
+            shouldShowTimeoutNotice={false}
         />
     );
 }
 
 ImageWithSizeCalculation.displayName = 'ImageWithSizeCalculation';
 
-export default React.memo(ImageWithSizeCalculation);
+export default ImageWithSizeCalculation;

@@ -1,5 +1,5 @@
 import findFocusedRouteWithOnyxTabGuard from '@libs/Navigation/helpers/findFocusedRouteWithOnyxTabGuard';
-import {getMatchingFullScreenRoute} from '@libs/Navigation/helpers/getAdaptedStateFromPath';
+import getMatchingFullScreenRoute from '@libs/Navigation/helpers/getMatchingFullScreenRoute';
 import getStateFromPath from '@libs/Navigation/helpers/getStateFromPath';
 
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -13,10 +13,6 @@ jest.mock('@libs/Navigation/linkingConfig/config', () => ({
     dynamicTabPatternToTabPaths: new Map(),
 }));
 
-jest.mock('@libs/ReportUtils', () => ({
-    getReportOrDraftReport: jest.fn(),
-}));
-
 jest.mock('@libs/Navigation/helpers/getStateFromPath', () => jest.fn());
 jest.mock('@libs/Navigation/helpers/findFocusedRouteWithOnyxTabGuard', () => jest.fn());
 
@@ -27,6 +23,7 @@ jest.mock('@libs/Navigation/linkingConfig/RELATIONS', () => {
     return {
         RHP_TO_DOMAIN: {},
         RHP_TO_HOME: {Home: 'home'},
+        RHP_TO_INSIGHTS: {},
         RHP_TO_SEARCH: {},
         // Deeplink-only mapping: create-flow entry points resolve to the Search fullscreen under the RHP.
         RHP_TO_SEARCH_DEEPLINK: {
@@ -55,8 +52,8 @@ jest.mock('@src/ROUTES', () => ({
 }));
 
 describe('getMatchingFullScreenRoute - dynamic suffix', () => {
-    const mockGetStateFromPath = getStateFromPath as jest.Mock;
-    const mockFindFocusedRouteWithOnyxTabGuard = findFocusedRouteWithOnyxTabGuard as jest.Mock;
+    const mockGetStateFromPath = jest.mocked(getStateFromPath);
+    const mockFindFocusedRouteWithOnyxTabGuard = jest.mocked(findFocusedRouteWithOnyxTabGuard);
 
     beforeEach(() => {
         jest.clearAllMocks();
@@ -72,8 +69,14 @@ describe('getMatchingFullScreenRoute - dynamic suffix', () => {
             routes: [{name: 'BaseScreen'}, fullScreenRoute],
             index: 1,
         };
+        const expectedStrippedPath = '/base';
 
-        mockGetStateFromPath.mockImplementation((path: string) => (path === '/base' ? basePathState : undefined));
+        mockGetStateFromPath.mockImplementation((path) => {
+            if (String(path) !== expectedStrippedPath) {
+                throw new Error(`Unexpected path: ${path}`);
+            }
+            return basePathState;
+        });
 
         const result = getMatchingFullScreenRoute(route);
 
@@ -91,8 +94,14 @@ describe('getMatchingFullScreenRoute - dynamic suffix', () => {
             routes: [{name: 'BaseScreen'}, fullScreenRoute],
             index: 1,
         };
+        const expectedStrippedPath = '/base/suffix-a';
 
-        mockGetStateFromPath.mockImplementation((path: string) => (path === '/base/suffix-a' ? basePathState : undefined));
+        mockGetStateFromPath.mockImplementation((path) => {
+            if (String(path) !== expectedStrippedPath) {
+                throw new Error(`Unexpected path: ${path}`);
+            }
+            return basePathState;
+        });
 
         const result = getMatchingFullScreenRoute(route);
 
@@ -111,8 +120,14 @@ describe('getMatchingFullScreenRoute - dynamic suffix', () => {
             routes: [{name: 'BaseScreen'}, fullScreenRoute],
             index: 1,
         };
+        const expectedStrippedPath = '/base/deep/suffix-a';
 
-        mockGetStateFromPath.mockImplementation((path: string) => (path === '/base/deep/suffix-a' ? basePathState : undefined));
+        mockGetStateFromPath.mockImplementation((path) => {
+            if (String(path) !== expectedStrippedPath) {
+                throw new Error(`Unexpected path: ${path}`);
+            }
+            return basePathState;
+        });
 
         const result = getMatchingFullScreenRoute(route);
 
@@ -139,8 +154,14 @@ describe('getMatchingFullScreenRoute - dynamic suffix', () => {
             ],
             index: 0,
         };
+        const expectedStrippedPath = '/base';
 
-        mockGetStateFromPath.mockImplementation((path: string) => (path === '/base' ? basePathState : undefined));
+        mockGetStateFromPath.mockImplementation((path) => {
+            if (String(path) !== expectedStrippedPath) {
+                throw new Error(`Unexpected path: ${path}`);
+            }
+            return basePathState;
+        });
         mockFindFocusedRouteWithOnyxTabGuard.mockReturnValue(nestedFocusedRoute);
 
         const result = getMatchingFullScreenRoute(route);
@@ -160,8 +181,14 @@ describe('getMatchingFullScreenRoute - dynamic suffix', () => {
             routes: [{name: SCREENS.NOT_FOUND, path: '/invalid/base/suffix-a'}],
             index: 0,
         };
+        const expectedStrippedPath = '/invalid/base/suffix-a';
 
-        mockGetStateFromPath.mockImplementation((path: string) => (path === '/invalid/base/suffix-a' ? invalidRouteState : undefined));
+        mockGetStateFromPath.mockImplementation((path) => {
+            if (String(path) !== expectedStrippedPath) {
+                throw new Error(`Unexpected path: ${path}`);
+            }
+            return invalidRouteState;
+        });
 
         const result = getMatchingFullScreenRoute(route);
 
@@ -181,12 +208,29 @@ describe('getMatchingFullScreenRoute - dynamic suffix', () => {
         expect(result).toBeUndefined();
     });
 
+    it('should not treat a static screen as dynamic when its path ends like a dynamic suffix', () => {
+        // Given a static screen whose own path happens to end with a registered dynamic suffix, like `settings/card/:cardID` and `card/:cardID`
+        const route = {
+            name: 'StaticScreen',
+            path: '/settings/suffix-a',
+        };
+        mockGetStateFromPath.mockReturnValue({routes: [{name: 'BaseScreen'}, {name: SCREENS.HOME}], index: 1});
+
+        // When the full screen route under it is looked up during in-app navigation
+        const result = getMatchingFullScreenRoute(route);
+
+        // Then nothing is matched, so the page the user came from stays under the RHP instead of being swapped for the stripped base path
+        expect(mockGetStateFromPath).not.toHaveBeenCalled();
+        expect(result).toBeUndefined();
+    });
+
     it('should return undefined when path has dynamic suffix but base path state is undefined', () => {
         const route = {
             name: 'DynamicScreen',
             path: '/broken/path/suffix-a/suffix-b',
         };
 
+        // @ts-expect-error -- Intentionally exercise the consumer's defensive handling of an invalid undefined producer result.
         mockGetStateFromPath.mockReturnValue(undefined);
 
         const result = getMatchingFullScreenRoute(route);
@@ -206,9 +250,10 @@ describe('getMatchingFullScreenRoute - dynamic suffix', () => {
             routes: [{name: 'BaseScreen'}, fullScreenRoute],
             index: 1,
         };
+        const expectedStrippedPath = '/base';
 
-        mockGetStateFromPath.mockImplementation((path: string) => {
-            if (path === '/base') {
+        mockGetStateFromPath.mockImplementation((path) => {
+            if (String(path) === expectedStrippedPath) {
                 return basePathState;
             }
             return {routes: [{name: 'WrongScreen'}], index: 0};

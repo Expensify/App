@@ -4,6 +4,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import Navigation from '@libs/Navigation/Navigation';
+import navigationRef from '@libs/Navigation/navigationRef';
 
 import CONST from '@src/CONST';
 
@@ -16,8 +17,8 @@ jest.mock('@libs/getIsNarrowLayout', () => jest.fn());
 
 jest.mock('@pages/inbox/sidebar/NavigationTabBarAvatar');
 
-const mockedGetIsNarrowLayout = getIsNarrowLayout as jest.MockedFunction<typeof getIsNarrowLayout>;
-const mockedUseResponsiveLayout = useResponsiveLayout as jest.MockedFunction<typeof useResponsiveLayout>;
+const mockedGetIsNarrowLayout = jest.mocked(getIsNarrowLayout);
+const mockedUseResponsiveLayout = jest.mocked(useResponsiveLayout);
 
 describe('Navigation', () => {
     beforeEach(() => {
@@ -41,7 +42,7 @@ describe('Navigation', () => {
                 />,
             );
 
-            expect(Navigation.isValidateLoginFlow()).toBe(true);
+            expect(Navigation.isValidateLoginFlow(navigationRef.getRootState())).toBe(true);
         });
     });
 });

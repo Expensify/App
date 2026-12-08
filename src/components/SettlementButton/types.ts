@@ -6,7 +6,7 @@ import type {Route} from '@src/ROUTES';
 import type {Report} from '@src/types/onyx';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 import type AnchorAlignment from '@src/types/utils/AnchorAlignment';
-import type WithSentryLabel from '@src/types/utils/SentryLabel';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {StyleProp, ViewStyle} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
@@ -22,9 +22,9 @@ type PaymentActionParams = {
     policyID?: string;
 };
 
-type SettlementButtonProps = WithSentryLabel & {
+type SettlementButtonProps = WithRequiredSentryLabel & {
     /** Callback to execute when this button is pressed. Receives payment action params. */
-    onPress: (params: PaymentActionParams) => void;
+    onPress: (params: PaymentActionParams) => void | Promise<void>;
 
     /** Callback when the payment options popover is shown */
     onPaymentOptionsShow?: () => void;
@@ -47,37 +47,23 @@ type SettlementButtonProps = WithSentryLabel & {
     /** The IOU/Expense report we are paying */
     iouReport?: OnyxEntry<Report>;
 
-    /** Should we show the payment options? */
     shouldHidePaymentOptions?: boolean;
-
-    /** Should we show the payment options? */
-    shouldShowApproveButton?: boolean;
-
-    /** Should approve button be disabled? */
-    shouldDisableApproveButton?: boolean;
 
     /** The policyID of the report we are paying */
     policyID: string | undefined;
 
-    /** Additional styles to add to the component */
     style?: StyleProp<ViewStyle>;
-
-    /** Additional styles to add to the component wrapper */
     wrapperStyle?: StyleProp<ViewStyle>;
-
-    /** Additional styles to add to the component when it's disabled */
     disabledStyle?: StyleProp<ViewStyle>;
 
     /** Total money amount in form <currency><amount> */
     formattedAmount?: string;
 
-    /** The size of the button */
     size?: ValueOf<typeof CONST.BUTTON_SIZE>;
 
     /** Route for the Add Debit Card screen for a given navigation stack */
     addDebitCardRoute?: Route;
 
-    /** Whether the button should be disabled */
     isDisabled?: boolean;
 
     /** Whether the button should stay visually normal even when disabled. */
@@ -92,22 +78,15 @@ type SettlementButtonProps = WithSentryLabel & {
     /** The anchor alignment of the popover menu for KYC wall popover */
     kycWallAnchorAlignment?: AnchorAlignment;
 
-    /** Whether the personal bank account option should be shown */
     shouldShowPersonalBankAccountOption?: boolean;
 
     /** The priority to assign the enter key event listener to buttons. 0 is the highest priority. */
     enterKeyEventListenerPriority?: number;
 
-    /** Callback to open confirmation modal if any of the transactions is on HOLD */
-    confirmApproval?: () => void;
-
     /** Whether to use keyboard shortcuts for confirmation or not */
     useKeyboardShortcuts?: boolean;
 
-    /** Whether we only show pay elsewhere button */
     onlyShowPayElsewhere?: boolean;
-
-    /** Whether to use short form for the button */
     shouldUseShortForm?: boolean;
 
     /** Whether we the report has only held expenses */

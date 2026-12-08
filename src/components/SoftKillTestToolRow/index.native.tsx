@@ -1,11 +1,11 @@
-import Button from '@components/ButtonComposed';
+import Button from '@components/Button';
 import TestToolRow from '@components/TestToolRow';
 
 import useLocalize from '@hooks/useLocalize';
 
-import CONST from '@src/CONST';
+import NativeModules from '@libs/NativeModules';
 
-import {NativeModules} from 'react-native';
+import CONST from '@src/CONST';
 
 export default function SoftKillTestToolRow() {
     const {translate} = useLocalize();
@@ -13,6 +13,7 @@ export default function SoftKillTestToolRow() {
     return (
         <TestToolRow title={translate('initialSettingsPage.troubleshoot.softKillTheApp')}>
             <Button
+                sentryLabel={CONST.SENTRY_LABEL.TEST_TOOL_MENU.SOFT_KILL_APP}
                 size={CONST.BUTTON_SIZE.SMALL}
                 onPress={() => NativeModules.TestToolsBridge.softKillApp()}
             >

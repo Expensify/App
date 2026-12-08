@@ -1,5 +1,10 @@
-import {resolveDuplicationConflictAction, resolveReconnectDuplicationConflictAction} from '@libs/actions/RequestConflictUtils';
+import {resolveOpenAppDuplicationConflictAction, resolveReconnectDuplicationConflictAction, resolveReplaceReceiptConflicts} from '@libs/actions/RequestConflictUtils';
 import {isClientTheLeader} from '@libs/ActiveClientManager';
+import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
+import type {WriteCommand} from '@libs/API/types';
+import {WRITE_COMMANDS} from '@libs/API/types';
+import Log from '@libs/Log';
+import {SUPPORTAL_DENIAL_MESSAGE} from '@libs/Network/isUnauthorizedSupportalResponse';
 import * as NetworkState from '@libs/NetworkState';
 
 import {clear as clearPersistedRequests, getAll, getLength, getOngoingRequest, updateOngoingRequest} from '@userActions/PersistedRequests';
@@ -13,6 +18,7 @@ import Onyx from 'react-native-onyx';
 
 import type Request from '../../src/types/onyx/Request';
 import type {AnyRequest, ConflictActionData} from '../../src/types/onyx/Request';
+import type Response from '../../src/types/onyx/Response';
 import type {MockFetch} from '../utils/TestHelper';
 
 import * as SequentialQueue from '../../src/libs/Network/SequentialQueue';
@@ -25,6 +31,7 @@ jest.mock('@libs/ActiveClientManager', () => ({
     isClientTheLeader: jest.fn(() => true),
     isReady: jest.fn(() => Promise.resolve()),
     init: jest.fn(),
+    getLogTab: jest.fn(),
 }));
 const mockedIsClientTheLeader = jest.mocked(isClientTheLeader);
 
@@ -157,6 +164,33 @@ describe('SequentialQueue', () => {
         }
     });
 
+    it('should keep the latest replacement after its dependencies and before an immediately queued detach', async () => {
+        SequentialQueue.pause();
+        try {
+            // Given an upload followed by the request that opens its transaction thread
+            await SequentialQueue.push({command: WRITE_COMMANDS.REPLACE_RECEIPT, data: {transactionID: '1', receiptState: 'first'}});
+            await SequentialQueue.push({command: WRITE_COMMANDS.OPEN_REPORT, data: {reportID: '2'}});
+
+            // When a new upload supersedes it and a detach is queued without waiting for persistence
+            const replacementPush = SequentialQueue.push({
+                command: WRITE_COMMANDS.REPLACE_RECEIPT,
+                data: {transactionID: '1', receiptState: 'latest'},
+                checkAndFixConflictingRequest: (persistedRequests) => resolveReplaceReceiptConflicts(persistedRequests, '1'),
+            });
+            const detachPush = SequentialQueue.push({command: WRITE_COMMANDS.DETACH_RECEIPT, data: {transactionID: '1'}});
+            await Promise.all([replacementPush, detachPush]);
+
+            // Then the dependency precedes the surviving upload, and the final detach cannot be overtaken
+            expect(getAll().map((queuedRequest) => [queuedRequest.command, queuedRequest.data?.receiptState])).toEqual([
+                [WRITE_COMMANDS.OPEN_REPORT, undefined],
+                [WRITE_COMMANDS.REPLACE_RECEIPT, 'latest'],
+                [WRITE_COMMANDS.DETACH_RECEIPT, undefined],
+            ]);
+        } finally {
+            SequentialQueue.unpause();
+        }
+    });
+
     it('should push two requests with conflict resolution and push', () => {
         SequentialQueue.push(request);
         const requestWithConflictResolution: Request<never> = {
@@ -210,6 +244,31 @@ describe('SequentialQueue', () => {
 
             // The new request is in the persisted queue with the expected accountID.
             expect(getAll().some((r) => r.data?.accountID === 56789)).toBe(true);
+        } finally {
+            await mockFetch.resume();
+        }
+    });
+
+    it('keeps an ongoing receipt upload while collapsing only waiting replacements', async () => {
+        // Given an upload that may already have reached the server
+        mockFetch.pause();
+        try {
+            await SequentialQueue.push({command: WRITE_COMMANDS.REPLACE_RECEIPT, data: {transactionID: '1', receiptState: 'ongoing'}});
+            await waitForBatchedUpdates();
+            expect(getOngoingRequest()?.data?.receiptState).toBe('ongoing');
+
+            // When two newer receipt uploads are queued while it is in flight
+            for (const receiptState of ['waiting', 'latest']) {
+                await SequentialQueue.push({
+                    command: WRITE_COMMANDS.REPLACE_RECEIPT,
+                    data: {transactionID: '1', receiptState},
+                    checkAndFixConflictingRequest: (persistedRequests) => resolveReplaceReceiptConflicts(persistedRequests, '1'),
+                });
+            }
+
+            // Then the ongoing request survives and only the latest waiting file remains
+            expect(getOngoingRequest()?.data?.receiptState).toBe('ongoing');
+            expect(getAll()).toEqual([expect.objectContaining({data: expect.objectContaining({receiptState: 'latest'})})]);
         } finally {
             await mockFetch.resume();
         }
@@ -346,7 +405,7 @@ describe('SequentialQueue', () => {
                     return;
                 }
 
-                Onyx.disconnect(connectionId);
+                connectionId.unsubscribe();
                 expect(ongoingRequest).toEqual(persistedRequest);
                 expect(ongoingRequest).toEqual(getOngoingRequest());
                 expect(getAll().length).toBe(0);
@@ -416,6 +475,80 @@ describe('SequentialQueue', () => {
         }
     });
 
+    it('should log a [Receipt] gaveUp line when a receipt-bearing request is abandoned after exhausting its retries', async () => {
+        await Onyx.set(ONYXKEYS.NETWORK, {shouldFailAllRequests: false, shouldForceOffline: false});
+        await clearPersistedRequests();
+        await waitForBatchedUpdates();
+
+        const offlineSpy = jest.spyOn(NetworkState, 'getIsOffline').mockReturnValue(false);
+        const sleepSpy = jest.spyOn(SequentialQueue.sequentialQueueRequestThrottle, 'sleep').mockRejectedValue(undefined);
+        const processSpy = jest.spyOn(RequestModule, 'processWithMiddleware').mockRejectedValue(new Error(CONST.ERROR.FAILED_TO_FETCH));
+        const logAlertSpy = jest.spyOn(Log, 'alert').mockImplementation(() => {});
+
+        try {
+            const receiptRequest: Request<never> = {
+                command: WRITE_COMMANDS.REQUEST_MONEY,
+                data: {transactionID: '5678', receipt: {source: 'file:///Receipts-Upload/receipt.jpg', receiptTraceId: 'trace-abandoned'}},
+            };
+            SequentialQueue.push(receiptRequest);
+            await waitForBatchedUpdates();
+
+            expect(logAlertSpy).toHaveBeenCalledWith(
+                expect.stringContaining('gaveUp'),
+                expect.objectContaining({
+                    event: 'gaveUp',
+                    receiptTraceId: 'trace-abandoned',
+                    transactionID: '5678',
+                    command: WRITE_COMMANDS.REQUEST_MONEY,
+                }),
+            );
+
+            expect(sleepSpy).toHaveBeenCalled();
+
+            expect(getAll().length).toBe(0);
+        } finally {
+            offlineSpy.mockRestore();
+            sleepSpy.mockRestore();
+            processSpy.mockRestore();
+            logAlertSpy.mockRestore();
+        }
+    });
+
+    it('should log a [Receipt] rolledBack line when every request is set to fail', async () => {
+        // Given the network is set to fail every request, which applies each request's failure data
+        await Onyx.set(ONYXKEYS.NETWORK, {shouldFailAllRequests: true, shouldForceOffline: false});
+        await clearPersistedRequests();
+        await waitForBatchedUpdates();
+
+        const offlineSpy = jest.spyOn(NetworkState, 'getIsOffline').mockReturnValue(false);
+        const processSpy = jest.spyOn(RequestModule, 'processWithMiddleware').mockRejectedValue(new Error(CONST.ERROR.FAILED_TO_FETCH));
+        const logInfoSpy = jest.spyOn(Log, 'info');
+
+        try {
+            // When a merchant edit with failure data for its transaction goes through the queue
+            const editRequest: Request<OnyxKey> = {
+                command: WRITE_COMMANDS.UPDATE_MONEY_REQUEST_MERCHANT,
+                data: {transactionID: '91'},
+                failureData: [{key: `${ONYXKEYS.COLLECTION.TRANSACTION}91`, onyxMethod: 'merge', value: {merchant: 'Old merchant'}}],
+            };
+            SequentialQueue.push(editRequest);
+            await waitForBatchedUpdates();
+
+            // Then the rollback is logged with the reason and the reverted field name, so the dashboard can count it
+            expect(logInfoSpy).toHaveBeenCalledWith(
+                expect.stringContaining('rolled back'),
+                false,
+                expect.objectContaining({event: 'rolledBack', trigger: 'failAll', transactionID: '91', revertedTransactionFields: 'merchant'}),
+            );
+            expect(getAll().length).toBe(0);
+        } finally {
+            offlineSpy.mockRestore();
+            processSpy.mockRestore();
+            logInfoSpy.mockRestore();
+            await Onyx.set(ONYXKEYS.NETWORK, {shouldFailAllRequests: false, shouldForceOffline: false});
+        }
+    });
+
     it('should reset the shared throttle when the queue stops because the app went offline', async () => {
         const offlineSpy = jest.spyOn(NetworkState, 'getIsOffline').mockReturnValue(false);
         mockFetch.mockRejectedValue(new Error(CONST.ERROR.FAILED_TO_FETCH));
@@ -440,6 +573,98 @@ describe('SequentialQueue', () => {
             offlineSpy.mockRestore();
         }
     });
+
+    it('keeps and sends a write the leader queued when a follower tab writes back a stale copy of the queue', async () => {
+        // Given a leader with a paused queue holding two requests and a newer approval
+        const processSpy = jest.spyOn(RequestModule, 'processWithMiddleware').mockResolvedValue({jsonCode: CONST.JSON_CODE.SUCCESS});
+        const readNewestAction: AnyRequest = {command: WRITE_COMMANDS.READ_NEWEST_ACTION, requestIndex: 1};
+        const openReport: AnyRequest = {command: WRITE_COMMANDS.OPEN_REPORT, requestIndex: 2};
+        const approveMoneyRequest: AnyRequest = {command: WRITE_COMMANDS.APPROVE_MONEY_REQUEST, requestIndex: 3};
+
+        try {
+            SequentialQueue.pause();
+            await SequentialQueue.push(readNewestAction);
+            await SequentialQueue.push(openReport);
+            await SequentialQueue.push(approveMoneyRequest);
+            await waitForBatchedUpdates();
+
+            // When a follower tab's copy of the queue, saved before the approval, lands in shared storage
+            await Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, [readNewestAction, openReport]);
+            await waitForBatchedUpdates();
+
+            // Then the leader still sends the approval once the queue resumes
+            SequentialQueue.unpause();
+            await SequentialQueue.waitForIdle();
+            await waitForBatchedUpdates();
+            expect(processSpy.mock.calls.map(([sentRequest]) => sentRequest.command)).toEqual([
+                WRITE_COMMANDS.READ_NEWEST_ACTION,
+                WRITE_COMMANDS.OPEN_REPORT,
+                WRITE_COMMANDS.APPROVE_MONEY_REQUEST,
+            ]);
+        } finally {
+            processSpy.mockRestore();
+        }
+    });
+
+    it('clears a pending Concierge turn when a queued write fails permanently with shouldFailAllRequests', async () => {
+        // Given a Concierge message with a local pending turn and simulated permanent failures enabled.
+        const reportID = '9001';
+        const reportActionID = 'action-fail-1';
+        AgentZeroOptimisticStore.addTurn(reportID, CONST.ACCOUNT_ID.CONCIERGE, null, {
+            questionReportActionID: reportActionID,
+            responseReportActionID: 'reply-fail-1',
+        });
+        await Onyx.merge(ONYXKEYS.NETWORK, {shouldFailAllRequests: true});
+        await waitForBatchedUpdates();
+        const processSpy = jest.spyOn(RequestModule, 'processWithMiddleware').mockRejectedValueOnce(new Error(CONST.ERROR.FAILED_TO_FETCH));
+
+        try {
+            // When SequentialQueue drops the request and applies failureData.
+            await SequentialQueue.push({
+                command: WRITE_COMMANDS.ADD_COMMENT,
+                data: {reportActionID},
+                conciergeProcessingReportID: reportID,
+                failureData: [],
+            });
+            await SequentialQueue.waitForIdle();
+            await waitForBatchedUpdates();
+
+            // Then the local Concierge turn is cleared instead of staying stuck for 120s.
+            expect(AgentZeroOptimisticStore.getEntry(reportID, CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
+        } finally {
+            processSpy.mockRestore();
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldFailAllRequests: false});
+            AgentZeroOptimisticStore.clear(reportID, CONST.ACCOUNT_ID.CONCIERGE);
+        }
+    });
+
+    it('keeps a pending Concierge turn when a retried write rejects with DUPLICATE_RECORD', async () => {
+        // Given a Concierge message whose first attempt may have already reached the server.
+        const reportID = '9002';
+        const reportActionID = 'action-dup-1';
+        AgentZeroOptimisticStore.addTurn(reportID, CONST.ACCOUNT_ID.CONCIERGE, null, {
+            questionReportActionID: reportActionID,
+            responseReportActionID: 'reply-dup-1',
+        });
+        const processSpy = jest.spyOn(RequestModule, 'processWithMiddleware').mockRejectedValueOnce(new Error(CONST.ERROR.DUPLICATE_RECORD));
+
+        try {
+            // When SequentialQueue drops the duplicate retry without applying failureData.
+            await SequentialQueue.push({
+                command: WRITE_COMMANDS.ADD_COMMENT,
+                data: {reportActionID},
+                conciergeProcessingReportID: reportID,
+            });
+            await SequentialQueue.waitForIdle();
+            await waitForBatchedUpdates();
+
+            // Then the pending turn remains waiting for the server reply or completion.
+            expect(AgentZeroOptimisticStore.getEntry(reportID, CONST.ACCOUNT_ID.CONCIERGE)?.turns.map((turn) => turn.questionReportActionID)).toEqual([reportActionID]);
+        } finally {
+            processSpy.mockRestore();
+            AgentZeroOptimisticStore.clear(reportID, CONST.ACCOUNT_ID.CONCIERGE);
+        }
+    });
 });
 
 describe('SequentialQueue - reconnect coverage collapse', () => {
@@ -454,13 +679,11 @@ describe('SequentialQueue - reconnect coverage collapse', () => {
         } as Request<TKey>;
     }
 
-    // Build an OpenApp wired exactly as API.writeWithNoDuplicatesConflictAction(OPEN_APP) does: the generic
-    // resolver dedupes by command against the waiting queue only and never reads the in-flight request.
-    function makeOpenAppRequest<TKey extends OnyxKey = never>(overrides: {data?: Record<string, unknown>} & Partial<Request<TKey>> = {}): Request<TKey> {
+    // Build an OpenApp wired as API.writeWithNoDuplicatesOpenAppConflictAction does.
+    function makeOpenAppRequest<TKey extends OnyxKey = never>(shouldDedupeWithInFlight = true): Request<TKey> {
         return {
-            ...overrides,
             command: 'OpenApp',
-            checkAndFixConflictingRequest: (persistedRequests) => resolveDuplicationConflictAction(persistedRequests as AnyRequest[], (queued) => queued.command === 'OpenApp'),
+            checkAndFixConflictingRequest: (persistedRequests) => resolveOpenAppDuplicationConflictAction(persistedRequests as AnyRequest[], getOngoingRequest(), shouldDedupeWithInFlight),
         } as Request<TKey>;
     }
 
@@ -556,7 +779,7 @@ describe('SequentialQueue - reconnect coverage collapse', () => {
             // The in-flight cycle owns the shared flag; its finallyData clears the spinner even under the drop.
             expect(isLoadingReportData).toBe(false);
         } finally {
-            Onyx.disconnect(connectionID);
+            connectionID.unsubscribe();
         }
     });
 
@@ -567,9 +790,41 @@ describe('SequentialQueue - reconnect coverage collapse', () => {
             await waitForBatchedUpdates();
             expect(getOngoingRequest()?.command).toBe('ReconnectApp');
 
-            // OpenApp dedupes against the waiting queue only, never the in-flight request, so an OpenApp that
-            // lands mid-reconnect still runs and its preservation writes are never dropped.
+            // A reconnect does not carry OpenApp's payload, so it never covers an incoming OpenApp.
             await SequentialQueue.push(makeOpenAppRequest());
+
+            expect(getLength()).toBe(2);
+            expect(getAll().at(0)?.command).toBe('OpenApp');
+        } finally {
+            await mockFetch.resume();
+        }
+    });
+
+    it('drops an incoming OpenApp enqueued while one is in flight, leaving only one full download on the wire', async () => {
+        mockFetch.pause();
+        try {
+            await SequentialQueue.push(makeOpenAppRequest());
+            await waitForBatchedUpdates();
+            expect(getOngoingRequest()?.command).toBe('OpenApp');
+
+            await SequentialQueue.push(makeOpenAppRequest());
+
+            expect(getLength()).toBe(1);
+            expect(getAll()).toHaveLength(0);
+        } finally {
+            await mockFetch.resume();
+        }
+    });
+
+    it('keeps an incoming OpenApp that opted out of the dedupe while one is in flight', async () => {
+        mockFetch.pause();
+        try {
+            await SequentialQueue.push(makeOpenAppRequest());
+            await waitForBatchedUpdates();
+            expect(getOngoingRequest()?.command).toBe('OpenApp');
+
+            // The priority-mode refetch opts out: identical params, but the in-flight response is the old report set.
+            await SequentialQueue.push(makeOpenAppRequest(false));
 
             expect(getLength()).toBe(2);
             expect(getAll().at(0)?.command).toBe('OpenApp');
@@ -582,7 +837,288 @@ describe('SequentialQueue - reconnect coverage collapse', () => {
     // request) rests on the queue's existing retry/backoff, which is exercised in tests/unit/APITest.ts.
 });
 
+describe('SequentialQueue - offline read reconciliation', () => {
+    const reportID = '123456';
+    const reportActionID = 'own-comment-1';
+    const otherUserActionID = 'other-user-comment-1';
+
+    /**
+     * Fakes the network: an offline AddComment returns a server time for our own action, everything else returns
+     * empty. `otherActionCreated` adds another user's action to the same response. Also records the lastReadTime
+     * the queue sends for the read.
+     */
+    function mockProcessWithMiddleware(commentServerTime: string | undefined, otherActionCreated?: string) {
+        const capture: {readLastReadTime?: string} = {};
+        const mockImpl = (mockedRequest: AnyRequest): Promise<Response<OnyxKey> | void> => {
+            if (mockedRequest.command === WRITE_COMMANDS.ADD_COMMENT && commentServerTime !== undefined) {
+                const reportActionsValue: Record<string, {created: string}> = {[reportActionID]: {created: commentServerTime}};
+                if (otherActionCreated !== undefined) {
+                    reportActionsValue[otherUserActionID] = {created: otherActionCreated};
+                }
+                return Promise.resolve({
+                    onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, value: reportActionsValue}],
+                });
+            }
+            if (mockedRequest.command === WRITE_COMMANDS.READ_NEWEST_ACTION) {
+                capture.readLastReadTime = typeof mockedRequest.data?.lastReadTime === 'string' ? mockedRequest.data.lastReadTime : undefined;
+            }
+            return Promise.resolve();
+        };
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the mock only needs command and data, so skip the generic signature
+        const spy = jest.spyOn(RequestModule, 'processWithMiddleware').mockImplementation(mockImpl as typeof RequestModule.processWithMiddleware);
+        return {spy, capture};
+    }
+
+    const buildComment = (): AnyRequest => ({command: WRITE_COMMANDS.ADD_COMMENT, data: {reportID, reportActionID}, initiatedOffline: true});
+    const buildRead = (lastReadTime: string): AnyRequest => ({command: WRITE_COMMANDS.READ_NEWEST_ACTION, data: {reportID, lastReadTime}, initiatedOffline: true});
+
+    let offlineSpy: jest.SpyInstance;
+    beforeEach(() => {
+        // This only runs while the queue drains after reconnecting, so keep the queue unblocked.
+        offlineSpy = jest.spyOn(NetworkState, 'getIsOffline').mockReturnValue(false);
+    });
+    afterEach(() => {
+        offlineSpy.mockRestore();
+    });
+
+    it('bumps a following offline ReadNewestAction forward to the offline comment server time', async () => {
+        const staleReadTime = '2026-01-01 09:00:00.000';
+        const commentServerTime = '2026-01-01 10:00:00.000';
+        const {spy: processSpy, capture} = mockProcessWithMiddleware(commentServerTime);
+        try {
+            SequentialQueue.pause();
+            await SequentialQueue.push(buildComment());
+            await SequentialQueue.push(buildRead(staleReadTime));
+            SequentialQueue.unpause();
+            await SequentialQueue.waitForIdle();
+            await waitForBatchedUpdates();
+
+            expect(capture.readLastReadTime).toBe(commentServerTime);
+        } finally {
+            processSpy.mockRestore();
+        }
+    });
+
+    it('mirrors the bump into Onyx so the origin device also sees the report as read, not just the outgoing request', async () => {
+        const staleReadTime = '2026-01-01 09:00:00.000';
+        const commentServerTime = '2026-01-01 10:00:00.000';
+        const {spy: processSpy} = mockProcessWithMiddleware(commentServerTime);
+        try {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {reportID, lastReadTime: staleReadTime});
+            await waitForBatchedUpdates();
+
+            SequentialQueue.pause();
+            await SequentialQueue.push(buildComment());
+            await SequentialQueue.push(buildRead(staleReadTime));
+            SequentialQueue.unpause();
+            await SequentialQueue.waitForIdle();
+            await waitForBatchedUpdates();
+
+            const report = await new Promise<{lastReadTime?: string} | undefined>((resolve) => {
+                const connectionID = Onyx.connect({
+                    key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
+                    callback: (value) => {
+                        connectionID.unsubscribe();
+                        resolve(value);
+                    },
+                });
+            });
+
+            expect(report?.lastReadTime).toBe(commentServerTime);
+        } finally {
+            processSpy.mockRestore();
+        }
+    });
+
+    it('never moves a ReadNewestAction backward when the read already covers a newer time than the comment', async () => {
+        const commentServerTime = '2026-01-01 09:00:00.000';
+        const newerReadTime = '2026-01-01 11:00:00.000';
+        const {spy: processSpy, capture} = mockProcessWithMiddleware(commentServerTime);
+        try {
+            SequentialQueue.pause();
+            await SequentialQueue.push(buildComment());
+            await SequentialQueue.push(buildRead(newerReadTime));
+            SequentialQueue.unpause();
+            await SequentialQueue.waitForIdle();
+            await waitForBatchedUpdates();
+
+            // The remembered time is older, so the read keeps its own newer time.
+            expect(capture.readLastReadTime).toBe(newerReadTime);
+        } finally {
+            processSpy.mockRestore();
+        }
+    });
+
+    it('does not bump the read when the report had no offline comment, so a later message from another user stays unread', async () => {
+        const staleReadTime = '2026-01-01 09:00:00.000';
+        // No comment is sent, so there is nothing to remember for this report.
+        const {spy: processSpy, capture} = mockProcessWithMiddleware(undefined);
+        try {
+            SequentialQueue.pause();
+            await SequentialQueue.push(buildRead(staleReadTime));
+            SequentialQueue.unpause();
+            await SequentialQueue.waitForIdle();
+            await waitForBatchedUpdates();
+
+            expect(capture.readLastReadTime).toBe(staleReadTime);
+        } finally {
+            processSpy.mockRestore();
+        }
+    });
+
+    it('ignores a later timestamp from another user action in the same response, bumping only to its own comment time', async () => {
+        const staleReadTime = '2026-01-01 09:00:00.000';
+        const ownCommentServerTime = '2026-01-01 10:00:00.000';
+        // Another user's message landed after ours, in the same response.
+        const otherUserServerTime = '2026-01-01 12:00:00.000';
+        const {spy: processSpy, capture} = mockProcessWithMiddleware(ownCommentServerTime, otherUserServerTime);
+        try {
+            SequentialQueue.pause();
+            await SequentialQueue.push(buildComment());
+            await SequentialQueue.push(buildRead(staleReadTime));
+            SequentialQueue.unpause();
+            await SequentialQueue.waitForIdle();
+            await waitForBatchedUpdates();
+
+            // Uses our own comment's time, not the other user's later one.
+            expect(capture.readLastReadTime).toBe(ownCommentServerTime);
+        } finally {
+            processSpy.mockRestore();
+        }
+    });
+
+    it('does not leak a recorded comment time across queue flushes (map is cleared on drain)', async () => {
+        const commentServerTime = '2026-01-01 12:00:00.000';
+        const earlierReadTime = '2026-01-01 08:00:00.000';
+        const {spy: processSpy, capture} = mockProcessWithMiddleware(commentServerTime);
+        try {
+            // First run: a comment with no read after it. The remembered time must be dropped.
+            await SequentialQueue.push(buildComment());
+            await SequentialQueue.waitForIdle();
+            await waitForBatchedUpdates();
+
+            // Second run: an earlier read time, which a leftover value would wrongly move forward.
+            await SequentialQueue.push(buildRead(earlierReadTime));
+            await SequentialQueue.waitForIdle();
+            await waitForBatchedUpdates();
+
+            expect(capture.readLastReadTime).toBe(earlierReadTime);
+        } finally {
+            processSpy.mockRestore();
+        }
+    });
+
+    it('does not bump a read whose report only has offline comments from a different report', async () => {
+        const staleReadTime = '2026-01-01 09:00:00.000';
+        const commentServerTime = '2026-01-01 10:00:00.000';
+        const otherReportComment: AnyRequest = {command: WRITE_COMMANDS.ADD_COMMENT, data: {reportID: '999999', reportActionID: 'other-report-comment-1'}, initiatedOffline: true};
+        const {spy: processSpy, capture} = mockProcessWithMiddleware(commentServerTime);
+        try {
+            SequentialQueue.pause();
+            await SequentialQueue.push(otherReportComment);
+            await SequentialQueue.push(buildRead(staleReadTime));
+            SequentialQueue.unpause();
+            await SequentialQueue.waitForIdle();
+            await waitForBatchedUpdates();
+
+            // Times are remembered per report, so another report's comment must not change this read.
+            expect(capture.readLastReadTime).toBe(staleReadTime);
+        } finally {
+            processSpy.mockRestore();
+        }
+    });
+
+    it('does not bump the read while a same-report MarkAsUnread is still queued, so the explicit unread survives', async () => {
+        // MarkAsUnread runs last and wins, and it already set the older time in Onyx.
+        const staleReadTime = '2026-01-01 09:00:00.000';
+        const commentServerTime = '2026-01-01 10:00:00.000';
+        const markAsUnread: AnyRequest = {command: WRITE_COMMANDS.MARK_AS_UNREAD, data: {reportID, lastReadTime: '2026-01-01 08:00:00.000'}, initiatedOffline: true};
+        const {spy: processSpy, capture} = mockProcessWithMiddleware(commentServerTime);
+        try {
+            SequentialQueue.pause();
+            await SequentialQueue.push(buildComment());
+            await SequentialQueue.push(buildRead(staleReadTime));
+            await SequentialQueue.push(markAsUnread);
+            SequentialQueue.unpause();
+            await SequentialQueue.waitForIdle();
+            await waitForBatchedUpdates();
+
+            expect(capture.readLastReadTime).toBe(staleReadTime);
+        } finally {
+            processSpy.mockRestore();
+        }
+    });
+
+    it('documents a known boundary: a read already queued ahead of the offline comment is not bumped', async () => {
+        // readNewestAction replaces a queued read in place, so this read stays ahead of the comment and we
+        // learn its time too late. Left as today's behavior on purpose.
+        const staleReadTime = '2026-01-01 09:00:00.000';
+        const commentServerTime = '2026-01-01 10:00:00.000';
+        const {spy: processSpy, capture} = mockProcessWithMiddleware(commentServerTime);
+        try {
+            SequentialQueue.pause();
+            await SequentialQueue.push(buildRead(staleReadTime));
+            await SequentialQueue.push(buildComment());
+            SequentialQueue.unpause();
+            await SequentialQueue.waitForIdle();
+            await waitForBatchedUpdates();
+
+            expect(capture.readLastReadTime).toBe(staleReadTime);
+        } finally {
+            processSpy.mockRestore();
+        }
+    });
+
+    it('keeps the recorded comment time after a read consumes it, so a retried/subsequent read in the same drain can still be bumped', async () => {
+        // A failed read is retried with its old data, so the remembered time has to survive the first read.
+        const staleReadTime = '2026-01-01 09:00:00.000';
+        const commentServerTime = '2026-01-01 10:00:00.000';
+        const {spy: processSpy, capture} = mockProcessWithMiddleware(commentServerTime);
+        try {
+            SequentialQueue.pause();
+            await SequentialQueue.push(buildComment());
+            await SequentialQueue.push(buildRead(staleReadTime));
+            await SequentialQueue.push(buildRead(staleReadTime));
+            SequentialQueue.unpause();
+            await SequentialQueue.waitForIdle();
+            await waitForBatchedUpdates();
+
+            // capture records the LAST read sent — it must also carry the bumped time, proving the entry survived.
+            expect(capture.readLastReadTime).toBe(commentServerTime);
+        } finally {
+            processSpy.mockRestore();
+        }
+    });
+});
+
 describe('SequentialQueue - QueueFlushedData', () => {
+    beforeEach(async () => {
+        await Onyx.set(ONYXKEYS.NETWORK, {shouldFailAllRequests: false, shouldForceOffline: false});
+        await Onyx.set(ONYXKEYS.HAS_LOADED_APP, false);
+        await Onyx.set(ONYXKEYS.IS_OPEN_APP_FAILURE_MODAL_OPEN, false);
+        await clearPersistedRequests();
+        await waitForBatchedUpdates();
+    });
+
+    afterEach(async () => {
+        jest.restoreAllMocks();
+        await Onyx.set(ONYXKEYS.SESSION, {});
+    });
+
+    // A failed-but-resolved OpenApp must not stage HAS_LOADED_APP, or the next boot runs ReconnectApp only and can't self-heal.
+    async function expectAppLeftUnloaded() {
+        expect(SequentialQueue.getQueueFlushedData()).toEqual([]);
+        expect(await getOnyxValue(ONYXKEYS.HAS_LOADED_APP)).toBe(false);
+    }
+
+    async function pushRequestResolvingWith(response: Response<OnyxKey> | undefined, command: WriteCommand = WRITE_COMMANDS.OPEN_APP) {
+        const flushedUpdate: OnyxUpdate<typeof ONYXKEYS.HAS_LOADED_APP> = {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.HAS_LOADED_APP, value: true};
+        jest.spyOn(RequestModule, 'processWithMiddleware').mockResolvedValue(response);
+        SequentialQueue.push({command, queueFlushedData: [flushedUpdate]});
+        await SequentialQueue.waitForIdle();
+        await waitForBatchedUpdates();
+    }
+
     it('should add to queueFlushedData', async () => {
         const updates: Array<OnyxUpdate<typeof ONYXKEYS.USER_METADATA>> = [{key: 'userMetadata', onyxMethod: 'set', value: {accountID: 1234}}];
         await SequentialQueue.saveQueueFlushedData(...updates);
@@ -595,35 +1131,55 @@ describe('SequentialQueue - QueueFlushedData', () => {
         expect(SequentialQueue.getQueueFlushedData()).toEqual([]);
     });
 
-    afterEach(() => {
-        jest.restoreAllMocks();
-    });
-
-    // Pushes an OpenApp request carrying queueFlushedData, with processWithMiddleware mocked to resolve with the given jsonCode.
-    async function pushOpenAppAndWaitForIdle(jsonCode: number) {
-        await Onyx.set(ONYXKEYS.NETWORK, {shouldFailAllRequests: false, shouldForceOffline: false});
-        await clearPersistedRequests();
-        await waitForBatchedUpdates();
-
-        const flushedUpdate: OnyxUpdate<typeof ONYXKEYS.HAS_LOADED_APP> = {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.HAS_LOADED_APP, value: true};
-        jest.spyOn(RequestModule, 'processWithMiddleware').mockResolvedValue({jsonCode});
-        SequentialQueue.push({command: 'OpenApp', queueFlushedData: [flushedUpdate]});
-        await SequentialQueue.waitForIdle();
-        await waitForBatchedUpdates();
-    }
-
-    it('does not commit queueFlushedData when the resolved response is not a 200', async () => {
-        await pushOpenAppAndWaitForIdle(CONST.JSON_CODE.BAD_REQUEST);
-
-        // A failed-but-resolved OpenApp must not stage HAS_LOADED_APP, or the next boot runs ReconnectApp only and can't self-heal.
-        expect(SequentialQueue.getQueueFlushedData()).toEqual([]);
-        expect(await getOnyxValue(ONYXKEYS.HAS_LOADED_APP)).toBeFalsy();
-    });
-
     it('commits queueFlushedData when the resolved response is a 200', async () => {
-        await pushOpenAppAndWaitForIdle(CONST.JSON_CODE.SUCCESS);
+        await pushRequestResolvingWith({jsonCode: CONST.JSON_CODE.SUCCESS});
 
         expect(await getOnyxValue(ONYXKEYS.HAS_LOADED_APP)).toBe(true);
+        expect(await getOnyxValue(ONYXKEYS.IS_OPEN_APP_FAILURE_MODAL_OPEN)).toBe(false);
+    });
+
+    it('withholds queueFlushedData and shows the failure modal when the resolved response is not a 200', async () => {
+        await pushRequestResolvingWith({jsonCode: CONST.JSON_CODE.BAD_REQUEST});
+
+        await expectAppLeftUnloaded();
+        expect(await getOnyxValue(ONYXKEYS.IS_OPEN_APP_FAILURE_MODAL_OPEN)).toBe(true);
+    });
+
+    it.each<[string, Response<OnyxKey> | undefined]>([
+        ['UPDATE_REQUIRED', {jsonCode: CONST.JSON_CODE.UPDATE_REQUIRED}],
+        ['no response at all', undefined],
+    ])('withholds queueFlushedData but leaves the failure modal closed when OpenApp resolves with %s', async (_label, response) => {
+        await pushRequestResolvingWith(response);
+
+        await expectAppLeftUnloaded();
+        expect(await getOnyxValue(ONYXKEYS.IS_OPEN_APP_FAILURE_MODAL_OPEN)).toBe(false);
+    });
+
+    it('leaves the failure modal closed for the supportal denial SupportalPermission already prompts on', async () => {
+        await Onyx.set(ONYXKEYS.SESSION, {authTokenType: CONST.AUTH_TOKEN_TYPES.SUPPORT});
+        await pushRequestResolvingWith({jsonCode: CONST.JSON_CODE.SUPPORT_NOT_AUTHORIZED, message: SUPPORTAL_DENIAL_MESSAGE});
+
+        await expectAppLeftUnloaded();
+        expect(await getOnyxValue(ONYXKEYS.IS_OPEN_APP_FAILURE_MODAL_OPEN)).toBe(false);
+    });
+
+    it('shows the failure modal when a normal session takes SUPPORT_NOT_AUTHORIZED, which SupportalPermission ignores', async () => {
+        await pushRequestResolvingWith({jsonCode: CONST.JSON_CODE.SUPPORT_NOT_AUTHORIZED, message: SUPPORTAL_DENIAL_MESSAGE});
+
+        expect(await getOnyxValue(ONYXKEYS.IS_OPEN_APP_FAILURE_MODAL_OPEN)).toBe(true);
+    });
+
+    it('leaves the failure modal closed when OpenApp fails on an account switch, where the app is already loaded', async () => {
+        await Onyx.set(ONYXKEYS.HAS_LOADED_APP, true);
+        await pushRequestResolvingWith({jsonCode: CONST.JSON_CODE.BAD_REQUEST});
+
+        expect(await getOnyxValue(ONYXKEYS.IS_OPEN_APP_FAILURE_MODAL_OPEN)).toBe(false);
+    });
+
+    it('leaves the failure modal closed when a command other than OpenApp resolves with an app-level error', async () => {
+        await pushRequestResolvingWith({jsonCode: CONST.JSON_CODE.BAD_REQUEST}, WRITE_COMMANDS.RECONNECT_APP);
+
+        expect(await getOnyxValue(ONYXKEYS.IS_OPEN_APP_FAILURE_MODAL_OPEN)).toBe(false);
     });
 });
 

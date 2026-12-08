@@ -1,3 +1,4 @@
+import type {ConfirmationFieldViewRefs} from '@components/MoneyRequestConfirmationList/hooks/useScrollToFlaggedField';
 import type {MeasurableInput} from '@components/SelectionList/SelectionListWithSections/types';
 
 import type {IOUAction, IOUType} from '@src/CONST';
@@ -37,11 +38,17 @@ type ProviderProps = {
     /** Whether we're editing an existing split expense */
     isEditingSplitBill?: boolean;
 
-    /** Whether the new manual expense flow beta is enabled */
-    isNewManualExpenseFlowEnabled?: boolean;
+    /** Whether this surface offers manual entry of the amount / merchant / date. False for splits, test receipts and moved tracked expenses. */
+    canEnterScanFieldsManually?: boolean;
 
     /** Whether the surface is in a policy-expense chat */
     isPolicyExpenseChat?: boolean;
+
+    /** Whether the discard prompt covers the form, which keeps the inline inputs read-only */
+    isDiscardModalVisible?: boolean;
+
+    /** Whether the active transaction is a scan request */
+    isScanRequest?: boolean;
 
     /** Whether the active transaction is a distance request */
     isDistanceRequest?: boolean;
@@ -67,8 +74,17 @@ type ProviderProps = {
     /** Scrolls the surface so an inline field's input is not hidden behind the keyboard when focused (new manual expense flow) */
     scrollFocusedInputIntoView?: (input: MeasurableInput) => void;
 
+    /** The refs the fields that show their own errors attach their outer view to, so a blocked confirm can scroll to them */
+    fieldViewRefs?: ConfirmationFieldViewRefs;
+
     /** Submits the whole expense (used by inline inputs to keep Enter-to-confirm on hardware-keyboard setups) */
     onSubmitForm?: () => void;
+
+    /** Records the receipt whose inline tax amount input was emptied, or undefined once it holds a value, so submission can be blocked while it is left empty */
+    setEmptyTaxAmountTransactionID?: (transactionID: string | undefined) => void;
+
+    /** Reports whether the inline amount field holds input the draft can't show as the user's: a sign with no digits, or a currency the user picked */
+    onUnsavedAmountInputChange?: (hasUnsavedInput: boolean) => void;
 
     /** Block components rendered inside the Provider */
     children: ReactNode;
@@ -84,8 +100,10 @@ function Provider({
     isReadOnly = false,
     didConfirm = false,
     isEditingSplitBill = false,
-    isNewManualExpenseFlowEnabled = false,
+    canEnterScanFieldsManually = false,
     isPolicyExpenseChat = false,
+    isDiscardModalVisible = false,
+    isScanRequest = false,
     isDistanceRequest = false,
     isPerDiemRequest = false,
     isTimeRequest = false,
@@ -94,7 +112,10 @@ function Provider({
     isOdometerDistanceRequest = false,
     isGPSDistanceRequest = false,
     scrollFocusedInputIntoView,
+    fieldViewRefs,
     onSubmitForm,
+    setEmptyTaxAmountTransactionID,
+    onUnsavedAmountInputChange,
     children,
 }: ProviderProps) {
     const value = {
@@ -107,8 +128,10 @@ function Provider({
         isReadOnly,
         didConfirm,
         isEditingSplitBill,
-        isNewManualExpenseFlowEnabled,
+        canEnterScanFieldsManually,
         isPolicyExpenseChat,
+        isDiscardModalVisible,
+        isScanRequest,
         isDistanceRequest,
         isPerDiemRequest,
         isTimeRequest,
@@ -117,9 +140,13 @@ function Provider({
         isOdometerDistanceRequest,
         isGPSDistanceRequest,
         scrollFocusedInputIntoView,
+        fieldViewRefs,
         onSubmitForm,
+        setEmptyTaxAmountTransactionID,
+        onUnsavedAmountInputChange,
     };
     return <ConfirmationFieldsContext.Provider value={value}>{children}</ConfirmationFieldsContext.Provider>;
 }
 
 export default Provider;
+export type {ProviderProps};

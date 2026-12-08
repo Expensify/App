@@ -51,6 +51,11 @@ function getCancelScenarioInput({context}: {context: MfaContext}): CancelScenari
     return {onCancel: getOnCancel(context), payload: context.payload};
 }
 
+/** A scenario with `shouldHideModalOnSuccess` has an invisible modal from the moment its action succeeds until the modal is gone. */
+function isModalHiddenOnSuccess(context: MfaContext): boolean {
+    return !!context.scenario && 'shouldHideModalOnSuccess' in context.scenario && context.scenarioResponse !== undefined;
+}
+
 function createCancelExceptionError(error: unknown) {
     return createUnhandledExceptionMFAError('Cancel', error);
 }
@@ -139,6 +144,7 @@ const DEFAULT_CONTEXT: MfaContext = {
     isCancelConfirmed: false,
     cancelError: undefined,
     scenarioActionResult: undefined,
+    scenarioActionAbortController: undefined,
     recoveryAttempts: 0,
     recoveredFrom: undefined,
 };
@@ -163,6 +169,7 @@ const MFAMachine = setup({
     actors: createActors(),
     guards: {
         hasError: ({context}) => context.error !== undefined,
+        isModalHiddenOnSuccess: ({context}) => isModalHiddenOnSuccess(context),
         hasRegistrationChallenge: ({context}) => context.registrationChallenge !== undefined,
         isCancelConfirmVisible: stateIn(CANCEL_CONFIRM_VISIBLE_TARGET),
         // Back asks for confirmation until the outcome. From there it closes the modal right away. While the
@@ -228,6 +235,7 @@ const MFAMachine = setup({
         },
         resetContext: assign(() => ({...DEFAULT_CONTEXT})),
         markCancelConfirmed: assign({isCancelConfirmed: true}),
+        abortScenarioAction: ({context}) => context.scenarioActionAbortController?.abort(),
         applyInFlightCancelOutcome: assign(({context}) => getInFlightCancelOutcome(context)),
         logRecoveryStarted: (_, {error, step}: {error: MFAError; step: RecoverableStep}) => {
             addMFABreadcrumb('Recovery started', {reason: error.reason, step}, 'warning');
@@ -546,6 +554,7 @@ const MFAMachine = setup({
                                             },
                                         },
                                         [MFA_STATE.EXECUTING_SCENARIO_ACTION]: {
+                                            entry: assign({scenarioActionAbortController: () => new AbortController()}),
                                             initial: MFA_STATE.AWAITING_RESULT,
                                             on: {
                                                 // The request is already out and can't be taken back, so a confirmed cancel runs `onCancel`
@@ -557,11 +566,17 @@ const MFAMachine = setup({
                                                 id: 'executeScenarioAction',
                                                 src: 'executeScenarioAction',
                                                 input: ({context}) => {
-                                                    if (context.runScenarioAction === undefined || context.signedChallenge === undefined || context.authenticationMethod === undefined) {
+                                                    if (
+                                                        context.runScenarioAction === undefined ||
+                                                        context.signedChallenge === undefined ||
+                                                        context.authenticationMethod === undefined ||
+                                                        context.scenarioActionAbortController === undefined
+                                                    ) {
                                                         throw new Error('MFA scenario action and signed challenge must be stored before executing the scenario action');
                                                     }
                                                     return {
                                                         runScenarioAction: context.runScenarioAction,
+                                                        abortController: context.scenarioActionAbortController,
                                                         signedChallenge: context.signedChallenge,
                                                         authenticationMethod: context.authenticationMethod,
                                                     };
@@ -596,10 +611,11 @@ const MFAMachine = setup({
                                             states: {
                                                 [MFA_STATE.AWAITING_RESULT]: {},
                                                 // The request already sent can't be taken back, so the cancel races it and `getInFlightCancelOutcome`
-                                                // picks the result.
+                                                // picks the result. The abort lets an action skip local work it has not started yet; such an action
+                                                // then fails with CANCELED, so the race never ends in a success the user cancelled.
                                                 [MFA_STATE.CANCELLING_IN_FLIGHT]: {
                                                     id: MFA_STATE.CANCELLING_IN_FLIGHT,
-                                                    entry: 'markCancelConfirmed',
+                                                    entry: ['markCancelConfirmed', 'abortScenarioAction'],
                                                     always: {guard: 'canResolveInFlightCancel', target: OUTCOME_TARGET, actions: 'applyInFlightCancelOutcome'},
                                                     after: {cancelTimeout: {target: OUTCOME_TARGET, actions: 'applyInFlightCancelOutcome'}},
                                                     invoke: {
@@ -669,6 +685,8 @@ const MFAMachine = setup({
                                                 guard: ({event}) => event.output.callbackResponse === CONST.MULTIFACTOR_AUTHENTICATION.CALLBACK_RESPONSE.SKIP_OUTCOME_SCREEN,
                                                 target: CLOSING_TARGET,
                                             },
+                                            // The modal is already invisible, so a callback that threw closes it rather than showing a screen nobody can see.
+                                            {guard: 'isModalHiddenOnSuccess', target: CLOSING_TARGET},
                                             {guard: 'hasError', target: MFA_STATE.FAILURE},
                                             {target: MFA_STATE.SUCCESS},
                                         ],
@@ -676,7 +694,7 @@ const MFAMachine = setup({
                                         // (both are contained there), so reaching here means something else in the actor
                                         // threw unexpectedly. Route on the error state already known before this actor
                                         // ran, rather than re-running the callback.
-                                        onError: [{guard: 'hasError', target: MFA_STATE.FAILURE}, {target: MFA_STATE.SUCCESS}],
+                                        onError: [{guard: 'isModalHiddenOnSuccess', target: CLOSING_TARGET}, {guard: 'hasError', target: MFA_STATE.FAILURE}, {target: MFA_STATE.SUCCESS}],
                                     },
                                 },
                                 [MFA_STATE.SUCCESS]: {entry: ['navigateToSuccessOutcome']},
@@ -723,3 +741,4 @@ const MFAMachine = setup({
 });
 
 export default MFAMachine;
+export {isModalHiddenOnSuccess};

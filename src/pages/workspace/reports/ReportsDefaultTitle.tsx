@@ -2,7 +2,7 @@ import BulletList from '@components/BulletList';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import RenderHTML from '@components/RenderHTML';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -12,6 +12,7 @@ import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 import useBeforeRemove from '@hooks/useBeforeRemove';
 import useLocalize from '@hooks/useLocalize';
 import usePolicy from '@hooks/usePolicy';
+import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getLatestErrorField} from '@libs/ErrorUtils';
@@ -19,11 +20,10 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {getTitleFieldWithFallback} from '@libs/ReportUtils';
+import StringUtils from '@libs/StringUtils';
 import updateMultilineInputRange from '@libs/updateMultilineInputRange';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
-
-import variables from '@styles/variables';
 
 import {clearPolicyTitleFieldError, setPolicyDefaultReportTitle} from '@userActions/Policy/Policy';
 
@@ -33,7 +33,7 @@ import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/ReportsDefaultTitleModalForm';
 
 import {Str} from 'expensify-common';
-import React, {useCallback, useRef} from 'react';
+import React, {useRef} from 'react';
 import {View} from 'react-native';
 
 type RulesCustomNamePageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.REPORTS_DEFAULT_TITLE>;
@@ -44,6 +44,7 @@ function ReportsDefaultTitlePage({route}: RulesCustomNamePageProps) {
 
     const {translate} = useLocalize();
     const styles = useThemeStyles();
+    const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
     const isInputInitializedRef = useRef(false);
     const RULE_EXAMPLE_BULLET_POINTS = [
         translate('workspace.reports.customNameEmailPhoneExample'),
@@ -54,20 +55,22 @@ function ReportsDefaultTitlePage({route}: RulesCustomNamePageProps) {
     ] as const satisfies string[];
 
     const titleField = getTitleFieldWithFallback(policy);
-    const customNameDefaultValue = Str.htmlDecode(titleField?.defaultValue ?? '');
+    // The default report title is a single-line value, so show any title saved with line breaks on one line.
+    const customNameDefaultValue = StringUtils.lineBreaksToSpaces(Str.htmlDecode(titleField?.defaultValue ?? ''));
 
-    const validateCustomName = useCallback(
-        ({defaultTitle}: FormOnyxValues<typeof ONYXKEYS.FORMS.REPORTS_DEFAULT_TITLE_MODAL_FORM>) => {
-            const errors: FormInputErrors<typeof ONYXKEYS.FORMS.REPORTS_DEFAULT_TITLE_MODAL_FORM> = {};
-            if (!defaultTitle) {
-                errors[INPUT_IDS.DEFAULT_TITLE] = translate('common.error.fieldRequired');
-            } else if (defaultTitle.length > CONST.REPORT_TITLE_FORMULA_LIMIT) {
-                errors[INPUT_IDS.DEFAULT_TITLE] = translate('common.error.characterLimitExceedCounter', defaultTitle.length, CONST.REPORT_TITLE_FORMULA_LIMIT);
-            }
-            return errors;
-        },
-        [translate],
-    );
+    const normalizeDefaultTitle = (defaultTitle: string) => StringUtils.lineBreaksToSpaces(defaultTitle).trim();
+
+    const validateCustomName = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.REPORTS_DEFAULT_TITLE_MODAL_FORM>) => {
+        const errors: FormInputErrors<typeof ONYXKEYS.FORMS.REPORTS_DEFAULT_TITLE_MODAL_FORM> = {};
+        // Validate the same single-line value that submitForm saves.
+        const defaultTitle = normalizeDefaultTitle(values.defaultTitle);
+        if (!defaultTitle) {
+            errors[INPUT_IDS.DEFAULT_TITLE] = translate('common.error.fieldRequired');
+        } else if (defaultTitle.length > CONST.REPORT_TITLE_FORMULA_LIMIT) {
+            errors[INPUT_IDS.DEFAULT_TITLE] = translate('common.error.characterLimitExceedCounter', defaultTitle.length, CONST.REPORT_TITLE_FORMULA_LIMIT);
+        }
+        return errors;
+    };
 
     const clearTitleFieldError = () => {
         clearPolicyTitleFieldError(policyID);
@@ -79,7 +82,9 @@ function ReportsDefaultTitlePage({route}: RulesCustomNamePageProps) {
     });
 
     const submitForm = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.REPORTS_DEFAULT_TITLE_MODAL_FORM>) => {
-        setPolicyDefaultReportTitle(policyID, values.defaultTitle, policy?.fieldList?.[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]);
+        // The input can wrap to multiple lines while editing, but the title is a single-line value. Squash any pasted line breaks before saving.
+        const defaultTitle = normalizeDefaultTitle(values.defaultTitle);
+        setPolicyDefaultReportTitle(policyID, defaultTitle, policy?.fieldList?.[CONST.POLICY.FIELDS.FIELD_LIST_TITLE], getReviewWorkspaceSettingsTaskCompletion());
         Navigation.goBack();
     };
 
@@ -96,10 +101,7 @@ function ReportsDefaultTitlePage({route}: RulesCustomNamePageProps) {
                 shouldEnableMaxHeight
                 testID="ReportsDefaultTitlePage"
             >
-                <HeaderWithBackButton
-                    title={translate('workspace.reports.customNameTitle')}
-                    onBackButtonPress={() => Navigation.goBack()}
-                />
+                <HeaderWithBackButtonAndTitle title={translate('workspace.reports.customNameTitle')} />
                 <View style={[styles.renderHTML, styles.flexRow, styles.ph5, styles.pb4]}>
                     <RenderHTML html={translate('workspace.reports.customNameDescription')} />
                 </View>
@@ -126,10 +128,9 @@ function ReportsDefaultTitlePage({route}: RulesCustomNamePageProps) {
                             defaultValue={customNameDefaultValue}
                             label={translate('workspace.reports.customNameInputLabel')}
                             aria-label={translate('workspace.reports.customNameInputLabel')}
-                            maxAutoGrowHeight={variables.textInputAutoGrowMaxHeight}
                             spellCheck={false}
                             autoFocus
-                            autoGrowHeight
+                            autoGrowSingleLine
                             ref={(el: BaseTextInputRef | null): void => {
                                 if (!isInputInitializedRef.current) {
                                     updateMultilineInputRange(el);

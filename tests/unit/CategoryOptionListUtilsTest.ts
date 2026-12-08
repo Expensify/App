@@ -10,6 +10,17 @@ import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 import {localeCompare, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
+const makeCategory = (name: string, glCode: string): PolicyCategories[string] => ({
+    enabled: true,
+    name,
+    unencodedName: name,
+    areCommentsRequired: false,
+    'GL Code': glCode,
+    externalID: '',
+    origin: '',
+    pendingAction: undefined,
+});
+
 describe('CategoryOptionListUtils', () => {
     beforeAll(() => {
         IntlStore.load(CONST.LOCALES.DEFAULT);
@@ -1329,5 +1340,196 @@ describe('CategoryOptionListUtils', () => {
             {name: '::', enabled: true, pendingAction: undefined},
             {name: 'Normal:Category', enabled: true, pendingAction: undefined},
         ]);
+    });
+
+    it('sortCategories skips categories without a name', () => {
+        // Given a categories map with a partial entry that has no name, as left behind by an Onyx merge keyed by a renamed or deleted category
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- test-only: the malformed entry is the point of the test
+        const categories = {
+            Ghost: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            Taxi: {enabled: true, name: 'Taxi'},
+        } as unknown as Record<string, Category>;
+
+        // When the categories are sorted
+        const sorted = sortCategories(categories, localeCompare);
+
+        // Then the nameless entry is dropped instead of crashing, and valid categories are kept
+        expect(sorted).toEqual([{name: 'Taxi', enabled: true, pendingAction: undefined}]);
+    });
+
+    it('getCategoryListSections does not crash when a category has no name', () => {
+        // Given policy categories with a partial entry that has no name
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- test-only: the malformed entry is the point of the test
+        const categories = {
+            Ghost: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            Taxi: {enabled: true, name: 'Taxi'},
+        } as unknown as PolicyCategories;
+
+        // When the category picker sections are built
+        const sections = getCategoryListSections({categories, localeCompare, translate: translateLocal});
+
+        // Then only the valid category is listed
+        const rows = sections.flatMap((section) => section.data);
+        expect(rows.map((row) => row.searchText)).toEqual(['Taxi']);
+    });
+
+    it('shows the GL code only on the subcategory row when searching for a subcategory', () => {
+        const categories: PolicyCategories = {
+            Lunch: makeCategory('Lunch', '4100'),
+            'Lunch: Sushi': makeCategory('Lunch: Sushi', '4200'),
+        };
+
+        const sections = getCategoryListSections({
+            categories,
+            searchValue: 'sushi',
+            localeCompare,
+            translate: translateLocal,
+            shouldShowGLCode: true,
+        });
+        const rows = sections.flatMap((section) => section.data);
+        const parentRow = rows.find((row) => row.searchText === 'Lunch');
+        const childRow = rows.find((row) => row.searchText === 'Lunch: Sushi');
+
+        expect(parentRow?.alternateText).toBeUndefined();
+        expect(childRow?.alternateText).toBe('4200');
+    });
+
+    it('shows GL codes for both parent and child categories in the full list (no search)', () => {
+        const categories: PolicyCategories = {
+            Lunch: makeCategory('Lunch', '4100'),
+            'Lunch: Sushi': makeCategory('Lunch: Sushi', '4200'),
+        };
+
+        const sections = getCategoryListSections({
+            categories,
+            localeCompare,
+            translate: translateLocal,
+            shouldShowGLCode: true,
+        });
+        const rows = sections.flatMap((section) => section.data);
+
+        expect(rows.find((row) => row.searchText === 'Lunch')?.alternateText).toBe('4100');
+        expect(rows.find((row) => row.searchText === 'Lunch: Sushi')?.alternateText).toBe('4200');
+    });
+
+    it('shows the GL code on the recently used subcategory but not on its synthesized parent header', () => {
+        const categories: PolicyCategories = {'Lunch: Sushi': makeCategory('Lunch: Sushi', '4200'), Lunch: makeCategory('Lunch', '4100')};
+        for (let index = 0; index < CONST.STANDARD_LIST_ITEM_LIMIT; index++) {
+            categories[`Category ${index}`] = makeCategory(`Category ${index}`, `${1000 + index}`);
+        }
+
+        const sections = getCategoryListSections({
+            categories,
+            recentlyUsedCategories: ['Lunch: Sushi'],
+            localeCompare,
+            translate: translateLocal,
+            shouldShowGLCode: true,
+        });
+        const recentRows = sections.find((section) => section.title === translateLocal('common.recent'))?.data ?? [];
+
+        expect(recentRows.find((row) => row.searchText === 'Lunch')?.alternateText).toBeUndefined();
+        expect(recentRows.find((row) => row.searchText === 'Lunch: Sushi')?.alternateText).toBe('4200');
+    });
+
+    it('marks a selected category that is also enabled and keeps its GL code', () => {
+        const categories: PolicyCategories = {
+            Food: makeCategory('Food', '5000'),
+            Travel: makeCategory('Travel', '6000'),
+        };
+        const selectedOptions: Category[] = [{name: 'Food', enabled: true}];
+
+        const sections = getCategoryListSections({
+            categories,
+            selectedOptions,
+            localeCompare,
+            translate: translateLocal,
+            shouldShowGLCode: true,
+        });
+        const rows = sections.flatMap((section) => section.data);
+        const foodRow = rows.find((row) => row.searchText === 'Food');
+
+        expect(foodRow?.isSelected).toBe(true);
+        expect(foodRow?.alternateText).toBe('5000');
+    });
+
+    it('deduplicates a category that is both selected and enabled in search results', () => {
+        const categories: PolicyCategories = {
+            Food: makeCategory('Food', '5000'),
+            'Food: Meat': makeCategory('Food: Meat', '5100'),
+        };
+        const selectedOptions: Category[] = [{name: 'Food', enabled: true}];
+
+        const sections = getCategoryListSections({
+            categories,
+            selectedOptions,
+            searchValue: 'Food',
+            localeCompare,
+            translate: translateLocal,
+            shouldShowGLCode: true,
+        });
+        const foodRows = sections.flatMap((section) => section.data).filter((row) => row.searchText === 'Food');
+
+        expect(foodRows).toHaveLength(1);
+        expect(foodRows.at(0)?.alternateText).toBe('5000');
+    });
+
+    it('does not show GL codes when the shouldShowGLCode flag is disabled', () => {
+        const categories: PolicyCategories = {
+            Lunch: makeCategory('Lunch', '4100'),
+            'Lunch: Sushi': makeCategory('Lunch: Sushi', '4200'),
+        };
+
+        const sections = getCategoryListSections({
+            categories,
+            searchValue: 'sushi',
+            localeCompare,
+            translate: translateLocal,
+        });
+        const rows = sections.flatMap((section) => section.data);
+
+        expect(rows.every((row) => row.alternateText === undefined)).toBe(true);
+    });
+
+    it('groups categories into Recent and All sections once the count reaches a custom searchInputThreshold', () => {
+        // Given fewer enabled categories than the default limit, but as many as the custom threshold
+        const categories: PolicyCategories = {
+            Food: makeCategory('Food', '5000'),
+            Travel: makeCategory('Travel', '6000'),
+            Lodging: makeCategory('Lodging', '7000'),
+        };
+
+        // When building sections with the default threshold and with a threshold matching the category count
+        const defaultSections = getCategoryListSections({categories, recentlyUsedCategories: ['Food'], localeCompare, translate: translateLocal});
+        const customSections = getCategoryListSections({categories, recentlyUsedCategories: ['Food'], localeCompare, translate: translateLocal, searchInputThreshold: 3});
+
+        // Then the default keeps a single untitled list, while the custom threshold splits it so the list matches the visible search input
+        expect(defaultSections.map((section) => section.title)).toEqual(['']);
+        expect(customSections.map((section) => section.title)).toEqual([translateLocal('common.recent'), translateLocal('common.all')]);
+    });
+    it('uses the first parent category with a matching name, preferring the selected one, when building parent rows', () => {
+        // Given children listed before their parents, so the parent rows are built from the parent lookup, and two "Parent" entries where only the first is enabled
+        const categories = [
+            {name: 'Parent: Child', enabled: true},
+            {name: 'Parent', enabled: true},
+            {name: 'Parent', enabled: false},
+            {name: 'Other: Child', enabled: true},
+            {name: 'Other', enabled: true},
+        ];
+
+        // When the parent rows are built with "Other" selected twice, the first time with a pending delete
+        const result = getCategoryOptionTree(categories, [
+            {name: 'Other', enabled: true, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+            {name: 'Other', enabled: true},
+        ]);
+
+        // Then the "Parent" row resolves to the first, enabled entry, the same one Array.find returned
+        const parentRow = result.find((row) => row.keyForList === 'Parent');
+        expect(parentRow?.isSelected).toBe(false);
+        expect(parentRow?.isDisabled).toBe(false);
+
+        // And the "Other" row resolves its parent to the first selected entry, so it is selected and disabled by the pending delete
+        const otherRow = result.find((row) => row.keyForList === 'Other');
+        expect(otherRow?.isSelected).toBe(true);
+        expect(otherRow?.isDisabled).toBe(true);
     });
 });

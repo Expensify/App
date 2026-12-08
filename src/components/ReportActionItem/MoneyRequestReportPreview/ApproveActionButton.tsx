@@ -1,33 +1,34 @@
-import Button from '@components/ButtonComposed';
+import {useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
+import ExpenseHeaderApprovalButton from '@components/ExpenseHeaderApprovalButton';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
-import useLocalize from '@hooks/useLocalize';
+import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useReportTransactionViolations from '@hooks/useReportTransactionViolations';
-import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 
-import {hasViolations as hasViolationsReportUtils} from '@libs/ReportUtils';
+import {hasViolations as hasViolationsReportUtils, hasHeldExpensesFromTransactions as hasHeldExpensesReportUtils} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 
 import React from 'react';
 
-import {useReportPreviewData} from './MoneyRequestReportPreviewContext';
+import {useReportPreviewActionState, useReportPreviewData} from './MoneyRequestReportPreviewContext';
 import useConfirmApproveReportAction from './useConfirmApproveReportAction';
 import useReportPreviewActionButtonData from './useReportPreviewActionButtonData';
 
 function ApproveActionButton() {
-    const {translate} = useLocalize();
     const currentUserDetails = useCurrentUserPersonalDetails();
     const currentUserAccountID = currentUserDetails.accountID;
     const currentUserEmail = currentUserDetails.email ?? '';
+    const {shouldShowPayButton, reportPreviewAction} = useReportPreviewActionState();
 
     const {iouReportID} = useReportPreviewData();
 
     const actionButtonData = useReportPreviewActionButtonData(iouReportID);
     const {iouReport} = actionButtonData;
-
-    const {transactions: reportTransactions} = useTransactionsAndViolationsForReport(iouReport?.reportID);
+    const reportTransactions = useReportTransactionsCollection(iouReport?.reportID);
     const transactions = Object.values(reportTransactions);
+    const isAnyTransactionOnHold = hasHeldExpensesReportUtils(transactions);
+    const {isDelegateAccessRestricted} = useDelegateNoAccessState();
 
     const [transactionViolations] = useReportTransactionViolations(transactions);
     const hasViolations = hasViolationsReportUtils(iouReport?.reportID, transactionViolations, currentUserAccountID, currentUserEmail, undefined, transactions);
@@ -35,13 +36,19 @@ function ApproveActionButton() {
     const confirmApproval = useConfirmApproveReportAction(actionButtonData, transactions, hasViolations);
 
     return (
-        <Button
-            variant={CONST.BUTTON_VARIANT.SUCCESS}
-            onPress={confirmApproval}
-            sentryLabel={CONST.SENTRY_LABEL.REPORT_PREVIEW.APPROVE_BUTTON}
-        >
-            <Button.Text>{translate('iou.approve')}</Button.Text>
-        </Button>
+        <ExpenseHeaderApprovalButton
+            isSecondary={reportPreviewAction === CONST.REPORT.REPORT_PREVIEW_ACTIONS.APPROVE_WITH_VIOLATIONS}
+            isAnyTransactionOnHold={isAnyTransactionOnHold}
+            isDelegateAccessRestricted={isDelegateAccessRestricted}
+            onApprove={confirmApproval}
+            anchorAlignment={{
+                horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT,
+                vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.BOTTOM,
+            }}
+            moneyRequestReport={iouReport}
+            transactions={transactions}
+            shouldShowPayButton={shouldShowPayButton}
+        />
     );
 }
 

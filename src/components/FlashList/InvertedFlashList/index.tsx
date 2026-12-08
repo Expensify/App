@@ -1,6 +1,9 @@
 import type FlatListRefType from '@components/FlashList/types';
 
+import useRecordScrollForFrameDrops from '@hooks/useRecordScrollForFrameDrops';
+
 import type {FlashListProps} from '@shopify/flash-list';
+import type {NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
 
 import React from 'react';
 
@@ -8,21 +11,26 @@ import FlashList from '..';
 import CellRendererComponent from './CellRendererComponent';
 
 type InvertedFlashListProps<T> = FlashListProps<T> & {
-    /** The array of items to render in the list. */
     data: T[];
-
-    /** Function that extracts a unique key for each item in the list. */
     keyExtractor: (item: T, index: number) => string;
 
     /** Ref to the underlying list instance. */
     ref: FlatListRefType;
 };
 
-function InvertedFlashList<T>(props: InvertedFlashListProps<T>) {
+function InvertedFlashList<T>({onScroll, ...props}: InvertedFlashListProps<T>) {
+    const recordScrollForFrameDrops = useRecordScrollForFrameDrops();
+
+    const forwardScrollAndRecordFrameDrops = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+        onScroll?.(e);
+        recordScrollForFrameDrops();
+    };
+
     return (
         <FlashList<T>
             {...props}
             inverted
+            onScroll={forwardScrollAndRecordFrameDrops}
             CellRendererComponent={CellRendererComponent}
         />
     );

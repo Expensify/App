@@ -1,12 +1,9 @@
-import SkeletonRect from '@components/SkeletonRect';
+import Skeleton from '@components/Skeleton';
 
 import useContainerWidth from '@hooks/useContainerWidth';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import type {SkeletonSpanReasonAttributes} from '@libs/telemetry/useSkeletonSpan';
-import useSkeletonSpan from '@libs/telemetry/useSkeletonSpan';
-
-import React, {useCallback} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
 import ItemListSkeletonView from './ItemListSkeletonView';
@@ -19,50 +16,53 @@ const shortBarWidth = 40;
 type MergeExpensesSkeletonProps = {
     fixedNumItems?: number;
     speed?: number;
-    reasonAttributes: SkeletonSpanReasonAttributes;
 };
 
-function MergeExpensesSkeleton({fixedNumItems, speed, reasonAttributes}: MergeExpensesSkeletonProps) {
+function MergeExpensesSkeleton({fixedNumItems, speed}: MergeExpensesSkeletonProps) {
     const {onLayout, containerWidth: pageWidth} = useContainerWidth(24);
     const styles = useThemeStyles();
-    useSkeletonSpan('MergeExpensesSkeleton', reasonAttributes);
 
-    const skeletonItem = useCallback(() => {
+    const skeletonItem = () => {
         return (
             <>
-                <SkeletonRect
-                    transform={[{translateX: 12}, {translateY: 12}]}
+                <Skeleton.Rect
+                    x={12}
+                    y={12}
                     width={36}
                     height={40}
                 />
-                <SkeletonRect
-                    transform={[{translateX: 66}, {translateY: 22}]}
+                <Skeleton.Rect
+                    x={66}
+                    y={22}
                     width={longBarWidth}
                     height={barHeight}
                 />
 
-                <SkeletonRect
-                    transform={[{translateX: 66}, {translateY: 36}]}
+                <Skeleton.Rect
+                    x={66}
+                    y={36}
                     width={mediumBarWidth}
                     height={barHeight}
                 />
 
-                <SkeletonRect
+                <Skeleton.Rect
                     // We have to calculate this value to make sure the element is aligned to the right border.
-                    transform={[{translateX: pageWidth - 12 - mediumBarWidth}, {translateY: 22}]}
+                    x={pageWidth - 12 - mediumBarWidth}
+                    y={22}
                     width={mediumBarWidth}
                     height={barHeight}
                 />
 
-                <SkeletonRect
+                <Skeleton.Rect
                     // We have to calculate this value to make sure the element is aligned to the right border.
-                    transform={[{translateX: pageWidth - 12 - shortBarWidth}, {translateY: 36}]}
+                    x={pageWidth - 12 - shortBarWidth}
+                    y={36}
                     width={shortBarWidth}
                     height={barHeight}
                 />
             </>
         );
-    }, [pageWidth]);
+    };
 
     return (
         <View

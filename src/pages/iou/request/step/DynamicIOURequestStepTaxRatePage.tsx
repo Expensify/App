@@ -1,38 +1,31 @@
 import TaxPicker from '@components/TaxPicker';
 
-import {useCurrencyListActions} from '@hooks/useCurrencyList';
-import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
-import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import usePermissions from '@hooks/usePermissions';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import usePolicyForTransaction from '@hooks/usePolicyForTransaction';
 import useRestartOnReceiptFailure from '@hooks/useRestartOnReceiptFailure';
+import useSplitEffectivePolicy from '@hooks/useSplitEffectivePolicy';
+import useUpdateTransactionTaxRate from '@hooks/useUpdateTransactionTaxRate';
 
-import {convertToBackendAmount} from '@libs/CurrencyUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import {isMovingTransactionFromTrackExpense, pickReportForPolicy} from '@libs/IOUUtils';
+import {getSelectedWorkspacePolicyID, isMovingTransactionFromTrackExpense, pickReportForPolicy} from '@libs/IOUUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {TaxRatesOption} from '@libs/TaxOptionsListUtils';
-import {calculateTaxAmount, getAmount, getCurrency, getTaxRateTitle, getTaxValue} from '@libs/TransactionUtils';
+import {getTaxRateTitle} from '@libs/TransactionUtils';
 
-import {getIOURequestPolicyID, setMoneyRequestTaxRateValues} from '@userActions/IOU/MoneyRequest';
-import {setDraftSplitTransaction} from '@userActions/IOU/Split';
-import {updateMoneyRequestTaxRate} from '@userActions/IOU/UpdateMoneyRequest';
+import {getIOURequestPolicyID} from '@userActions/IOU/MoneyRequest';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import {personalDetailsLoginSelector} from '@src/selectors/PersonalDetails';
-import type {Policy, Transaction} from '@src/types/onyx';
+import type {Transaction} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import React from 'react';
 
 import type {WithWritableReportOrNotFoundProps} from './withWritableReportOrNotFound';
@@ -45,13 +38,6 @@ type DynamicIOURequestStepTaxRatePageProps = WithWritableReportOrNotFoundProps<t
     transaction: OnyxEntry<Transaction>;
 };
 
-function getTaxAmount(policy: OnyxEntry<Policy>, transaction: OnyxEntry<Transaction>, selectedTaxCode: string, amount: number, decimals: number): number | undefined {
-    const taxPercentage = getTaxValue(policy, transaction, selectedTaxCode);
-    if (taxPercentage) {
-        return calculateTaxAmount(taxPercentage, amount, decimals);
-    }
-}
-
 function DynamicIOURequestStepTaxRatePage({
     route: {
         params: {action, iouType, transactionID, reportID: reportIDFromRoute},
@@ -60,35 +46,23 @@ function DynamicIOURequestStepTaxRatePage({
     report,
 }: DynamicIOURequestStepTaxRatePageProps) {
     const {translate} = useLocalize();
-    const {getCurrencyDecimals} = useCurrencyListActions();
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_TAX_RATE.path);
 
-    const [participantReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(transaction?.participants?.at(0)?.reportID)}`);
-    // Skip the placeholder '_FAKE_' self-DM policy so it doesn't shadow the selected workspace chat's real policy. See #96576.
-    const {policy} = usePolicyForTransaction({transaction, reportPolicyID: getIOURequestPolicyID(transaction, pickReportForPolicy(report, participantReport)), action, iouType});
-
-    const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy?.id}`);
-    const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy?.id}`);
-    const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.parentReportID)}`);
-    const [parentReportNextStep] = useOnyx(`${ONYXKEYS.COLLECTION.NEXT_STEP}${getNonEmptyStringOnyxID(report?.parentReportID)}`);
-    const [reportPolicyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`);
-    const [iouReportOwnerLogin] = useOnyx(ONYXKEYS.PERSONAL_DETAILS_LIST, {selector: personalDetailsLoginSelector(parentReport?.ownerAccountID)});
-
     const [splitDraftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`);
-    useRestartOnReceiptFailure(transaction, reportIDFromRoute, iouType, action);
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
 
     const isEditing = action === CONST.IOU.ACTION.EDIT;
     const isEditingSplitBill = isEditing && iouType === CONST.IOU.TYPE.SPLIT;
+
+    const [participantReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(transaction?.participants?.at(0)?.reportID)}`);
+    const reportPolicyID = getSelectedWorkspacePolicyID(transaction, action) ?? getIOURequestPolicyID(transaction, pickReportForPolicy(report, participantReport));
+    const {policy: transactionPolicy} = usePolicyForTransaction({transaction, reportPolicyID, action, iouType});
+    const splitEffectivePolicy = useSplitEffectivePolicy(report, splitDraftTransaction, transaction);
+    const policy = isEditingSplitBill ? splitEffectivePolicy : transactionPolicy;
+
+    useRestartOnReceiptFailure(transaction, reportIDFromRoute, iouType, action);
+
     const currentTransaction = isEditingSplitBill && !isEmptyObject(splitDraftTransaction) ? splitDraftTransaction : transaction;
-    const taxRates = policy?.taxRates;
-    const currentUserPersonalDetails = useCurrentUserPersonalDetails();
-    const currentUserAccountIDParam = currentUserPersonalDetails.accountID;
-    const currentUserEmailParam = currentUserPersonalDetails.login ?? '';
-    const delegateAccountID = useDelegateAccountID();
     const {policyForMovingExpenses} = usePolicyForMovingExpenses();
-    const {isBetaEnabled} = usePermissions();
-    const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
 
     const navigateBack = () => {
         Navigation.goBack(backPath);
@@ -98,69 +72,12 @@ function DynamicIOURequestStepTaxRatePage({
         Navigation.goBack(backPath, {shouldSkipFocusRestore: true});
     };
 
-    const taxRateTitle = getTaxRateTitle(policy, currentTransaction, isMovingTransactionFromTrackExpense(action), policyForMovingExpenses);
-    const currency = getCurrency(currentTransaction);
-    const decimals = getCurrencyDecimals(currency);
+    const taxRateTitle = getTaxRateTitle(translate, policy, currentTransaction, isMovingTransactionFromTrackExpense(action), policyForMovingExpenses);
+
+    const {updateTaxRate} = useUpdateTransactionTaxRate({transactionID, transaction, report, policy, isEditing, isEditingSplit: isEditingSplitBill});
 
     const updateTaxRates = (taxes: TaxRatesOption, shouldClearTax?: boolean) => {
-        const updateTaxRateParams = {
-            transactionID: currentTransaction?.transactionID,
-            transactionThreadReport: report,
-            parentReport,
-            iouReportOwnerLogin,
-            taxCode: '',
-            taxValue: '',
-            taxAmount: 0,
-            policy,
-            policyTagList: policyTags,
-            policyCategories,
-            currentUserAccountIDParam,
-            currentUserEmailParam,
-            isASAPSubmitBetaEnabled,
-            parentReportNextStep,
-            delegateAccountID,
-            reportPolicyTags,
-            isTrackIntentUser,
-        };
-
-        if (shouldClearTax && isEditing) {
-            updateMoneyRequestTaxRate(updateTaxRateParams);
-            saveAndNavigateBack();
-            return;
-        }
-        if (!currentTransaction || !taxes.code || !taxRates) {
-            Navigation.goBack();
-            return;
-        }
-
-        const taxAmount = getTaxAmount(policy, currentTransaction, taxes.code, getAmount(currentTransaction, false, true), decimals);
-        const taxValue = getTaxValue(policy, currentTransaction, taxes.code) ?? '';
-
-        if (isEditingSplitBill) {
-            setDraftSplitTransaction(currentTransaction.transactionID, splitDraftTransaction, {
-                taxAmount: convertToBackendAmount(taxAmount ?? 0),
-                taxCode: taxes.code,
-                taxValue,
-            });
-            saveAndNavigateBack();
-            return;
-        }
-
-        if (isEditing) {
-            const newTaxCode = taxes.code;
-            updateMoneyRequestTaxRate({...updateTaxRateParams, taxCode: newTaxCode, taxValue, taxAmount: convertToBackendAmount(taxAmount ?? 0)});
-            saveAndNavigateBack();
-            return;
-        }
-
-        if (taxAmount === undefined) {
-            saveAndNavigateBack();
-            return;
-        }
-        const amountInSmallestCurrencyUnits = convertToBackendAmount(taxAmount);
-
-        setMoneyRequestTaxRateValues(currentTransaction.transactionID, {taxCode: taxes?.code ?? '', taxAmount: amountInSmallestCurrencyUnits, taxValue});
-
+        updateTaxRate(taxes, shouldClearTax);
         saveAndNavigateBack();
     };
 

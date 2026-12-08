@@ -5,13 +5,19 @@ import {CurrencyListContextProvider} from '@components/CurrencyListContextProvid
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import MoneyRequestReportPreview from '@components/ReportActionItem/MoneyRequestReportPreview';
-import type * as MoneyRequestReportPreviewContext from '@components/ReportActionItem/MoneyRequestReportPreview/MoneyRequestReportPreviewContext';
-import type ReportPreviewActionButton from '@components/ReportActionItem/MoneyRequestReportPreview/ReportPreviewActionButton';
 import type {MoneyRequestReportPreviewProps} from '@components/ReportActionItem/MoneyRequestReportPreview/types';
 import ScreenWrapper from '@components/ScreenWrapper';
 import {ShowContextMenuActionsContext, ShowContextMenuStateContext} from '@components/ShowContextMenuContext';
+import type * as WideRHPContextProvider from '@components/WideRHPContextProvider';
+import type * as PendingRHPWidths from '@components/WideRHPContextProvider/pendingRHPWidths';
 
+import useNetwork from '@hooks/useNetwork';
+import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
+
+import * as ReportActions from '@libs/actions/Report';
+import * as TransactionThreadNavigation from '@libs/actions/TransactionThreadNavigation';
 import DateUtils from '@libs/DateUtils';
+import Navigation from '@libs/Navigation/Navigation';
 import {getFormattedCreated, isManagedCardTransaction} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
@@ -19,15 +25,16 @@ import * as ReportActionUtils from '@src/libs/ReportActionsUtils';
 import {getReportName} from '@src/libs/ReportNameUtils';
 import * as ReportUtils from '@src/libs/ReportUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report, Transaction, TransactionViolation, TransactionViolations} from '@src/types/onyx';
-import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
+import type {Route} from '@src/ROUTES';
+import ROUTES from '@src/ROUTES';
+import type {Report, ReportAction, Transaction, TransactionViolation, TransactionViolations} from '@src/types/onyx';
 import {toCollectionDataSet} from '@src/types/utils/CollectionDataSet';
 
 import type {OnyxCollection, OnyxEntry, OnyxMergeInput} from 'react-native-onyx';
 
 import {PortalProvider} from '@gorhom/portal';
 import * as NativeNavigation from '@react-navigation/native';
-import React from 'react';
+import React, {Profiler} from 'react';
 import Onyx from 'react-native-onyx';
 
 import {actionR14932 as mockAction} from '../../__mocks__/reportData/actions';
@@ -38,6 +45,7 @@ import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const mockSecondTransactionID = `${mockTransaction.transactionID}2`;
+const UNRELATED_ACCOUNT_ID = 987654;
 const defaultPreviewTransactions = [mockTransaction, {...mockTransaction, transactionID: mockSecondTransactionID}];
 const defaultReportWithTransactionsAndViolations: [OnyxEntry<Report>, Transaction[], OnyxCollection<TransactionViolation[]>] = [
     mockIOUReport,
@@ -59,6 +67,9 @@ jest.mock('react', () => {
 
 jest.mock('@react-navigation/native');
 
+jest.mock('@hooks/useNetwork');
+const mockUseNetwork = jest.mocked(useNetwork);
+
 jest.mock('@rnmapbox/maps', () => {
     return {
         default: jest.fn(),
@@ -74,8 +85,44 @@ jest.mock('@src/hooks/useReportWithTransactionsAndViolations', () => ({
     default: (...args: Parameters<typeof mockUseReportWithTransactionsAndViolations>) => mockUseReportWithTransactionsAndViolations(...args),
 }));
 
-// The preview reads `iouReport` from a prop (provided stable by the parent) and its transactions from the
-// scoped `useReportTransactionsCollection` hook, so the test drives those two sources directly.
+// Left undefined, every other test runs the real hook, so the wide-layout tests keep their behavior.
+let mockResponsiveLayoutOverride: ResponsiveLayoutResult | undefined;
+jest.mock('@hooks/useResponsiveLayout', () => {
+    const actual = jest.requireActual<{default: () => ResponsiveLayoutResult}>('@hooks/useResponsiveLayout');
+    return {
+        __esModule: true,
+        default: () => mockResponsiveLayoutOverride ?? actual.default(),
+    };
+});
+
+const narrowResponsiveLayout: ResponsiveLayoutResult = {
+    shouldUseNarrowLayout: true,
+    isSmallScreenWidth: true,
+    isInNarrowPaneModal: false,
+    isExtraSmallScreenHeight: false,
+    isMediumScreenWidth: false,
+    isLargeScreenWidth: false,
+    isExtraLargeScreenWidth: false,
+    isExtraSmallScreenWidth: false,
+    isSmallScreen: true,
+    onboardingIsMediumOrLargerScreenWidth: false,
+    isInLandscapeMode: false,
+};
+
+const wideResponsiveLayout: ResponsiveLayoutResult = {
+    shouldUseNarrowLayout: false,
+    isSmallScreenWidth: false,
+    isInNarrowPaneModal: false,
+    isExtraSmallScreenHeight: false,
+    isMediumScreenWidth: false,
+    isLargeScreenWidth: true,
+    isExtraLargeScreenWidth: false,
+    isExtraSmallScreenWidth: false,
+    isSmallScreen: false,
+    onboardingIsMediumOrLargerScreenWidth: true,
+    isInLandscapeMode: false,
+};
+
 let mockIOUReportProp: OnyxEntry<Report> = mockIOUReport;
 
 const mockUseReportTransactionsCollection = jest.fn(() => toCollectionDataSet(ONYXKEYS.COLLECTION.TRANSACTION, defaultPreviewTransactions, (transaction) => transaction.transactionID));
@@ -85,38 +132,19 @@ jest.mock('@hooks/useReportTransactionsCollection', () => ({
     default: () => mockUseReportTransactionsCollection(),
 }));
 
-type OnHoldMenuOpen = (requestType: string, paymentType?: PaymentMethodType, canPay?: boolean, methodID?: number) => void;
-
-// Capture the onHoldMenuOpen callback the preview passes to the pay button so a held-expense payment can be triggered
-// directly with a selected bank account, mirroring a user picking an account in the dropdown for a held report.
-// The wrapper still renders the real component so these tests keep exercising it.
-const mockOnHoldMenuOpenHolder: {current?: OnHoldMenuOpen} = {current: undefined};
-jest.mock('@components/ReportActionItem/MoneyRequestReportPreview/ReportPreviewActionButton', () => {
-    const actualReact = jest.requireActual<typeof React>('react');
-    const actualModule = jest.requireActual<{default: typeof ReportPreviewActionButton}>('@components/ReportActionItem/MoneyRequestReportPreview/ReportPreviewActionButton');
-    const {useReportPreviewActions} = jest.requireActual<typeof MoneyRequestReportPreviewContext>('@components/ReportActionItem/MoneyRequestReportPreview/MoneyRequestReportPreviewContext');
-    return {
-        __esModule: true,
-        default: function MockReportPreviewActionButton() {
-            // ReportPreviewActionButton now reads from context instead of props; capture onHoldMenuOpen from the context.
-            const {onHoldMenuOpen} = useReportPreviewActions();
-            mockOnHoldMenuOpenHolder.current = onHoldMenuOpen;
-            return actualReact.createElement(actualModule.default);
-        },
-    };
-});
-
-// Capture the props the preview forwards to the hold menu so the selected bank account that reaches it can be asserted.
-const mockHoldMenuPropsHolder: {current?: {isVisible?: boolean; paymentType?: PaymentMethodType; methodID?: number}} = {current: undefined};
-jest.mock('@components/ProcessMoneyReportHoldMenu', () => ({
-    __esModule: true,
-    default: (props: {isVisible?: boolean; paymentType?: PaymentMethodType; methodID?: number}) => {
-        mockHoldMenuPropsHolder.current = props;
-        return null;
-    },
+// The RHP widths never reach the rendered output, so capture the calls to assert they are requested and released.
+const mockMarkReportRHPWidth = jest.fn();
+const mockClearPendingRHPWidth = jest.fn<void, [string]>();
+jest.mock('@components/WideRHPContextProvider/pendingRHPWidths', () => ({
+    ...jest.requireActual<typeof PendingRHPWidths>('@components/WideRHPContextProvider/pendingRHPWidths'),
+    clearPendingRHPWidth: (reportID: string) => mockClearPendingRHPWidth(reportID),
 }));
-
-const SELECTED_BANK_ACCOUNT_ID = 9999;
+jest.mock('@components/WideRHPContextProvider', () => ({
+    ...jest.requireActual<typeof WideRHPContextProvider>('@components/WideRHPContextProvider'),
+    useWideRHPActions: () => ({
+        markReportRHPWidth: mockMarkReportRHPWidth,
+    }),
+}));
 
 const getIOUActionForReportID = (reportID: string | undefined, transactionID: string | undefined) => {
     if (!reportID || !transactionID) {
@@ -149,25 +177,32 @@ const mockContextMenuActionsValue = {
     onShowContextMenu: (callback: () => void) => callback(),
 };
 
-const renderPage = ({isWhisper = false, isHovered = false}: Partial<MoneyRequestReportPreviewProps>) => {
+const onPreviewRender = jest.fn();
+
+const renderPage = ({isWhisper = false, isHovered = false, chatReport = mockChatReport}: Partial<MoneyRequestReportPreviewProps>) => {
     return render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrencyListContextProvider]}>
             <ScreenWrapper testID="test">
                 <PortalProvider>
                     <ShowContextMenuStateContext.Provider value={mockContextMenuStateValue}>
                         <ShowContextMenuActionsContext.Provider value={mockContextMenuActionsValue}>
-                            <MoneyRequestReportPreview
-                                policyID={mockChatReport.policyID}
-                                action={mockAction}
-                                iouReportID={mockIOUReport.reportID}
-                                iouReport={mockIOUReportProp}
-                                chatReportID={mockChatReport.reportID}
-                                chatReport={mockChatReport}
-                                onPaymentOptionsShow={() => {}}
-                                onPaymentOptionsHide={() => {}}
-                                isHovered={isHovered}
-                                isWhisper={isWhisper}
-                            />
+                            <Profiler
+                                id="MoneyRequestReportPreview"
+                                onRender={onPreviewRender}
+                            >
+                                <MoneyRequestReportPreview
+                                    policyID={mockChatReport.policyID}
+                                    action={mockAction}
+                                    iouReportID={mockIOUReport.reportID}
+                                    iouReport={mockIOUReportProp}
+                                    chatReportID={mockChatReport.reportID}
+                                    chatReport={chatReport}
+                                    onPaymentOptionsShow={() => {}}
+                                    onPaymentOptionsHide={() => {}}
+                                    isHovered={isHovered}
+                                    isWhisper={isWhisper}
+                                />
+                            </Profiler>
                         </ShowContextMenuActionsContext.Provider>
                     </ShowContextMenuStateContext.Provider>
                 </PortalProvider>
@@ -176,14 +211,16 @@ const renderPage = ({isWhisper = false, isHovered = false}: Partial<MoneyRequest
     );
 };
 
-const getTransactionDisplayAmountAndHeaderText = (transaction: Transaction) => {
+const getTransactionDisplayAmountAndMetadataText = (transaction: Transaction) => {
     const created = getFormattedCreated(transaction);
-    const date = DateUtils.formatWithUTCTimeZone(created, DateUtils.doesDateBelongToAPastYear(created) ? CONST.DATE.MONTH_DAY_YEAR_ABBR_FORMAT : CONST.DATE.MONTH_DAY_ABBR_FORMAT);
+    const date = DateUtils.formatToMonthDayWithOptionalYearInUTC(created, undefined);
     const isTransactionMadeWithCard = isManagedCardTransaction(transaction);
-    const cashOrCard = isTransactionMadeWithCard ? TestHelper.translateLocal('iou.card') : TestHelper.translateLocal('iou.cash');
-    const transactionHeaderText = `${date} ${CONST.DOT_SEPARATOR} ${cashOrCard}`;
+    // These transactions have no category and no status, so the date is the whole supporting line. Asserted exactly, so an
+    // unexpected category or status can't slip through.
+    const transactionSupportingText = date;
+    const transactionTypeText = isTransactionMadeWithCard ? TestHelper.translateLocal('iou.card') : TestHelper.translateLocal('iou.cash');
     const transactionDisplayAmount = TestHelper.convertToDisplayString(-transaction.amount, transaction.currency);
-    return {transactionHeaderText, transactionDisplayAmount};
+    return {transactionSupportingText, transactionTypeText, transactionDisplayAmount};
 };
 
 const setCurrentWidth = () => {
@@ -250,13 +287,68 @@ describe('MoneyRequestReportPreview', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+        mockUseNetwork.mockReturnValue({isOffline: false});
         mockDeferredValueOverride = undefined;
-        mockOnHoldMenuOpenHolder.current = undefined;
-        mockHoldMenuPropsHolder.current = undefined;
         setReportPreviewData();
         return act(async () => {
             await Onyx.clear();
             await waitForBatchedUpdatesWithAct();
+        });
+    });
+
+    describe('personal details writes', () => {
+        const INVOICE_RECEIVER_ACCOUNT_ID = 876543;
+        const invoiceChatReport: Report = {
+            ...mockChatReport,
+            chatType: CONST.REPORT.CHAT_TYPE.INVOICE,
+            invoiceReceiver: {type: CONST.REPORT.INVOICE_RECEIVER_TYPE.INDIVIDUAL, accountID: INVOICE_RECEIVER_ACCOUNT_ID},
+        };
+
+        const renderSettledPreview = async (chatReport: Report) => {
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                    [INVOICE_RECEIVER_ACCOUNT_ID]: {accountID: INVOICE_RECEIVER_ACCOUNT_ID, login: 'payer@test.com', displayName: 'Payer'},
+                    [UNRELATED_ACCOUNT_ID]: {accountID: UNRELATED_ACCOUNT_ID, login: 'unrelated@test.com', displayName: 'Unrelated'},
+                });
+            });
+            renderPage({chatReport});
+            await waitForBatchedUpdatesWithAct();
+            setCurrentWidth();
+            await act(async () => {
+                await Onyx.mergeCollection(ONYXKEYS.COLLECTION.TRANSACTION, mockOnyxTransactions);
+                await waitForBatchedUpdatesWithAct();
+            });
+            await waitForBatchedUpdatesWithAct();
+            onPreviewRender.mockClear();
+        };
+
+        const renamePerson = async (accountID: number) => {
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[accountID]: {displayName: `Renamed ${accountID}`}});
+            });
+            await waitForBatchedUpdatesWithAct();
+        };
+
+        it('does not re-render the preview or its expense cards when someone outside the report is renamed', async () => {
+            // Given a report preview with its expense cards rendered in an invoice room
+            await renderSettledPreview(invoiceChatReport);
+
+            // When a person who is neither the invoice payer nor a participant of the expenses is renamed
+            await renamePerson(UNRELATED_ACCOUNT_ID);
+
+            // Then nothing in the preview commits, which is what made large accounts slow
+            expect(onPreviewRender).not.toHaveBeenCalled();
+        });
+
+        it('re-renders the preview when the invoice payer is renamed', async () => {
+            // Given a report preview in an invoice room billed to an individual
+            await renderSettledPreview(invoiceChatReport);
+
+            // When the invoice payer is renamed
+            await renamePerson(INVOICE_RECEIVER_ACCOUNT_ID);
+
+            // Then the preview still hears about it through its narrowed subscription
+            expect(onPreviewRender).toHaveBeenCalled();
         });
     });
 
@@ -273,10 +365,11 @@ describe('MoneyRequestReportPreview', () => {
         expect(screen.getByText(getReportName(mockIOUReport))).toBeOnTheScreen();
 
         for (const transaction of arrayOfTransactions) {
-            const {transactionDisplayAmount, transactionHeaderText} = getTransactionDisplayAmountAndHeaderText(transaction);
+            const {transactionDisplayAmount, transactionSupportingText, transactionTypeText} = getTransactionDisplayAmountAndMetadataText(transaction);
 
             expect(screen.getAllByText(transactionDisplayAmount).length).toBeGreaterThan(0);
-            expect(screen.getAllByText(transactionHeaderText)).toHaveLength(arrayOfTransactions.length);
+            expect(screen.getAllByText(transactionSupportingText)).toHaveLength(arrayOfTransactions.length);
+            expect(screen.getAllByText(transactionTypeText)).toHaveLength(arrayOfTransactions.length);
             expect(screen.getAllByText(transaction.merchant)).toHaveLength(arrayOfTransactions.length);
         }
     });
@@ -311,48 +404,6 @@ describe('MoneyRequestReportPreview', () => {
         expect(screen.queryByText(TestHelper.translateLocal('common.total'))).not.toBeOnTheScreen();
     });
 
-    it('forwards the selected bank account to the hold menu when paying a held expense from the preview', async () => {
-        renderPage({});
-        await waitForBatchedUpdatesWithAct();
-        setCurrentWidth();
-        await act(async () => {
-            await Onyx.mergeCollection(ONYXKEYS.COLLECTION.TRANSACTION, mockOnyxTransactions);
-            await waitForBatchedUpdatesWithAct();
-        });
-        await waitForBatchedUpdatesWithAct();
-
-        expect(mockOnHoldMenuOpenHolder.current).toBeDefined();
-
-        act(() => {
-            mockOnHoldMenuOpenHolder.current?.(CONST.IOU.REPORT_ACTION_TYPE.PAY, CONST.IOU.PAYMENT_TYPE.VBBA, true, SELECTED_BANK_ACCOUNT_ID);
-        });
-        await waitForBatchedUpdatesWithAct();
-
-        expect(mockHoldMenuPropsHolder.current?.isVisible).toBe(true);
-        expect(mockHoldMenuPropsHolder.current?.paymentType).toBe(CONST.IOU.PAYMENT_TYPE.VBBA);
-        expect(mockHoldMenuPropsHolder.current?.methodID).toBe(SELECTED_BANK_ACCOUNT_ID);
-    });
-
-    it('does not open the hold menu for request types other than pay or approve', async () => {
-        renderPage({});
-        await waitForBatchedUpdatesWithAct();
-        setCurrentWidth();
-        await act(async () => {
-            await Onyx.mergeCollection(ONYXKEYS.COLLECTION.TRANSACTION, mockOnyxTransactions);
-            await waitForBatchedUpdatesWithAct();
-        });
-        await waitForBatchedUpdatesWithAct();
-
-        expect(mockOnHoldMenuOpenHolder.current).toBeDefined();
-
-        act(() => {
-            mockOnHoldMenuOpenHolder.current?.(CONST.IOU.REPORT_ACTION_TYPE.CREATE, CONST.IOU.PAYMENT_TYPE.VBBA, true, SELECTED_BANK_ACCOUNT_ID);
-        });
-        await waitForBatchedUpdatesWithAct();
-
-        expect(mockHoldMenuPropsHolder.current).toBeUndefined();
-    });
-
     it('renders RBR for every transaction with violations', async () => {
         renderPage({});
         await waitForBatchedUpdatesWithAct();
@@ -364,18 +415,91 @@ describe('MoneyRequestReportPreview', () => {
         expect(screen.getAllByText(TestHelper.translateLocal('violations.reviewRequired'))).toHaveLength(2);
     });
 
+    it('renders the rejected report message when the report was rejected back to the submitter', async () => {
+        setReportPreviewData({
+            iouReport: {
+                ...mockIOUReport,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                nextStep: {
+                    messageKey: CONST.NEXT_STEP.MESSAGE_KEY.REJECTED_REPORT,
+                    icon: CONST.NEXT_STEP.ICONS.HOURGLASS,
+                    actorAccountID: mockIOUReport.ownerAccountID,
+                },
+            },
+        });
+
+        renderPage({});
+        await waitForBatchedUpdatesWithAct();
+        setCurrentWidth();
+        await act(async () => {
+            await Onyx.multiSet(mockOnyxTransactions);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        expect(screen.getByText(TestHelper.translateLocal('iou.rejectReport.rejectedReportMessage'))).toBeOnTheScreen();
+    });
+
+    it('does not render the rejected report message for a draft report that was never rejected', async () => {
+        setReportPreviewData({
+            iouReport: {
+                ...mockIOUReport,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            },
+        });
+
+        renderPage({});
+        await waitForBatchedUpdatesWithAct();
+        setCurrentWidth();
+        await act(async () => {
+            await Onyx.multiSet(mockOnyxTransactions);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        expect(screen.queryByText(TestHelper.translateLocal('iou.rejectReport.rejectedReportMessage'))).not.toBeOnTheScreen();
+    });
+
+    it('does not render the rejected report message when the report was rejected to a previous approver', async () => {
+        setReportPreviewData({
+            iouReport: {
+                ...mockIOUReport,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                nextStep: {
+                    messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_APPROVE,
+                    icon: CONST.NEXT_STEP.ICONS.HOURGLASS,
+                    actorAccountID: mockIOUReport.managerID,
+                },
+            },
+        });
+
+        renderPage({});
+        await waitForBatchedUpdatesWithAct();
+        setCurrentWidth();
+        await act(async () => {
+            await Onyx.multiSet(mockOnyxTransactions);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        expect(screen.queryByText(TestHelper.translateLocal('iou.rejectReport.rejectedReportMessage'))).not.toBeOnTheScreen();
+    });
+
     it('renders a skeleton if the transaction is empty', async () => {
+        // Given a measured report preview with two transactions.
         renderPage({});
         await waitForBatchedUpdatesWithAct();
         setCurrentWidth();
 
+        // When both transactions become empty while their data loads.
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${mockTransaction.transactionID}`, {} as OnyxMergeInput<`transactions_${string}`>);
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${mockSecondTransactionID}`, {} as OnyxMergeInput<`transactions_${string}`>);
         });
         await waitForBatchedUpdatesWithAct();
 
-        expect(screen.getAllByTestId('TransactionPreviewSkeletonView')).toHaveLength(2);
+        // Then each transaction shows decorative skeleton geometry, hidden from accessibility.
+        expect(screen.getAllByTestId('TransactionPreviewSkeletonView', {includeHiddenElements: true})).toHaveLength(2);
     });
 
     it('renders the empty placeholder immediately without waiting for width', async () => {
@@ -413,5 +537,1024 @@ describe('MoneyRequestReportPreview', () => {
         });
 
         expect(screen.queryByText(TestHelper.translateLocal('search.moneyRequestReport.emptyStateTitle'))).not.toBeOnTheScreen();
+    });
+
+    describe('pressing a transaction in the carousel', () => {
+        const navigateSpy = jest.spyOn(Navigation, 'navigate');
+
+        // A distinct thread per transaction, so the assertions prove the *pressed* card drives navigation.
+        const buildActionWithThread = (reportID: string | undefined, transactionID: string | undefined) => {
+            if (!reportID || !transactionID) {
+                return undefined;
+            }
+            return {
+                ...mockAction,
+                childReportID: `thread_${transactionID}`,
+                originalMessage: {...mockAction, IOUTransactionID: transactionID},
+            };
+        };
+
+        const buildActionWithoutThread = (reportID: string | undefined, transactionID: string | undefined) => {
+            if (!reportID || !transactionID) {
+                return undefined;
+            }
+            return {
+                ...mockAction,
+                childReportID: undefined,
+                originalMessage: {...mockAction, IOUTransactionID: transactionID},
+            };
+        };
+
+        const personalDetailsWithUnrelatedPerson = {
+            [UNRELATED_ACCOUNT_ID]: {accountID: UNRELATED_ACCOUNT_ID, login: 'unrelated@test.com', displayName: 'Unrelated'},
+        };
+
+        const renderAndPopulateCarousel = async () => {
+            renderPage({});
+            await waitForBatchedUpdatesWithAct();
+            setCurrentWidth();
+            await act(async () => {
+                await Onyx.mergeCollection(ONYXKEYS.COLLECTION.TRANSACTION, mockOnyxTransactions);
+                await waitForBatchedUpdatesWithAct();
+            });
+            await waitForBatchedUpdatesWithAct();
+        };
+
+        const pressSecondTransaction = async () => {
+            const {transactionDisplayAmount} = getTransactionDisplayAmountAndMetadataText(mockSecondTransaction);
+            fireEvent.press(screen.getByText(transactionDisplayAmount));
+            await waitForBatchedUpdatesWithAct();
+        };
+
+        const settleCascade = async () => {
+            await act(async () => {
+                jest.advanceTimersByTime(400);
+                await Promise.resolve();
+            });
+            await waitForBatchedUpdatesWithAct();
+        };
+
+        const narrowReportRoute = () => ROUTES.REPORT_WITH_ID.getRoute(mockIOUReport.reportID, undefined, undefined, '');
+
+        beforeEach(() => {
+            navigateSpy.mockImplementation(() => {});
+            jest.spyOn(Navigation, 'getActiveRoute').mockReturnValue('');
+            // The cascade guards its delayed navigation on isActiveRoute; default to "still on the report".
+            jest.spyOn(Navigation, 'isActiveRoute').mockReturnValue(true);
+        });
+
+        afterEach(() => {
+            mockResponsiveLayoutOverride = undefined;
+            jest.useFakeTimers();
+        });
+
+        it('opens the report in the wide RHP and then the pressed expense on top (after a short delay) on wide layouts', async () => {
+            jest.useRealTimers();
+            mockResponsiveLayoutOverride = wideResponsiveLayout;
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithThread);
+
+            await renderAndPopulateCarousel();
+            await pressSecondTransaction();
+            await act(async () => {
+                await new Promise((resolve) => {
+                    setTimeout(resolve, 350);
+                });
+            });
+
+            // The report opens first and sits below, so back returns to it rather than the Inbox.
+            const reportRoute = ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: mockIOUReport.reportID, backTo: ''});
+            expect(navigateSpy).toHaveBeenCalledTimes(2);
+            expect(navigateSpy).toHaveBeenNthCalledWith(1, reportRoute);
+            expect(navigateSpy).toHaveBeenNthCalledWith(2, ROUTES.SEARCH_REPORT.getRoute({reportID: `thread_${mockSecondTransactionID}`, backTo: reportRoute}));
+        });
+
+        it('does not reopen the pressed expense if the user leaves the report during the wide-layout cascade delay', async () => {
+            // Regression: navigating away before the timer fires must not reopen the expense over the new screen.
+            jest.useRealTimers();
+            mockResponsiveLayoutOverride = wideResponsiveLayout;
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithThread);
+            jest.spyOn(Navigation, 'isActiveRoute').mockReturnValue(false);
+
+            await renderAndPopulateCarousel();
+            await pressSecondTransaction();
+            await act(async () => {
+                await new Promise((resolve) => {
+                    setTimeout(resolve, 350);
+                });
+            });
+
+            const reportRoute = ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: mockIOUReport.reportID, backTo: ''});
+            expect(navigateSpy).toHaveBeenCalledWith(reportRoute);
+            expect(navigateSpy).not.toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: `thread_${mockSecondTransactionID}`, backTo: reportRoute}));
+        });
+
+        it('keeps backTo pointing at the chat when a second card is pressed inside the cascade window', async () => {
+            // Regression: the second press read backTo from the active route, which press 1 had already
+            // moved to the report, so the report was pushed with a backTo pointing at itself.
+            jest.useRealTimers();
+            mockResponsiveLayoutOverride = wideResponsiveLayout;
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithThread);
+
+            // The constant getActiveRoute mock in beforeEach hides this bug: let the route follow navigation.
+            // The real getActiveRoute returns a leading slash that the route builders never emit, so model that too.
+            let activeRoute = '';
+            jest.spyOn(Navigation, 'getActiveRoute').mockImplementation(() => activeRoute);
+            navigateSpy.mockImplementation((route) => {
+                activeRoute = `/${String(route)}`;
+            });
+
+            await renderAndPopulateCarousel();
+
+            const {transactionDisplayAmount: firstAmount} = getTransactionDisplayAmountAndMetadataText(mockTransaction);
+            const {transactionDisplayAmount: secondAmount} = getTransactionDisplayAmountAndMetadataText(mockSecondTransaction);
+
+            // The first amount also appears in the report total, so take the card.
+            const [firstCard] = screen.getAllByText(firstAmount);
+            fireEvent.press(firstCard);
+            await waitForBatchedUpdatesWithAct();
+            // Second press lands before the 180ms cascade timer fires, while the carousel is still mounted.
+            fireEvent.press(screen.getByText(secondAmount));
+            await waitForBatchedUpdatesWithAct();
+            await act(async () => {
+                await new Promise((resolve) => {
+                    setTimeout(resolve, 350);
+                });
+            });
+
+            // The report is pushed exactly once, with the chat as backTo, and the second expense lands on top of it.
+            const chatBackedReportRoute = ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: mockIOUReport.reportID, backTo: ''});
+            const reportRoutes = navigateSpy.mock.calls.map(([route]) => String(route)).filter((route) => route.startsWith(`e/${mockIOUReport.reportID}`));
+            expect(reportRoutes).toEqual([chatBackedReportRoute]);
+            expect(navigateSpy).toHaveBeenCalledTimes(2);
+            expect(navigateSpy).toHaveBeenLastCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: `thread_${mockSecondTransactionID}`, backTo: chatBackedReportRoute}));
+        });
+
+        it('pushes the report once, with the chat as backTo, when "View" is pressed inside the cascade window', async () => {
+            // Regression: "View" read backTo from the live route, which the card press had already moved to the
+            // report, so the report was pushed a second time with a backTo pointing at itself.
+            jest.useRealTimers();
+            mockResponsiveLayoutOverride = wideResponsiveLayout;
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithThread);
+            let activeRoute = '';
+            jest.spyOn(Navigation, 'getActiveRoute').mockImplementation(() => activeRoute);
+            navigateSpy.mockImplementation((route) => {
+                activeRoute = `/${String(route)}`;
+            });
+
+            await renderAndPopulateCarousel();
+            await pressSecondTransaction();
+            fireEvent.press(screen.getByText(TestHelper.translateLocal('common.view')));
+            await waitForBatchedUpdatesWithAct();
+            await act(async () => {
+                await new Promise((resolve) => {
+                    setTimeout(resolve, 350);
+                });
+            });
+
+            expect(navigateSpy).toHaveBeenCalledTimes(1);
+            expect(navigateSpy).toHaveBeenCalledWith(ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: mockIOUReport.reportID, backTo: ''}));
+        });
+
+        it('opens the report and the pressed expense on top of it in the same tick on narrow layouts', async () => {
+            mockResponsiveLayoutOverride = narrowResponsiveLayout;
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithThread);
+
+            await renderAndPopulateCarousel();
+            await pressSecondTransaction();
+
+            // Back returns to the report and back again to the chat, matching the wide layout's order.
+            const reportRoute = ROUTES.REPORT_WITH_ID.getRoute(mockIOUReport.reportID, undefined, undefined, '');
+            expect(navigateSpy).toHaveBeenCalledTimes(2);
+            expect(navigateSpy).toHaveBeenNthCalledWith(1, reportRoute);
+            expect(navigateSpy).toHaveBeenNthCalledWith(2, ROUTES.SEARCH_REPORT.getRoute({reportID: `thread_${mockSecondTransactionID}`, backTo: reportRoute}));
+        });
+
+        it('keeps the pressed expense out of the split stack on narrow layouts', async () => {
+            // Deploy blocker #97183: removeScreenByKey only filters the root navigator, so a nested split screen can never be removed.
+            mockResponsiveLayoutOverride = narrowResponsiveLayout;
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithThread);
+
+            await renderAndPopulateCarousel();
+            await pressSecondTransaction();
+
+            const threadID = `thread_${mockSecondTransactionID}`;
+            const threadAsReportScreen = navigateSpy.mock.calls.map(([route]) => String(route)).filter((route) => route.startsWith(`r/${threadID}`));
+            expect(threadAsReportScreen).toEqual([]);
+            expect(navigateSpy).toHaveBeenLastCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: threadID, backTo: narrowReportRoute()}));
+        });
+
+        it('fetches the report actions when the thread resolved only from the transaction, so the carousel can resolve siblings', async () => {
+            mockResponsiveLayoutOverride = narrowResponsiveLayout;
+            const openReportSpy = jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
+            // Cache-clear shape: no report actions, but each transaction still carries its own thread id.
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockReturnValue(undefined);
+            mockUseReportTransactionsCollection.mockImplementation(() =>
+                toCollectionDataSet(
+                    ONYXKEYS.COLLECTION.TRANSACTION,
+                    [
+                        {...mockTransaction, transactionThreadReportID: `thread_${mockTransaction.transactionID}`},
+                        {
+                            ...mockTransaction,
+                            transactionID: mockSecondTransactionID,
+                            transactionThreadReportID: `thread_${mockSecondTransactionID}`,
+                        },
+                    ],
+                    (transaction) => transaction.transactionID,
+                ),
+            );
+
+            await renderAndPopulateCarousel();
+            await pressSecondTransaction();
+            await settleCascade();
+
+            expect(navigateSpy).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: `thread_${mockSecondTransactionID}`, backTo: narrowReportRoute()}));
+            // The actions must still be fetched, or an arrow press mints a duplicate thread with no parent.
+            expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: mockIOUReport.reportID}));
+        });
+
+        describe('sends the guided setup state with the report actions fetch', () => {
+            const setOnboarding = async (onboarding: OnyxMergeInput<typeof ONYXKEYS.NVP_ONBOARDING>) => {
+                await act(async () => {
+                    await Onyx.set(ONYXKEYS.NVP_ONBOARDING, onboarding);
+                    await waitForBatchedUpdatesWithAct();
+                });
+            };
+
+            // Cache-clear shape where each transaction still carries its thread, so the press opens the thread and fetches the report actions alongside it.
+            const mockTransactionsWithThreads = () => {
+                jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockReturnValue(undefined);
+                mockUseReportTransactionsCollection.mockImplementation(() =>
+                    toCollectionDataSet(
+                        ONYXKEYS.COLLECTION.TRANSACTION,
+                        [
+                            {...mockTransaction, transactionThreadReportID: `thread_${mockTransaction.transactionID}`},
+                            {...mockTransaction, transactionID: mockSecondTransactionID, transactionThreadReportID: `thread_${mockSecondTransactionID}`},
+                        ],
+                        (transaction) => transaction.transactionID,
+                    ),
+                );
+            };
+
+            beforeEach(() => {
+                mockResponsiveLayoutOverride = narrowResponsiveLayout;
+            });
+
+            it('passes a pending guided setup when the thread is known, so the fetch still carries the onboarding data', async () => {
+                // Given a user who hasn't finished the guided setup, and an expense whose thread is known but whose report actions are not loaded
+                const openReportSpy = jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
+                mockTransactionsWithThreads();
+                await setOnboarding({hasCompletedGuidedSetupFlow: false});
+
+                // When they press the expense
+                await renderAndPopulateCarousel();
+                await pressSecondTransaction();
+
+                // Then openReport gets the completion state read at press time, not from a module-level Onyx subscription
+                expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: mockIOUReport.reportID, hasCompletedGuidedSetupFlow: false}));
+            });
+
+            it('passes a completed guided setup when the thread is known, so the fetch adds no onboarding data', async () => {
+                // Given a user who finished the guided setup, and an expense whose thread is known but whose report actions are not loaded
+                const openReportSpy = jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
+                mockTransactionsWithThreads();
+                await setOnboarding({hasCompletedGuidedSetupFlow: true});
+
+                // When they press the expense
+                await renderAndPopulateCarousel();
+                await pressSecondTransaction();
+
+                // Then openReport is told the setup is complete, so opening the expense doesn't post the guided setup again
+                expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: mockIOUReport.reportID, hasCompletedGuidedSetupFlow: true}));
+            });
+
+            it('passes a pending guided setup when the press waits for the report actions to load', async () => {
+                // Given a user who hasn't finished the guided setup, and an expense whose thread can't be resolved until the report actions load
+                const openReportSpy = jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
+                jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockReturnValue(undefined);
+                await setOnboarding({hasCompletedGuidedSetupFlow: false});
+
+                // When they press the expense
+                await renderAndPopulateCarousel();
+                await pressSecondTransaction();
+
+                // Then the fetch the press waits on carries the completion state too
+                expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: mockIOUReport.reportID, hasCompletedGuidedSetupFlow: false}));
+            });
+
+            it('passes no completion state when the onboarding NVP has no flag, so openReport keeps its own fallback', async () => {
+                // Given an onboarding NVP without the completion flag
+                const openReportSpy = jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
+                jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockReturnValue(undefined);
+                await setOnboarding({});
+
+                // When they press an expense whose report actions are not loaded
+                await renderAndPopulateCarousel();
+                await pressSecondTransaction();
+
+                // Then openReport gets the stored flag as-is rather than a `true` that would skip the guided setup it used to send
+                expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: mockIOUReport.reportID, hasCompletedGuidedSetupFlow: undefined}));
+            });
+
+            it('does not read the onboarding NVP when the report actions are already loaded', async () => {
+                // Given an expense whose report actions are already cached, so the press has nothing to fetch
+                jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(getIOUActionForReportID);
+                const onyxGetSpy = jest.spyOn(Onyx, 'get');
+                await setOnboarding({hasCompletedGuidedSetupFlow: false});
+
+                // When they press the expense
+                await renderAndPopulateCarousel();
+                await pressSecondTransaction();
+
+                // Then the press doesn't wait on an onboarding read whose value only the fetch would use
+                expect(onyxGetSpy).not.toHaveBeenCalledWith(ONYXKEYS.NVP_ONBOARDING);
+            });
+
+            it('does not fetch the report actions while offline', async () => {
+                // Given a user who hasn't finished the guided setup and is offline, with an expense whose report actions are not loaded
+                mockUseNetwork.mockReturnValue({isOffline: true});
+                const openReportSpy = jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
+                jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockReturnValue(undefined);
+                await setOnboarding({hasCompletedGuidedSetupFlow: false});
+
+                // When they press the expense
+                await renderAndPopulateCarousel();
+                await pressSecondTransaction();
+
+                // Then nothing is fetched, so no guided setup data is queued while offline
+                expect(openReportSpy).not.toHaveBeenCalled();
+            });
+        });
+
+        it('does not let a deferred press hijack an explicit "View" of the report', async () => {
+            mockResponsiveLayoutOverride = narrowResponsiveLayout;
+            jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
+            // Cold cache: the press cannot resolve a thread, so it defers and nothing opens.
+            const getIOUActionSpy = jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockReturnValue(undefined);
+
+            await renderAndPopulateCarousel();
+            await pressSecondTransaction();
+            expect(navigateSpy).not.toHaveBeenCalled();
+
+            // Opening the report explicitly must supersede the deferred press.
+            navigateSpy.mockClear();
+            fireEvent.press(screen.getByText(TestHelper.translateLocal('common.view')));
+            await waitForBatchedUpdatesWithAct();
+            expect(navigateSpy).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(mockIOUReport.reportID, undefined, undefined, ''));
+            // The suite pins getActiveRoute, so model the real navigation for the assertion below to mean anything.
+            jest.spyOn(Navigation, 'getActiveRoute').mockReturnValue(ROUTES.REPORT_WITH_ID.getRoute(mockIOUReport.reportID) as Route);
+
+            navigateSpy.mockClear();
+            getIOUActionSpy.mockImplementation(buildActionWithThread);
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${mockIOUReport.reportID}`, {
+                    [`${mockAction.reportActionID}_late`]: mockAction,
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            expect(navigateSpy).not.toHaveBeenCalled();
+        });
+
+        it('does not let a deferred press hijack a later press once its fetch lands', async () => {
+            mockResponsiveLayoutOverride = narrowResponsiveLayout;
+            jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
+            // First card has no resolvable thread (its press defers); second card resolves immediately.
+            const getIOUActionSpy = jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockReturnValue(undefined);
+            mockUseReportTransactionsCollection.mockImplementation(() =>
+                toCollectionDataSet(
+                    ONYXKEYS.COLLECTION.TRANSACTION,
+                    [
+                        mockTransaction,
+                        {
+                            ...mockTransaction,
+                            transactionID: mockSecondTransactionID,
+                            transactionThreadReportID: `thread_${mockSecondTransactionID}`,
+                        },
+                    ],
+                    (transaction) => transaction.transactionID,
+                ),
+            );
+
+            await renderAndPopulateCarousel();
+
+            const {transactionDisplayAmount} = getTransactionDisplayAmountAndMetadataText(mockTransaction);
+            const [firstCard] = screen.getAllByText(transactionDisplayAmount);
+            fireEvent.press(firstCard);
+            await waitForBatchedUpdatesWithAct();
+            expect(navigateSpy).not.toHaveBeenCalled();
+
+            navigateSpy.mockClear();
+            await pressSecondTransaction();
+            await settleCascade();
+            expect(navigateSpy).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: `thread_${mockSecondTransactionID}`, backTo: narrowReportRoute()}));
+
+            // The first press's fetch finally lands. It must NOT navigate — the user has moved on.
+            navigateSpy.mockClear();
+            getIOUActionSpy.mockImplementation(buildActionWithThread);
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${mockIOUReport.reportID}`, {
+                    [`${mockAction.reportActionID}_late`]: mockAction,
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            expect(navigateSpy).not.toHaveBeenCalled();
+        });
+
+        it('seeds every transaction when online, so the new filter changes nothing there', async () => {
+            mockResponsiveLayoutOverride = wideResponsiveLayout;
+            mockUseNetwork.mockReturnValue({isOffline: false});
+            const setActiveTransactionIDsSpy = jest.spyOn(TransactionThreadNavigation, 'setActiveTransactionIDs');
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithThread);
+
+            await renderAndPopulateCarousel();
+            await pressSecondTransaction();
+
+            // Online, delete-pending rows are already filtered upstream, so the seed must equal the full visible list.
+            expect(setActiveTransactionIDsSpy).toHaveBeenCalledWith(
+                defaultPreviewTransactions.map((transaction) => transaction.transactionID),
+                {
+                    // Stamped so the press owns the carousel it seeds: an unowned list can't be released by any screen
+                    // and any other writer is free to overwrite it while the expense is still open.
+                    source: TransactionThreadNavigation.CAROUSEL_SOURCE.reportPreview(mockIOUReport.reportID),
+                },
+            );
+        });
+
+        it('still renders an offline-deleted expense card in the carousel', async () => {
+            mockResponsiveLayoutOverride = wideResponsiveLayout;
+            mockUseNetwork.mockReturnValue({isOffline: true});
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithThread);
+            mockUseReportTransactionsCollection.mockImplementation(() =>
+                toCollectionDataSet(
+                    ONYXKEYS.COLLECTION.TRANSACTION,
+                    [
+                        mockTransaction,
+                        {
+                            ...mockTransaction,
+                            transactionID: mockSecondTransactionID,
+                            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                        },
+                    ],
+                    (transaction) => transaction.transactionID,
+                ),
+            );
+
+            await renderAndPopulateCarousel();
+
+            // Issue #26939: an offline-deleted expense stays visible but non-navigable, so both cards still render.
+            const {transactionDisplayAmount} = getTransactionDisplayAmountAndMetadataText(mockTransaction);
+            expect(screen.getAllByText(transactionDisplayAmount).length).toBeGreaterThanOrEqual(2);
+        });
+
+        it('keeps an offline-deleted sibling out of the expense view prev/next carousel', async () => {
+            mockResponsiveLayoutOverride = wideResponsiveLayout;
+            mockUseNetwork.mockReturnValue({isOffline: true});
+            const setActiveTransactionIDsSpy = jest.spyOn(TransactionThreadNavigation, 'setActiveTransactionIDs');
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithThread);
+            mockUseReportTransactionsCollection.mockImplementation(() =>
+                toCollectionDataSet(
+                    ONYXKEYS.COLLECTION.TRANSACTION,
+                    [
+                        mockTransaction,
+                        {
+                            ...mockTransaction,
+                            transactionID: mockSecondTransactionID,
+                            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                        },
+                    ],
+                    (transaction) => transaction.transactionID,
+                ),
+            );
+
+            await renderAndPopulateCarousel();
+            const {transactionDisplayAmount} = getTransactionDisplayAmountAndMetadataText(mockTransaction);
+            const [liveRow] = screen.getAllByText(transactionDisplayAmount);
+            fireEvent.press(liveRow);
+            await waitForBatchedUpdatesWithAct();
+
+            // Deploy blocker #97149: seeding a deleted sibling makes the next arrow land on "It's not here".
+            expect(setActiveTransactionIDsSpy).toHaveBeenCalled();
+            const seededIDs = setActiveTransactionIDsSpy.mock.calls.at(-1)?.at(0);
+            expect(seededIDs).not.toContain(mockSecondTransactionID);
+        });
+
+        it('opens the parent report instead of an expense deleted while offline', async () => {
+            mockResponsiveLayoutOverride = wideResponsiveLayout;
+            mockUseNetwork.mockReturnValue({isOffline: true});
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithThread);
+            // Deploy blocker #97149: the thread is already gone, so pressing the row must not land on "It's not here".
+            mockUseReportTransactionsCollection.mockImplementation(() =>
+                toCollectionDataSet(
+                    ONYXKEYS.COLLECTION.TRANSACTION,
+                    [
+                        mockTransaction,
+                        {
+                            ...mockTransaction,
+                            transactionID: mockSecondTransactionID,
+                            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                        },
+                    ],
+                    (transaction) => transaction.transactionID,
+                ),
+            );
+
+            await renderAndPopulateCarousel();
+            await pressSecondTransaction();
+
+            expect(navigateSpy).toHaveBeenCalledWith(ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: mockIOUReport.reportID, backTo: ''}));
+            expect(navigateSpy).not.toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: `thread_${mockSecondTransactionID}`, backTo: ''}));
+        });
+
+        it('resolves the pressed expense through its live IOU action when the first match is one deleted by an offline split revert', async () => {
+            mockResponsiveLayoutOverride = narrowResponsiveLayout;
+            mockUseNetwork.mockReturnValue({isOffline: true});
+            const deletedAction: ReportAction = {
+                ...mockAction,
+                reportActionID: 'deleted',
+                childReportID: 'dead_thread',
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                originalMessage: {...mockAction, IOUTransactionID: mockSecondTransactionID},
+            };
+            const liveAction: ReportAction = {
+                ...mockAction,
+                reportActionID: 'live',
+                childReportID: `thread_${mockSecondTransactionID}`,
+                originalMessage: {...mockAction, IOUTransactionID: mockSecondTransactionID},
+            };
+            const getIOUActionSpy = jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithThread);
+            jest.spyOn(ReportActionUtils, 'getAllReportActions').mockReturnValue({deleted: deletedAction, live: liveAction});
+
+            await renderAndPopulateCarousel();
+            getIOUActionSpy.mockImplementation((reportID, transactionID) => (transactionID === mockSecondTransactionID ? deletedAction : buildActionWithThread(reportID, transactionID)));
+            await pressSecondTransaction();
+            await settleCascade();
+
+            expect(navigateSpy).toHaveBeenLastCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: `thread_${mockSecondTransactionID}`, backTo: narrowReportRoute()}));
+            expect(navigateSpy).not.toHaveBeenCalledWith(expect.stringContaining('dead_thread'));
+        });
+
+        it('opens the parent report instead of the not-found page when every IOU action for the pressed expense was deleted', async () => {
+            mockResponsiveLayoutOverride = wideResponsiveLayout;
+            mockUseNetwork.mockReturnValue({isOffline: true});
+            const deletedAction: ReportAction = {
+                ...mockAction,
+                reportActionID: 'deleted',
+                childReportID: 'dead_thread',
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                originalMessage: {...mockAction, IOUTransactionID: mockSecondTransactionID},
+            };
+            const getIOUActionSpy = jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithThread);
+            jest.spyOn(ReportActionUtils, 'getAllReportActions').mockReturnValue({deleted: deletedAction});
+
+            await renderAndPopulateCarousel();
+            getIOUActionSpy.mockImplementation((reportID, transactionID) => (transactionID === mockSecondTransactionID ? deletedAction : buildActionWithThread(reportID, transactionID)));
+            await pressSecondTransaction();
+
+            expect(navigateSpy).toHaveBeenCalledWith(ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: mockIOUReport.reportID, backTo: ''}));
+            expect(navigateSpy).not.toHaveBeenCalledWith(expect.stringContaining('dead_thread'));
+        });
+
+        it('opens the parent report instead of the not-found page when the pressed expense thread was torn down', async () => {
+            mockResponsiveLayoutOverride = narrowResponsiveLayout;
+            mockUseNetwork.mockReturnValue({isOffline: true});
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithThread);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}thread_${mockSecondTransactionID}`, {reportID: null, statusNum: CONST.REPORT.STATUS_NUM.CLOSED});
+            await waitForBatchedUpdatesWithAct();
+
+            await renderAndPopulateCarousel();
+            await pressSecondTransaction();
+            await settleCascade();
+
+            expect(navigateSpy).toHaveBeenLastCalledWith(narrowReportRoute());
+            expect(navigateSpy).not.toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: `thread_${mockSecondTransactionID}`, backTo: narrowReportRoute()}));
+        });
+
+        it('seeds the optimistic transaction thread before opening an existing (possibly uncached) expense', async () => {
+            mockResponsiveLayoutOverride = wideResponsiveLayout;
+            const seedSpy = jest.spyOn(ReportActions, 'setOptimisticTransactionThread').mockImplementation(() => {});
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithThread);
+
+            await renderAndPopulateCarousel();
+            await pressSecondTransaction();
+
+            // The thread may not be cached, so its optimistic shell is seeded before navigating.
+            expect(seedSpy).toHaveBeenCalledWith(`thread_${mockSecondTransactionID}`, mockIOUReport.reportID, expect.anything(), expect.anything());
+        });
+
+        it('opens the parent report (like View) instead of a dead tap when offline and the thread is unresolved', async () => {
+            mockResponsiveLayoutOverride = wideResponsiveLayout;
+            mockUseNetwork.mockReturnValue({isOffline: true});
+            const openReportSpy = jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
+            // Offline, and the IOU action isn't loaded, so the thread can't be resolved at press time.
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockReturnValue(undefined);
+
+            await renderAndPopulateCarousel();
+            await pressSecondTransaction();
+
+            // openReport can't fetch offline, so rather than leaving the tap dead we open the cached parent report.
+            expect(openReportSpy).not.toHaveBeenCalled();
+            expect(navigateSpy).toHaveBeenCalledWith(ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: mockIOUReport.reportID, backTo: ''}));
+        });
+
+        it('fetches the report actions and opens the pressed expense once they load, instead of the parent report, after a cache clear', async () => {
+            mockResponsiveLayoutOverride = narrowResponsiveLayout;
+            const openReportSpy = jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
+            // Cache clear: the report's actions are not loaded, so the thread cannot resolve at press time.
+            const getIOUActionSpy = jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockReturnValue(undefined);
+
+            await renderAndPopulateCarousel();
+            await pressSecondTransaction();
+
+            expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: mockIOUReport.reportID}));
+            expect(navigateSpy).not.toHaveBeenCalled();
+            expect(navigateSpy).not.toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: `thread_${mockSecondTransactionID}`, backTo: ''}));
+
+            getIOUActionSpy.mockImplementation(buildActionWithThread);
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${mockIOUReport.reportID}`, {
+                    [`${mockAction.reportActionID}_loaded`]: mockAction,
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+            await settleCascade();
+
+            expect(navigateSpy).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: `thread_${mockSecondTransactionID}`, backTo: narrowReportRoute()}));
+        });
+
+        it('falls back to the parent report when the re-fetch settles with no report actions at all', async () => {
+            // Nothing is ever cached here, so the fallback must key off the fetch settling, not off there being actions.
+            mockResponsiveLayoutOverride = wideResponsiveLayout;
+            jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockReturnValue(undefined);
+
+            await renderAndPopulateCarousel();
+            await pressSecondTransaction();
+            expect(navigateSpy).not.toHaveBeenCalled();
+
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${mockIOUReport.reportID}`, {
+                    isLoadingInitialReportActions: true,
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${mockIOUReport.reportID}`, {
+                    isLoadingInitialReportActions: false,
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            expect(navigateSpy).toHaveBeenCalledWith(ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: mockIOUReport.reportID, backTo: ''}));
+        });
+
+        it('falls back to the parent report once the re-fetch settles when the expense has no IOU action at all', async () => {
+            mockResponsiveLayoutOverride = wideResponsiveLayout;
+            const openReportSpy = jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
+            // A legacy expense: the actions are loaded but this expense's IOU action is missing, and refetching finds nothing.
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockReturnValue(undefined);
+
+            await renderAndPopulateCarousel();
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${mockIOUReport.reportID}`, {
+                    [mockAction.reportActionID]: mockAction,
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+            await pressSecondTransaction();
+
+            expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: mockIOUReport.reportID}));
+            expect(navigateSpy).not.toHaveBeenCalled();
+
+            // Regression: the drain used to wait for an action-count change that never came, leaving the tap dead.
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${mockIOUReport.reportID}`, {
+                    isLoadingInitialReportActions: true,
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${mockIOUReport.reportID}`, {
+                    isLoadingInitialReportActions: false,
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            expect(navigateSpy).toHaveBeenCalledWith(ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: mockIOUReport.reportID, backTo: ''}));
+        });
+
+        it('opens the pressed expense after re-fetching when only part of the report actions were cached', async () => {
+            mockResponsiveLayoutOverride = narrowResponsiveLayout;
+            const openReportSpy = jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
+            const getIOUActionSpy = jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockReturnValue(undefined);
+
+            await renderAndPopulateCarousel();
+            // Partially seeded cache: some actions are present, but not the pressed expense's IOU action.
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${mockIOUReport.reportID}`, {
+                    [mockAction.reportActionID]: mockAction,
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+            await pressSecondTransaction();
+
+            // Regression: the press used to give up immediately because some actions were cached.
+            expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: mockIOUReport.reportID}));
+            expect(navigateSpy).not.toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: `thread_${mockSecondTransactionID}`, backTo: ''}));
+            expect(navigateSpy).not.toHaveBeenCalled();
+
+            getIOUActionSpy.mockImplementation(buildActionWithThread);
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${mockIOUReport.reportID}`, {
+                    [`${mockAction.reportActionID}_loaded`]: mockAction,
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // The expense must end up on top; stopping at the report would mean the press fell back to it.
+            expect(navigateSpy).toHaveBeenLastCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: `thread_${mockSecondTransactionID}`, backTo: narrowReportRoute()}));
+        });
+
+        it('falls back to opening the parent report when the pressed expense has no thread', async () => {
+            mockResponsiveLayoutOverride = wideResponsiveLayout;
+            jest.spyOn(ReportActions, 'createTransactionThreadReport').mockReturnValue(undefined);
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithoutThread);
+
+            await renderAndPopulateCarousel();
+            await pressSecondTransaction();
+
+            expect(navigateSpy).toHaveBeenCalledWith(ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: mockIOUReport.reportID, backTo: ''}));
+        });
+
+        it('falls back to the full report view, not the super-wide RHP, when the pressed expense has no thread on narrow layouts', async () => {
+            // Narrow has no super-wide RHP, so the fallback lands on the report screen itself.
+            mockResponsiveLayoutOverride = narrowResponsiveLayout;
+            jest.spyOn(ReportActions, 'createTransactionThreadReport').mockReturnValue(undefined);
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithoutThread);
+
+            await renderAndPopulateCarousel();
+            await pressSecondTransaction();
+
+            expect(navigateSpy).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(mockIOUReport.reportID, undefined, undefined, ''));
+            expect(navigateSpy).not.toHaveBeenCalledWith(ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: mockIOUReport.reportID, backTo: ''}));
+        });
+
+        it('creates the thread with the whole personal details list, not only the people the preview shows', async () => {
+            // Given a list that holds someone the preview never shows, since the card only subscribes to the invoice receiver
+            mockResponsiveLayoutOverride = wideResponsiveLayout;
+            const createThreadSpy = jest.spyOn(ReportActions, 'createTransactionThreadReport').mockReturnValue(undefined);
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithoutThread);
+            await renderAndPopulateCarousel();
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsWithUnrelatedPerson);
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // When an expense without a thread is pressed
+            await pressSecondTransaction();
+
+            // Then the thread gets the full list read at press time, so its participants resolve
+            expect(createThreadSpy).toHaveBeenCalledWith(expect.objectContaining({personalDetails: expect.objectContaining(personalDetailsWithUnrelatedPerson)}));
+        });
+
+        it('creates the thread with the whole personal details list when the press waits for the report actions to load', async () => {
+            // Given the pressed expense's IOU action isn't cached yet, so the press defers until the report loads
+            mockResponsiveLayoutOverride = narrowResponsiveLayout;
+            jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
+            const createThreadSpy = jest.spyOn(ReportActions, 'createTransactionThreadReport').mockReturnValue(undefined);
+            const getIOUActionSpy = jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockReturnValue(undefined);
+            await renderAndPopulateCarousel();
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsWithUnrelatedPerson);
+                await waitForBatchedUpdatesWithAct();
+            });
+            await pressSecondTransaction();
+            expect(createThreadSpy).not.toHaveBeenCalled();
+
+            // When the IOU action arrives without a thread
+            getIOUActionSpy.mockImplementation(buildActionWithoutThread);
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${mockIOUReport.reportID}`, {
+                    [`${mockAction.reportActionID}_loaded`]: mockAction,
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // Then the deferred press still creates the thread with the full list it carried from the press
+            expect(createThreadSpy).toHaveBeenCalledWith(expect.objectContaining({personalDetails: expect.objectContaining(personalDetailsWithUnrelatedPerson)}));
+        });
+
+        it('widens the RHP for the report and the pressed expense, and narrows the expense back when the press is abandoned', async () => {
+            jest.useRealTimers();
+            mockResponsiveLayoutOverride = wideResponsiveLayout;
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithThread);
+            // The user leaves the report before the cascade fires, so the expense's reserved width must be released.
+            jest.spyOn(Navigation, 'isActiveRoute').mockReturnValue(false);
+
+            await renderAndPopulateCarousel();
+            await pressSecondTransaction();
+
+            expect(mockMarkReportRHPWidth).toHaveBeenCalledWith(mockIOUReport.reportID, 'super-wide');
+            expect(mockMarkReportRHPWidth).toHaveBeenCalledWith(`thread_${mockSecondTransactionID}`, 'wide');
+            expect(mockClearPendingRHPWidth).not.toHaveBeenCalled();
+
+            await act(async () => {
+                await new Promise((resolve) => {
+                    setTimeout(resolve, 350);
+                });
+            });
+
+            expect(mockClearPendingRHPWidth).toHaveBeenCalledWith(`thread_${mockSecondTransactionID}`);
+        });
+
+        it('seeds the expense view carousel in the order the cards are rendered, not collection order', async () => {
+            // Supplied newest-first and rendered oldest-first, so the arrows must walk render order, not collection order.
+            mockResponsiveLayoutOverride = wideResponsiveLayout;
+            const olderTransaction = {
+                ...mockTransaction,
+                transactionID: 'ordering_older',
+                created: '2026-08-01 00:00:00',
+                amount: mockTransaction.amount * 3,
+            };
+            const newerTransaction = {
+                ...mockTransaction,
+                transactionID: 'ordering_newer',
+                created: '2026-08-20 00:00:00',
+                amount: mockTransaction.amount * 5,
+            };
+            mockUseReportWithTransactionsAndViolations.mockImplementation(() => [mockIOUReport, [newerTransaction, olderTransaction], {}]);
+            mockUseReportTransactionsCollection.mockImplementation(() =>
+                toCollectionDataSet(ONYXKEYS.COLLECTION.TRANSACTION, [newerTransaction, olderTransaction], (transaction) => transaction.transactionID),
+            );
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithThread);
+            const setActiveTransactionIDsSpy = jest.spyOn(TransactionThreadNavigation, 'setActiveTransactionIDs');
+
+            renderPage({});
+            await waitForBatchedUpdatesWithAct();
+            setCurrentWidth();
+            await act(async () => {
+                await Onyx.mergeCollection(ONYXKEYS.COLLECTION.TRANSACTION, {
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}${olderTransaction.transactionID}`]: olderTransaction,
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}${newerTransaction.transactionID}`]: newerTransaction,
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            fireEvent.press(screen.getByText(getTransactionDisplayAmountAndMetadataText(olderTransaction).transactionDisplayAmount));
+            await waitForBatchedUpdatesWithAct();
+
+            expect(setActiveTransactionIDsSpy).toHaveBeenCalledWith([olderTransaction.transactionID, newerTransaction.transactionID], expect.anything());
+            expect(setActiveTransactionIDsSpy).not.toHaveBeenCalledWith([newerTransaction.transactionID, olderTransaction.transactionID], expect.anything());
+        });
+
+        it('does not open the pressed expense over the report when "View" is tapped during the cascade delay', async () => {
+            // Regression: "View" opens the same report route, so the cascade's navigate-away guard does not catch it.
+            jest.useRealTimers();
+            mockResponsiveLayoutOverride = wideResponsiveLayout;
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithThread);
+
+            await renderAndPopulateCarousel();
+            await pressSecondTransaction();
+
+            // Tap "View" while the cascade timer is still pending.
+            fireEvent.press(screen.getByText(TestHelper.translateLocal('common.view')));
+            await waitForBatchedUpdatesWithAct();
+            await act(async () => {
+                await new Promise((resolve) => {
+                    setTimeout(resolve, 350);
+                });
+            });
+
+            const reportRoute = ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: mockIOUReport.reportID, backTo: ''});
+            expect(navigateSpy).not.toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: `thread_${mockSecondTransactionID}`, backTo: reportRoute}));
+        });
+
+        it('seeds every expense into the arrows, not just the ones the carousel renders', async () => {
+            // Regression: seeding the capped list left the next arrow disabled on the last drawn card.
+            mockResponsiveLayoutOverride = wideResponsiveLayout;
+            const many = Array.from({length: 14}, (_, index) => ({
+                ...mockTransaction,
+                transactionID: `bulk_${index}`,
+                created: `2026-08-${String(index + 1).padStart(2, '0')} 00:00:00`,
+                amount: mockTransaction.amount - (index + 1) * 1300,
+            }));
+            mockUseReportWithTransactionsAndViolations.mockImplementation(() => [mockIOUReport, many, {}]);
+            mockUseReportTransactionsCollection.mockImplementation(() => toCollectionDataSet(ONYXKEYS.COLLECTION.TRANSACTION, many, (transaction) => transaction.transactionID));
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithThread);
+            const setActiveTransactionIDsSpy = jest.spyOn(TransactionThreadNavigation, 'setActiveTransactionIDs');
+
+            renderPage({});
+            await waitForBatchedUpdatesWithAct();
+            setCurrentWidth();
+            await act(async () => {
+                await Onyx.mergeCollection(
+                    ONYXKEYS.COLLECTION.TRANSACTION,
+                    Object.fromEntries(many.map((transaction) => [`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction])) as Record<
+                        `${typeof ONYXKEYS.COLLECTION.TRANSACTION}${string}`,
+                        Transaction
+                    >,
+                );
+                await waitForBatchedUpdatesWithAct();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            fireEvent.press(screen.getByText(getTransactionDisplayAmountAndMetadataText(many.at(0) ?? mockTransaction).transactionDisplayAmount));
+            await waitForBatchedUpdatesWithAct();
+
+            expect(setActiveTransactionIDsSpy).toHaveBeenCalledWith(
+                many.map((transaction) => transaction.transactionID),
+                expect.anything(),
+            );
+        });
+
+        it('opens the report instead of the lone expense for a single-expense report', async () => {
+            mockResponsiveLayoutOverride = wideResponsiveLayout;
+            setReportPreviewData({transactions: [mockTransaction]});
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithThread);
+
+            renderPage({});
+            await waitForBatchedUpdatesWithAct();
+            setCurrentWidth();
+            await act(async () => {
+                await Onyx.mergeCollection(ONYXKEYS.COLLECTION.TRANSACTION, mockOnyxTransactions);
+                await waitForBatchedUpdatesWithAct();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            const {transactionDisplayAmount} = getTransactionDisplayAmountAndMetadataText(mockTransaction);
+            fireEvent.press(screen.getByText(transactionDisplayAmount));
+            await waitForBatchedUpdatesWithAct();
+
+            // A single-expense report opens the report itself, never the lone expense thread.
+            expect(navigateSpy).toHaveBeenCalledWith(ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: mockIOUReport.reportID, backTo: ''}));
+            expect(navigateSpy).not.toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: `thread_${mockTransaction.transactionID}`, backTo: ''}));
+        });
+
+        it('takes the carousel over from another screen when opening a single-expense report', async () => {
+            // Given a carousel seeded by the Spend page's results, which also hold an expense outside this report
+            mockResponsiveLayoutOverride = wideResponsiveLayout;
+            setReportPreviewData({transactions: [mockTransaction]});
+            jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithThread);
+            await act(async () => {
+                await TransactionThreadNavigation.setActiveTransactionIDs([mockTransaction.transactionID, 'selfDMTransactionID'], {
+                    source: TransactionThreadNavigation.CAROUSEL_SOURCE.search(1),
+                });
+            });
+            const setActiveTransactionIDsSpy = jest.spyOn(TransactionThreadNavigation, 'setActiveTransactionIDs');
+
+            renderPage({});
+            await waitForBatchedUpdatesWithAct();
+            setCurrentWidth();
+            await act(async () => {
+                await Onyx.mergeCollection(ONYXKEYS.COLLECTION.TRANSACTION, mockOnyxTransactions);
+                await waitForBatchedUpdatesWithAct();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // When the lone expense is pressed, which opens the report itself
+            const {transactionDisplayAmount} = getTransactionDisplayAmountAndMetadataText(mockTransaction);
+            fireEvent.press(screen.getByText(transactionDisplayAmount));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the carousel only holds this report's expense, so the report's header shows no arrows paging to the
+            // Spend page's other expense
+            expect(setActiveTransactionIDsSpy).toHaveBeenLastCalledWith([mockTransaction.transactionID], {
+                source: TransactionThreadNavigation.CAROUSEL_SOURCE.reportPreview(mockIOUReport.reportID),
+            });
+            expect(TransactionThreadNavigation.getActiveTransactionIDs().ids).toEqual([mockTransaction.transactionID]);
+        });
+
+        it('takes the carousel over from another screen when "View" opens a single-expense report', async () => {
+            // Given a carousel seeded by the Spend page's results, which also hold an expense outside this report
+            mockResponsiveLayoutOverride = wideResponsiveLayout;
+            setReportPreviewData({transactions: [mockTransaction]});
+            await act(async () => {
+                await TransactionThreadNavigation.setActiveTransactionIDs([mockTransaction.transactionID, 'selfDMTransactionID'], {
+                    source: TransactionThreadNavigation.CAROUSEL_SOURCE.search(1),
+                });
+            });
+            const setActiveTransactionIDsSpy = jest.spyOn(TransactionThreadNavigation, 'setActiveTransactionIDs');
+
+            renderPage({});
+            await waitForBatchedUpdatesWithAct();
+            setCurrentWidth();
+            await act(async () => {
+                await Onyx.mergeCollection(ONYXKEYS.COLLECTION.TRANSACTION, mockOnyxTransactions);
+                await waitForBatchedUpdatesWithAct();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // When "View" is pressed, which opens the report through the preview's action buttons rather than the card
+            fireEvent.press(screen.getByText(TestHelper.translateLocal('common.view')));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the carousel only holds this report's expense, the same as pressing the card, so the report's header
+            // shows no arrows paging to the Spend page's other expense
+            expect(setActiveTransactionIDsSpy).toHaveBeenLastCalledWith([mockTransaction.transactionID], {
+                source: TransactionThreadNavigation.CAROUSEL_SOURCE.reportPreview(mockIOUReport.reportID),
+            });
+            expect(TransactionThreadNavigation.getActiveTransactionIDs().ids).toEqual([mockTransaction.transactionID]);
+        });
     });
 });

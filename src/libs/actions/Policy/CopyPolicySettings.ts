@@ -1,13 +1,16 @@
 import {write} from '@libs/API';
 import type {CopyPolicySettingsParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
+import buildCopyPolicySettingsSource from '@libs/buildCopyPolicySettingsSource';
+import buildDuplicateSettingSnapshot, {buildDuplicateSettingCollection} from '@libs/buildDuplicateSettingSnapshot';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
-import {generateHexadecimalValue} from '@libs/NumberUtils';
+import {buildCopiedExpenseDefaultRules} from '@libs/ExpenseDefaultRuleUtils';
+import {categoryHasAnyRequireFieldsRule, hasExplicitAmountLimit} from '@libs/PolicyRulesUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {CopyPolicySettings as CopyPolicySettingsState, Policy, PolicyCategories, PolicyTagLists} from '@src/types/onyx';
-import type {CustomUnit, PolicyFeatureName} from '@src/types/onyx/Policy';
+import type {CopyPolicySettings as CopyPolicySettingsState, Policy, PolicyCategories, PolicyTagLists, PolicyCategory, Rule} from '@src/types/onyx';
+import type {CustomUnit, PolicyFeatureName, Rate, ReimbursementCountryInfo} from '@src/types/onyx/Policy';
 
 import type {OnyxCollection, OnyxUpdate} from 'react-native-onyx';
 
@@ -36,14 +39,27 @@ const PARTS_TO_POLICY_FIELDS = {
     overview: ['address', 'description'],
     currency: ['outputCurrency'],
     members: ['employeeList'],
-    reports: ['fieldList', 'areReportFieldsEnabled'],
+    reports: ['fieldList', 'areReportFieldsEnabled', 'exportLayouts'],
     accounting: ['connections', 'areConnectionsEnabled'],
-    categories: ['areCategoriesEnabled', 'requiresCategory'],
-    tags: ['areTagsEnabled'],
+    categories: ['areCategoriesEnabled', 'requiresCategory', 'autoCategorizeNewExpenses', 'mccGroup', 'showCategoryGLCodes'],
+    tags: ['areTagsEnabled', 'requiresTag', 'hasMultipleTagLists'],
     taxes: ['tax', 'taxRates'],
     // achAccount is intentionally excluded — the backend remaps bankAccountID per-caller
     // (see Auth PR #21638). We rely on the server push for that field.
-    workflows: ['areWorkflowsEnabled', 'autoReportingFrequency', 'autoReporting', 'autoReportingOffset', 'harvesting', 'approvalMode', 'autoApproval', 'reimbursementChoice'],
+    workflows: [
+        'areWorkflowsEnabled',
+        'autoReportingFrequency',
+        'autoReporting',
+        'autoReportingOffset',
+        'autoReportingOffsetSecondSemiMonthly',
+        'harvesting',
+        'timeZone',
+        'globalReimbursementFXPreferCompany',
+        'approvalMode',
+        'autoApproval',
+        'reimbursementChoice',
+        'isCollectDepositAccountsEnabled',
+    ],
     rules: [
         'areRulesEnabled',
         'maxExpenseAmount',
@@ -56,16 +72,21 @@ const PARTS_TO_POLICY_FIELDS = {
         'eReceipts',
         'isAttendeeTrackingEnabled',
         'preventSelfApproval',
+        'preventPayoutNonReimbursableReports',
         'disabledFields',
         'glCodes',
+        'showTagGLCodes',
         'shouldShowAutoApprovalOptions',
         'shouldShowAutoReimbursementLimitOption',
         'customRules',
+        'isReceiptVisibilityPublic',
     ],
-    codingRules: ['rules'],
-    distanceRates: ['areDistanceRatesEnabled', 'customUnits'],
+    // Merchant rules also patch policy.rules and areRulesEnabled separately below.
+    codingRules: [],
+    // Auth resolves government-rate eligibility for each target; use its push for those flags.
+    distanceRates: ['areDistanceRatesEnabled', 'customUnits', 'commuterExclusions', 'requireMapOrGPS'],
     perDiem: ['arePerDiemRatesEnabled', 'customUnits'],
-    invoices: ['areInvoicesEnabled', 'invoice'],
+    invoices: ['areInvoicesEnabled', 'areInvoiceFieldsEnabled', 'invoice', 'fieldList'],
     // travelSettings is handled separately (buildTravelSettingsPatch): the Spotnana identity
     // fields (spotnanaCompanyID/associatedTravelDomainAccountID) and hasAcceptedTerms are per-policy
     // and must not be copied — each target is re-provisioned with its own entity by the backend.
@@ -82,8 +103,7 @@ type PolicyFieldsForPart = (typeof PARTS_TO_POLICY_FIELDS)[Part][number];
  * given target can't access. Parts with no plan/feature gate (e.g. overview, members) are omitted.
  *
  * This is intentionally separate from `PARTS_TO_POLICY_FIELDS`: that map lists every Onyx field a
- * part copies, where the feature toggle isn't reliably identifiable (e.g. `codingRules` copies the
- * `rules` field, not the `areRulesEnabled` feature; `timeTracking`/`receiptPartners` copy no fields).
+ * part copies, while `codingRules`, `timeTracking` and `receiptPartners` also have separate patches.
  */
 const PART_TO_POLICY_FEATURE: Partial<Record<Part, PolicyFeatureName>> = {
     reports: CONST.POLICY.MORE_FEATURES.ARE_REPORT_FIELDS_ENABLED,
@@ -121,34 +141,45 @@ function findCustomUnitByName(policy: Policy | undefined, unitName: string): Cus
     return Object.values(policy.customUnits).find((unit) => unit.name === unitName);
 }
 
-/**
- * Returns the customUnits patch to merge into the target policy when distanceRates and/or perDiem are
- * being copied. The source unit data is written under the target's existing unit ID — a new ID is
- * generated only when the target has no unit of that type yet.
- */
+/** Reuses existing unit/rate IDs; new IDs come from Auth to avoid duplicate rates after its push. */
 function buildCustomUnitsPatch(sourcePolicy: Policy, targetPolicy: Policy, isDistanceSelected: boolean, isPerDiemSelected: boolean): {customUnits: Record<string, CustomUnit>} | undefined {
-    if (!isDistanceSelected && !isPerDiemSelected) {
-        return undefined;
-    }
-
+    const unitNames = [...(isDistanceSelected ? [CONST.CUSTOM_UNITS.NAME_DISTANCE] : []), ...(isPerDiemSelected ? [CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL] : [])];
     const patch: Record<string, CustomUnit> = {};
 
-    if (isDistanceSelected) {
-        const sourceDistance = findCustomUnitByName(sourcePolicy, CONST.CUSTOM_UNITS.NAME_DISTANCE);
-        if (sourceDistance) {
-            const targetDistance = findCustomUnitByName(targetPolicy, CONST.CUSTOM_UNITS.NAME_DISTANCE);
-            const targetUnitID = targetDistance?.customUnitID ?? generateHexadecimalValue(13);
-            patch[targetUnitID] = {...sourceDistance, customUnitID: targetUnitID};
+    for (const unitName of unitNames) {
+        const rawSourceUnit = findCustomUnitByName(sourcePolicy, unitName);
+        const targetUnit = findCustomUnitByName(targetPolicy, unitName);
+        if (!rawSourceUnit || rawSourceUnit.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || !targetUnit) {
+            continue;
         }
-    }
+        const sourceUnit = buildDuplicateSettingSnapshot(rawSourceUnit);
 
-    if (isPerDiemSelected) {
-        const sourcePerDiem = findCustomUnitByName(sourcePolicy, CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL);
-        if (sourcePerDiem) {
-            const targetPerDiem = findCustomUnitByName(targetPolicy, CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL);
-            const targetUnitID = targetPerDiem?.customUnitID ?? generateHexadecimalValue(13);
-            patch[targetUnitID] = {...sourcePerDiem, customUnitID: targetUnitID};
+        const targetRateIDByName = new Map<string, string>();
+        for (const targetRate of Object.values(targetUnit.rates ?? {})) {
+            if (!targetRate?.name || targetRate.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || !targetRate.customUnitRateID || targetRateIDByName.has(targetRate.name)) {
+                continue;
+            }
+            targetRateIDByName.set(targetRate.name, targetRate.customUnitRateID);
         }
+
+        const rates: Record<string, Rate> = {};
+        for (const sourceRate of Object.values(sourceUnit.rates ?? {})) {
+            if (!sourceRate || sourceRate.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+                continue;
+            }
+            const sourceRateName = sourceRate.name;
+            const targetRateID = sourceRateName ? targetRateIDByName.get(sourceRateName) : undefined;
+            if (!sourceRateName || !targetRateID) {
+                continue;
+            }
+
+            // Each target rate ID can only stand in for one source rate, so a second source rate of the
+            // same name falls through to the server push like any other rate the target doesn't have.
+            targetRateIDByName.delete(sourceRateName);
+            rates[targetRateID] = {...buildDuplicateSettingSnapshot(sourceRate), customUnitRateID: targetRateID};
+        }
+
+        patch[targetUnit.customUnitID] = {...sourceUnit, customUnitID: targetUnit.customUnitID, rates};
     }
 
     if (Object.keys(patch).length === 0) {
@@ -193,53 +224,222 @@ function buildTimeTrackingPatch(sourcePolicy: Policy): Pick<Policy, 'units'> | u
     return {units: {time: sourceTime}};
 }
 
-/**
- * Returns the travelSettings patch to merge onto the target when travel is copied. Only the
- * non-identity autoAddTripName preference is transferred; the target keeps its own Spotnana
- * identity fields (spotnanaCompanyID/associatedTravelDomainAccountID) and hasAcceptedTerms, which
- * the backend re-provisions per target. Mirrors Auth's autoAddTripName-only copy. Spreading the
- * target's existing travelSettings (like setWorkspaceTravelSettings) means a target that is not yet
- * provisioned gets only {autoAddTripName} with no fabricated identity fields, so it is not treated
- * as provisioned.
- */
+/** Copies Travel preferences while preserving the target's own identity and consent. */
 function buildTravelSettingsPatch(sourcePolicy: Policy, targetPolicy: Policy): Pick<Policy, 'travelSettings'> | undefined {
-    const sourceAutoAddTripName = sourcePolicy.travelSettings?.autoAddTripName;
-    if (sourceAutoAddTripName === undefined) {
+    if (!sourcePolicy.isTravelEnabled) {
         return undefined;
     }
 
-    // A target that is not yet provisioned has no travelSettings, so the spread yields just
-    // {autoAddTripName}. The Spotnana identity fields are optional (populated by the backend at
-    // provision time), so leaving them out here keeps the target from looking provisioned.
-    return {travelSettings: {...targetPolicy.travelSettings, autoAddTripName: sourceAutoAddTripName}};
+    return {travelSettings: {...targetPolicy.travelSettings, autoAddTripName: sourcePolicy.travelSettings?.autoAddTripName ?? true}};
+}
+
+/**
+ * Makes the target's countries match the source's, dropping each source bankAccountID.
+ * Keeps a target country that already has its own bank account.
+ */
+function buildReimbursementCountriesPatch(sourcePolicy: Policy, targetPolicy: Policy): Pick<Policy, 'reimbursement'> | undefined {
+    const sourceCountryEntries = Object.entries(sourcePolicy.reimbursement?.countries ?? {});
+    const targetCountryEntries = Object.entries(targetPolicy.reimbursement?.countries ?? {});
+    if (sourceCountryEntries.length === 0 && targetCountryEntries.length === 0) {
+        return undefined;
+    }
+
+    const result: Record<string, ReimbursementCountryInfo> = {};
+    for (const [countryISO, info] of targetCountryEntries) {
+        if (info?.bankAccountID) {
+            result[countryISO] = info;
+        }
+    }
+
+    for (const [countryISO, info] of sourceCountryEntries) {
+        if (info?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+            continue;
+        }
+        if (result[countryISO]) {
+            continue;
+        }
+        result[countryISO] = {};
+    }
+
+    return {reimbursement: {...targetPolicy.reimbursement, countries: result}};
+}
+
+/**
+ * The category fields the backend copies for Flag for review and Field requirements rules.
+ */
+const CATEGORY_RULE_FIELDS = [
+    'maxExpenseAmount',
+    'expenseLimitType',
+    'maxAmountNoReceipt',
+    'maxAmountNoItemizedReceipt',
+    'areCommentsRequired',
+    'areAttendeesRequired',
+    'commentHint',
+] as const satisfies ReadonlyArray<keyof PolicyCategory>;
+
+/**
+ * Returns the categories patch to merge onto a target when `rules` is copied without `categories`.
+ */
+function buildCategoryRulesPatch(sourceCategories: PolicyCategories, targetCategories: PolicyCategories): PolicyCategories | undefined {
+    const patch: PolicyCategories = {};
+
+    for (const sourceCategory of Object.values(sourceCategories)) {
+        if (sourceCategory.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+            continue;
+        }
+        const targetCategory = targetCategories[sourceCategory.name];
+        if (!targetCategory || targetCategory.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+            continue;
+        }
+
+        // expenseLimitType and commentHint can be set without a rule existing, so gate on the rule predicates
+        // themselves - otherwise a category carrying no rule would still patch (and force-enable) the target.
+        if (!hasExplicitAmountLimit(sourceCategory.maxExpenseAmount) && !categoryHasAnyRequireFieldsRule(sourceCategory) && !sourceCategory.commentHint) {
+            continue;
+        }
+
+        const categoryPatch: Partial<PolicyCategory> = {};
+        for (const field of CATEGORY_RULE_FIELDS) {
+            if (sourceCategory[field] === undefined || sourceCategory.pendingFields?.[field] === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+                continue;
+            }
+            // The CATEGORY_RULE_FIELDS values are typed as keyof PolicyCategory, so this assignment is safe.
+            (categoryPatch as Record<string, unknown>)[field] = sourceCategory[field];
+        }
+        if (Object.keys(categoryPatch).length === 0) {
+            continue;
+        }
+
+        // The Rules page hides disabled categories, so rules copied onto a disabled target category would be
+        // invisible - enable it so the copy is actually usable.
+        patch[sourceCategory.name] = {
+            ...targetCategory,
+            ...categoryPatch,
+            ...(sourceCategory.enabled && !targetCategory.enabled ? {enabled: true} : {}),
+        };
+    }
+
+    return Object.keys(patch).length > 0 ? patch : undefined;
 }
 
 /**
  * Returns the partial Policy patch derived from the selected `parts`, excluding fields whose
  * mapping is handled separately (customUnits, timeTracking, receiptPartners, categories, tags collection keys).
  */
-function buildPolicyFieldPatch(sourcePolicy: Policy, parts: Part[]): Partial<Policy> {
+function buildPolicyFieldPatch(sourcePolicy: Policy, targetPolicy: Policy, parts: Part[]): Partial<Policy> {
     const patch: Partial<Policy> = {};
+    const shouldCopyReportFields = parts.includes('reports');
+    const shouldCopyInvoiceFields = parts.includes('invoices');
+
     for (const part of parts) {
         for (const field of PARTS_TO_POLICY_FIELDS[part]) {
+            if (field === 'invoice') {
+                const invoice = {...targetPolicy.invoice};
+                delete invoice.markUp;
+                const sourceMarkUp = sourcePolicy.invoice?.markUp;
+                if (sourceMarkUp !== undefined || targetPolicy.invoice) {
+                    patch.invoice = sourceMarkUp === undefined ? invoice : {...invoice, markUp: sourceMarkUp};
+                }
+                continue;
+            }
             if (field === 'customUnits') {
                 continue;
             }
-            if (part === 'codingRules' && field === 'rules') {
+            if (field === 'fieldList') {
                 continue;
             }
             // The PARTS_TO_POLICY_FIELDS values are typed as keyof Policy, so this assignment is safe.
             (patch as Record<string, unknown>)[field] = sourcePolicy[field as keyof Policy];
         }
     }
+
+    if (parts.includes('rules') && (sourcePolicy.rules?.agentRules || targetPolicy.rules?.agentRules)) {
+        // Auth replaces Agent rules; the other rule groups belong to codingRules.
+        patch.rules = {
+            ...targetPolicy.rules,
+            agentRules: Object.fromEntries(
+                Object.entries(sourcePolicy.rules?.agentRules ?? {})
+                    .filter(([, rule]) => !!rule && rule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
+                    .map(([id, rule]) => [id, buildDuplicateSettingSnapshot(rule)]),
+            ),
+        };
+    }
+
+    if (parts.includes('codingRules')) {
+        const members = parts.includes('members') ? sourcePolicy.employeeList : targetPolicy.employeeList;
+        const approverEmails = new Set(
+            Object.entries(members ?? {})
+                .filter(([, member]) => !!member && member.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
+                .map(([email]) => email.toLowerCase()),
+        );
+        if (parts.includes('members')) {
+            approverEmails.add(targetPolicy.owner.toLowerCase());
+        }
+        const taxPolicy = parts.includes('taxes') ? sourcePolicy : targetPolicy;
+        const taxCodes = new Set(
+            Object.entries(taxPolicy.taxRates?.taxes ?? {})
+                .filter(([, tax]) => !!tax && !tax.isDisabled && tax.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
+                .map(([code]) => code),
+        );
+        patch.rules = {
+            ...(patch.rules ?? targetPolicy.rules),
+            // Numeric IDs are reminted by Auth and already have temporary copies in rules_.
+            codingRules: Object.fromEntries(
+                Object.entries(sourcePolicy.rules?.codingRules ?? {})
+                    .filter(([id]) => !(Number(id) > 0))
+                    .filter(([, rule]) => !!rule && rule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
+                    .map(([id, rule]) => [id, buildDuplicateSettingSnapshot(rule)]),
+            ),
+            approvalRules: (sourcePolicy.rules?.approvalRules ?? [])
+                .filter((rule) => !!rule && (!('pendingAction' in rule) || rule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE))
+                .filter((rule) => !rule.approver || approverEmails.has(rule.approver.toLowerCase()))
+                .map((rule) => buildDuplicateSettingSnapshot(rule)),
+            expenseRules: (sourcePolicy.rules?.expenseRules ?? [])
+                .filter((rule) => !!rule && (!('pendingAction' in rule) || rule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE))
+                .filter((rule) => {
+                    const taxCode = rule.tax?.field_id_TAX?.externalID;
+                    return !taxCode || taxCodes.has(taxCode);
+                })
+                .map((rule) => buildDuplicateSettingSnapshot(rule)),
+        };
+    }
+
+    if (parts.includes('workflows') && parts.includes('members')) {
+        patch.approver = sourcePolicy.approver;
+    }
+
+    if (shouldCopyReportFields || shouldCopyInvoiceFields) {
+        const shouldCopyField = (field: NonNullable<Policy['fieldList']>[string]) => {
+            const isInvoiceField = field?.target === CONST.REPORT_FIELD_TARGETS.INVOICE;
+            return (shouldCopyReportFields && !isInvoiceField) || (shouldCopyInvoiceFields && isInvoiceField);
+        };
+        const retainedTargetFields = Object.entries(targetPolicy.fieldList ?? {}).filter(([, field]) => !shouldCopyField(field));
+        const copiedSourceFields = Object.entries(sourcePolicy.fieldList ?? {}).filter(
+            ([, field]) => !!field && field.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && shouldCopyField(field),
+        );
+        const mergedFields = [...retainedTargetFields, ...copiedSourceFields];
+        patch.fieldList = Object.fromEntries(mergedFields);
+        if (shouldCopyReportFields && !copiedSourceFields.some(([, field]) => field.fieldID === CONST.REPORT_FIELD_TITLE_FIELD_ID)) {
+            const titleField = Object.entries(targetPolicy.fieldList ?? {}).find(
+                ([, field]) => field?.fieldID === CONST.REPORT_FIELD_TITLE_FIELD_ID && field.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+            );
+            if (titleField) {
+                patch.fieldList[titleField[0]] = titleField[1];
+            }
+        }
+    }
+
     return patch;
 }
 
-function buildExpandedPendingFields(parts: Part[]): Partial<Record<PolicyFieldsForPart, typeof CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE>> {
-    const pendingFields: Partial<Record<PolicyFieldsForPart, typeof CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE>> = {};
+function buildExpandedPendingFields(
+    parts: Part[],
+    pendingAction: typeof CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD | typeof CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+): Partial<Record<PolicyFieldsForPart, typeof pendingAction>> {
+    const pendingFields: Partial<Record<PolicyFieldsForPart, typeof pendingAction>> = {};
     for (const part of parts) {
         for (const field of PARTS_TO_POLICY_FIELDS[part]) {
-            pendingFields[field] = CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE;
+            pendingFields[field] = pendingAction;
         }
     }
     return pendingFields;
@@ -259,26 +459,31 @@ type CopyPolicySettingsOnyxKeys =
     | typeof ONYXKEYS.COLLECTION.POLICY
     | typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES
     | typeof ONYXKEYS.COLLECTION.POLICY_TAGS
+    | typeof ONYXKEYS.COLLECTION.RULE
     | typeof ONYXKEYS.COPY_POLICY_SETTINGS
     | typeof ONYXKEYS.NVP_BULK_POLICY_COPY_SETTINGS;
 
 function buildCopyPolicySettingsData(
-    sourcePolicy: Policy,
+    sourcePolicyData: Policy,
     targetPolicies: Policy[],
     parts: Part[],
     allPolicyCategories: OnyxCollection<PolicyCategories>,
     allPolicyTags: OnyxCollection<PolicyTagLists>,
+    allRules: OnyxCollection<Rule>,
+    isOffline = false,
+    isNewPolicy = false,
 ): {
     optimisticData: Array<OnyxUpdate<CopyPolicySettingsOnyxKeys>>;
     successData: Array<OnyxUpdate<CopyPolicySettingsOnyxKeys>>;
     failureData: Array<OnyxUpdate<CopyPolicySettingsOnyxKeys>>;
 } {
+    const sourcePolicy = buildCopyPolicySettingsSource(sourcePolicyData);
     const optimisticData: Array<OnyxUpdate<CopyPolicySettingsOnyxKeys>> = [];
     const successData: Array<OnyxUpdate<CopyPolicySettingsOnyxKeys>> = [];
     const failureData: Array<OnyxUpdate<CopyPolicySettingsOnyxKeys>> = [];
 
-    const policyFieldPatch = buildPolicyFieldPatch(sourcePolicy, parts);
-    const pendingFields = buildExpandedPendingFields(parts);
+    const pendingAction = isNewPolicy ? CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD : CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE;
+    const pendingFields = buildExpandedPendingFields(parts, pendingAction);
     const clearedPendingFields = buildClearedPendingFields(parts);
 
     const isCategoriesSelected = parts.includes('categories');
@@ -288,53 +493,47 @@ function buildCopyPolicySettingsData(
     const isTimeTrackingSelected = parts.includes('timeTracking');
     const isReceiptPartnersSelected = parts.includes('receiptPartners');
     const isCodingRulesSelected = parts.includes('codingRules');
+    const isRulesSelected = parts.includes('rules');
     const isTravelSelected = parts.includes('travel');
-    const timeTrackingPendingFields = isTimeTrackingSelected
-        ? {
-              isTimeTrackingEnabled: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-              timeTrackingDefaultRate: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-          }
-        : {};
-    const timeTrackingClearedPendingFields = isTimeTrackingSelected
-        ? {
-              isTimeTrackingEnabled: null,
-              timeTrackingDefaultRate: null,
-          }
-        : {};
-    const receiptPartnersPendingFields = isReceiptPartnersSelected ? {receiptPartners: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE} : {};
+    const isWorkflowsSelected = parts.includes('workflows');
+    const timeTrackingPendingFields = isTimeTrackingSelected ? {isTimeTrackingEnabled: pendingAction, timeTrackingDefaultRate: pendingAction} : {};
+    const timeTrackingClearedPendingFields = isTimeTrackingSelected ? {isTimeTrackingEnabled: null, timeTrackingDefaultRate: null} : {};
+    const receiptPartnersPendingFields = isReceiptPartnersSelected ? {receiptPartners: pendingAction} : {};
     const receiptPartnersClearedPendingFields = isReceiptPartnersSelected ? {receiptPartners: null} : {};
+    const reimbursementPendingFields = isWorkflowsSelected ? {reimbursement: pendingAction} : {};
+    const reimbursementClearedPendingFields = isWorkflowsSelected ? {reimbursement: null} : {};
+    // Auth preserves an explicit source Rules toggle, including when Merchant rules are copied.
+    const codingRulesPatch = isCodingRulesSelected ? {areRulesEnabled: sourcePolicy.areRulesEnabled ?? true} : {};
+    const codingRulesPendingFields = isCodingRulesSelected ? {areRulesEnabled: pendingAction} : {};
+    const codingRulesClearedPendingFields = isCodingRulesSelected ? {areRulesEnabled: null} : {};
 
     const sourceCategoriesKey = `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${sourcePolicy.id}` as const;
     const sourceTagsKey = `${ONYXKEYS.COLLECTION.POLICY_TAGS}${sourcePolicy.id}` as const;
-    const sourceCategories = allPolicyCategories?.[sourceCategoriesKey] ?? {};
-    const sourceTags = allPolicyTags?.[sourceTagsKey] ?? {};
-    const filterPendingDeleteData = <T>(data?: Record<string, T>): Record<string, T> | undefined =>
-        data
-            ? (Object.fromEntries(
-                  Object.entries(data).filter(([, value]) => {
-                      if (!value || typeof value !== 'object' || !('pendingAction' in value)) {
-                          return true;
-                      }
-                      return value.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
-                  }),
-              ) as Record<string, T>)
-            : undefined;
-    const codingRulesWithoutPendingDelete = filterPendingDeleteData(sourcePolicy.rules?.codingRules);
+    const sourceCategories = buildDuplicateSettingCollection(allPolicyCategories?.[sourceCategoriesKey] ?? undefined);
+    const sourceTags = Object.fromEntries(
+        Object.entries(buildDuplicateSettingCollection(allPolicyTags?.[sourceTagsKey] ?? undefined)).map(([name, tagList]) => [
+            name,
+            {...tagList, tags: buildDuplicateSettingCollection(tagList.tags)},
+        ]),
+    );
 
     for (const targetPolicy of targetPolicies) {
         const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${targetPolicy.id}` as const;
-        const customUnitsPatch = buildCustomUnitsPatch(sourcePolicy, targetPolicy, isDistanceSelected, isPerDiemSelected);
+        const policyFieldPatch = buildPolicyFieldPatch(sourcePolicy, targetPolicy, parts);
+        const customUnitsPatch = isNewPolicy ? undefined : buildCustomUnitsPatch(sourcePolicy, targetPolicy, isDistanceSelected, isPerDiemSelected);
         const timeTrackingPatch = isTimeTrackingSelected ? buildTimeTrackingPatch(sourcePolicy) : undefined;
         const travelSettingsPatch = isTravelSelected ? buildTravelSettingsPatch(sourcePolicy, targetPolicy) : undefined;
         const receiptPartnersPatch = isReceiptPartnersSelected ? buildReceiptPartnersPatch(sourcePolicy) : undefined;
-        const codingRulesPatch = isCodingRulesSelected
-            ? {
-                  rules: {
-                      ...targetPolicy.rules,
-                      codingRules: codingRulesWithoutPendingDelete,
-                  },
-              }
-            : {};
+        const reimbursementCountriesPatch = isWorkflowsSelected ? buildReimbursementCountriesPatch(sourcePolicy, targetPolicy) : undefined;
+        // Merchant rules live in their own collection, so each target policy gets its own copies rather than
+        // a shared blob on the policy object. The server mints its own IDs, so the optimistic copies are dropped on success.
+        const copiedRules = isCodingRulesSelected ? buildCopiedExpenseDefaultRules(allRules, sourcePolicy.id, targetPolicy.id) : {};
+        for (const [ruleID, rule] of Object.entries(copiedRules)) {
+            const ruleKey = `${ONYXKEYS.COLLECTION.RULE}${ruleID}` as const;
+            optimisticData.push({onyxMethod: Onyx.METHOD.SET, key: ruleKey, value: rule});
+            successData.push({onyxMethod: Onyx.METHOD.SET, key: ruleKey, value: null});
+            failureData.push({onyxMethod: Onyx.METHOD.SET, key: ruleKey, value: null});
+        }
 
         // Step 1+2: SET the full policy with patched fields overlaid.
         // We use SET (not MERGE) because Onyx.merge deep-merges nested objects — source
@@ -356,8 +555,16 @@ function buildCopyPolicySettingsData(
                     : {}),
                 ...(travelSettingsPatch ?? {}),
                 ...(receiptPartnersPatch ? {receiptPartners: receiptPartnersPatch.receiptPartners} : {}),
+                ...(reimbursementCountriesPatch ?? {}),
                 ...codingRulesPatch,
-                pendingFields: {...targetPolicy.pendingFields, ...pendingFields, ...timeTrackingPendingFields, ...receiptPartnersPendingFields},
+                pendingFields: {
+                    ...targetPolicy.pendingFields,
+                    ...pendingFields,
+                    ...timeTrackingPendingFields,
+                    ...receiptPartnersPendingFields,
+                    ...(reimbursementCountriesPatch ? reimbursementPendingFields : {}),
+                    ...codingRulesPendingFields,
+                },
             },
         });
 
@@ -366,20 +573,28 @@ function buildCopyPolicySettingsData(
             onyxMethod: Onyx.METHOD.MERGE,
             key: policyKey,
             value: {
-                pendingFields: {...clearedPendingFields, ...timeTrackingClearedPendingFields, ...receiptPartnersClearedPendingFields},
+                pendingFields: {
+                    ...clearedPendingFields,
+                    ...timeTrackingClearedPendingFields,
+                    ...receiptPartnersClearedPendingFields,
+                    ...reimbursementClearedPendingFields,
+                    ...codingRulesClearedPendingFields,
+                },
                 errors: null,
             },
         });
 
-        // Failure: restore the original target policy in full, surface RBR
-        failureData.push({
-            onyxMethod: Onyx.METHOD.SET,
-            key: policyKey,
-            value: {
-                ...targetPolicy,
-                errors: getMicroSecondOnyxErrorWithTranslationKey('workspace.copyPolicySettings.error'),
-            },
-        });
+        if (!isNewPolicy) {
+            // Failure: restore the original target policy in full, surface RBR
+            failureData.push({
+                onyxMethod: Onyx.METHOD.SET,
+                key: policyKey,
+                value: {
+                    ...targetPolicy,
+                    errors: getMicroSecondOnyxErrorWithTranslationKey('workspace.copyPolicySettings.error'),
+                },
+            });
+        }
 
         // Step 3: collection keys (categories / tags) — SET-level overwrite with snapshot rollback
         if (isCategoriesSelected) {
@@ -397,6 +612,26 @@ function buildCopyPolicySettingsData(
             });
         }
 
+        // When categories are copied too, the SET above already carries the source's category rules across.
+        if (isRulesSelected && !isCategoriesSelected) {
+            const targetCategoriesKey = `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${targetPolicy.id}` as const;
+            const previousCategories = allPolicyCategories?.[targetCategoriesKey];
+            const categoryRulesPatch = previousCategories ? buildCategoryRulesPatch(sourceCategories, previousCategories) : undefined;
+            // We should only copy when there's matched target category
+            if (previousCategories && categoryRulesPatch) {
+                optimisticData.push({
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: targetCategoriesKey,
+                    value: categoryRulesPatch,
+                });
+                failureData.push({
+                    onyxMethod: Onyx.METHOD.SET,
+                    key: targetCategoriesKey,
+                    value: previousCategories,
+                });
+            }
+        }
+
         if (isTagsSelected) {
             const targetTagsKey = `${ONYXKEYS.COLLECTION.POLICY_TAGS}${targetPolicy.id}` as const;
             const previousTags = allPolicyTags?.[targetTagsKey] ?? {};
@@ -411,6 +646,10 @@ function buildCopyPolicySettingsData(
                 value: previousTags,
             });
         }
+    }
+
+    if (isNewPolicy) {
+        return {optimisticData, successData, failureData};
     }
 
     // Surface an RBR on the source policy row so the admin knows the bulk copy failed
@@ -434,10 +673,12 @@ function buildCopyPolicySettingsData(
     // Step 4: drive currentStep on the COPY_POLICY_SETTINGS key itself.
     // Success intentionally omits this key — the backend transitions the bulk policy
     // copy NVP state to complete, which the UI uses to show the completion modal.
+    // Offline, the copy request isn't processed until we reconnect, so the spinner would keep loading.
+    // Skip it and go straight to the Concierge notification step.
     optimisticData.push({
         onyxMethod: Onyx.METHOD.MERGE,
         key: ONYXKEYS.COPY_POLICY_SETTINGS,
-        value: {currentStep: CONST.POLICY.COPY_SETTINGS_MODAL_STEP.LOADING},
+        value: {currentStep: isOffline ? CONST.POLICY.COPY_SETTINGS_MODAL_STEP.COMPLETE : CONST.POLICY.COPY_SETTINGS_MODAL_STEP.LOADING},
     });
 
     // Optimistically set NVP state to 'in-progress' to avoid stale state flash
@@ -463,8 +704,10 @@ function copyPolicySettings(
     parts: Part[],
     allPolicyCategories: OnyxCollection<PolicyCategories>,
     allPolicyTags: OnyxCollection<PolicyTagLists>,
+    allRules: OnyxCollection<Rule>,
+    isOffline: boolean,
 ): void {
-    const {optimisticData, successData, failureData} = buildCopyPolicySettingsData(sourcePolicy, targetPolicies, parts, allPolicyCategories, allPolicyTags);
+    const {optimisticData, successData, failureData} = buildCopyPolicySettingsData(sourcePolicy, targetPolicies, parts, allPolicyCategories, allPolicyTags, allRules, isOffline);
 
     const params: CopyPolicySettingsParams = {
         policyID: sourcePolicy.id,
@@ -473,6 +716,11 @@ function copyPolicySettings(
     };
 
     write(WRITE_COMMANDS.COPY_POLICY_SETTINGS, params, {optimisticData, successData, failureData});
+
+    // Same as choosing "Let me know when it's done". The queue sends this after the copy request once back online.
+    if (isOffline) {
+        requestCopyPolicySettingsNotification();
+    }
 }
 
 export {setCopyPolicySettingsData, clearCopyPolicySettings, requestCopyPolicySettingsNotification, buildCopyPolicySettingsData, copyPolicySettings, PART_TO_POLICY_FEATURE};

@@ -10,7 +10,6 @@ import {updateBulkEditDraftTransaction} from '@libs/actions/IOU/BulkEdit';
 import Navigation from '@libs/Navigation/Navigation';
 import {getTagList, hasDependentTags as hasDependentTagsPolicyUtils} from '@libs/PolicyUtils';
 import type {OptionData} from '@libs/ReportUtils';
-import {getUpdatedTransactionTag} from '@libs/TagsOptionsListUtils';
 import {getTagArrayFromName} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
@@ -19,7 +18,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {useRoute} from '@react-navigation/native';
 import React from 'react';
 
-import {getCommonDependentTag} from './SearchEditMultipleUtils';
+import {getBulkEditTagChange, getCommonDependentTag} from './SearchEditMultipleUtils';
 
 function SearchEditMultipleTagPage() {
     const {translate} = useLocalize();
@@ -39,27 +38,30 @@ function SearchEditMultipleTagPage() {
     const selectedTransactions = selectedTransactionIDs.map((transactionID) => allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]);
     const commonDependentTag = getCommonDependentTag(selectedTransactions);
     const draftTag = draftTransaction?.tag;
-    const transactionTag = draftTag === undefined ? (commonDependentTag ?? '') : draftTag;
-    const currentTag = getTagArrayFromName(draftTag ?? '').at(tagListIndex) ?? '';
     const hasDependentTags = hasDependentTagsPolicyUtils(policy, policyTags);
+
+    // Only prefill dependent tags. Their child tags need the selected parent.
+    // Leave independent tag lists empty until the user selects a tag.
+    const autoSelectedTag = hasDependentTags ? (commonDependentTag ?? '') : '';
+    const transactionTag = draftTag === undefined ? autoSelectedTag : draftTag;
+    const currentTag = getTagArrayFromName(draftTag ?? '').at(tagListIndex) ?? '';
 
     const tagListName = getTagList(policyTags, tagListIndex).name;
     const headerTitle = tagListName || translate('common.tag');
 
     const saveTag = (item: Partial<OptionData>) => {
-        const updatedTag = getUpdatedTransactionTag({
-            transactionTag,
-            selectedTagName: item.searchText ?? '',
-            currentTag,
-            tagListIndex,
-            policyTags,
-            hasDependentTags,
-            hasMultipleTagLists: policy?.hasMultipleTagLists ?? false,
-        });
-
-        updateBulkEditDraftTransaction({
-            tag: updatedTag,
-        });
+        updateBulkEditDraftTransaction(
+            getBulkEditTagChange({
+                selectedTagName: item.searchText ?? '',
+                currentTag,
+                tagListIndex,
+                transactionTag,
+                recordedTagChanges: draftTransaction?.bulkEditTagChanges ?? {},
+                policyTags,
+                hasDependentTags,
+                hasMultipleTagLists: policy?.hasMultipleTagLists ?? false,
+            }),
+        );
         Navigation.goBack();
     };
 

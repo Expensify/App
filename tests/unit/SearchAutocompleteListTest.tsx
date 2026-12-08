@@ -5,10 +5,14 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ScreenWrapperOfflineIndicatorContext from '@components/ScreenWrapper/ScreenWrapperOfflineIndicatorContext';
 import type {SearchQueryItem} from '@components/Search/SearchList/ListItem/SearchQueryListItem';
 import SearchRouter from '@components/Search/SearchRouter/SearchRouter';
+import SEARCH_ROUTER_OPTIONS_CONFIG from '@components/Search/SearchRouter/searchRouterOptionsConfig';
 import Text from '@components/Text';
 
 import type {PrivateIsArchivedMap} from '@hooks/usePrivateIsArchivedMap';
 
+import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
+import * as API from '@libs/API';
+import {READ_COMMANDS} from '@libs/API/types';
 import {setHasRadio} from '@libs/NetworkState';
 import type * as OptionsListUtilsModule from '@libs/OptionsListUtils';
 import * as OptionsListUtils from '@libs/OptionsListUtils';
@@ -18,9 +22,10 @@ import Navigation from '@navigation/Navigation';
 
 import ComposeProviders from '@src/components/ComposeProviders';
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {PersonalDetails, Report} from '@src/types/onyx';
+import type {PersonalDetails, Report, ReportAction} from '@src/types/onyx';
 
 import type * as NativeNavigation from '@react-navigation/native';
 import type ReactNative from 'react-native';
@@ -28,11 +33,13 @@ import type ReactNative from 'react-native';
 import React from 'react';
 import {StyleSheet} from 'react-native';
 import Onyx from 'react-native-onyx';
+import OnyxUtils from 'react-native-onyx/dist/OnyxUtils';
 
 import createCollection from '../utils/collections/createCollection';
 import createPersonalDetails from '../utils/collections/personalDetails';
 import {createRandomReport} from '../utils/collections/reports';
 import * as TestHelper from '../utils/TestHelper';
+import {formatPhoneNumber} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import wrapOnyxWithWaitForBatchedUpdates from '../utils/wrapOnyxWithWaitForBatchedUpdates';
 
@@ -91,20 +98,26 @@ jest.mock('@src/libs/Navigation/Navigation', () => ({
     navigate: jest.fn(),
 }));
 
-const mockRootNavigationState = jest.fn((): {contextualReportID: string | undefined; isSearchRouterScreen: boolean} => ({
-    contextualReportID: undefined,
-    isSearchRouterScreen: false,
-}));
+const mockRootNavigationState = jest.fn(
+    (): {
+        contextualReportID: string | undefined;
+        isSearchRouterScreen: boolean;
+    } => ({
+        contextualReportID: undefined,
+        isSearchRouterScreen: false,
+    }),
+);
 jest.mock('@src/hooks/useRootNavigationState', () => ({
     __esModule: true,
     default: () => mockRootNavigationState(),
 }));
 
+let mockExportedToFilterOptions: string[] = [];
+
 jest.mock('@hooks/useExportedToFilterOptions', () => ({
     __esModule: true,
     default: () => ({
-        exportedToFilterOptions: [],
-        combinedUniqueExportTemplates: [],
+        exportedToFilterOptions: mockExportedToFilterOptions,
         connectedIntegrationNames: new Set<string>(),
     }),
 }));
@@ -168,10 +181,31 @@ const mockedReports = getMockedReports(10);
 const mockedBetas = Object.values(CONST.BETAS);
 const mockedPersonalDetails = getMockedPersonalDetails(10);
 const EMPTY_PRIVATE_IS_ARCHIVED_MAP: PrivateIsArchivedMap = {};
-const mockedOptions = createFilteredOptionList(mockedPersonalDetails, mockedReports, undefined, EMPTY_PRIVATE_IS_ARCHIVED_MAP, undefined, {
-    conciergeReportID: undefined,
-    isSearching: true,
-});
+const CURRENT_USER_ACCOUNT_ID = 1;
+const mockedOptions = createFilteredOptionList(
+    mockedPersonalDetails,
+    mockedReports,
+    undefined,
+    EMPTY_PRIVATE_IS_ARCHIVED_MAP,
+    undefined,
+    {
+        lastActions: undefined,
+        currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+        dateFnsLocale: undefined,
+        convertToDisplayString: TestHelper.convertToDisplayString,
+        conciergeReportID: undefined,
+        isSearching: true,
+        formatPhoneNumber,
+    },
+    undefined,
+);
+
+// Mirrors useFilteredOptions: resolves a report from the same reports snapshot the options were built from.
+const createGetReportByID =
+    (reports: Record<string, Report>) =>
+    (reportID: string | undefined): Report | undefined =>
+        reports[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+
 const OFFLINE_INDICATOR_SAFE_AREA_CONTEXT_ENABLED = {addSafeAreaPadding: true};
 const OFFLINE_INDICATOR_SAFE_AREA_CONTEXT_DISABLED = {addSafeAreaPadding: false};
 
@@ -221,9 +255,12 @@ describe('SearchAutocompleteList', () => {
             keys: ONYXKEYS,
             evictableKeys: [ONYXKEYS.COLLECTION.REPORT],
         });
+        initOnyxDerivedValues();
     });
 
     beforeEach(() => {
+        mockExportedToFilterOptions = [];
+        jest.useFakeTimers();
         global.fetch = TestHelper.getGlobalFetchMock();
         wrapOnyxWithWaitForBatchedUpdates(Onyx);
         mockUseFilteredOptions.mockReturnValue({
@@ -232,6 +269,7 @@ describe('SearchAutocompleteList', () => {
             loadMore: jest.fn(),
             hasMore: false,
             isLoadingMore: false,
+            getReportByID: createGetReportByID(mockedReports),
         });
     });
 
@@ -241,6 +279,7 @@ describe('SearchAutocompleteList', () => {
             await Onyx.clear();
         });
         jest.clearAllMocks();
+        jest.useRealTimers();
         mockUseNavigationSuggestions.mockReturnValue([]);
         mockRootNavigationState.mockReturnValue({contextualReportID: undefined, isSearchRouterScreen: false});
     });
@@ -252,6 +291,57 @@ describe('SearchAutocompleteList', () => {
         render(<SearchRouterWrapper isSearchRouterDisplayed={isSearchRouterDisplayed} />);
 
         expect(mockUseNavigationSuggestions).toHaveBeenCalledWith(expect.any(String), shouldWatchForApprovals);
+    });
+
+    it.each([
+        ['exported-to:Bud', 'exported-to-template:Budget'],
+        ['exported-to:Net', 'exported-to-template:NetSuite'],
+        ['exported-to:template:Bud', 'exported-to-template:template:Budget'],
+        ['exported-to-template:template:Bud', 'exported-to-template:template:Budget'],
+        ['exported-to:Net', 'exported-to:NetSuite'],
+    ])('inserts the export query shown in the suggestion for %s: %s', async (input, expected) => {
+        // Given integration and template choices, including a literal template: prefix
+        mockExportedToFilterOptions = ['NetSuite', 'template:NetSuite', 'template:Budget', 'template:template:Budget'];
+        render(<SearchRouterWrapper />);
+        await flushAllUpdates();
+
+        // When choosing the suggested query shown for a partially typed destination
+        fireEvent.changeText(screen.getByTestId('search-autocomplete-text-input'), input);
+        await flushAllUpdates();
+        fireEvent.press(screen.getByText(expected));
+        await flushAllUpdates();
+
+        // Then the inserted query matches the preview, preserving the complete template name
+        expect(screen.getByTestId('search-autocomplete-text-input')).toHaveProp('value', `${expected}\u00A0`);
+    });
+
+    it.each([
+        ['-exported-to:NetSuite,All Data', 'exported-to-template:All Data - Expense Level Export', '-exported-to:NetSuite -exported-to-template:"All Data - Expense Level Export"'],
+        ['exported-to:"Budget, F"', 'exported-to-template:Budget, FY2026', 'exported-to-template:"Budget, FY2026"'],
+        ['exported-to-template:"Budget, F"', 'exported-to-template:Budget, FY2026', 'exported-to-template:"Budget, FY2026"'],
+        ['-exported-to = Net', 'exported-to-template:NetSuite', '-exported-to-template:NetSuite'],
+    ])('completes export clauses without changing their meaning: %s', async (input, suggestion, expected) => {
+        // Given ordinary template names containing spaces or commas
+        mockExportedToFilterOptions = ['NetSuite', 'template:NetSuite', 'template:All Data - Expense Level Export', 'template:Budget, FY2026'];
+        render(<SearchRouterWrapper />);
+        await flushAllUpdates();
+
+        // When selecting a suggestion from a negated clause or a quoted value
+        fireEvent.changeText(screen.getByTestId('search-autocomplete-text-input'), input);
+        await flushAllUpdates();
+        fireEvent.press(screen.getByText(suggestion));
+        await flushAllUpdates();
+
+        // Then retain the clause's negation and previous values, with the full template name quoted
+        expect(screen.getByTestId('search-autocomplete-text-input')).toHaveProp('value', `${expected}\u00A0`);
+    });
+
+    it('asks for the option list with the config shared with the SearchRouter warm-up', () => {
+        render(<SearchRouterWrapper />);
+
+        // createFilteredOptionList keys its cache on these values, so the empty-query list this screen asks for
+        // has to be the one SearchRouterOptionsWarmer built, or the warm build is never reused.
+        expect(mockUseFilteredOptions).toHaveBeenCalledWith(expect.objectContaining({...SEARCH_ROUTER_OPTIONS_CONFIG, isSearching: false}));
     });
 
     it('should display and select navigation suggestion rows', async () => {
@@ -377,9 +467,200 @@ describe('SearchAutocompleteList', () => {
         expect(createOptionFromReportSpy.mock.calls.at(0)?.at(0)?.conciergeReportID).toBe('concierge-router-1');
     });
 
-    describe('two-section chat switcher', () => {
-        // These tests use a controlled getSearchOptions mock to verify the section splitting logic
-        // introduced for stable two-section chat switcher results (local + server).
+    it('should display the localized category update message for a thread on a category update action', async () => {
+        // Given an #admins room with a report action that made attendees required on a category
+        const policyID = '400';
+        const adminsReportID = '401';
+        const threadReportID = '402';
+        const rawServerMessage = 'updated the category "Advertising" by changing the Attendees from Not Required to Required';
+
+        const parentReportAction: ReportAction = {
+            reportActionID: '4001',
+            actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY,
+            created: '2026-01-01 00:00:00.000',
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: rawServerMessage, text: rawServerMessage}],
+            originalMessage: {
+                categoryName: 'Advertising',
+                updatedField: 'areAttendeesRequired',
+                oldValue: '',
+                newValue: true,
+            },
+        };
+
+        const adminsReport = {
+            ...createRandomReport(Number(adminsReportID), CONST.REPORT.CHAT_TYPE.POLICY_ADMINS),
+            type: CONST.REPORT.TYPE.CHAT,
+            policyID,
+        };
+
+        // And a chat thread opened on that action. The thread needs a last message so it is not treated as an
+        // empty chat thread, which the option list hides.
+        const threadReport = {
+            ...createRandomReport(Number(threadReportID), undefined),
+            type: CONST.REPORT.TYPE.CHAT,
+            policyID,
+            parentReportID: adminsReportID,
+            parentReportActionID: parentReportAction.reportActionID,
+            participants: {[CURRENT_USER_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
+            lastMessageText: 'Thanks for the update',
+        };
+
+        // The derived report attributes translate the name, so the locale has to be loaded before they compute
+        await IntlStore.load(CONST.LOCALES.EN);
+        await waitForBatchedUpdates();
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${adminsReportID}`, {
+            [parentReportAction.reportActionID]: parentReportAction,
+        });
+        await Onyx.multiSet({
+            [ONYXKEYS.BETAS]: mockedBetas,
+            [ONYXKEYS.PERSONAL_DETAILS_LIST]: mockedPersonalDetails,
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${adminsReportID}`, adminsReport);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`, threadReport);
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: 'test@test.com'});
+        await flushAllUpdates();
+
+        // The row label is the derived report name, so the options have to be built from the derived attributes
+        const reportAttributes = await OnyxUtils.get(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES);
+        expect(reportAttributes?.reports?.[threadReportID]?.reportName).toBeTruthy();
+        mockUseFilteredOptions.mockReturnValue({
+            options: createFilteredOptionList(
+                mockedPersonalDetails,
+                {[`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`]: threadReport},
+                reportAttributes?.reports,
+                EMPTY_PRIVATE_IS_ARCHIVED_MAP,
+                undefined,
+                {
+                    lastActions: undefined,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    dateFnsLocale: undefined,
+                    convertToDisplayString: TestHelper.convertToDisplayString,
+                    conciergeReportID: undefined,
+                    isSearching: true,
+                    formatPhoneNumber,
+                },
+                undefined,
+            ),
+            isLoading: false,
+            loadMore: jest.fn(),
+            hasMore: false,
+            isLoadingMore: false,
+            getReportByID: createGetReportByID({
+                [`${ONYXKEYS.COLLECTION.REPORT}${adminsReportID}`]: adminsReport,
+                [`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`]: threadReport,
+            }),
+        });
+
+        render(<SearchRouterWrapper />);
+        await flushAllUpdates();
+
+        // Then the search result shows the same copy as the system message in the chat, not the raw server text
+        await waitFor(() => {
+            expect(screen.getByText(TestHelper.translateLocal('workspaceActions.updateAreAttendeesRequired', 'Advertising', true))).toBeTruthy();
+        });
+        expect(screen.queryByText(rawServerMessage)).toBeNull();
+    });
+
+    it('should display the localized category update message as the subtitle of a thread it was posted in', async () => {
+        // Given a workspace change log thread whose newest message made attendees required on a category
+        const policyID = '500';
+        const adminsReportID = '501';
+        const threadReportID = '502';
+        const rawServerMessage = 'updated the category "Advertising" by changing the Attendees from Not Required to Required';
+
+        const upgradeAction: ReportAction = {
+            reportActionID: '5001',
+            actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.CORPORATE_UPGRADE,
+            created: '2026-01-01 00:00:00.000',
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'upgraded this workspace', text: 'upgraded this workspace'}],
+            originalMessage: {},
+        };
+
+        const categoryAction: ReportAction = {
+            reportActionID: '5002',
+            actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY,
+            created: '2026-01-02 00:00:00.000',
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: rawServerMessage, text: rawServerMessage}],
+            originalMessage: {
+                categoryName: 'Advertising',
+                updatedField: 'areAttendeesRequired',
+                oldValue: '',
+                newValue: true,
+            },
+        };
+
+        const adminsReport = {
+            ...createRandomReport(Number(adminsReportID), CONST.REPORT.CHAT_TYPE.POLICY_ADMINS),
+            type: CONST.REPORT.TYPE.CHAT,
+            policyID,
+        };
+
+        const threadReport = {
+            ...createRandomReport(Number(threadReportID), undefined),
+            type: CONST.REPORT.TYPE.CHAT,
+            policyID,
+            parentReportID: adminsReportID,
+            parentReportActionID: upgradeAction.reportActionID,
+            participants: {[CURRENT_USER_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
+            lastMessageText: rawServerMessage,
+        };
+
+        await IntlStore.load(CONST.LOCALES.EN);
+        await waitForBatchedUpdates();
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${adminsReportID}`, {[upgradeAction.reportActionID]: upgradeAction});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${threadReportID}`, {[categoryAction.reportActionID]: categoryAction});
+        await Onyx.multiSet({
+            [ONYXKEYS.BETAS]: mockedBetas,
+            [ONYXKEYS.PERSONAL_DETAILS_LIST]: mockedPersonalDetails,
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${adminsReportID}`, adminsReport);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`, threadReport);
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: 'test@test.com'});
+        await flushAllUpdates();
+
+        const reportAttributes = await OnyxUtils.get(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES);
+        expect(reportAttributes?.reports?.[threadReportID]?.reportName).toBeTruthy();
+        mockUseFilteredOptions.mockReturnValue({
+            options: createFilteredOptionList(
+                mockedPersonalDetails,
+                {[`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`]: threadReport},
+                reportAttributes?.reports,
+                EMPTY_PRIVATE_IS_ARCHIVED_MAP,
+                undefined,
+                {
+                    lastActions: undefined,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    dateFnsLocale: undefined,
+                    convertToDisplayString: TestHelper.convertToDisplayString,
+                    conciergeReportID: undefined,
+                    isSearching: true,
+                    formatPhoneNumber,
+                },
+                undefined,
+            ),
+            isLoading: false,
+            loadMore: jest.fn(),
+            hasMore: false,
+            isLoadingMore: false,
+            getReportByID: createGetReportByID({
+                [`${ONYXKEYS.COLLECTION.REPORT}${adminsReportID}`]: adminsReport,
+                [`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`]: threadReport,
+            }),
+        });
+
+        render(<SearchRouterWrapper />);
+        await flushAllUpdates();
+
+        // Then the subtitle shows the same copy as the system message in the chat, not the raw server text
+        await waitFor(() => {
+            expect(screen.getByText(TestHelper.translateLocal('workspaceActions.updateAreAttendeesRequired', 'Advertising', true))).toBeTruthy();
+        });
+        expect(screen.queryByText(rawServerMessage)).toBeNull();
+    });
+
+    describe('chat switcher results', () => {
+        // These tests use a controlled getSearchOptions mock to verify the section rendering and ordering
+        // of the chat switcher results.
         let getSearchOptionsSpy: jest.SpyInstance;
 
         beforeEach(() => {
@@ -398,7 +679,27 @@ describe('SearchAutocompleteList', () => {
             getSearchOptionsSpy.mockRestore();
         });
 
+        it('searches reports and users for an active query', async () => {
+            await waitForBatchedUpdates();
+            await Onyx.multiSet({
+                ...mockedReports,
+                [ONYXKEYS.PERSONAL_DETAILS_LIST]: mockedPersonalDetails,
+                [ONYXKEYS.BETAS]: mockedBetas,
+            });
+
+            render(<SearchRouterWrapper />);
+            await flushAllUpdates();
+
+            const textInput = screen.getByTestId('search-autocomplete-text-input');
+            fireEvent.changeText(textInput, 'Alice');
+            await flushAllUpdates();
+
+            const requestedCommands = jest.mocked(API.read).mock.calls.map(([command]) => command);
+            expect(requestedCommands).toEqual(expect.arrayContaining([READ_COMMANDS.SEARCH_FOR_REPORTS, READ_COMMANDS.SEARCH_FOR_USERS]));
+        });
+
         it('should display "Recent chats" section when query is empty', async () => {
+            // Given recent searches and chats are available
             const recentSearches: Record<string, {query: string; timestamp: string}> = {};
             recentSearches['2024-01-01T00:00:00'] = {query: 'type:expense', timestamp: '2024-01-01T00:00:00'};
 
@@ -410,18 +711,70 @@ describe('SearchAutocompleteList', () => {
                 [ONYXKEYS.RECENT_SEARCHES]: recentSearches,
             });
 
+            // When the search router opens without a query
             render(<SearchRouterWrapper />);
             await flushAllUpdates();
 
+            // Then only the Recent chats section is shown
             await waitFor(() => {
                 expect(screen.getByText('Recent chats')).toBeTruthy();
             });
-
-            // "Search results" section should NOT be visible when query is empty
             expect(screen.queryByText('Search results')).toBeNull();
         });
 
+        it('should not rebuild the search options when only the recent searches change', async () => {
+            // Given the search router is open with its chats loaded
+            await waitForBatchedUpdates();
+            await Onyx.multiSet({
+                ...mockedReports,
+                [ONYXKEYS.PERSONAL_DETAILS_LIST]: mockedPersonalDetails,
+                [ONYXKEYS.BETAS]: mockedBetas,
+            });
+            render(<SearchRouterWrapper />);
+            await flushAllUpdates();
+            const callCountBeforeUpdate = getSearchOptionsSpy.mock.calls.length;
+
+            // When a recent search is saved, which re-renders the list but changes none of the search inputs
+            const recentSearches: Record<string, {query: string; timestamp: string}> = {};
+            recentSearches['2024-01-01T00:00:00'] = {query: 'type:expense', timestamp: '2024-01-01T00:00:00'};
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.RECENT_SEARCHES, recentSearches);
+            });
+            await flushAllUpdates();
+
+            // Then the list reuses the search options it already built, because searching every chat again is the slowest part of typing
+            expect(screen.getByText('Recent searches')).toBeTruthy();
+            expect(getSearchOptionsSpy).toHaveBeenCalledTimes(callCountBeforeUpdate);
+        });
+
+        it('should cap Recent chats after a completed search is cleared', async () => {
+            // Given more recent chats than the suggestion limit and a completed search
+            const recentReports = Array.from({length: CONST.AUTO_COMPLETE_SUGGESTER.MAX_AMOUNT_OF_SUGGESTIONS + 1}, (_, index) => {
+                const reportID = String(index + 1);
+                return {reportID, keyForList: reportID, text: `Recent ${reportID}`, alternateText: '', lastMessageText: ''};
+            });
+            getSearchOptionsSpy.mockReturnValue({
+                options: {
+                    recentReports,
+                    personalDetails: [],
+                    currentUserOption: null,
+                    userToInvite: null,
+                },
+            });
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.RAM_ONLY_SEARCH_RESULT_REPORT_IDS, ['1']);
+            });
+
+            // When the search router opens with an empty query after a completed search
+            render(<SearchRouterWrapper />);
+            await flushAllUpdates();
+
+            // Then Recent chats remains capped at the suggestion limit
+            expect(screen.queryAllByText(/^Recent \d+$/)).toHaveLength(CONST.AUTO_COMPLETE_SUGGESTER.MAX_AMOUNT_OF_SUGGESTIONS);
+        });
+
         it('should keep "Recent chats" header when an active search query is entered', async () => {
+            // Given recent searches and chats are available
             const recentSearches: Record<string, {query: string; timestamp: string}> = {};
             recentSearches['2024-01-01T00:00:00'] = {query: 'type:expense', timestamp: '2024-01-01T00:00:00'};
 
@@ -433,27 +786,34 @@ describe('SearchAutocompleteList', () => {
                 [ONYXKEYS.RECENT_SEARCHES]: recentSearches,
             });
 
+            // And the search router is open
             render(<SearchRouterWrapper />);
             await flushAllUpdates();
 
-            // Verify initial state shows "Recent chats" section
             await waitFor(() => {
                 expect(screen.getByText('Recent chats')).toBeTruthy();
             });
 
-            // Type a search query to trigger the two-section split
+            // When the user enters a search query
             const textInput = screen.getByTestId('search-autocomplete-text-input');
             fireEvent.changeText(textInput, 'test');
             await flushAllUpdates();
 
-            // "Recent chats" header should still be visible with an active query
-            // (local section keeps the title, server section uses "Search results")
+            // And Auth returns search results
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.RAM_ONLY_SEARCH_RESULT_REPORT_IDS, ['101', '102', '103']);
+                await Onyx.set(ONYXKEYS.RAM_ONLY_IS_SEARCHING_FOR_REPORTS, false);
+            });
+            await flushAllUpdates();
+
+            // Then Recent chats remains visible
             await waitFor(() => {
                 expect(screen.getByText('Recent chats')).toBeTruthy();
             });
         });
 
         it('should return to "Recent chats" section when search query is cleared', async () => {
+            // Given recent searches and chats are available
             const recentSearches: Record<string, {query: string; timestamp: string}> = {};
             recentSearches['2024-01-01T00:00:00'] = {query: 'type:expense', timestamp: '2024-01-01T00:00:00'};
 
@@ -465,80 +825,69 @@ describe('SearchAutocompleteList', () => {
                 [ONYXKEYS.RECENT_SEARCHES]: recentSearches,
             });
 
+            // And the search router is open
             render(<SearchRouterWrapper />);
             await flushAllUpdates();
 
-            // Type a search query
+            // When the user enters a search query
             const textInput = screen.getByTestId('search-autocomplete-text-input');
             fireEvent.changeText(textInput, 'some query');
             await flushAllUpdates();
 
-            // "Recent chats" should still be visible with an active query
+            // And Auth returns search results
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.RAM_ONLY_SEARCH_RESULT_REPORT_IDS, ['101', '102', '103']);
+                await Onyx.set(ONYXKEYS.RAM_ONLY_IS_SEARCHING_FOR_REPORTS, false);
+            });
+            await flushAllUpdates();
+
+            // Then Recent chats remains visible
             await waitFor(() => {
                 expect(screen.getByText('Recent chats')).toBeTruthy();
             });
 
-            // Clear the query
+            // When the user clears the query
             fireEvent.changeText(textInput, '');
             await flushAllUpdates();
 
-            // Should return to "Recent chats" section
+            // Then Recent chats remains visible without Search results
             await waitFor(() => {
                 expect(screen.getByText('Recent chats')).toBeTruthy();
             });
-
-            // "Search results" section should not be visible
             expect(screen.queryByText('Search results')).toBeNull();
         });
 
-        it('should preserve frozen local result order when server results arrive', async () => {
-            const recentSearches: Record<string, {query: string; timestamp: string}> = {};
-            recentSearches['2024-01-01T00:00:00'] = {query: 'type:expense', timestamp: '2024-01-01T00:00:00'};
-
+        it('should keep locally available matches while ordering server-only results', async () => {
+            // Given locally available reports
             await waitForBatchedUpdates();
             await Onyx.multiSet({
                 ...mockedReports,
                 [ONYXKEYS.PERSONAL_DETAILS_LIST]: mockedPersonalDetails,
                 [ONYXKEYS.BETAS]: mockedBetas,
-                [ONYXKEYS.RECENT_SEARCHES]: recentSearches,
             });
 
+            // And the search router is open
             render(<SearchRouterWrapper />);
             await flushAllUpdates();
 
-            // Verify initial state shows "Recent chats" section with Alice, Bob, Charlie
-            await waitFor(() => {
-                expect(screen.getByText('Recent chats')).toBeTruthy();
-            });
-
-            // Type a search query to freeze the local rank (Alice=0, Bob=1, Charlie=2)
+            // When the user enters a query
             const textInput = screen.getByTestId('search-autocomplete-text-input');
             fireEvent.changeText(textInput, 'test');
             await flushAllUpdates();
 
-            // "Recent chats" header should still be visible (local section keeps its title)
-            await waitFor(() => {
-                expect(screen.getByText('Recent chats')).toBeTruthy();
+            // And Auth returns 20 server-only results ahead of the local reports
+            const serverReports = Array.from({length: CONST.AUTO_COMPLETE_SUGGESTER.MAX_AMOUNT_OF_SUGGESTIONS}, (_, index) => {
+                const reportID = String(201 + index);
+                return {reportID, keyForList: reportID, text: `Server${index + 1} Report`, alternateText: '', lastMessageText: ''};
             });
-
-            // Now simulate server results arriving by updating the mock to return results
-            // in a DIFFERENT order, plus a new server-only result.
             getSearchOptionsSpy.mockReturnValue({
                 options: {
-                    recentReports: [
-                        {reportID: '103', keyForList: '103', text: 'Charlie Report', alternateText: 'charlie alt', lastMessageText: 'hey'},
-                        {reportID: '101', keyForList: '101', text: 'Alice Report', alternateText: 'alice alt', lastMessageText: 'hello'},
-                        {reportID: '102', keyForList: '102', text: 'Bob Report', alternateText: 'bob alt', lastMessageText: 'hi'},
-                        {reportID: '201', keyForList: '201', text: 'NewServer Report', alternateText: 'server alt', lastMessageText: 'new'},
-                    ],
+                    recentReports: [...serverReports, ...fakeRecentReports],
                     personalDetails: [],
                     currentUserOption: null,
                     userToInvite: null,
                 },
             });
-
-            // Trigger a re-render by returning a new options reference from useFilteredOptions
-            // (simulates server data arriving and updating Onyx-backed options).
             mockUseFilteredOptions.mockReturnValue({
                 options: {...mockedOptions},
                 isLoading: false,
@@ -546,37 +895,168 @@ describe('SearchAutocompleteList', () => {
                 hasMore: false,
                 isLoadingMore: false,
             });
+
+            const serverOrder = serverReports.map(({reportID}) => reportID).reverse();
             await act(async () => {
+                await Onyx.set(ONYXKEYS.RAM_ONLY_SEARCH_RESULT_REPORT_IDS, serverOrder);
                 await Onyx.set(ONYXKEYS.RAM_ONLY_IS_SEARCHING_FOR_REPORTS, false);
             });
             await flushAllUpdates();
 
-            // Verify "Search results" section appears (the server result goes there)
+            // Then local matches are preserved and the remaining slots follow Auth's order.
             await waitFor(() => {
                 expect(screen.getByText('Search results')).toBeTruthy();
             });
 
-            // Verify the new server-only result appears
-            expect(screen.getByText('NewServer Report')).toBeTruthy();
+            const names = screen
+                .queryAllByText(/Report$/)
+                .map((el) => (typeof el.props.children === 'string' ? el.props.children : ''))
+                .filter((name) => [...fakeRecentReports.map(({text}) => text), ...serverReports.map(({text}) => text)].includes(name));
 
-            // Verify that local results maintain their FROZEN order (Alice < Bob < Charlie)
-            // even though the mock now returns them as Charlie, Alice, Bob.
-            // Check ordering by examining the sequence of rendered text nodes.
-            const allTexts = screen.queryAllByText(/Report$/);
-            const names = allTexts.map((el) => {
-                // React Native Testing Library text elements expose their content via children
-                const textContent = typeof el.props.children === 'string' ? el.props.children : '';
-                return textContent;
+            expect(names).toEqual([
+                ...fakeRecentReports.map(({text}) => text),
+                ...serverReports
+                    .map(({text}) => text)
+                    .reverse()
+                    .slice(0, CONST.AUTO_COMPLETE_SUGGESTER.MAX_AMOUNT_OF_SUGGESTIONS - fakeRecentReports.length),
+            ]);
+        });
+
+        it('still renders a locally matched chat that Auth leaves out of its order', async () => {
+            // Given a single locally available match when the query settles, so only that row is captured as local
+            const [aliceReport, bobReport] = fakeRecentReports;
+            getSearchOptionsSpy.mockReturnValue({
+                options: {
+                    recentReports: [aliceReport],
+                    personalDetails: [],
+                    currentUserOption: null,
+                    userToInvite: null,
+                },
             });
 
-            // Filter to only the names we care about
-            const relevantOrder = names.filter((n: string) => ['Alice Report', 'Bob Report', 'Charlie Report', 'NewServer Report'].includes(n));
+            await waitForBatchedUpdates();
+            await Onyx.multiSet({
+                ...mockedReports,
+                [ONYXKEYS.PERSONAL_DETAILS_LIST]: mockedPersonalDetails,
+                [ONYXKEYS.BETAS]: mockedBetas,
+            });
 
-            // Alice, Bob, Charlie should appear in that order (frozen rank), with NewServer after them
-            expect(relevantOrder.indexOf('Alice Report')).toBeLessThan(relevantOrder.indexOf('Bob Report'));
-            expect(relevantOrder.indexOf('Bob Report')).toBeLessThan(relevantOrder.indexOf('Charlie Report'));
-            // NewServer should appear after the local results (in the server section)
-            expect(relevantOrder.indexOf('Charlie Report')).toBeLessThan(relevantOrder.indexOf('NewServer Report'));
+            render(<SearchRouterWrapper />);
+            await flushAllUpdates();
+
+            const textInput = screen.getByTestId('search-autocomplete-text-input');
+            fireEvent.changeText(textInput, 'report');
+            await flushAllUpdates();
+
+            // When a second local match hydrates and Auth's order covers only the first one
+            getSearchOptionsSpy.mockReturnValue({
+                options: {
+                    recentReports: [aliceReport, bobReport],
+                    personalDetails: [],
+                    currentUserOption: null,
+                    userToInvite: null,
+                },
+            });
+            // Hand back a new options reference so the memo over getSearchOptions recomputes. Swapping the mock's
+            // return value alone leaves the cached client matches in place, so the hydrated report never arrives.
+            mockUseFilteredOptions.mockReturnValue({
+                options: {...mockedOptions},
+                isLoading: false,
+                loadMore: jest.fn(),
+                hasMore: false,
+                isLoadingMore: false,
+                getReportByID: createGetReportByID(mockedReports),
+            });
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.RAM_ONLY_SEARCH_RESULT_REPORT_IDS, [aliceReport.reportID]);
+                await Onyx.set(ONYXKEYS.RAM_ONLY_IS_SEARCHING_FOR_REPORTS, false);
+            });
+            await flushAllUpdates();
+
+            // Then the omitted chat is still shown. Auth's list orders the results, it does not decide which of the
+            // user's own chats are visible, so a local match absent from that list must not be filtered out.
+            const names = screen
+                .queryAllByText(/Report$/)
+                .map((el) => (typeof el.props.children === 'string' ? el.props.children : ''))
+                .filter((name) => fakeRecentReports.map(({text}) => text).includes(name));
+
+            expect(names).toEqual([aliceReport.text, bobReport.text]);
+        });
+
+        it('keeps the local candidate pool capped once the server returns an order', async () => {
+            // Given locally available reports
+            await waitForBatchedUpdates();
+            await Onyx.multiSet({
+                ...mockedReports,
+                [ONYXKEYS.PERSONAL_DETAILS_LIST]: mockedPersonalDetails,
+                [ONYXKEYS.BETAS]: mockedBetas,
+            });
+
+            // And the search router is open
+            render(<SearchRouterWrapper />);
+            await flushAllUpdates();
+
+            // When the user searches before Auth responds
+            const textInput = screen.getByTestId('search-autocomplete-text-input');
+            fireEvent.changeText(textInput, 'test');
+            await flushAllUpdates();
+
+            // Then the local result candidate pool uses the suggestion limit
+            expect(getSearchOptionsSpy).toHaveBeenLastCalledWith(expect.objectContaining({maxResults: CONST.AUTO_COMPLETE_SUGGESTER.MAX_AMOUNT_OF_SUGGESTIONS}));
+
+            // When Auth returns the server result order
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.RAM_ONLY_SEARCH_RESULT_REPORT_IDS, ['101']);
+                await Onyx.set(ONYXKEYS.RAM_ONLY_IS_SEARCHING_FOR_REPORTS, false);
+            });
+            await flushAllUpdates();
+
+            // Then the local result candidate pool remains capped; the server-only validation pass only receives its one ID.
+            expect(getSearchOptionsSpy).toHaveBeenCalledWith(expect.objectContaining({maxResults: CONST.AUTO_COMPLETE_SUGGESTER.MAX_AMOUNT_OF_SUGGESTIONS}));
+            expect(getSearchOptionsSpy).toHaveBeenLastCalledWith(expect.objectContaining({maxResults: 1}));
+        });
+
+        it('keeps a matched self-DM first in Recent chats when Auth returns it', async () => {
+            // Given a matched self-DM, a local report, and a server report
+            const selfDM = {reportID: 'self', keyForList: 'self', text: 'My space', alternateText: '', lastMessageText: '', isSelfDM: true};
+            const localReport = {reportID: 'local', keyForList: 'local', text: 'My space local', alternateText: '', lastMessageText: ''};
+            const serverReport = {reportID: 'server', keyForList: 'server', text: 'My space server', alternateText: '', lastMessageText: ''};
+            getSearchOptionsSpy.mockImplementation((params: {includeCurrentUser?: boolean}) => ({
+                options: {
+                    recentReports: params.includeCurrentUser ? [localReport, selfDM] : [selfDM, serverReport],
+                    personalDetails: [],
+                    currentUserOption: null,
+                    userToInvite: null,
+                },
+            }));
+
+            await waitForBatchedUpdates();
+            await Onyx.multiSet({
+                ...mockedReports,
+                [ONYXKEYS.PERSONAL_DETAILS_LIST]: mockedPersonalDetails,
+                [ONYXKEYS.BETAS]: mockedBetas,
+            });
+
+            // And the search router is open
+            render(<SearchRouterWrapper />);
+            await flushAllUpdates();
+
+            // When the user enters a query matching all three reports
+            const textInput = screen.getByTestId('search-autocomplete-text-input');
+            fireEvent.changeText(textInput, 'space');
+            await flushAllUpdates();
+
+            // And Auth returns the server report before the self-DM
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.RAM_ONLY_SEARCH_RESULT_REPORT_IDS, ['server', 'self']);
+                await Onyx.set(ONYXKEYS.RAM_ONLY_IS_SEARCHING_FOR_REPORTS, false);
+            });
+            await flushAllUpdates();
+
+            const names = screen.queryAllByText(/My space/).map((element) => (typeof element.props.children === 'string' ? element.props.children : ''));
+
+            // Then the self-DM remains first, followed by the other local and server matches
+            expect(names).toEqual(['My space', 'My space local', 'My space server']);
         });
 
         // Regression test for https://github.com/Expensify/App/issues/93009: after the two-section switcher was

@@ -1,5 +1,5 @@
-import AccountManagerBookCallButton from '@components/AccountManagerBookCallButton';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import BookCallButton from '@components/BookCallButton';
+import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import MenuItemList from '@components/MenuItemList';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
@@ -10,8 +10,12 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useIsPaidPolicyAdmin from '@hooks/useIsPaidPolicyAdmin';
 import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useOpenConciergeAnywhere from '@hooks/useOpenConciergeAnywhere';
+import useOpenSupportTicket from '@hooks/useOpenSupportTicket';
+import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
+import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeIllustrations from '@hooks/useThemeIllustrations';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -19,117 +23,151 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {openHelpPage} from '@libs/actions/Help';
 import {openExternalLink} from '@libs/actions/Link';
 import {navigateToAndOpenReportWithAccountIDs} from '@libs/actions/Report';
-import Navigation from '@libs/Navigation/Navigation';
-import {getPersonalDetailByEmail} from '@libs/PersonalDetailsUtils';
 
 import colors from '@styles/theme/colors';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {guidedSetupAndTourStatusSelector} from '@src/selectors/Onboarding';
+import type {PersonalDetails} from '@src/types/onyx';
 
 import React, {useEffect} from 'react';
 import {View} from 'react-native';
 
+/**
+ * Whether the given personal details resolve to Concierge. Concierge is already rendered as its own dedicated
+ * button on the Help page, so any guide / account manager / partner manager slot that resolves to Concierge
+ * should be hidden to avoid showing Concierge twice.
+ */
+function isConciergePersonalDetail(details: PersonalDetails | null | undefined): boolean {
+    return details?.accountID === CONST.ACCOUNT_ID.CONCIERGE || details?.login?.toLowerCase() === CONST.EMAIL.CONCIERGE;
+}
+
 function HelpPage() {
-    const icons = useMemoizedLazyExpensifyIcons(['ConciergeAvatar', 'NewWindow', 'Monitor']);
-    const illustrations = useMemoizedLazyIllustrations(['Chalkboard', 'LifeRing', 'TopiaryDollarSign']);
+    const icons = useMemoizedLazyExpensifyIcons(['ChatBubbles', 'ConciergeAvatar', 'NewWindow', 'Monitor']);
+    const illustrations = useMemoizedLazyIllustrations(['Chalkboard', 'TopiaryDollarSign']);
     const themeIllustrations = useThemeIllustrations();
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const styles = useThemeStyles();
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
-    const [personalDetails] = useOnyx(ONYXKEYS.PERSONAL_DETAILS_LIST);
+    const [personalDetails] = useAllPersonalDetails();
     const isPaidPolicyAdmin = useIsPaidPolicyAdmin();
     const isApprovedAccountant = !!account?.isApprovedAccountant;
     const accountManagerDetails = account?.accountManagerAccountID ? personalDetails?.[account.accountManagerAccountID] : null;
     const partnerManagerDetails = account?.partnerManagerAccountID ? personalDetails?.[account.partnerManagerAccountID] : null;
-    const guideDetails = account?.guideDetails?.email ? getPersonalDetailByEmail(account.guideDetails.email) : null;
+    const guideDetails = usePersonalDetailByLogin(account?.guideDetails?.email);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
-    const [betas] = useOnyx(ONYXKEYS.BETAS);
+    const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
+    const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const {openConciergeAnywhere} = useOpenConciergeAnywhere();
+    const {openSupportTicketOrConcierge} = useOpenSupportTicket();
+    const {isOffline} = useNetwork();
 
-    const partnerManagerItem = partnerManagerDetails
-        ? {
-              key: partnerManagerDetails.login,
-              title: partnerManagerDetails.displayName,
-              description: isApprovedAccountant ? translate('initialSettingsPage.helpPage.partnerManagerDescription') : undefined,
-              icon: partnerManagerDetails.avatar,
-              iconType: CONST.ICON_TYPE_AVATAR,
-              onPress: () =>
-                  navigateToAndOpenReportWithAccountIDs(
-                      [partnerManagerDetails.accountID],
-                      currentUserAccountID,
-                      introSelected,
-                      guidedSetupAndTourStatus?.isSelfTourViewed,
-                      guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
-                      betas,
-                      personalDetails,
-                  ),
-              shouldShowRightIcon: true,
-              wrapperStyle: [styles.sectionMenuItemTopDescription],
-              sentryLabel: CONST.SENTRY_LABEL.SETTINGS_HELP.PARTNER_MANAGER,
-          }
-        : null;
+    // Remove the row's accessibility grouping so native (iOS/Android) screen readers can announce the nested
+    // Book a call button as its own element; on web this prop is a no-op and the button is reached via keyboard Tab instead
+    const shouldBeAccessibleWithBookCallButton = (calendarLink: string | undefined) => !calendarLink;
 
-    const guideItem = guideDetails
-        ? {
-              key: guideDetails.login,
-              title: guideDetails.displayName,
-              description: isApprovedAccountant ? translate('initialSettingsPage.helpPage.accountExecutiveDescription') : undefined,
-              icon: guideDetails.avatar,
-              iconType: CONST.ICON_TYPE_AVATAR,
-              onPress: () =>
-                  navigateToAndOpenReportWithAccountIDs(
-                      [guideDetails.accountID],
-                      currentUserAccountID,
-                      introSelected,
-                      guidedSetupAndTourStatus?.isSelfTourViewed,
-                      guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
-                      betas,
-                      personalDetails,
-                  ),
-              shouldShowRightIcon: true,
-              wrapperStyle: [styles.sectionMenuItemTopDescription],
-              sentryLabel: CONST.SENTRY_LABEL.SETTINGS_HELP.GUIDE,
-          }
-        : null;
+    const partnerManagerCalendarLink = account?.partnerManagerCalendarLink;
+    const partnerManagerItem =
+        partnerManagerDetails && !isConciergePersonalDetail(partnerManagerDetails)
+            ? {
+                  key: partnerManagerDetails.login,
+                  title: partnerManagerDetails.displayName,
+                  description: isApprovedAccountant ? translate('initialSettingsPage.helpPage.partnerManagerDescription') : undefined,
+                  icon: partnerManagerDetails.avatar,
+                  iconType: CONST.ICON_TYPE_AVATAR,
+                  onPress: () =>
+                      navigateToAndOpenReportWithAccountIDs(
+                          [partnerManagerDetails.accountID],
+                          currentUserAccountID,
+                          introSelected,
+                          guidedSetupAndTourStatus?.isSelfTourViewed,
+                          guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
+                          personalDetails,
+                          conciergeChat,
+                      ),
+                  shouldShowRightIcon: !partnerManagerCalendarLink,
+                  shouldShowRightComponent: !!partnerManagerCalendarLink,
+                  shouldBeAccessible: shouldBeAccessibleWithBookCallButton(partnerManagerCalendarLink),
+                  rightComponent: partnerManagerCalendarLink ? (
+                      <BookCallButton
+                          calendarLink={partnerManagerCalendarLink}
+                          isNested
+                      />
+                  ) : undefined,
+                  wrapperStyle: [styles.sectionMenuItemTopDescription],
+                  sentryLabel: CONST.SENTRY_LABEL.SETTINGS_HELP.PARTNER_MANAGER,
+              }
+            : null;
+
+    const guideCalendarLink = account?.guideDetails?.calendarLink;
+    const guideItem =
+        guideDetails && !isConciergePersonalDetail(guideDetails)
+            ? {
+                  key: guideDetails.login,
+                  title: guideDetails.displayName,
+                  description: isApprovedAccountant ? translate('initialSettingsPage.helpPage.accountExecutiveDescription') : undefined,
+                  icon: guideDetails.avatar,
+                  iconType: CONST.ICON_TYPE_AVATAR,
+                  onPress: () =>
+                      navigateToAndOpenReportWithAccountIDs(
+                          [guideDetails.accountID],
+                          currentUserAccountID,
+                          introSelected,
+                          guidedSetupAndTourStatus?.isSelfTourViewed,
+                          guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
+                          personalDetails,
+                          conciergeChat,
+                      ),
+                  shouldShowRightIcon: !guideCalendarLink,
+                  shouldShowRightComponent: !!guideCalendarLink,
+                  shouldBeAccessible: shouldBeAccessibleWithBookCallButton(guideCalendarLink),
+                  rightComponent: guideCalendarLink ? (
+                      <BookCallButton
+                          calendarLink={guideCalendarLink}
+                          isNested
+                      />
+                  ) : undefined,
+                  wrapperStyle: [styles.sectionMenuItemTopDescription],
+                  sentryLabel: CONST.SENTRY_LABEL.SETTINGS_HELP.GUIDE,
+              }
+            : null;
 
     const accountManagerCalendarLink = account?.accountManagerCalendarLink;
-    const accountManagerItem = accountManagerDetails
-        ? {
-              key: accountManagerDetails.login,
-              title: accountManagerDetails.displayName,
-              description: isApprovedAccountant ? translate('initialSettingsPage.helpPage.accountManagerDescription') : undefined,
-              icon: accountManagerDetails.avatar,
-              iconType: CONST.ICON_TYPE_AVATAR,
-              onPress: () =>
-                  navigateToAndOpenReportWithAccountIDs(
-                      [accountManagerDetails.accountID],
-                      currentUserAccountID,
-                      introSelected,
-                      guidedSetupAndTourStatus?.isSelfTourViewed,
-                      guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
-                      betas,
-                      personalDetails,
-                  ),
-              shouldShowRightIcon: !accountManagerCalendarLink,
-              shouldShowRightComponent: !!accountManagerCalendarLink,
-
-              // Disable the row's accessibility grouping so screen readers can reach the nested Book a call button as its own element
-              shouldBeAccessible: !accountManagerCalendarLink,
-              rightComponent: accountManagerCalendarLink ? (
-                  <AccountManagerBookCallButton
-                      calendarLink={accountManagerCalendarLink}
-                      isNested
-                  />
-              ) : undefined,
-              wrapperStyle: [styles.sectionMenuItemTopDescription],
-              sentryLabel: CONST.SENTRY_LABEL.SETTINGS_HELP.ACCOUNT_MANAGER,
-          }
-        : null;
+    const accountManagerItem =
+        accountManagerDetails && !isConciergePersonalDetail(accountManagerDetails)
+            ? {
+                  key: accountManagerDetails.login,
+                  title: accountManagerDetails.displayName,
+                  description: isApprovedAccountant ? translate('initialSettingsPage.helpPage.accountManagerDescription') : undefined,
+                  icon: accountManagerDetails.avatar,
+                  iconType: CONST.ICON_TYPE_AVATAR,
+                  onPress: () =>
+                      navigateToAndOpenReportWithAccountIDs(
+                          [accountManagerDetails.accountID],
+                          currentUserAccountID,
+                          introSelected,
+                          guidedSetupAndTourStatus?.isSelfTourViewed,
+                          guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
+                          personalDetails,
+                          conciergeChat,
+                      ),
+                  shouldShowRightIcon: !accountManagerCalendarLink,
+                  shouldShowRightComponent: !!accountManagerCalendarLink,
+                  shouldBeAccessible: shouldBeAccessibleWithBookCallButton(accountManagerCalendarLink),
+                  rightComponent: accountManagerCalendarLink ? (
+                      <BookCallButton
+                          calendarLink={accountManagerCalendarLink}
+                          isNested
+                      />
+                  ) : undefined,
+                  wrapperStyle: [styles.sectionMenuItemTopDescription],
+                  sentryLabel: CONST.SENTRY_LABEL.SETTINGS_HELP.ACCOUNT_MANAGER,
+              }
+            : null;
 
     const hasActiveItem = !!partnerManagerItem || !!guideItem || !!accountManagerItem;
 
@@ -159,7 +197,20 @@ function HelpPage() {
         sentryLabel: CONST.SENTRY_LABEL.SETTINGS_HELP.HELP_DOCS,
     };
 
-    const moreResourcesItems = hasActiveItem ? [helpSiteItem] : [conciergeItem, helpSiteItem];
+    const talkToAHumanItem = {
+        key: 'initialSettingsPage.talkToAHuman',
+        title: translate('initialSettingsPage.talkToAHuman'),
+        description: translate('initialSettingsPage.helpPage.talkToAHumanDescription'),
+        icon: icons.ChatBubbles,
+        iconType: CONST.ICON_TYPE_ICON,
+        onPress: openSupportTicketOrConcierge,
+        disabled: isOffline,
+        shouldShowRightIcon: true,
+        wrapperStyle: [styles.sectionMenuItemTopDescription],
+        sentryLabel: CONST.SENTRY_LABEL.SETTINGS_HELP.SUPPORT_TICKET,
+    };
+
+    const moreResourcesItems = [...(hasActiveItem ? [] : [conciergeItem]), talkToAHumanItem, helpSiteItem];
 
     useEffect(() => {
         openHelpPage();
@@ -172,14 +223,9 @@ function HelpPage() {
             shouldShowOfflineIndicatorInWideScreen
             testID="HelpPage"
         >
-            <HeaderWithBackButton
+            <HeaderCentralPane
                 title={translate('common.help')}
-                icon={illustrations.LifeRing}
-                shouldUseHeadlineHeader
-                shouldShowBackButton={shouldUseNarrowLayout}
                 shouldDisplaySearchRouter
-                shouldDisplayHelpButton
-                onBackButtonPress={Navigation.goBack}
             />
             <ScrollView contentContainerStyle={styles.pt3}>
                 <View style={[styles.flex1, shouldUseNarrowLayout ? styles.workspaceSectionMobile : styles.workspaceSection]}>

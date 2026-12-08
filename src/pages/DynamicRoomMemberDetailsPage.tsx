@@ -1,16 +1,18 @@
-import Avatar from '@components/Avatar';
+import UserAvatar from '@components/Avatar/UserAvatar';
 import Button from '@components/Button';
-import ConfirmModal from '@components/ConfirmModal';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
-import MenuItem from '@components/MenuItem';
+import MenuItemNavigation from '@components/MenuItem/presets/MenuItemNavigation';
+import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 
+import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -20,8 +22,8 @@ import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/crea
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {RoomMembersNavigatorParamList} from '@libs/Navigation/types';
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
-import {isPolicyAdmin} from '@libs/PolicyUtils';
-import {isPolicyExpenseChat} from '@libs/ReportUtils';
+import {isRoomMemberProtectedByPolicyRole} from '@libs/PolicyUtils';
+import {isPolicyExpenseChat, isThreadMemberProtectedByParentReport, isTripRoom, isTripRoomTraveler} from '@libs/ReportUtils';
 
 import Navigation from '@navigation/Navigation';
 
@@ -47,24 +49,45 @@ function DynamicRoomMemberDetailsPage({report, route}: DynamicRoomMemberDetailsP
     const {formatPhoneNumber, translate} = useLocalize();
     const StyleUtils = useStyleUtils();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
-    const [personalDetails] = useOnyx(ONYXKEYS.PERSONAL_DETAILS_LIST);
     const policy = usePolicy(report?.policyID);
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.ROOM_MEMBER_DETAILS.path);
-
-    const [isRemoveMemberConfirmModalVisible, setIsRemoveMemberConfirmModalVisible] = React.useState(false);
+    const {showConfirmModal} = useConfirmModal();
 
     const accountID = Number(route.params.accountID);
+    const [personalDetail] = usePersonalDetail(accountID);
     const member = report?.participants?.[accountID];
-    const details = personalDetails?.[accountID] ?? ({} as PersonalDetails);
+    const details = personalDetail ?? ({} as PersonalDetails);
     const fallbackIcon = details.fallbackIcon ?? '';
-    const displayName = formatPhoneNumber(temporaryGetDisplayNameOrDefault({passedPersonalDetails: details, translate}));
+    const displayName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: details, translate, formatPhoneNumber});
     const isSelectedMemberCurrentUser = accountID === currentUserPersonalDetails?.accountID;
     const isSelectedMemberOwner = accountID === report.ownerAccountID;
-    const shouldDisableRemoveUser = (isPolicyExpenseChat(report) && isPolicyAdmin(policy, details.login)) || isSelectedMemberCurrentUser || isSelectedMemberOwner;
-    const removeUser = () => {
-        setIsRemoveMemberConfirmModalVisible(false);
-        removeFromRoom(report, [accountID]);
-        Navigation.goBack(backPath);
+    // Check the selected member's own role on the policy, not the viewer's, and fail closed when their login is missing.
+    // Kept in sync with the members list through the shared helper.
+    const isSelectedMemberProtectedByPolicyRole = isRoomMemberProtectedByPolicyRole(policy, details.login, accountID);
+    // Select only the derived boolean so this page doesn't re-render on every unrelated change to the parent report.
+    const [isSelectedMemberProtectedByParentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`, {
+        selector: (parentReport) => isThreadMemberProtectedByParentReport(parentReport, accountID) || isTripRoomTraveler(report, parentReport, accountID),
+    });
+    const shouldDisableRemoveUser =
+        ((isPolicyExpenseChat(report) || isTripRoom(report)) && isSelectedMemberProtectedByPolicyRole) ||
+        isSelectedMemberCurrentUser ||
+        isSelectedMemberOwner ||
+        !!isSelectedMemberProtectedByParentReport;
+    const askForConfirmationToRemove = () => {
+        showConfirmModal({
+            buttonVariant: CONST.BUTTON_VARIANT.DANGER,
+            title: translate('workspace.people.removeRoomMemberButtonTitle'),
+            prompt: translate('workspace.people.removeMemberPrompt', displayName),
+            confirmText: translate('common.remove'),
+            cancelText: translate('common.cancel'),
+        }).then(({action}) => {
+            if (action !== ModalActions.CONFIRM) {
+                return;
+            }
+
+            removeFromRoom(report, [accountID]);
+            Navigation.goBack(backPath);
+        });
     };
 
     const navigateToProfile = () => {
@@ -83,11 +106,10 @@ function DynamicRoomMemberDetailsPage({report, route}: DynamicRoomMemberDetailsP
             />
             <View style={[styles.containerWithSpaceBetween, styles.pointerEventsBoxNone, styles.justifyContentStart]}>
                 <View style={[styles.avatarSectionWrapper, styles.pb0]}>
-                    <Avatar
+                    <UserAvatar
                         containerStyles={[styles.mv5, styles.noOutline]}
                         source={details.avatar}
-                        avatarID={accountID}
-                        type={CONST.ICON_TYPE_AVATAR}
+                        accountID={accountID}
                         size={CONST.AVATAR_SIZE.XXXX_LARGE}
                         fallbackIcon={fallbackIcon}
                     />
@@ -99,33 +121,25 @@ function DynamicRoomMemberDetailsPage({report, route}: DynamicRoomMemberDetailsP
                             {displayName}
                         </Text>
                     )}
-                    <>
-                        <Button
-                            text={translate('workspace.people.removeRoomMemberButtonTitle')}
-                            onPress={() => setIsRemoveMemberConfirmModalVisible(true)}
-                            isDisabled={shouldDisableRemoveUser}
-                            icon={icons.RemoveMembers}
-                            iconStyles={StyleUtils.getTransformScaleStyle(0.8)}
-                            style={styles.mv5}
+                    <Button
+                        sentryLabel={CONST.SENTRY_LABEL.REPORT.ROOM_MEMBER_DETAILS_REMOVE_BUTTON}
+                        onPress={askForConfirmationToRemove}
+                        isDisabled={shouldDisableRemoveUser}
+                        style={styles.mv5}
+                    >
+                        <Button.Icon
+                            src={icons.RemoveMembers}
+                            style={StyleUtils.getTransformScaleStyle(0.8)}
                         />
-                        <ConfirmModal
-                            danger
-                            title={translate('workspace.people.removeRoomMemberButtonTitle')}
-                            isVisible={isRemoveMemberConfirmModalVisible}
-                            onConfirm={removeUser}
-                            onCancel={() => setIsRemoveMemberConfirmModalVisible(false)}
-                            prompt={translate('workspace.people.removeMemberPrompt', displayName)}
-                            confirmText={translate('common.remove')}
-                            cancelText={translate('common.cancel')}
-                        />
-                    </>
+                        <Button.Text>{translate('workspace.people.removeRoomMemberButtonTitle')}</Button.Text>
+                    </Button>
                 </View>
                 <View style={styles.w100}>
-                    <MenuItem
+                    <MenuItemNavigation
+                        sentryLabel={CONST.SENTRY_LABEL.REPORT.ROOM_MEMBER_DETAILS_PROFILE}
                         title={translate('common.profile')}
                         icon={icons.Info}
                         onPress={navigateToProfile}
-                        shouldShowRightIcon
                     />
                 </View>
             </View>

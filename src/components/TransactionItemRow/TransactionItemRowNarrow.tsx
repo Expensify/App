@@ -9,10 +9,11 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getShiftKeyFromEvent} from '@libs/shiftRangeSelection';
+import {isScanning} from '@libs/TransactionUtils';
 
 import variables from '@styles/variables';
 
-import CONST from '@src/CONST';
+import type {DistributedPick} from 'type-fest';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -20,13 +21,14 @@ import {View} from 'react-native';
 import type {TransactionItemRowNarrowComputedData, TransactionItemRowProps, TransactionItemRowRBRDeferControlProps} from './types';
 
 import DeferredChatBubbleCell from './DataCells/DeferredChatBubbleCell';
-import MerchantOrDescriptionCell from './DataCells/MerchantCell';
 import ReceiptCell from './DataCells/ReceiptCell';
-import TotalCell from './DataCells/TotalCell';
 import TypeCell from './DataCells/TypeCell';
 import DeferredTransactionItemRowRBR from './DeferredTransactionItemRowRBR';
+import TransactionItemRowNarrowSubtitle from './TransactionItemRowNarrowSubtitle';
+import TransactionItemRowNarrowTextColumn from './TransactionItemRowNarrowTextColumn';
+import TransactionItemRowNarrowTitle from './TransactionItemRowNarrowTitle';
 
-type TransactionItemRowNarrowProps = Pick<
+type TransactionItemRowNarrowProps = DistributedPick<
     TransactionItemRowProps,
     | 'transactionItem'
     | 'report'
@@ -36,6 +38,7 @@ type TransactionItemRowNarrowProps = Pick<
     | 'onCheckboxPress'
     | 'shouldShowCheckbox'
     | 'style'
+    | 'dataSet'
     | 'isInSingleTransactionReport'
     | 'shouldShowRadioButton'
     | 'onRadioButtonPress'
@@ -60,8 +63,9 @@ function TransactionItemRowNarrow({
     isSelected,
     shouldShowTooltip,
     onCheckboxPress = () => {},
-    shouldShowCheckbox = false,
+    shouldShowCheckbox,
     style,
+    dataSet,
     isInSingleTransactionReport = false,
     shouldShowRadioButton = false,
     onRadioButtonPress = () => {},
@@ -79,6 +83,7 @@ function TransactionItemRowNarrow({
     bgActiveStyles,
     merchant,
     merchantOrDescription,
+    selectionAccessibilityLabel,
     missingFieldError,
     transactionThreadReportID,
     categoryForDisplay,
@@ -89,11 +94,14 @@ function TransactionItemRowNarrow({
     const theme = useTheme();
     const StyleUtils = useStyleUtils();
     const expensicons = useMemoizedLazyExpensifyIcons(['ArrowRight']);
+    // While scanning the merchant slot already says "Scanning...", so the type on the right would only repeat it.
+    const isTransactionScanning = isScanning(transactionItem);
 
     return (
         <>
             <View
                 style={[styles.expenseWidgetRadius, styles.overflowHidden, bgActiveStyles, styles.justifyContentEvenly, style]}
+                dataSet={dataSet}
                 testID="transaction-item-row"
             >
                 <View style={[styles.flexRow]}>
@@ -103,7 +111,7 @@ function TransactionItemRowNarrow({
                             onPress={(event) => {
                                 onCheckboxPress(transactionItem.transactionID, getShiftKeyFromEvent(event));
                             }}
-                            accessibilityLabel={CONST.ROLE.CHECKBOX}
+                            accessibilityLabel={selectionAccessibilityLabel}
                             isChecked={isSelected}
                             style={styles.mr3}
                             containerStyle={styles.m0}
@@ -117,46 +125,38 @@ function TransactionItemRowNarrow({
                         style={styles.mr3}
                         shouldUseNarrowLayout
                     />
-                    <View style={[styles.flex2, styles.flexColumn, styles.gap1]}>
-                        <View style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween, styles.gap2]}>
-                            {merchantOrDescription ? (
-                                <MerchantOrDescriptionCell
-                                    merchantOrDescription={merchantOrDescription}
-                                    shouldShowTooltip={shouldShowTooltip}
-                                    shouldUseNarrowLayout
-                                    isDescription={!merchant}
+                    <TransactionItemRowNarrowTextColumn>
+                        <TransactionItemRowNarrowTitle
+                            transactionItem={transactionItem}
+                            report={report}
+                            policy={policy}
+                            merchant={merchant}
+                            merchantOrDescription={merchantOrDescription}
+                            shouldShowTooltip={shouldShowTooltip}
+                        >
+                            {shouldRenderChatBubbleCell && (
+                                <DeferredChatBubbleCell
+                                    transaction={transactionItem}
+                                    isInSingleTransactionReport={isInSingleTransactionReport}
                                 />
-                            ) : null}
-                            <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap2, !merchantOrDescription && styles.mlAuto]}>
-                                {shouldRenderChatBubbleCell && (
-                                    <DeferredChatBubbleCell
-                                        transaction={transactionItem}
-                                        isInSingleTransactionReport={isInSingleTransactionReport}
-                                    />
-                                )}
-                                <TotalCell
-                                    transactionItem={transactionItem}
-                                    shouldShowTooltip={shouldShowTooltip}
-                                    report={report}
-                                    policy={policy}
-                                    shouldUseNarrowLayout
-                                />
-                            </View>
-                        </View>
-                        <View style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween, styles.gap2]}>
+                            )}
+                        </TransactionItemRowNarrowTitle>
+                        <TransactionItemRowNarrowSubtitle>
                             <DateCell
                                 date={createdAt}
                                 showTooltip={shouldShowTooltip}
                                 isLargeScreenWidth={false}
                                 suffixText={categoryForDisplay}
                             />
-                            <TypeCell
-                                transactionItem={transactionItem}
-                                shouldShowTooltip={shouldShowTooltip}
-                                shouldUseNarrowLayout
-                            />
-                        </View>
-                    </View>
+                            {!isTransactionScanning && (
+                                <TypeCell
+                                    transactionItem={transactionItem}
+                                    shouldShowTooltip={shouldShowTooltip}
+                                    shouldUseNarrowLayout
+                                />
+                            )}
+                        </TransactionItemRowNarrowSubtitle>
+                    </TransactionItemRowNarrowTextColumn>
                     {!!shouldShowArrowRightOnNarrowLayout && !!onArrowRightPress && (
                         <View style={[styles.justifyContentEnd, styles.alignItemsEnd, styles.mbHalf, styles.ml3]}>
                             <Icon
@@ -174,7 +174,7 @@ function TransactionItemRowNarrow({
                                 isChecked={isSelected}
                                 disabled={isDisabled}
                                 onPress={() => onRadioButtonPress?.(transactionItem.transactionID)}
-                                accessibilityLabel={CONST.ROLE.RADIO}
+                                accessibilityLabel={selectionAccessibilityLabel}
                                 shouldStopMouseDownPropagation={shouldStopRadioButtonMouseDownPropagation}
                                 style={radioButtonWrapperStyle}
                             />

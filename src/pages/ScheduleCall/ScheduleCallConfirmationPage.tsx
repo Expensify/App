@@ -1,9 +1,11 @@
+import AccountAvatar from '@components/Avatar/connected/AccountAvatar';
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
-import Button from '@components/ButtonComposed';
+import Button from '@components/Button';
 import FixedFooter from '@components/FixedFooter';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import MenuItem from '@components/MenuItem';
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
+import MenuItemField from '@components/MenuItem/presets/MenuItemField';
+import MenuItemWithLabel from '@components/MenuItem/presets/MenuItemWithLabel';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
@@ -34,7 +36,7 @@ import React, {useEffect} from 'react';
 
 function ScheduleCallConfirmationPage() {
     const styles = useThemeStyles();
-    const {translate} = useLocalize();
+    const {translate, dateFnsLocale} = useLocalize();
     const [scheduleCallDraft] = useOnyx(`${ONYXKEYS.SCHEDULE_CALL_DRAFT}`);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const userTimezone = currentUserPersonalDetails?.timezone?.selected ? currentUserPersonalDetails?.timezone.selected : CONST.DEFAULT_TIME_ZONE.selected;
@@ -72,14 +74,15 @@ function ScheduleCallConfirmationPage() {
 
     let dateTimeString = '';
     if (scheduleCallDraft?.timeSlot && scheduleCallDraft.date) {
-        const dateString = DateUtils.formatInTimeZoneWithFallback(scheduleCallDraft.date, userTimezone, CONST.DATE.MONTH_DAY_YEAR_FORMAT);
-        const timeString = `${DateUtils.formatInTimeZoneWithFallback(scheduleCallDraft?.timeSlot, userTimezone, CONST.DATE.LOCAL_TIME_FORMAT)} - ${DateUtils.formatInTimeZoneWithFallback(
+        const dateString = DateUtils.formatToLongDateInTimeZone(scheduleCallDraft.date, userTimezone, dateFnsLocale);
+        const timeString = `${DateUtils.formatInTimeZoneWithFallback(scheduleCallDraft?.timeSlot, userTimezone, CONST.DATE.LOCAL_TIME_FORMAT, {locale: dateFnsLocale})} - ${DateUtils.formatInTimeZoneWithFallback(
             addMinutes(scheduleCallDraft?.timeSlot, 30),
             userTimezone,
             CONST.DATE.LOCAL_TIME_FORMAT,
+            {locale: dateFnsLocale},
         )}`;
 
-        const timezoneString = DateUtils.getZoneAbbreviation(new Date(scheduleCallDraft?.timeSlot), userTimezone);
+        const timezoneString = DateUtils.getZoneAbbreviation(new Date(scheduleCallDraft?.timeSlot), userTimezone, dateFnsLocale);
 
         dateTimeString = `${dateString} from ${timeString} ${timezoneString}`;
     }
@@ -106,23 +109,27 @@ function ScheduleCallConfirmationPage() {
                 }}
             />
             <FullPageOfflineBlockingView>
-                <ScrollView contentContainerStyle={[styles.flexGrow1]}>
-                    <Text style={[styles.mb5, styles.ph5, styles.colorMuted]}>{translate('scheduledCall.confirmation.description')}</Text>
-                    <MenuItem
-                        style={styles.mb3}
-                        title={guideDetails?.displayName}
-                        description={guideDetails?.login}
-                        label={translate('scheduledCall.confirmation.setupSpecialist')}
-                        interactive={false}
-                        iconAccountID={guideDetails?.accountID ?? CONST.DEFAULT_NUMBER_ID}
-                    />
-                    <MenuItemWithTopDescription
-                        title={dateTimeString}
-                        description={translate('scheduledCall.confirmation.dateTime')}
-                        shouldTruncateTitle={false}
-                        numberOfLinesTitle={2}
-                        shouldShowRightIcon
-                        style={styles.mb3}
+                <ScrollView contentContainerStyle={[styles.flexGrow1, styles.gap3, styles.pb3]}>
+                    <Text style={[styles.mb2, styles.ph5, styles.colorMuted]}>{translate('scheduledCall.confirmation.description')}</Text>
+                    <MenuItemWithLabel label={translate('scheduledCall.confirmation.setupSpecialist')}>
+                        <MenuItem.Row>
+                            <MenuItem.Leading>
+                                <AccountAvatar
+                                    accountID={guideDetails?.accountID ?? CONST.DEFAULT_NUMBER_ID}
+                                    containerStyle={[styles.actionAvatar]}
+                                />
+                            </MenuItem.Leading>
+                            <MenuItem.Content>
+                                {!!guideDetails?.displayName && <MenuItem.Title>{guideDetails.displayName}</MenuItem.Title>}
+                                {!!guideDetails?.login && <MenuItem.Description>{guideDetails.login}</MenuItem.Description>}
+                            </MenuItem.Content>
+                        </MenuItem.Row>
+                    </MenuItemWithLabel>
+                    <MenuItemField
+                        sentryLabel={CONST.SENTRY_LABEL.SCHEDULE_CALL.CONFIRMATION_DATE_TIME}
+                        name={translate('scheduledCall.confirmation.dateTime')}
+                        value={dateTimeString}
+                        numberOfLinesValue={2}
                         onPress={() => {
                             if (!route?.params?.reportID) {
                                 return;
@@ -130,15 +137,14 @@ function ScheduleCallConfirmationPage() {
                             Navigation.goBack(ROUTES.SCHEDULE_CALL_BOOK.getRoute(route?.params?.reportID));
                         }}
                     />
-                    <MenuItemWithTopDescription
-                        title={translate('scheduledCall.confirmation.minutes')}
-                        description={translate('scheduledCall.confirmation.meetingLength')}
-                        interactive={false}
-                        style={styles.mb3}
+                    <MenuItemField
+                        name={translate('scheduledCall.confirmation.meetingLength')}
+                        value={translate('scheduledCall.confirmation.minutes')}
                     />
                 </ScrollView>
                 <FixedFooter>
                     <Button
+                        sentryLabel={CONST.SENTRY_LABEL.SCHEDULE_CALL.CONFIRMATION_CONFIRM}
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={CONST.BUTTON_SIZE.LARGE}
                         onPress={confirm}

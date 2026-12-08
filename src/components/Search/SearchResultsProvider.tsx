@@ -1,6 +1,8 @@
+import useStableObjectReference from '@hooks/useStableObjectReference';
 import useTodoSearchResults from '@hooks/useTodoSearchResults';
 
-import {isTodoSearch} from '@libs/SearchUIUtils';
+import {getFooterSelectionFromQuery} from '@libs/SearchQueryUtils';
+import {getTransactionsByReportID, getViolationsFromSearchData, isTodoSearch} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -9,7 +11,7 @@ import type {SearchResultsInfo} from '@src/types/onyx/SearchResults';
 import React, {useState} from 'react';
 // This provider is the source of the snapshot data that `@hooks/useOnyx` later routes consumers onto,
 // so going through that wrapper here would be self-referential. The wrapper also short-circuits its own
-// logic for snapshot keys (see the `!key.startsWith(ONYXKEYS.COLLECTION.SNAPSHOT)` guard in useOnyx.ts),
+// logic for snapshot keys (see the snapshot collection guard in `isSnapshotCompatibleKey` in @libs/SnapshotUtils),
 // so it would add nothing for this read. Use the raw react-native-onyx hook directly.
 // eslint-disable-next-line no-restricted-imports
 import {useOnyx} from 'react-native-onyx';
@@ -17,7 +19,7 @@ import {useOnyx} from 'react-native-onyx';
 import type {SearchResultsActionsValue, SearchResultsContextValue} from './types';
 
 import {useSearchQueryContext} from './SearchContext';
-import {SearchResultsActionsContext, SearchResultsContext} from './SearchContextDefinitions';
+import {EMPTY_TRANSACTIONS_BY_REPORT_ID, SearchResultsActionsContext, SearchResultsContext, SearchShouldUseLiveDataContext} from './SearchContextDefinitions';
 
 type SearchResultsProviderProps = {
     children: React.ReactNode;
@@ -36,7 +38,7 @@ const defaultSearchInfo: SearchResultsInfo = {
     isLoading: false,
     count: 0,
     total: 0,
-    currency: '',
+    currency: undefined,
 };
 
 function SearchResultsProvider({children}: SearchResultsProviderProps) {
@@ -46,25 +48,32 @@ function SearchResultsProvider({children}: SearchResultsProviderProps) {
     const [snapshotSearchResults] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${currentSearchHash}`);
 
     const shouldUseLiveData = !!currentSearchKey && isTodoSearch(currentRecentSearchHash, suggestedSearches);
-    const liveTodoData = useTodoSearchResults(shouldUseLiveData ? currentSearchKey : undefined);
+    // A to-do search has no snapshot to carry the backend's aggregate, so the breakdown the footer asks for is
+    // applied while the live totals are summed.
+    const {footerTotal} = getFooterSelectionFromQuery(currentSearchQueryJSON);
+    const liveTodoData = useTodoSearchResults(shouldUseLiveData ? currentSearchKey : undefined, footerTotal, snapshotSearchResults?.search);
+    // Writes outside the to-do list rebuild its data with the same entries, so keep the old object and rows don't rebuild.
+    const liveTodoSearchData = useStableObjectReference(liveTodoData?.data);
 
     // If viewing a to-do search, use live Onyx data for the active category, otherwise return the snapshot data.
     // We do this so the results stay fresh as the user acts on reports, instead of showing a stale server snapshot.
     let currentSearchResults;
     if (shouldUseLiveData) {
-        const liveData = liveTodoData ?? {data: {}, metadata: {count: 0, total: 0, currency: undefined}};
+        const liveData = liveTodoSearchData ?? {};
         const searchInfo: SearchResultsInfo = {
             ...(snapshotSearchResults?.search ?? defaultSearchInfo),
-            count: liveData.metadata.count,
-            total: liveData.metadata.total,
-            currency: liveData.metadata.currency,
+            count: liveTodoData?.metadata.count ?? 0,
+            total: liveTodoData?.metadata.total ?? 0,
+            currency: liveTodoData?.metadata.currency,
+            reportCount: liveTodoData?.metadata.reportCount,
         };
-        const hasResults = Object.keys(liveData.data).length > 0;
+        const hasResults = Object.keys(liveData).length > 0;
         // For to-do searches, always return a valid SearchResults object (even with empty data)
         // This ensures we show the empty state instead of loading/blocking views
+        // isLoading forced off: the shared flag survives a reload and would strand the skeletons
         currentSearchResults = {
             search: {...searchInfo, isLoading: false, hasResults},
-            data: liveData.data,
+            data: liveData,
         };
     } else {
         currentSearchResults = snapshotSearchResults ?? undefined;
@@ -82,8 +91,15 @@ function SearchResultsProvider({children}: SearchResultsProviderProps) {
         });
     };
 
+    // Computed here, not per row: it scans every snapshot key.
+    const searchData = currentSearchResults?.data;
+    const currentSearchTransactionsByReportID = searchData ? getTransactionsByReportID(searchData) : EMPTY_TRANSACTIONS_BY_REPORT_ID;
+    const currentSearchViolations = searchData ? getViolationsFromSearchData(searchData) : CONST.EMPTY_OBJECT;
+
     const resultsValue: SearchResultsContextValue = {
         currentSearchResults,
+        currentSearchTransactionsByReportID,
+        currentSearchViolations,
         shouldUseLiveData,
         sortedReportIDs,
         shouldShowFiltersBarLoading,
@@ -97,9 +113,11 @@ function SearchResultsProvider({children}: SearchResultsProviderProps) {
     };
 
     return (
-        <SearchResultsContext value={resultsValue}>
-            <SearchResultsActionsContext value={resultsActionsValue}>{children}</SearchResultsActionsContext>
-        </SearchResultsContext>
+        <SearchShouldUseLiveDataContext value={shouldUseLiveData}>
+            <SearchResultsContext value={resultsValue}>
+                <SearchResultsActionsContext value={resultsActionsValue}>{children}</SearchResultsActionsContext>
+            </SearchResultsContext>
+        </SearchShouldUseLiveDataContext>
     );
 }
 

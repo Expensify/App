@@ -1,4 +1,6 @@
-import type {OnyxKey} from 'react-native-onyx';
+import {init as initActiveClientManager} from '@libs/ActiveClientManager';
+
+import type {OnyxInput, OnyxKey} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 import OnyxUtils from 'react-native-onyx/dist/OnyxUtils';
@@ -10,12 +12,41 @@ import ONYXKEYS from '../../src/ONYXKEYS';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import wrapOnyxWithWaitForBatchedUpdates from '../utils/wrapOnyxWithWaitForBatchedUpdates';
 
+jest.mock('@libs/ActiveClientManager', () => jest.requireActual<Record<string, unknown>>('../../src/libs/ActiveClientManager/index.ts'));
+
+// These cases cover web, where a request holding a File can't be stored, and Jest would otherwise load the native variant
+jest.mock('@libs/canPersistRequest', () => jest.requireActual<Record<string, unknown>>('../../src/libs/canPersistRequest/index.ts'));
+
+async function registerAsFollowerTab() {
+    initActiveClientManager();
+    await waitForBatchedUpdates();
+    const activeClients = await OnyxUtils.get(ONYXKEYS.ACTIVE_CLIENTS);
+    await Onyx.set(ONYXKEYS.ACTIVE_CLIENTS, [...(activeClients ?? []), 'newer-tab']);
+    await waitForBatchedUpdates();
+}
+
 const request: Request<'reportMetadata_1' | 'reportMetadata_2'> = {
     command: 'OpenReport',
     successData: [{key: 'reportMetadata_1', onyxMethod: 'merge', value: {}}],
     failureData: [{key: 'reportMetadata_2', onyxMethod: 'merge', value: {}}],
     requestIndex: 1,
 };
+
+class MockFile extends Blob {
+    name = 'mock-file';
+
+    source = 'mock-file';
+
+    lastModified = 0;
+
+    webkitRelativePath = '';
+
+    public constructor(fileBits: BlobPart[] = [], fileName = 'mock-file', options?: FilePropertyBag) {
+        super(fileBits, options);
+        this.name = fileName;
+        this.lastModified = options?.lastModified ?? 0;
+    }
+}
 
 beforeAll(() =>
     Onyx.init({
@@ -95,12 +126,10 @@ describe('PersistedRequests', () => {
         await waitForBatchedUpdates();
 
         const originalFile = global.File;
-        function MockFile() {}
-        global.File = MockFile as unknown as typeof File;
+        global.File = MockFile;
 
         try {
-            const mockFilePrototype = MockFile.prototype as Record<string, never>;
-            const mockFile = Object.create(mockFilePrototype) as File;
+            const mockFile = new MockFile();
             const newRequest: Request<'reportMetadata_1' | 'reportMetadata_2'> = {
                 command: 'OpenReport',
                 successData: [{key: 'reportMetadata_1', onyxMethod: 'set', value: {}}],
@@ -205,12 +234,10 @@ describe('PersistedRequests persistence guarantees', () => {
         await waitForBatchedUpdates();
 
         const originalFile = global.File;
-        function MockFile() {}
-        global.File = MockFile as unknown as typeof File;
+        global.File = MockFile;
 
         try {
-            const mockFilePrototype = MockFile.prototype as Record<string, never>;
-            const mockFile = Object.create(mockFilePrototype) as File;
+            const mockFile = new MockFile();
             const requestWithFile: Request<'reportMetadata_1' | 'reportMetadata_2'> = {
                 command: 'OpenReport',
                 successData: [{key: 'reportMetadata_1', onyxMethod: 'merge', value: {}}],
@@ -246,15 +273,14 @@ describe('PersistedRequests persistence guarantees', () => {
         expect(PersistedRequests.getAll()).toHaveLength(0);
 
         // Intercept Onyx.set for PERSISTED_REQUESTS so we can control resolution order
-        type CapturedSet = {value: unknown; triggerRealSet: () => Promise<void>};
+        type CapturedSet = {triggerRealSet: () => Promise<void>};
         const capturedSets: CapturedSet[] = [];
         const originalSet = Onyx.set.bind(Onyx);
-        const setMock = jest.spyOn(Onyx, 'set').mockImplementation((key, value) => {
+        const setMock = jest.spyOn(Onyx, 'set').mockImplementation(<TKey extends OnyxKey>(key: TKey, value: OnyxInput<TKey>) => {
             if (key === ONYXKEYS.PERSISTED_REQUESTS && Array.isArray(value) && value.length > 0) {
                 return new Promise<void>((resolvePromise) => {
                     capturedSets.push({
-                        value,
-                        triggerRealSet: () => originalSet(key, value as Array<Request<OnyxKey>>).then(resolvePromise),
+                        triggerRealSet: () => originalSet(key, value).then(resolvePromise),
                     });
                 });
             }
@@ -309,6 +335,7 @@ describe('PersistedRequests persistence guarantees', () => {
     });
 
     it('Follower tab should reconcile processed requests from leader via cross-tab callback', async () => {
+        await registerAsFollowerTab();
         PersistedRequests.clear();
         await waitForBatchedUpdates();
         expect(PersistedRequests.getAll()).toHaveLength(0);
@@ -358,5 +385,40 @@ describe('PersistedRequests persistence guarantees', () => {
 
         expect(PersistedRequests.getAll()).toHaveLength(2);
         expect(PersistedRequests.getAll().map((r) => r.command)).toEqual(['CommandB', 'CommandC']);
+    });
+
+    it('Follower tab should not write its stale copy back to storage when it merges a request from another tab', async () => {
+        // Given a follower tab that holds two requests
+        await registerAsFollowerTab();
+        PersistedRequests.clear();
+        await waitForBatchedUpdates();
+        const requestA: Request<'reportMetadata_1' | 'reportMetadata_2'> = {
+            command: 'CommandA',
+            successData: [{key: 'reportMetadata_1', onyxMethod: 'merge', value: {}}],
+            failureData: [{key: 'reportMetadata_2', onyxMethod: 'merge', value: {}}],
+            requestIndex: 40,
+        };
+        const requestB: Request<'reportMetadata_3' | 'reportMetadata_4'> = {
+            command: 'CommandB',
+            successData: [{key: 'reportMetadata_3', onyxMethod: 'merge', value: {}}],
+            failureData: [{key: 'reportMetadata_4', onyxMethod: 'merge', value: {}}],
+            requestIndex: 41,
+        };
+        const requestC: Request<'reportMetadata_5' | 'reportMetadata_6'> = {
+            command: 'CommandC',
+            successData: [{key: 'reportMetadata_5', onyxMethod: 'merge', value: {}}],
+            failureData: [{key: 'reportMetadata_6', onyxMethod: 'merge', value: {}}],
+            requestIndex: 42,
+        };
+        PersistedRequests.save(requestA);
+        PersistedRequests.save(requestB);
+        await waitForBatchedUpdates();
+
+        // When another tab writes a queue where requestA was already sent and requestC was added
+        await Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, [requestB, requestC]);
+        await waitForBatchedUpdates();
+
+        // Then storage keeps that queue, so the sent requestA is not brought back and sent twice
+        expect(await OnyxUtils.get(ONYXKEYS.PERSISTED_REQUESTS)).toEqual([requestB, requestC]);
     });
 });

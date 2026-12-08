@@ -1,11 +1,11 @@
+import type {TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
 import type {SearchColumnType} from '@components/Search/types';
 import type {ListItemFocusEventHandler} from '@components/SelectionList/ListItem/types';
 import type {ListItem} from '@components/SelectionList/types';
 
-import type {TransactionPreviewData} from '@libs/actions/Search';
 import type {ModifiedMouseEvent} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
 
-import type {CardList, PolicyCategories, PolicyTagLists, Report, ReportAction, TransactionViolation} from '@src/types/onyx';
+import type {CardList, Policy, PolicyCategories, PolicyTagLists, Report, ReportAction, TransactionViolation} from '@src/types/onyx';
 
 type TransactionListItemSharedProps<TItem extends ListItem> = {
     item: TItem;
@@ -14,8 +14,8 @@ type TransactionListItemSharedProps<TItem extends ListItem> = {
     showTooltip: boolean;
     isDisabled?: boolean | null;
     canSelectMultiple?: boolean;
-    onSelectRow: (item: TItem, transactionPreviewData?: TransactionPreviewData, event?: ModifiedMouseEvent) => void;
-    onCheckboxPress?: (item: TItem) => void;
+    onSelectRow: (item: TItem, shouldSetOptimisticPreviewData?: boolean, event?: ModifiedMouseEvent) => void;
+    onCheckboxPress?: (item: TItem, itemTransactions?: TransactionListItemType[], shiftKey?: boolean) => void;
     onFocus?: ListItemFocusEventHandler;
     onLongPressRow?: (item: TItem) => void;
     shouldSyncFocus?: boolean;
@@ -24,12 +24,12 @@ type TransactionListItemSharedProps<TItem extends ListItem> = {
     isActionLoading?: boolean;
     isLastItem?: boolean;
     transactionViolations: TransactionViolation[];
-    handleActionButtonPress: (event?: ModifiedMouseEvent) => void;
+    handleActionButtonPress: (event?: ModifiedMouseEvent) => void | Promise<void>;
     shouldDisableActionPointerEvents?: boolean;
-    transactionPreviewData: TransactionPreviewData;
-    exportedReportActions: ReportAction[];
+    reportActions: ReportAction[];
     policyCategories?: PolicyCategories;
     policyTagLists?: PolicyTagLists;
+    rowPolicy?: Policy;
     nonPersonalAndWorkspaceCards?: CardList;
     isAttendeesEnabledForMovingPolicy?: boolean;
     chatReport?: Report;

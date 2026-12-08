@@ -5,16 +5,17 @@ import type SCREENS from '@src/SCREENS';
 
 import React from 'react';
 
-import MerchantRulePageBase from './MerchantRulePageBase';
+import ExpenseDefaultRulePageBase from './ExpenseDefaultRulePageBase';
 
-type AddMerchantRulePageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.RULES_MERCHANT_NEW>;
+type AddMerchantRulePageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.RULES_MERCHANT_NEW | typeof SCREENS.WORKSPACE.DYNAMIC_RULES_MERCHANT_NEW>;
 
 function AddMerchantRulePage({route}: AddMerchantRulePageProps) {
+    const {policyID} = route.params;
+
     return (
-        <MerchantRulePageBase
-            policyID={route.params.policyID}
+        <ExpenseDefaultRulePageBase
+            policyID={policyID}
             initialCategoryName={route.params.categoryName}
-            titleKey="workspace.rules.merchantRules.addRuleTitle"
             testID="AddMerchantRulePage"
         />
     );

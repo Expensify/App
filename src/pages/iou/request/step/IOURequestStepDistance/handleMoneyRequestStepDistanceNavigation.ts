@@ -1,29 +1,31 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
+import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
-import {buildParticipantsPolicyTags} from '@libs/actions/IOU';
-import {
-    getMoneyRequestParticipantOptions,
-    setCustomUnitRateID,
-    setMoneyRequestDistance,
-    setMoneyRequestMerchant,
-    setMoneyRequestParticipantsFromReport,
-    setMoneyRequestPendingFields,
-} from '@libs/actions/IOU/MoneyRequest';
-import {createDistanceRequest, resetSplitShares} from '@libs/actions/IOU/Split';
+import {setCustomUnitRateID, setMoneyRequestDistance, setMoneyRequestMerchant, setMoneyRequestParticipantsFromReport, setMoneyRequestPendingFields} from '@libs/actions/IOU/MoneyRequest';
+import {commitDistanceRequest, planDistanceRequest, resetSplitShares} from '@libs/actions/IOU/Split';
 import {trackExpense} from '@libs/actions/IOU/TrackExpense';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
-import {calculateDefaultReimbursable, getExistingTransactionID, navigateToConfirmationPage, navigateToParticipantPage} from '@libs/IOUUtils';
+import {
+    calculateDefaultReimbursable,
+    getExistingTransactionID,
+    isLookingAroundSearchRoutingActive,
+    isSelfDMSoleDestination,
+    navigateToConfirmationPage,
+    navigateToParticipantPage,
+} from '@libs/IOUUtils';
 import {toLocaleDigit} from '@libs/LocaleDigitUtils';
 import cleanupAfterSkipConfirmSubmit from '@libs/Navigation/helpers/cleanupAfterSkipConfirmSubmit';
 import {submitWithDismissFirst} from '@libs/Navigation/helpers/submitWithDismissFirst';
 import Navigation from '@libs/Navigation/Navigation';
 import {roundToTwoDecimalPlaces} from '@libs/NumberUtils';
+import {resolveCurrentTaxCode} from '@libs/PolicyUtils';
 import {getPolicyExpenseChat, isSelfDM} from '@libs/ReportUtils';
+import type {OptionData} from '@libs/ReportUtils';
 import shouldUseDefaultExpensePolicy from '@libs/shouldUseDefaultExpensePolicy';
 import {cancelSpan} from '@libs/telemetry/activeSpans';
-import {getDefaultTaxCode, getDistanceRequestType, getIsFromGlobalCreate, getValidWaypoints} from '@libs/TransactionUtils';
+import {getDefaultTaxCode, getDistanceRequestType, getIsFromGlobalCreate, getSelectedRouteDistance, getValidWaypoints, hasAppliedCommuterExclusion} from '@libs/TransactionUtils';
 
 import {setTransactionReport} from '@userActions/Transaction';
 
@@ -34,22 +36,24 @@ import type {TranslationParameters, TranslationPaths} from '@src/languages/types
 import type {Route} from '@src/ROUTES';
 import ROUTES from '@src/ROUTES';
 import type {
-    Beta,
     BillingGraceEndPeriod,
     IntroSelected,
     LastSelectedDistanceRates,
     OdometerDraft,
+    ParticipantsPolicyTags,
     PersonalDetailsList,
     Policy,
     PolicyTagLists,
     QuickAction,
     RecentWaypoint,
     Report,
+    Rule,
     Transaction,
     TransactionViolation,
+    ReusableDistanceRoute,
 } from '@src/types/onyx';
-import type {ReportAttributes} from '@src/types/onyx/DerivedValues';
 import type {Participant} from '@src/types/onyx/IOU';
+import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {Unit} from '@src/types/onyx/Policy';
 import type {WaypointCollection} from '@src/types/onyx/Transaction';
 
@@ -63,12 +67,12 @@ type MoneyRequestStepDistanceNavigationParams = {
     transactionID: string;
     policyForMovingExpenses?: OnyxEntry<Policy>;
     transaction?: Transaction;
-    reportAttributesDerived?: Record<string, ReportAttributes>;
     personalDetails: OnyxEntry<PersonalDetailsList>;
     waypoints?: WaypointCollection;
     manualDistance?: number;
     currentUserLogin?: string;
     currentUserAccountID: number;
+    currentUserPersonalDetails: CurrentUserPersonalDetails;
     currentUserLocalCurrency: string | undefined;
     backTo?: Route;
     backToReport?: string;
@@ -84,6 +88,8 @@ type MoneyRequestStepDistanceNavigationParams = {
     quickAction: OnyxEntry<QuickAction>;
     policyRecentlyUsedCurrencies?: string[];
     introSelected?: IntroSelected;
+    /** Whether the app is offline. Offline suppresses the LOOKING_AROUND self-DM -> Search routing. */
+    isOffline?: boolean;
     draftTransactionIDs: string[] | undefined;
     selfDMReport: OnyxEntry<Report>;
     gpsCoordinates?: string;
@@ -91,9 +97,10 @@ type MoneyRequestStepDistanceNavigationParams = {
     gpsModifiedDistance?: number;
     odometerStart?: number;
     odometerEnd?: number;
+    /** Unit the readings were entered in, which can differ from the current rate's unit. */
+    odometerUnit?: Unit;
     odometerDistance?: number;
     previousOdometerDraft?: OnyxEntry<OdometerDraft>;
-    betas: OnyxEntry<Beta[]>;
     recentWaypoints: OnyxEntry<RecentWaypoint[]>;
     unit?: Unit;
     personalOutputCurrency?: string;
@@ -101,16 +108,25 @@ type MoneyRequestStepDistanceNavigationParams = {
     amountOwed: OnyxEntry<number>;
     userBillingGracePeriodEnds: OnyxCollection<BillingGraceEndPeriod>;
     ownerBillingGracePeriodEnd?: OnyxEntry<number>;
-    conciergeReportID: string | undefined;
+    conciergeChat: OnyxEntry<Report>;
     optimisticTransactionID: string;
     optimisticChatReportID: string | undefined;
-    reportDraft: OnyxEntry<Report> | undefined;
+    isDraftChatReport: boolean;
     action: IOUAction;
     isTrackIntentUser: boolean | undefined;
     delegateAccountID: number | undefined;
     policyTagList: PolicyTagLists;
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
+    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
+    participants: Array<Participant | OptionData>;
+    participantsPolicyTags: ParticipantsPolicyTags;
+    rules: OnyxCollection<Rule>;
+    personalDetailsByLogins: PersonalDetailsByLogin;
+    isVendorMatchingBetaEnabled: boolean | undefined;
+
+    /** Current "Reuse route" list value, so the just used route can be saved locally */
+    reusableDistanceRoutes?: ReusableDistanceRoute[];
 };
 
 /** Amount + merchant for a manual-distance submit; pending placeholders otherwise (waypoint/GPS distance is computed server-side). */
@@ -164,12 +180,12 @@ function handleMoneyRequestStepDistanceNavigation({
     transaction,
     reportID,
     transactionID,
-    reportAttributesDerived,
     personalDetails,
     waypoints,
     manualDistance,
     currentUserLogin,
     currentUserAccountID,
+    currentUserPersonalDetails,
     currentUserLocalCurrency,
     backTo,
     backToReport,
@@ -193,9 +209,9 @@ function handleMoneyRequestStepDistanceNavigation({
     policyForMovingExpenses,
     odometerStart,
     odometerEnd,
+    odometerUnit,
     odometerDistance,
     previousOdometerDraft,
-    betas,
     recentWaypoints,
     unit,
     personalOutputCurrency,
@@ -203,24 +219,38 @@ function handleMoneyRequestStepDistanceNavigation({
     amountOwed,
     userBillingGracePeriodEnds,
     ownerBillingGracePeriodEnd,
-    conciergeReportID,
+    conciergeChat,
     optimisticTransactionID,
     optimisticChatReportID,
-    reportDraft,
+    isDraftChatReport,
     action,
     isTrackIntentUser,
     delegateAccountID,
     policyTagList,
     formatPhoneNumber,
     getCurrencySymbol,
+    getCurrencyDecimals,
+    participants,
+    participantsPolicyTags,
+    isOffline = false,
+    rules,
+    personalDetailsByLogins,
+    isVendorMatchingBetaEnabled,
+    reusableDistanceRoutes,
 }: MoneyRequestStepDistanceNavigationParams): void {
     const isManualDistance = manualDistance !== undefined;
     const isOdometerDistance = odometerDistance !== undefined;
     const isGPSDistance = gpsDistance !== undefined && gpsCoordinates !== undefined;
     const distanceRequestType = getDistanceRequestType(transaction);
+    // Derived here (rather than read from Onyx) from the onboarding choice the calling component/hook already passes in.
+    const isLookingAroundUser = isLookingAroundSearchRoutingActive(introSelected?.choice === CONST.ONBOARDING_CHOICES.LOOKING_AROUND, isOffline);
+    // Whether this expense's sole destination is the current user's self-DM. Scopes the LOOKING_AROUND
+    // "route to Spend > Expenses" behaviour to the self-DM case (matches the confirmation step).
+    const isSelfDMDestination = isSelfDMSoleDestination(participants, iouType, currentUserAccountID);
+    const selectedRouteDistance = getSelectedRouteDistance(transaction);
 
     if (transaction?.splitShares && !isManualDistance && !isOdometerDistance) {
-        resetSplitShares(transaction, undefined, undefined, currentUserAccountID);
+        resetSplitShares(transaction, undefined, undefined, currentUserAccountID, getCurrencyDecimals);
     }
     if (backTo) {
         Navigation.goBack(backTo);
@@ -231,6 +261,14 @@ function handleMoneyRequestStepDistanceNavigation({
     const transactionIsFromGlobalCreate = getIsFromGlobalCreate(transaction);
     const transactionLinkedTrackedExpenseReportAction = transaction?.linkedTrackedExpenseReportAction;
 
+    // The start screen still has the original route after returning from confirmation. Use the draft's
+    // workspace instead, but let the first Next initialize its rate even when participants were prefilled.
+    const selectedWorkspace = transaction?.participants?.find((participant) => participant.isPolicyExpenseChat && participant.reportID === transaction.reportID);
+    if (isOdometerDistance && transactionIsFromGlobalCreate && !shouldSkipConfirmation && selectedWorkspace?.reportID && transaction?.comment?.customUnit?.customUnitRateID) {
+        navigateToConfirmationPage(CONST.IOU.TYPE.SUBMIT, transactionID, selectedWorkspace.reportID, backToReport);
+        return;
+    }
+
     // If a reportID exists in the report object, it's because either:
     // - The user started this flow from using the + button in the composer inside a report.
     // - The user started this flow from using the global create menu by selecting the Track expense option.
@@ -238,18 +276,6 @@ function handleMoneyRequestStepDistanceNavigation({
     // to the confirm step.
     // If the user started this flow using the Create expense option (combined submit/track flow), they should be redirected to the participants page.
     if (report?.reportID && !isArchivedExpenseReport && iouType !== CONST.IOU.TYPE.CREATE) {
-        const participants = getMoneyRequestParticipantOptions(
-            currentUserAccountID,
-            report,
-            policy,
-            personalDetails,
-            conciergeReportID,
-            isArchivedExpenseReport,
-            reportAttributesDerived,
-            reportDraft,
-            translate,
-        );
-
         setDistanceRequestData?.(participants);
         if (shouldSkipConfirmation) {
             cancelSpan(CONST.TELEMETRY.SPAN_SCAN_PROCESS_AND_NAVIGATE);
@@ -284,16 +310,20 @@ function handleMoneyRequestStepDistanceNavigation({
             });
             setMoneyRequestMerchant(transactionID, merchant, false);
             const distanceDefaultTaxCode = getDefaultTaxCode(policy, transaction);
-            const distanceTaxCode = (transaction?.taxCode ? transaction.taxCode : distanceDefaultTaxCode) ?? '';
+            const distanceTaxCode = resolveCurrentTaxCode(policy, (transaction?.taxCode ? transaction.taxCode : distanceDefaultTaxCode) ?? '');
             const distanceTaxAmount = transaction?.taxAmount ?? 0;
+            const shouldIncludeCommuterExclusionOverrides = hasAppliedCommuterExclusion(transaction);
 
             if (isCreatingTrackExpense && participant) {
                 submitWithDismissFirst({
-                    // trackExpense is a void action with no navigation params; submitWithDismissFirst owns dismiss/reveal and cleanup runs after.
+                    isFromGlobalCreate: transactionIsFromGlobalCreate,
+                    isLookingAroundUser,
+                    isSelfDMDestination,
                     executeWrite: (overrides) => {
                         trackExpense({
                             report,
                             isDraftPolicy: false,
+                            isDraftChatReport,
                             existingTransaction: transaction,
                             participantParams: {
                                 payeeEmail: currentUserLogin,
@@ -324,21 +354,22 @@ function handleMoneyRequestStepDistanceNavigation({
                                 attendees: transaction?.comment?.attendees,
                                 gpsCoordinates,
                                 distanceRequestType,
+                                selectedRouteDistance,
                                 odometerStart,
                                 odometerEnd,
+                                odometerUnit,
                                 taxCode: distanceTaxCode,
                                 taxAmount: distanceTaxAmount,
                                 isFromGlobalCreate: getIsFromGlobalCreate(transaction),
                             },
                             isASAPSubmitBetaEnabled,
                             currentUser: {accountID: currentUserAccountID, email: currentUserLogin ?? ''},
+                            currentUserPersonalDetails,
                             introSelected,
-                            // Deferred: thread the real conciergeChat when this cascade is migrated (https://github.com/Expensify/App/issues/66411)
-                            conciergeChat: undefined,
+                            conciergeChat,
                             quickAction,
                             draftTransactionIDs,
                             recentWaypoints,
-                            betas,
                             isSelfTourViewed,
                             previousOdometerDraft,
                             optimisticTransactionID,
@@ -346,6 +377,9 @@ function handleMoneyRequestStepDistanceNavigation({
                             currentUserLocalCurrency,
                             delegateAccountID,
                             reportActionsList: undefined,
+                            getCurrencyDecimals,
+                            rules,
+                            reusableDistanceRoutes,
                         });
                         cleanupAfterSkipConfirmSubmit(overrides.shouldHandleNavigation, {
                             report,
@@ -356,6 +390,8 @@ function handleMoneyRequestStepDistanceNavigation({
                             backToReport,
                             optimisticChatReportID,
                             linkedTrackedExpenseReportAction: transactionLinkedTrackedExpenseReportAction,
+                            isLookingAroundUser,
+                            isSelfDMDestination,
                         });
                     },
                     destinationReportID: report?.reportID ?? selfDMReport?.reportID,
@@ -373,8 +409,12 @@ function handleMoneyRequestStepDistanceNavigation({
             const distanceDestinationReportID = report?.reportID;
 
             submitWithDismissFirst({
+                isFromGlobalCreate: transactionIsFromGlobalCreate,
+                isLookingAroundUser,
+                isSelfDMDestination,
                 executeWrite: (overrides) => {
-                    const {transactionID: writtenDistanceTransactionID} = createDistanceRequest({
+                    const distanceRequestPlan = planDistanceRequest({
+                        isVendorMatchingBetaEnabled,
                         report,
                         participants,
                         currentUserLogin: currentUserLogin ?? '',
@@ -383,6 +423,8 @@ function handleMoneyRequestStepDistanceNavigation({
                         existingTransaction: transaction,
                         transactionParams: {
                             amount,
+                            ...(shouldIncludeCommuterExclusionOverrides && typeof transaction?.modifiedAmount === 'number' && {modifiedAmount: transaction.modifiedAmount}),
+                            ...(shouldIncludeCommuterExclusionOverrides && transaction?.modifiedMerchant && {modifiedMerchant: transaction.modifiedMerchant}),
                             distance,
                             modifiedDistance: gpsModifiedDistance,
                             comment: '',
@@ -403,8 +445,10 @@ function handleMoneyRequestStepDistanceNavigation({
                             attendees: transaction?.comment?.attendees,
                             gpsCoordinates,
                             distanceRequestType,
+                            selectedRouteDistance,
                             odometerStart,
                             odometerEnd,
+                            odometerUnit,
                             taxCode: distanceTaxCode,
                             taxAmount: distanceTaxAmount,
                         },
@@ -414,7 +458,6 @@ function handleMoneyRequestStepDistanceNavigation({
                         policyRecentlyUsedCurrencies: policyRecentlyUsedCurrencies ?? [],
                         personalDetails,
                         recentWaypoints,
-                        betas,
                         previousOdometerDraft,
                         policyParams: {
                             policyTagList,
@@ -422,19 +465,24 @@ function handleMoneyRequestStepDistanceNavigation({
                         isTrackIntentUser,
                         delegateAccountID,
                         formatPhoneNumber,
-                        // buildParticipantsPolicyTags is deprecated but still needed here until this call site is migrated to useOnyx (https://github.com/Expensify/App/issues/72721)
-                        // eslint-disable-next-line @typescript-eslint/no-deprecated
-                        participantsPolicyTags: buildParticipantsPolicyTags(participants),
+                        getCurrencyDecimals,
+                        participantsPolicyTags,
+                        rules,
+                        personalDetailsByLogins,
+                        reusableDistanceRoutes,
                     });
+                    commitDistanceRequest(distanceRequestPlan);
                     cleanupAfterSkipConfirmSubmit(overrides.shouldHandleNavigation, {
                         report,
                         action,
                         draftTransactionIDs,
-                        transactionID: writtenDistanceTransactionID,
+                        transactionID: distanceRequestPlan.transactionID,
                         isFromGlobalCreate: transactionIsFromGlobalCreate,
                         backToReport,
                         optimisticChatReportID,
                         linkedTrackedExpenseReportAction: transactionLinkedTrackedExpenseReportAction,
+                        isLookingAroundUser,
+                        isSelfDMDestination,
                     });
                 },
                 destinationReportID: distanceDestinationReportID,
@@ -479,16 +527,15 @@ function handleMoneyRequestStepDistanceNavigation({
         // without a transaction, setCustomUnitRateID never resolves a rate, so the currency is never read.
         setCustomUnitRateID(transactionID, rateID, undefined, undefined, false, undefined);
 
-        // Update distance and distance unit in transaction object as it is usually set before this function is called using
-        // defaultExpensePolicy data which is not accurate in this case as defaultExpensePolicy has autoReporting set to false
-        // and because of this this report is converted to selfDM here
-        if (isSelfDMReport && distance !== undefined && unit) {
-            const ratePolicyForMovingExpenses = policyForMovingExpenses
-                ? DistanceRequestUtils.getRateByCustomUnitRateID({customUnitRateID: rateID, policy: policyForMovingExpenses})
-                : undefined;
-            const currency = ratePolicyForMovingExpenses?.currency ?? personalOutputCurrency ?? CONST.CURRENCY.USD;
-            const distanceUnit = ratePolicyForMovingExpenses?.unit ?? DistanceRequestUtils.getRateForP2P(currency, transaction).unit;
-            const distanceInMeters = DistanceRequestUtils.convertToDistanceInMeters(distance, unit);
+        // Returning from confirmation can leave a different workspace's unit on the draft. Convert the latest
+        // input to the automatically selected recipient's rate, rather than reading the potentially stale transaction prop.
+        if (distance !== undefined && unit) {
+            const ratePolicy = isSelfDMReport ? policyForMovingExpenses : defaultExpensePolicy;
+            const targetRate = ratePolicy ? DistanceRequestUtils.getRateByCustomUnitRateID({customUnitRateID: rateID, policy: ratePolicy}) : undefined;
+            const currency = targetRate?.currency ?? personalOutputCurrency ?? CONST.CURRENCY.USD;
+            const distanceUnit = targetRate?.unit ?? DistanceRequestUtils.getRateForP2P(currency, transaction).unit;
+            const currentDistance = isGPSDistance ? (gpsModifiedDistance ?? distance) : distance;
+            const distanceInMeters = DistanceRequestUtils.convertToDistanceInMeters(currentDistance, unit);
             const distanceInDistanceUnit = roundToTwoDecimalPlaces(DistanceRequestUtils.convertDistanceUnit(distanceInMeters, distanceUnit));
             setMoneyRequestDistance(transactionID, distanceInDistanceUnit, true, distanceUnit);
         }

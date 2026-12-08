@@ -1,17 +1,24 @@
 import BaseAutoCompleteSuggestions from '@components/AutoCompleteSuggestions/BaseAutoCompleteSuggestions';
+import FSClassView from '@components/FSClassView';
+import FSClassContext from '@components/FSClassView/FSClassContext';
 
 import useStyleUtils from '@hooks/useStyleUtils';
 
+import variables from '@styles/variables';
+
+import CONST from '@src/CONST';
+
 import type {ReactElement} from 'react';
 
-import React from 'react';
+import React, {useContext} from 'react';
 import ReactDOM from 'react-dom';
-import {View} from 'react-native';
 
 import type {AutoCompleteSuggestionsPortalProps} from './types';
 
 import getBottomSuggestionPadding from './getBottomSuggestionPadding';
 import TransparentOverlay from './TransparentOverlay/TransparentOverlay';
+
+const zIndexStyle = {zIndex: variables.autoCompleteSuggestionsZIndex};
 
 /**
  * On the mobile-web platform, when long-pressing on auto-complete suggestions,
@@ -25,12 +32,12 @@ function AutoCompleteSuggestionsPortal<TSuggestion>({
     width = 0,
     bottom = 0,
     resetSuggestions = () => {},
-    // isInLandscapeMode is only used on native platforms to adjust the bottom padding
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    isInLandscapeMode = false,
+    isMenuAbove = false,
     ...props
 }: AutoCompleteSuggestionsPortalProps<TSuggestion>): ReactElement | null | false {
     const StyleUtils = useStyleUtils();
+    // The portal renders on <body>, outside the masked views of the chat that opened it, so it applies the chat's class itself
+    const fsClass = useContext(FSClassContext);
 
     const bodyElement = document.querySelector('body');
 
@@ -46,8 +53,17 @@ function AutoCompleteSuggestionsPortal<TSuggestion>({
         bodyElement &&
         ReactDOM.createPortal(
             <>
-                <TransparentOverlay onPress={resetSuggestions} />
-                <View style={StyleUtils.getBaseAutoCompleteSuggestionContainerStyle({left, width, bottom: bottom - getBottomSuggestionPadding()})}>{componentToRender}</View>
+                <TransparentOverlay
+                    onPress={resetSuggestions}
+                    sentryLabel={CONST.SENTRY_LABEL.BASE_AUTO_COMPLETE_SUGGESTIONS.OVERLAY}
+                    style={zIndexStyle}
+                />
+                <FSClassView
+                    style={[StyleUtils.getBaseAutoCompleteSuggestionContainerStyle({left, width, bottom: bottom - getBottomSuggestionPadding(isMenuAbove)}), zIndexStyle]}
+                    forwardedFSClass={fsClass}
+                >
+                    {componentToRender}
+                </FSClassView>
             </>,
             bodyElement,
         )

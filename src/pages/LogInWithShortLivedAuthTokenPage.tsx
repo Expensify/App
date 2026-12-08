@@ -7,7 +7,6 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {PublicScreensParamList} from '@libs/Navigation/types';
 import {getLastShortAuthToken} from '@libs/Network/NetworkStore';
-import type {SkeletonSpanReasonAttributes} from '@libs/telemetry/useSkeletonSpan';
 
 import {setAccountError, signInWithShortLivedAuthToken, signInWithSupportAuthToken} from '@userActions/Session';
 
@@ -16,6 +15,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
+import {authTokenSelector} from '@src/selectors/Session';
 
 import React, {useEffect} from 'react';
 
@@ -26,6 +26,9 @@ type LogInWithShortLivedAuthTokenPageProps = PlatformStackScreenProps<PublicScre
 function LogInWithShortLivedAuthTokenPage({route}: LogInWithShortLivedAuthTokenPageProps) {
     const {shortLivedAuthToken = '', shortLivedToken = '', authTokenType, exitTo, error, isSAML = false} = route?.params ?? {};
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
+    const [authToken] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenSelector});
+    const [credentials] = useOnyx(ONYXKEYS.CREDENTIALS);
+    const [lastVisitedPath] = useOnyx(ONYXKEYS.LAST_VISITED_PATH);
 
     useEffect(() => {
         // We have to check for both shortLivedAuthToken and shortLivedToken, as the old mobile app uses shortLivedToken, and is not being actively updated.
@@ -37,19 +40,20 @@ function LogInWithShortLivedAuthTokenPage({route}: LogInWithShortLivedAuthTokenP
         }
 
         if (!account?.isLoading && authTokenType === CONST.AUTH_TOKEN_TYPES.SUPPORT) {
+            // Do not navigate after a support sign-in. A navigation here replaces the /transition URL, and the
+            // signed-in screens read exitTo from that URL after the sign-in completes.
             signInWithSupportAuthToken(shortLivedAuthToken);
-            Navigation.isNavigationReady().then(() => {
-                // We must call goBack() to remove the /transition route from history
-                Navigation.goBack();
-                Navigation.navigate(ROUTES.HOME);
-            });
             return;
         }
 
-        // Try to authenticate using the shortLivedToken if we're not already trying to load the accounts
-        if (token && !account?.isLoading) {
+        // Try to authenticate using the shortLivedToken if we're not already trying to load the accounts.
+        // A forced SAML re-auth leaves account.isLoading true until this sign-in, so it must not block a SAML token.
+        if (token && (isSAML || !account?.isLoading)) {
             Log.info('LogInWithShortLivedAuthTokenPage - Successfully received shortLivedAuthToken. Signing in...');
-            signInWithShortLivedAuthToken(token, isSAML);
+            // This screen only mounts via PublicScreens, where SESSION is always cleared, so authToken is normally undefined. Read it live instead of hardcoding undefined, so this keeps working correctly
+            signInWithShortLivedAuthToken(token, authToken, isSAML, isSAML ? lastVisitedPath : undefined, credentials?.login).catch((signInError) => {
+                Log.warn('Unable to sign in with shortLivedAuthToken', {error: signInError});
+            });
             // For SAML sign-ins, navigate to HOME explicitly since the SAML flow
             // doesn't use exitTo deep link routing. For non-SAML flows, let the
             // navigation system handle exitTo routing naturally via setUpPoliciesAndNavigate.
@@ -74,16 +78,13 @@ function LogInWithShortLivedAuthTokenPage({route}: LogInWithShortLivedAuthTokenP
                 Navigation.navigate(exitTo as Route);
             });
         }
-        // The only dependencies of the effect are based on props.route
+        // Runs once per route, later Onyx changes must not restart the sign-in.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [route]);
 
     if (account?.isLoading) {
-        const reasonAttributes: SkeletonSpanReasonAttributes = {
-            context: 'LogInWithShortLivedAuthTokenPage',
-            isAccountLoading: account.isLoading,
-        };
-        return <FullScreenLoadingIndicator reasonAttributes={reasonAttributes} />;
+        // No "Go Back" button: this is a deep-link entry point, so there is usually no history to pop back to.
+        return <FullScreenLoadingIndicator shouldUseGoBackButton={false} />;
     }
 
     return <SessionExpiredPage />;

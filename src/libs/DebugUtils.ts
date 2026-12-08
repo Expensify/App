@@ -2,7 +2,7 @@
 /* eslint-disable max-classes-per-file */
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
-import type {Beta, Report, ReportAction, ReportActions, ReportNameValuePairs, Transaction, TransactionViolation} from '@src/types/onyx';
+import type {Policy, Report, ReportAction, ReportActions, ReportMetadata, ReportNameValuePairs, Transaction, TransactionViolation} from '@src/types/onyx';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 import type {Comment} from '@src/types/onyx/Transaction';
 
@@ -371,6 +371,9 @@ function validateObject<T extends Record<string, unknown>>(value: string, type: 
         }
 
         for (const [key, val] of Object.entries(test)) {
+            if (val === null) {
+                continue;
+            }
             const expectedValueType = type[key];
             // val is a constant enum
             if (typeof expectedValueType === 'object') {
@@ -381,6 +384,22 @@ function validateObject<T extends Record<string, unknown>>(value: string, type: 
                 throw new ObjectError(expectedType);
             }
         }
+    }
+}
+
+/**
+ * Validates that a value is a flat object mapping string keys to string values (e.g. Record<string, string>).
+ */
+function validateStringRecord(value: string) {
+    if (isEmptyValue(value)) {
+        return;
+    }
+
+    const object = parseJSON(value);
+    if (typeof object !== 'object' || object === null || Array.isArray(object) || Object.values(object).some((val) => typeof val !== 'string')) {
+        throw new SyntaxError('debug.invalidValue', {
+            cause: {expectedValues: 'Record<string, string> | undefined'},
+        });
     }
 }
 
@@ -434,9 +453,11 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
         case 'created':
         case 'submitted':
         case 'approved':
+        case 'paid':
         case 'lastMessageText':
         case 'lastVisibleActionCreated':
         case 'lastReadTime':
+        case 'manuallyMarkedUnreadReportActionID':
         case 'lastMentionedTime':
         case 'policyAvatar':
         case 'policyName':
@@ -458,17 +479,26 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
         case 'welcomeMessage':
         case 'origin':
         case 'originalID':
+        case 'billID':
+        case 'conciergeFeedbackForReportActionID':
         case 'submitterUserID':
         case 'submitterPayrollID':
         case 'orderDealNumbers':
+        case 'debitedCurrency':
+        case 'creditedCurrency':
+        case 'withdrawalIDs':
             return validateString(value);
         case 'hasOutstandingChildRequest':
+        case 'isHiddenForBillReceiver':
+        case 'isAwaitingActionFromCurrentUser':
         case 'hasOutstandingChildTask':
         case 'isOwnPolicyExpenseChat':
         case 'isPinned':
         case 'hasParentAccess':
         case 'isDeletedParentAction':
         case 'isWaitingOnBankAccount':
+        case 'canCancelReimbursement':
+        case 'isWaitingForCancelledReimbursement':
         case 'hasReportBeenRetracted':
         case 'isCancelledIOU':
         case 'hasReportBeenReopened':
@@ -480,6 +510,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
         case 'managerID':
         case 'lastActorAccountID':
         case 'ownerAccountID':
+        case 'billSenderAccountID':
         case 'total':
         case 'unheldTotal':
         case 'nonReimbursableTotal':
@@ -487,6 +518,8 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
         case 'reimbursableTotal':
         case 'unheldReimbursableTotal':
         case 'transactionCount':
+        case 'debitedAmount':
+        case 'creditedAmount':
             return validateNumber(value);
         case 'chatType':
             return validateConstantEnum(value, CONST.REPORT.CHAT_TYPE);
@@ -558,6 +591,35 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
             );
         case 'permissions':
             return validateArray<'constantEnum'>(value, CONST.REPORT.PERMISSIONS);
+        case 'wiseQuote':
+            return validateObject<ObjectElement<Report, 'wiseQuote'>>(value, {
+                wiseQuoteID: 'string',
+                fee: 'number',
+                rate: 'number',
+                debitedAmount: 'number',
+                creditedAmount: 'number',
+                currency: 'string',
+                paymentCurrency: 'string',
+                expectedDate: 'string',
+                expiresAt: 'string',
+                tax: 'number',
+                isFloatingRate: 'boolean',
+            });
+        case 'wiseQuoteRequest':
+            return validateObject<ObjectElement<Report, 'wiseQuoteRequest'>>(value, {
+                full: 'boolean',
+                amount: 'number',
+                bankAccountID: 'number',
+                isFXCostPaidByCompany: 'boolean',
+                hasResponse: 'boolean',
+            });
+        case 'wiseQuoteError':
+            return validateObject<ObjectElement<Report, 'wiseQuoteError'>>(value, {
+                code: CONST.WISE.QUOTE_ERROR_CODE,
+                limit: 'number',
+                limitCurrency: 'string',
+                paymentCurrency: 'string',
+            });
         case 'nextStep':
             return validateObject<ObjectElement<Report, 'nextStep'>>(value, {
                 messageKey: 'string',
@@ -565,13 +627,18 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 actorAccountID: 'number',
                 eta: 'object',
                 iconFill: 'string',
+                requiredDepositCurrency: 'string',
+                requiresGlobalReimbursement: 'boolean',
+                depositCurrency: 'string',
+                autoExport: 'object',
             });
         case 'tripData':
-            return validateObject<ObjectElement<Report, 'tripData'>>(value, {
+            return validateObject<ObjectElement<ReportNameValuePairs, 'tripData'>>(value, {
                 startDate: 'string',
                 endDate: 'string',
                 tripID: 'string',
                 payload: 'object',
+                bookingApprovalState: 'object',
             });
         case 'calendlySchedule':
             return validateObject<ObjectElement<ReportNameValuePairs, 'calendlySchedule'>>(value, {
@@ -579,6 +646,10 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 data: 'object',
                 errors: 'object',
             });
+        case 'supportTicketCalendarLink':
+            return validateString(value);
+        case 'reopenedAsReportID':
+            return validateString(value);
         case 'calendlyCalls':
             return validateArray<ArrayElement<ReportNameValuePairs, 'calendlyCalls'>>(value, {
                 status: 'string',
@@ -593,6 +664,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
             return validateConstantEnum(value, CONST.RED_BRICK_ROAD_PENDING_ACTION);
         case 'pendingFields':
             return validateObject<ObjectElement<Report | ReportNameValuePairs, 'pendingFields'>>(value, {
+                isAwaitingActionFromCurrentUser: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 description: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 privateNotes: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 currency: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -602,6 +674,14 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 submitterUserID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 submitterPayrollID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 orderDealNumbers: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                debitedAmount: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                debitedCurrency: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                creditedAmount: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                creditedCurrency: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                withdrawalIDs: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                wiseQuote: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                wiseQuoteRequest: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                wiseQuoteError: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 avatarUrl: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 chatType: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 hasOutstandingChildRequest: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -611,6 +691,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 lastMessageText: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 lastVisibleActionCreated: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 lastReadTime: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                manuallyMarkedUnreadReportActionID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 lastReadSequenceNumber: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 lastMentionedTime: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 policyAvatar: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -625,6 +706,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 writeCapability: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 visibility: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 invoiceReceiver: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                isHiddenForBillReceiver: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 parentReportID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 parentReportActionID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 managerID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -634,6 +716,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 lastActorAccountID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 lastActionType: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 ownerAccountID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                billSenderAccountID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 participants: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 total: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 unheldTotal: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -641,11 +724,14 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 reimbursableTotal: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 unheldReimbursableTotal: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 isWaitingOnBankAccount: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                canCancelReimbursement: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                isWaitingForCancelledReimbursement: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 isCancelledIOU: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 hasReportBeenRetracted: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 hasReportBeenReopened: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 submitted: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 approved: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                paid: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 isExportedToIntegration: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 hasExportError: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 export: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -675,6 +761,10 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 transactionCount: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 origin: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 originalID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                billID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                conciergeFeedbackForReportActionID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                supportTicketCalendarLink: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                reopenedAsReportID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
             });
         case 'expensify_text_title':
             return validateObject<ObjectElement<ReportNameValuePairs, 'expensify_text_title'>>(value, {
@@ -718,6 +808,7 @@ function validateReportActionDraftProperty(key: keyof ReportAction, value: strin
         case 'childOldestFourAccountIDs':
         case 'childLastVisibleActionCreated':
         case 'actor':
+        case 'submitterEmail':
         case 'avatar':
         case 'childLastMoneyRequestComment':
         case 'reportActionTimestamp':
@@ -762,6 +853,7 @@ function validateReportActionDraftProperty(key: keyof ReportAction, value: strin
                 sequenceNumber: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 actionName: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 actorAccountID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                submitterEmail: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 actor: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 person: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 created: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -828,6 +920,10 @@ function validateReportActionDraftProperty(key: keyof ReportAction, value: strin
                 isTestDriveReceipt: 'boolean',
                 thumbnail: 'string',
                 receiptTraceId: 'string',
+                receiptEnqueuedAt: 'number',
+                hotelReservationStartDate: 'string',
+                hotelReservationEndDate: 'string',
+                pageCount: 'number',
             });
         case 'childRecentReceiptTransactionIDs':
             return validateObject<ObjectElement<ReportAction, 'childRecentReceiptTransactionIDs'>>(value, {}, 'string');
@@ -977,6 +1073,7 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
     }
     switch (key) {
         case 'reportID':
+        case 'rejectFailedFromReportID':
         case 'reportName':
         case 'currency':
         case 'tag':
@@ -997,6 +1094,7 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
         case 'cardNumber':
         case 'taxValue':
         case 'groupCurrency':
+        case 'policyCurrency':
         case 'transactionType':
         case 'transactionThreadReportID':
         case 'mcc':
@@ -1012,10 +1110,12 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
         case 'reimbursable':
         case 'participantsAutoAssigned':
         case 'isFromGlobalCreate':
+        case 'wasAutoCategorizeEnabledOnCreation':
         case 'isFromFloatingActionButton':
         case 'hasEReceipt':
         case 'shouldShowOriginalAmount':
         case 'managedCard':
+        case 'isReusedRoute':
             return validateBoolean(value);
         case 'amount':
         case 'taxAmount':
@@ -1026,12 +1126,15 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
         case 'convertedTaxAmount':
         case 'groupAmount':
         case 'groupExchangeRate':
+        case 'policyConvertedAmount':
         case 'currencyConversionRate':
             return validateNumber(value);
         case 'iouRequestType':
             return validateConstantEnum(value, CONST.IOU.REQUEST_TYPE);
         case 'selectedTransactionIDs':
             return validateArray(value, 'string');
+        case 'bulkEditTagChanges':
+            return validateStringRecord(value);
         case 'participants':
             return validateArray<ArrayElement<Transaction, 'participants'>>(value, {
                 accountID: 'number',
@@ -1092,13 +1195,19 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
                     dismissedViolations: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     customUnitID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     customUnitRateID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    customUnitPolicyID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     quantity: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     name: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     defaultP2PRate: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     distanceUnit: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    commuterExclusion: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    commuterExclusionMethod: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    commuterExclusionType: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    reimbursableDistance: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     rateAutoUpdated: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     odometerStart: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     odometerEnd: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    odometerUnit: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     odometerStartImage: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     odometerEndImage: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     tripID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -1129,12 +1238,15 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
                     transactionThreadReportID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     reportName: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     routes: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    commuterExclusionPreview: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     routeDistanceMeters: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     transactionID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     selectedTransactionIDs: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    bulkEditTagChanges: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     tag: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     transactionType: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     isFromGlobalCreate: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    wasAutoCategorizeEnabledOnCreation: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     isFromFloatingActionButton: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     taxRate: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     parentTransactionID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -1154,6 +1266,7 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
                     linkedTrackedExpenseReportID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     bank: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     liabilityType: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    forceReimbursable: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     cardName: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     feedCountry: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     cardNumber: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -1170,11 +1283,19 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
                     groupAmount: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     groupCurrency: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     groupExchangeRate: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    policyConvertedAmount: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    policyCurrency: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     currencyConversionRate: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     splitsStartDate: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     splitsEndDate: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     withdrawalID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     isAmountSet: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    isCurrencySet: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    isCreatedSet: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    hasUserEdits: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    selectedRouteKey: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    rejectFailedFromReportID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    isReusedRoute: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 },
                 'string',
             );
@@ -1192,6 +1313,10 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
                 isTestDriveReceipt: 'boolean',
                 thumbnail: 'string',
                 receiptTraceId: 'string',
+                receiptEnqueuedAt: 'number',
+                hotelReservationStartDate: 'string',
+                hotelReservationEndDate: 'string',
+                pageCount: 'number',
             });
         case 'taxRate':
             return validateObject<ObjectElement<Transaction, 'taxRate'>>(value, {
@@ -1213,6 +1338,7 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
                 source: 'string',
                 originalTransactionID: 'string',
                 liabilityType: CONST.TRANSACTION.LIABILITY_TYPE,
+                forceReimbursable: 'boolean',
                 vendor: 'object',
                 splits: 'array',
                 dismissedViolations: 'object',
@@ -1225,9 +1351,11 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
                 splitsEndDate: 'string',
                 odometerStart: 'number',
                 odometerEnd: 'number',
+                odometerUnit: 'string',
                 odometerStartImage: 'object',
                 odometerEndImage: 'object',
                 tripID: 'string',
+                selectedRouteKey: 'string',
             });
         case 'accountant':
             return validateObject<ObjectElement<Transaction, 'accountant'>>(value, {
@@ -1268,6 +1396,13 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
                 },
                 'string',
             );
+        case 'commuterExclusionPreview':
+            return validateObject<ObjectElement<Transaction, 'commuterExclusionPreview'>>(value, {
+                policyID: 'string',
+                hasExclusion: 'boolean',
+                isWholeTripExcluded: 'boolean',
+                commuteDistanceMeters: 'number',
+            });
         case 'mccGroup':
             return validateConstantEnum(value, CONST.MCC_GROUPS);
         case 'modifiedMCCGroup':
@@ -1300,6 +1435,7 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
                 sequenceNumber: 'number',
                 actionName: CONST.REPORT.ACTIONS.TYPE,
                 actorAccountID: 'number',
+                submitterEmail: 'string',
                 actor: 'string',
                 person: 'array',
                 shouldShow: 'boolean',
@@ -1336,7 +1472,10 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
                 previousMessage: 'object',
             });
         case 'isAmountSet':
+        case 'isCurrencySet':
         case 'isMerchantSet':
+        case 'isCreatedSet':
+        case 'hasUserEdits':
             return validateBoolean(value);
     }
 }
@@ -1385,9 +1524,11 @@ function validateTransactionViolationDraftProperty(key: keyof TransactionViolati
                 comment: 'string',
                 cardID: 'number',
                 missingFields: 'array',
-                isSupplierViolation: 'boolean',
                 startDate: 'string',
                 endDate: 'string',
+                nights: 'number',
+                ruleID: 'number',
+                filters: 'object',
             });
         case 'showInReview':
             return validateBoolean(value);
@@ -1460,11 +1601,15 @@ function getReasonForShowingRowInLHN({
     hasRBR = false,
     isReportArchived,
     isInFocusMode = false,
-    betas = undefined,
+    isDefaultRoomsBetaEnabled = false,
     draftComment,
     currentUserLogin,
     currentUserAccountID,
     conciergeReportID,
+    hasGuidesEmails,
+    derivedIsEmptyReport,
+    transactionViolations,
+    pendingExpenseActionMetadata,
 }: {
     report: OnyxEntry<Report>;
     chatReport: OnyxEntry<Report>;
@@ -1472,11 +1617,15 @@ function getReasonForShowingRowInLHN({
     hasRBR?: boolean;
     isReportArchived: boolean | undefined;
     isInFocusMode?: boolean;
-    betas?: OnyxEntry<Beta[]>;
+    isDefaultRoomsBetaEnabled?: boolean;
     draftComment: string | undefined;
     currentUserLogin?: string;
     currentUserAccountID?: number;
+    hasGuidesEmails: boolean;
     conciergeReportID: string | undefined;
+    derivedIsEmptyReport: boolean | undefined;
+    transactionViolations?: OnyxCollection<TransactionViolation[]>;
+    pendingExpenseActionMetadata: OnyxEntry<ReportMetadata>;
 }): TranslationPaths | null {
     if (!report) {
         return null;
@@ -1488,15 +1637,19 @@ function getReasonForShowingRowInLHN({
         // We can't pass report.reportID because it will cause reason to always be isFocused
         currentReportId: '-1',
         isInFocusMode,
-        betas,
+        isDefaultRoomsBetaEnabled,
         excludeEmptyChats: true,
         doesReportHaveViolations,
         includeSelfDM: true,
         isReportArchived,
-        draftComment,
+        hasDraftComment: !!draftComment,
         currentUserLogin,
         currentUserAccountID,
         conciergeReportID,
+        derivedIsEmptyReport,
+        hasGuidesEmails,
+        transactionViolations,
+        pendingExpenseActionMetadata,
     });
 
     if (!([CONST.REPORT_IN_LHN_REASONS.HAS_ADD_WORKSPACE_ROOM_ERRORS, CONST.REPORT_IN_LHN_REASONS.HAS_IOU_VIOLATIONS] as Array<typeof reason>).includes(reason) && hasRBR) {
@@ -1524,13 +1677,16 @@ function getReasonAndReportActionForGBRInLHNRow(
     report: OnyxEntry<Report>,
     currentUserLogin: string,
     currentUserAccountID: number,
+    reportMetadata: OnyxEntry<ReportMetadata>,
     isReportArchived = false,
+    transactionViolations?: OnyxCollection<TransactionViolation[]>,
 ): GBRReasonAndReportAction | null {
     if (!report) {
         return null;
     }
 
-    const {reason, reportAction} = getReasonAndReportActionThatRequiresAttention(report, currentUserLogin, currentUserAccountID, undefined, isReportArchived) ?? {};
+    const {reason, reportAction} =
+        getReasonAndReportActionThatRequiresAttention({optionOrReport: report, currentUserLogin, currentUserAccountID, transactionViolations, isReportArchived, reportMetadata}) ?? {};
 
     if (reason) {
         return {reason: `debug.reasonGBR.${reason}`, reportAction};
@@ -1547,21 +1703,37 @@ type RBRReasonAndReportAction = {
 /**
  * Gets the report action that is causing the RBR to show up in LHN
  */
-function getReasonAndReportActionForRBRInLHNRow(
-    report: Report,
-    chatReport: OnyxEntry<Report>,
-    reportActions: OnyxEntry<ReportActions>,
-    transactions: OnyxCollection<Transaction>,
-    transactionViolations: OnyxCollection<TransactionViolation[]>,
-    hasViolations: boolean,
-    reportErrors: Errors,
-    isOffline: boolean,
-    currentUserAccountID: number,
+type GetReasonAndReportActionForRBRInLHNRowParams = {
+    report: Report;
+    policy: OnyxEntry<Policy>;
+    chatReport: OnyxEntry<Report>;
+    reportActions: OnyxEntry<ReportActions>;
+    transactions: OnyxCollection<Transaction>;
+    transactionViolations: OnyxCollection<TransactionViolation[]>;
+    hasViolations: boolean;
+    reportErrors: Errors;
+    isOffline: boolean;
+    currentUserAccountID: number;
+    isArchivedReport?: boolean;
+};
+
+function getReasonAndReportActionForRBRInLHNRow({
+    report,
+    policy,
+    chatReport,
+    reportActions,
+    transactions,
+    transactionViolations,
+    hasViolations,
+    reportErrors,
+    isOffline,
+    currentUserAccountID,
     isArchivedReport = false,
-): RBRReasonAndReportAction | null {
+}: GetReasonAndReportActionForRBRInLHNRowParams): RBRReasonAndReportAction | null {
     const {reason, reportAction} =
-        SidebarUtils.getReasonAndReportActionThatHasRedBrickRoad(
+        SidebarUtils.getReasonAndReportActionThatHasRedBrickRoad({
             report,
+            policy,
             chatReport,
             reportActions,
             hasViolations,
@@ -1570,8 +1742,8 @@ function getReasonAndReportActionForRBRInLHNRow(
             isOffline,
             currentUserAccountID,
             transactionViolations,
-            isArchivedReport,
-        ) ?? {};
+            isReportArchived: isArchivedReport,
+        }) ?? {};
 
     if (reason) {
         return {reason: `debug.reasonRBR.${reason}`, reportAction};
@@ -1602,6 +1774,7 @@ const DebugUtils = {
     validateDate,
     validateConstantEnum,
     validateArray,
+    validateStringRecord,
     validateObject,
     validateString,
     validateReportDraftProperty,

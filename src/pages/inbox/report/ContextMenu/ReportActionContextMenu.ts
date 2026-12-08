@@ -1,9 +1,9 @@
 import type {ComposerType} from '@libs/ReportActionComposeFocusManager';
 
 import type CONST from '@src/CONST';
-import type {ReportAction} from '@src/types/onyx';
+import type {Report, ReportAction} from '@src/types/onyx';
 
-import type {RefObject} from 'react';
+import type {ComponentRef, RefObject} from 'react';
 // eslint-disable-next-line no-restricted-imports
 import type {GestureResponderEvent, Text as RNText, TextInput, View} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
@@ -19,7 +19,7 @@ type OnCancel = () => void;
 
 type ContextMenuType = ValueOf<typeof CONST.CONTEXT_MENU_TYPES>;
 
-type ContextMenuAnchor = View | RNText | TextInput | HTMLDivElement | null | undefined;
+type ContextMenuAnchor = ComponentRef<typeof View> | ComponentRef<typeof RNText> | ComponentRef<typeof TextInput> | HTMLDivElement | null | undefined;
 
 type ShowContextMenuParams = {
     type: ContextMenuType;
@@ -62,11 +62,12 @@ type ReportActionContextMenu = {
     hideContextMenu: HideContextMenu;
     showDeleteModal: (reportID: string, reportAction: OnyxEntry<ReportAction>, shouldSetModalVisibility?: boolean, onConfirm?: OnConfirm, onCancel?: OnCancel) => void;
     hideDeleteModal: () => void;
+    handleHoldEducationalModal: (performHold: () => void, moneyRequestChatReport: OnyxEntry<Report>) => void;
     isActiveReportAction: (accountID: string | number) => boolean;
     instanceIDRef: RefObject<string>;
     runAndResetOnPopoverHide: () => void;
     clearActiveReportAction: () => void;
-    contentRef: RefObject<View | null>;
+    contentRef: RefObject<ComponentRef<typeof View> | null>;
     isContextMenuOpening: boolean;
     composerToRefocusOnCloseEmojiPicker?: ComposerType;
 };
@@ -193,5 +194,23 @@ function clearActiveReportAction() {
     return contextMenuRef.current.clearActiveReportAction();
 }
 
-export {contextMenuRef, showContextMenu, hideContextMenu, isActiveReportAction, clearActiveReportAction, showDeleteModal, hideDeleteModal, registerEnsureContextMenuMounted};
+function handleHoldEducationalModal(performHold: () => void, moneyRequestChatReport: OnyxEntry<Report>) {
+    if (!contextMenuRef.current) {
+        performHold();
+        return;
+    }
+    contextMenuRef.current.handleHoldEducationalModal(performHold, moneyRequestChatReport);
+}
+
+export {
+    contextMenuRef,
+    showContextMenu,
+    hideContextMenu,
+    isActiveReportAction,
+    clearActiveReportAction,
+    showDeleteModal,
+    hideDeleteModal,
+    handleHoldEducationalModal,
+    registerEnsureContextMenuMounted,
+};
 export type {ContextMenuType, ReportActionContextMenu, ContextMenuAnchor};

@@ -1,24 +1,31 @@
+import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
 import type {Section as SelectionListSection} from '@components/SelectionList/SelectionListWithSections/types';
+
+import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
+import type {PrivateIsArchivedMap} from '@hooks/usePrivateIsArchivedMap';
 
 import type {OptionData} from '@libs/ReportUtils';
 import type {AvatarSource} from '@libs/UserAvatarUtils';
 
 import type {IOUAction} from '@src/CONST';
 import type {
-    Beta,
+    BankAccountList,
     Login,
     PersonalDetails,
     PersonalDetailsList,
+    Policy,
     PolicyTagLists,
     Report,
     ReportAction,
     ReportActions,
     ReportAttributesDerivedValue,
+    Transaction,
     TransactionViolation,
     VisibleReportActionsDerivedValue,
 } from '@src/types/onyx';
 import type {Icon, PendingAction} from '@src/types/onyx/OnyxCommon';
 
+import type {Locale as DateFnsLocale} from 'date-fns';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 /**
@@ -97,13 +104,72 @@ type SearchOptionData = Pick<
     | 'selected' // Duplicate of isSelected, kept for backwards compatibility
 >;
 
+/** Inputs captured by shell hydrators for one option-list build. */
+type LazyHydrationContext = {
+    personalDetails: OnyxEntry<PersonalDetailsList>;
+    policiesCollection: OnyxCollection<Policy>;
+    reportAttributesDerived: ReportAttributesDerivedValue['reports'] | undefined;
+    policyTags: OnyxCollection<PolicyTagLists>;
+    visibleReportActionsData: VisibleReportActionsDerivedValue;
+    privateIsArchivedMap: PrivateIsArchivedMap;
+    conciergeReportID: string | undefined;
+    currentUserAccountID: number;
+
+    /** Date-fns locale used when the option list was built. */
+    dateFnsLocale: DateFnsLocale | undefined;
+
+    /** Locale used when the option list was built. */
+    translate: LocalizedTranslate;
+
+    /** Currency formatter used when the option list was built. */
+    convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
+};
+
 type SearchOption<T> = SearchOptionData & {
     item: T;
 };
 
+/** Filter/rank fields for a contact. Hydrate before rendering. */
+type PersonalDetailShell = Pick<
+    SearchOptionData,
+    // Identity
+    | 'reportID'
+    | 'keyForList'
+    | 'login'
+    | 'accountID'
+    | 'text'
+    | 'displayName'
+    | 'participantsList'
+    | 'isOptimisticPersonalDetail'
+
+    // Initialized to their falsy defaults by the shell builder; getValidOptions marks the hydrated copy.
+    | 'isSelected'
+    | 'selected'
+> & {
+    item: PersonalDetails | null;
+
+    /** Discriminates a shell from a display-ready option. */
+    isHydrated: false;
+
+    /** Builds the memoized display option. */
+    hydrate: () => HydratedPersonalDetailOption;
+};
+
+type HydratedPersonalDetailOption = SearchOption<PersonalDetails | null> & {isHydrated: true};
+
+type PersonalDetailOptionOrShell = PersonalDetailShell | HydratedPersonalDetailOption;
+
+/**
+ * The only fields filtering, ranking and de-duping read off a contact option. Both halves of
+ * PersonalDetailOptionOrShell satisfy it, so helpers typed against it accept shells without claiming the
+ * display fields exist.
+ */
+type PersonalDetailFilterRankFields = Pick<SearchOptionData, 'text' | 'displayName' | 'login' | 'accountID' | 'participantsList'>;
+
 type OptionList = {
     reports: Array<SearchOption<Report>>;
-    personalDetails: Array<SearchOption<PersonalDetails>>;
+    personalDetails: PersonalDetailOptionOrShell[];
 };
 
 type Option = Partial<OptionData>;
@@ -142,16 +208,19 @@ type GetValidOptionsSharedConfig = {
     transactionViolations?: OnyxCollection<TransactionViolation[]>;
     action?: IOUAction;
     shouldBoldTitleByDefault?: boolean;
-    selectedOptions?: Option[];
+    selectedOptions?: readonly Option[];
 };
 
 type GetValidReportsConfig = {
-    betas?: OnyxEntry<Beta[]>;
+    dateFnsLocale: DateFnsLocale | undefined;
+    isDefaultRoomsBetaEnabled?: boolean;
     includeMultipleParticipantReports?: boolean;
     showChatPreviewLine?: boolean;
+    splitAndTrackTransactions?: Transaction[];
     forcePolicyNamePreview?: boolean;
     includeSelfDM?: boolean;
     includeOwnedWorkspaceChats?: boolean;
+    excludeWorkspacesWithoutCreateExpensePermission?: boolean;
     includeThreads?: boolean;
     includeTasks?: boolean;
     includeMoneyRequests?: boolean;
@@ -172,13 +241,20 @@ type GetValidReportsConfig = {
     shouldAlwaysIncludeDM?: boolean;
     personalDetails?: OnyxEntry<PersonalDetailsList>;
     allPolicyTags?: OnyxCollection<PolicyTagLists>;
+    /**
+     * Resolves a single report by ID so the option builders can read an option's parent chat report without the
+     * module-level `Onyx.connect()` cache. Callers pass a resolver backed by the same reports snapshot the option
+     * list was built from (see `useFilteredOptions`), which keeps both derived from one consistent snapshot.
+     */
+    getReportByID: (reportID: string | undefined) => OnyxEntry<Report>;
 } & GetValidOptionsSharedConfig;
 
 type IsValidReportsConfig = Pick<
     GetValidReportsConfig,
-    | 'betas'
+    | 'isDefaultRoomsBetaEnabled'
     | 'includeMultipleParticipantReports'
     | 'includeOwnedWorkspaceChats'
+    | 'excludeWorkspacesWithoutCreateExpensePermission'
     | 'includeThreads'
     | 'includeTasks'
     | 'includeMoneyRequests'
@@ -202,6 +278,9 @@ type IsValidReportsConfig = Pick<
 };
 
 type GetOptionsConfig = {
+    dateFnsLocale: DateFnsLocale | undefined;
+    convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
+    convertToDisplayStringWithoutCurrency?: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'];
     excludeLogins?: Record<string, boolean>;
     excludeFromSuggestionsOnly?: Record<string, boolean>;
     includeCurrentUser?: boolean;
@@ -219,12 +298,21 @@ type GetOptionsConfig = {
     visibleReportActionsData?: VisibleReportActionsDerivedValue;
     reportAttributesDerived?: ReportAttributesDerivedValue['reports'];
     sortedActions?: Record<string, ReportAction[]>;
+    transactionThreadIDs?: Record<string, string | undefined>;
+    lastActions: Record<string, ReportAction> | undefined;
+    currentUserLogin?: string;
+    localeCompare?: LocaleContextProps['localeCompare'];
+    formatPhoneNumber?: LocaleContextProps['formatPhoneNumber'];
     isTrackIntentUser?: boolean;
+    bankAccountList?: OnyxEntry<BankAccountList>;
+    /** The user's default workspace. Its expense chat is ranked first in the separated workspace chats so the result limit can't drop it */
+    activePolicyID?: OnyxEntry<string>;
     /** TODO: Should be required field in the future. Refactor issue: https://github.com/Expensify/App/issues/66407 */
     isOffline?: boolean;
 } & GetValidReportsConfig;
 
 type GetUserToInviteConfig = {
+    dateFnsLocale: DateFnsLocale | undefined;
     searchValue: string | undefined;
     personalDetails: OnyxEntry<PersonalDetailsList>;
     searchInputValue?: string;
@@ -240,6 +328,9 @@ type GetUserToInviteConfig = {
     countryCode?: number;
     loginList: OnyxEntry<Login>;
     currentUserEmail: string;
+    currentUserAccountID: number;
+    convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
 } & Pick<GetOptionsConfig, 'selectedOptions' | 'showChatPreviewLine'>;
 
 type MemberForList = {
@@ -261,11 +352,12 @@ type SectionForSearchTerm = {
 
 type SelectionListSections = Array<SelectionListSection<OptionWithKey>>;
 
-type Options = {
+/** Keeps the shell/display union until the caller hydrates before rendering. */
+type Options<TPersonalDetail extends SearchOptionData = SearchOptionData> = {
     recentReports: SearchOptionData[];
-    personalDetails: SearchOptionData[];
+    personalDetails: TPersonalDetail[];
     userToInvite: SearchOptionData | null;
-    currentUserOption: SearchOptionData | null | undefined;
+    currentUserOption: TPersonalDetail | null | undefined;
     workspaceChats?: SearchOptionData[];
     selfDMChat?: SearchOptionData | undefined;
 };
@@ -280,8 +372,11 @@ type PreviewConfig = {
 };
 
 type FilterUserToInviteConfig = Pick<GetUserToInviteConfig, 'selectedOptions' | 'shouldAcceptName' | 'searchInputValue'> & {
+    dateFnsLocale: DateFnsLocale | undefined;
+    convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
     canInviteUser?: boolean;
     excludeLogins?: Record<string, boolean>;
+    currentUserAccountID: number;
 };
 
 type OrderOptionsConfig =
@@ -302,10 +397,10 @@ type OrderReportOptionsConfig = {
     preferRecentExpenseReports?: boolean;
 };
 
-type ReportAndPersonalDetailOptions = Pick<Options, 'recentReports' | 'personalDetails' | 'workspaceChats'>;
+type ReportAndPersonalDetailOptions<TPersonalDetail extends SearchOptionData = SearchOptionData> = Pick<Options<TPersonalDetail>, 'recentReports' | 'personalDetails' | 'workspaceChats'>;
 
-type OptionsResult = {
-    options: Options;
+type OptionsResult<TPersonalDetail extends SearchOptionData = SearchOptionData> = {
+    options: Options<TPersonalDetail>;
     hasMore?: boolean;
 };
 
@@ -314,6 +409,8 @@ export type {
     GetOptionsConfig,
     GetUserToInviteConfig,
     GetValidReportsConfig,
+    HydratedPersonalDetailOption,
+    LazyHydrationContext,
     MemberForList,
     Option,
     OptionWithKey,
@@ -323,6 +420,9 @@ export type {
     OrderOptionsConfig,
     OrderReportOptionsConfig,
     PayeePersonalDetails,
+    PersonalDetailFilterRankFields,
+    PersonalDetailOptionOrShell,
+    PersonalDetailShell,
     PreviewConfig,
     ReportAndPersonalDetailOptions,
     SearchOption,

@@ -1,10 +1,12 @@
-import {getTitleFieldFromRNVP, updateTitleFieldToMatchPolicy} from '@libs/ReportTitleUtils';
+import {updateTitleFieldToMatchPolicy} from '@libs/ReportTitleUtils';
 import * as ReportUtils from '@libs/ReportUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, PolicyReportField} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
+
+import createMock from '../utils/createMock';
 
 // Mock dependencies
 jest.mock('@libs/ReportUtils', () => ({
@@ -15,7 +17,7 @@ jest.mock('@libs/Permissions', () => ({
     isBetaEnabled: jest.fn().mockReturnValue(true),
 }));
 
-const mockedReportUtils = ReportUtils as jest.Mocked<typeof ReportUtils>;
+const mockedReportUtils = jest.mocked(ReportUtils);
 
 describe('ReportTitleUtils', () => {
     beforeAll(async () => {
@@ -36,39 +38,20 @@ describe('ReportTitleUtils', () => {
         });
     });
 
-    describe('getTitleFieldFromRNVP', () => {
-        const mockReportID = '12345';
-        const mockTitleField = {
-            defaultValue: 'Report {report:total}',
-        };
-
-        it('should return title field when RNVP exists with title field', () => {
-            const result = getTitleFieldFromRNVP(mockReportID);
-
-            expect(result).toEqual(mockTitleField);
-        });
-
-        it('should return undefined when RNVP is undefined', () => {
-            const result = getTitleFieldFromRNVP('55555');
-
-            expect(result).toBeUndefined();
-        });
-    });
-
     describe('updateTitleFieldToMatchPolicy', () => {
         const mockReportID = '12345';
-        const mockTitleField: PolicyReportField = {
+        const mockTitleField = createMock<PolicyReportField>({
             defaultValue: 'Test report Title',
-        } as unknown as PolicyReportField;
+        });
 
         it('should return optimistic update when valid inputs provided', () => {
-            const mockPolicy: Policy = {
+            const mockPolicy = createMock<Policy>({
                 id: 'policy123',
                 fieldList: {
                     // eslint-disable-next-line @typescript-eslint/naming-convention
                     text_title: mockTitleField,
                 },
-            } as unknown as Policy;
+            });
 
             mockedReportUtils.getTitleReportField.mockReturnValue(mockTitleField);
 

@@ -2,6 +2,8 @@ import usePrevious from '@hooks/usePrevious';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import type {ButtonVariant} from '@styles/utils/types';
+
 import CONST from '@src/CONST';
 import type IconAsset from '@src/types/utils/IconAsset';
 
@@ -25,7 +27,6 @@ type ConfirmModalProps = {
     /** A callback to call when the form has been closed */
     onCancel?: () => void;
 
-    /** A callback to call when backdrop is pressed */
     onBackdropPress?: () => void;
 
     /** Modal visibility */
@@ -43,16 +44,11 @@ type ConfirmModalProps = {
     /** Modal content text/element */
     prompt?: string | ReactNode;
 
-    /** Whether we should use the success button color */
-    success?: boolean;
+    /** Subtitle shown between the title and the prompt. Stays fixed above the prompt when the prompt is scrollable. */
+    subtitle?: string | ReactNode;
 
-    /** Is the action destructive */
-    danger?: boolean;
-
-    /** Whether we should disable the confirm button when offline */
+    buttonVariant?: ButtonVariant;
     shouldDisableConfirmButtonWhenOffline?: boolean;
-
-    /** Whether we should show the cancel button */
     shouldShowCancelButton?: boolean;
 
     /** Callback method fired when the modal is hidden */
@@ -67,46 +63,25 @@ type ConfirmModalProps = {
     /** Fill color for the Icon */
     iconFill?: string | false;
 
-    /** Icon width */
     iconWidth?: number;
-
-    /** Icon height */
     iconHeight?: number;
-
-    /** Should the icon be centered */
     shouldCenterIcon?: boolean;
-
-    /** Whether to show the dismiss icon */
     shouldShowDismissIcon?: boolean;
-
-    /** Styles for title container */
     titleContainerStyles?: StyleProp<ViewStyle>;
-
-    /** Styles for title */
     titleStyles?: StyleProp<TextStyle>;
-
-    /** Styles for prompt */
     promptStyles?: StyleProp<TextStyle>;
-
-    /** Styles for icon */
+    subtitleStyles?: StyleProp<TextStyle>;
     iconAdditionalStyles?: StyleProp<ViewStyle>;
 
     /** Whether to center the icon / text content */
     shouldCenterContent?: boolean;
 
-    /** Whether to stack the buttons */
     shouldStackButtons?: boolean;
-
-    /** Whether to reverse the order of the stacked buttons */
     shouldReverseStackedButtons?: boolean;
-
-    /** Image to display with content */
     image?: IconAsset;
-
-    /** Styles for the image */
     imageStyles?: StyleProp<ViewStyle>;
-
-    /** Whether to fit the image to the container */
+    imageWidth?: number;
+    imageHeight?: number;
     shouldFitImageToContainer?: boolean;
 
     /**
@@ -121,13 +96,18 @@ type ConfirmModalProps = {
     /** Whether the confirm button is loading */
     isConfirmLoading?: boolean;
 
+    /** Whether the confirm button is disabled */
+    isConfirmDisabled?: boolean;
+
+    /** Element shown on the right of the title and the subtitle, centered against both */
+    titleRightElement?: ReactNode;
+
     /** Whether to show a loading indicator next to the title */
     isTitleLoading?: boolean;
 
     /** Whether to handle navigation back when modal show. */
     shouldHandleNavigationBack?: boolean;
 
-    /** Whether to ignore the back handler during transition */
     shouldIgnoreBackHandlerDuringTransition?: boolean;
 
     /** Merged into the modal container after default confirm styles (e.g. `width` overrides `variables.sideBarWidth` on wide screens). */
@@ -149,8 +129,9 @@ function ConfirmModal({
     confirmButtonTestID,
     cancelButtonTestID,
     prompt = '',
-    success = true,
-    danger = false,
+    subtitle,
+    subtitleStyles,
+    buttonVariant = CONST.BUTTON_VARIANT.SUCCESS,
     onCancel = () => {},
     onBackdropPress,
     shouldDisableConfirmButtonWhenOffline = false,
@@ -168,6 +149,8 @@ function ConfirmModal({
     onConfirm,
     image,
     imageStyles,
+    imageWidth,
+    imageHeight,
     shouldFitImageToContainer = false,
     iconWidth,
     iconHeight,
@@ -179,7 +162,9 @@ function ConfirmModal({
     shouldEnableNewFocusManagement,
     restoreFocusType,
     isConfirmLoading,
+    isConfirmDisabled,
     isTitleLoading,
+    titleRightElement,
     shouldHandleNavigationBack,
     shouldIgnoreBackHandlerDuringTransition,
     innerContainerStyle,
@@ -226,8 +211,9 @@ function ConfirmModal({
                 confirmButtonTestID={confirmButtonTestID}
                 cancelButtonTestID={cancelButtonTestID}
                 prompt={prompt}
-                success={success}
-                danger={danger}
+                subtitle={subtitle}
+                subtitleStyles={subtitleStyles}
+                buttonVariant={buttonVariant}
                 isVisible={isVisible}
                 shouldDisableConfirmButtonWhenOffline={shouldDisableConfirmButtonWhenOffline}
                 shouldShowCancelButton={shouldShowCancelButton}
@@ -247,9 +233,13 @@ function ConfirmModal({
                 shouldReverseStackedButtons={shouldReverseStackedButtons}
                 image={image}
                 imageStyles={imageStyles}
+                imageWidth={imageWidth}
+                imageHeight={imageHeight}
                 shouldFitImageToContainer={shouldFitImageToContainer}
                 isConfirmLoading={isConfirmLoading}
+                isConfirmDisabled={isConfirmDisabled}
                 isTitleLoading={isTitleLoading}
+                titleRightElement={titleRightElement}
                 shouldEnablePromptScroll={shouldEnablePromptScroll}
                 shouldUseSuccessStyleForConfirm={shouldUseSuccessStyleForConfirm}
             />

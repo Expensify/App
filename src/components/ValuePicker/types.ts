@@ -2,8 +2,8 @@ import type {ListItem} from '@components/SelectionList/types';
 
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 
-import type {ForwardedRef} from 'react';
-import type {View} from 'react-native';
+import type {ComponentRef, ForwardedRef, ReactNode} from 'react';
+import type {StyleProp, TextStyle, View} from 'react-native';
 
 type ValuePickerListItem = ListItem & {
     value?: string;
@@ -13,22 +13,32 @@ type ValuePickerItem = {
     label?: string;
     value?: string;
     description?: string;
+    isDisabled?: boolean | null;
+
+    /** Custom node rendered in place of the description (e.g. a description containing an inline link) */
+    alternateTextComponent?: ReactNode;
+
+    rightElement?: ReactNode;
+
+    /** Whether to hide the selection button (radio) entirely */
+    shouldHideSelectionButton?: boolean;
+
+    titleStyles?: StyleProp<TextStyle>;
+
+    /**
+     * Text the search matches instead of the label, already passed through `StringUtils.sanitizeString` so accents
+     * are ignored. A country lists its ISO code here too, so `US` finds United States the way the country selector does.
+     */
+    searchValue?: string;
 };
 
 type ValueSelectorModalProps = {
     /** Whether the modal is visible */
     isVisible: boolean;
 
-    /** Items to pick from */
     items?: ValuePickerItem[];
-
-    /** The selected item */
     selectedItem?: ValuePickerItem;
-
-    /** Label for values */
     label?: string;
-
-    /** Function to call when the user selects a item */
     onItemSelected?: (item: ValuePickerListItem) => void;
 
     /** Function to call when the user closes the modal */
@@ -40,13 +50,8 @@ type ValueSelectorModalProps = {
     /** Whether to show the tooltip text */
     shouldShowTooltips?: boolean;
 
-    /** Flag to indicate if the keyboard avoiding view should be enabled */
     shouldEnableKeyboardAvoidingView?: boolean;
-
-    /** Whether to add bottom safe area padding */
     addBottomSafeAreaPadding?: boolean;
-
-    /** Whether to disable keyboard shortcuts */
     disableKeyboardShortcuts?: boolean;
 
     /** Number of lines to show for alternate text */
@@ -59,19 +64,22 @@ type ValueSelectionListProps = Pick<
 > & {
     /** Whether the parent modal is visible */
     isVisible?: boolean;
+
+    /** Whether the search input takes focus when the list opens. Off on touch screens in a bottom sheet, so the keyboard does not cover the list */
+    shouldAutoFocusSearchInput?: boolean;
 };
 
 type ValuePickerProps = ForwardedFSClassProps & {
-    /** Item to display */
     value?: string;
-
-    /** Label of picker */
     label?: string;
 
-    /** Items to pick from */
-    items?: ValuePickerItem[];
+    /** Title of the picker's modal, when it differs from the label */
+    modalHeaderTitle?: string;
 
-    /** A placeholder value to display */
+    /** Whether screen readers hear the error with the row's name, since the row hides the error line from them on native */
+    shouldReadErrorWithLabel?: boolean;
+
+    items?: ValuePickerItem[];
     placeholder?: string;
 
     /** Form Error description */
@@ -92,17 +100,15 @@ type ValuePickerProps = ForwardedFSClassProps & {
     /** Whether to show the selector modal */
     shouldShowModal?: boolean;
 
-    /** Reference to the outer element */
-    ref: ForwardedRef<View>;
-
-    /** Whether to add bottom safe area padding */
+    ref: ForwardedRef<ComponentRef<typeof View>>;
     addBottomSafeAreaPadding?: boolean;
-
-    /** Whether to disable keyboard shortcuts */
     disableKeyboardShortcuts?: boolean;
 
     /** Number of lines to show for alternate text */
     alternateNumberOfSupportedLines?: number;
+
+    /** Only applies to the row that opens the modal, since the inline list has no single control to disable */
+    disabled?: boolean;
 };
 
-export type {ValuePickerItem, ValueSelectorModalProps, ValuePickerProps, ValueSelectionListProps};
+export type {ValuePickerItem, ValuePickerListItem, ValueSelectorModalProps, ValuePickerProps, ValueSelectionListProps};

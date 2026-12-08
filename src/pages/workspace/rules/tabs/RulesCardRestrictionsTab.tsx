@@ -1,3 +1,4 @@
+import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
 import type {TableEmptyStateProps} from '@components/Table/TableEmptyStates/TableEmptyState';
 import type {SpendRuleTableItem} from '@components/Tables/WorkspaceSpendRulesTable';
 import WorkspaceSpendRulesTable from '@components/Tables/WorkspaceSpendRulesTable';
@@ -19,6 +20,7 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
+import type DeepValueOf from '@src/types/utils/DeepValueOf';
 
 import React from 'react';
 
@@ -29,9 +31,13 @@ type RulesCardRestrictionsTabProps = {
     canWriteRules: boolean;
     selectedKeys: string[];
     onSelectionChange: (selectedRowKeys: string[]) => void;
+    headerComponent?: React.ReactElement;
+
+    /** The actions the selected rules support, offered in the floating bar the wide layout shows while rows are selected. */
+    bulkActionOptions?: Array<DropdownOption<DeepValueOf<typeof CONST.POLICY.BULK_ACTION_TYPES>>>;
 };
 
-function RulesCardRestrictionsTab({policyID, canWriteRules, selectedKeys, onSelectionChange}: RulesCardRestrictionsTabProps) {
+function RulesCardRestrictionsTab({policyID, canWriteRules, selectedKeys, onSelectionChange, headerComponent, bulkActionOptions}: RulesCardRestrictionsTabProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
@@ -54,7 +60,6 @@ function RulesCardRestrictionsTab({policyID, canWriteRules, selectedKeys, onSele
             prompt: translate('workspace.rules.spendRules.builtInProtectionModal.description'),
             promptStyles: [styles.mb1],
             shouldShowCancelButton: false,
-            success: false,
             confirmText: translate('common.buttonConfirm'),
             innerContainerStyle: shouldUseNarrowLayout ? undefined : StyleUtils.getWidthStyle(variables.wideConfirmModalWidth),
         });
@@ -109,14 +114,15 @@ function RulesCardRestrictionsTab({policyID, canWriteRules, selectedKeys, onSele
         headerContentStyles: shouldUseNarrowLayout ? styles.expensifyCardEmptyIllustration : styles.cardRulesEmptyStateIllustration,
         title: translate('workspace.rules.spendRules.cardRulesUpsell.title'),
         subtitle: translate('workspace.rules.spendRules.cardRulesUpsell.subtitle'),
-        subtitleStyles: [styles.textLabel, styles.textSupporting],
+        subtitleStyles: [styles.textSupporting],
         containerStyles: [styles.alignItemsCenter, styles.w100, styles.alignSelfCenter, StyleUtils.getMaximumWidth(variables.cardRulesEmptyStateMaxWidth)],
         buttons: [
             {
-                success: true,
+                buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
                 isDisabled: !canWriteMoreFeatures,
                 buttonText: translate('workspace.rules.spendRules.cardRulesUpsell.cta'),
                 buttonAction: handleGetExpensifyCardPress,
+                sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.RULES.CARD_RESTRICTIONS_EMPTY_STATE_GET_EXPENSIFY_CARD,
             },
         ],
     };
@@ -127,6 +133,8 @@ function RulesCardRestrictionsTab({policyID, canWriteRules, selectedKeys, onSele
             selectionEnabled={canWriteRules}
             selectedKeys={selectedKeys}
             onRowSelectionChange={onSelectionChange}
+            headerComponent={headerComponent}
+            bulkActionOptions={bulkActionOptions}
             emptyState={cardRulesEmptyState}
         />
     );

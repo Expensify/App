@@ -4,17 +4,20 @@ import Navigation from '@libs/Navigation/Navigation';
 
 import OnyxListItemProvider from '@src/components/OnyxListItemProvider';
 import CONST from '@src/CONST';
+import type {OnboardingAccounting} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import GettingStartedSection from '@src/pages/home/GettingStartedSection';
 import useGettingStartedItems from '@src/pages/home/GettingStartedSection/hooks/useGettingStartedItems';
 import ROUTES from '@src/ROUTES';
-import type {PolicyCategories, Report} from '@src/types/onyx';
+import type {Policy, PolicyCategories, Report} from '@src/types/onyx';
 
 import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import createMock from '../../../../utils/createMock';
+import {getGlobalFetchMock} from '../../../../utils/TestHelper';
 import waitForBatchedUpdates from '../../../../utils/waitForBatchedUpdates';
 
 const TEST_POLICY_ID = 'ABC123';
@@ -59,7 +62,7 @@ const gettingStartedItemsWrapper = ({children}: {children: React.ReactNode}) => 
  * so the section is visible by default.
  */
 async function setManageTeamUserState(overrides?: {
-    integration?: string | null;
+    integration?: OnboardingAccounting;
     areCompanyCardsEnabled?: boolean;
     areRulesEnabled?: boolean;
     areAccountingEnabled?: boolean;
@@ -79,9 +82,9 @@ async function setManageTeamUserState(overrides?: {
     });
     await Onyx.set(ONYXKEYS.NVP_ACTIVE_POLICY_ID, TEST_POLICY_ID);
     await Onyx.set(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL, trialStart);
-    await Onyx.set(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION, (overrides?.integration ?? 'quickbooksOnline') as never);
+    await Onyx.set(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION, overrides?.integration ?? 'quickbooksOnline');
 
-    const policyData: Record<string, unknown> = {
+    const policyData = createMock<Policy>({
         id: TEST_POLICY_ID,
         name: 'Test Workspace',
         type: overrides?.policyType ?? CONST.POLICY.TYPE.TEAM,
@@ -89,7 +92,7 @@ async function setManageTeamUserState(overrides?: {
         areCompanyCardsEnabled: overrides?.areCompanyCardsEnabled ?? true,
         areConnectionsEnabled: overrides?.areAccountingEnabled,
         areCategoriesEnabled: overrides?.areCategoriesEnabled,
-    };
+    });
 
     if (overrides && 'areRulesEnabled' in overrides) {
         policyData.areRulesEnabled = overrides.areRulesEnabled;
@@ -98,20 +101,43 @@ async function setManageTeamUserState(overrides?: {
     }
 
     if (overrides?.hasAccountingConnection) {
-        policyData.connections = {
+        policyData.connections = createMock<NonNullable<Policy['connections']>>({
             quickbooksOnline: {
                 config: {},
                 data: {},
             },
-        };
+        });
     }
 
-    await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${TEST_POLICY_ID}` as never, policyData as never);
+    await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${TEST_POLICY_ID}`, policyData);
 
     if (overrides?.policyCategories) {
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${TEST_POLICY_ID}`, overrides.policyCategories);
     }
 
+    await waitForBatchedUpdates();
+}
+
+/** A new user who signed up through a workspace invite and is a plain member of a workspace someone else owns. */
+async function setWorkspaceInviteeState(overrides?: {
+    choice?: typeof CONST.ONBOARDING_CHOICES.SUBMIT;
+    inviteType?: typeof CONST.ONBOARDING_INVITE_TYPES.WORKSPACE | null;
+    role?: Policy['role'];
+}) {
+    await Onyx.set(ONYXKEYS.SESSION, {accountID: 5});
+    await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, {
+        choice: CONST.ONBOARDING_CHOICES.SUBMIT,
+        inviteType: overrides?.inviteType === null ? undefined : CONST.ONBOARDING_INVITE_TYPES.WORKSPACE,
+    });
+    await Onyx.set(ONYXKEYS.NVP_ACTIVE_POLICY_ID, TEST_POLICY_ID);
+    await Onyx.set(
+        `${ONYXKEYS.COLLECTION.POLICY}${TEST_POLICY_ID}`,
+        createMock<Policy>({id: TEST_POLICY_ID, name: 'Test Workspace', type: CONST.POLICY.TYPE.TEAM, role: overrides?.role ?? CONST.POLICY.ROLE.USER, ownerAccountID: 6}),
+    );
+    await Onyx.set(
+        `${ONYXKEYS.COLLECTION.POLICY}personal`,
+        createMock<Policy>({id: 'personal', type: CONST.POLICY.TYPE.PERSONAL, ownerAccountID: 5, created: new Date().toISOString().replace('T', ' ').replace('Z', '')}),
+    );
     await waitForBatchedUpdates();
 }
 
@@ -122,6 +148,8 @@ describe('GettingStartedSection', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
+        // When rules are enabled, the section sends GetRules, so mock fetch to keep that request off the real network.
+        global.fetch = getGlobalFetchMock();
         await Onyx.clear();
         await waitForBatchedUpdates();
     });
@@ -159,15 +187,15 @@ describe('GettingStartedSection', () => {
             await Onyx.set(ONYXKEYS.NVP_ACTIVE_POLICY_ID, TEST_POLICY_ID);
             await Onyx.set(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL, RECENT_TRIAL_START);
             await Onyx.set(
-                `${ONYXKEYS.COLLECTION.POLICY}${TEST_POLICY_ID}` as never,
-                {
+                `${ONYXKEYS.COLLECTION.POLICY}${TEST_POLICY_ID}`,
+                createMock<Policy>({
                     id: TEST_POLICY_ID,
                     name: 'Test Workspace',
                     type: CONST.POLICY.TYPE.TEAM,
                     role: CONST.POLICY.ROLE.USER,
                     areCompanyCardsEnabled: true,
                     areRulesEnabled: true,
-                } as never,
+                }),
             );
             await waitForBatchedUpdates();
 
@@ -184,15 +212,15 @@ describe('GettingStartedSection', () => {
             await Onyx.set(ONYXKEYS.NVP_ACTIVE_POLICY_ID, TEST_POLICY_ID);
             await Onyx.set(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL, RECENT_TRIAL_START);
             await Onyx.set(
-                `${ONYXKEYS.COLLECTION.POLICY}${TEST_POLICY_ID}` as never,
-                {
+                `${ONYXKEYS.COLLECTION.POLICY}${TEST_POLICY_ID}`,
+                createMock<Policy>({
                     id: TEST_POLICY_ID,
                     name: 'Test Workspace',
                     type: CONST.POLICY.TYPE.TEAM,
                     role: CONST.POLICY.ROLE.AUDITOR,
                     areCompanyCardsEnabled: true,
                     areRulesEnabled: true,
-                } as never,
+                }),
             );
             await waitForBatchedUpdates();
 
@@ -212,19 +240,19 @@ describe('GettingStartedSection', () => {
         });
 
         it('renders when manage-team intent is set via fallback ONBOARDING_PURPOSE_SELECTED', async () => {
-            await Onyx.set(ONYXKEYS.ONBOARDING_PURPOSE_SELECTED, CONST.ONBOARDING_CHOICES.MANAGE_TEAM as never);
+            await Onyx.set(ONYXKEYS.ONBOARDING_PURPOSE_SELECTED, CONST.ONBOARDING_CHOICES.MANAGE_TEAM);
             await Onyx.set(ONYXKEYS.NVP_ACTIVE_POLICY_ID, TEST_POLICY_ID);
             await Onyx.set(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL, RECENT_TRIAL_START);
             await Onyx.set(
-                `${ONYXKEYS.COLLECTION.POLICY}${TEST_POLICY_ID}` as never,
-                {
+                `${ONYXKEYS.COLLECTION.POLICY}${TEST_POLICY_ID}`,
+                createMock<Policy>({
                     id: TEST_POLICY_ID,
                     name: 'Test Workspace',
                     type: CONST.POLICY.TYPE.TEAM,
                     role: CONST.POLICY.ROLE.ADMIN,
                     areCompanyCardsEnabled: true,
                     areRulesEnabled: true,
-                } as never,
+                }),
             );
             await waitForBatchedUpdates();
 
@@ -342,12 +370,21 @@ describe('GettingStartedSection', () => {
             await waitForBatchedUpdates();
 
             const allRows = screen.getAllByText(/homePage\.gettingStartedSection\./);
-            const rowTexts = allRows.map((el) => (el.props as {children: string}).children);
+            const rowTexts = allRows.map((el) => {
+                if (typeof el.props.children !== 'string') {
+                    throw new Error('Expected getting started row text');
+                }
+                return el.props.children;
+            });
             const createIdx = rowTexts.findIndex((t) => t.includes('createWorkspace'));
             const accountingIdx = rowTexts.findIndex((t) => t.includes('connectAccounting'));
             const cardsIdx = rowTexts.findIndex((t) => t.includes('linkCompanyCards'));
             const rulesIdx = rowTexts.findIndex((t) => t.includes('setupRules'));
 
+            expect(createIdx).toBeGreaterThanOrEqual(0);
+            expect(accountingIdx).toBeGreaterThanOrEqual(0);
+            expect(cardsIdx).toBeGreaterThanOrEqual(0);
+            expect(rulesIdx).toBeGreaterThanOrEqual(0);
             expect(createIdx).toBeLessThan(accountingIdx);
             expect(accountingIdx).toBeLessThan(cardsIdx);
             expect(cardsIdx).toBeLessThan(rulesIdx);
@@ -460,15 +497,67 @@ describe('GettingStartedSection', () => {
             expect(screen.queryByText('homePage.gettingStartedSection.talkToAccountExecutive')).toBeNull();
         });
 
-        it('renders "Talk to your account executive" footer copy when the user has an assigned Guide', async () => {
+        describe.each([CONST.ONBOARDING_CHOICES.MANAGE_TEAM, CONST.ONBOARDING_CHOICES.TRACK_PERSONAL, CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE])('%s intent', (intent) => {
+            it.each(['', CONST.EMAIL.CONCIERGE, CONST.EMAIL.CONCIERGE.toUpperCase()])('renders Concierge footer copy for Guide email "%s"', async (email) => {
+                // Given an onboarding user without a human Guide, including Concierge in the Guide field.
+                await setManageTeamUserState();
+                await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, {choice: intent});
+                await Onyx.merge(ONYXKEYS.ACCOUNT, {guideDetails: {email}});
+                await waitForBatchedUpdates();
+
+                // When the Getting started section renders for this intent.
+                renderGettingStartedSection();
+                await waitForBatchedUpdates();
+
+                // Then Concierge must not be described as an account executive.
+                expect(screen.getByText('homePage.gettingStartedSection.talkToConcierge')).toBeTruthy();
+                expect(screen.queryByText('homePage.gettingStartedSection.talkToAccountExecutive')).toBeNull();
+            });
+        });
+
+        it.each(['guide@expensify.com', CONST.EMAIL.QA_GUIDE])('renders account executive footer copy for assigned Guide "%s"', async (email) => {
+            // Given a human or QA Guide assignment that should retain the existing label.
             await setManageTeamUserState();
-            await Onyx.merge(ONYXKEYS.ACCOUNT, {guideDetails: {email: 'guide@expensify.com'}});
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {guideDetails: {email}});
             await waitForBatchedUpdates();
 
+            // When the Getting started section renders.
             renderGettingStartedSection();
             await waitForBatchedUpdates();
 
+            // Then the account executive wording is unchanged.
             expect(screen.getByText('homePage.gettingStartedSection.talkToAccountExecutive')).toBeTruthy();
+            expect(screen.queryByText('homePage.gettingStartedSection.talkToConcierge')).toBeNull();
+        });
+
+        it('updates the footer when a human Guide is replaced with Concierge', async () => {
+            // Given an already rendered section with a human Guide.
+            await setManageTeamUserState();
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {guideDetails: {email: 'guide@expensify.com'}});
+            await waitForBatchedUpdates();
+            renderGettingStartedSection();
+            await waitForBatchedUpdates();
+            expect(screen.getByText('homePage.gettingStartedSection.talkToAccountExecutive')).toBeTruthy();
+
+            // When the account's Guide changes to Concierge without remounting the section.
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {guideDetails: {email: CONST.EMAIL.CONCIERGE}});
+            await waitForBatchedUpdates();
+
+            // Then the subscribed footer displays Concierge instead of the old executive label.
+            expect(screen.getByText('homePage.gettingStartedSection.talkToConcierge')).toBeTruthy();
+            expect(screen.queryByText('homePage.gettingStartedSection.talkToAccountExecutive')).toBeNull();
+        });
+
+        it('hides the help footer for a member who joined through a workspace invite', async () => {
+            // Given a new invitee, who is not in the #admins room the footer link opens
+            await setWorkspaceInviteeState();
+
+            // When the section renders
+            renderGettingStartedSection();
+            await waitForBatchedUpdates();
+
+            // Then the employee steps show without the dead help link
+            expect(screen.getByText('homePage.gettingStartedSection.addName')).toBeTruthy();
             expect(screen.queryByText('homePage.gettingStartedSection.talkToConcierge')).toBeNull();
         });
 
@@ -510,6 +599,47 @@ describe('GettingStartedSection', () => {
         });
     });
 
+    describe('workspace invitee', () => {
+        it('renders the three employee steps in order', async () => {
+            // Given a new invitee
+            await setWorkspaceInviteeState();
+
+            // When the section renders
+            renderGettingStartedSection();
+            await waitForBatchedUpdates();
+
+            // Then "Add your name", "Add your first receipt" and "Download the app" show in that order
+            const rowTitles = screen
+                .getAllByText(/homePage\.gettingStartedSection\.(addName|addFirstReceipt|downloadApp)$/)
+                .map((element) => (typeof element.props.children === 'string' ? element.props.children : ''));
+            expect(rowTitles).toEqual(['homePage.gettingStartedSection.addName', 'homePage.gettingStartedSection.addFirstReceipt', 'homePage.gettingStartedSection.downloadApp']);
+        });
+
+        it('does not render the employee steps for a SUBMIT user without a workspace invite', async () => {
+            // Given a SUBMIT user who was not invited to a workspace, so the invitee list is never mounted
+            await setWorkspaceInviteeState({inviteType: null});
+
+            // When the section renders
+            renderGettingStartedSection();
+            await waitForBatchedUpdates();
+
+            // Then no employee steps show
+            expect(screen.queryByText('homePage.gettingStartedSection.addName')).toBeNull();
+        });
+
+        it('does not render the employee steps for an invitee who became a workspace admin', async () => {
+            // Given an invitee who was made an admin, so the intent-based list applies instead
+            await setWorkspaceInviteeState({role: CONST.POLICY.ROLE.ADMIN});
+
+            // When the section renders
+            renderGettingStartedSection();
+            await waitForBatchedUpdates();
+
+            // Then no employee steps show
+            expect(screen.queryByText('homePage.gettingStartedSection.addName')).toBeNull();
+        });
+    });
+
     describe('navigation', () => {
         it('navigates to workspace overview when "Create a workspace" row is pressed', async () => {
             await setManageTeamUserState();
@@ -523,16 +653,20 @@ describe('GettingStartedSection', () => {
             expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_OVERVIEW.getRoute(TEST_POLICY_ID));
         });
 
-        it('navigates to workspace accounting when "Connect to [system]" row is pressed', async () => {
+        it('navigates to the integration Connect page when "Connect to [system]" row is pressed', async () => {
+            // Given a user who picked QuickBooks Online in onboarding
             await setManageTeamUserState({integration: 'quickbooksOnline', areAccountingEnabled: true});
 
             renderGettingStartedSection();
             await waitForBatchedUpdates();
 
+            // When they press the "Connect to QuickBooks Online" row
             const row = screen.getByText(/homePage\.gettingStartedSection\.connectAccounting:/);
             fireEvent.press(row);
 
-            expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_ACCOUNTING.getRoute(TEST_POLICY_ID));
+            // Then the QuickBooks Online Connect page opens over the Connections page, since the integration is already known
+            expect(Navigation.navigate).toHaveBeenNthCalledWith(1, ROUTES.POLICY_ACCOUNTING.getRoute(TEST_POLICY_ID));
+            expect(Navigation.navigate).toHaveBeenNthCalledWith(2, ROUTES.POLICY_ACCOUNTING_CONNECT.getRoute(TEST_POLICY_ID, CONST.POLICY.CONNECTIONS.NAME.QBO));
         });
 
         it('navigates to workspace categories when "Customize categories" row is pressed', async () => {

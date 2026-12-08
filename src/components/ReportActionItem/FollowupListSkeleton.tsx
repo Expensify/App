@@ -1,10 +1,7 @@
-import SkeletonRect from '@components/SkeletonRect';
-import SkeletonViewContentLoader from '@components/SkeletonViewContentLoader';
+import Skeleton from '@components/Skeleton';
 
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
-
-import useSkeletonSpan from '@libs/telemetry/useSkeletonSpan';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -21,25 +18,25 @@ function ActionableItemSkeleton() {
 
     return (
         <View style={styles.actionableItemButtonSkeleton}>
-            <SkeletonViewContentLoader
+            <Skeleton
                 height={BAR_HEIGHT}
                 width={BAR_WIDTH + BAR_PADDING * 2}
                 backgroundColor={theme.buttonHoveredBG}
                 foregroundColor={theme.skeletonLHNOut}
             >
-                <SkeletonRect
-                    transform={[{translateX: BAR_PADDING}, {translateY: BAR_PADDING}]}
+                <Skeleton.Rect
+                    x={BAR_PADDING}
+                    y={BAR_PADDING}
                     width={BAR_WIDTH}
-                    height="8"
+                    height={8}
                 />
-            </SkeletonViewContentLoader>
+            </Skeleton>
         </View>
     );
 }
 
 function FollowupListSkeleton() {
     const styles = useThemeStyles();
-    useSkeletonSpan('FollowupListSkeleton', {context: 'ReportScreen.ChatActionableButtons'});
 
     return (
         <Animated.View entering={FadeIn}>

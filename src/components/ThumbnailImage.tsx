@@ -5,15 +5,14 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useThumbnailDimensions from '@hooks/useThumbnailDimensions';
 
-import type {SkeletonSpanReasonAttributes} from '@libs/telemetry/useSkeletonSpan';
-
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import type IconAsset from '@src/types/utils/IconAsset';
 import type {Dimensions} from '@src/types/utils/Layout';
+import type {SingleImageSource} from '@src/types/utils/ReactNativeCompat';
 
-import type {ImageResizeMode, ImageSourcePropType, StyleProp, ViewStyle} from 'react-native';
+import type {ImageProps, StyleProp, ViewStyle} from 'react-native';
 
 import React, {useState} from 'react';
 import {View} from 'react-native';
@@ -31,37 +30,22 @@ import ImageWithSizeCalculation from './ImageWithSizeCalculation';
 const thumbnailDimensionsCache = new Map<string, {width: number; height: number}>();
 
 type ThumbnailImageProps = {
-    /** Source URL for the preview image */
-    previewSourceURL: string | ImageSourcePropType;
-
-    /** alt text for the image */
+    previewSourceURL: string | SingleImageSource;
     altText?: string;
-
-    /** Any additional styles to apply */
     style?: StyleProp<ViewStyle>;
 
     /** Whether the image requires an authToken */
     isAuthTokenRequired: boolean;
 
-    /** Width of the thumbnail image */
     imageWidth?: number;
-
-    /** Height of the thumbnail image */
     imageHeight?: number;
-
-    /** The size of the loading indicator */
     loadingIconSize?: FullScreenLoadingIndicatorIconSize;
-
-    /** The style of the loading indicator */
     loadingIndicatorStyles?: StyleProp<ViewStyle>;
 
     /** If the image fails to load – show the provided fallback icon */
     fallbackIcon?: IconAsset;
 
-    /** The size of the fallback icon */
     fallbackIconSize?: number;
-
-    /** The color of the fallback icon */
     fallbackIconColor?: string;
 
     /** The background color of fallback icon */
@@ -70,10 +54,7 @@ type ThumbnailImageProps = {
     /** Should the image be resized on load or just fit container */
     shouldDynamicallyResize?: boolean;
 
-    /** The object position of image */
     objectPosition?: ImageObjectPosition;
-
-    /** Whether the image is deleted */
     isDeleted?: boolean;
 
     /** Callback fired when the image fails to load */
@@ -85,14 +66,13 @@ type ThumbnailImageProps = {
     /** Callback to be called when the image loads */
     onLoad?: (event: {nativeEvent: {width: number; height: number}}) => void;
 
-    /** The resize mode of the image */
-    resizeMode?: ImageResizeMode;
-
-    /** Reason attributes for skeleton span telemetry */
-    reasonAttributes?: SkeletonSpanReasonAttributes;
+    resizeMode?: ImageProps['resizeMode'];
 
     /** Low-resolution URI shown as a placeholder while the full image loads */
     previewUri?: string;
+
+    /** Identity of the picture for the native image view, see BaseImageProps */
+    recyclingKey?: string;
 };
 
 function ThumbnailImage({
@@ -115,18 +95,20 @@ function ThumbnailImage({
     loadingIndicatorStyles,
     onLoad,
     resizeMode,
-    reasonAttributes,
     previewUri,
+    recyclingKey,
 }: ThumbnailImageProps) {
     const icons = useMemoizedLazyExpensifyIcons(['Gallery', 'OfflineCloud']);
     const styles = useThemeStyles();
     const theme = useTheme();
     const {isOffline} = useNetwork();
-    const [failedLoadKey, setFailedLoadKey] = useState<{url: string | ImageSourcePropType; isOffline: boolean} | null>(null);
+    const [failedLoadKey, setFailedLoadKey] = useState<{url: string | SingleImageSource; isOffline: boolean} | null>(null);
     const failedToLoad = failedLoadKey !== null && failedLoadKey.url === previewSourceURL && failedLoadKey.isOffline === isOffline;
 
     const cachedDimensions = shouldDynamicallyResize && typeof previewSourceURL === 'string' ? thumbnailDimensionsCache.get(previewSourceURL) : null;
-    const [imageDimensions, setImageDimensions] = useState({width: cachedDimensions?.width ?? imageWidth, height: cachedDimensions?.height ?? imageHeight});
+    const [measuredDimensions, setMeasuredDimensions] = useState<{url: string | SingleImageSource; width: number; height: number} | null>(null);
+    const imageDimensions =
+        measuredDimensions?.url === previewSourceURL ? measuredDimensions : {width: cachedDimensions?.width ?? imageWidth, height: cachedDimensions?.height ?? imageHeight};
     const {thumbnailDimensionsStyles} = useThumbnailDimensions(imageDimensions.width, imageDimensions.height);
     const StyleUtils = useStyleUtils();
 
@@ -139,7 +121,7 @@ function ThumbnailImage({
             thumbnailDimensionsCache.set(previewSourceURL, {width, height});
         }
 
-        setImageDimensions({width, height});
+        setMeasuredDimensions({url: previewSourceURL, width, height});
     };
 
     const sizeStyles = shouldDynamicallyResize ? [thumbnailDimensionsStyles] : [styles.w100, styles.h100];
@@ -182,8 +164,8 @@ function ThumbnailImage({
                     loadingIndicatorStyles={loadingIndicatorStyles}
                     onLoad={onLoad}
                     resizeMode={resizeMode}
-                    reasonAttributes={reasonAttributes}
                     previewUri={previewUri}
+                    recyclingKey={recyclingKey}
                 />
             </View>
         </View>

@@ -1,6 +1,6 @@
-import {act, renderHook} from '@testing-library/react-native';
+import {act, render, renderHook} from '@testing-library/react-native';
 
-import {CurrentReportIDContextProvider, useCurrentReportIDActions, useCurrentReportIDState} from '@hooks/useCurrentReportID';
+import {CurrentReportIDContextProvider, useCurrentReportIDActions, useCurrentReportIDState, useIsCurrentReportID} from '@hooks/useCurrentReportID';
 
 import Navigation from '@libs/Navigation/Navigation';
 
@@ -11,6 +11,7 @@ import type {NavigationState} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import createMock from '../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 // Mock Navigation
@@ -68,7 +69,7 @@ describe('useCurrentReportID', () => {
         );
         await waitForBatchedUpdatesWithAct();
         // Given the navigation state is set
-        const navigationState = {
+        const navigationState = createMock<NavigationState>({
             index: 0,
             routes: [
                 {
@@ -77,7 +78,7 @@ describe('useCurrentReportID', () => {
                     params: {reportID: '123'},
                 },
             ],
-        } as NavigationState;
+        });
 
         mockGetTopmostReportId.mockReturnValue('123');
 
@@ -114,7 +115,7 @@ describe('useCurrentReportID', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Given the navigation state is set
-        const navigationState = {
+        const navigationState = createMock<NavigationState>({
             index: 0,
             routes: [
                 {
@@ -123,7 +124,7 @@ describe('useCurrentReportID', () => {
                     params: {},
                 },
             ],
-        } as NavigationState;
+        });
 
         mockGetTopmostReportId.mockReturnValue(undefined);
 
@@ -158,7 +159,7 @@ describe('useCurrentReportID', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Given the navigation state is set
-        const state1 = {
+        const state1 = createMock<NavigationState>({
             index: 0,
             routes: [
                 {
@@ -167,9 +168,9 @@ describe('useCurrentReportID', () => {
                     params: {reportID: '123'},
                 },
             ],
-        } as NavigationState;
+        });
 
-        const state2 = {
+        const state2 = createMock<NavigationState>({
             index: 0,
             routes: [
                 {
@@ -178,7 +179,7 @@ describe('useCurrentReportID', () => {
                     params: {reportID: '456'},
                 },
             ],
-        } as NavigationState;
+        });
 
         mockGetTopmostReportId.mockReturnValueOnce('123').mockReturnValueOnce('456');
 
@@ -213,7 +214,7 @@ describe('useCurrentReportID', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Given the navigation state is set
-        const settingsState = {
+        const settingsState = createMock<NavigationState>({
             index: 0,
             routes: [
                 {
@@ -224,7 +225,7 @@ describe('useCurrentReportID', () => {
                     },
                 },
             ],
-        } as NavigationState;
+        });
 
         mockGetTopmostReportId.mockReturnValue('123');
 
@@ -251,7 +252,7 @@ describe('useCurrentReportID', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Given the navigation state is set
-        const reportState = {
+        const reportState = createMock<NavigationState>({
             index: 0,
             routes: [
                 {
@@ -260,7 +261,7 @@ describe('useCurrentReportID', () => {
                     params: {reportID: '123'},
                 },
             ],
-        } as NavigationState;
+        });
 
         mockGetTopmostReportId.mockReturnValue('123');
 
@@ -275,5 +276,47 @@ describe('useCurrentReportID', () => {
         // Then the context value is updated
         expect(result.current.state.currentReportID).toBe('123');
         expect(result.current.state).not.toBe(initialContextValue);
+    });
+
+    it('should only re-render the rows whose current report state changes', async () => {
+        const onRowRender = jest.fn<void, [string, boolean]>();
+        const onActions = jest.fn<void, [(state: NavigationState) => void]>();
+
+        type RowProps = {reportID: string};
+        function Row({reportID}: RowProps) {
+            onRowRender(reportID, useIsCurrentReportID(reportID));
+            return null;
+        }
+        function Actions() {
+            onActions(useCurrentReportIDActions().updateCurrentReportID);
+            return null;
+        }
+
+        // Given three rows under one provider
+        render(
+            <TestWrapper>
+                <Actions />
+                <Row reportID="1" />
+                <Row reportID="2" />
+                <Row reportID="3" />
+            </TestWrapper>,
+        );
+        await waitForBatchedUpdatesWithAct();
+        const updateCurrentReportID = onActions.mock.lastCall?.[0];
+
+        // When report 1 and then report 2 become the current report
+        for (const reportID of ['1', '2']) {
+            mockGetTopmostReportId.mockReturnValue(reportID);
+            await act(async () => {
+                updateCurrentReportID?.(createMock<NavigationState>({index: 0, routes: [{key: reportID, name: 'Report', params: {reportID}}]}));
+                await waitForBatchedUpdatesWithAct();
+            });
+        }
+
+        // Then only report 2 is current, and the row that was never current never re-rendered
+        const renders = (reportID: string) => onRowRender.mock.calls.filter(([id]) => id === reportID);
+        expect(renders('1').map(([, isCurrent]) => isCurrent)).toEqual([false, true, false]);
+        expect(renders('2').map(([, isCurrent]) => isCurrent)).toEqual([false, true]);
+        expect(renders('3').map(([, isCurrent]) => isCurrent)).toEqual([false]);
     });
 });

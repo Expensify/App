@@ -1,3 +1,4 @@
+import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 import ExpiredValidateCodeModal from '@components/ValidateCode/ExpiredValidateCodeModal';
 import JustSignedInModal from '@components/ValidateCode/JustSignedInModal';
@@ -6,13 +7,12 @@ import ValidateCodeModal from '@components/ValidateCode/ValidateCodeModal';
 import useOnyx from '@hooks/useOnyx';
 
 import Log from '@libs/Log';
-import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
+import Navigation from '@libs/Navigation/Navigation';
 import {isValidValidateCode} from '@libs/ValidationUtils';
 
 import {handleExitToNavigation, initAutoAuthState, signInWithValidateCode} from '@userActions/Session';
 
 import CONST from '@src/CONST';
-import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {Session as SessionType} from '@src/types/onyx';
@@ -97,7 +97,7 @@ function ValidateLoginPage({
         }
 
         // The user has initiated the sign in process on the same browser, in another tab.
-        signInWithValidateCode(Number(accountID), validateCode, preferredLocale);
+        signInWithValidateCode(Number(accountID), validateCode, preferredLocale, session);
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -130,7 +130,7 @@ function ValidateLoginPage({
                 if (ignore) {
                     return;
                 }
-                navigationRef.reset({index: 0, routes: [{name: NAVIGATORS.TAB_NAVIGATOR}]});
+                Navigation.resetToAppRoot();
             });
         }
 
@@ -178,15 +178,14 @@ function ValidateLoginPage({
                 />
             )}
             {((!effectiveAutoAuthState ? shouldStartSignInWithValidateCode : autoAuthStateWithDefault === CONST.AUTO_AUTH_STATE.SIGNING_IN) || isCompletingDirectSignIn) && (
-                <FullScreenLoadingIndicator
-                    testID="validate-login-loading"
-                    reasonAttributes={{
-                        context: 'ValidateLoginPage',
-                        isSigningIn: autoAuthStateWithDefault === CONST.AUTO_AUTH_STATE.SIGNING_IN,
-                        shouldStartSignInWithValidateCode,
-                        hasAutoAuthState: !!autoAuthState,
-                    }}
-                />
+                // Offline, the sign-in request waits in the queue until the network returns, so show why instead of a bare spinner.
+                <FullPageOfflineBlockingView>
+                    <FullScreenLoadingIndicator
+                        // No "Go Back" button: this is a deep-link entry point, so there is usually no history to pop back to.
+                        shouldUseGoBackButton={false}
+                        testID="validate-login-loading"
+                    />
+                </FullPageOfflineBlockingView>
             )}
         </>
     );

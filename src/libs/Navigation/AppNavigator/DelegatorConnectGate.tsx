@@ -4,16 +4,23 @@ import useOnyx from '@hooks/useOnyx';
 
 import {connect} from '@libs/actions/Delegate';
 import getCurrentUrl from '@libs/Navigation/currentUrl';
-import type {SkeletonSpanReasonAttributes} from '@libs/telemetry/useSkeletonSpan';
 import {getSearchParamFromUrl} from '@libs/Url';
-
-import * as App from '@userActions/App';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import React, {Suspense, use} from 'react';
 
 let connectPromise: Promise<boolean | undefined> | null = null;
+
+/**
+ * Starts connect() once and hands back the same promise afterwards. The cache lives at module level so it survives
+ * the unmount/remount cycles caused by Onyx.clear() inside connect(). It is called during render, but it writes only
+ * the first time, so every render gets the same promise for use().
+ */
+function getConnectPromise(params: Parameters<typeof connect>[0]): Promise<boolean | undefined> {
+    connectPromise ??= connect(params) ?? Promise.resolve(undefined);
+    return connectPromise;
+}
 
 type DelegatorConnectGateProps = {
     delegatorEmail: string;
@@ -31,22 +38,15 @@ function DelegatorConnectGate({children, delegatorEmail}: DelegatorConnectGatePr
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
 
-    // Module-level cache survives unmount/remount cycles caused by Onyx.clear() inside connect().
-    // connect() always returns a Promise when isFromOldDot is true.
-    connectPromise ??=
-        connect({
+    use(
+        getConnectPromise({
             email: delegatorEmail,
             delegatedAccess: account?.delegatedAccess,
             credentials,
             session,
             activePolicyID,
-            isFromOldDot: true,
-        })?.then((success) => {
-            App.setAppLoading(!!success);
-            return success;
-        }) ?? Promise.resolve(undefined);
-
-    use(connectPromise);
+        }),
+    );
 
     return children;
 }
@@ -64,7 +64,8 @@ function DelegatorConnectGuard({children}: {children: React.ReactNode}) {
     }
 
     return (
-        <Suspense fallback={<FullScreenLoadingIndicator reasonAttributes={{context: 'DelegatorConnectGate'} satisfies SkeletonSpanReasonAttributes} />}>
+        // No "Go Back" button: this fallback replaces the whole AuthScreens navigator while connect() clears Onyx, so there is no screen to go back to.
+        <Suspense fallback={<FullScreenLoadingIndicator shouldUseGoBackButton={false} />}>
             <DelegatorConnectGate delegatorEmail={delegatorEmail}>{children}</DelegatorConnectGate>
         </Suspense>
     );

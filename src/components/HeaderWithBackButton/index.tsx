@@ -1,8 +1,10 @@
 import ActivityIndicator from '@components/ActivityIndicator';
-import Avatar from '@components/Avatar';
+import UserAvatar from '@components/Avatar/UserAvatar';
+import WorkspaceAvatar from '@components/Avatar/WorkspaceAvatar';
 import AvatarWithDisplayName from '@components/AvatarWithDisplayName';
-import Header from '@components/Header';
+import HeaderTitle from '@components/HeaderTitle';
 import Icon from '@components/Icon';
+import AccountAvatarButton from '@components/Navigation/AccountAvatarButton';
 import PinButton from '@components/PinButton';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import SearchButton from '@components/Search/SearchRouter/SearchButton';
@@ -10,7 +12,9 @@ import SidePanelButton from '@components/SidePanel/SidePanelButton';
 import ThreeDotsMenu from '@components/ThreeDotsMenu';
 import Tooltip from '@components/Tooltip';
 
+import useContentHeaderHeight from '@hooks/useContentHeaderHeight';
 import useDialogLabelRegistration from '@hooks/useDialogLabelRegistration';
+import useHeaderAvatarSize from '@hooks/useHeaderAvatarSize';
 import useInitialFocusRef from '@hooks/useInitialFocusRef';
 import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -19,10 +23,12 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useThrottledButtonState from '@hooks/useThrottledButtonState';
+import useTopInsetHeaderStyle from '@hooks/useTopInsetHeaderStyle';
+import useVerticalBarBackButton from '@hooks/useVerticalBarBackButton';
 
 import getButtonState from '@libs/getButtonState';
 import Navigation from '@libs/Navigation/Navigation';
-import type {SkeletonSpanReasonAttributes} from '@libs/telemetry/useSkeletonSpan';
+import {getAccountIDFromAvatarID} from '@libs/UserAvatarUtils';
 
 import variables from '@styles/variables';
 
@@ -31,7 +37,7 @@ import ROUTES from '@src/ROUTES';
 
 import type {SvgProps} from 'react-native-svg';
 
-import React, {useMemo} from 'react';
+import React from 'react';
 import {Keyboard, StyleSheet, View} from 'react-native';
 
 import type HeaderWithBackButtonProps from './types';
@@ -49,6 +55,8 @@ function HeaderWithBackButton({
     onThreeDotsButtonPress = () => {},
     report,
     policyAvatar,
+    policyAvatarSize = CONST.AVATAR_SIZE.DEFAULT,
+    titleStyles,
     shouldShowReportAvatarWithDisplay = false,
     shouldDisplayStatus,
     shouldShowBackButton = true,
@@ -67,6 +75,7 @@ function HeaderWithBackButton({
     subtitle = '',
     title = '',
     titleColor,
+    numberOfTitleLines = 1,
     threeDotsAnchorAlignment = {
         horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT,
         vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP,
@@ -80,8 +89,8 @@ function HeaderWithBackButton({
     shouldOverlay = false,
     shouldNavigateToTopMostReport = false,
     shouldDisplayHelpButton = false,
+    shouldDisplayAccountButton = false,
     shouldDisplaySearchRouter = false,
-    progressBarPercentage,
     style,
     subTitleLink = '',
     shouldMinimizeMenuButton = false,
@@ -98,173 +107,114 @@ function HeaderWithBackButton({
     const [isDownloadButtonActive, temporarilyDisableDownloadButton] = useThrottledButtonState();
     const {translate} = useLocalize();
     const isInLandscapeMode = useIsInLandscapeMode();
+    const reportAvatarSize = useHeaderAvatarSize();
+    const {contentHeaderHeightStyle} = useContentHeaderHeight();
     const setBackButtonRef = useInitialFocusRef({shouldSkip: shouldSkipFocusAfterTransition});
 
-    const downloadReasonAttributes = useMemo<SkeletonSpanReasonAttributes>(
-        () => ({
-            context: 'HeaderWithBackButton.Download',
-            isDownloading,
-        }),
-        [isDownloading],
-    );
-
-    const rotateReasonAttributes = useMemo<SkeletonSpanReasonAttributes>(
-        () => ({
-            context: 'HeaderWithBackButton.Rotate',
-            isRotating,
-        }),
-        [isRotating],
-    );
-
-    const middleContent = useMemo(() => {
-        if (progressBarPercentage) {
-            const progressBarLabel = stepCounter ? `${translate('common.progressBarLabel')}, ${translate('stepCounter', stepCounter)}` : undefined;
-            return (
-                <>
-                    {/* Reserves as much space for the middleContent as possible */}
-                    <View style={styles.flexGrow1} />
-                    {/* Uses absolute positioning so that it's always centered instead of being affected by the
-                    presence or absence of back/close buttons to the left/right of it */}
-                    <View style={styles.headerProgressBarContainer}>
-                        <View
-                            style={styles.headerProgressBar}
-                            accessible={!!progressBarLabel}
-                            accessibilityLabel={progressBarLabel}
-                            role={CONST.ROLE.PROGRESSBAR}
-                            aria-valuetext={progressBarLabel}
-                        >
-                            <View
-                                aria-hidden
-                                style={[{width: `${progressBarPercentage}%`}, styles.headerProgressBarFill]}
-                            />
-                        </View>
-                    </View>
-                </>
-            );
+    const pressBackButton = () => {
+        if (Keyboard.isVisible()) {
+            Keyboard.dismiss();
         }
-        if (shouldShowReportAvatarWithDisplay) {
-            return (
-                <AvatarWithDisplayName
-                    report={report}
-                    shouldDisplayStatus={shouldDisplayStatus}
-                    shouldEnableDetailPageNavigation={shouldEnableDetailPageNavigation}
-                    openParentReportInCurrentTab={openParentReportInCurrentTab}
-                />
-            );
+        const topmostReportId = Navigation.getTopmostReportId();
+        if (shouldNavigateToTopMostReport && topmostReportId) {
+            Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(topmostReportId));
+        } else {
+            onBackButtonPress();
         }
+    };
+    // The vertical bar of a foldable iPhone has the back button instead.
+    const isBackButtonInVerticalBar = useVerticalBarBackButton(pressBackButton, shouldShowBackButton);
+    const shouldShowHeaderBackButton = shouldShowBackButton && !isBackButtonInVerticalBar;
+    const headerStyle = [
+        styles.headerBar,
+        contentHeaderHeightStyle,
+        shouldShowBorderBottom && styles.borderBottom,
+        shouldShowHeaderBackButton && styles.pl2,
+        shouldOverlay && StyleSheet.absoluteFill,
+        style,
+    ];
+    const topInsetHeaderStyle = useTopInsetHeaderStyle(headerStyle);
 
-        return (
-            <Header
-                title={title}
-                subtitle={stepCounter ? translate('stepCounter', stepCounter) : subtitle}
-                textStyles={[titleColor ? StyleUtils.getTextColorStyle(titleColor) : {}, shouldUseHeadlineHeader && styles.textHeadlineH2]}
-                subTitleLink={subTitleLink}
-                numberOfTitleLines={1}
-                isScreenHeader
-                shouldSkipFocusAfterTransition={shouldSkipFocusAfterTransition}
+    let middleContent;
+    const stepCounterTranslation = stepCounter ? translate('stepCounter', stepCounter.step, stepCounter.total, stepCounter.text) : undefined;
+    if (shouldShowReportAvatarWithDisplay) {
+        middleContent = (
+            <AvatarWithDisplayName
+                report={report}
+                size={reportAvatarSize}
+                shouldDisplayStatus={shouldDisplayStatus}
+                shouldEnableDetailPageNavigation={shouldEnableDetailPageNavigation}
+                openParentReportInCurrentTab={openParentReportInCurrentTab}
             />
         );
-    }, [
-        StyleUtils,
-        subTitleLink,
-        shouldUseHeadlineHeader,
-        progressBarPercentage,
-        report,
-        shouldEnableDetailPageNavigation,
-        shouldShowReportAvatarWithDisplay,
-        stepCounter,
-        styles.flexGrow1,
-        styles.headerProgressBar,
-        styles.headerProgressBarContainer,
-        styles.headerProgressBarFill,
-        styles.textHeadlineH2,
-        subtitle,
-        title,
-        titleColor,
-        translate,
-        openParentReportInCurrentTab,
-        shouldDisplayStatus,
-        shouldSkipFocusAfterTransition,
-    ]);
-    const ThreeDotMenuButton = useMemo(() => {
-        if (shouldShowThreeDotsButton) {
-            return threeDotsMenuItems.length === 1 && shouldMinimizeMenuButton ? (
-                <Tooltip text={threeDotsMenuItems.at(0)?.text}>
-                    <PressableWithoutFeedback
-                        onPress={threeDotsMenuItems.at(0)?.onSelected}
-                        style={[styles.touchableButtonImage]}
-                        role={CONST.ROLE.BUTTON}
-                        accessibilityLabel={threeDotsMenuItems.at(0)?.text ?? ''}
-                        sentryLabel={threeDotsMenuItems.at(0)?.sentryLabel}
+    } else {
+        const resolvedSubtitle = stepCounterTranslation ?? subtitle;
+        middleContent = (
+            <HeaderTitle
+                dialogLabel={title}
+                shouldSkipFocusAfterTransition={shouldSkipFocusAfterTransition}
+            >
+                {!!title && (
+                    <HeaderTitle.Text
+                        numberOfLines={numberOfTitleLines}
+                        style={[titleColor ? StyleUtils.getTextColorStyle(titleColor) : {}, shouldUseHeadlineHeader && styles.textHeadlineH2, titleStyles]}
                     >
-                        <Icon
-                            src={threeDotsMenuItems.at(0)?.icon as React.FC<SvgProps>}
-                            fill={theme.icon}
-                        />
-                    </PressableWithoutFeedback>
-                </Tooltip>
-            ) : (
-                <ThreeDotsMenu
-                    shouldSelfPosition
-                    icon={threeDotsMenuIcon}
-                    iconFill={threeDotsMenuIconFill}
-                    disabled={shouldDisableThreeDotsButton}
-                    menuItems={threeDotsMenuItems}
-                    onIconPress={onThreeDotsButtonPress}
-                    shouldOverlay={shouldOverlayDots}
-                    anchorAlignment={threeDotsAnchorAlignment}
-                    shouldSetModalVisibility={shouldSetModalVisibility}
-                    sentryLabel={CONST.SENTRY_LABEL.HEADER.MORE_BUTTON}
-                />
-            );
-        }
-        return null;
-    }, [
-        shouldShowThreeDotsButton,
-        threeDotsMenuItems,
-        shouldMinimizeMenuButton,
-        styles.touchableButtonImage,
-        theme.icon,
-        threeDotsMenuIcon,
-        threeDotsMenuIconFill,
-        shouldDisableThreeDotsButton,
-        onThreeDotsButtonPress,
-        shouldOverlayDots,
-        threeDotsAnchorAlignment,
-        shouldSetModalVisibility,
-    ]);
+                        {title}
+                    </HeaderTitle.Text>
+                )}
+                {!!resolvedSubtitle && <HeaderTitle.Subtitle>{resolvedSubtitle}</HeaderTitle.Subtitle>}
+                {!!subTitleLink && <HeaderTitle.SubtitleLink>{subTitleLink}</HeaderTitle.SubtitleLink>}
+            </HeaderTitle>
+        );
+    }
+    let ThreeDotMenuButton;
+    if (shouldShowThreeDotsButton) {
+        // A single item is shown as its own button. Only a pressable item can be, and PopoverMenuItem requires a label on those.
+        const singleMenuItem = threeDotsMenuItems.length === 1 && shouldMinimizeMenuButton ? threeDotsMenuItems.at(0) : undefined;
+        ThreeDotMenuButton = singleMenuItem?.sentryLabel ? (
+            <Tooltip text={singleMenuItem.text}>
+                <PressableWithoutFeedback
+                    onPress={singleMenuItem.onSelected}
+                    style={[styles.touchableButtonImage]}
+                    role={CONST.ROLE.BUTTON}
+                    accessibilityLabel={singleMenuItem.text}
+                    sentryLabel={singleMenuItem.sentryLabel}
+                >
+                    <Icon
+                        src={singleMenuItem.icon as React.FC<SvgProps>}
+                        fill={theme.icon}
+                    />
+                </PressableWithoutFeedback>
+            </Tooltip>
+        ) : (
+            <ThreeDotsMenu
+                shouldSelfPosition
+                icon={threeDotsMenuIcon}
+                iconFill={threeDotsMenuIconFill}
+                disabled={shouldDisableThreeDotsButton}
+                menuItems={threeDotsMenuItems}
+                onIconPress={onThreeDotsButtonPress}
+                shouldOverlay={shouldOverlayDots}
+                anchorAlignment={threeDotsAnchorAlignment}
+                shouldSetModalVisibility={shouldSetModalVisibility}
+                sentryLabel={CONST.SENTRY_LABEL.HEADER.MORE_BUTTON}
+            />
+        );
+    } else {
+        ThreeDotMenuButton = null;
+    }
 
     return (
         <View
-            style={[
-                styles.headerBar,
-                shouldUseHeadlineHeader && styles.headerBarHeight,
-                shouldShowBorderBottom && styles.borderBottom,
-                // progressBarPercentage can be 0 which would
-                // be falsy, hence using !== undefined explicitly
-                progressBarPercentage !== undefined && styles.pl0,
-                shouldShowBackButton && [styles.pl2],
-                shouldOverlay && StyleSheet.absoluteFill,
-                style,
-            ]}
+            style={[headerStyle, topInsetHeaderStyle]}
             onTouchStart={isInLandscapeMode ? () => Keyboard.dismiss() : undefined}
         >
             <View style={[styles.dFlex, styles.flexRow, styles.alignItemsCenter, styles.flexGrow1, styles.justifyContentBetween, styles.overflowHidden, styles.mr3]}>
-                {shouldShowBackButton && (
+                {shouldShowHeaderBackButton && (
                     <Tooltip text={translate('common.back')}>
                         <PressableWithoutFeedback
                             ref={setBackButtonRef}
-                            onPress={() => {
-                                if (Keyboard.isVisible()) {
-                                    Keyboard.dismiss();
-                                }
-                                const topmostReportId = Navigation.getTopmostReportId();
-                                if (shouldNavigateToTopMostReport && topmostReportId) {
-                                    Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(topmostReportId));
-                                } else {
-                                    onBackButtonPress();
-                                }
-                            }}
+                            onPress={pressBackButton}
                             style={[styles.touchableButtonImage]}
                             role={CONST.ROLE.BUTTON}
                             accessibilityLabel={translate('common.back')}
@@ -287,15 +237,23 @@ function HeaderWithBackButton({
                         fill={iconFill}
                     />
                 )}
-                {!!policyAvatar && (
-                    <Avatar
-                        containerStyles={styles.mr3}
-                        source={policyAvatar?.source}
-                        name={policyAvatar?.name}
-                        avatarID={policyAvatar?.id}
-                        type={policyAvatar?.type}
-                    />
-                )}
+                {!!policyAvatar &&
+                    (policyAvatar.type === CONST.ICON_TYPE_WORKSPACE ? (
+                        <WorkspaceAvatar
+                            containerStyles={[StyleUtils.getWidthAndHeightStyle(StyleUtils.getAvatarSize(policyAvatarSize)), styles.mr3]}
+                            size={policyAvatarSize}
+                            source={policyAvatar.source}
+                            name={policyAvatar.name ?? ''}
+                            avatarID={policyAvatar.id ?? CONST.DEFAULT_NUMBER_ID}
+                        />
+                    ) : (
+                        <UserAvatar
+                            containerStyles={[StyleUtils.getWidthAndHeightStyle(StyleUtils.getAvatarSize(policyAvatarSize)), styles.mr3]}
+                            size={policyAvatarSize}
+                            source={policyAvatar.source}
+                            accountID={getAccountIDFromAvatarID(policyAvatar.id)}
+                        />
+                    ))}
                 {middleContent}
                 <View style={[styles.reportOptions, styles.flexRow, styles.alignItemsCenter]}>
                     <View style={[styles.pr2, styles.flexRow, styles.alignItemsCenter]}>
@@ -323,15 +281,12 @@ function HeaderWithBackButton({
                                     >
                                         <Icon
                                             src={icons.Download}
-                                            fill={iconFill ?? StyleUtils.getIconFillColor(getButtonState(false, false, !isDownloadButtonActive))}
+                                            fill={iconFill ?? StyleUtils.getIconFillColor({buttonState: getButtonState({isComplete: !isDownloadButtonActive})})}
                                         />
                                     </PressableWithoutFeedback>
                                 </Tooltip>
                             ) : (
-                                <ActivityIndicator
-                                    style={[styles.touchableButtonImage]}
-                                    reasonAttributes={downloadReasonAttributes}
-                                />
+                                <ActivityIndicator style={[styles.touchableButtonImage]} />
                             ))}
                         {shouldShowRotateButton &&
                             (!isRotating ? (
@@ -350,10 +305,7 @@ function HeaderWithBackButton({
                                     </PressableWithoutFeedback>
                                 </Tooltip>
                             ) : (
-                                <ActivityIndicator
-                                    style={[styles.touchableButtonImage]}
-                                    reasonAttributes={rotateReasonAttributes}
-                                />
+                                <ActivityIndicator style={[styles.touchableButtonImage]} />
                             ))}
                         {shouldShowPinButton && !!report && <PinButton report={report} />}
                     </View>
@@ -377,6 +329,7 @@ function HeaderWithBackButton({
                 </View>
                 {shouldDisplaySearchRouter && <SearchButton />}
                 {shouldDisplayHelpButton && <SidePanelButton />}
+                {shouldDisplayAccountButton && <AccountAvatarButton />}
             </View>
         </View>
     );

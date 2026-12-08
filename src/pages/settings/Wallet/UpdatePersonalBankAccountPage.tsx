@@ -1,6 +1,6 @@
-import ConfirmationPage from '@components/ConfirmationPage';
+import ConfirmationPageDefault from '@components/ConfirmationPage/composed/ConfirmationPageDefault';
 import DotIndicatorMessage from '@components/DotIndicatorMessage';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 
@@ -12,8 +12,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getCompletedStepsForBankAccount} from '@libs/BankAccountUtils';
 import Log from '@libs/Log';
+import {formatE164PhoneNumber} from '@libs/LoginUtils';
 import {getCurrentAddress, getStreetLines} from '@libs/PersonalDetailsUtils';
-import {parsePhoneNumber} from '@libs/PhoneNumber';
 
 import Navigation from '@navigation/Navigation';
 
@@ -109,12 +109,12 @@ function UpdatePersonalBankAccountPage() {
     const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
     const [personalBankAccountDraft] = useOnyx(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT);
     const [homeAddressDraft] = useOnyx(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT);
-    const [personalBankAccount, personalBankAccountResult] = useOnyx(ONYXKEYS.PERSONAL_BANK_ACCOUNT);
+    const [personalBankAccount] = useOnyx(ONYXKEYS.PERSONAL_BANK_ACCOUNT);
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
+    const [countryCode = CONST.DEFAULT_COUNTRY_CODE] = useOnyx(ONYXKEYS.COUNTRY_CODE);
 
     const shouldShowSuccess = personalBankAccount?.shouldShowSuccess ?? false;
     const bankAccountID = personalBankAccount?.bankAccountID;
-    const isPersonalBankAccountLoaded = personalBankAccountResult.status === 'loaded';
 
     // Clear PERSONAL_BANK_ACCOUNT (bankAccountID, shouldShowSuccess, updateError) when the page unmounts.
     useEffect(
@@ -125,12 +125,12 @@ function UpdatePersonalBankAccountPage() {
     );
 
     useEffect(() => {
-        if (!isPersonalBankAccountLoaded || bankAccountID) {
+        if (bankAccountID) {
             return;
         }
 
         Navigation.goBack(ROUTES.SETTINGS_WALLET);
-    }, [isPersonalBankAccountLoaded, bankAccountID]);
+    }, [bankAccountID]);
 
     const completedSteps = bankAccountID ? getCompletedStepsForBankAccount(bankAccountList, bankAccountID) : [];
 
@@ -196,9 +196,10 @@ function UpdatePersonalBankAccountPage() {
             addressZipCode = '';
         }
 
+        // The BE reads companyPhone as the Plaid phone_number and assumes +1 for a bare 10 digit value, so send E.164.
+        // The form draft holds whatever the user typed, which can lack a calling code, so apply the country code here.
         const rawPhone = personalBankAccountDraft?.phoneNumber ?? privatePersonalDetails?.phoneNumber ?? existingData?.companyPhone ?? '';
-        const parsed = parsePhoneNumber(rawPhone, {regionCode: CONST.COUNTRY.US});
-        const phoneNumber = parsed.number?.significant ?? '';
+        const phoneNumber = formatE164PhoneNumber(rawPhone, countryCode) ?? '';
 
         updatePersonalBankAccountInfo(personalBankAccount.bankAccountID, {
             legalFirstName,
@@ -250,18 +251,17 @@ function UpdatePersonalBankAccountPage() {
                 shouldShowOfflineIndicator={false}
                 testID={UpdatePersonalBankAccountPage.displayName}
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('addPersonalBankAccount.updateSuccessHeader')}
                     onBackButtonPress={exitFlow}
                 />
                 <ScrollView contentContainerStyle={styles.flexGrow1}>
-                    <ConfirmationPage
+                    <ConfirmationPageDefault
                         heading={translate('addPersonalBankAccount.updateSuccessTitle')}
                         description={translate('addPersonalBankAccount.updateSuccessMessage')}
-                        shouldShowButton
                         buttonText={translate('common.continue')}
+                        buttonSentryLabel={CONST.SENTRY_LABEL.SETTINGS_WALLET.UPDATE_PERSONAL_BANK_ACCOUNT_SUCCESS_CONTINUE}
                         onButtonPress={exitFlow}
-                        containerStyle={styles.h100}
                     />
                 </ScrollView>
             </ScreenWrapper>
@@ -274,7 +274,7 @@ function UpdatePersonalBankAccountPage() {
             shouldEnableMaxHeight
             testID={UpdatePersonalBankAccountPage.displayName}
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('addPersonalBankAccount.updatePersonalInfo')}
                 onBackButtonPress={handleBackButtonPress}
             />

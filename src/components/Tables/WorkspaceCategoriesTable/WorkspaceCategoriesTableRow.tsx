@@ -1,4 +1,5 @@
-import Avatar from '@components/Avatar';
+import UserAvatar from '@components/Avatar/UserAvatar';
+import {InlineTextEditCell} from '@components/EditableCell';
 import Icon from '@components/Icon';
 import Switch from '@components/Switch';
 import Table from '@components/Table';
@@ -20,23 +21,28 @@ import {View} from 'react-native';
 import type {WorkspaceCategoryTableRowData} from '.';
 
 type WorkspaceCategoriesTableRowProps = {
-    /** Data about the category */
     item: WorkspaceCategoryTableRowData;
-
-    /** The index of the row relative to all other rows */
     rowIndex: number;
-
-    /** Whether to use narrow table row layout */
     shouldUseNarrowTableLayout: boolean;
 
     /** Whether the GL Code column is visible on web screens or not */
     shouldShowGLCodeColumn: boolean;
 
+    /** Whether the Payroll Code column is visible on web screens or not */
+    shouldShowPayrollCodeColumn: boolean;
+
     /** Whether the approver column is visible on web screens or not */
     shouldShowApproverColumn: boolean;
 };
 
-export default function WorkspaceCategoriesTableRow({rowIndex, shouldUseNarrowTableLayout, shouldShowGLCodeColumn, shouldShowApproverColumn, item}: WorkspaceCategoriesTableRowProps) {
+export default function WorkspaceCategoriesTableRow({
+    rowIndex,
+    shouldUseNarrowTableLayout,
+    shouldShowGLCodeColumn,
+    shouldShowPayrollCodeColumn,
+    shouldShowApproverColumn,
+    item,
+}: WorkspaceCategoriesTableRowProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -47,6 +53,7 @@ export default function WorkspaceCategoriesTableRow({rowIndex, shouldUseNarrowTa
         item.name,
         item.enabled ? translate('common.enabled') : translate('common.disabled'),
         shouldShowGLCodeColumn && item.glCode ? `${translate('workspace.categories.glCode')}: ${item.glCode}` : null,
+        shouldShowPayrollCodeColumn && item.payrollCode ? `${translate('workspace.categories.payrollCode')}: ${item.payrollCode}` : null,
         shouldShowApproverColumn && item.approverDisplayName ? `${translate('common.approver')}: ${item.approverDisplayName}` : null,
     ]
         .filter(Boolean)
@@ -73,10 +80,11 @@ export default function WorkspaceCategoriesTableRow({rowIndex, shouldUseNarrowTa
                         style={[styles.flex1, styles.flexRow, styles.alignItemsCenter]}
                         {...getCellAccessibilityProps(isTableSemanticsEnabled)}
                     >
-                        <TextWithTooltip
-                            shouldShowTooltip
-                            numberOfLines={1}
-                            text={item.name}
+                        <InlineTextEditCell
+                            value={item.name}
+                            accessibilityLabel={translate('common.name')}
+                            canEdit={item.canEditName && !item.disabled}
+                            onSave={item.onRenameName}
                         />
                     </View>
 
@@ -93,6 +101,19 @@ export default function WorkspaceCategoriesTableRow({rowIndex, shouldUseNarrowTa
                         </View>
                     )}
 
+                    {!shouldUseNarrowTableLayout && shouldShowPayrollCodeColumn && (
+                        <View
+                            style={[styles.flex1, styles.flexRow, styles.alignItemsCenter]}
+                            {...getCellAccessibilityProps(isTableSemanticsEnabled)}
+                        >
+                            <TextWithTooltip
+                                shouldShowTooltip
+                                numberOfLines={1}
+                                text={item.payrollCode ?? ''}
+                            />
+                        </View>
+                    )}
+
                     {!shouldUseNarrowTableLayout && shouldShowApproverColumn && (
                         <View
                             style={[styles.flex1, styles.flexRow, styles.gap2, styles.alignItemsCenter]}
@@ -100,10 +121,9 @@ export default function WorkspaceCategoriesTableRow({rowIndex, shouldUseNarrowTa
                         >
                             {!!item.approverDisplayName && !!item.approverAccountID && (
                                 <>
-                                    <Avatar
-                                        name={item.approverDisplayName}
+                                    <UserAvatar
                                         source={item.approverAvatar}
-                                        type={CONST.ICON_TYPE_AVATAR}
+                                        accountID={item.approverAccountID}
                                         size={CONST.AVATAR_SIZE.XXX_SMALL}
                                     />
                                     <TextWithTooltip
@@ -125,6 +145,7 @@ export default function WorkspaceCategoriesTableRow({rowIndex, shouldUseNarrowTa
                             showLockIcon={item.isLocked}
                             disabled={item.disabled}
                             accessibilityLabel={`${translate('workspace.categories.enableCategory')}: ${item.name}`}
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.ROW_ENABLE_SWITCH}
                             onToggle={item.onToggleEnabled}
                         />
                     </View>

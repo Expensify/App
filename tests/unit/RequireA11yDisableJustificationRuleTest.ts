@@ -1,18 +1,7 @@
+import type * as A11yDisableJustificationRule from '../../eslint-plugin-local-rules/require-a11y-disable-justification';
+
 type Report = {
     messageId?: string;
-};
-
-type RuleContext = {
-    getSourceCode: () => {
-        getAllComments: () => Comment[];
-    };
-    report: (report: Report) => void;
-};
-
-type RuleModule = {
-    create: (context: RuleContext) => {
-        Program: () => void;
-    };
 };
 
 type Comment = {
@@ -23,7 +12,7 @@ type Comment = {
     };
 };
 
-const rule = require('../../eslint-plugin-local-rules/require-a11y-disable-justification') as RuleModule;
+const rule = jest.requireActual<typeof A11yDisableJustificationRule>('../../eslint-plugin-local-rules/require-a11y-disable-justification');
 
 function createComment(value: string): Comment {
     return {
@@ -97,5 +86,17 @@ describe('require-a11y-disable-justification', () => {
         const reports = runRule([' eslint-disable no-console ']);
 
         expect(reports).toHaveLength(0);
+    });
+
+    it('checks accessibility rule names without regard to case', () => {
+        // Given an accessibility disable written in uppercase
+        const comment = ' ESLINT-DISABLE REACT-NATIVE-A11Y/foo ';
+
+        // When the comment has no justification
+        const reports = runRule([comment]);
+
+        // Then the rule still reports it
+        expect(reports).toHaveLength(1);
+        expect(reports.at(0)?.messageId).toBe('missingIssueOrRationale');
     });
 });

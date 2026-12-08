@@ -6,13 +6,13 @@ import useFormErrorManagement from '@components/MoneyRequestConfirmationList/hoo
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
-import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 
 import type * as ReactNavigationModule from '@react-navigation/native';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import createMock from '../../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@react-navigation/native', () => {
@@ -26,26 +26,19 @@ jest.mock('@react-navigation/native', () => {
 type Params = Parameters<typeof useFormErrorManagement>[0];
 
 const baseParams: Params = {
-    transaction: {transactionID: 'txn1', amount: 100, merchant: 'Coffee', comment: {}} as unknown as OnyxTypes.Transaction,
+    transaction: createMock<OnyxTypes.Transaction>({transactionID: 'txn1', amount: 100, merchant: 'Coffee', comment: {}}),
     transactionReport: undefined,
-    iouMerchant: 'Coffee',
     iouCategory: '',
-    iouAttendees: [],
     policy: undefined,
     policyTags: undefined,
     policyCategories: undefined,
-    currentUserPersonalDetails: {accountID: 1} as CurrentUserPersonalDetails,
     isEditingSplitBill: false,
-    isPolicyExpenseChat: false,
-    isScanRequest: false,
-    shouldShowMerchant: true,
     hasSmartScanFailed: false,
     didConfirmSplit: false,
     routeError: undefined,
     isTypeSplit: false,
     shouldShowReadOnlySplits: false,
-    isNewManualExpenseFlowEnabled: false,
-    isDistanceRequest: false,
+    isMissingAttendees: false,
 };
 
 function Wrapper({children}: {children: React.ReactNode}) {
@@ -71,22 +64,12 @@ describe('useFormErrorManagement', () => {
                     ...baseParams,
                     isEditingSplitBill: true,
                     hasSmartScanFailed: true,
-                    transaction: {transactionID: 'txn1', amount: 0, merchant: '', comment: {}, receipt: {state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED}} as unknown as OnyxTypes.Transaction,
-                    transactionReport: {type: CONST.REPORT.TYPE.IOU} as unknown as OnyxTypes.Report,
+                    transaction: createMock<OnyxTypes.Transaction>({transactionID: 'txn1', amount: 0, merchant: '', comment: {}, receipt: {state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED}}),
+                    transactionReport: createMock<OnyxTypes.Report>({type: CONST.REPORT.TYPE.IOU}),
                 }),
             {wrapper: Wrapper},
         );
         expect(result.current.shouldDisplayFieldError).toBe(true);
-    });
-
-    it('isMerchantRequired is true only for policyExpenseChat with non-scan request and shouldShowMerchant', () => {
-        const {result: required} = renderHook(() => useFormErrorManagement({...baseParams, isPolicyExpenseChat: true, isScanRequest: false, shouldShowMerchant: true}), {wrapper: Wrapper});
-        const {result: notRequired} = renderHook(
-            () => useFormErrorManagement({...baseParams, isPolicyExpenseChat: true, isScanRequest: true, shouldShowMerchant: true, isEditingSplitBill: false}),
-            {wrapper: Wrapper},
-        );
-        expect(required.current.isMerchantRequired).toBe(true);
-        expect(notRequired.current.isMerchantRequired).toBe(false);
     });
 
     it('clearFormErrors only clears the error when it matches the provided list', async () => {
@@ -103,48 +86,97 @@ describe('useFormErrorManagement', () => {
         expect(result.current.formError).toBe('');
     });
 
+    it('drops the error a confirm set once a later confirm asks for it to be cleared', () => {
+        // Given a confirm that was blocked by a category the workspace turned off
+        const {result} = renderHook(() => useFormErrorManagement(baseParams), {wrapper: Wrapper});
+        act(() => result.current.setConfirmError('violations.categoryOutOfPolicy'));
+        expect(result.current.formError).toBe('violations.categoryOutOfPolicy');
+
+        // When a later confirm is blocked by a field error instead
+        act(() => result.current.clearConfirmError());
+
+        // Then the error is dropped, since validation checks it again on the next confirm
+        expect(result.current.formError).toBe('');
+    });
+
+    it('keeps an error set outside validation when a confirm asks to clear its own', () => {
+        // Given a form error the distance rate check raised
+        const {result} = renderHook(() => useFormErrorManagement(baseParams), {wrapper: Wrapper});
+        act(() => result.current.setFormError('iou.error.invalidRate'));
+
+        // When a confirm blocked by a field error asks to clear its own error
+        act(() => result.current.clearConfirmError());
+
+        // Then the distance rate error stays, since validation doesn't check it again and it still has to block confirming
+        expect(result.current.formError).toBe('iou.error.invalidRate');
+    });
+
+    it('keeps an error that replaced the one a confirm set', () => {
+        // Given a confirm blocked by a category the workspace turned off, after which the distance rate check raised its own error
+        const {result} = renderHook(() => useFormErrorManagement(baseParams), {wrapper: Wrapper});
+        act(() => result.current.setConfirmError('violations.categoryOutOfPolicy'));
+        act(() => result.current.setFormError('iou.error.invalidRate'));
+
+        // When a confirm blocked by a field error asks to clear its own error
+        act(() => result.current.clearConfirmError());
+
+        // Then the distance rate error stays, since it is no longer the one the confirm set
+        expect(result.current.formError).toBe('iou.error.invalidRate');
+    });
+
     it('errorMessage returns routeError when present', () => {
         const {result} = renderHook(() => useFormErrorManagement({...baseParams, routeError: 'route.error.unreachable'}), {wrapper: Wrapper});
         expect(result.current.errorMessage).toBe('route.error.unreachable');
     });
 
-    it('errorMessage returns undefined for violations.missingAttendees on non-split flows', async () => {
+    it('errorMessage shows the form error, since the errors a field shows on itself never reach it', () => {
+        // Given a distance amount too large to submit, which has no input to show it on
         const {result} = renderHook(() => useFormErrorManagement(baseParams), {wrapper: Wrapper});
-        act(() => result.current.setFormError('violations.missingAttendees'));
-        expect(result.current.errorMessage).toBeUndefined();
-    });
 
-    it('errorMessage suppresses required/invalid amount errors in the new manual expense flow (surfaced inline)', () => {
-        const {result: required} = renderHook(() => useFormErrorManagement({...baseParams, isNewManualExpenseFlowEnabled: true}), {wrapper: Wrapper});
-        act(() => required.current.setFormError('common.error.fieldRequired'));
-        expect(required.current.errorMessage).toBeUndefined();
+        // When the form error is set
+        act(() => result.current.setFormError('iou.error.distanceAmountTooLarge'));
 
-        const {result: invalid} = renderHook(() => useFormErrorManagement({...baseParams, isNewManualExpenseFlowEnabled: true}), {wrapper: Wrapper});
-        act(() => invalid.current.setFormError('common.error.invalidAmount'));
-        expect(invalid.current.errorMessage).toBeUndefined();
-    });
-
-    it('errorMessage still shows required/invalid amount errors when the new manual expense flow is disabled', () => {
-        const {result} = renderHook(() => useFormErrorManagement({...baseParams, isNewManualExpenseFlowEnabled: false}), {wrapper: Wrapper});
-        act(() => result.current.setFormError('common.error.invalidAmount'));
+        // Then the footer shows it under the button
         expect(result.current.errorMessage).toBeDefined();
     });
 
-    it('errorMessage still shows the invalid amount error for a distance request in the new manual expense flow (no inline surface)', () => {
-        const {result} = renderHook(() => useFormErrorManagement({...baseParams, isNewManualExpenseFlowEnabled: true, isDistanceRequest: true}), {wrapper: Wrapper});
-        act(() => result.current.setFormError('common.error.invalidAmount'));
-        expect(result.current.errorMessage).toBeDefined();
+    it('keeps the missing-attendees error while attendees are missing and clears it once they are not', () => {
+        // Given a workspace split blocked in the footer because its category needs attendees it doesn't have
+        const {result, rerender} = renderHook((props: Params) => useFormErrorManagement(props), {
+            wrapper: Wrapper,
+            initialProps: {...baseParams, shouldShowReadOnlySplits: true, isMissingAttendees: true},
+        });
+        act(() => result.current.setConfirmError('violations.missingAttendees'));
+
+        // When the expense still misses attendees
+        rerender({...baseParams, shouldShowReadOnlySplits: true, isMissingAttendees: true});
+
+        // Then the footer keeps saying why the split is blocked
+        expect(result.current.formError).toBe('violations.missingAttendees');
+
+        // When a guest is added or the category changes, so no attendees are missing any more
+        rerender({...baseParams, shouldShowReadOnlySplits: true, isMissingAttendees: false});
+
+        // Then the error clears without another confirm
+        expect(result.current.formError).toBe('');
     });
 
-    it('errorMessage suppresses the invalid merchant error in the new manual expense flow (surfaced inline)', () => {
-        const {result} = renderHook(() => useFormErrorManagement({...baseParams, isNewManualExpenseFlowEnabled: true}), {wrapper: Wrapper});
-        act(() => result.current.setFormError('iou.error.invalidMerchant'));
-        expect(result.current.errorMessage).toBeUndefined();
-    });
+    const splitParams: Params = {...baseParams, isTypeSplit: true, shouldShowReadOnlySplits: false};
 
-    it('errorMessage still shows the invalid merchant error when the new manual expense flow is disabled', () => {
-        const {result} = renderHook(() => useFormErrorManagement({...baseParams, isNewManualExpenseFlowEnabled: false}), {wrapper: Wrapper});
-        act(() => result.current.setFormError('iou.error.invalidMerchant'));
-        expect(result.current.errorMessage).toBeDefined();
+    it('shows the footer errors of an editable split once the debounce settles', () => {
+        jest.useFakeTimers();
+        try {
+            // Given an editable split, whose footer reads the debounced form error
+            const {result} = renderHook(() => useFormErrorManagement(splitParams), {wrapper: Wrapper});
+
+            // When a form error is set and the debounce delay passes
+            act(() => result.current.setFormError('iou.error.noParticipantSelected'));
+            act(() => jest.advanceTimersByTime(CONST.TIMING.USE_DEBOUNCED_STATE_DELAY + 1));
+
+            // Then the footer shows it
+            expect(result.current.errorMessage).toBeDefined();
+        } finally {
+            jest.useRealTimers();
+        }
     });
 });

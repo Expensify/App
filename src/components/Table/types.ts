@@ -1,3 +1,5 @@
+import type {SearchColumnAlignment} from '@styles/utils';
+
 import type {FlashListProps, FlashListRef} from '@shopify/flash-list';
 import type {PropsWithChildren} from 'react';
 import type {StyleProp, TextStyle, ViewStyle} from 'react-native';
@@ -6,7 +8,7 @@ import type {FilterConfig, FilteringMethods, IsItemInFilterCallback} from './mid
 import type {HighlightingMethods} from './middlewares/highlight';
 import type {IsItemInSearchCallback, SearchingMethods} from './middlewares/searching';
 import type {SelectionMethods} from './middlewares/selection';
-import type {CompareItemsCallback, SortingMethods} from './middlewares/sorting';
+import type {ActiveSorting, CompareItemsCallback, SortingMethods, SortOrder} from './middlewares/sorting';
 
 /**
  * Defines the required minimum shape for each row of data in the table
@@ -29,6 +31,9 @@ type TableColumnStyling = {
     /** Optional flex value to control the column's width relative to other columns. */
     flex?: number;
 
+    /** Where the heading's label sits. The column menu's caret takes the side away from it. Defaults to the start. */
+    alignment?: SearchColumnAlignment;
+
     /** Optional custom styles for the column container. */
     containerStyles?: StyleProp<ViewStyle>;
 
@@ -37,11 +42,65 @@ type TableColumnStyling = {
 };
 
 /**
+ * A run of text inside a cell, described well enough to measure how wide it renders.
+ */
+type MeasurableCellContent = {
+    /** The text rendered in the cell. */
+    text: string;
+
+    /** Font size the text renders at. Defaults to the app's normal text size. */
+    fontSize?: number;
+
+    /** Font weight the text renders at. Defaults to the normal weight. */
+    fontWeight?: string;
+
+    /** Width of non-text content rendered right after the text on this row only, e.g. a badge. */
+    trailingWidth?: number;
+};
+
+/**
+ * Describes how to size a column from its content, used when the table opts into dynamic column widths via
+ * `shouldUseDynamicColumns`. Columns that omit this are sized from their header label alone.
+ */
+type TableColumnDynamicSizing<DataType extends TableData = TableData> = {
+    /**
+     * The text runs rendered in this column's cell for a row. The widest measurement across every row drives the
+     * column's content width, so return every run that can be the widest one (e.g. both lines of a two-line cell).
+     */
+    getContentToMeasure: (item: DataType) => MeasurableCellContent[];
+
+    /** Width of the cell's non-text content, e.g. an avatar plus its gap. */
+    extraWidth?: number;
+
+    /** Whether this column's values come from a fixed set (a role, a status), so it always fits them in full and never truncates. */
+    shouldFitContent?: boolean;
+
+    /**
+     * Narrowest width this column may be squeezed or dragged to, capped at its content width. Raises the usual readable
+     * floor, never lowers it. Omitted to use that floor alone.
+     */
+    minWidth?: number;
+
+    /**
+     * Narrowest width a drag may give this column. Set when the cell keeps content that does not truncate, so the
+     * usual drag bound would paint it over the next column. Omitted to use the usual drag bound.
+     */
+    dragMinWidth?: number;
+
+    /**
+     * Largest width this column may claim. Uncapped by default, so content that doesn't fit scrolls the table rather
+     * than truncating. Set this on a column that should truncate instead of widening the table any further.
+     */
+    maxWidth?: number;
+};
+
+/**
  * Defines the configuration for a single table column.
  *
  * @template ColumnKey - A string literal type representing the valid column keys.
+ * @template DataType - The type of items in the table's data array.
  */
-type TableColumn<ColumnKey extends string = string> = {
+type TableColumn<ColumnKey extends string = string, DataType extends TableData = TableData> = {
     /** Unique identifier for the column, used for sorting and data binding. */
     key: ColumnKey;
 
@@ -56,6 +115,9 @@ type TableColumn<ColumnKey extends string = string> = {
 
     /** Optional styling configuration for the column. */
     styling?: TableColumnStyling;
+
+    /** Optional configuration for sizing this column from its content. Only read when the table sets `shouldUseDynamicColumns`. */
+    dynamicSizing?: TableColumnDynamicSizing<DataType>;
 };
 
 type TableRow<DataType extends TableData> = DataType & {
@@ -155,8 +217,34 @@ type TableProps<DataType extends TableData, ColumnKey extends string = string, F
          */
         shouldEnableSelectionInNarrowPaneModal?: boolean;
 
+        /**
+         * Whether selection is always on, so checkboxes show from the start instead of being hidden behind a long
+         * press on small screens. Set this for a table whose only purpose is picking rows. Such a table also leaves
+         * the app wide selection mode untouched, so no other screen can clear its selection.
+         */
+        shouldAlwaysEnableSelection?: boolean;
+
+        /** Whether the selection survives a change to the search string or the filters, e.g. when rows are confirmed in one batch. */
+        shouldPreserveSelectionOnSearchAndFilter?: boolean;
+
+        /** Whether `ListFooterComponent` renders as a continuation of the rows, so it owns the rounded bottom corners instead of the last row. */
+        shouldFooterRenderAsLastRow?: boolean;
+
         /** Column configuration defining what columns to display and how. */
-        columns: Array<TableColumn<ColumnKey>>;
+        columns: Array<TableColumn<ColumnKey, DataType>>;
+
+        /**
+         * Whether columns should be sized from their content instead of being split equally. Columns describe what to
+         * measure through `TableColumn.dynamicSizing`. Web-only and wide-layout-only: narrow layouts render as cards, and
+         * native can't measure text synchronously, so both keep the equal-width layout.
+         */
+        shouldUseDynamicColumns?: boolean;
+
+        /**
+         * Enables column resizing and keys the stored widths. Requires `shouldUseDynamicColumns`, the `resizableTableColumns` beta, and works on web in the wide layout only.
+         * Name it after the column set, not the screen, so tables with the same columns share widths.
+         */
+        columnResizingID?: string;
 
         /** Optional filter configuration for dropdown filters. */
         filters?: FilterConfig<FilterKey>;
@@ -167,8 +255,8 @@ type TableProps<DataType extends TableData, ColumnKey extends string = string, F
         /** Optional initial column to sort by on mount. */
         initialSortColumn?: ColumnKey;
 
-        /** Optional column to force-sort by when the table switches to narrow layout. The wide-layout sorting is restored when leaving narrow layout. */
-        narrowLayoutSortColumn?: ColumnKey;
+        /** Optional initial sort order to apply to `initialSortColumn` on mount. Defaults to ascending. */
+        initialSortOrder?: SortOrder;
 
         /** Optional initial search string to apply on mount. */
         initialSearchString?: string;
@@ -198,11 +286,13 @@ type TableProps<DataType extends TableData, ColumnKey extends string = string, F
         /** Ref to access table methods programmatically. */
         ref?: React.Ref<TableHandle<DataType, ColumnKey, FilterKey>>;
 
-        /** Callback when an option is selected */
         onRowSelectionChange?: (selectedRowKeys: string[]) => void;
 
         /** Optional callback fired when the active search string changes. */
         onSearchStringChange?: (searchString: string) => void;
+
+        /** Optional callback fired when the active sorting configuration changes. */
+        onSortingChange?: (sorting: ActiveSorting<ColumnKey>) => void;
     }>;
 
 export type {
@@ -214,6 +304,7 @@ export type {
     TableHandle,
     TableProps,
     SharedListProps,
+    ActiveSorting,
     CompareItemsCallback,
     IsItemInFilterCallback,
     IsItemInSearchCallback,

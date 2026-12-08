@@ -76,11 +76,6 @@ const DotLottieAnimations = {
         h: 120,
         backgroundColor: colors.blue700,
     },
-    Plane: {
-        file: require<LottieViewProps['source']>('@assets/animations/Plane.lottie'),
-        w: 180,
-        h: 200,
-    },
     TripsEmptyState: {
         file: require<LottieViewProps['source']>('@assets/animations/TripsEmptyState.lottie'),
         w: 375,
@@ -96,21 +91,10 @@ const DotLottieAnimations = {
         w: 204,
         h: 204,
     },
-    SpendAnalysis: {
-        file: require<LottieViewProps['source']>('@assets/animations/SpendAnalysis.lottie'),
-        w: 440,
-        h: 240,
-        backgroundColor: colors.pink700,
-    },
-    ExpenseAssistant: {
-        file: require<LottieViewProps['source']>('@assets/animations/ExpenseAssistant.lottie'),
-        w: 440,
-        h: 240,
-    },
-    CustomAgents: {
-        file: require<LottieViewProps['source']>('@assets/animations/CustomAgents.lottie'),
-        w: 440,
-        h: 240,
+    SparkleRotate: {
+        file: require<LottieViewProps['source']>('@assets/animations/SparkleRotate.lottie'),
+        w: 120,
+        h: 120,
     },
     ConciergeThinkingScanGradient: {
         file: require<LottieViewProps['source']>('@assets/animations/ConciergeThinkingScanGradient.lottie'),

@@ -1,20 +1,20 @@
 import Icon from '@components/Icon';
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
+import MenuItem from '@components/MenuItem';
 
+import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
-import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {formatCancelledDescription, getTripReservationIcon} from '@libs/TripReservationUtils';
 
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
-import ROUTES from '@src/ROUTES';
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Reservation} from '@src/types/onyx/Transaction';
 
 import {differenceInCalendarDays} from 'date-fns';
@@ -83,9 +83,8 @@ function getTypeIdentifier(reservation: Reservation): string {
 function UpcomingTravelItem({reservation: upcomingReservation}: UpcomingTravelItemProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
-    const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const {cardPaddingHorizontal} = useLayoutSpacing();
     const expensifyIcons = useMemoizedLazyExpensifyIcons([
         'Plane',
         'PlaneCircleSlash',
@@ -107,33 +106,37 @@ function UpcomingTravelItem({reservation: upcomingReservation}: UpcomingTravelIt
     const subtitle = typeId ? `${relativeTime} ${CONST.DOT_SEPARATOR} ${typeId}` : relativeTime;
 
     const handlePress = () => {
-        Navigation.navigate(ROUTES.TRAVEL_TRIP_DETAILS.getRoute(reportID, transactionID, reservation.reservationID, sequenceIndex));
+        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.TRAVEL_TRIP_DETAILS.getRoute(reportID, transactionID, reservation.reservationID, sequenceIndex)));
     };
 
     return (
-        <MenuItemWithTopDescription
-            description={formatCancelledDescription(translate('iou.canceled'), subtitle, isCancelled)}
-            title={title}
-            titleStyle={isCancelled ? [styles.textBold, styles.textSupporting] : styles.textBold}
+        <MenuItem.Root
+            sentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.UPCOMING_TRAVEL_ITEM}
             accessibilityLabel={isCancelled ? `${formatCancelledDescription(translate('iou.canceled'), subtitle, isCancelled)} ${title}` : undefined}
             onPress={handlePress}
-            shouldShowRightIcon
-            leftComponent={
-                <View style={[styles.homeWidgetIconContainer, StyleUtils.getBackgroundColorStyle(theme.border)]}>
-                    <Icon
-                        src={reservationIcon}
-                        width={variables.iconSizeNormal}
-                        height={variables.iconSizeNormal}
-                        fill={theme.icon}
-                    />
-                </View>
-            }
-            wrapperStyle={[styles.alignItemsCenter, shouldUseNarrowLayout ? styles.ph5 : styles.ph8]}
-            hasSubMenuItems
-            viewMode={CONST.OPTION_MODE.COMPACT}
-            rightIconWrapperStyle={styles.pl2}
-            shouldCheckActionAllowedOnPress={false}
-        />
+            style={cardPaddingHorizontal}
+            isCompact
+        >
+            <MenuItem.Row>
+                <MenuItem.Leading>
+                    <View style={styles.widgetItemIconContainer}>
+                        <Icon
+                            src={reservationIcon}
+                            width={variables.iconSizeNormal}
+                            height={variables.iconSizeNormal}
+                            fill={theme.icon}
+                        />
+                    </View>
+                </MenuItem.Leading>
+                <MenuItem.Content>
+                    <MenuItem.FieldName>{formatCancelledDescription(translate('iou.canceled'), subtitle, isCancelled)}</MenuItem.FieldName>
+                    <MenuItem.FieldValue style={isCancelled ? [styles.textBold, styles.textSupporting] : styles.textBold}>{title}</MenuItem.FieldValue>
+                </MenuItem.Content>
+                <MenuItem.Trailing>
+                    <MenuItem.Chevron />
+                </MenuItem.Trailing>
+            </MenuItem.Row>
+        </MenuItem.Root>
     );
 }
 

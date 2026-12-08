@@ -120,14 +120,21 @@ const authorizeActor = fromPromise<AuthorizeOutput, AuthorizeInput>(async ({inpu
 
 /**
  * Calls the scenario's backend API command (e.g. approving the transaction) with the signed challenge and
- * returns its result. The request can't be taken back once sent, so stopping this actor never aborts it. No
- * rollback happens after the action fails, matching `registerCredentialActor`'s contract.
+ * returns its result. A request can't be taken back once sent, so the abort signal only reaches the local
+ * work an action can still skip (e.g. `AddToDigitalWallet` opening the native wallet sheet). It fires when the
+ * machine aborts the controller on a confirmed cancel, and when this actor is stopped. No rollback happens
+ * after the action fails, matching `registerCredentialActor`'s contract.
  */
-const executeScenarioActionActor = fromPromise<ExecuteScenarioActionOutput, ExecuteScenarioActionInput>(async ({input}) => {
-    const scenarioResult = await input.runScenarioAction({
-        signedChallenge: input.signedChallenge,
-        authenticationMethod: input.authenticationMethod.marqetaValue,
-    });
+const executeScenarioActionActor = fromPromise<ExecuteScenarioActionOutput, ExecuteScenarioActionInput>(async ({input, signal}) => {
+    const {abortController} = input;
+    signal.addEventListener('abort', () => abortController.abort(), {once: true});
+    const scenarioResult = await input.runScenarioAction(
+        {
+            signedChallenge: input.signedChallenge,
+            authenticationMethod: input.authenticationMethod.marqetaValue,
+        },
+        {signal: abortController.signal},
+    );
     addMFABreadcrumb('Scenario action completed', scenarioResult.success ? {success: true} : scenarioResult.error, scenarioResult.success ? 'info' : 'error');
     if (!scenarioResult.success) {
         return scenarioResult;

@@ -14,23 +14,71 @@ import {
 } from '@libs/actions/PersistedRequests';
 import {flushQueue, isEmpty} from '@libs/actions/QueuedOnyxUpdates';
 import {isClientTheLeader} from '@libs/ActiveClientManager';
+import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import Log from '@libs/Log';
 import {getIsOffline as isOfflineNetwork, subscribe as subscribeToNetworkState} from '@libs/NetworkState';
 import {processWithMiddleware} from '@libs/Request';
 import RequestThrottle from '@libs/RequestThrottle';
-import {logReceiptEnqueued, RECEIPT_BEARING_COMMANDS} from '@libs/telemetry/ReceiptObservability';
+import {logReceiptEnqueued, logReceiptGaveUp, logReceiptRolledBack, RECEIPT_BEARING_COMMANDS} from '@libs/telemetry/ReceiptObservability';
+import type {QueuedReceipt} from '@libs/telemetry/ReceiptObservability';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type OnyxRequest from '@src/types/onyx/Request';
 import type {AnyOnyxUpdate, AnyRequest, ConflictData} from '@src/types/onyx/Request';
+import type Response from '@src/types/onyx/Response';
 
 import type {OnyxKey, OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
+import isUnauthorizedSupportalResponse from './isUnauthorizedSupportalResponse';
+
 let shouldFailAllRequests: boolean;
+const reportsWithProcessedOfflineComments = new Map<string, string>();
+const OFFLINE_COMMENT_COMMANDS = new Set<string>([WRITE_COMMANDS.ADD_COMMENT, WRITE_COMMANDS.ADD_ATTACHMENT, WRITE_COMMANDS.ADD_TEXT_AND_ATTACHMENT]);
+
+// Read when a response resolves rather than during render, so there is no component to pass it in from
+// and no render pass for useOnyx to hook into.
+let hasLoadedApp = false;
+Onyx.connectWithoutView({
+    key: ONYXKEYS.HAS_LOADED_APP,
+    callback: (value) => {
+        hasLoadedApp = value ?? false;
+    },
+});
+
+/** Retires a local Concierge turn when its queued write is dropped instead of reaching the server. */
+function completeFailedConciergeTurn(request: AnyRequest) {
+    if (!request.conciergeProcessingReportID || typeof request.data?.reportActionID !== 'string') {
+        return;
+    }
+    AgentZeroOptimisticStore.completeTurn(request.data.reportActionID);
+}
+
+// None of the prompting modules leave a mark on the response, so each branch below names the one that owns the prompt.
+function hasResponseAlreadyPromptedUser<TKey extends OnyxKey>(response: Response<TKey> | void): boolean {
+    const jsonCode = response?.jsonCode;
+
+    // A middleware consumed the response instead of passing it on, the way handleDeletedAccount does when it signs the user out.
+    if (!jsonCode) {
+        return true;
+    }
+
+    // HttpUtils.alertUser shows the update prompt.
+    if (jsonCode === CONST.JSON_CODE.UPDATE_REQUIRED) {
+        return true;
+    }
+
+    // SupportalPermission shows the supportal denial.
+    return isUnauthorizedSupportalResponse(response);
+}
+
+function shouldShowOpenAppFailureModal<TKey extends OnyxKey>(command: string, response: Response<TKey> | void): boolean {
+    return command === WRITE_COMMANDS.OPEN_APP && !hasLoadedApp && response?.jsonCode !== CONST.JSON_CODE.SUCCESS && !hasResponseAlreadyPromptedUser(response);
+}
+
 // Use connectWithoutView since this is for network data and don't affect to any UI
 Onyx.connectWithoutView({
     key: ONYXKEYS.NETWORK,
@@ -69,6 +117,70 @@ function setIsReadyPromisePending() {
         };
     });
     isReadyPromisePending = true;
+}
+
+// A deferred write (API.writeWhenReady) isn't on the queue yet, so nothing else holds the gate for it.
+let deferredWriteClaims = 0;
+let deferredWritesLanded: Promise<void> = Promise.resolve();
+let resolveDeferredWritesLanded: (() => void) | undefined;
+// Bumped by resetQueue() so claims it wiped can't decrement a later one's count.
+let deferredWriteGeneration = 0;
+let pendingNetworkStateChange: Promise<void> | undefined;
+let unsubscribePendingNetworkStateChange: (() => void) | undefined;
+
+/** One shared wake-up for every READ parked on the gate, rather than a subscription per caller. */
+function whenNetworkStateChanges(): Promise<void> {
+    pendingNetworkStateChange ??= new Promise<void>((resolve) => {
+        const unsubscribe = subscribeToNetworkState(() => {
+            unsubscribe();
+            unsubscribePendingNetworkStateChange = undefined;
+            pendingNetworkStateChange = undefined;
+            resolve();
+        });
+        unsubscribePendingNetworkStateChange = unsubscribe;
+    });
+
+    return pendingNetworkStateChange;
+}
+
+/**
+ * Sole writer of the count, so deferredWritesLanded is pending exactly while claims are outstanding -
+ * resolving it early would spin waitForIdle().
+ */
+function setDeferredWriteClaims(count: number) {
+    if (count > 0 && deferredWriteClaims === 0) {
+        deferredWritesLanded = new Promise<void>((resolve) => {
+            resolveDeferredWritesLanded = resolve;
+        });
+    }
+
+    deferredWriteClaims = Math.max(0, count);
+
+    if (deferredWriteClaims === 0) {
+        resolveDeferredWritesLanded?.();
+        resolveDeferredWritesLanded = undefined;
+        deferredWritesLanded = Promise.resolve();
+    }
+}
+
+/**
+ * Holds the read gate for a write that hasn't been pushed yet. Returns a callback to run once the write
+ * has reached the queue - or definitely won't - after which the queue's own gate takes over.
+ */
+function claimReadGateForDeferredWrite(): () => void {
+    const generation = deferredWriteGeneration;
+    setDeferredWriteClaims(deferredWriteClaims + 1);
+    Log.info('[SequentialQueue] Deferred write claimed the read gate', false, {claims: deferredWriteClaims});
+
+    let hasSettled = false;
+    return () => {
+        if (hasSettled || generation !== deferredWriteGeneration) {
+            return;
+        }
+        hasSettled = true;
+        setDeferredWriteClaims(deferredWriteClaims - 1);
+        Log.info('[SequentialQueue] Deferred write released the read gate', false, {claims: deferredWriteClaims});
+    };
 }
 
 let isSequentialQueueRunning = false;
@@ -297,6 +409,33 @@ function process(): Promise<void> {
         return Promise.resolve();
     }
 
+    // Messages sent offline get their real time from the server on replay, which is newer than the time the
+    // queued read carries. That leaves the report unread, so move the read up to our own message's time.
+    // Out of scope: a read queued before the comment (it stays ahead in the queue), a message from someone
+    // else in the same window, and losing the change below if the app is killed before the request is sent.
+    if (requestToProcess.command === WRITE_COMMANDS.READ_NEWEST_ACTION && requestToProcess.initiatedOffline) {
+        const reportID = requestToProcess.data?.reportID;
+
+        // Marking a message unread must always win, so skip everything while one is queued for this report.
+        const hasPendingSameReportMarkAsUnread =
+            typeof reportID === 'string' && getAllPersistedRequests().some((request) => request.command === WRITE_COMMANDS.MARK_AS_UNREAD && request.data?.reportID === reportID);
+        if (typeof reportID === 'string' && !hasPendingSameReportMarkAsUnread && reportsWithProcessedOfflineComments.has(reportID)) {
+            const recordedTime = reportsWithProcessedOfflineComments.get(reportID);
+            const currentLastReadTime = typeof requestToProcess.data?.lastReadTime === 'string' ? requestToProcess.data.lastReadTime : '';
+            if (recordedTime && recordedTime > currentLastReadTime) {
+                requestToProcess.data = {
+                    ...requestToProcess.data,
+                    lastReadTime: recordedTime,
+                };
+
+                // eslint-disable-next-line rulesdir/prefer-actions-set-data -- fixing this queue's own request value, not general report state
+                Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {lastReadTime: recordedTime});
+            }
+
+            // Keep the entry: a retried request comes back with the old time and needs fixing again.
+        }
+    }
+
     Log.info('[SequentialQueue] Starting to process request', false, {
         command: requestToProcess.command,
         isRollback: requestToProcess.isRollback ?? false,
@@ -306,6 +445,41 @@ function process(): Promise<void> {
     // Set the current request to a promise awaiting its processing so that getCurrentRequest can be used to take some action after the current request has processed.
     currentRequestPromise = processWithMiddleware(requestToProcess, true)
         .then((response) => {
+            // Remember the server time of messages sent offline, for the read above.
+            if (requestToProcess.initiatedOffline && OFFLINE_COMMENT_COMMANDS.has(requestToProcess.command)) {
+                const reportID = requestToProcess.data?.reportID;
+                const reportActionID = requestToProcess.data?.reportActionID;
+                if (typeof reportID === 'string' && typeof reportActionID === 'string') {
+                    let serverTimestamp = '';
+
+                    // Match our own reportActionID, not the report's lastVisibleActionCreated, which can be
+                    // someone else's newer action. No match means we record nothing.
+                    for (const update of response?.onyxData ?? []) {
+                        if (update.key !== `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`) {
+                            continue;
+                        }
+                        const value: unknown = update.value;
+                        if (!value || typeof value !== 'object') {
+                            continue;
+                        }
+                        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the value is a map of report actions, and the action we read is checked below
+                        const actionValue: unknown = (value as Record<string, unknown>)[reportActionID];
+                        if (!actionValue || typeof actionValue !== 'object' || !('created' in actionValue)) {
+                            continue;
+                        }
+                        const created = actionValue.created;
+                        if (typeof created === 'string' && created > serverTimestamp) {
+                            serverTimestamp = created;
+                        }
+                    }
+
+                    const currentMax = reportsWithProcessedOfflineComments.get(reportID) ?? '';
+                    if (serverTimestamp && serverTimestamp > currentMax) {
+                        reportsWithProcessedOfflineComments.set(reportID, serverTimestamp);
+                    }
+                }
+            }
+
             Log.info('[SequentialQueue] Request processed successfully', false, {
                 command: requestToProcess.command,
                 shouldPauseQueue: response?.shouldPauseQueue ?? false,
@@ -334,6 +508,9 @@ function process(): Promise<void> {
                     queueFlushedDataLength: requestToProcess.queueFlushedData.length,
                 });
                 saveQueueFlushedData(...requestToProcess.queueFlushedData);
+            } else if (shouldShowOpenAppFailureModal(requestToProcess.command, response)) {
+                Log.info('[SequentialQueue] OpenApp resolved with an app-level error, showing the failure modal', false, {jsonCode: response?.jsonCode});
+                setIsOpenAppFailureModalOpen(true);
             }
 
             sequentialQueueRequestThrottle.clear();
@@ -352,8 +529,12 @@ function process(): Promise<void> {
             // On sign out we cancel any in flight requests from the user. Since that user is no longer signed in their requests should not be retried.
             // Duplicate records don't need to be retried as they just mean the record already exists on the server
             if (error.name === CONST.ERROR.REQUEST_CANCELLED || error.message === CONST.ERROR.DUPLICATE_RECORD || shouldFailAllRequests) {
+                if (error.name === CONST.ERROR.REQUEST_CANCELLED || shouldFailAllRequests) {
+                    completeFailedConciergeTurn(requestToProcess);
+                }
                 if (shouldFailAllRequests) {
                     const onyxUpdates = [...(requestToProcess.failureData ?? []), ...(requestToProcess.finallyData ?? [])] as AnyOnyxUpdate[];
+                    logReceiptRolledBack({command: requestToProcess.command, data: requestToProcess.data, failureData: requestToProcess.failureData, trigger: 'failAll'});
                     Log.info('[SequentialQueue] Applying failure and finally data because shouldFailAllRequests', false, {
                         command: requestToProcess.command,
                         updatesCount: onyxUpdates.length,
@@ -415,6 +596,18 @@ function process(): Promise<void> {
                         command: requestToProcess.command,
                         errorMessage: error.message,
                     });
+                    const receiptData = (requestToProcess.data ?? {}) as {transactionID?: string; receipt?: {receiptTraceId?: string}};
+                    if (RECEIPT_BEARING_COMMANDS.has(requestToProcess.command) && receiptData.receipt) {
+                        logReceiptGaveUp({
+                            receiptTraceId: receiptData.receipt.receiptTraceId,
+                            transactionID: receiptData.transactionID,
+                            command: requestToProcess.command,
+                            errorMessage: error.message,
+                            errorName: error.name,
+                        });
+                    }
+                    logReceiptRolledBack({command: requestToProcess.command, data: requestToProcess.data, failureData: requestToProcess.failureData, trigger: 'gaveUp'});
+                    completeFailedConciergeTurn(requestToProcess);
                     Onyx.update(requestToProcess.failureData ?? []);
                     endPersistedRequestAndRemoveFromQueue(requestToProcess);
                     sequentialQueueRequestThrottle.clear();
@@ -512,15 +705,12 @@ function flush(shouldResetPromise = true) {
     // Use connectWithoutView since this is for network queue and don't affect to any UI
     const connection = Onyx.connectWithoutView({
         key: ONYXKEYS.PERSISTED_REQUESTS,
-        // We exceptionally opt out of reusing the connection here to avoid extra callback calls due to
-        // an existing connection already made in PersistedRequests.ts.
-        reuseConnection: false,
         callback: () => {
             Log.info('[SequentialQueue] PERSISTED_REQUESTS loaded, starting process()', false, {
                 requestsLength: getAllPersistedRequests().length,
                 ongoingCommand: getPersistedOngoingRequest()?.command ?? 'null',
             });
-            Onyx.disconnect(connection);
+            connection.unsubscribe();
             process().finally(() => {
                 const remainingPersistedRequests = getAllPersistedRequests().length;
                 const hasOngoingRequest = !!getPersistedOngoingRequest();
@@ -532,6 +722,11 @@ function flush(shouldResetPromise = true) {
                 });
 
                 isSequentialQueueRunning = false;
+
+                if (!hasRemainingRequests) {
+                    reportsWithProcessedOfflineComments.clear();
+                }
+
                 // Use isOfflineNetwork() — not isQueuePaused — to decide whether to resolve isReadyPromise.
                 // isQueuePaused is true for both offline pauses AND shouldPauseQueue (data gap sync).
                 // For shouldPauseQueue, WRITEs are still pending so READs must wait (don't resolve).
@@ -651,12 +846,16 @@ async function handleConflictActions<TKey extends OnyxKey>(conflictAction: Confl
             willPushNewRequest: conflictAction.pushNewRequest ?? false,
             hasNextAction: !!conflictAction.nextAction,
         });
-        await deletePersistedRequestsByIndices(conflictAction.indices);
+        const deletion = deletePersistedRequestsByIndices(conflictAction.indices);
         if (conflictAction.pushNewRequest) {
             Log.info('[SequentialQueue] Pushing new request after delete', false, {
                 command: newRequest.command,
             });
-            await savePersistedRequest(newRequest);
+            // Both calls update the queue in memory before returning. Append before awaiting persistence so a request
+            // queued in the meantime cannot be saved and sent ahead of this one.
+            await Promise.all([deletion, savePersistedRequest(newRequest)]);
+        } else {
+            await deletion;
         }
         if (conflictAction.nextAction) {
             Log.info('[SequentialQueue] Processing next conflict action', false, {
@@ -686,11 +885,12 @@ async function push<TKey extends OnyxKey>(newRequest: OnyxRequest<TKey>): Promis
     if (RECEIPT_BEARING_COMMANDS.has(newRequest.command)) {
         const data = (newRequest.data ?? {}) as {
             transactionID?: string;
-            receipt?: {receiptTraceId?: string};
+            receipt?: QueuedReceipt;
         };
         if (data.receipt) {
+            data.receipt.receiptEnqueuedAt = Date.now();
             logReceiptEnqueued({
-                receiptTraceId: data.receipt.receiptTraceId,
+                receipt: data.receipt,
                 transactionID: data.transactionID,
                 command: newRequest.command,
                 persistedQueueLength: currentRequests.length,
@@ -772,9 +972,19 @@ function getCurrentRequest(): Promise<void> {
 }
 
 /**
- * Returns a promise that resolves when the sequential queue is done processing all persisted write requests.
+ * Resolves when the queue is done processing all persisted write requests, deferred writes included.
+ * Skipped while offline, where the queue can't run and push()/flush() open the gate for the same reason.
  */
-function waitForIdle(): Promise<unknown> {
+async function waitForIdle(): Promise<unknown> {
+    while (deferredWriteClaims > 0 && !isOfflineNetwork()) {
+        Log.info('[SequentialQueue] READ is waiting on a deferred write', false, {claims: deferredWriteClaims});
+        // The waits are deliberately sequential, each one re-checks the claim count and the
+        // network, so going offline releases READs and coming back re-parks them.
+        // eslint-disable-next-line no-await-in-loop
+        await Promise.race([deferredWritesLanded, whenNetworkStateChanges()]);
+    }
+
+    // Read after the wait, the deferred write's push() has re-closed the gate by now.
     return isReadyPromise;
 }
 
@@ -791,9 +1001,15 @@ function resetQueue(): void {
     isReadyPromise = Promise.resolve();
     isReadyPromisePending = false;
     resolveIsReadyPromise = undefined;
+    deferredWriteGeneration += 1;
+    setDeferredWriteClaims(0);
+    unsubscribePendingNetworkStateChange?.();
+    unsubscribePendingNetworkStateChange = undefined;
+    pendingNetworkStateChange = undefined;
 }
 
 export {
+    claimReadGateForDeferredWrite,
     flush,
     getCurrentRequest,
     isPaused,

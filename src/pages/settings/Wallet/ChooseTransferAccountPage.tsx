@@ -1,8 +1,7 @@
-import FullscreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Icon from '@components/Icon';
 import getBankIcon from '@components/Icon/BankIcons';
-import MenuItem from '@components/MenuItem';
+import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
@@ -15,7 +14,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getLastFourDigits} from '@libs/BankAccountUtils';
 import Navigation from '@libs/Navigation/Navigation';
-import type {SkeletonSpanReasonAttributes} from '@libs/telemetry/useSkeletonSpan';
+import {getWalletTransferBankAccounts} from '@libs/PaymentUtils';
 
 import {openPersonalBankAccountSetupView} from '@userActions/BankAccounts';
 import {saveWalletTransferAccountTypeAndID} from '@userActions/PaymentMethods';
@@ -25,9 +24,8 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {AccountData, BankAccount} from '@src/types/onyx';
 import type {BankName} from '@src/types/onyx/Bank';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
-import React, {useMemo} from 'react';
+import React, {useState} from 'react';
 import {View} from 'react-native';
 
 type BankAccountListItem = ListItem & {
@@ -36,7 +34,7 @@ type BankAccountListItem = ListItem & {
 };
 
 function ChooseTransferAccountPage() {
-    const [walletTransfer, walletTransferResult] = useOnyx(ONYXKEYS.WALLET_TRANSFER);
+    const [walletTransfer] = useOnyx(ONYXKEYS.WALLET_TRANSFER);
 
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -65,50 +63,65 @@ function ChooseTransferAccountPage() {
     const [bankAccountsList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const icons = useMemoizedLazyExpensifyIcons(['Plus']);
     const selectedAccountID = walletTransfer?.selectedAccountID;
-    const bankAccountOptions = useMemo(() => {
-        const options = Object.values(bankAccountsList ?? {}).map((bankAccount, index): BankAccountListItem => {
-            const bankName = (bankAccount.accountData?.additionalData?.bankName ?? '') as BankName;
-            const bankAccountNumber = bankAccount.accountData?.accountNumber ?? '';
-            const bankAccountID = bankAccount.accountData?.bankAccountID ?? bankAccount.methodID;
-            const {icon, iconSize, iconStyles} = getBankIcon({bankName, styles});
-            return {
-                value: bankAccountID,
-                text: bankAccount.title,
-                leftElement: icon ? (
-                    <View style={[styles.flexRow, styles.alignItemsCenter, styles.mr3]}>
-                        <Icon
-                            src={icon}
-                            width={iconSize}
-                            height={iconSize}
-                            additionalStyles={iconStyles}
-                        />
-                    </View>
-                ) : null,
-                alternateText: `${translate('workspace.expensifyCard.accountEndingIn')} ${getLastFourDigits(bankAccountNumber)}`,
-                keyForList: `${bankAccountID}-${index}`,
-                isSelected: bankAccountID?.toString() === selectedAccountID,
-                bankAccount,
-            };
+
+    const [draftAccountID, setDraftAccountID] = useState<string>();
+    const currentSelectedAccountID = draftAccountID ?? selectedAccountID;
+
+    const options = Object.values(getWalletTransferBankAccounts(bankAccountsList ?? {})).map((bankAccount, index): BankAccountListItem => {
+        const bankName = (bankAccount.accountData?.additionalData?.bankName ?? '') as BankName;
+        const bankAccountNumber = bankAccount.accountData?.accountNumber ?? '';
+        const bankAccountID = bankAccount.accountData?.bankAccountID ?? bankAccount.methodID;
+        const {icon, iconSize, iconStyles} = getBankIcon({
+            bankName,
+            styles,
         });
-        return options;
-    }, [bankAccountsList, selectedAccountID, styles, translate]);
+        return {
+            value: bankAccountID,
+            text: bankAccount.title,
+            leftElement: icon ? (
+                <View style={[styles.flexRow, styles.alignItemsCenter, styles.mr3]}>
+                    <Icon
+                        src={icon}
+                        width={iconSize}
+                        height={iconSize}
+                        additionalStyles={iconStyles}
+                    />
+                </View>
+            ) : null,
+            alternateText: `${translate('workspace.expensifyCard.accountEndingIn')} ${getLastFourDigits(bankAccountNumber)}`,
+            keyForList: `${bankAccountID}-${index}`,
+            isSelected: bankAccountID?.toString() === currentSelectedAccountID,
+            bankAccount,
+        };
+    });
+    const bankAccountOptions = options;
 
-    const initiallyFocusedItemKey = useMemo(() => {
-        if (!selectedAccountID) {
-            return undefined;
-        }
+    let initiallyFocusedItemKey;
+    if (!selectedAccountID) {
+        initiallyFocusedItemKey = undefined;
+    } else {
         const selectedOption = bankAccountOptions.find((option) => option.value?.toString() === selectedAccountID.toString());
-        return selectedOption?.keyForList;
-    }, [bankAccountOptions, selectedAccountID]);
-
-    if (isLoadingOnyxValue(walletTransferResult)) {
-        const reasonAttributes: SkeletonSpanReasonAttributes = {context: 'ChooseTransferAccountPage', walletTransferLoaded: false};
-        return <FullscreenLoadingIndicator reasonAttributes={reasonAttributes} />;
+        initiallyFocusedItemKey = selectedOption?.keyForList;
     }
 
+    const saveTransferAccount = () => {
+        const selectedOption = bankAccountOptions.find((option) => option.value?.toString() === currentSelectedAccountID);
+        selectAccountAndNavigateBack(selectedOption?.bankAccount?.accountType, selectedOption?.bankAccount?.accountData);
+    };
+
+    const confirmButtonOptions = {
+        showButton: true,
+        text: translate('common.save'),
+        onConfirm: saveTransferAccount,
+        isDisabled: !currentSelectedAccountID || currentSelectedAccountID === selectedAccountID,
+    };
+
     return (
-        <ScreenWrapper testID="ChooseTransferAccountPage">
-            <HeaderWithBackButton
+        <ScreenWrapper
+            testID="ChooseTransferAccountPage"
+            enableEdgeToEdgeBottomSafeAreaPadding
+        >
+            <HeaderWithBackButtonAndTitle
                 title={translate('chooseTransferAccountPage.chooseAccount')}
                 onBackButtonPress={() => Navigation.goBack(ROUTES.SETTINGS_WALLET_TRANSFER_BALANCE)}
             />
@@ -116,16 +129,19 @@ function ChooseTransferAccountPage() {
             <SelectionList
                 data={bankAccountOptions}
                 ListItem={SingleSelectListItem}
-                onSelectRow={(value) => {
-                    const accountType = value?.bankAccount?.accountType;
-                    const accountData = value?.bankAccount?.accountData;
-                    selectAccountAndNavigateBack(accountType, accountData);
-                }}
+                onSelectRow={(value) => setDraftAccountID(value?.value?.toString())}
+                confirmButtonOptions={confirmButtonOptions}
                 shouldSingleExecuteRowSelect
                 shouldUpdateFocusedIndex
                 initiallyFocusedItemKey={initiallyFocusedItemKey}
+                addBottomSafeAreaPadding
                 listFooterContent={
-                    <MenuItem
+                    <MenuItemAction
+                        sentryLabel={
+                            walletTransfer?.filterPaymentMethodType === CONST.PAYMENT_METHODS.DEBIT_CARD
+                                ? CONST.SENTRY_LABEL.SETTINGS_WALLET.ADD_TRANSFER_DEBIT_CARD
+                                : CONST.SENTRY_LABEL.SETTINGS_WALLET.ADD_TRANSFER_BANK_ACCOUNT
+                        }
                         onPress={navigateToAddPaymentMethodPage}
                         title={
                             walletTransfer?.filterPaymentMethodType === CONST.PAYMENT_METHODS.PERSONAL_BANK_ACCOUNT

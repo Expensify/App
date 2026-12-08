@@ -4,6 +4,8 @@ import type {ConfirmButtonOptions, ListItem} from '@components/SelectionList/typ
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import CONST from '@src/CONST';
+
 import React from 'react';
 
 type FooterProps<TItem extends ListItem> = {
@@ -40,17 +42,16 @@ function Footer<TItem extends ListItem>({footerContent, confirmButtonOptions, ad
                 addBottomSafeAreaPadding={addBottomSafeAreaPadding}
             >
                 <Button
-                    success
-                    large={confirmButtonSize === 'large'}
-                    medium={confirmButtonSize === 'medium'}
-                    small={confirmButtonSize === 'small'}
+                    sentryLabel={CONST.SENTRY_LABEL.SELECTION_LIST.CONFIRM_BUTTON}
+                    variant={CONST.BUTTON_VARIANT.SUCCESS}
+                    size={confirmButtonSize}
                     style={[styles.w100, confirmButtonStyle]}
-                    text={confirmButtonText}
                     onPress={onConfirm}
-                    pressOnEnter
-                    enterKeyEventListenerPriority={1}
                     isDisabled={isConfirmButtonDisabled}
-                />
+                >
+                    <Button.KeyboardShortcut enterKeyEventListenerPriority={1} />
+                    {!!confirmButtonText && <Button.Text>{confirmButtonText}</Button.Text>}
+                </Button>
             </FixedFooter>
         );
     }
@@ -60,4 +61,4 @@ function Footer<TItem extends ListItem>({footerContent, confirmButtonOptions, ad
 
 Footer.displayName = 'Footer';
 
-export default React.memo(Footer) as typeof Footer;
+export default Footer;

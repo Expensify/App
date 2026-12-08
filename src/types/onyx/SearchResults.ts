@@ -4,17 +4,19 @@ import type {
     TransactionGroupListItemType,
     TransactionListItemType,
     TransactionReportGroupListItemType,
+    TripListItemType,
 } from '@components/Search/SearchList/ListItem/types';
-import type {SearchGroupBy, SearchSortBy, SortOrder} from '@components/Search/types';
+import type {SearchFooterTotal, SearchGroupBy, SearchSortBy, SortOrder} from '@components/Search/types';
 
 import type CONST from '@src/CONST';
+import type {TranslationPaths} from '@src/languages/types';
 import type ONYXKEYS from '@src/ONYXKEYS';
 import type PrefixedRecord from '@src/types/utils/PrefixedRecord';
 
 import type {ValueOf} from 'type-fest';
 
 import type {BankName} from './Bank';
-import type * as OnyxCommon from './OnyxCommon';
+import type {PendingAction, Errors} from './OnyxCommon';
 import type PersonalDetails from './PersonalDetails';
 import type Policy from './Policy';
 import type Report from './Report';
@@ -34,20 +36,27 @@ type ListItemDataType<C extends SearchDataTypes, G extends SearchGroupBy | undef
       ? TaskListItemType[]
       : C extends typeof CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT
         ? TransactionReportGroupListItemType[]
-        : G extends SearchGroupBy
-          ? TransactionGroupListItemType[]
-          : TransactionListItemType[];
+        : C extends typeof CONST.SEARCH.DATA_TYPES.TRIP
+          ? TripListItemType[] | TransactionListItemType[]
+          : G extends SearchGroupBy
+            ? TransactionGroupListItemType[]
+            : TransactionListItemType[];
 
 /** Model of search result state */
 type SearchResultsInfo = {
     /** Current search results offset/cursor */
     offset: number;
 
-    /** Type of search */
     type: SearchDataTypes;
 
     /** The hash of the current search */
     hash: number;
+
+    /** Client-only query string this snapshot was searched with, used to add optimistic expenses to matching snapshots */
+    inputQuery?: string;
+
+    /** Client-only footer breakdown the snapshot's `total` answers. Written once a response lands, as it can replace `snapshot.search` */
+    footerTotal?: SearchFooterTotal;
 
     /** Whether the user can fetch more search results */
     hasMoreResults: boolean;
@@ -56,10 +65,7 @@ type SearchResultsInfo = {
      * whether they have created any invoice yet when the search type is invoice */
     hasResults: boolean;
 
-    /** Whether the search results are currently loading */
     isLoading: boolean;
-
-    /** The sort by of the current search */
     sortBy: SearchSortBy;
 
     /** The sort order of the current search */
@@ -74,8 +80,25 @@ type SearchResultsInfo = {
      * the same request is already running. */
     state?: ValueOf<typeof CONST.SEARCH.SNAPSHOT_STATE>;
 
+    /** jsonCode of the most recent failed search response for this snapshot. Cleared when a new request starts.
+     *
+     * The error view reads it to tell an invalid query, where retrying cannot help, apart from a retryable
+     * failure. That verdict otherwise lives in component state, which a reload resets while the errored
+     * snapshot survives, so without this a reload would offer a pointless Retry. */
+    responseJsonCode?: number;
+
+    /** Client-only validation message key. Cleared when a new search starts so a previous failure cannot supply its message. */
+    errorTranslationKey?: TranslationPaths;
+
     /** The number of results */
     count?: number;
+
+    /** The number of matching reports across all pages, returned by the server for expense-report searches.
+     * Distinct from `count`, which is the number of expenses; used to label "Select all matching" on the Reports tab. */
+    reportCount?: number;
+
+    /** Expense reports a to-do search's responses held since its count. Those this device listed and no longer does come off `reportCount`. */
+    countedReportIDs?: Record<string, boolean>;
 
     /** The total spend */
     total?: number;
@@ -89,6 +112,21 @@ type SearchResultsInfo = {
 
 /** The action that can be performed for the transaction */
 type SearchTransactionAction = ValueOf<typeof CONST.SEARCH.ACTION_TYPES>;
+
+/** Model of a trip room returned by a trip search sent with shouldReturnTripRooms */
+type SearchTrip = Report & {
+    /** When the trip starts */
+    startDate?: string;
+
+    /** When the trip ends */
+    endDate?: string;
+
+    /** The trip's status, worked out by the backend */
+    status?: ValueOf<typeof CONST.SEARCH.TRIP_STATUS>;
+
+    /** The account ID of the traveler, who created the trip room */
+    travelerAccountID?: number;
+};
 
 /** Model of tasks search result */
 type SearchTask = {
@@ -123,34 +161,49 @@ type SearchTask = {
     statusNum: ValueOf<typeof CONST.REPORT.STATUS_NUM>;
 };
 
+/** Fields every grouped search result carries, whatever it is grouped by */
+type SearchGroupBase = {
+    /** Number of transactions */
+    count: number;
+
+    /** Total value of transactions */
+    total: number;
+
+    /** Currency of total value */
+    currency: string;
+
+    /** The group's share of `search.total` in percentage points */
+    percentOfTotal?: number;
+
+    /** Total value of the group's reimbursable transactions. Absent on an answer that predates the per-group breakdowns, where it means unknown rather than zero. */
+    reimbursableTotal?: number;
+
+    /** Total value of the group's non-reimbursable transactions. Absent on an answer that predates the per-group breakdowns, where it means unknown rather than zero. */
+    nonReimbursableTotal?: number;
+
+    /** Total value of the group's billable transactions. Absent on an answer that predates the per-group breakdowns, where it means unknown rather than zero. */
+    billableTotal?: number;
+
+    /** Total value of the group's non-billable transactions. Absent on an answer that predates the per-group breakdowns, where it means unknown rather than zero. */
+    nonBillableTotal?: number;
+
+    /** Set to `delete` while every expense in the group is being deleted, so the row can leave the list before the next Search response drops the group */
+    pendingAction?: PendingAction;
+};
+
 /** Model of member grouped search result */
-type SearchMemberGroup = {
+type SearchMemberGroup = SearchGroupBase & {
     /** Account ID */
     accountID: number;
 
-    /** Number of transactions */
-    count: number;
-
-    /** Total value of transactions */
-    total: number;
-
-    /** Currency of total value */
-    currency: string;
+    /** Average time the member's reports spent in the charted workflow stage, in seconds. Only Insights returns it, and it is null when no report completed the stage. */
+    averageDuration?: number | null;
 };
 
 /** Model of card grouped search result */
-type SearchCardGroup = {
+type SearchCardGroup = SearchGroupBase & {
     /** Cardholder account ID */
     accountID: number;
-
-    /** Number of transactions */
-    count: number;
-
-    /** Total value of transactions */
-    total: number;
-
-    /** Currency of total value */
-    currency: string;
 
     /** Bank name */
     bank: string;
@@ -169,23 +222,13 @@ type SearchCardGroup = {
 };
 
 /** Model of withdrawal ID grouped search result */
-type SearchWithdrawalIDGroup = {
+type SearchWithdrawalIDGroup = SearchGroupBase & {
     /** Withdrawal ID */
     entryID: number;
-
-    /** Number of transactions */
-    count: number;
-
-    /** Total value of transactions */
-    total: number;
-
-    /** Currency of total value */
-    currency: string;
 
     /** Masked account number */
     accountNumber: string;
 
-    /** Bank name */
     bankName: BankName;
 
     /** When the withdrawal completed */
@@ -193,6 +236,18 @@ type SearchWithdrawalIDGroup = {
 
     /** Settlement state (5/6/7=failed, 8=cleared, others=pending) */
     state: number;
+
+    /** What the company was debited, when the settlement converted currencies */
+    debitedAmount?: number;
+
+    /** Currency the company was debited in */
+    debitedCurrency?: string;
+
+    /** What the employee was credited, when the settlement converted currencies */
+    creditedAmount?: number;
+
+    /** Currency the employee was credited in */
+    creditedCurrency?: string;
 
     /** Workspace ID for the grouped settlement */
     policyID?: string;
@@ -205,155 +260,176 @@ type SearchWithdrawalIDGroup = {
 
     /** Whether the current user may export this settlement as a statement PDF (set by the backend, which applies the same admin authorization it uses to generate the PDF) */
     canExportStatement?: boolean;
+
+    /** Whether this group is an ACH cash back credit rather than a card settlement withdrawal */
+    isCashBack?: boolean;
+
+    /** The feed a cash back credit was paid through; matches the fundID of that feed's settlements */
+    domainAccountID?: number;
 };
 
 /** Model of category grouped search result */
-type SearchCategoryGroup = {
+type SearchCategoryGroup = SearchGroupBase & {
     /** Category name */
     category: string;
-
-    /** Number of transactions */
-    count: number;
-
-    /** Total value of transactions */
-    total: number;
-
-    /** Currency of total value */
-    currency: string;
 };
 
 /** Model of merchant grouped search result */
-type SearchMerchantGroup = {
+type SearchMerchantGroup = SearchGroupBase & {
     /** Merchant name */
     merchant: string;
-
-    /** Number of transactions */
-    count: number;
-
-    /** Total value of transactions */
-    total: number;
-
-    /** Currency of total value */
-    currency: string;
 };
 
 /** Model of tag grouped search result */
-type SearchTagGroup = {
+type SearchTagGroup = SearchGroupBase & {
     /** Tag name */
     tag: string;
 
-    /** Number of transactions */
-    count: number;
+    /** 1-based position; absent on legacy full-tag groups. */
+    tagLevel?: number;
 
-    /** Total value of transactions */
-    total: number;
-
-    /** Currency of total value */
-    currency: string;
+    /** Encoded ancestor path for dependent tags, empty for independent tags. */
+    parentTagPath?: string;
 };
+
+/** Average time a time bucket's reports spent in each workflow stage, in seconds. Only Insights returns them, and each is null when no report completed that stage. */
+type SearchWorkflowStageDurations = {
+    /** From creation to submission */
+    submitAverageTime?: number | null;
+
+    /** From submission to approval */
+    approveAverageTime?: number | null;
+
+    /** From approval to payment */
+    reimburseAverageTime?: number | null;
+};
+
+/** Model of day grouped search result */
+type SearchDayGroup = SearchGroupBase &
+    SearchWorkflowStageDurations & {
+        /** Date in YYYY-MM-DD format */
+        day: string;
+    };
 
 /** Model of month grouped search result */
-type SearchMonthGroup = {
-    /** Year */
-    year: number;
+type SearchMonthGroup = SearchGroupBase &
+    SearchWorkflowStageDurations & {
+        /** Year */
+        year: number;
 
-    /** Month (1-12) */
-    month: number;
-
-    /** Number of transactions */
-    count: number;
-
-    /** Total value of transactions */
-    total: number;
-
-    /** Currency of total value */
-    currency: string;
-};
+        /** Month (1-12) */
+        month: number;
+    };
 
 /** Model of week grouped search result */
-type SearchWeekGroup = {
-    /** Week start date in YYYY-MM-DD format */
-    week: string;
-
-    /** Number of transactions */
-    count: number;
-
-    /** Total value of transactions */
-    total: number;
-
-    /** Currency of total value */
-    currency: string;
-};
+type SearchWeekGroup = SearchGroupBase &
+    SearchWorkflowStageDurations & {
+        /** Week start date in YYYY-MM-DD format */
+        week: string;
+    };
 
 /** Model of year grouped search result */
-type SearchYearGroup = {
-    /** Year */
-    year: number;
-
-    /** Number of transactions */
-    count: number;
-
-    /** Total value of transactions */
-    total: number;
-
-    /** Currency of total value */
-    currency: string;
-};
+type SearchYearGroup = SearchGroupBase &
+    SearchWorkflowStageDurations & {
+        /** Year */
+        year: number;
+    };
 
 /** Model of quarter grouped search result */
-type SearchQuarterGroup = {
-    /** Year */
-    year: number;
+type SearchQuarterGroup = SearchGroupBase &
+    SearchWorkflowStageDurations & {
+        /** Year */
+        year: number;
 
-    /** Quarter (1-4) */
-    quarter: number;
+        /** Quarter (1-4) */
+        quarter: number;
+    };
 
-    /** Number of transactions */
-    count: number;
+/** Model of approver grouped search result */
+type SearchApproverGroup = SearchGroupBase & {
+    /** Account ID of the approver */
+    accountID: number;
 
-    /** Total value of transactions */
-    total: number;
+    /** Average time the approver's reports spent in the charted workflow stage, in seconds. Only Insights returns it, and it is null when no report completed the stage. */
+    averageDuration?: number | null;
+};
 
-    /** Currency of total value */
-    currency: string;
+/** Model of violation type grouped search result */
+type SearchViolationGroup = SearchGroupBase & {
+    /** Violation name, e.g. `missingComment` */
+    violation: string;
+};
+
+/** Model of workflow stage grouped search result */
+type SearchWorkflowStageGroup = SearchGroupBase & {
+    /** The workflow stage the group's reports spent time in */
+    workflowStage: ValueOf<typeof CONST.SEARCH.WORKFLOW_STAGES>;
+
+    /** Average time the group's reports spent in the stage, in seconds */
+    averageDuration: number | null;
+};
+
+/** Any group entry of a grouped search result */
+type SearchGroup =
+    | SearchMemberGroup
+    | SearchCardGroup
+    | SearchWithdrawalIDGroup
+    | SearchCategoryGroup
+    | SearchMerchantGroup
+    | SearchTagGroup
+    | SearchDayGroup
+    | SearchMonthGroup
+    | SearchWeekGroup
+    | SearchYearGroup
+    | SearchQuarterGroup
+    | SearchApproverGroup
+    | SearchViolationGroup
+    | SearchWorkflowStageGroup;
+
+/** Model of an expense in the search results */
+type SearchTransaction = Transaction & {
+    /** Whether the expense was ever rejected, only returned when the Rejected column is shown or sorted by */
+    declined?: boolean;
+};
+
+/** Model of a report in the search results */
+type SearchReport = Report & {
+    /** Whether the expense report was ever rejected, only returned when the Rejected column is shown or sorted by */
+    declined?: boolean;
 };
 
 /** SearchResultDataType */
-type SearchResultDataType = PrefixedRecord<typeof ONYXKEYS.COLLECTION.TRANSACTION, Transaction> &
+type SearchResultDataType = PrefixedRecord<typeof ONYXKEYS.COLLECTION.TRANSACTION, SearchTransaction> &
     Partial<Record<typeof ONYXKEYS.PERSONAL_DETAILS_LIST, Record<string, PersonalDetails> | undefined>> &
     PrefixedRecord<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS, Record<string, ReportAction>> &
     Partial<PrefixedRecord<typeof ONYXKEYS.COLLECTION.REPORT_METADATA, ReportMetadata>> &
-    PrefixedRecord<typeof ONYXKEYS.COLLECTION.REPORT, Report> &
+    // Trip rooms returned by a trip search carry the trip's fields on top of the report
+    PrefixedRecord<typeof ONYXKEYS.COLLECTION.REPORT, SearchTrip> &
+    PrefixedRecord<typeof ONYXKEYS.COLLECTION.REPORT, SearchReport> &
     PrefixedRecord<typeof ONYXKEYS.COLLECTION.POLICY, Policy> &
     PrefixedRecord<typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS, TransactionViolation[]> &
     PrefixedRecord<typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, ReportNameValuePairs> &
-    PrefixedRecord<
-        typeof CONST.SEARCH.GROUP_PREFIX,
-        | SearchMemberGroup
-        | SearchCardGroup
-        | SearchWithdrawalIDGroup
-        | SearchCategoryGroup
-        | SearchMerchantGroup
-        | SearchTagGroup
-        | SearchMonthGroup
-        | SearchWeekGroup
-        | SearchYearGroup
-        | SearchQuarterGroup
-    >;
+    PrefixedRecord<typeof CONST.SEARCH.GROUP_PREFIX, SearchGroup>;
 
 /** Model of search results */
 type SearchResults = {
-    /** Current search results state */
-    search: SearchResultsInfo;
+    /** Identifies the GetInsights response that filled this snapshot, if any. */
+    insightsResponseID?: string;
 
-    /** Search results data */
+    search: SearchResultsInfo;
     data: SearchResultDataType;
+
+    /** Groups an Insights ranking chart left out of `data` because the user excluded them, so their values can still be listed */
+    excludedGroups?: PrefixedRecord<typeof CONST.SEARCH.GROUP_PREFIX, SearchGroup>;
+
+    /** Keys of the results in `data`, in the order the server sorted them */
+    orderedKeys?: string[];
 
     /** Whether search data is being fetched from server */
     isLoading?: boolean;
 
     /** Whether search data fetch has failed */
-    errors?: OnyxCommon.Errors;
+    errors?: Errors;
 };
 
 export default SearchResults;
@@ -361,18 +437,28 @@ export default SearchResults;
 export type {
     ListItemDataType,
     SearchTask,
+    SearchTrip,
+    SearchTransaction,
+    SearchReport,
     SearchTransactionAction,
     SearchDataTypes,
     SearchResultsInfo,
     SearchResultDataType,
+    SearchGroupBase,
+    SearchGroup,
     SearchMemberGroup,
     SearchCardGroup,
     SearchWithdrawalIDGroup,
     SearchCategoryGroup,
     SearchMerchantGroup,
     SearchTagGroup,
+    SearchDayGroup,
     SearchMonthGroup,
+    SearchWorkflowStageDurations,
     SearchWeekGroup,
     SearchYearGroup,
     SearchQuarterGroup,
+    SearchApproverGroup,
+    SearchViolationGroup,
+    SearchWorkflowStageGroup,
 };

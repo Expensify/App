@@ -3,9 +3,15 @@ import {act, renderHook} from '@testing-library/react-native';
 import type {DiscardChangesConfirmation} from '@hooks/useDiscardChangesConfirmation/types';
 import type UseDiscardChangesConfirmationOptions from '@hooks/useDiscardChangesConfirmation/types';
 
+import type {HardwareBackPressEvent} from '@src/types/utils/ReactNativeCompat';
+
 import {BackHandler} from 'react-native';
 
-type MockBeforeRemoveEvent = {data: {action: {type: string}}};
+type MockNavigationAction = {type: string; source?: string; target?: string};
+
+type MockBeforeRemoveEvent = {data: {action: MockNavigationAction}};
+
+const mockHardwareBackPressEvent: HardwareBackPressEvent = {type: 'hardwareBackPress', timeStamp: 0};
 
 let mockPreventRemoveFlag: boolean | undefined;
 let mockPreventRemoveCallback: ((e: MockBeforeRemoveEvent) => void) | undefined;
@@ -52,6 +58,8 @@ jest.mock('@libs/Navigation/navigationRef', () => ({
         get current() {
             return {dispatch: mockNavigationDispatch, goBack: mockNavigationGoBack};
         },
+        isReady: () => true,
+        getRootState: () => ({key: 'root', routes: [{key: 'rhp-route'}]}),
     },
 }));
 
@@ -61,16 +69,17 @@ const useDiscardChangesConfirmation = jest.requireActual<DiscardHookModule>('@ho
 
 describe('useDiscardChangesConfirmation (native)', () => {
     let backHandlerSpy: jest.SpyInstance;
-    let hardwareBackCallback: (() => boolean | null | undefined) | undefined;
+    let hardwareBackCallback: ((event: HardwareBackPressEvent) => boolean | null | undefined) | undefined;
     const removeSubscription = jest.fn();
     let resolveModal: ((result: {action: string}) => void) | undefined;
 
-    const renderDiscardHook = (getHasUnsavedChanges: () => boolean) => renderHook(() => useDiscardChangesConfirmation({getHasUnsavedChanges}));
+    const renderDiscardHook = (getHasUnsavedChanges: () => boolean, shouldCloseRHPOnDiscard?: boolean) =>
+        renderHook(() => useDiscardChangesConfirmation({getHasUnsavedChanges, shouldCloseRHPOnDiscard}));
 
     const pressHardwareBack = (): boolean | null | undefined => {
         let consumed: boolean | null | undefined;
         act(() => {
-            consumed = hardwareBackCallback?.();
+            consumed = hardwareBackCallback?.(mockHardwareBackPressEvent);
         });
         return consumed;
     };
@@ -83,6 +92,10 @@ describe('useDiscardChangesConfirmation (native)', () => {
             await Promise.resolve();
         });
     };
+
+    // Mirrors how the step screens compute dirtiness: the current value against the committed baseline
+    const renderValueDrivenHook = (baseline: string) =>
+        renderHook(({typed}: {typed: string}) => useDiscardChangesConfirmation({getHasUnsavedChanges: () => typed !== baseline}), {initialProps: {typed: baseline}});
 
     beforeEach(() => {
         jest.clearAllMocks();
@@ -163,6 +176,37 @@ describe('useDiscardChangesConfirmation (native)', () => {
             expect(mockPreventRemoveFlag).toBe(true);
         });
 
+        it('leaves prevention off on a clean screen', () => {
+            renderValueDrivenHook('');
+
+            expect(mockPreventRemoveFlag).toBe(false);
+        });
+
+        it('leaves prevention off on a prefilled screen still matching its baseline', () => {
+            renderValueDrivenHook('42');
+
+            expect(mockPreventRemoveFlag).toBe(false);
+        });
+
+        it('arms prevention as soon as the value differs from the baseline', () => {
+            const {rerender} = renderValueDrivenHook('');
+
+            rerender({typed: '5'});
+
+            expect(mockPreventRemoveFlag).toBe(true);
+        });
+
+        it('relaxes prevention as soon as the value is reverted to the baseline', () => {
+            const {rerender} = renderValueDrivenHook('42');
+
+            rerender({typed: '4'});
+            expect(mockPreventRemoveFlag).toBe(true);
+
+            // No timer to flush: a swipe started right after the revert must not be swallowed
+            rerender({typed: '42'});
+            expect(mockPreventRemoveFlag).toBe(false);
+        });
+
         it('re-dispatches a beforeRemove fired during the goBack replay instead of re-prompting', async () => {
             renderDiscardHook(() => true);
 
@@ -204,9 +248,9 @@ describe('useDiscardChangesConfirmation (native)', () => {
     });
 
     describe('usePreventRemove (removal case: header back, in-app pop)', () => {
-        const invokeBeforeRemove = (type: string) => {
+        const invokeBeforeRemove = (type: string, action: Omit<MockNavigationAction, 'type'> = {}) => {
             act(() => {
-                mockPreventRemoveCallback?.({data: {action: {type}}});
+                mockPreventRemoveCallback?.({data: {action: {type, ...action}}});
             });
         };
 
@@ -251,6 +295,43 @@ describe('useDiscardChangesConfirmation (native)', () => {
 
             expect(mockNavigationDispatch).not.toHaveBeenCalled();
             expect(mockNavigationGoBack).toHaveBeenCalledTimes(1);
+        });
+
+        it('replays a click outside the RHP at the root navigator on Discard, so the whole RHP closes', async () => {
+            // Given a dirty create expense step stacked in the RHP, which closes the whole RHP on Discard
+            renderDiscardHook(() => true, true);
+
+            // When the user clicks outside the RHP, which sends a GO_BACK without a target from the root-level RHP route, and picks Discard
+            invokeBeforeRemove('GO_BACK', {source: 'rhp-route'});
+            await resolveModalWith('CONFIRM');
+
+            // Then the replay targets the root, which closes the whole RHP instead of only the top screen
+            expect(mockNavigationDispatch).toHaveBeenCalledWith({type: 'GO_BACK', source: 'rhp-route', target: 'root'});
+        });
+
+        it('replays a click outside the RHP unchanged on Discard by default, so only the screen closes', async () => {
+            // Given a dirty screen stacked in the RHP outside the create expense flow, such as the agent avatar page
+            renderDiscardHook(() => true);
+
+            // When the user clicks outside the RHP and picks Discard
+            invokeBeforeRemove('GO_BACK', {source: 'rhp-route'});
+            await resolveModalWith('CONFIRM');
+
+            // Then it is sent again as it was, so the user goes back to the previous page as before
+            expect(mockNavigationDispatch).toHaveBeenCalledWith({type: 'GO_BACK', source: 'rhp-route'});
+        });
+
+        it('lets a click outside the RHP close the whole RHP while the prompt is suppressed', () => {
+            // Given a dirty create expense step, so prevention stays armed, whose prompt is suppressed during a save
+            const {result} = renderDiscardHook(() => true, true);
+            act(() => result.current.suppressDiscardPrompt());
+
+            // When the user clicks outside the RHP
+            invokeBeforeRemove('GO_BACK', {source: 'rhp-route'});
+
+            // Then the close goes through at the root, so the whole RHP closes instead of only the top screen
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+            expect(mockNavigationDispatch).toHaveBeenCalledWith({type: 'GO_BACK', source: 'rhp-route', target: 'root'});
         });
     });
 });

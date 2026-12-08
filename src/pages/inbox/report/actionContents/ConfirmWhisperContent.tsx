@@ -1,7 +1,9 @@
+import Button from '@components/Button';
 import MentionReportContext from '@components/HTMLEngineProvider/HTMLRenderers/MentionReportRenderer/MentionReportContext';
-import type {ActionableItem} from '@components/ReportActionItem/ActionableItemButtons';
 import ActionableItemButtons from '@components/ReportActionItem/ActionableItemButtons';
 
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 
@@ -19,10 +21,7 @@ import React from 'react';
 import {View} from 'react-native';
 
 type ConfirmWhisperContentProps = {
-    /** All the data of the action item */
     action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_MENTION_INVITE_TO_SUBMIT_EXPENSE_CONFIRM_WHISPER>;
-
-    /** Report ID for the current report */
     reportID: string | undefined;
 
     /** ID of the original report from which the given reportAction is first created */
@@ -34,20 +33,12 @@ type ConfirmWhisperContentProps = {
 
 function ConfirmWhisperContent({action, reportID, originalReportID, actionOwnerReportStable}: ConfirmWhisperContentProps) {
     const isOriginalReportArchived = useReportIsArchived(originalReportID);
+    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
+    const {translate} = useLocalize();
     const mentionReportContextValue = {currentReportID: reportID, exactlyMatch: true};
 
     // Subscribe to the full report here — the resolve action needs heartbeat fields for its failure-revert payload.
     const [actionOwnerReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${actionOwnerReportStable?.reportID}`);
-
-    const buttons: ActionableItem[] = [
-        {
-            text: 'common.buttonConfirm',
-            key: `${action.reportActionID}-actionableReportMentionConfirmWhisper-${CONST.REPORT.ACTIONABLE_MENTION_INVITE_TO_SUBMIT_EXPENSE_CONFIRM_WHISPER.DONE}`,
-            onPress: () =>
-                resolveActionableMentionConfirmWhisper(actionOwnerReport, action, CONST.REPORT.ACTIONABLE_MENTION_INVITE_TO_SUBMIT_EXPENSE_CONFIRM_WHISPER.DONE, isOriginalReportArchived),
-            isPrimary: true,
-        },
-    ];
 
     return (
         <MentionReportContext.Provider value={mentionReportContextValue}>
@@ -57,11 +48,23 @@ function ConfirmWhisperContent({action, reportID, originalReportID, actionOwnerR
                     reportID={reportID}
                     displayAsGroup
                 />
-                <ActionableItemButtons
-                    items={buttons}
-                    shouldUseLocalization
-                    layout="horizontal"
-                />
+                <ActionableItemButtons layout="horizontal">
+                    <Button
+                        sentryLabel={CONST.SENTRY_LABEL.REPORT.CONFIRM_WHISPER_CONFIRM_BUTTON}
+                        variant={CONST.BUTTON_VARIANT.SUCCESS}
+                        onPress={() =>
+                            resolveActionableMentionConfirmWhisper(
+                                actionOwnerReport,
+                                action,
+                                CONST.REPORT.ACTIONABLE_MENTION_INVITE_TO_SUBMIT_EXPENSE_CONFIRM_WHISPER.DONE,
+                                isOriginalReportArchived,
+                                currentUserAccountID,
+                            )
+                        }
+                    >
+                        <Button.Text>{translate('common.buttonConfirm')}</Button.Text>
+                    </Button>
+                </ActionableItemButtons>
             </View>
         </MentionReportContext.Provider>
     );

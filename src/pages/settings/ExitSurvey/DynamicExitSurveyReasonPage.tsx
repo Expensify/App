@@ -1,4 +1,5 @@
-import Button from '@components/ButtonComposed';
+import Button from '@components/Button';
+import ButtonDisabledWhenOffline from '@components/Button/composed/ButtonDisabledWhenOffline';
 import FixedFooter from '@components/FixedFooter';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
@@ -9,6 +10,7 @@ import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
+import useContentHeaderHeight from '@hooks/useContentHeaderHeight';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import useKeyboardState from '@hooks/useKeyboardState';
@@ -17,10 +19,10 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
 import useStyleUtils from '@hooks/useStyleUtils';
+import useSwitchToClassic from '@hooks/useSwitchToClassic';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
-import {switchToOldDot} from '@libs/actions/ExitSurvey';
 import {setErrorFields} from '@libs/actions/FormActions';
 import {getMicroSecondOnyxErrorWithMessage} from '@libs/ErrorUtils';
 import Log from '@libs/Log';
@@ -41,7 +43,7 @@ import type {Errors} from '@src/types/onyx/OnyxCommon';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import React, {useCallback} from 'react';
+import React from 'react';
 
 import ExitSurveyOffline from './ExitSurveyOffline';
 
@@ -56,19 +58,21 @@ function DynamicExitSurveyReasonPage() {
     const StyleUtils = useStyleUtils();
     const {keyboardHeight} = useKeyboardState();
     const {windowHeight} = useWindowDimensions();
+    const {contentHeaderHeight} = useContentHeaderHeight();
     const {inputCallbackRef} = useAutoFocusInput(true);
+    const {switchToClassic, isSwitchingToClassic} = useSwitchToClassic({shouldDismissModal: true});
 
     // Device safe area top and bottom insets.
     // When the keyboard is shown, the bottom inset doesn't affect the height, so we take it out from the calculation.
     const {top: safeAreaInsetsTop} = useSafeAreaInsets();
 
-    const goBackJustOnce = useCallback(() => {
+    const goBackJustOnce = () => {
         Log.info('[ExitSurvey] User chose Go back just once');
         Navigation.dismissModal();
         openOldDotLink(CONST.OLDDOT_URLS.INBOX, true);
-    }, []);
+    };
 
-    const switchToClassic = useCallback(() => {
+    const submitAndSwitchToClassic = () => {
         Log.info('[ExitSurvey] User chose Switch to Classic');
         if (!draftResponse.trim()) {
             setErrorFields(ONYXKEYS.FORMS.EXIT_SURVEY_RESPONSE_FORM, {
@@ -82,11 +86,9 @@ function DynamicExitSurveyReasonPage() {
             });
             return;
         }
-        switchToOldDot(draftResponse);
-        Navigation.dismissModal();
-        openOldDotLink(CONST.OLDDOT_URLS.INBOX, true);
-    }, [draftResponse, translate]);
-    useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.CTRL_ENTER, switchToClassic, {isActive: !isOffline});
+        switchToClassic(draftResponse);
+    };
+    useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.CTRL_ENTER, submitAndSwitchToClassic, {isActive: !isOffline && !isSwitchingToClassic});
 
     const formTopMarginsStyle = styles.mt3;
     const baseResponseInputContainerStyle = styles.mt3;
@@ -98,7 +100,7 @@ function DynamicExitSurveyReasonPage() {
             keyboardHeight -
             safeAreaInsetsTop -
             // Minus the height of HeaderWithBackButton
-            variables.contentHeaderHeight -
+            contentHeaderHeight -
             // Minus the top margins on the form
             formTopMarginsStyle.marginTop,
     );
@@ -112,7 +114,7 @@ function DynamicExitSurveyReasonPage() {
             <FormProvider
                 formID={ONYXKEYS.FORMS.EXIT_SURVEY_RESPONSE_FORM}
                 style={[styles.flex1, styles.mh5, formTopMarginsStyle, StyleUtils.getMaximumHeight(formMaxHeight)]}
-                onSubmit={switchToClassic}
+                onSubmit={submitAndSwitchToClassic}
                 submitButtonText=""
                 isSubmitButtonVisible={false}
                 shouldValidateOnBlur={false}
@@ -150,23 +152,25 @@ function DynamicExitSurveyReasonPage() {
                 )}
             </FormProvider>
             <FixedFooter>
-                <Button
+                <ButtonDisabledWhenOffline
+                    sentryLabel={CONST.SENTRY_LABEL.SETTINGS_EXIT_SURVEY.REASON_GO_TO_CLASSIC}
                     size={CONST.BUTTON_SIZE.LARGE}
-                    onPress={switchToClassic}
-                    isDisabled={isOffline}
+                    onPress={submitAndSwitchToClassic}
+                    isLoading={isSwitchingToClassic}
                 >
                     <Button.Text>{translate('exitSurvey.goToExpensifyClassic')}</Button.Text>
-                </Button>
-                <Button
+                </ButtonDisabledWhenOffline>
+                <ButtonDisabledWhenOffline
+                    sentryLabel={CONST.SENTRY_LABEL.SETTINGS_EXIT_SURVEY.REASON_GO_BACK_JUST_ONCE}
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                     size={CONST.BUTTON_SIZE.LARGE}
                     onPress={goBackJustOnce}
-                    isDisabled={isOffline}
+                    isDisabled={isSwitchingToClassic}
                     style={styles.mt3}
                 >
                     <Button.KeyboardShortcut />
                     <Button.Text>{translate('exitSurvey.goBackJustOnce')}</Button.Text>
-                </Button>
+                </ButtonDisabledWhenOffline>
             </FixedFooter>
         </ScreenWrapper>
     );

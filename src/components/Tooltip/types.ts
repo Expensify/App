@@ -33,7 +33,6 @@ type SharedTooltipProps = {
     /** Unique key of renderTooltipContent to rerender the tooltip when one of the key changes */
     renderTooltipContentKey?: string[];
 
-    /** The anchor alignment of the tooltip */
     anchorAlignment?: TooltipAnchorAlignment;
 
     /** Whether to display tooltip below the wrapped component */
@@ -45,24 +44,14 @@ type SharedTooltipProps = {
     /** Should render a fullscreen transparent overlay */
     shouldUseOverlay?: boolean;
 
-    /** Whether the tooltip should teleport to the modal layer */
     shouldTeleportPortalToModalLayer?: boolean;
-
-    /** Callback when tooltip is clicked */
     onTooltipPress?: (event: GestureResponderEvent | KeyboardEvent | undefined) => void;
-
-    /** Whether to compute horizontal shift for native */
     computeHorizontalShiftForNative?: boolean;
 };
 
 type GenericTooltipState = {
-    /** Is tooltip visible */
     isVisible: boolean;
-
-    /** Show tooltip */
     showTooltip: () => void;
-
-    /** Hide tooltip */
     hideTooltip: () => void;
 
     /** Update the tooltip's target bounding rectangle */
@@ -78,7 +67,6 @@ type GenericTooltipProps = SharedTooltipProps & {
     /** Whether to ignore TooltipSense activity and always trigger animation */
     shouldForceAnimate?: boolean;
 
-    /** Whether it is education tooltip */
     isEducationTooltip?: boolean;
 };
 
@@ -87,10 +75,16 @@ type TooltipProps = ChildrenProps &
         /** passes this down to Hoverable component to decide whether to handle the scroll behaviour to show hover once the scroll ends */
         shouldHandleScroll?: boolean;
 
+        /**
+         * Passed down to Hoverable so the tooltip follows native mouseenter and mouseleave instead of React's synthetic ones.
+         * Needed when the target replaces the element under the cursor while hovered, as React then never fires onMouseLeave
+         * and the tooltip would stay on screen. (web only)
+         */
+        shouldUseNativeHoverEvents?: boolean;
+
         /** Whether the current screen or component is actively focused via navigation */
         isFocused?: boolean;
 
-        /** Reference to the outer element */
         ref?: ForwardedRef<BoundsObserver>;
     };
 
@@ -107,6 +101,9 @@ type EducationalTooltipProps = ChildrenProps &
 
         /** Whether the tooltip should hide during scrolling */
         shouldHideOnScroll?: boolean;
+
+        /** Whether the first display should stay hidden when the anchor starts off screen. Only applies with `shouldHideOnScroll`. */
+        shouldCheckVisibilityOnFirstDisplay?: boolean;
 
         uniqueID?: string;
     };

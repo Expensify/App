@@ -12,6 +12,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
 
+import CONST from '@src/CONST';
 import type ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/MoneyRequestRejectReasonForm';
@@ -20,17 +21,17 @@ import React from 'react';
 import {View} from 'react-native';
 
 type RejectReasonFormViewProps = {
-    /** Submit function for submitting form */
-    onSubmit: (values: FormOnyxValues<typeof ONYXKEYS.FORMS.MONEY_REQUEST_REJECT_FORM>) => void;
-
-    /** Submit function for validating form */
+    onSubmit: (values: FormOnyxValues<typeof ONYXKEYS.FORMS.MONEY_REQUEST_REJECT_FORM>) => void | Promise<void>;
     validate: (values: FormOnyxValues<typeof ONYXKEYS.FORMS.MONEY_REQUEST_REJECT_FORM>) => Partial<Record<'comment', string | undefined>>;
 
     /** Link to previous page */
     backTo?: Route;
+
+    /** Whether the form can be submitted while offline (defaults to true) */
+    enabledWhenOffline?: boolean;
 };
 
-function RejectReasonFormView({backTo, validate, onSubmit}: RejectReasonFormViewProps) {
+function RejectReasonFormView({backTo, validate, onSubmit, enabledWhenOffline = true}: RejectReasonFormViewProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const {inputCallbackRef} = useAutoFocusInput();
@@ -51,9 +52,9 @@ function RejectReasonFormView({backTo, validate, onSubmit}: RejectReasonFormView
                 style={[styles.flexGrow1, styles.ph5]}
                 onSubmit={onSubmit}
                 validate={validate}
-                enabledWhenOffline
+                enabledWhenOffline={enabledWhenOffline}
                 shouldHideFixErrorsAlert
-                isSubmitActionDangerous
+                buttonVariant={CONST.BUTTON_VARIANT.DANGER}
             >
                 <View style={styles.mb6}>
                     <Text>{translate('iou.reject.reasonPageDescription')}</Text>

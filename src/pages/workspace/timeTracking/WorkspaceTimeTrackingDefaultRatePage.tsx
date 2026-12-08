@@ -1,8 +1,8 @@
-import AmountForm from '@components/AmountForm';
+import AmountFormInline from '@components/AmountFormAdapters/AmountFormInline';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
@@ -15,7 +15,6 @@ import {setPolicyTimeTrackingDefaultRate} from '@libs/actions/Policy/Policy';
 import {convertToFrontendAmountAsString} from '@libs/CurrencyUtils';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import {getDefaultTimeTrackingRate} from '@libs/PolicyUtils';
-import type {SkeletonSpanReasonAttributes} from '@libs/telemetry/useSkeletonSpan';
 import {getFieldRequiredErrors} from '@libs/ValidationUtils';
 
 import Navigation from '@navigation/Navigation';
@@ -28,7 +27,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 import {policyTimeTrackingSelector} from '@src/selectors/Policy';
 import INPUT_IDS from '@src/types/form/WorkspaceTimeTrackingDefaultRateForm';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import React from 'react';
 
@@ -44,16 +42,11 @@ function WorkspaceTimeTrackingDefaultRatePage({
     const styles = useThemeStyles();
     const {getCurrencyDecimals} = useCurrencyListActions();
 
-    const [policy, policyFetchStatus] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: policyTimeTrackingSelector});
+    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: policyTimeTrackingSelector});
     const currency = policy?.outputCurrency ?? CONST.CURRENCY.USD;
 
-    if (!policy || isLoadingOnyxValue(policyFetchStatus)) {
-        const reasonAttributes: SkeletonSpanReasonAttributes = {
-            context: 'WorkspaceTimeTrackingDefaultRatePage',
-            isPolicyMissing: !policy,
-            isPolicyLoading: isLoadingOnyxValue(policyFetchStatus),
-        };
-        return <FullScreenLoadingIndicator reasonAttributes={reasonAttributes} />;
+    if (!policy) {
+        return <FullScreenLoadingIndicator />;
     }
 
     return (
@@ -63,7 +56,7 @@ function WorkspaceTimeTrackingDefaultRatePage({
             featureName={CONST.POLICY.MORE_FEATURES.IS_TIME_TRACKING_ENABLED}
         >
             <ScreenWrapper testID="WorkspaceTimeTrackingDefaultRatePage">
-                <HeaderWithBackButton title={translate('workspace.moreFeatures.timeTracking.defaultHourlyRate')} />
+                <HeaderWithBackButtonAndTitle title={translate('workspace.moreFeatures.timeTracking.defaultHourlyRate')} />
                 <FormProvider
                     formID={ONYXKEYS.FORMS.WORKSPACE_TIME_TRACKING_DEFAULT_RATE_FORM}
                     submitButtonText={translate('common.save')}
@@ -77,13 +70,11 @@ function WorkspaceTimeTrackingDefaultRatePage({
                 >
                     <InputWrapper
                         label={translate('workspace.moreFeatures.timeTracking.defaultHourlyRate')}
-                        InputComponent={AmountForm}
+                        InputComponent={AmountFormInline}
                         inputID={INPUT_IDS.RATE}
                         currency={currency}
                         defaultValue={convertToFrontendAmountAsString(getDefaultTimeTrackingRate(policy), getCurrencyDecimals(currency))}
-                        isCurrencyPressable={false}
                         ref={inputCallbackRef}
-                        displayAsTextInput
                     />
                 </FormProvider>
             </ScreenWrapper>

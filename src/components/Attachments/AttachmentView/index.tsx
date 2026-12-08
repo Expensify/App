@@ -2,11 +2,12 @@ import {useAttachmentCarouselPagerActions} from '@components/Attachments/Attachm
 import MultiGestureIcon from '@components/Attachments/MultiGestureIcon';
 import type {Attachment, AttachmentSource} from '@components/Attachments/types';
 import Button from '@components/Button';
-import DistanceEReceipt from '@components/DistanceEReceipt';
 import EReceipt from '@components/EReceipt';
 import Icon from '@components/Icon';
 import {useSession} from '@components/OnyxListItemProvider';
 import PerDiemEReceipt from '@components/PerDiemEReceipt';
+import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
+import ScaledDistanceEReceipt from '@components/ScaledDistanceEReceipt';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 import {usePlaybackActionsContext} from '@components/VideoPlayerContexts/PlaybackContext';
@@ -28,7 +29,7 @@ import addEncryptedAuthTokenToURL from '@libs/addEncryptedAuthTokenToURL';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import {getFileResolution, isHighResolutionImage} from '@libs/fileDownload/FileUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import {hasEReceipt, hasReceiptSource, isDistanceRequest, isManualDistanceRequest, isOdometerDistanceRequest, isPerDiemRequest} from '@libs/TransactionUtils';
+import {hasEReceipt, hasReceiptSource, isMapBasedDistanceRequest, isPerDiemRequest} from '@libs/TransactionUtils';
 
 import type {ColorValue} from '@styles/utils/types';
 import variables from '@styles/variables';
@@ -42,7 +43,7 @@ import type {GestureResponderEvent, ImageURISource, StyleProp, ViewStyle} from '
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {SafeString, Str} from 'expensify-common';
-import React, {memo, useEffect, useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
 import AttachmentViewImage from './AttachmentViewImage';
@@ -55,13 +56,8 @@ type AttachmentViewProps = Attachment & {
     /** Whether this view is the active screen  */
     isFocused?: boolean;
 
-    /** Function for handle on press */
     onPress?: (e?: GestureResponderEvent | KeyboardEvent) => void;
-
-    /** Whether the attachment is used in attachment modal */
     isUsedInAttachmentModal?: boolean;
-
-    /** Flag to show/hide download icon */
     shouldShowDownloadIcon?: boolean;
 
     /** Flag to show the loading indicator */
@@ -85,16 +81,9 @@ type AttachmentViewProps = Attachment & {
     /** Fallback source to use in case of error */
     fallbackSource?: AttachmentSource;
 
-    /* Whether it is hovered or not */
     isHovered?: boolean;
-
-    /** Whether the attachment is used as a chat attachment */
     isUsedAsChatAttachment?: boolean;
-
-    /* Flag indicating whether the attachment has been uploaded. */
     isUploaded?: boolean;
-
-    /** Whether the attachment is deleted */
     isDeleted?: boolean;
 
     /** Flag indicating if the attachment is being uploaded. */
@@ -110,12 +99,13 @@ type AttachmentViewProps = Attachment & {
     rotation?: RotationDegrees;
 };
 
-function checkIsFileImage(source: string | number | ImageURISource | ImageURISource[], fileName: string | undefined) {
+function checkIsFileImage(source: string | number | ImageURISource, fileName: string | undefined, fileType?: string) {
     const isSourceImage = typeof source === 'number' || (typeof source === 'string' && Str.isImage(source));
 
-    const isFileNameImage = fileName && Str.isImage(fileName);
+    const isFileNameImage = !!fileName && Str.isImage(fileName);
+    const isFileTypeImage = !!fileType?.startsWith('image/') && Str.isImage(`image.${fileType.slice('image/'.length)}`);
 
-    return isSourceImage || isFileNameImage;
+    return isSourceImage || isFileNameImage || isFileTypeImage;
 }
 
 function AttachmentView({
@@ -200,10 +190,10 @@ function AttachmentView({
     }, [file]);
 
     useEffect(() => {
-        const isImageSource = typeof source !== 'function' && !!checkIsFileImage(source, file?.name);
+        const isImageSource = typeof source !== 'function' && checkIsFileImage(source, file?.name, file?.type);
         const isErrorInImage = imageError && (typeof fallbackSource === 'number' || typeof fallbackSource === 'function');
         onAttachmentError?.(source, isErrorInImage && isImageSource);
-    }, [fallbackSource, file?.name, imageError, onAttachmentError, source]);
+    }, [fallbackSource, file?.name, file?.type, imageError, onAttachmentError, source]);
 
     // Handles case where source is a component (ex: SVG) or a number
     // Number may represent a SVG or an image
@@ -255,11 +245,21 @@ function AttachmentView({
         );
     }
 
+    // New Expensify builds the distance e-receipt from the expense, which is why the server stores only the route
+    // map as the thumbnail for it to draw around. The generated PDF beside it is for Expensify Classic, which
+    // cannot build one in the frontend, and it prints the routed trip rather than what the expense bills. Showing
+    // that PDF here made the enlarged receipt contradict every other surface, so draw the card instead. This runs
+    // before the PDF branch below, which would otherwise return first.
+    // See https://github.com/Expensify/Expensify/issues/545298 and https://github.com/Expensify/App/issues/97013.
+    if (transaction && isMapBasedDistanceRequest(transaction)) {
+        return <ScaledDistanceEReceipt transaction={transaction} />;
+    }
+
     // Check both source and file.name since PDFs dragged into the text field
     // will appear with a source that is a blob
     const isSourcePDF = typeof source === 'string' && Str.isPDF(source);
     const isFilePDF = file && Str.isPDF(file.name ?? translate('attachmentView.unknownFilename'));
-    if (!hasPDFFailedToLoad && !isUploading && (isSourcePDF || isFilePDF)) {
+    if (!hasPDFFailedToLoad && !isUploading && typeof source === 'string' && (isSourcePDF || isFilePDF)) {
         // Every mounted PDF viewer is a full PDF.js document parse (its own worker + parsed document), so in a
         // carousel the memory cost scales with the number of PDF attachments — enough to OOM the WebContent
         // process on iOS Safari and reload the tab when several PDFs are added at once. Only mount the viewer
@@ -275,7 +275,7 @@ function AttachmentView({
                 />
             );
         }
-        const encryptedSourceUrl = isAuthTokenRequired ? addEncryptedAuthTokenToURL(source as string, encryptedAuthToken) : (source as string);
+        const encryptedSourceUrl = isAuthTokenRequired ? addEncryptedAuthTokenToURL(source, encryptedAuthToken) : source;
 
         const onPDFLoadComplete = (path: string) => {
             const id = transaction?.transactionID ?? reportActionID;
@@ -314,28 +314,21 @@ function AttachmentView({
         );
     }
 
-    if (isDistanceRequest(transaction) && !isManualDistanceRequest(transaction) && !isOdometerDistanceRequest(transaction) && transaction) {
-        // Distance eReceipts are now generated as a PDF, but to keep it backwards compatible we still show the old eReceipt view for image receipts
-        const isImageReceiptSource = checkIsFileImage(source, file?.name);
-        if (!hasReceiptSource(transaction) || isImageReceiptSource) {
-            return <DistanceEReceipt transaction={transaction} />;
-        }
-    }
-
     // For this check we use both source and file.name since temporary file source is a blob
     // both PDFs and images will appear as images when pasted into the text field.
     // We also check for numeric source since this is how static images (used for preview) are represented in RN.
 
     // isLocalSource checks if the source is blob as that's the type of the temp image coming from mobile web
-    const isFileImage = checkIsFileImage(source, file?.name);
+    const isFileImage = checkIsFileImage(source, file?.name, file?.type);
     const isLocalSourceImage = typeof source === 'string' && source.startsWith('blob:');
 
-    const isImage = isFileImage ?? isLocalSourceImage;
+    const isImage = isFileImage || (!file?.name && isLocalSourceImage);
 
-    if (isImage) {
+    // ImageView renders URLs and static image assets; other image sources cannot be shown there.
+    if (isImage && (typeof source === 'string' || typeof source === 'number')) {
         if (imageError && (typeof fallbackSource === 'number' || typeof fallbackSource === 'function')) {
-            return (
-                <View style={[styles.flexColumn, styles.alignItemsCenter, styles.justifyContentCenter]}>
+            const notFoundContent = (
+                <>
                     <Icon
                         src={fallbackSource}
                         width={variables.iconSizeSuperLarge}
@@ -346,8 +339,6 @@ function AttachmentView({
                         <Text style={[styles.notFoundTextHeader]}>{translate('attachmentView.attachmentNotFound')}</Text>
                     </View>
                     <Button
-                        text={translate('attachmentView.retry')}
-                        icon={icons.ArrowCircleClockwise}
                         onPress={() => {
                             if (isOffline) {
                                 return;
@@ -355,12 +346,33 @@ function AttachmentView({
                             setImageError(false);
                         }}
                         sentryLabel={CONST.SENTRY_LABEL.ATTACHMENT_CAROUSEL.RETRY_BUTTON}
-                    />
-                </View>
+                    >
+                        <Button.Icon src={icons.ArrowCircleClockwise} />
+                        <Button.Text>{translate('attachmentView.retry')}</Button.Text>
+                    </Button>
+                </>
+            );
+
+            // Tapping a loaded image brings back the carousel arrows, but this view replaces the image, so it has to
+            // toggle them itself. Otherwise the arrows can't be brought back once they auto-hide on touch screens.
+            const toggleCarouselArrows = onPress ?? (canUseTouchScreen() ? onTap : undefined);
+            if (!toggleCarouselArrows) {
+                return <View style={[styles.flexColumn, styles.alignItemsCenter, styles.justifyContentCenter]}>{notFoundContent}</View>;
+            }
+
+            return (
+                <PressableWithoutFeedback
+                    accessible={false}
+                    onPress={() => toggleCarouselArrows()}
+                    style={[styles.flex1, styles.alignSelfStretch, styles.alignItemsCenter, styles.justifyContentCenter]}
+                    sentryLabel={CONST.SENTRY_LABEL.ATTACHMENT_CAROUSEL.ITEM}
+                >
+                    {notFoundContent}
+                </PressableWithoutFeedback>
             );
         }
 
-        let imageSource = imageError && fallbackSource ? (fallbackSource as string) : (cachedSource ?? (source as string));
+        let imageSource = imageError && typeof fallbackSource === 'string' && fallbackSource ? fallbackSource : (cachedSource ?? source);
 
         if (isHighResolution) {
             if (!isUploaded) {
@@ -419,6 +431,7 @@ function AttachmentView({
         return (
             <AttachmentViewVideo
                 source={source}
+                fileName={file?.name}
                 shouldUseSharedVideoElement={!CONST.ATTACHMENT_LOCAL_URL_PREFIX.some((prefix) => source.startsWith(prefix))}
                 isHovered={isHovered}
                 duration={duration}
@@ -432,7 +445,6 @@ function AttachmentView({
         <DefaultAttachmentView
             fileName={file?.name}
             shouldShowDownloadIcon={shouldShowDownloadIcon}
-            // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
             shouldShowLoadingSpinnerIcon={shouldShowLoadingSpinnerIcon || isUploading}
             containerStyles={containerStyles}
             isDeleted={isDeleted}
@@ -441,7 +453,7 @@ function AttachmentView({
     );
 }
 
-export default memo(AttachmentView);
+export default AttachmentView;
 
 export {checkIsFileImage};
 export type {AttachmentViewProps};

@@ -3,7 +3,9 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearOnyxAndResetApp} from '@libs/actions/App';
+import {resetAllChecks} from '@libs/actions/Welcome';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import React from 'react';
@@ -23,14 +25,18 @@ function ImportedStateIndicator() {
     return (
         <View style={[styles.buttonDanger]}>
             <Button
-                danger
-                small
-                shouldRemoveLeftBorderRadius
-                shouldRemoveRightBorderRadius
-                text={translate('initialSettingsPage.troubleshoot.usingImportedState')}
-                onPress={() => clearOnyxAndResetApp(true)}
-                textStyles={[styles.fontWeightNormal]}
-            />
+                sentryLabel={CONST.SENTRY_LABEL.IMPORTED_STATE_INDICATOR.RESET}
+                variant={CONST.BUTTON_VARIANT.DANGER}
+                size={CONST.BUTTON_SIZE.SMALL}
+                removeBorderRadius={CONST.BUTTON_REMOVE_BORDER_RADIUS.ALL}
+                onPress={() => {
+                    // The cleared state has no Concierge reportID, so opening Concierge must wait for OpenApp instead of creating a duplicate chat
+                    resetAllChecks(true);
+                    clearOnyxAndResetApp(true);
+                }}
+            >
+                <Button.Text style={[styles.fontWeightNormal]}>{translate('initialSettingsPage.troubleshoot.usingImportedState')}</Button.Text>
+            </Button>
         </View>
     );
 }

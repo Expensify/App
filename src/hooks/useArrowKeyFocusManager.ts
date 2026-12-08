@@ -1,6 +1,6 @@
 import CONST from '@src/CONST';
 
-import {useEffect, useEffectEvent, useState} from 'react';
+import {useEffect, useEffectEvent, useLayoutEffect, useRef, useState} from 'react';
 
 import useKeyboardShortcut from './useKeyboardShortcut';
 import usePrevious from './usePrevious';
@@ -49,6 +49,7 @@ type UseArrowKeyFocusManager = [number, (index: number, shouldScrollHint?: boole
  * @param [config.itemsPerRow] – The number of items per row. If provided, the arrow keys will move focus horizontally as well as vertically
  * @param [config.disableCyclicTraversal] – Whether to disable cyclic traversal of the list. If true, the arrow keys will have no effect when the first or last item is focused
  * @param [config.allowHorizontalArrowKeys] – Whether to enable the right/left keys
+ * @param [config.allowNegativeIndexes] – Whether ArrowUp from the first enabled item moves focus to -1 (for example, back to a search input), even when cyclic traversal is on
  * @param [config.isFocused] Whether navigation is focused
  */
 export default function useArrowKeyFocusManager({
@@ -114,7 +115,8 @@ export default function useArrowKeyFocusManager({
         if (maxIndex < 0 || !isFocused) {
             return;
         }
-        const nextIndex = disableCyclicTraversal ? -1 : maxIndex;
+        // With negative indexes allowed, ArrowUp from the first item moves to -1 even when ArrowDown still wraps
+        const nextIndex = disableCyclicTraversal || allowNegativeIndexes ? -1 : maxIndex;
         setHasKeyBeenPressed?.();
         setFocusedIndexInternal((actualIndex) => {
             const currentFocusedIndex = actualIndex > 0 ? actualIndex - (itemsPerRow ?? 1) : nextIndex;
@@ -123,11 +125,11 @@ export default function useArrowKeyFocusManager({
             while (disabledIndexes.includes(newFocusedIndex)) {
                 newFocusedIndex -= itemsPerRow ?? 1;
                 if (newFocusedIndex < 0) {
-                    if (disableCyclicTraversal) {
-                        if (!allowNegativeIndexes) {
-                            return actualIndex;
-                        }
+                    if (allowNegativeIndexes) {
                         break;
+                    }
+                    if (disableCyclicTraversal) {
+                        return actualIndex;
                     }
                     newFocusedIndex = maxIndex;
                 }
@@ -140,8 +142,6 @@ export default function useArrowKeyFocusManager({
         });
         onArrowUpDownCallback();
     };
-
-    useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ARROW_UP, arrowUpCallback, arrowConfig);
 
     const arrowDownCallback = () => {
         if (maxIndex < 0 || !isFocused) {
@@ -188,8 +188,6 @@ export default function useArrowKeyFocusManager({
         onArrowUpDownCallback();
     };
 
-    useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ARROW_DOWN, arrowDownCallback, arrowConfig);
-
     const arrowLeftCallback = () => {
         if (maxIndex < 0 || !allowHorizontalArrowKeys) {
             return;
@@ -213,8 +211,6 @@ export default function useArrowKeyFocusManager({
             return newFocusedIndex;
         });
     };
-
-    useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ARROW_LEFT, arrowLeftCallback, horizontalArrowConfig);
 
     const arrowRightCallback = () => {
         if (maxIndex < 0 || !allowHorizontalArrowKeys) {
@@ -240,8 +236,25 @@ export default function useArrowKeyFocusManager({
         });
     };
 
-    useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ARROW_RIGHT, arrowRightCallback, horizontalArrowConfig);
+    // The keys are subscribed to wrappers that never change, which call the latest handlers. A new handler would
+    // subscribe again and go to the top of the shortcut stack, so a list re-rendering behind a dropdown opened over it,
+    // e.g. when its rows change, would take the dropdown's arrow keys.
+    const arrowHandlersRef = useRef({up: arrowUpCallback, down: arrowDownCallback, left: arrowLeftCallback, right: arrowRightCallback});
+    useLayoutEffect(() => {
+        arrowHandlersRef.current = {up: arrowUpCallback, down: arrowDownCallback, left: arrowLeftCallback, right: arrowRightCallback};
+    });
+    const handleArrowUp = () => arrowHandlersRef.current.up();
+    const handleArrowDown = () => arrowHandlersRef.current.down();
+    const handleArrowLeft = () => arrowHandlersRef.current.left();
+    const handleArrowRight = () => arrowHandlersRef.current.right();
+
+    useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ARROW_UP, handleArrowUp, arrowConfig);
+    useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ARROW_DOWN, handleArrowDown, arrowConfig);
+    useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ARROW_LEFT, handleArrowLeft, horizontalArrowConfig);
+    useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ARROW_RIGHT, handleArrowRight, horizontalArrowConfig);
 
     // Note: you don't need to manually manage focusedIndex in the parent. setFocusedIndexExternal is only exposed in case you want to reset focusedIndex or focus a specific item
     return [focusedIndex, setFocusedIndexExternal];
 }
+
+export type {Config as ArrowKeyFocusManagerConfig};

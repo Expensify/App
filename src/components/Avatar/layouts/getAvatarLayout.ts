@@ -20,7 +20,7 @@ type GetAvatarLayoutParams = {
 
     /**
      * When true, a secondary icon only counts if it has a name, so a nameless one downgrades the layout to a single avatar.
-     * Needed for icons built by `useReportActionAvatars`, which yields a placeholder secondary icon while the workspace loads.
+     * Needed for icons built by `useActionAvatar` and `PolicyAvatar`, which yield a placeholder secondary icon while the workspace loads.
      * Call sites working with pre-computed icons leave this off, because there a present secondary icon is always renderable.
      */
     shouldRequireSecondaryIconName?: boolean;
@@ -30,7 +30,6 @@ type AvatarLayoutResult = {
     /** Resolved layout primitive to render */
     layout: AvatarLayout;
 
-    /** The primary avatar icon */
     primaryIcon: Icon | undefined;
 
     /** The secondary avatar icon, when present */
@@ -38,6 +37,8 @@ type AvatarLayoutResult = {
 };
 
 /** Resolves the avatar layout primitive and primary/secondary icons from pre-computed icons and a requested layout type. */
+function getAvatarLayout(params: GetAvatarLayoutParams & {icons: [Icon, ...Icon[]]}): AvatarLayoutResult & {primaryIcon: Icon};
+function getAvatarLayout(params: GetAvatarLayoutParams): AvatarLayoutResult;
 function getAvatarLayout({icons, avatarType, shouldStackHorizontally = false, hasCardFeed = false, shouldRequireSecondaryIconName = false}: GetAvatarLayoutParams): AvatarLayoutResult {
     const primaryIcon = icons.at(0);
     const secondaryIcon = icons.at(1);

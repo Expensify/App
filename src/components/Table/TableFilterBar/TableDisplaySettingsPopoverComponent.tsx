@@ -1,4 +1,4 @@
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
+import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import ScrollView from '@components/ScrollView';
 import ListFilterWrapper from '@components/Search/FilterComponents/ListFilterViewWrapper';
 import BasePopup from '@components/Search/FilterDropdowns/BasePopup';
@@ -22,7 +22,6 @@ import {View} from 'react-native';
 const DIVIDER_HEIGHT = 25;
 
 type TableDisplaySettingsPopoverComponentProps = {
-    /** Function to call to close the overlay */
     closeOverlay: () => void;
 };
 
@@ -60,8 +59,8 @@ function TableDisplaySettingsSortByPopup({columns, pendingSorting, setPendingSor
             onReset={onReset}
             onApply={onApply}
             onBackButtonPress={onBackButtonPress}
-            resetSentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_RESET_SINGLE_SELECT}
-            applySentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY_SINGLE_SELECT}
+            resetSentryLabel={CONST.SENTRY_LABEL.TABLE.DISPLAY_SETTINGS_POPUP_RESET.SORT_BY}
+            applySentryLabel={CONST.SENTRY_LABEL.TABLE.DISPLAY_SETTINGS_POPUP_APPLY.SORT_BY}
         >
             <ListFilterWrapper
                 itemCount={columns.length}
@@ -69,11 +68,11 @@ function TableDisplaySettingsSortByPopup({columns, pendingSorting, setPendingSor
                 hasHeader
                 extraHeight={variables.optionRowHeight + DIVIDER_HEIGHT}
             >
-                <MenuItemWithTopDescription
-                    shouldShowRightIcon
-                    description={translate('search.display.sortOrder')}
-                    title={translate(`search.filters.sortOrder.${pendingSorting.order}`)}
+                <MenuItemField
+                    sentryLabel={CONST.SENTRY_LABEL.TABLE.SORT_ORDER_FIELD}
+                    name={translate('search.display.sortOrder')}
                     onPress={onSortOrderPress}
+                    value={translate(`search.filters.sortOrder.${pendingSorting.order}`)}
                 />
                 <View style={styles.dividerLine} />
                 <SelectionList
@@ -95,13 +94,14 @@ export default function TableDisplaySettingsPopoverComponent({closeOverlay}: Tab
         columns,
         activeSorting,
         initialSortColumn,
+        initialSortOrder,
         tableMethods: {updateSorting},
     } = useTableContext();
     const [selectedSetting, setSelectedSetting] = useState<'sortBy' | 'sortOrder' | null>(null);
 
     const defaultSorting: ActiveSorting<string> = {
         columnKey: initialSortColumn,
-        order: CONST.SEARCH.SORT_ORDER.ASC,
+        order: initialSortOrder,
     };
     const [pendingSorting, setPendingSorting] = useState<ActiveSorting<string>>(defaultSorting);
 
@@ -170,7 +170,7 @@ export default function TableDisplaySettingsPopoverComponent({closeOverlay}: Tab
                 ]}
                 value={selectedOrder}
                 label={translate('search.display.sortOrder')}
-                defaultValue={CONST.SEARCH.SORT_ORDER.ASC}
+                defaultValue={defaultSorting.order}
                 onBackButtonPress={() => setSelectedSetting('sortBy')}
                 closeOverlay={closeSettingsOverlay}
                 onChange={(item) => {
@@ -179,18 +179,19 @@ export default function TableDisplaySettingsPopoverComponent({closeOverlay}: Tab
                     // Only commit the order — a column picked in the Sort by list but never applied must stay pending
                     updateSorting({columnKey: activeSorting.columnKey ?? defaultSorting.columnKey, order});
                 }}
+                applySentryLabel={CONST.SENTRY_LABEL.TABLE.DISPLAY_SETTINGS_POPUP_APPLY.SORT_ORDER}
+                resetSentryLabel={CONST.SENTRY_LABEL.TABLE.DISPLAY_SETTINGS_POPUP_RESET.SORT_ORDER}
             />
         );
     }
 
     return (
         <ScrollView contentContainerStyle={[styles.pv4]}>
-            <MenuItemWithTopDescription
-                shouldShowRightIcon
-                description={translate('search.display.sortBy')}
-                title={sortByTitle}
+            <MenuItemField
+                name={translate('search.display.sortBy')}
                 onPress={openSortBy}
                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_SORT_BY}
+                value={sortByTitle}
             />
         </ScrollView>
     );

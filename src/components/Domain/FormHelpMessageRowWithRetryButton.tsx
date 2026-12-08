@@ -1,11 +1,12 @@
-import Button from '@components/ButtonComposed';
+import Button from '@components/Button';
+import ButtonDisabledWhenOffline from '@components/Button/composed/ButtonDisabledWhenOffline';
 import FormHelpMessage from '@components/FormHelpMessage';
 
 import useLocalize from '@hooks/useLocalize';
-import useNetwork from '@hooks/useNetwork';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -13,14 +14,13 @@ import {View} from 'react-native';
 type FormHelpMessageRowButtonSize = typeof CONST.BUTTON_SIZE.SMALL | typeof CONST.BUTTON_SIZE.MEDIUM;
 type FormHelpMessageRowButtonVariant = typeof CONST.BUTTON_VARIANT.DANGER;
 
-type FormHelpMessageRowWithRetryButtonProps = {
+type FormHelpMessageRowWithRetryButtonProps = WithRequiredSentryLabel & {
     /** The error message to display in the form help row. */
     message: string;
 
     /** Callback function invoked when the retry button is clicked. */
     onRetry: () => void | Promise<void>;
 
-    /** The retry button's size. */
     size?: FormHelpMessageRowButtonSize;
 
     /** Visual variant of the retry button. */
@@ -30,10 +30,16 @@ type FormHelpMessageRowWithRetryButtonProps = {
     shouldAlignButtonToMessage?: boolean;
 };
 
-function FormHelpMessageRowWithRetryButton({message, size = CONST.BUTTON_SIZE.MEDIUM, onRetry, variant, shouldAlignButtonToMessage = false}: FormHelpMessageRowWithRetryButtonProps) {
+function FormHelpMessageRowWithRetryButton({
+    message,
+    size = CONST.BUTTON_SIZE.MEDIUM,
+    onRetry,
+    variant,
+    shouldAlignButtonToMessage = false,
+    sentryLabel,
+}: FormHelpMessageRowWithRetryButtonProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    const {isOffline} = useNetwork();
 
     return (
         <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, shouldAlignButtonToMessage ? styles.justifyContentStart : styles.justifyContentBetween]}>
@@ -41,14 +47,14 @@ function FormHelpMessageRowWithRetryButton({message, size = CONST.BUTTON_SIZE.ME
                 message={message}
                 style={[styles.mt0, styles.mb0, shouldAlignButtonToMessage ? styles.flexShrink1 : styles.flex1]}
             />
-            <Button
+            <ButtonDisabledWhenOffline
+                sentryLabel={sentryLabel}
                 size={size}
                 variant={variant}
                 onPress={onRetry}
-                isDisabled={isOffline}
             >
                 <Button.Text>{translate('domain.retry')}</Button.Text>
-            </Button>
+            </ButtonDisabledWhenOffline>
         </View>
     );
 }

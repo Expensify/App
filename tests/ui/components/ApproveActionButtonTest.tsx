@@ -1,8 +1,11 @@
 import {act, render} from '@testing-library/react-native';
 
+import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ApproveActionButton from '@components/ReportActionItem/MoneyRequestReportPreview/ApproveActionButton';
 
+import type useConfirmModal from '@hooks/useConfirmModal';
 import useOnyx from '@hooks/useOnyx';
+import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 
 import {hasHeldExpensesFromTransactions} from '@libs/ReportUtils';
 
@@ -10,11 +13,17 @@ import {approveMoneyRequest} from '@userActions/IOU/ReportWorkflow';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report} from '@src/types/onyx';
+import type {Report, Transaction, TransactionViolations} from '@src/types/onyx';
 
-import type {UseOnyxResult} from 'react-native-onyx';
+import type {OnyxCollection, UseOnyxResult} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
 import React from 'react';
+
+import createMock from '../../utils/createMock';
+
+type ShowConfirmModal = ReturnType<typeof useConfirmModal>['showConfirmModal'];
+type ModalResult = Awaited<ReturnType<ShowConfirmModal>>;
 
 const TEST_IOU_REPORT_ID = '1001';
 
@@ -28,9 +37,20 @@ function createOnyxResult<T>(value: NonNullable<T> | undefined): UseOnyxResult<T
     return [value, {status: 'loaded'}];
 }
 
+const mockApprovalButtonProps: {current?: {onApprove: (full: boolean) => void; isAnyTransactionOnHold: boolean; isSecondary: boolean}} = {
+    current: undefined,
+};
+jest.mock('@components/ExpenseHeaderApprovalButton', () => ({
+    __esModule: true,
+    default: (props: {onApprove: (full: boolean) => void; isAnyTransactionOnHold: boolean; isSecondary: boolean}) => {
+        mockApprovalButtonProps.current = props;
+        return null;
+    },
+}));
+
 // Capture the onPress (confirmApproval) handler the button passes to the underlying Button so approval can be triggered.
 const mockOnPressHolder: {current?: () => void} = {current: undefined};
-jest.mock('@components/ButtonComposed', () => {
+jest.mock('@components/Button', () => {
     function MockButton(props: {onPress?: () => void}) {
         mockOnPressHolder.current = props.onPress;
         return null;
@@ -63,12 +83,12 @@ jest.mock('@libs/ReportUtils', () => {
 
 // ApproveActionButton reads from context instead of props; these mock-prefixed objects back the mocked slice hooks.
 const mockStartApprovedAnimation = jest.fn();
-const mockOnHoldMenuOpen = jest.fn();
+let mockReportPreviewAction: ValueOf<typeof CONST.REPORT.REPORT_PREVIEW_ACTIONS> = CONST.REPORT.REPORT_PREVIEW_ACTIONS.APPROVE;
 jest.mock('@components/ReportActionItem/MoneyRequestReportPreview/MoneyRequestReportPreviewContext', () => ({
     __esModule: true,
     useReportPreviewData: () => ({iouReportID: TEST_IOU_REPORT_ID}),
-    useReportPreviewActionState: () => ({shouldShowPayButton: true}),
-    useReportPreviewActions: () => ({startApprovedAnimation: mockStartApprovedAnimation, onHoldMenuOpen: mockOnHoldMenuOpen}),
+    useReportPreviewActionState: () => ({shouldShowPayButton: true, reportPreviewAction: mockReportPreviewAction, isChatReportArchived: false}),
+    useReportPreviewActions: () => ({startApprovedAnimation: mockStartApprovedAnimation}),
 }));
 
 let mockIsDelegateAccessRestricted = false;
@@ -79,20 +99,51 @@ jest.mock('@components/DelegateNoAccessModalProvider', () => ({
     useDelegateNoAccessActions: () => ({showDelegateNoAccessModal: mockShowDelegateNoAccessModal}),
 }));
 
-jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({__esModule: true, default: jest.fn(() => ({accountID: 1, email: 'approver@test.com'}))}));
-jest.mock('@hooks/usePermissions', () => ({__esModule: true, default: jest.fn(() => ({isBetaEnabled: () => false}))}));
-jest.mock('@hooks/useLocalize', () => ({__esModule: true, default: jest.fn(() => ({translate: (key: string) => key}))}));
-jest.mock('@hooks/useTransactionsAndViolationsForReport', () => ({__esModule: true, default: jest.fn(() => ({transactions: {}, violations: {}, isLoaded: true}))}));
+jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
+    __esModule: true,
+    default: jest.fn(() => ({accountID: 1, email: 'approver@test.com'})),
+}));
+jest.mock('@hooks/usePermissions', () => ({
+    __esModule: true,
+    default: jest.fn(() => ({isBetaEnabled: () => false, isBetaEnabledOrUnknown: () => false})),
+}));
+jest.mock('@hooks/useLocalize', () => ({
+    __esModule: true,
+    default: jest.fn(() => ({translate: (key: string) => key})),
+}));
+jest.mock('@hooks/useReportTransactionsCollection', () => ({
+    __esModule: true,
+    default: jest.fn(() => ({})),
+}));
 jest.mock('@hooks/useOnyx', () => jest.fn());
+jest.mock('@hooks/useTransactionsAndViolationsForReport', () => ({
+    __esModule: true,
+    default: jest.fn(),
+}));
+
+const mockShowConfirmModal = jest.fn<ReturnType<ShowConfirmModal>, Parameters<ShowConfirmModal>>();
+jest.mock('@hooks/useConfirmModal', () => ({
+    __esModule: true,
+    default: () => ({showConfirmModal: mockShowConfirmModal}),
+}));
+// Keep modal presentation synchronous here; transition timing has separate coverage.
+jest.mock('@libs/showConfirmModalAfterMoreMenuDismiss', () => ({
+    __esModule: true,
+    default: (showConfirmModal: ShowConfirmModal, options: Parameters<ShowConfirmModal>[0]) => showConfirmModal(options),
+}));
 
 const mockedUseOnyx = jest.mocked(useOnyx);
+const mockedUseTransactionsAndViolationsForReport = jest.mocked(useTransactionsAndViolationsForReport);
 const mockedApproveMoneyRequest = jest.mocked(approveMoneyRequest);
 const mockedHasHeldExpenses = jest.mocked(hasHeldExpensesFromTransactions);
 
 describe('ApproveActionButton', () => {
     beforeEach(() => {
         jest.clearAllMocks();
-        mockOnPressHolder.current = undefined;
+        mockedUseTransactionsAndViolationsForReport.mockReturnValue({transactions: {}, violations: {}, isLoaded: true});
+        mockShowConfirmModal.mockReset().mockResolvedValue({action: ModalActions.CLOSE});
+        mockApprovalButtonProps.current = undefined;
+        mockReportPreviewAction = CONST.REPORT.REPORT_PREVIEW_ACTIONS.APPROVE;
         mockIsDelegateAccessRestricted = false;
         mockedHasHeldExpenses.mockReturnValue(false);
         mockedUseOnyx.mockImplementation((key) => {
@@ -107,7 +158,7 @@ describe('ApproveActionButton', () => {
         render(<ApproveActionButton />);
 
         act(() => {
-            mockOnPressHolder.current?.();
+            mockApprovalButtonProps.current?.onApprove(true);
         });
 
         expect(mockedApproveMoneyRequest).toHaveBeenCalledWith(
@@ -119,15 +170,59 @@ describe('ApproveActionButton', () => {
         );
     });
 
-    it('opens the hold menu instead of approving when the report has held expenses', () => {
-        mockedHasHeldExpenses.mockReturnValue(true);
+    it('keeps the approval handler when violations demote Approve to secondary', () => {
+        // Given a report whose visible violations promote View
+        mockReportPreviewAction = CONST.REPORT.REPORT_PREVIEW_ACTIONS.APPROVE_WITH_VIOLATIONS;
+
+        // When the secondary approval action is confirmed
+        render(<ApproveActionButton />);
+        act(() => mockApprovalButtonProps.current?.onApprove(true));
+
+        // Then approval still uses the existing report and animation
+        expect(mockApprovalButtonProps.current?.isSecondary).toBe(true);
+        expect(mockedApproveMoneyRequest).toHaveBeenCalledWith(expect.objectContaining({expenseReport: iouReport, full: true, onApproved: mockStartApprovedAnimation}));
+    });
+
+    it('approves only the non-held amount when a partial approval is confirmed', () => {
         render(<ApproveActionButton />);
 
         act(() => {
-            mockOnPressHolder.current?.();
+            mockApprovalButtonProps.current?.onApprove(false);
         });
 
-        expect(mockOnHoldMenuOpen).toHaveBeenCalledWith(CONST.IOU.REPORT_ACTION_TYPE.APPROVE, undefined, true);
+        expect(mockedApproveMoneyRequest).toHaveBeenCalledWith(expect.objectContaining({full: false}));
+    });
+
+    it('forwards the transaction violations collection to approveMoneyRequest', () => {
+        // Given the full transaction violations collection is loaded, which approveMoneyRequest needs to evaluate sibling reports in the chat
+        const allTransactionViolations: OnyxCollection<TransactionViolations> = {
+            [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}1`]: [{name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION, type: CONST.VIOLATION_TYPES.WARNING}],
+        };
+        mockedUseOnyx.mockImplementation((key) => {
+            if (key === `${ONYXKEYS.COLLECTION.REPORT}${TEST_IOU_REPORT_ID}`) {
+                return createOnyxResult<Report>(iouReport);
+            }
+            if (key === ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS) {
+                return createOnyxResult(allTransactionViolations);
+            }
+            return createOnyxResult(undefined);
+        });
+        render(<ApproveActionButton />);
+
+        // When the user approves the report
+        act(() => {
+            mockApprovalButtonProps.current?.onApprove(true);
+        });
+
+        // Then the collection read by the hook is passed through, so the action no longer reads violations from Onyx itself
+        expect(mockedApproveMoneyRequest).toHaveBeenCalledWith(expect.objectContaining({allTransactionViolations}));
+    });
+
+    it('surfaces held expenses to the approval button so it shows the approval options instead of approving directly', () => {
+        mockedHasHeldExpenses.mockReturnValue(true);
+        render(<ApproveActionButton />);
+
+        expect(mockApprovalButtonProps.current?.isAnyTransactionOnHold).toBe(true);
         expect(mockedApproveMoneyRequest).not.toHaveBeenCalled();
     });
 
@@ -136,10 +231,46 @@ describe('ApproveActionButton', () => {
         render(<ApproveActionButton />);
 
         act(() => {
-            mockOnPressHolder.current?.();
+            mockApprovalButtonProps.current?.onApprove(true);
         });
 
         expect(mockShowDelegateNoAccessModal).toHaveBeenCalled();
         expect(mockedApproveMoneyRequest).not.toHaveBeenCalled();
+    });
+
+    it.each([ModalActions.CLOSE, ModalActions.CONFIRM])('waits for the violation modal and handles %s without bypassing confirmation', async (action) => {
+        // Given a report with a visible warning and a modal that has not been answered yet
+        const transaction = createMock<Transaction>({transactionID: '1', reportID: TEST_IOU_REPORT_ID, merchant: 'Merchant', amount: 1000, currency: 'USD'});
+        mockedUseTransactionsAndViolationsForReport.mockReturnValue({
+            transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}1`]: transaction},
+            violations: {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}1`]: [{name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION, type: CONST.VIOLATION_TYPES.WARNING}],
+            },
+            isLoaded: true,
+        });
+        let resolveModal: ((result: ModalResult) => void) | undefined;
+        mockShowConfirmModal.mockReturnValue(
+            new Promise<ModalResult>((resolve) => {
+                resolveModal = resolve;
+            }),
+        );
+        render(<ApproveActionButton />);
+
+        // When approval is requested, it must wait for the user's response
+        act(() => mockApprovalButtonProps.current?.onApprove(true));
+        expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({confirmText: 'common.approveAnyway'}));
+        expect(mockedApproveMoneyRequest).not.toHaveBeenCalled();
+        await act(async () => {
+            resolveModal?.({action});
+        });
+
+        // Then closing the warning cancels approval, and explicit confirmation approves exactly once
+        if (action === ModalActions.CONFIRM) {
+            expect(mockedApproveMoneyRequest).toHaveBeenCalledTimes(1);
+            expect(mockedApproveMoneyRequest).toHaveBeenCalledWith(expect.objectContaining({expenseReport: iouReport, full: true, onApproved: mockStartApprovedAnimation}));
+        } else {
+            expect(mockedApproveMoneyRequest).not.toHaveBeenCalled();
+            expect(mockStartApprovedAnimation).not.toHaveBeenCalled();
+        }
     });
 });

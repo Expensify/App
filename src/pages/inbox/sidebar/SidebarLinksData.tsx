@@ -11,7 +11,6 @@ import type {EdgeInsets} from 'react-native-safe-area-context';
 
 import {useIsFocused} from '@react-navigation/native';
 import * as Sentry from '@sentry/react-native';
-import React, {useCallback, useRef} from 'react';
 import {View} from 'react-native';
 
 import SidebarLinks from './SidebarLinks';
@@ -19,19 +18,18 @@ import SidebarLinks from './SidebarLinks';
 type SidebarLinksDataProps = {
     /** Safe area insets required for mobile devices margins */
     insets: EdgeInsets;
+
+    /** Header to render as the report list's first item */
+    listHeaderComponent?: React.ReactNode;
 };
 
-function SidebarLinksData({insets}: SidebarLinksDataProps) {
+function SidebarLinksData({insets, listHeaderComponent}: SidebarLinksDataProps) {
     const isFocused = useIsFocused();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const [priorityMode = CONST.PRIORITY_MODE.DEFAULT] = useOnyx(ONYXKEYS.NVP_PRIORITY_MODE);
 
-    const {filteredReports, orderedReportIDs, currentReportID} = useSidebarOrderedReportsState();
-
-    const currentReportIDRef = useRef(currentReportID);
-    currentReportIDRef.current = currentReportID;
-    const isActiveReport = useCallback((reportID: string): boolean => currentReportIDRef.current === reportID, []);
+    const {filteredReportIDs, orderedReportIDs} = useSidebarOrderedReportsState();
 
     const onLayout = useInboxTabSpanLifecycle();
 
@@ -46,10 +44,10 @@ function SidebarLinksData({insets}: SidebarLinksDataProps) {
             <SidebarLinks
                 // Forwarded props:
                 insets={insets}
+                listHeaderComponent={listHeaderComponent}
                 priorityMode={priorityMode ?? CONST.PRIORITY_MODE.DEFAULT}
                 // Data props:
-                isActiveReport={isActiveReport}
-                optionListItems={filteredReports}
+                reportIDs={filteredReportIDs}
                 hasReportData={orderedReportIDs.length > 0}
             />
         </View>

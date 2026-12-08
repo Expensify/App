@@ -1,5 +1,5 @@
 import DelegateNoAccessWrapper from '@components/DelegateNoAccessWrapper';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
@@ -30,6 +30,7 @@ function DelegateRoleSelectionListHeader() {
             <>
                 {translate('delegate.accessLevelDescription')}{' '}
                 <TextLink
+                    sentryLabel={CONST.SENTRY_LABEL.SETTINGS_SECURITY.ADD_COPILOT_ACCESS_LEVEL_LEARN_MORE_LINK}
                     style={[styles.link]}
                     href={CONST.COPILOT_HELP_URL}
                 >
@@ -47,8 +48,8 @@ function SelectDelegateRolePage({route}: SelectDelegateRolePageProps) {
 
     const roleOptions = Object.values(CONST.DELEGATE_ROLE).map((role) => ({
         value: role,
-        text: translate('delegate.role', {role}),
-        alternateText: translate('delegate.roleDescription', {role}),
+        text: translate('delegate.role', role),
+        alternateText: translate('delegate.roleDescription', role),
         isSelected: role === route.params.role,
         keyForList: role,
     }));
@@ -59,7 +60,7 @@ function SelectDelegateRolePage({route}: SelectDelegateRolePageProps) {
             testID="SelectDelegateRolePage"
         >
             <DelegateNoAccessWrapper accessDeniedVariants={[CONST.DELEGATE.DENIED_ACCESS_VARIANTS.DELEGATE]}>
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('delegate.accessLevel')}
                     onBackButtonPress={() => Navigation.goBack(route.params?.backTo ?? ROUTES.SETTINGS_ADD_DELEGATE)}
                 />

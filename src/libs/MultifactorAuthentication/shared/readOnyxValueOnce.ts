@@ -16,7 +16,7 @@ function readOnyxValueOnce<TKey extends OnyxKey>(key: TKey, signal?: AbortSignal
 
         let connection: Connection;
         const onAbort = () => {
-            Onyx.disconnect(connection);
+            connection.unsubscribe();
             reject(signal?.reason);
         };
 
@@ -25,7 +25,7 @@ function readOnyxValueOnce<TKey extends OnyxKey>(key: TKey, signal?: AbortSignal
             key,
             callback: (value) => {
                 signal?.removeEventListener('abort', onAbort);
-                Onyx.disconnect(connection);
+                connection.unsubscribe();
                 resolve(value);
             },
         });

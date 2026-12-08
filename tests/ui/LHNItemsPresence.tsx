@@ -72,15 +72,19 @@ jest.mock('@components/withCurrentUserPersonalDetails', () => {
     // Lazy loading of LHNTestUtils
     const lazyLoadLHNTestUtils = () => require<LazyLoadLHNTestUtils>('../utils/LHNTestUtils');
 
-    return <TProps extends WithCurrentUserPersonalDetailsProps>(Component: ComponentType<TProps>) => {
-        function WrappedComponent(props: Omit<TProps, keyof WithCurrentUserPersonalDetailsProps>) {
+    return <TOuterProps,>(Component: ComponentType<TOuterProps & WithCurrentUserPersonalDetailsProps>): ComponentType<TOuterProps> => {
+        function WrappedComponent(props: TOuterProps) {
             const currentUserAccountID = 1;
             const LHNTestUtilsMock = lazyLoadLHNTestUtils(); // Load LHNTestUtils here
+            const currentUserPersonalDetails = LHNTestUtilsMock.fakePersonalDetails[currentUserAccountID];
+            if (!currentUserPersonalDetails) {
+                throw new Error('Expected current user personal details fixture');
+            }
 
             return (
                 <Component
-                    {...(props as TProps)}
-                    currentUserPersonalDetails={LHNTestUtilsMock.fakePersonalDetails[currentUserAccountID]}
+                    {...props}
+                    currentUserPersonalDetails={currentUserPersonalDetails}
                 />
             );
         }
@@ -258,6 +262,25 @@ describe('SidebarLinksData', () => {
 
             // And the pin icon should be shown
             expect(screen.getByTestId('Pin Icon', {includeHiddenElements: true})).toBeOnTheScreen();
+        });
+
+        it('names a chat row after the chat instead of starting with "Navigates to a chat"', async () => {
+            // Given a pinned chat, which always shows in the sidebar
+            LHNTestUtils.getDefaultRenderedSidebarLinks();
+            const report = createReport(true);
+
+            // When the sidebar renders it
+            await initializeState({
+                [`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]: report,
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then screen readers hear the chat first, because the navigation hint is no longer at the start of every row's label
+            const chatNameText = screen.getByLabelText(TestHelper.translateLocal('accessibilityHints.chatUserDisplayNames'));
+            const chatName = String([chatNameText.props.children].flat().at(0));
+            const rowLabel = String(getOptionRows().at(0)?.props.accessibilityLabel);
+            expect(rowLabel.startsWith(chatName)).toBe(true);
+            expect(rowLabel).not.toContain(TestHelper.translateLocal('accessibilityHints.navigatesToChat'));
         });
 
         it('should display the report with violations', async () => {
@@ -610,12 +633,14 @@ describe('SidebarLinksData', () => {
             // Given the SidebarLinks are rendered
             LHNTestUtils.getDefaultRenderedSidebarLinks();
             const expenseReport = buildOptimisticExpenseReport({
+                rules: undefined,
                 chatReportID: chatReportR14932.reportID,
+                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 policyID: '123',
                 payeeAccountID: 100,
                 total: 122,
                 currency: 'USD',
-                betas: [CONST.BETAS.ALL],
+                isASAPSubmitBetaEnabled: true,
             });
             const expenseTransaction = buildOptimisticTransaction({
                 transactionParams: {
@@ -625,6 +650,7 @@ describe('SidebarLinksData', () => {
                 },
             });
             const expenseCreatedAction = buildOptimisticIOUReportAction({
+                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 type: 'create',
                 amount: 100,
                 currency: 'USD',

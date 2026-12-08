@@ -1,4 +1,3 @@
-import ConfirmModal from '@components/ConfirmModal';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import RenderHTML from '@components/RenderHTML';
 
@@ -9,21 +8,24 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useOutstandingBalanceGuard from '@hooks/useOutstandingBalanceGuard';
 import usePayAndDowngrade from '@hooks/usePayAndDowngrade';
+import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePrevious from '@hooks/usePrevious';
+import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTransactionViolationOfWorkspace from '@hooks/useTransactionViolationOfWorkspace';
 
+import {close as closeVisibleModal} from '@libs/actions/Modal';
 import {calculateBillNewDot, deleteWorkspace, dismissWorkspaceError} from '@libs/actions/Policy/Policy';
-import {filterInactiveCards, getCardSettings} from '@libs/CardUtils';
+import type {DeleteWorkspaceBlockedErrorKey} from '@libs/actions/Policy/Policy';
+import {filterInactiveCards, getCardSettings, isCard} from '@libs/CardUtils';
 import {getLatestErrorMessage} from '@libs/ErrorUtils';
-import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import {getIsOffline} from '@libs/NetworkState';
 import {isPendingDeletePolicy, shouldBlockWorkspaceDeletionForInvoicifyUser} from '@libs/PolicyUtils';
 import {isSubscriptionTypeOfInvoicing} from '@libs/SubscriptionUtils';
-import {getIsTravelInvoicingEnabled, getTravelInvoicingCardSettingsKey} from '@libs/TravelInvoicingUtils';
+import {getIsTravelBillingEnabled, getTravelBillingCardSettingsKey, getTravelBillingFeedID} from '@libs/TravelBillingUtils';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import {canDowngradeSelector} from '@src/selectors/Account';
@@ -31,10 +33,9 @@ import {accountIDToLoginSelector} from '@src/selectors/PersonalDetails';
 import {createOwnedPaidPoliciesCountsSelector} from '@src/selectors/Policy';
 import {reimbursementAccountErrorSelector} from '@src/selectors/ReimbursementAccount';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {useIsFocused} from '@react-navigation/native';
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
 
 type DeleteWorkspaceFlowProps = {
@@ -61,18 +62,18 @@ function DeleteWorkspaceFlow({policyID, onDismiss, onDeleteComplete}: DeleteWork
     const styles = useThemeStyles();
     const {isOffline} = useNetwork();
     const isFocused = useIsFocused();
+    const buildDynamicRoute = useScreenBoundDynamicRoute();
     const {showConfirmModal, closeModal} = useConfirmModal();
 
     const [session] = useOnyx(ONYXKEYS.SESSION);
-    const [policies, policiesResult] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
+    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
     const [lastPaymentMethod] = useOnyx(ONYXKEYS.NVP_LAST_PAYMENT_METHOD);
     const [personalPolicyID] = useOnyx(ONYXKEYS.PERSONAL_POLICY_ID);
     const [lastAccessedWorkspacePolicyID] = useOnyx(ONYXKEYS.LAST_ACCESSED_WORKSPACE_POLICY_ID);
     const [reimbursementAccountError] = useOnyx(ONYXKEYS.REIMBURSEMENT_ACCOUNT, {selector: reimbursementAccountErrorSelector});
-    const [privateSubscription, privateSubscriptionResult] = useOnyx(ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION);
-    const [canDowngrade, accountResult] = useOnyx(ONYXKEYS.ACCOUNT, {selector: canDowngradeSelector});
-    const [, amountOwedResult] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
+    const [privateSubscription] = useOnyx(ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION);
+    const [canDowngrade] = useOnyx(ONYXKEYS.ACCOUNT, {selector: canDowngradeSelector});
     const ownedPaidPoliciesCountsSelector = createOwnedPaidPoliciesCountsSelector(session?.accountID);
     const ownedPaidPoliciesCounts = ownedPaidPoliciesCountsSelector(policies);
 
@@ -80,101 +81,109 @@ function DeleteWorkspaceFlow({policyID, onDismiss, onDeleteComplete}: DeleteWork
 
     // We need this to update translation for deleting a workspace when it has third party card feeds or expensify card assigned.
     const workspaceAccountID = policy?.policyAccountID ?? CONST.DEFAULT_NUMBER_ID;
-    const [cardFeeds, cardFeedsResult, defaultCardFeeds] = useCardFeeds(policyID);
+    const [cardFeeds, , defaultCardFeeds] = useCardFeeds(policyID);
     const [lastSelectedFeed] = useOnyx(`${ONYXKEYS.COLLECTION.LAST_SELECTED_FEED}${policyID}`);
     const [lastSelectedExpensifyCardFeed] = useOnyx(`${ONYXKEYS.COLLECTION.LAST_SELECTED_EXPENSIFY_CARD_FEED}${policyID}`);
-    const [cardsList, cardsListResult] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${workspaceAccountID}_${CONST.EXPENSIFY_CARD.BANK}`, {
+    const [cardsList] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${workspaceAccountID}_${CONST.EXPENSIFY_CARD.BANK}`, {
         selector: filterInactiveCards,
     });
-    const [travelCardSettings, travelCardSettingsResult] = useOnyx(getTravelInvoicingCardSettingsKey(workspaceAccountID));
-    const {reportsToArchive, transactionViolations, reportsResult, transactionsResult, transactionViolationsResult} = useTransactionViolationOfWorkspace(policyID);
-    const [accountIDToLogin] = useOnyx(ONYXKEYS.PERSONAL_DETAILS_LIST, {selector: accountIDToLoginSelector(reportsToArchive)});
-
-    const isLoadingData = isLoadingOnyxValue(
-        policiesResult,
-        accountResult,
-        amountOwedResult,
-        privateSubscriptionResult,
-        cardFeedsResult,
-        cardsListResult,
-        travelCardSettingsResult,
-        reportsResult,
-        transactionsResult,
-        transactionViolationsResult,
-    );
+    const [travelCardsList] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${getTravelBillingFeedID(workspaceAccountID)}`, {
+        selector: filterInactiveCards,
+    });
+    const [travelCardSettings] = useOnyx(getTravelBillingCardSettingsKey(workspaceAccountID));
+    const {reportsToArchive, transactionViolations} = useTransactionViolationOfWorkspace(policyID);
+    const [accountIDToLogin] = useAllPersonalDetails(accountIDToLoginSelector(reportsToArchive));
 
     const hasCardFeedOrExpensifyCard =
-        !isEmptyObject(cardFeeds) ||
-        !isEmptyObject(cardsList) ||
-        // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-        ((policy?.areExpensifyCardsEnabled || policy?.areCompanyCardsEnabled) && policy?.policyAccountID);
+        !isEmptyObject(cardFeeds) || !isEmptyObject(cardsList) || ((policy?.areExpensifyCardsEnabled || policy?.areCompanyCardsEnabled) && policy?.policyAccountID);
     const hasExpensifyCardsEnabledOnWorkspace = !!policy?.areExpensifyCardsEnabled && !!policy?.policyAccountID;
-    const hasTravelInvoicingEnabledOnWorkspace = getIsTravelInvoicingEnabled(getCardSettings(travelCardSettings, CONST.TRAVEL.PROGRAM_TRAVEL_US));
-    // While offline we can't get the real rejection reason from the backend, so if we already know locally that the workspace has active Expensify Cards, block the delete up front instead of queuing one that will fail on reconnect.
-    const hasDeleteWorkspaceExpensifyCardsError = !!hasExpensifyCardsEnabledOnWorkspace && !isEmptyObject(cardsList) && !!isOffline;
+    const hasTravelBillingEnabledOnWorkspace = getIsTravelBillingEnabled(getCardSettings(travelCardSettings, CONST.TRAVEL.PROGRAM_TRAVEL_US));
+    const hasExpensifyCards = Object.values(cardsList ?? {}).some(isCard);
+    const hasTravelCards = Object.values(travelCardsList ?? {}).some(isCard);
+    const isBlockedByExpensifyCards = hasExpensifyCardsEnabledOnWorkspace && hasExpensifyCards;
+    const isBlockedByTravelBilling = hasTravelBillingEnabledOnWorkspace && hasTravelCards;
+    // Expensify Cards take priority when both blockers apply.
+    let deleteWorkspaceBlockedErrorKey: DeleteWorkspaceBlockedErrorKey | undefined;
+    if (isBlockedByExpensifyCards) {
+        deleteWorkspaceBlockedErrorKey = 'workspace.common.deleteOpenExpensifyCardsError';
+    } else if (isBlockedByTravelBilling) {
+        deleteWorkspaceBlockedErrorKey = 'workspace.common.deleteTravelBillingError';
+    }
+    const isDeleteBlocked = !!deleteWorkspaceBlockedErrorKey;
 
     const policyLatestErrorMessage = getLatestErrorMessage(policy);
     const isPendingDelete = isPendingDeletePolicy(policy);
     const prevIsPendingDelete = usePrevious(isPendingDelete);
 
     const shouldCalculateBillNewDot = !!canDowngrade && ownedPaidPoliciesCounts?.total === 1;
-    const {shouldBlockDeletion, outstandingBalanceModal} = useOutstandingBalanceGuard(ownedPaidPoliciesCounts?.active ?? 0, onDismiss);
+    const {shouldBlockDeletion} = useOutstandingBalanceGuard(ownedPaidPoliciesCounts?.active ?? 0, onDismiss);
 
-    // TODO: temporary fix for https://github.com/Expensify/App/issues/96369 - the error modal is kept as a locally controlled ConfirmModal
-    // instead of the global useConfirmModal one, because closing the loading delete confirmation modal and immediately pushing another
-    // global modal leaves the flow latched on iOS, so a second delete attempt never restarts the flow.
-    // Only the translation key is latched (not the translated copy) so the modal follows the current locale, the raw message is kept
-    // as-is because it comes from the backend and is cleared from Onyx as soon as the error is dismissed.
-    const [deleteWorkspaceError, setDeleteWorkspaceError] = useState<{translationKey?: TranslationPaths; message?: string}>();
-
-    const hideDeleteWorkspaceErrorModal = useCallback(() => {
+    const hideDeleteWorkspaceErrorModal = () => {
         dismissWorkspaceError(policyID, policy?.pendingAction);
-    }, [policyID, policy?.pendingAction]);
+    };
 
-    const dismissDeleteWorkspaceFlow = useCallback(() => {
+    const dismissDeleteWorkspaceFlow = () => {
         hideDeleteWorkspaceErrorModal();
         onDismiss();
-    }, [hideDeleteWorkspaceErrorModal, onDismiss]);
+    };
 
-    const closeDeleteWorkspaceErrorModal = useCallback(() => {
-        setDeleteWorkspaceError(undefined);
-        dismissDeleteWorkspaceFlow();
-    }, [dismissDeleteWorkspaceFlow]);
+    const showDeleteWorkspaceErrorModal = () => {
+        if (!deleteWorkspaceBlockedErrorKey || !isFocused) {
+            dismissDeleteWorkspaceFlow();
+            return;
+        }
 
-    const showDeleteWorkspaceErrorModal = useCallback(() => {
+        showConfirmModal({
+            title: translate('workspace.common.delete'),
+            prompt: (
+                <View style={[styles.renderHTML, styles.flexRow]}>
+                    <RenderHTML
+                        html={translate(deleteWorkspaceBlockedErrorKey)}
+                        onConciergeLinkPress={() => {
+                            closeModal();
+                            dismissDeleteWorkspaceFlow();
+                        }}
+                    />
+                </View>
+            ),
+            confirmText: translate('common.buttonConfirm'),
+            shouldShowCancelButton: false,
+            shouldHandleNavigationBack: false,
+        }).then(() => {
+            dismissDeleteWorkspaceFlow();
+        });
+    };
+
+    const showGenericDeleteWorkspaceErrorModal = (errorMessage: string) => {
         if (!isFocused) {
             dismissDeleteWorkspaceFlow();
             return;
         }
 
-        // When both Expensify Cards and Consolidated Travel Billing are enabled, prioritize the Expensify Cards copy.
-        setDeleteWorkspaceError({translationKey: hasExpensifyCardsEnabledOnWorkspace ? 'workspace.common.deleteOpenExpensifyCardsError' : 'workspace.common.deleteTravelInvoicingError'});
-    }, [dismissDeleteWorkspaceFlow, hasExpensifyCardsEnabledOnWorkspace, isFocused]);
-
-    const didCompletePendingDelete = !isOffline && prevIsPendingDelete && !isPendingDelete;
-    const shouldLatchDeleteWorkspaceErrorModal = didCompletePendingDelete && !!policyLatestErrorMessage && isFocused;
-
-    if (shouldLatchDeleteWorkspaceErrorModal && !deleteWorkspaceError) {
-        setDeleteWorkspaceError(
-            hasExpensifyCardsEnabledOnWorkspace || hasTravelInvoicingEnabledOnWorkspace
-                ? {translationKey: hasExpensifyCardsEnabledOnWorkspace ? 'workspace.common.deleteOpenExpensifyCardsError' : 'workspace.common.deleteTravelInvoicingError'}
-                : {message: policyLatestErrorMessage},
-        );
-    }
-
-    const deleteWorkspaceErrorMessage = deleteWorkspaceError?.translationKey ? translate(deleteWorkspaceError.translationKey) : deleteWorkspaceError?.message;
-
-    const deleteWorkspaceErrorPrompt =
-        !!deleteWorkspaceErrorMessage && CONST.HTML_TAG_REGEX.test(deleteWorkspaceErrorMessage) ? (
+        const prompt = CONST.HTML_TAG_REGEX.test(errorMessage) ? (
             <View style={[styles.renderHTML, styles.flexRow]}>
                 <RenderHTML
-                    html={deleteWorkspaceErrorMessage}
-                    onConciergeLinkPress={closeDeleteWorkspaceErrorModal}
+                    html={errorMessage}
+                    onConciergeLinkPress={() => {
+                        closeModal();
+                        dismissDeleteWorkspaceFlow();
+                    }}
                 />
             </View>
         ) : (
-            deleteWorkspaceErrorMessage
+            errorMessage
         );
+
+        showConfirmModal({
+            title: translate('workspace.common.delete'),
+            prompt,
+            confirmText: translate('common.buttonConfirm'),
+            shouldShowCancelButton: false,
+            shouldHandleNavigationBack: false,
+        }).then(() => {
+            dismissDeleteWorkspaceFlow();
+        });
+    };
 
     // Always invoked after a re-render (from the start effect below for normal deletes, or from usePayAndDowngrade for billed deletes),
     // so the workspace being deleted and its derived data are read from the latest state.
@@ -182,17 +191,20 @@ function DeleteWorkspaceFlow({policyID, onDismiss, onDeleteComplete}: DeleteWork
         const policyName = policy?.name;
 
         showConfirmModal({
-            title: translate('workspace.common.delete'),
+            title: policyName ? translate('workspace.common.deleteWorkspaceTitle', policyName) : translate('workspace.common.delete'),
             prompt: hasCardFeedOrExpensifyCard ? translate('workspace.common.deleteWithCardsConfirmation') : translate('workspace.common.deleteConfirmation'),
             confirmText: translate('common.delete'),
             cancelText: translate('common.cancel'),
-            danger: true,
-            ...(hasDeleteWorkspaceExpensifyCardsError ? {} : {isConfirmLoading: isPendingDelete}),
+            buttonVariant: CONST.BUTTON_VARIANT.DANGER,
+            isConfirmLoading: isPendingDelete,
         }).then((result) => {
             if (!policyName || result.action !== ModalActions.CONFIRM) {
                 onDismiss();
                 return;
             }
+
+            const isOfflineOnConfirm = getIsOffline();
+            const hasDeleteWorkspaceBlockedError = isDeleteBlocked && isOfflineOnConfirm;
 
             deleteWorkspace({
                 policies,
@@ -209,14 +221,15 @@ function DeleteWorkspaceFlow({policyID, onDismiss, onDeleteComplete}: DeleteWork
                 lastUsedPaymentMethods: lastPaymentMethod,
                 localeCompare,
                 personalPolicyID,
-                hasDeleteWorkspaceExpensifyCardsError,
+                deleteWorkspaceBlockedErrorKey: hasDeleteWorkspaceBlockedError ? deleteWorkspaceBlockedErrorKey : undefined,
                 currentUserAccountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
                 accountIDToLogin: accountIDToLogin ?? {},
             });
 
-            if (hasDeleteWorkspaceExpensifyCardsError) {
-                showDeleteWorkspaceErrorModal();
-            } else if (isOffline) {
+            if (hasDeleteWorkspaceBlockedError) {
+                // Delete leaves the confirmation open in its loading state, so close it first or it comes back once the error is dismissed.
+                closeVisibleModal(() => showDeleteWorkspaceErrorModal(), false);
+            } else if (isOfflineOnConfirm) {
                 closeModal();
                 onDeleteComplete?.();
                 onDismiss();
@@ -226,16 +239,16 @@ function DeleteWorkspaceFlow({policyID, onDismiss, onDeleteComplete}: DeleteWork
 
     const {setIsDeletingPaidWorkspace} = usePayAndDowngrade(continueDeleteWorkspace);
 
-    // Runs the pre-deletion checks and opens the confirmation modal once all the Onyx data the flow depends on has loaded.
+    // Runs the pre-deletion checks and opens the confirmation modal once, on mount.
     const hasStartedRef = useRef(false);
     useEffect(() => {
-        if (hasStartedRef.current || isLoadingData) {
+        if (hasStartedRef.current) {
             return;
         }
         hasStartedRef.current = true;
 
         if (shouldBlockWorkspaceDeletionForInvoicifyUser(isSubscriptionTypeOfInvoicing(privateSubscription?.type), policies, policyID, session?.accountID)) {
-            Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.SUBSCRIPTION_DOWNGRADE_BLOCKED.path));
+            Navigation.navigate(buildDynamicRoute(DYNAMIC_ROUTES.SUBSCRIPTION_DOWNGRADE_BLOCKED.path));
             onDismiss();
             return;
         }
@@ -263,36 +276,36 @@ function DeleteWorkspaceFlow({policyID, onDismiss, onDeleteComplete}: DeleteWork
             return;
         }
 
-        closeModal();
-
-        if (policyLatestErrorMessage) {
-            if (!isFocused) {
-                dismissDeleteWorkspaceFlow();
-            }
+        if (!policyLatestErrorMessage) {
+            closeModal();
+            onDeleteComplete?.();
+            onDismiss();
             return;
         }
 
-        onDeleteComplete?.();
-        onDismiss();
-    }, [isOffline, isPendingDelete, prevIsPendingDelete, policyLatestErrorMessage, isFocused, closeModal, dismissDeleteWorkspaceFlow, onDeleteComplete, onDismiss]);
+        closeVisibleModal(() => {
+            if (isDeleteBlocked) {
+                showDeleteWorkspaceErrorModal();
+                return;
+            }
 
-    return (
-        <>
-            {outstandingBalanceModal}
-            {/* eslint-disable-next-line @typescript-eslint/no-deprecated -- Local modal avoids stacking issues with the global delete confirmation modal on mobile. */}
-            <ConfirmModal
-                title={translate('workspace.common.delete')}
-                isVisible={!!deleteWorkspaceErrorMessage && isFocused}
-                onConfirm={closeDeleteWorkspaceErrorModal}
-                onCancel={closeDeleteWorkspaceErrorModal}
-                prompt={deleteWorkspaceErrorPrompt}
-                confirmText={translate('common.buttonConfirm')}
-                shouldShowCancelButton={false}
-                success={false}
-                shouldHandleNavigationBack={false}
-            />
-        </>
-    );
+            showGenericDeleteWorkspaceErrorModal(policyLatestErrorMessage);
+        }, false);
+    }, [
+        isOffline,
+        isPendingDelete,
+        prevIsPendingDelete,
+        policyLatestErrorMessage,
+        isDeleteBlocked,
+        closeModal,
+        onDeleteComplete,
+        onDismiss,
+        showDeleteWorkspaceErrorModal,
+        showGenericDeleteWorkspaceErrorModal,
+    ]);
+
+    // Every modal this flow shows is owned by the global modal stack, so the flow itself renders nothing.
+    return null;
 }
 
 export default DeleteWorkspaceFlow;

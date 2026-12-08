@@ -1,5 +1,5 @@
 import BookTravelButton from '@components/BookTravelButton';
-import Button from '@components/ButtonComposed';
+import Button from '@components/Button';
 import FeatureList from '@components/FeatureList';
 
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
@@ -27,14 +27,13 @@ function GetStartedTravel({policyID, canWriteTravelFeature, showReadOnlyModal}: 
 
     return (
         <FeatureList
-            menuItems={[]}
             title={translate('workspace.moreFeatures.travel.getStarted.title')}
             subtitle={translate('workspace.moreFeatures.travel.getStarted.subtitle')}
             onCtaPress={handleCtaPress}
             illustrationBackgroundColor={colors.tangerine700}
             illustration={illustrations.PendingTravel}
             illustrationStyle={styles.travelCardIllustration}
-            illustrationContainerStyle={[styles.emptyStateCardIllustrationContainer, styles.justifyContentCenter]}
+            illustrationContainerStyle={[styles.emptyStateCardIllustrationContainer, styles.justifyContentCenter, styles.cardSectionIllustrationContainer]}
             titleStyles={styles.textHeadlineH1}
             footer={
                 canWriteTravelFeature ? (

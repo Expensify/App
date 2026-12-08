@@ -1,4 +1,3 @@
-import ActivityIndicator from '@components/ActivityIndicator';
 import Icon from '@components/Icon';
 import getBankIcon from '@components/Icon/BankIcons';
 import type {SearchFilterCommonProps} from '@components/Search/types';
@@ -11,17 +10,15 @@ import useInitialValue from '@hooks/useInitialValue';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
-import useTheme from '@hooks/useTheme';
+import useShouldFooterBeInsideList from '@hooks/useShouldFooterBeInsideList';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getBankAccountSearchLabel, isFilterableBankAccount} from '@libs/BankAccountUtils';
-import type {SkeletonSpanReasonAttributes} from '@libs/telemetry/useSkeletonSpan';
 
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -47,11 +44,11 @@ type BankAccountFilterItem = {
 };
 
 function BankAccountSelector({value = [], selectionListTextInputStyle, selectionListStyle, autoFocus, footer, onChange}: BankAccountSelectorProps) {
-    const theme = useTheme();
+    const shouldFooterBeInsideList = useShouldFooterBeInsideList();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {isLargeScreenWidth} = useResponsiveLayout();
-    const [bankAccountList, bankAccountListMetadata] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
+    const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [searchTerm, debouncedSearchTerm, setSearchTerm] = useDebouncedState('');
 
     const openItems: BankAccountFilterItem[] = [];
@@ -157,9 +154,6 @@ function BankAccountSelector({value = [], selectionListTextInputStyle, selection
         disableAutoFocus: !autoFocus,
     };
 
-    const isLoadingOnyxData = isLoadingOnyxValue(bankAccountListMetadata);
-    const reasonAttributes: SkeletonSpanReasonAttributes = {context: 'SearchFiltersBankAccountPage', isLoadingFromOnyx: isLoadingOnyxData};
-
     return (
         <ListFilterView
             itemCount={itemCount}
@@ -167,32 +161,23 @@ function BankAccountSelector({value = [], selectionListTextInputStyle, selection
             isSearchable={shouldShowSearchInput}
             extraHeight={28 * sectionHeaderCount}
         >
-            {isLoadingOnyxData ? (
-                <View style={[styles.flex1, styles.flexColumn, styles.justifyContentCenter, styles.alignItemsCenter]}>
-                    <ActivityIndicator
-                        color={theme.spinner}
-                        size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE}
-                        style={[styles.pl3]}
-                        reasonAttributes={reasonAttributes}
-                    />
-                </View>
-            ) : (
-                <SelectionListWithSections<BankAccountFilterItem>
-                    sections={sections}
-                    ListItem={MultiSelectListItem}
-                    onSelectRow={updateSelection}
-                    shouldPreventDefaultFocusOnSelectRow={false}
-                    shouldShowTextInput={shouldShowSearchInput}
-                    textInputOptions={textInputOptions}
-                    shouldStopPropagation
-                    canSelectMultiple
-                    shouldClearInputOnSelect={false}
-                    shouldUpdateFocusedIndex
-                    shouldPreventAutoScrollOnSelect
-                    style={selectionListStyle}
-                    footerContent={footer}
-                />
-            )}
+            <SelectionListWithSections<BankAccountFilterItem>
+                sections={sections}
+                ListItem={MultiSelectListItem}
+                titleNumberOfLines={2}
+                onSelectRow={updateSelection}
+                shouldPreventDefaultFocusOnSelectRow={false}
+                shouldShowTextInput={shouldShowSearchInput}
+                textInputOptions={textInputOptions}
+                shouldStopPropagation
+                canSelectMultiple
+                shouldClearInputOnSelect={false}
+                shouldUpdateFocusedIndex
+                shouldPreventAutoScrollOnSelect
+                style={selectionListStyle}
+                footerContent={footer}
+                shouldFooterBeInsideList={shouldFooterBeInsideList}
+            />
         </ListFilterView>
     );
 }

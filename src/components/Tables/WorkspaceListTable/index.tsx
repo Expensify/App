@@ -1,8 +1,12 @@
-import type {CompareItemsCallback, IsItemInSearchCallback, TableColumn, TableData, TableHandle} from '@components/Table';
-import Table from '@components/Table';
+import useTabRootScrollProps from '@components/Navigation/TabBarBottomContent/useTabRootScrollProps';
+import type {CompareItemsCallback, FilterConfig, IsItemInFilterCallback, IsItemInSearchCallback, TableColumn, TableData, TableHandle} from '@components/Table';
+import Table, {composeTableListHeader} from '@components/Table';
+import {getBadgeColumnDragMinWidth, getBadgeWidth} from '@components/Table/badgeCellWidths';
 
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import usePreferredPolicy from '@hooks/usePreferredPolicy';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -14,9 +18,11 @@ import Navigation from '@libs/Navigation/Navigation';
 import {getUserFriendlyWorkspaceType} from '@libs/PolicyUtils';
 import type {AvatarSource} from '@libs/UserUtils';
 
+import {fontScale} from '@styles/typography';
 import variables from '@styles/variables';
 
-import type CONST from '@src/CONST';
+import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type * as OnyxCommon from '@src/types/onyx/OnyxCommon';
 
@@ -31,9 +37,10 @@ type WorkspaceTableColumnKey = 'workspaces' | 'owner' | 'type' | 'actions';
 
 type WorkspaceRowData = TableData & {
     title: string;
-    icon: AvatarSource;
+    icon?: AvatarSource;
     isDefault: boolean;
     isDeleted: boolean;
+    isArchived: boolean;
     isJoinRequestPending: boolean;
     shouldAnimateInHighlight: boolean;
     policyID: string;
@@ -54,44 +61,72 @@ type WorkspaceRowData = TableData & {
 type WorkspaceListTableProps = {
     ref?: React.Ref<TableHandle<WorkspaceRowData, WorkspaceTableColumnKey, string>> | undefined;
     workspaces: WorkspaceRowData[];
+    headerComponent?: React.ReactElement;
 
     /** Called when the user picks Delete in a row menu, so the page can mount the delete flow */
     onDeleteWorkspace: (policyID: string) => void;
+
+    /** Called when the user picks Archive in a row menu, so the page can mount the archive flow */
+    onArchiveWorkspace: (policyID: string) => void;
 
     /** ID of the workspace with a deletion in progress, if any */
     pendingDeletePolicyID?: string;
 };
 
-export default function WorkspaceListTable({ref, workspaces, onDeleteWorkspace, pendingDeletePolicyID}: WorkspaceListTableProps) {
+export default function WorkspaceListTable({ref, workspaces, headerComponent, onDeleteWorkspace, onArchiveWorkspace, pendingDeletePolicyID}: WorkspaceListTableProps) {
+    const [session] = useOnyx(ONYXKEYS.SESSION);
+    const {contentInsetAdjustmentBehavior} = useTabRootScrollProps();
     const styles = useThemeStyles();
     const {translate, localeCompare} = useLocalize();
+    const {isBetaEnabled} = usePermissions();
+    const canUseArchivePolicies = isBetaEnabled(CONST.BETAS.ARCHIVE_POLICIES);
     const {isRestrictedPolicyCreation} = usePreferredPolicy();
     const illustrations = useMemoizedLazyIllustrations(['PlanetWithMobileApp']);
     const {shouldUseNarrowLayout, isMediumScreenWidth} = useResponsiveLayout();
     const shouldUseNarrowTableLayout = shouldUseNarrowLayout || isMediumScreenWidth;
 
-    const workspaceTableColumns: Array<TableColumn<WorkspaceTableColumnKey>> = [
+    const defaultBadgeWidth = getBadgeWidth(styles, translate('common.default'));
+    // The Requested badge leads with an icon and its margin.
+    const requestedBadgeWidth = getBadgeWidth(styles, translate('workspace.common.requested'), variables.iconSizeExtraSmall + styles.mr1.marginRight);
+    const getRowBadgesWidth = (item: WorkspaceRowData) => (item.isDefault ? defaultBadgeWidth : 0) + (item.isJoinRequestPending ? requestedBadgeWidth : 0);
+    const shownBadgesWidths = workspaces.map(getRowBadgesWidth).filter((badgesWidth) => badgesWidth > 0);
+
+    const workspaceTableColumns: Array<TableColumn<WorkspaceTableColumnKey, WorkspaceRowData>> = [
         {
             sortable: true,
             key: 'workspaces',
             label: translate('common.workspaces'),
+            dynamicSizing: {
+                getContentToMeasure: (item) => [{text: item.title, fontSize: fontScale.text, trailingWidth: getRowBadgesWidth(item)}],
+                extraWidth: variables.tableMemberCellAvatarWidth,
+                dragMinWidth: getBadgeColumnDragMinWidth(shownBadgesWidths, variables.tableMemberCellAvatarWidth),
+            },
         },
         {
             sortable: true,
             key: 'owner',
             label: translate('common.owner'),
+            dynamicSizing: {
+                getContentToMeasure: (item) => (item.ownerName ? [{text: item.ownerName, fontSize: fontScale.text}] : []),
+                extraWidth: variables.tableInlineAvatarCellWidth,
+            },
         },
         {
             sortable: true,
             key: 'type',
             label: translate('workspace.common.workspaceType'),
+            dynamicSizing: {
+                getContentToMeasure: (item) => [{text: getUserFriendlyWorkspaceType(item.type, translate), fontSize: fontScale.text}],
+                // A workspace type is one of a short, known set of labels, so the column always shows them in full.
+                shouldFitContent: true,
+            },
         },
         {
             sortable: false,
             key: 'actions',
             width: variables.workspaceTableActionColumnWidth,
             label: '',
-            styling: {containerStyles: [styles.justifyContentEnd, styles.pr3]},
+            styling: {alignment: CONST.SEARCH.TABLE_COLUMN_ALIGNMENT.END, containerStyles: [styles.pr3]},
         },
     ];
 
@@ -117,6 +152,18 @@ export default function WorkspaceListTable({ref, workspaces, onDeleteWorkspace, 
         return item.title.toLowerCase().includes(searchValue.toLowerCase());
     };
 
+    // Submit workspaces lock every member, including the owner, to the Editor role, so Editors there get the same archived access as Admins.
+    const canAccessArchived = ({role, type}: Pick<WorkspaceRowData, 'role' | 'type'>) =>
+        role === CONST.POLICY.ROLE.ADMIN || role === CONST.POLICY.ROLE.AUDITOR || (type === CONST.POLICY.TYPE.SUBMIT && role === CONST.POLICY.ROLE.EDITOR);
+    const canSeeFilter = canUseArchivePolicies && workspaces.some(canAccessArchived);
+    const searchBarComponent = (
+        <Table.FilterBar
+            label={translate('workspace.common.findWorkspace')}
+            shouldShowResetFiltersButton={canSeeFilter}
+        />
+    );
+    const tableHeaderComponent = composeTableListHeader(headerComponent, searchBarComponent);
+
     const renderTableItem = ({item, index}: ListRenderItemInfo<WorkspaceRowData>) => {
         return (
             <WorkspaceRow
@@ -124,17 +171,60 @@ export default function WorkspaceListTable({ref, workspaces, onDeleteWorkspace, 
                 rowIndex={index}
                 shouldUseNarrowTableLayout={shouldUseNarrowTableLayout}
                 onDeleteWorkspace={onDeleteWorkspace}
+                onArchiveWorkspace={onArchiveWorkspace}
                 pendingDeletePolicyID={pendingDeletePolicyID}
             />
         );
     };
 
+    const isItemInFilter: IsItemInFilterCallback<WorkspaceRowData> = (item, filterValues) => {
+        if (item.isArchived && !canAccessArchived(item)) {
+            return false;
+        }
+
+        if (!filterValues || filterValues.length === 0) {
+            return !item.isArchived;
+        }
+
+        if (filterValues.includes(CONST.POLICY.WORKSPACE_STATUS.ACTIVE) && !item.isArchived) {
+            return true;
+        }
+
+        if (filterValues.includes(CONST.POLICY.WORKSPACE_STATUS.ARCHIVED) && item.isArchived) {
+            return true;
+        }
+
+        return false;
+    };
+
+    const filterConfig: FilterConfig | undefined = canSeeFilter
+        ? {
+              status: {
+                  label: translate('workspace.common.workspaceStatus'),
+                  filterType: CONST.TABLES.FILTER_TYPE.MULTI_SELECT,
+                  immediate: true,
+                  options: [
+                      {
+                          label: translate('workspace.common.active'),
+                          value: CONST.POLICY.WORKSPACE_STATUS.ACTIVE,
+                      },
+                      {
+                          label: translate('workspace.common.archived'),
+                          value: CONST.POLICY.WORKSPACE_STATUS.ARCHIVED,
+                      },
+                  ],
+              },
+          }
+        : undefined;
+
     const emptyStateButtons = !isRestrictedPolicyCreation
         ? [
               {
-                  success: true,
-                  buttonAction: () => interceptAnonymousUser(() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CONFIRMATION.path, ROUTES.WORKSPACES_LIST.route))),
+                  buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
+                  buttonAction: () =>
+                      interceptAnonymousUser(() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CONFIRMATION.path, ROUTES.WORKSPACES_LIST.route)), session),
                   buttonText: translate('workspace.new.newWorkspace'),
+                  sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.LIST.EMPTY_STATE_NEW_WORKSPACE,
               },
           ]
         : undefined;
@@ -142,7 +232,9 @@ export default function WorkspaceListTable({ref, workspaces, onDeleteWorkspace, 
     return (
         <Table
             ref={ref}
-            data={workspaces}
+            shouldUseDynamicColumns
+            columnResizingID={CONST.TABLES.COLUMN_RESIZING_IDS.WORKSPACE_LIST}
+            data={canSeeFilter ? workspaces : workspaces.filter((w) => !w.isArchived)}
             columns={workspaceTableColumns}
             renderItem={renderTableItem}
             compareItems={compareTableItems}
@@ -150,8 +242,11 @@ export default function WorkspaceListTable({ref, workspaces, onDeleteWorkspace, 
             initialSortColumn="workspaces"
             title={translate('common.workspaces')}
             keyExtractor={(row, index) => `${row.policyID}-${index}`}
+            filters={filterConfig}
+            isItemInFilter={isItemInFilter}
+            contentInsetAdjustmentBehavior={contentInsetAdjustmentBehavior}
         >
-            <Table.FilterBar label={translate('workspace.common.findWorkspace')} />
+            <Table.ListHeader>{tableHeaderComponent}</Table.ListHeader>
             <Table.NoResultsState />
             <Table.EmptyState
                 titleStyles={styles.pt2}

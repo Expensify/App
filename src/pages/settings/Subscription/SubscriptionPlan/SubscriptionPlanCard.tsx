@@ -4,6 +4,7 @@ import RadioButton from '@components/RadioButton';
 import Text from '@components/Text';
 
 import useHasTeam2025Pricing from '@hooks/useHasTeam2025Pricing';
+import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import usePreferredCurrency from '@hooks/usePreferredCurrency';
@@ -13,8 +14,7 @@ import useSubscriptionPlan from '@hooks/useSubscriptionPlan';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getSubscriptionPlanInfo, isSubscriptionTypeOfInvoicing} from '@libs/SubscriptionUtils';
-import type {SkeletonSpanReasonAttributes} from '@libs/telemetry/useSkeletonSpan';
+import {getSubscriptionPlanInfo} from '@libs/SubscriptionUtils';
 
 import variables from '@styles/variables';
 
@@ -26,18 +26,19 @@ import React from 'react';
 import {View} from 'react-native';
 
 import getSubscriptionPlanBenefitA11yProps from './getSubscriptionPlanBenefitA11yProps';
+import {shouldShowSubscriptionPlanSettings} from './getSubscriptionPlanCardView';
+import SaveWithExpensifyRow from './SaveWithExpensifyRow';
 import SubscriptionPlanCardActionButton from './SubscriptionPlanCardActionButton';
+import SubscriptionPlanSettings from './SubscriptionPlanSettings';
 
 type PersonalPolicyTypeExcludedProps = Exclude<ValueOf<typeof CONST.POLICY.TYPE>, 'personal'>;
 
 type SubscriptionPlanCardProps = {
-    /** Subscription plan to display */
     subscriptionPlan: PersonalPolicyTypeExcludedProps | null;
 
     /** Whether the plan card was rendered inside the comparison modal */
     isFromComparisonModal?: boolean;
 
-    /** Closes comparison modal */
     closeComparisonModal?: () => void;
 };
 
@@ -46,6 +47,7 @@ function SubscriptionPlanCard({subscriptionPlan, isFromComparisonModal = false, 
     const theme = useTheme();
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const {cardPadding, cardPaddingHorizontal} = useLayoutSpacing();
     const currentSubscriptionPlan = useSubscriptionPlan();
     const privateSubscription = usePrivateSubscription();
     const preferredCurrency = usePreferredCurrency();
@@ -63,7 +65,6 @@ function SubscriptionPlanCard({subscriptionPlan, isFromComparisonModal = false, 
     );
     const isSelected = isFromComparisonModal && subscriptionPlan === currentSubscriptionPlan;
     const benefitsColumns = shouldUseNarrowLayout || isFromComparisonModal ? 1 : 2;
-    const subscriptionLoadingReasonAttributes: SkeletonSpanReasonAttributes = {context: 'SubscriptionPlanCard', isLoading: !privateSubscription};
 
     const renderBenefits = () => {
         return (
@@ -100,10 +101,11 @@ function SubscriptionPlanCard({subscriptionPlan, isFromComparisonModal = false, 
         );
     };
 
-    const shouldHideSubscriptionSettingsButton =
-        isSubscriptionTypeOfInvoicing(privateSubscription?.type) &&
-        !isFromComparisonModal &&
-        ((subscriptionPlan === CONST.POLICY.TYPE.TEAM && !hasTeam2025Pricing) || subscriptionPlan !== CONST.POLICY.TYPE.TEAM);
+    const showSubscriptionSettings = shouldShowSubscriptionPlanSettings({
+        isFromComparisonModal,
+        subscriptionType: privateSubscription?.type,
+    });
+    const shouldHideSubscriptionSettingsButton = !isFromComparisonModal && !showSubscriptionSettings && !!privateSubscription;
 
     const subscriptionPlanCardActionButtonWrapStyles = (() => {
         if (shouldHideSubscriptionSettingsButton) {
@@ -116,52 +118,74 @@ function SubscriptionPlanCard({subscriptionPlan, isFromComparisonModal = false, 
         return styles.pb8;
     })();
 
-    return (
-        <View style={[styles.borderedContentCard, styles.borderRadiusComponentLarge, styles.mt5, styles.flex1, isSelected && styles.borderColorFocus, styles.justifyContentBetween]}>
-            {!privateSubscription ? (
-                <View style={shouldUseNarrowLayout ? styles.p5 : [styles.p8, styles.pb6]}>
-                    <ActivityIndicator reasonAttributes={subscriptionLoadingReasonAttributes} />
+    const cardStyles = [styles.borderedContentCard, styles.borderRadiusComponentLarge, styles.mt5, styles.flex1, isSelected && styles.borderColorFocus, styles.justifyContentBetween];
+
+    if (!privateSubscription) {
+        return (
+            <View style={cardStyles}>
+                <View style={[cardPadding, !shouldUseNarrowLayout && styles.pb6]}>
+                    <ActivityIndicator />
                 </View>
-            ) : (
-                <>
-                    <View style={shouldUseNarrowLayout ? styles.p5 : [styles.p8, styles.pb6]}>
-                        <View style={[styles.flexRow, styles.justifyContentBetween]}>
-                            <Icon
-                                src={src}
-                                width={variables.iconHeader}
-                                height={variables.iconHeader}
+            </View>
+        );
+    }
+
+    if (showSubscriptionSettings) {
+        // This content is the whole section, so it does not sit in a second card.
+        return (
+            <View style={[styles.mt5, styles.flex1]}>
+                <SubscriptionPlanSettings
+                    planTitle={title}
+                    planIcon={src}
+                    subscriptionPlan={subscriptionPlan}
+                />
+            </View>
+        );
+    }
+
+    return (
+        <View style={cardStyles}>
+            <View style={[cardPadding, !shouldUseNarrowLayout && styles.pb6]}>
+                <View style={[styles.flexRow, styles.justifyContentBetween]}>
+                    <Icon
+                        src={src}
+                        width={variables.iconHeader}
+                        height={variables.iconHeader}
+                    />
+                    {isFromComparisonModal && (
+                        <View pointerEvents="none">
+                            <RadioButton
+                                isChecked={isSelected}
+                                onPress={() => {}}
+                                accessibilityLabel=""
+                                accessible={false}
                             />
-                            {isFromComparisonModal && (
-                                <View pointerEvents="none">
-                                    <RadioButton
-                                        isChecked={isSelected}
-                                        onPress={() => {}}
-                                        accessibilityLabel=""
-                                        accessible={false}
-                                    />
-                                </View>
-                            )}
                         </View>
-                        <Text
-                            style={[styles.headerText, styles.mv2, styles.textHeadlineH2]}
-                            accessibilityRole={CONST.ROLE.HEADER}
-                        >
-                            {title}
-                        </Text>
-                        <Text style={styles.labelStrong}>{subtitle}</Text>
-                        <Text style={[styles.textLabelSupporting, styles.textSmall]}>{note}</Text>
-                        <Text style={[styles.textLabelSupporting, styles.textNormal, styles.mt3, styles.mb1]}>{description}</Text>
-                        {renderBenefits()}
-                    </View>
-                    <View style={subscriptionPlanCardActionButtonWrapStyles}>
-                        <SubscriptionPlanCardActionButton
-                            subscriptionPlan={subscriptionPlan}
-                            isFromComparisonModal={isFromComparisonModal}
-                            isSelected={isSelected}
-                            style={shouldUseNarrowLayout ? styles.ph5 : styles.ph8}
-                            closeComparisonModal={closeComparisonModal}
-                        />
-                    </View>
+                    )}
+                </View>
+                <Text
+                    style={[styles.headerText, styles.mv2, styles.textHeadlineH2]}
+                    accessibilityRole={CONST.ROLE.HEADER}
+                >
+                    {title}
+                </Text>
+                <Text style={styles.labelStrong}>{subtitle}</Text>
+                <Text style={[styles.textLabelSupporting, styles.textSmall]}>{note}</Text>
+                <Text style={[styles.textLabelSupporting, styles.textNormal, styles.mt3, styles.mb1]}>{description}</Text>
+                {renderBenefits()}
+            </View>
+            <View style={[cardPaddingHorizontal, subscriptionPlanCardActionButtonWrapStyles]}>
+                <SubscriptionPlanCardActionButton
+                    subscriptionPlan={subscriptionPlan}
+                    isFromComparisonModal={isFromComparisonModal}
+                    isSelected={isSelected}
+                    closeComparisonModal={closeComparisonModal}
+                />
+            </View>
+            {!isFromComparisonModal && (
+                <>
+                    <View style={styles.sectionDividerLine} />
+                    <SaveWithExpensifyRow />
                 </>
             )}
         </View>

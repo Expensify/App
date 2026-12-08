@@ -1,4 +1,4 @@
-import Button from '@components/ButtonComposed';
+import Button from '@components/Button';
 import Icon from '@components/Icon';
 import {PressableWithFeedback} from '@components/Pressable';
 import FilterPopupButton from '@components/Search/FilterDropdowns/FilterPopupButton';
@@ -54,6 +54,7 @@ export default function TableFilterTrigger() {
 
                 return (
                     <Button
+                        sentryLabel={CONST.SENTRY_LABEL.TABLE.FILTERS}
                         ref={ref}
                         size={CONST.BUTTON_SIZE.SMALL}
                         accessibilityLabel={translate('search.filtersHeader')}

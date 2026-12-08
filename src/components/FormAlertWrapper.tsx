@@ -2,6 +2,8 @@ import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import CONST from '@src/CONST';
+
 import type {ReactNode} from 'react';
 import type {StyleProp, ViewStyle} from 'react-native';
 
@@ -14,11 +16,11 @@ import Text from './Text';
 import TextLink from './TextLink';
 
 type FormAlertWrapperProps = {
-    /** Wrapped child components */
     children: (isOffline?: boolean) => ReactNode;
-
-    /** Styles for container element */
     containerStyles?: StyleProp<ViewStyle>;
+
+    /** Content rendered above the alert */
+    contentAboveAlert?: ReactNode;
 
     /** Style for the error message for submit button */
     errorMessageStyle?: StyleProp<ViewStyle>;
@@ -32,7 +34,6 @@ type FormAlertWrapperProps = {
     /** Error message to display above button */
     message?: string;
 
-    /** Callback fired when the "fix the errors" link is pressed */
     onFixTheErrorsLinkPressed?: () => void;
 };
 
@@ -43,6 +44,7 @@ type FormAlertWrapperProps = {
 function FormAlertWrapper({
     children,
     containerStyles,
+    contentAboveAlert,
     errorMessageStyle,
     isAlertVisible = false,
     isMessageHtml = false,
@@ -64,6 +66,7 @@ function FormAlertWrapper({
                 <TextLink
                     style={styles.label}
                     onPress={onFixTheErrorsLinkPressed}
+                    sentryLabel={CONST.SENTRY_LABEL.FORM_ALERT_WRAPPER.FIX_ERRORS_LINK}
                 >
                     {translate('common.fixTheErrors')}
                 </TextLink>
@@ -76,6 +79,7 @@ function FormAlertWrapper({
 
     return (
         <View style={containerStyles}>
+            {contentAboveAlert}
             {isAlertVisible && (
                 <FormHelpMessage
                     message={announcementMessage}

@@ -25,6 +25,7 @@ import Onyx from 'react-native-onyx';
 import createRandomReportAction from '../utils/collections/reportActions';
 import {createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
+import createMock from '../utils/createMock';
 import getOnyxValue from '../utils/getOnyxValue';
 import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
@@ -61,8 +62,8 @@ jest.mock('@react-navigation/native', () => {
 jest.mock('@libs/Navigation/helpers/isReportTopmostSplitNavigator');
 const mockIsReportTopmostSplitNavigator = jest.mocked(isReportTopmostSplitNavigator);
 
-const navigationMock = {} as PlatformStackScreenProps<ReportDetailsNavigatorParamList, typeof SCREENS.REPORT_DETAILS.DYNAMIC_ROOT>['navigation'];
-const getRouteMock = (reportID: string) => ({params: {reportID}}) as PlatformStackScreenProps<ReportDetailsNavigatorParamList, typeof SCREENS.REPORT_DETAILS.DYNAMIC_ROOT>['route'];
+const navigationMock = createMock<PlatformStackScreenProps<ReportDetailsNavigatorParamList, typeof SCREENS.REPORT_DETAILS.DYNAMIC_ROOT>['navigation']>({});
+const getRouteMock = (reportID: string) => createMock<PlatformStackScreenProps<ReportDetailsNavigatorParamList, typeof SCREENS.REPORT_DETAILS.DYNAMIC_ROOT>['route']>({params: {reportID}});
 
 describe('DynamicReportDetailsPage', () => {
     beforeAll(() => {
@@ -82,6 +83,68 @@ describe('DynamicReportDetailsPage', () => {
         await act(async () => {
             await Onyx.clear();
         });
+    });
+
+    describe('unreported company card expense membership', () => {
+        it.each([CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN, CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS])(
+            'does not offer Join or Leave with notification preference %s when the private parent is unavailable',
+            async (notificationPreference) => {
+                // Given an admin viewing a member's imported expense without access to the member's private self DM
+                const adminAccountID = 1;
+                const memberAccountID = 2;
+                const parentReportID = '40';
+                const threadReportID = '41';
+                const parentReportActionID = '42';
+                const transactionID = '43';
+                const thread: Report = {
+                    ...createRandomReport(Number(threadReportID), undefined),
+                    type: CONST.REPORT.TYPE.CHAT,
+                    parentReportID,
+                    parentReportActionID,
+                    participants: {
+                        [adminAccountID]: {notificationPreference},
+                        [memberAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+                    },
+                };
+                const parentReportAction: ReportAction = {
+                    ...createRandomReportAction(Number(parentReportActionID)),
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    actorAccountID: memberAccountID,
+                    childReportID: threadReportID,
+                    message: [{type: 'COMMENT', html: 'tracked $125.50', text: 'tracked $125.50', whisperedTo: []}],
+                    originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.TRACK, IOUTransactionID: transactionID},
+                };
+                await act(async () => {
+                    await Onyx.set(ONYXKEYS.SESSION, {accountID: adminAccountID});
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`, thread);
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`, {[parentReportActionID]: parentReportAction});
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                        ...createRandomTransaction(Number(transactionID)),
+                        reportID: '0',
+                        managedCard: true,
+                    });
+                });
+
+                // When the expense details render, the retained parent action identifies the transaction thread
+                render(
+                    <OnyxListItemProvider>
+                        <LocaleContextProvider>
+                            <DynamicReportDetailsPage
+                                navigation={navigationMock}
+                                route={getRouteMock(threadReportID)}
+                            />
+                        </LocaleContextProvider>
+                    </OnyxListItemProvider>,
+                );
+                await waitForBatchedUpdatesWithAct();
+
+                // Then the admin cannot join again or leave for an inaccessible private parent, even if already subscribed
+                expect(screen.getByText(translateLocal('common.details'))).toBeVisible();
+                expect(screen.getByText(translateLocal('common.share'))).toBeVisible();
+                expect(screen.queryByText(translateLocal('common.join'))).toBeNull();
+                expect(screen.queryByRole(CONST.ROLE.BUTTON, {name: translateLocal('common.leave')})).toBeNull();
+            },
+        );
     });
 
     it('self DM track options should disappear when report moved to workspace', async () => {
@@ -116,20 +179,14 @@ describe('DynamicReportDetailsPage', () => {
             <OnyxListItemProvider>
                 <LocaleContextProvider>
                     <DynamicReportDetailsPage
-                        betas={[]}
-                        isLoadingReportData={false}
                         navigation={navigationMock}
-                        policy={undefined}
-                        report={trackExpenseReport}
-                        reportMetadata={undefined}
-                        reportLoadingState={undefined}
                         route={getRouteMock(trackExpenseReportID)}
                     />
                 </LocaleContextProvider>
             </OnyxListItemProvider>,
         );
         await waitForBatchedUpdatesWithAct();
-        const submitText = translateLocal('actionableMentionTrackExpense.submit');
+        const submitText = translateLocal('actionableMentionTrackExpense.submitToEmployer');
         await screen.findByText(submitText);
 
         // Categorize and share are temporarily disabled
@@ -151,13 +208,7 @@ describe('DynamicReportDetailsPage', () => {
             <OnyxListItemProvider>
                 <LocaleContextProvider>
                     <DynamicReportDetailsPage
-                        betas={[]}
-                        isLoadingReportData={false}
                         navigation={navigationMock}
-                        policy={undefined}
-                        report={movedTrackExpenseReport}
-                        reportMetadata={undefined}
-                        reportLoadingState={undefined}
                         route={getRouteMock(trackExpenseReportID)}
                     />
                 </LocaleContextProvider>
@@ -180,13 +231,7 @@ describe('DynamicReportDetailsPage', () => {
                 <OnyxListItemProvider>
                     <LocaleContextProvider>
                         <DynamicReportDetailsPage
-                            betas={[]}
-                            isLoadingReportData={false}
                             navigation={navigationMock}
-                            policy={undefined}
-                            report={policyRoom}
-                            reportMetadata={undefined}
-                            reportLoadingState={undefined}
                             route={getRouteMock(roomReportID)}
                         />
                     </LocaleContextProvider>
@@ -289,6 +334,8 @@ describe('DynamicReportDetailsPage', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`, transactionThreadReport);
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${invoiceReportID}`, {[iouActionID]: iouAction});
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
+                // The page reads the invoice's transactions from the derived value, which this test doesn't compute, so seed it.
+                await Onyx.merge(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS, {[invoiceReportID]: {transactions: {[transactionID]: transaction}, violations: {}}});
                 await Onyx.set(ONYXKEYS.IS_LOADING_REPORT_DATA, false);
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${invoiceReportID}`, {isLoadingInitialReportActions: false});
             });
@@ -322,13 +369,7 @@ describe('DynamicReportDetailsPage', () => {
                 <OnyxListItemProvider>
                     <LocaleContextProvider>
                         <DynamicReportDetailsPage
-                            betas={[]}
-                            isLoadingReportData={false}
                             navigation={navigationMock}
-                            policy={undefined}
-                            report={invoiceReport}
-                            reportMetadata={undefined}
-                            reportLoadingState={undefined}
                             route={getRouteMock(invoiceReportID)}
                         />
                     </LocaleContextProvider>
@@ -337,14 +378,14 @@ describe('DynamicReportDetailsPage', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Press "Delete expense" and confirm (the confirm modal is auto-confirmed via the useConfirmModal mock).
-            const deleteLabel = translateLocal('reportActionContextMenu.deleteAction', {action: iouAction});
+            const deleteLabel = translateLocal('reportActionContextMenu.deleteAction', iouAction);
             const deleteButton = await screen.findByRole(CONST.ROLE.BUTTON, {name: new RegExp(deleteLabel)});
             // MenuItem's onPress only runs when it receives a truthy press event, so pass one explicitly.
             fireEvent.press(deleteButton, {nativeEvent: {}});
             await waitForBatchedUpdatesWithAct();
 
             // The page's own fallback must have produced the invoice-room back URL.
-            const backUrl = await getOnyxValue(ONYXKEYS.NVP_DELETE_TRANSACTION_NAVIGATE_BACK_URL);
+            const backUrl = await getOnyxValue(ONYXKEYS.RAM_ONLY_PENDING_TRANSACTION_DELETE_URL);
             expect(backUrl).toBe(ROUTES.REPORT_WITH_ID.getRoute(invoiceRoomID));
         });
 
@@ -360,13 +401,7 @@ describe('DynamicReportDetailsPage', () => {
                 <OnyxListItemProvider>
                     <LocaleContextProvider>
                         <DynamicReportDetailsPage
-                            betas={[]}
-                            isLoadingReportData={false}
                             navigation={navigationMock}
-                            policy={undefined}
-                            report={invoiceReport}
-                            reportMetadata={undefined}
-                            reportLoadingState={undefined}
                             route={getRouteMock(invoiceReportID)}
                         />
                     </LocaleContextProvider>
@@ -380,7 +415,7 @@ describe('DynamicReportDetailsPage', () => {
             // Simulate the invoice delete: set the delete-back URL to the invoice room, then null the invoice report
             // (the deferred optimistic delete) while this focused RHP is still mounted.
             await act(async () => {
-                await Onyx.set(ONYXKEYS.NVP_DELETE_TRANSACTION_NAVIGATE_BACK_URL, ROUTES.REPORT_WITH_ID.getRoute(invoiceRoomID));
+                await Onyx.set(ONYXKEYS.RAM_ONLY_PENDING_TRANSACTION_DELETE_URL, ROUTES.REPORT_WITH_ID.getRoute(invoiceRoomID));
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${invoiceReportID}`, null);
             });
             await waitForBatchedUpdatesWithAct();

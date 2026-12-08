@@ -7,7 +7,6 @@ import type Session from '@src/types/onyx/Session';
 
 import type {OnyxEntry, OnyxKey} from 'react-native-onyx';
 
-import * as Sentry from '@sentry/react-native';
 import Onyx from 'react-native-onyx';
 
 import {isConnectedAsDelegate, restoreDelegateSession} from './actions/Delegate';
@@ -19,13 +18,12 @@ import HttpsError from './Errors/HttpsError';
 import {getAuthenticateErrorMessage, getErrorMessage} from './ErrorUtils';
 import Log from './Log';
 import {post} from './Network';
-import {getCredentials, hasReadRequiredDataFromStorage, setAuthToken, setIsAuthenticating} from './Network/NetworkStore';
+import {getAuthToken, getCredentials, hasReadRequiredDataFromStorage, setAuthToken, setIsAuthenticating} from './Network/NetworkStore';
 import requireParameters from './requireParameters';
 import {checkIfShouldUseNewPartnerName, getPartnerCredentials} from './SessionUtils';
 import trackAuthenticationError from './telemetry/trackAuthenticationError';
 
 type Parameters = {
-    useExpensifyLogin?: boolean;
     partnerName: string;
     partnerPassword: string;
     partnerUserID?: string;
@@ -38,6 +36,12 @@ type Parameters = {
 let isAuthenticatingWithShortLivedToken = false;
 let isSupportAuthTokenUsed = false;
 let isSupportSession = false;
+let isDelegateTokenSession = false;
+
+type ReauthenticationResult = {
+    wasSuccessful: boolean;
+    didRestoreOriginalSession?: boolean;
+};
 
 // A SAML-required account cannot silently reauthenticate (there is no stored password), so an expired
 // session sends the user back through their IdP. When the token expires, the app fires several requests
@@ -47,6 +51,13 @@ let isSupportSession = false;
 // next SAML sign-in begins.
 let hasQueuedSAMLReauthRedirect = false;
 
+class UnableToRetryAuthenticateError extends Error {
+    constructor() {
+        super('Unable to retry Authenticate request');
+        this.name = 'UnableToRetryAuthenticateError';
+    }
+}
+
 // These session values are only used to help the user authentication with the API.
 // Since they aren't connected to a UI anywhere, it's OK to use connectWithoutView()
 Onyx.connectWithoutView({
@@ -54,11 +65,7 @@ Onyx.connectWithoutView({
     callback: (value) => {
         isSupportAuthTokenUsed = !!value?.isSupportAuthTokenUsed;
         isSupportSession = value?.authTokenType === CONST.AUTH_TOKEN_TYPES.SUPPORT;
-
-        Sentry.setUser({
-            id: value?.accountID,
-            email: value?.email,
-        });
+        isDelegateTokenSession = value?.authTokenType === CONST.AUTH_TOKEN_TYPES.DELEGATE;
     },
 });
 
@@ -122,15 +129,11 @@ function Authenticate<TKey extends OnyxKey>(parameters: Parameters): Promise<Res
         Log.hmmm('[Reauthenticate] Redirecting to Sign In because we failed to reauthenticate', {
             error: errorMessage,
         });
-        redirectToSignIn(errorMessage);
+        redirectToSignIn(CONST.SIGN_OUT_REASON.REAUTH_FAILED, errorMessage);
         return Promise.resolve();
     }
 
     return post(commandName, {
-        // When authenticating for the first time, we pass useExpensifyLogin as true so we check
-        // for credentials for the expensify partnerID to let users Authenticate with their expensify user
-        // and password.
-        useExpensifyLogin: parameters.useExpensifyLogin,
         partnerName: parameters.partnerName,
         partnerPassword: parameters.partnerPassword,
         partnerUserID: parameters.partnerUserID,
@@ -155,7 +158,7 @@ function shouldRetryAuthenticateError(error: unknown): boolean {
     // Only retry transient connectivity/service issues. Real HTTP auth failures,
     // and auth throttling, should fall through to the normal sign-out path so we
     // do not spin on Authenticate before redirecting to sign in.
-    return error.message === CONST.ERROR.FAILED_TO_FETCH || error.message === CONST.ERROR.EXPENSIFY_SERVICE_INTERRUPTED;
+    return error.message === CONST.ERROR.FAILED_TO_FETCH || error.message === CONST.ERROR.EXPENSIFY_SERVICE_INTERRUPTED || error.message === CONST.ERROR.SERVICE_UNAVAILABLE;
 }
 
 function getAuthenticationErrorResponse(error: HttpsError): Response<OnyxKey> {
@@ -168,9 +171,10 @@ function getAuthenticationErrorResponse(error: HttpsError): Response<OnyxKey> {
 /**
  * Reauthenticate using the stored credentials and redirect to the sign in page if unable to do so.
  * @param [command] command name for logging purposes
- * @return returns true if reauthentication was successful, false otherwise.
+ * @param [authTokenAtFlowStart] the session's authToken when the caller's re-authentication flow started, so retries of one flow share it. Defaults to the current authToken.
+ * @return returns an object indicating if reauthentication was successful or restored the original session.
  */
-function reauthenticate(command = ''): Promise<boolean> {
+function reauthenticate(command = '', authTokenAtFlowStart?: string | null): Promise<ReauthenticationResult> {
     Log.hmmm('[Reauthenticate] Attempting re-authentication', {
         command,
     });
@@ -186,7 +190,7 @@ function reauthenticate(command = ''): Promise<boolean> {
                 isSupportAuthTokenUsed,
                 accountIsLoading: account?.isLoading,
             });
-            return Promise.resolve(false);
+            return Promise.resolve({wasSuccessful: false});
         }
 
         Log.alert('[Reauthenticate] Found stale shortLivedToken authentication state. Clearing it before re-authenticating.', {
@@ -206,10 +210,35 @@ function reauthenticate(command = ''): Promise<boolean> {
     });
 
     return hasReadRequiredDataFromStorage().then(() => {
+        const authTokenAtStart = authTokenAtFlowStart === undefined ? getAuthToken() : authTokenAtFlowStart;
+
+        // The session can switch tokens while re-authentication runs, for example by connecting as a copilot or signing out. The result of
+        // Authenticate belongs to the session as it was when re-authentication started, so the current session is kept instead.
+        const getResultIfSessionChanged = (): ReauthenticationResult | undefined => {
+            const currentAuthToken = getAuthToken();
+            if (currentAuthToken === authTokenAtStart) {
+                return undefined;
+            }
+
+            setIsAuthenticating(false);
+            Log.hmmm('[Reauthenticate] Session changed during re-authentication. Keeping the current session.', {
+                command,
+            });
+            return {wasSuccessful: !!currentAuthToken};
+        };
+
+        const resultBeforeAuthenticate = getResultIfSessionChanged();
+        if (resultBeforeAuthenticate) {
+            return resultBeforeAuthenticate;
+        }
+
         // While connected as a delegate, ONYXKEYS.CREDENTIALS is wiped by clearOnyxForDelegateTransition; the original user's creds live in stashedCredentials.
-        const isDelegate = isConnectedAsDelegate({
-            delegatedAccess: account?.delegatedAccess,
-        });
+        // ACCOUNT can lose `delegate` once access is revoked while SESSION still holds the restricted token
+        const isDelegate =
+            isDelegateTokenSession ||
+            isConnectedAsDelegate({
+                delegatedAccess: account?.delegatedAccess,
+            });
         const credentials = isDelegate ? stashedCredentials : getCredentials();
         const {partnerName, partnerPassword} = getPartnerCredentials(credentials?.autoGeneratedLogin);
 
@@ -223,21 +252,21 @@ function reauthenticate(command = ''): Promise<boolean> {
             // sign-in page is not torn down and re-mounted (and SAML re-initiated) once per concurrent 407.
             if (hasQueuedSAMLReauthRedirect) {
                 Log.info('[Reauthenticate] SAML sign-in redirect already queued, skipping duplicate redirect');
-                return false;
+                return {wasSuccessful: false};
             }
 
             hasQueuedSAMLReauthRedirect = true;
             Log.info(`[Reauthenticate] Redirecting to Sign In because SAML is required`);
-            redirectToSignIn(undefined, true);
-            return false;
+            redirectToSignIn(CONST.SIGN_OUT_REASON.SAML_REQUIRED, undefined, true);
+            return {wasSuccessful: false};
         }
 
         // Prevent reauthentication if credentials are missing (e.g. after sign out)
         if (!credentials?.autoGeneratedLogin || !credentials?.autoGeneratedPassword) {
             Log.info('[Reauthenticate] No credentials available, redirecting to sign in');
             setIsAuthenticating(false);
-            redirectToSignIn('No credentials available');
-            return false;
+            redirectToSignIn(CONST.SIGN_OUT_REASON.NO_CREDENTIALS, 'No credentials available');
+            return {wasSuccessful: false};
         }
 
         Log.info(`[Reauthenticate] Re-authenticating with ${checkIfShouldUseNewPartnerName(credentials?.autoGeneratedLogin) ? 'new' : 'old'} partner name`);
@@ -247,7 +276,6 @@ function reauthenticate(command = ''): Promise<boolean> {
         });
 
         return Authenticate({
-            useExpensifyLogin: false,
             partnerName,
             partnerPassword,
             partnerUserID: credentials?.autoGeneratedLogin,
@@ -255,7 +283,12 @@ function reauthenticate(command = ''): Promise<boolean> {
         })
             .then((response) => {
                 if (!response) {
-                    return false;
+                    return {wasSuccessful: false};
+                }
+
+                const resultAfterAuthenticate = getResultIfSessionChanged();
+                if (resultAfterAuthenticate) {
+                    return resultAfterAuthenticate;
                 }
 
                 Log.hmmm('[Reauthenticate] Processing authentication result', {
@@ -265,7 +298,7 @@ function reauthenticate(command = ''): Promise<boolean> {
                 if (response.jsonCode === CONST.JSON_CODE.UNABLE_TO_RETRY) {
                     // When a fetch() fails due to a network issue and an error is thrown we won't log the user out. Most likely they
                     // have a spotty connection and will need to retry reauthenticate when they come back online. Error so it can be handled by the retry mechanism.
-                    const error = new Error('Unable to retry Authenticate request');
+                    const error = new UnableToRetryAuthenticateError();
                     trackAuthenticationError(error, {
                         errorType: 'network_retry',
                         functionName: 'reauthenticate',
@@ -291,8 +324,8 @@ function reauthenticate(command = ''): Promise<boolean> {
                         command,
                         error: errorMessage,
                     });
-                    redirectToSignIn(errorMessage);
-                    return false;
+                    redirectToSignIn(CONST.SIGN_OUT_REASON.REAUTH_FAILED, errorMessage);
+                    return {wasSuccessful: false};
                 }
 
                 // If we reauthenticate due to an expired delegate token, restore the delegate's original account.
@@ -306,8 +339,16 @@ function reauthenticate(command = ''): Promise<boolean> {
                         email: response.email,
                         stashedCredentials,
                         stashedSession,
+                    }).catch((error: unknown) => {
+                        // If the restore chain is interrupted before it unpauses the network, the queue would stay
+                        // paused forever and the app would be stuck loading indefinitely.
+                        setIsAuthenticating(false);
+                        Log.hmmm('[Reauthenticate] Failed to restore the delegate session', {
+                            command,
+                            error: getErrorMessage(error),
+                        });
                     });
-                    return false;
+                    return {wasSuccessful: false, didRestoreOriginalSession: true};
                 }
 
                 // Update authToken in Onyx and in our local variables so that API requests will use the new authToken
@@ -325,10 +366,20 @@ function reauthenticate(command = ''): Promise<boolean> {
                     command,
                 });
 
-                return true;
+                return {wasSuccessful: true};
             })
             .catch((error) => {
+                // Already tracked as network_retry above, so rethrow for the retry mechanism without reporting it again as unexpected_error
+                if (error instanceof UnableToRetryAuthenticateError) {
+                    throw error;
+                }
+
                 if (error instanceof HttpsError && !shouldRetryAuthenticateError(error)) {
+                    const resultAfterAuthenticateError = getResultIfSessionChanged();
+                    if (resultAfterAuthenticateError) {
+                        return resultAfterAuthenticateError;
+                    }
+
                     // Reuse the standard Authenticate response handling so HTTP
                     // failures and body-level failures produce the same UX.
                     const authenticationErrorResponse = getAuthenticationErrorResponse(error);
@@ -347,8 +398,8 @@ function reauthenticate(command = ''): Promise<boolean> {
                         error: error.message,
                         status: error.status,
                     });
-                    redirectToSignIn(errorMessage);
-                    return false;
+                    redirectToSignIn(CONST.SIGN_OUT_REASON.REAUTH_HTTP_ERROR, errorMessage);
+                    return {wasSuccessful: false};
                 }
 
                 // Caught values can be non-Error objects, but telemetry expects an Error instance.
@@ -368,3 +419,4 @@ function reauthenticate(command = ''): Promise<boolean> {
 }
 
 export default reauthenticate;
+export type {ReauthenticationResult};

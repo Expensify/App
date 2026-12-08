@@ -3,14 +3,13 @@ import useHasLoggedIntoMobileApp from '@hooks/useHasLoggedIntoMobileApp';
 import useHasPhoneNumberLogin from '@hooks/useHasPhoneNumberLogin';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
-
 import CONST from '@src/CONST';
 import {addLeadingForwardSlash} from '@src/libs/Url';
-import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
 
 import type {LayoutChangeEvent} from 'react-native';
 
@@ -31,15 +30,12 @@ function ReceiptAlternativeMethods({onLayout}: ReceiptAlternativeMethodsProps) {
     const theme = useTheme();
     const {environmentURL} = useEnvironment();
     const {translate} = useLocalize();
-    const {hasLoggedIntoMobileApp, isLastMobileAppLoginLoaded} = useHasLoggedIntoMobileApp();
-    const {hasPhoneNumberLogin, isPhoneNumberLoaded} = useHasPhoneNumberLogin();
+    const {hasLoggedIntoMobileApp} = useHasLoggedIntoMobileApp();
+    const {hasPhoneNumberLogin} = useHasPhoneNumberLogin();
+    const buildDynamicRoute = useScreenBoundDynamicRoute();
 
-    const downloadAppHref = `${environmentURL}${addLeadingForwardSlash(ROUTES.SETTINGS_APP_DOWNLOAD_LINKS)}`;
-    const contactMethodsHref = `${environmentURL}${addLeadingForwardSlash(createDynamicRoute(DYNAMIC_ROUTES.CONTACT_METHODS.path))}`;
-
-    if (!isLastMobileAppLoginLoaded || !isPhoneNumberLoaded) {
-        return null;
-    }
+    const downloadAppHref = `${environmentURL}${addLeadingForwardSlash(buildDynamicRoute(DYNAMIC_ROUTES.APP_DOWNLOAD_LINKS.path))}`;
+    const contactMethodsHref = `${environmentURL}${addLeadingForwardSlash(buildDynamicRoute(DYNAMIC_ROUTES.CONTACT_METHODS.path))}`;
 
     return (
         <View

@@ -17,10 +17,10 @@ type MoneyReportTransactionThreadContextValue = {
     iouTransactionID: string | undefined;
     /** The parent IOU report action for the transaction thread */
     requestParentReportAction: OnyxTypes.ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> | null;
-    /** The transaction thread report ID */
     transactionThreadReportID: string | undefined;
-    /** The transaction thread report */
     transactionThreadReport: OnyxTypes.Report | undefined;
+    /** Whether the report keeps its single expense in a selectable table instead of an inline expense view */
+    isSingleExpenseTableView: boolean;
     /** Filtered report actions for the transaction thread */
     reportActions: OnyxTypes.ReportAction[];
 };
@@ -30,6 +30,7 @@ const defaultValue: MoneyReportTransactionThreadContextValue = {
     requestParentReportAction: null,
     transactionThreadReportID: undefined,
     transactionThreadReport: undefined,
+    isSingleExpenseTableView: false,
     reportActions: [],
 };
 
@@ -38,12 +39,11 @@ const MoneyReportTransactionThreadContext = createContext<MoneyReportTransaction
 type MoneyReportTransactionThreadProviderProps = {
     /** The money request report ID */
     reportID: string | undefined;
-    /** The children */
     children: ReactNode;
 };
 
 function MoneyReportTransactionThreadProvider({reportID, children}: MoneyReportTransactionThreadProviderProps) {
-    const {transactionThreadReportID, transactionThreadReport, reportActions} = useTransactionThreadReport(reportID);
+    const {transactionThreadReportID, transactionThreadReport, isSingleExpenseTableView, reportActions} = useTransactionThreadReport(reportID);
     const [reportActionsForParent] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(reportID)}`);
 
     // Parent lookup uses the raw Onyx collection so Hold/Unhold still work when the parent IOU is
@@ -58,6 +58,7 @@ function MoneyReportTransactionThreadProvider({reportID, children}: MoneyReportT
         requestParentReportAction: requestParentReportAction ?? null,
         transactionThreadReportID,
         transactionThreadReport,
+        isSingleExpenseTableView,
         reportActions: reportActions ?? [],
     };
 

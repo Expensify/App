@@ -1,16 +1,21 @@
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 
+import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDebounce from '@hooks/useDebounce';
 import useDebouncedState from '@hooks/useDebouncedState';
 import useFilteredOptions from '@hooks/useFilteredOptions';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import useSortedActions from '@hooks/useSortedActions';
+import usePermissions from '@hooks/usePermissions';
+import useSortedReportActionsData from '@hooks/useSortedReportActionsData';
+import useTransactionsByID from '@hooks/useTransactionsByID';
 
 import type {GetOptionsConfig, Option, OptionList, Options, SearchOption} from '@libs/OptionsListUtils';
 import {getEmptyOptions, getSearchOptions, getSearchValueForPhoneOrEmail, getValidOptions} from '@libs/OptionsListUtils';
 import {getPersonalDetailSearchTerms} from '@libs/OptionsListUtils/searchMatchUtils';
+import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
+import {getSplitAndTrackTransactionIDs} from '@libs/ReportAlternateTextUtils';
 import type {OptionData} from '@libs/ReportUtils';
 import {expensifyLoginsSelector} from '@libs/UserUtils';
 
@@ -21,7 +26,6 @@ import type * as OnyxTypes from '@src/types/onyx';
 import type {PermissionStatus} from 'react-native-permissions';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
-import passthroughPolicyTagListSelector from '@selectors/PolicyTagList';
 import {useState} from 'react';
 
 type SearchSelectorContext = (typeof CONST.SEARCH_SELECTOR)[keyof Pick<
@@ -30,7 +34,12 @@ type SearchSelectorContext = (typeof CONST.SEARCH_SELECTOR)[keyof Pick<
 >];
 type SearchSelectorSelectionMode = (typeof CONST.SEARCH_SELECTOR)[keyof Pick<typeof CONST.SEARCH_SELECTOR, 'SELECTION_MODE_SINGLE' | 'SELECTION_MODE_MULTI'>];
 
-type UseSearchSelectorConfig = {
+/** Multi-select preserves each participant's fields while replacing its selection flag. */
+type NewlySelectedOption<TSelected extends Option> = TSelected extends Option ? Omit<TSelected, 'isSelected'> & {isSelected: true} : never;
+
+type SelectedOption<TSelected extends Option> = TSelected | NewlySelectedOption<TSelected> | OptionData;
+
+type UseSearchSelectorConfig<TSelected extends Option = OptionData> = {
     /** Selection mode - single or multiple selection */
     selectionMode: SearchSelectorSelectionMode;
 
@@ -55,28 +64,25 @@ type UseSearchSelectorConfig = {
     /** Whether to include recent reports (for getMemberInviteOptions) */
     includeRecentReports?: boolean;
 
-    /** Whether to include current user */
     includeCurrentUser?: boolean;
 
     /** Enable phone contacts integration */
     enablePhoneContacts?: boolean;
 
-    /** Whether to include self DM */
     includeSelfDM?: boolean;
 
     /** Additional configuration for getValidOptions function */
     getValidOptionsConfig?: Partial<GetOptionsConfig>;
 
     /** Callback when selection changes (multi-select mode) */
-    onSelectionChange?: (selected: OptionData[]) => void;
+    onSelectionChange?: (selected: Array<SelectedOption<TSelected>>) => void;
 
     /** Callback when single option is selected (single-select mode) */
-    onSingleSelect?: (option: OptionData) => void;
+    onSingleSelect?: (option: SelectedOption<TSelected>) => void;
 
     /** Initial selected options */
-    initialSelected?: OptionData[];
+    initialSelected?: readonly TSelected[];
 
-    /** Whether to initialize the hook */
     shouldInitialize?: boolean;
 
     /** Additional contact options to merge (used by platform-specific implementations) */
@@ -85,7 +91,6 @@ type UseSearchSelectorConfig = {
     /** Whether to filter with recent attendees */
     recentAttendees?: Array<Partial<OptionData>>;
 
-    /** Whether to allow name-only options */
     shouldAllowNameOnlyOptions?: boolean;
 
     /** Whether to keep selected options in availableOptions instead of filtering them out */
@@ -102,21 +107,21 @@ type ContactState = {
     /** Contact options from device */
     contactOptions: Array<SearchOption<OnyxTypes.PersonalDetails>>;
 
-    /** Whether to show import UI */
     showImportUI: boolean;
 
     /** Function to trigger contact import */
     importContacts: () => void;
 
-    /** Function to set permission state */
+    /** Opens the system contact picker and adds the picked contacts to the list. Only set where contacts can't be imported in bulk (Android) */
+    pickContact?: () => void;
+
     setContactPermissionState: (status: PermissionStatus) => void;
 };
 
-type UseSearchSelectorReturn = {
+type UseSearchSelectorReturn<TSelected extends Option = OptionData> = {
     /** Current search term */
     searchTerm: string;
 
-    /** Debounced search term */
     debouncedSearchTerm: string;
 
     /** Function to update search term */
@@ -129,21 +134,19 @@ type UseSearchSelectorReturn = {
     availableOptions: Options;
 
     /** Currently selected options. This returns all selected options and are not affected by search term */
-    selectedOptions: OptionData[];
+    selectedOptions: Array<SelectedOption<TSelected>>;
 
     /** Currently selected options used for list display. This prop can be used in selection list to display selected options that are filtered by search term */
-    selectedOptionsForDisplay: OptionData[];
+    selectedOptionsForDisplay: Array<SelectedOption<TSelected>>;
 
     /** Selected options that are not present in availableOptions.personalDetails (e.g. non-existing users invited by email). Only populated when shouldSeparateNonExistingSelectedOptions is true */
-    selectedNonExistingOptions?: OptionData[];
+    selectedNonExistingOptions?: Array<SelectedOption<TSelected>>;
 
-    /** Function to set selected options */
-    setSelectedOptions: (options: OptionData[]) => void;
+    setSelectedOptions: (options: Array<SelectedOption<TSelected>>) => void;
 
     /** Function to toggle selection state of an option */
-    toggleSelection: (option: OptionData) => void;
+    toggleSelection: (option: SelectedOption<TSelected>) => void;
 
-    /** Whether options are initialized */
     areOptionsInitialized: boolean;
 
     /** Contact-related state and functions (when enablePhoneContacts is true) */
@@ -155,11 +158,26 @@ type UseSearchSelectorReturn = {
 
 const emptyOptionList: OptionList = {reports: [], personalDetails: []};
 
-const doOptionsMatch = (option1: OptionData, option2: OptionData) => {
+const CONTEXTS_APPLYING_GET_VALID_OPTIONS_CONFIG: ReadonlySet<SearchSelectorContext> = new Set([
+    CONST.SEARCH_SELECTOR.SEARCH_CONTEXT_GENERAL,
+    CONST.SEARCH_SELECTOR.SEARCH_CONTEXT_ATTENDEES,
+]);
+
+type OptionMatchFields = Pick<Option, 'accountID' | 'reportID' | 'login'>;
+
+/** The keys a selected option can be matched by. A key that is empty, or a reportID of '-1', never matches. */
+const getOptionMatchKeys = (option: OptionMatchFields) => ({
+    accountID: option.accountID || undefined,
+    reportID: option.reportID && option.reportID !== '-1' ? option.reportID : undefined,
+    login: option.login || undefined,
+});
+
+const doOptionsMatch = (option1: OptionMatchFields, option2: OptionMatchFields) => {
+    const keys = getOptionMatchKeys(option1);
     return (
-        (option1.accountID && option1.accountID === option2.accountID) || // eslint-disable-line @typescript-eslint/prefer-nullish-coalescing -- this is boolean comparison
-        (option1.reportID && option1.reportID !== '-1' && option1.reportID === option2.reportID) ||
-        (option1.login && option1.login === option2.login)
+        (keys.accountID !== undefined && keys.accountID === option2.accountID) ||
+        (keys.reportID !== undefined && keys.reportID === option2.reportID) ||
+        (keys.login !== undefined && keys.login === option2.login)
     );
 };
 
@@ -167,7 +185,7 @@ const doOptionsMatch = (option1: OptionData, option2: OptionData) => {
  * Base hook that provides search functionality with selection logic for option lists.
  * This contains the core logic without platform-specific dependencies.
  */
-function useSearchSelectorBase({
+function useSearchSelectorBase<TSelected extends Option = OptionData>({
     selectionMode,
     maxResultsPerPage = CONST.MAX_SELECTION_LIST_PAGE_LENGTH,
     maxRecentReportsToShow,
@@ -188,55 +206,108 @@ function useSearchSelectorBase({
     shouldAllowNameOnlyOptions = false,
     shouldKeepSelectedInAvailableOptions = false,
     shouldSeparateNonExistingSelectedOptions = false,
-}: UseSearchSelectorConfig): UseSearchSelectorReturn {
-    const {translate} = useLocalize();
-    const [betas] = useOnyx(ONYXKEYS.BETAS);
+}: UseSearchSelectorConfig<TSelected>): UseSearchSelectorReturn<TSelected> {
+    const {translate, dateFnsLocale, localeCompare, formatPhoneNumber} = useLocalize();
+    const {convertToDisplayString, convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
+    const {isBetaEnabled} = usePermissions();
     const [reportAttributesDerived] = useOnyx(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES);
     const [searchTerm, debouncedSearchTerm, setSearchTerm] = useDebouncedState('');
-    const [selectedOptions, setSelectedOptions] = useState<OptionData[]>(initialSelected ?? []);
+    const [selectedOptions, setSelectedOptions] = useState<Array<SelectedOption<TSelected>>>(() => [...(initialSelected ?? [])]);
     const [maxResults, setMaxResults] = useState(maxResultsPerPage);
     const [countryCode = CONST.DEFAULT_COUNTRY_CODE] = useOnyx(ONYXKEYS.COUNTRY_CODE);
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [draftComments] = useOnyx(ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT);
     const [visibleReportActionsData] = useOnyx(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
-    const sortedActions = useSortedActions();
+    const sortedReportActionsData = useSortedReportActionsData();
+    const sortedActions = sortedReportActionsData?.sortedActions;
+    const transactionThreadIDs = sortedReportActionsData?.transactionThreadIDs;
+    const lastActions = sortedReportActionsData?.lastActions;
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const currentUserAccountID = currentUserPersonalDetails.accountID;
     const currentUserEmail = currentUserPersonalDetails.email ?? '';
     const personalDetails = usePersonalDetails();
-    const [allPolicyTags] = useOnyx(ONYXKEYS.COLLECTION.POLICY_TAGS, {selector: passthroughPolicyTagListSelector});
+    const [allPolicyTags] = useOnyx(ONYXKEYS.COLLECTION.POLICY_TAGS);
+    const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
+    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     // Searching bypasses the recent-reports pre-filter so a typed query can still match reports outside the top 500 most recently active ones.
     const isSearchingOptions = !!debouncedSearchTerm.trim();
+
+    // Keep option-list contact building aligned with downstream includeP2P filtering.
+    const appliesGetValidOptionsConfig = CONTEXTS_APPLYING_GET_VALID_OPTIONS_CONFIG.has(searchContext);
+    const includeP2P = !appliesGetValidOptionsConfig || (getValidOptionsConfig.includeP2P ?? true);
+    const appliedGetValidOptionsConfig = appliesGetValidOptionsConfig ? getValidOptionsConfig : CONST.EMPTY_OBJECT;
+
     const {
         options: filteredOptions,
         isLoading: isLoadingOptions,
         loadMore: loadMoreReports,
         hasMore: hasMoreReports,
+        getReportByID,
     } = useFilteredOptions({
         enabled: shouldInitialize,
         isSearching: isSearchingOptions,
+        includeP2P,
         batchSize: maxResultsPerPage,
+        activePolicyID: appliesGetValidOptionsConfig ? getValidOptionsConfig.activePolicyID : undefined,
     });
     const areOptionsInitialized = !isLoadingOptions;
     const defaultOptions = filteredOptions ?? emptyOptionList;
+
+    // Only the share destination list shows the chat preview line. A split or track action's transaction isn't part of its chat, so read it here for that preview.
+    const splitAndTrackTransactionIDs =
+        searchContext === CONST.SEARCH_SELECTOR.SEARCH_CONTEXT_SHARE_DESTINATION
+            ? getSplitAndTrackTransactionIDs(defaultOptions.reports, sortedActions, visibleReportActionsData)
+            : undefined;
+    const [splitAndTrackTransactions] = useTransactionsByID(splitAndTrackTransactionIDs);
 
     const optionsWithContacts = (() => {
         if (!contactOptions?.length || !areOptionsInitialized) {
             return defaultOptions;
         }
-        const personalDetailsWithContacts = defaultOptions.personalDetails.concat(contactOptions);
+        // Imported contacts get a generated accountID, so one sharing a login with a real Onyx user would show a duplicate
+        // row and be treated as a new invite. Track already-represented logins and drop contacts whose login is present.
+        const existingLogins = new Set<string>();
+
+        // Seed with real personal details only; optimistic ones are filtered out by getValidOptions and mustn't suppress a contact.
+        for (const option of defaultOptions.personalDetails) {
+            if (option.isOptimisticPersonalDetail) {
+                continue;
+            }
+            const login = addSMSDomainIfPhoneNumber(option.login ?? '').toLowerCase();
+            if (login) {
+                existingLogins.add(login);
+            }
+        }
+
+        // Keep a contact only if its login is new, deduping against both the seeded accounts and earlier contacts.
+        const dedupedContactOptions = contactOptions.filter((contact) => {
+            const login = addSMSDomainIfPhoneNumber(contact.login ?? '').toLowerCase();
+            if (!login || existingLogins.has(login)) {
+                return false;
+            }
+            existingLogins.add(login);
+            return true;
+        });
+
+        if (!dedupedContactOptions.length) {
+            return defaultOptions;
+        }
+
         return {
             ...defaultOptions,
-            personalDetails: personalDetailsWithContacts,
+            // Imported contacts are already hydrated.
+            personalDetails: defaultOptions.personalDetails.concat(dedupedContactOptions.map((contact) => ({...contact, isHydrated: true as const}))),
         };
     })();
 
-    const computedSearchTerm = getSearchValueForPhoneOrEmail(debouncedSearchTerm, countryCode);
+    // Trim before deriving the phone/email search value, otherwise a leading/trailing space makes Str.isValidEmail fail
+    // and the "invite user" option disappears for logins that don't have an account yet.
     const trimmedSearchInput = debouncedSearchTerm.trim();
+    const computedSearchTerm = getSearchValueForPhoneOrEmail(trimmedSearchInput, countryCode);
 
     const {options: baseOptions, hasMore} = (() => {
         if (!areOptionsInitialized) {
@@ -248,7 +319,10 @@ function useSearchSelectorBase({
                 return getSearchOptions({
                     options: optionsWithContacts,
                     draftComments,
-                    betas: betas ?? [],
+                    dateFnsLocale,
+                    convertToDisplayString,
+                    convertToDisplayStringWithoutCurrency,
+                    isDefaultRoomsBetaEnabled: isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS),
                     isUsedInChatFinder: true,
                     includeReadOnly: true,
                     searchQuery: computedSearchTerm,
@@ -261,10 +335,19 @@ function useSearchSelectorBase({
                     currentUserAccountID,
                     currentUserEmail,
                     personalDetails,
+                    reportAttributesDerived: reportAttributesDerived?.reports,
+                    allPolicyTags,
                     sortedActions,
+                    transactionThreadIDs,
+                    lastActions,
+                    currentUserLogin: currentUserEmail,
+                    localeCompare,
+                    formatPhoneNumber,
                     conciergeReportID,
                     isTrackIntentUser,
                     translate,
+                    getReportByID,
+                    rules,
                 });
             case CONST.SEARCH_SELECTOR.SEARCH_CONTEXT_GENERAL:
                 return getValidOptions(
@@ -276,7 +359,10 @@ function useSearchSelectorBase({
                     currentUserEmail,
                     conciergeReportID,
                     {
-                        betas: betas ?? [],
+                        dateFnsLocale,
+                        convertToDisplayString,
+                        convertToDisplayStringWithoutCurrency,
+                        isDefaultRoomsBetaEnabled: isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS),
                         searchString: computedSearchTerm,
                         searchInputValue: trimmedSearchInput,
                         maxElements: maxResults,
@@ -295,10 +381,16 @@ function useSearchSelectorBase({
                         reportAttributesDerived: reportAttributesDerived?.reports,
                         allPolicyTags,
                         sortedActions,
+                        transactionThreadIDs,
+                        lastActions,
+                        localeCompare,
+                        formatPhoneNumber,
                         isTrackIntentUser,
-                        ...getValidOptionsConfig,
+                        getReportByID,
+                        ...appliedGetValidOptionsConfig,
                     },
-                    translate,
+                    {translate, formatPhoneNumber},
+                    rules,
                 );
             case CONST.SEARCH_SELECTOR.SEARCH_CONTEXT_SHARE_DESTINATION:
                 return getValidOptions(
@@ -310,10 +402,14 @@ function useSearchSelectorBase({
                     currentUserEmail,
                     conciergeReportID,
                     {
-                        betas,
+                        dateFnsLocale,
+                        convertToDisplayString,
+                        convertToDisplayStringWithoutCurrency,
+                        isDefaultRoomsBetaEnabled: isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS),
                         selectedOptions,
                         includeMultipleParticipantReports: true,
                         showChatPreviewLine: true,
+                        splitAndTrackTransactions,
                         forcePolicyNamePreview: true,
                         includeThreads: true,
                         includeMoneyRequests: true,
@@ -330,10 +426,19 @@ function useSearchSelectorBase({
                         countryCode,
                         reportAttributesDerived: reportAttributesDerived?.reports,
                         allPolicyTags,
+                        visibleReportActionsData,
                         sortedActions,
+                        transactionThreadIDs,
+                        lastActions,
+                        localeCompare,
+                        formatPhoneNumber,
                         isTrackIntentUser,
+                        getReportByID,
+                        bankAccountList,
+                        ...appliedGetValidOptionsConfig,
                     },
-                    translate,
+                    {translate, formatPhoneNumber},
+                    rules,
                 );
             case CONST.SEARCH_SELECTOR.SEARCH_CONTEXT_ATTENDEES:
                 return getValidOptions(
@@ -345,7 +450,10 @@ function useSearchSelectorBase({
                     currentUserEmail,
                     conciergeReportID,
                     {
-                        betas: betas ?? [],
+                        dateFnsLocale,
+                        convertToDisplayString,
+                        convertToDisplayStringWithoutCurrency,
+                        isDefaultRoomsBetaEnabled: isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS),
                         includeP2P: true,
                         includeSelectedOptions: false,
                         excludeLogins,
@@ -364,33 +472,42 @@ function useSearchSelectorBase({
                         reportAttributesDerived: reportAttributesDerived?.reports,
                         allPolicyTags,
                         sortedActions,
+                        transactionThreadIDs,
+                        lastActions,
+                        localeCompare,
+                        formatPhoneNumber,
                         isTrackIntentUser,
-                        ...getValidOptionsConfig,
+                        getReportByID,
+                        ...appliedGetValidOptionsConfig,
                     },
-                    translate,
+                    {translate, formatPhoneNumber},
+                    rules,
                 );
             default:
                 return getEmptyOptions();
         }
     })();
 
-    // Two independent pagination cursors are checked here on purpose:
-    // - hasMore/maxResults track how many relevance-sorted options are rendered.
-    // - hasMoreReports/loadMoreReports track the raw Onyx report pool size by useFilteredOptions
-    const onListEndReached = useDebounce(() => {
-        if (!areOptionsInitialized) {
-            return;
+    // Same keys doOptionsMatch compares, indexed once so each option is checked in O(1) on every keystroke
+    const selectedAccountIDs = new Set<number>();
+    const selectedReportIDs = new Set<string>();
+    const selectedLogins = new Set<string>();
+    for (const selected of selectedOptions) {
+        const {accountID, reportID, login} = getOptionMatchKeys(selected);
+        if (accountID !== undefined) {
+            selectedAccountIDs.add(accountID);
         }
-
-        if (hasMore) {
-            setMaxResults((previous) => previous + maxResultsPerPage);
+        if (reportID !== undefined) {
+            selectedReportIDs.add(reportID);
         }
-        if (hasMoreReports) {
-            loadMoreReports();
+        if (login !== undefined) {
+            selectedLogins.add(login);
         }
-    }, CONST.TIMING.SEARCH_OPTION_LIST_DEBOUNCE_TIME);
-
-    const isOptionSelected = (option: OptionData) => selectedOptions.some((selected) => doOptionsMatch(selected, option));
+    }
+    const isOptionSelected = (option: OptionData) =>
+        (option.accountID !== undefined && selectedAccountIDs.has(option.accountID)) ||
+        (option.reportID !== undefined && selectedReportIDs.has(option.reportID)) ||
+        (option.login !== undefined && selectedLogins.has(option.login));
 
     const searchOptions = {
         ...baseOptions,
@@ -423,10 +540,30 @@ function useSearchSelectorBase({
         userToInvite: !shouldKeepSelectedInAvailableOptions && searchOptions.userToInvite?.isSelected ? null : searchOptions.userToInvite,
     };
 
+    const selectedOptionsForDisplay = selectedOptions.filter((option) => {
+        const personalDetailSearchTerms = getPersonalDetailSearchTerms(option, currentUserAccountID, translate);
+        return (
+            !!option.text?.toLowerCase().includes(computedSearchTerm) ||
+            !!option.login?.toLowerCase().includes(computedSearchTerm) ||
+            personalDetailSearchTerms.some((term) => term.toLocaleLowerCase().includes(computedSearchTerm))
+        );
+    });
+
+    const selectedNonExistingOptions = shouldSeparateNonExistingSelectedOptions
+        ? (() => {
+              const personalDetailLogins = new Set(filteredPersonalDetails.map((option) => option.login).filter(Boolean));
+              return selectedOptionsForDisplay.filter((option) => !personalDetailLogins.has(option.login));
+          })()
+        : [];
+
+    // Keep toggleSelection below the option lists so React Compiler can reuse the lists when
+    // only onSingleSelect or onSelectionChange changes. Keep useDebounce below the derived
+    // lists so no hook call separates them from getValidOptions.
+
     /**
      * Toggle selection state of option based on selection mode
      */
-    const toggleSelection = (option: OptionData) => {
+    const toggleSelection = (option: SelectedOption<TSelected>) => {
         if (selectionMode === CONST.SEARCH_SELECTOR.SELECTION_MODE_SINGLE) {
             onSingleSelect?.(option);
             return;
@@ -467,21 +604,26 @@ function useSearchSelectorBase({
         onSelectionChange?.(newlySelected);
     };
 
-    const selectedOptionsForDisplay = selectedOptions.filter((option) => {
-        const personalDetailSearchTerms = getPersonalDetailSearchTerms(option, currentUserAccountID);
-        return (
-            !!option.text?.toLowerCase().includes(computedSearchTerm) ||
-            !!option.login?.toLowerCase().includes(computedSearchTerm) ||
-            personalDetailSearchTerms.some((term) => term.toLocaleLowerCase().includes(computedSearchTerm))
-        );
-    });
+    // Two independent pagination cursors are checked here on purpose:
+    // - hasMore/maxResults track how many relevance-sorted options are rendered.
+    // - hasMoreReports/loadMoreReports track the raw Onyx report pool size by useFilteredOptions
+    const onListEndReached = useDebounce(
+        () => {
+            if (!areOptionsInitialized) {
+                return;
+            }
 
-    const selectedNonExistingOptions = shouldSeparateNonExistingSelectedOptions
-        ? (() => {
-              const personalDetailLogins = new Set(filteredPersonalDetails.map((option) => option.login).filter(Boolean));
-              return selectedOptionsForDisplay.filter((option) => !personalDetailLogins.has(option.login));
-          })()
-        : [];
+            if (hasMore) {
+                setMaxResults((previous) => previous + maxResultsPerPage);
+            }
+            if (hasMoreReports) {
+                loadMoreReports();
+            }
+        },
+        CONST.TIMING.SEARCH_OPTION_LIST_DEBOUNCE_TIME,
+        // maxWait keeps pages arriving while the scrolling continues.
+        {maxWait: CONST.TIMING.SEARCH_OPTION_LIST_DEBOUNCE_TIME},
+    );
 
     return {
         searchTerm,

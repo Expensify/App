@@ -3,12 +3,15 @@ import {cleanup, render, screen} from '@testing-library/react-native';
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import DebugTabView from '@components/Navigation/DebugTabView';
+import type * as WebDebugTabViewPlaceholderModule from '@components/Navigation/DebugTabViewPlaceholder/index';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
+import {NavigatorTabBarVisibleContext} from '@components/Navigation/TabBarBottomContent/NavigatorTabBarVisibilityProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 import {SidebarOrderedReportsContextProvider} from '@hooks/useSidebarOrderedReports';
+import useSidePanelDisplayStatus from '@hooks/useSidePanelDisplayStatus';
 
 import type Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
@@ -22,9 +25,14 @@ import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 
+import type {NavigationState} from '@react-navigation/native';
+
 import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
+import {StyleSheet, View} from 'react-native';
 import Onyx from 'react-native-onyx';
+
+import createMock from '../utils/createMock';
 
 // Configurable per-test: simulates which tab is currently focused inside TAB_NAVIGATOR.
 jest.mock('@hooks/useRootNavigationState', () => ({
@@ -33,19 +41,15 @@ jest.mock('@hooks/useRootNavigationState', () => ({
 }));
 
 const setMockFocusedTab = (tabName: string) => {
-    (useRootNavigationState as jest.Mock).mockImplementation((selector: (state: unknown) => unknown) =>
-        selector({
-            routes: [
-                {
-                    name: NAVIGATORS.TAB_NAVIGATOR,
-                    state: {
-                        routes: [{name: tabName, params: {}}],
-                        index: 0,
-                    },
-                },
-            ],
-            index: 0,
-        }),
+    // Keep this partial runtime fixture tied to the production NavigationState
+    // contract while preserving the selected route values.
+    jest.mocked(useRootNavigationState).mockImplementation((selector) =>
+        selector(
+            createMock<NavigationState>({
+                routes: [{name: NAVIGATORS.TAB_NAVIGATOR, state: {routes: [{name: tabName, params: {}}], index: 0}}],
+                index: 0,
+            }),
+        ),
     );
 };
 
@@ -53,6 +57,11 @@ const setMockFocusedTab = (tabName: string) => {
 jest.mock('@hooks/useResponsiveLayout', () => ({
     __esModule: true,
     default: jest.fn(),
+}));
+
+jest.mock('@hooks/useSidePanelDisplayStatus', () => ({
+    __esModule: true,
+    default: jest.fn(() => ({shouldHideSidePanel: true})),
 }));
 
 jest.mock('@hooks/useWindowDimensions', () => jest.fn(() => ({windowWidth: 1280})));
@@ -69,6 +78,8 @@ jest.mock('@react-navigation/native', () => {
 });
 
 jest.mock('@hooks/useRestoreWorkspacesTabOnNavigate', () => jest.fn(() => jest.fn()));
+
+const DebugTabViewPlaceholder = jest.requireActual<typeof WebDebugTabViewPlaceholderModule>('../../src/components/Navigation/DebugTabViewPlaceholder/index.tsx').default;
 
 // Helper function to render with proper navigation setup
 const renderWithNavigation = (component: React.ReactElement) => {
@@ -94,7 +105,7 @@ describe('DebugTabView', () => {
     });
     beforeEach(() => {
         Onyx.clear([ONYXKEYS.NVP_PREFERRED_LOCALE]);
-        (useResponsiveLayout as jest.Mock).mockReturnValue({shouldUseNarrowLayout: true});
+        jest.mocked(useResponsiveLayout).mockReturnValue(createMock<ReturnType<typeof useResponsiveLayout>>({shouldUseNarrowLayout: true}));
     });
 
     afterEach(async () => {
@@ -192,13 +203,92 @@ describe('DebugTabView', () => {
 
                     expect(await screen.findByTestId('DebugTabView')).toBeOnTheScreen();
                 });
+
+                it('renders a hidden placeholder without the banner test IDs', async () => {
+                    // Given a login error, so the Settings banner has a message to show
+                    await Onyx.set(ONYXKEYS.LOGINS, {
+                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        '1_foo@bar.com': {
+                            partnerID: 1,
+                            partnerUserID: 'foo@bar.com',
+                            errorFields: {
+                                addedLogin: {
+                                    message: 'Partner name is missing!',
+                                },
+                            },
+                        },
+                    });
+
+                    // When the banner is rendered as the placeholder the Account page uses to keep the banner's space
+                    renderWithNavigation(
+                        <DebugTabView
+                            selectedTab={NAVIGATION_TABS.SETTINGS}
+                            isPlaceholder
+                        />,
+                    );
+
+                    // Then it takes the banner's space but stays hidden, and doesn't add a second element with the banner's test IDs
+                    expect(await screen.findByText("There's a problem with a contact method", {includeHiddenElements: true})).toBeTruthy();
+                    expect(screen.queryByTestId('DebugTabView', {includeHiddenElements: true})).toBeNull();
+                    expect(screen.queryByTestId('DebugTabViewContainer', {includeHiddenElements: true})).toBeNull();
+                });
+
+                it('keeps the banner space only while the navigator draws the banner', async () => {
+                    // Given a login error, so the Settings banner has a message to show
+                    await Onyx.set(ONYXKEYS.LOGINS, {
+                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        '1_foo@bar.com': {
+                            partnerID: 1,
+                            partnerUserID: 'foo@bar.com',
+                            errorFields: {
+                                addedLogin: {
+                                    message: 'Partner name is missing!',
+                                },
+                            },
+                        },
+                    });
+
+                    // When the navigator hides its tab bar, as it does during the back transition or behind a blocking view
+                    const {rerender} = renderWithNavigation(
+                        <NavigatorTabBarVisibleContext.Provider value={false}>
+                            <DebugTabViewPlaceholder selectedTab={NAVIGATION_TABS.SETTINGS} />
+                        </NavigatorTabBarVisibleContext.Provider>,
+                    );
+
+                    // Then the placeholder doesn't reserve space, since the real banner is hidden too
+                    expect(screen.queryByText("There's a problem with a contact method", {includeHiddenElements: true})).toBeNull();
+
+                    // When the navigator shows its tab bar and the banner again
+                    rerender(
+                        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, SidebarOrderedReportsContextProvider]}>
+                            <NavigationContainer ref={navigationRef}>
+                                <NavigatorTabBarVisibleContext.Provider value>
+                                    <DebugTabViewPlaceholder selectedTab={NAVIGATION_TABS.SETTINGS} />
+                                </NavigatorTabBarVisibleContext.Provider>
+                            </NavigationContainer>
+                        </ComposeProviders>,
+                    );
+
+                    // Then the placeholder takes the banner's space again
+                    expect(await screen.findByText("There's a problem with a contact method", {includeHiddenElements: true})).toBeTruthy();
+                });
             });
         });
     });
 
     describe('Wide layout', () => {
         beforeEach(() => {
-            (useResponsiveLayout as jest.Mock).mockReturnValue({shouldUseNarrowLayout: false});
+            jest.mocked(useResponsiveLayout).mockReturnValue(
+                createMock<ReturnType<typeof useResponsiveLayout>>({
+                    shouldUseNarrowLayout: false,
+                    isExtraLargeScreenWidth: false,
+                }),
+            );
+            jest.mocked(useSidePanelDisplayStatus).mockReturnValue(
+                createMock<ReturnType<typeof useSidePanelDisplayStatus>>({
+                    shouldHideSidePanel: true,
+                }),
+            );
             Onyx.set(ONYXKEYS.IS_DEBUG_MODE_ENABLED, true);
             Onyx.set(ONYXKEYS.LOGINS, {
                 // eslint-disable-next-line @typescript-eslint/naming-convention
@@ -214,6 +304,49 @@ describe('DebugTabView', () => {
             });
         });
 
+        it('reserves space for the Inbox banner without absolute positioning', async () => {
+            // Given a wide Inbox with a debug banner to display
+            setMockFocusedTab(NAVIGATORS.REPORTS_SPLIT_NAVIGATOR);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, {
+                reportID: '1',
+                reportName: 'My first report',
+                chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+                type: CONST.REPORT.TYPE.CHAT,
+                hasOutstandingChildTask: true,
+                lastMessageText: 'Hello world!',
+            });
+
+            // When the placeholder is rendered after the list
+            renderWithNavigation(
+                <NavigatorTabBarVisibleContext.Provider value>
+                    <DebugTabViewPlaceholder selectedTab={NAVIGATION_TABS.INBOX} />
+                </NavigatorTabBarVisibleContext.Provider>,
+            );
+
+            // Then the invisible banner stays in normal flow to reserve its height
+            expect(await screen.findByText("There's a report awaiting action", {includeHiddenElements: true})).toBeTruthy();
+            const placeholder = screen.UNSAFE_getAllByType(View).find((view) => view.props['aria-hidden'] === true && view.props.pointerEvents === 'none');
+            expect(placeholder).toBeDefined();
+            expect(StyleSheet.flatten(placeholder?.props.style)).not.toEqual(expect.objectContaining({position: 'absolute'}));
+        });
+
+        it('does not reserve bottom space for the top-anchored Account banner', async () => {
+            // Given a wide Account tab with a contact method error
+            setMockFocusedTab(NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR);
+
+            // When the real banner and the bottom placeholder are rendered
+            renderWithNavigation(
+                <NavigatorTabBarVisibleContext.Provider value>
+                    <DebugTabView selectedTab={NAVIGATION_TABS.SETTINGS} />
+                    <DebugTabViewPlaceholder selectedTab={NAVIGATION_TABS.SETTINGS} />
+                </NavigatorTabBarVisibleContext.Provider>,
+            );
+
+            // Then the banner shows, but no invisible bottom copy leaves a gap
+            expect(await screen.findByTestId('DebugTabView')).toBeOnTheScreen();
+            expect(screen.getAllByText("There's a problem with a contact method", {includeHiddenElements: true})).toHaveLength(1);
+        });
+
         it('positions at sidebar width for settings tab', async () => {
             setMockFocusedTab(NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR);
 
@@ -221,7 +354,11 @@ describe('DebugTabView', () => {
 
             const container = await screen.findByTestId('DebugTabViewContainer');
             expect(container.props.pointerEvents).toBe('box-none');
-            expect((container.props.style as Array<Record<string, unknown>>).at(0)).toEqual(
+            const style: unknown = container.props.style;
+            if (!Array.isArray(style)) {
+                throw new Error('Expected DebugTabViewContainer style to be an array.');
+            }
+            expect(style.at(0)).toEqual(
                 expect.objectContaining({
                     top: 0,
                     left: variables.navigationTabBarSize,
@@ -237,11 +374,64 @@ describe('DebugTabView', () => {
 
             const container = await screen.findByTestId('DebugTabViewContainer');
             expect(container.props.pointerEvents).toBe('box-none');
-            expect((container.props.style as Array<Record<string, unknown>>).at(0)).toEqual(
+            const style: unknown = container.props.style;
+            if (!Array.isArray(style)) {
+                throw new Error('Expected DebugTabViewContainer style to be an array.');
+            }
+            expect(style.at(0)).toEqual(
                 expect.objectContaining({
                     bottom: 0,
                     left: variables.navigationTabBarSize,
                     width: 1280 - variables.navigationTabBarSize,
+                }),
+            );
+        });
+
+        it('positions at full width for domains tab', async () => {
+            setMockFocusedTab(SCREENS.DOMAINS_LIST);
+
+            renderWithNavigation(<DebugTabView selectedTab={NAVIGATION_TABS.WORKSPACES} />);
+
+            const container = await screen.findByTestId('DebugTabViewContainer');
+            const style: unknown = container.props.style;
+            if (!Array.isArray(style)) {
+                throw new Error('Expected DebugTabViewContainer style to be an array.');
+            }
+            expect(style.at(0)).toEqual(
+                expect.objectContaining({
+                    bottom: 0,
+                    left: variables.navigationTabBarSize,
+                    width: 1280 - variables.navigationTabBarSize,
+                }),
+            );
+        });
+
+        it('excludes side panel width when Concierge is open on the workspaces root', async () => {
+            jest.mocked(useResponsiveLayout).mockReturnValue(
+                createMock<ReturnType<typeof useResponsiveLayout>>({
+                    shouldUseNarrowLayout: false,
+                    isExtraLargeScreenWidth: true,
+                }),
+            );
+            jest.mocked(useSidePanelDisplayStatus).mockReturnValue(
+                createMock<ReturnType<typeof useSidePanelDisplayStatus>>({
+                    shouldHideSidePanel: false,
+                }),
+            );
+            setMockFocusedTab(SCREENS.WORKSPACES_LIST);
+
+            renderWithNavigation(<DebugTabView selectedTab={NAVIGATION_TABS.WORKSPACES} />);
+
+            const container = await screen.findByTestId('DebugTabViewContainer');
+            const style: unknown = container.props.style;
+            if (!Array.isArray(style)) {
+                throw new Error('Expected DebugTabViewContainer style to be an array.');
+            }
+            expect(style.at(0)).toEqual(
+                expect.objectContaining({
+                    bottom: 0,
+                    left: variables.navigationTabBarSize,
+                    width: 1280 - variables.navigationTabBarSize - variables.sidePanelDefaultWidth,
                 }),
             );
         });

@@ -20,7 +20,6 @@ import type {StyleProp, TextStyle} from 'react-native';
 import React from 'react';
 
 type PublicReceiptVisibilityToggleProps = {
-    /** Workspace policy ID */
     policyID: string;
 
     /** Whether the current user can write Rules settings */
@@ -66,6 +65,7 @@ function PublicReceiptVisibilityToggle({policyID, canWriteRules, withReadOnlyFal
                 isEnabled ? 'workspace.rules.individualExpenseRules.publicReceiptVisibilityHintEnabled' : 'workspace.rules.individualExpenseRules.publicReceiptVisibilityHintDisabled',
             )}
             switchAccessibilityLabel={translate('workspace.rules.individualExpenseRules.publicReceiptVisibility')}
+            switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.PUBLIC_RECEIPT_VISIBILITY_SWITCH}
             wrapperStyle={[styles.pv3]}
             titleStyle={titleStyle}
             subtitleStyle={subtitleStyle}

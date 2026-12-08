@@ -1,17 +1,13 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import type {DomainMemberBulkActionType, DropdownOption} from '@components/ButtonWithDropdownMenu/types';
+import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import ScreenWrapper from '@components/ScreenWrapper';
 import type {FilterConfig, IsItemInFilterCallback} from '@components/Table';
 import DomainMembersTable from '@components/Tables/DomainMembersTable';
 import type {DomainMemberRowData, DomainMembersTableFilterKey} from '@components/Tables/DomainMembersTable';
 
+import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useLocalize from '@hooks/useLocalize';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButtonsInSeparateLine';
-import useThemeStyles from '@hooks/useThemeStyles';
-
-import Navigation from '@navigation/Navigation';
-
-import type IconAsset from '@src/types/utils/IconAsset';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -19,22 +15,16 @@ import {View} from 'react-native';
 import DomainNotFoundPageWrapper from './DomainNotFoundPageWrapper';
 
 type BaseDomainMembersPageProps = {
-    /** The ID of the domain used for the not found wrapper */
     domainAccountID: number;
 
     /** The list of members to display in the table */
     members: DomainMemberRowData[];
 
-    /** The title of the header */
     headerTitle: string;
 
     /** Content to display in the header (e.g., Add/Settings buttons) */
     headerContent?: React.ReactNode;
 
-    /** Icon displayed in the header of the tab */
-    headerIcon?: IconAsset;
-
-    /** Stores list of selected members */
     selectedMembers?: string[];
 
     /** Setter for a list of selected members */
@@ -43,7 +33,6 @@ type BaseDomainMembersPageProps = {
     /** Whether the selection mode header should be shown (changes title and hides icon) */
     useSelectionModeHeader?: boolean;
 
-    /** Custom back button press handler */
     onBackButtonPress?: () => void;
 
     /** Filter configuration for the group filter dropdown */
@@ -52,11 +41,13 @@ type BaseDomainMembersPageProps = {
     /** Callback to determine whether a member matches the active group filter */
     isItemInFilter?: IsItemInFilterCallback<DomainMemberRowData>;
 
-    /** Whether the group filter should be shown */
     shouldShowGroupFilter: boolean;
 
     /** Whether the group column should be shown in the table */
     shouldShowGroupColumn: boolean;
+
+    /** The actions the selected members support, offered in the floating bar the wide layout shows while rows are selected. */
+    bulkActionOptions?: Array<DropdownOption<DomainMemberBulkActionType>>;
 };
 
 function BaseDomainMembersPage({
@@ -64,7 +55,6 @@ function BaseDomainMembersPage({
     members,
     headerTitle,
     headerContent,
-    headerIcon,
     selectedMembers = [],
     setSelectedMembers,
     useSelectionModeHeader,
@@ -73,10 +63,10 @@ function BaseDomainMembersPage({
     isItemInFilter,
     shouldShowGroupFilter,
     shouldShowGroupColumn,
+    bulkActionOptions,
 }: BaseDomainMembersPageProps) {
     const {translate} = useLocalize();
-    const styles = useThemeStyles();
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const {pageGutter} = useLayoutSpacing();
     const shouldDisplayButtonsInSeparateLine = useShouldDisplayButtonsInSeparateLine();
 
     return (
@@ -87,17 +77,14 @@ function BaseDomainMembersPage({
                 shouldShowOfflineIndicatorInWideScreen
                 testID="BaseDomainMembersPage"
             >
-                <HeaderWithBackButton
+                <HeaderCentralPane
                     title={useSelectionModeHeader ? translate('common.selectMultiple') : headerTitle}
-                    onBackButtonPress={onBackButtonPress ?? Navigation.goBack}
-                    icon={!useSelectionModeHeader ? headerIcon : undefined}
-                    shouldShowBackButton={shouldUseNarrowLayout}
-                    shouldUseHeadlineHeader={!useSelectionModeHeader}
-                    shouldDisplayHelpButton
+                    onBackButtonPress={onBackButtonPress}
+                    isHeadline={!useSelectionModeHeader}
                 >
-                    {!shouldDisplayButtonsInSeparateLine && !!headerContent && <View style={[styles.flexRow, styles.gap2]}>{headerContent}</View>}
-                </HeaderWithBackButton>
-                {shouldDisplayButtonsInSeparateLine && !!headerContent && <View style={[styles.ph5, styles.flexRow, styles.gap2]}>{headerContent}</View>}
+                    {!shouldDisplayButtonsInSeparateLine && headerContent}
+                </HeaderCentralPane>
+                {shouldDisplayButtonsInSeparateLine && !!headerContent && <View style={pageGutter}>{headerContent}</View>}
                 <DomainMembersTable
                     domainAccountID={domainAccountID}
                     members={members}
@@ -107,6 +94,7 @@ function BaseDomainMembersPage({
                     shouldShowGroupColumn={shouldShowGroupColumn}
                     filterConfig={shouldShowGroupFilter ? filterConfig : undefined}
                     isItemInFilter={shouldShowGroupFilter ? isItemInFilter : undefined}
+                    bulkActionOptions={bulkActionOptions}
                 />
             </ScreenWrapper>
         </DomainNotFoundPageWrapper>

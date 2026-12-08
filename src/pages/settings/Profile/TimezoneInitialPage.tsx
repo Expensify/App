@@ -1,5 +1,5 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Switch from '@components/Switch';
 import Text from '@components/Text';
@@ -33,10 +33,7 @@ function TimezoneInitialPage({currentUserPersonalDetails}: TimezoneInitialPagePr
 
     return (
         <ScreenWrapper testID="TimezoneInitialPage">
-            <HeaderWithBackButton
-                title={translate('timezonePage.timezone')}
-                onBackButtonPress={() => Navigation.goBack()}
-            />
+            <HeaderWithBackButtonAndTitle title={translate('timezonePage.timezone')} />
             <View style={styles.flex1}>
                 <View style={[styles.ph5]}>
                     <Text style={[styles.mb5]}>{translate('timezonePage.isShownOnProfile')}</Text>
@@ -50,6 +47,7 @@ function TimezoneInitialPage({currentUserPersonalDetails}: TimezoneInitialPagePr
                         </Text>
                         <Switch
                             accessibilityLabel={translate('timezonePage.getLocationAutomatically')}
+                            sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.TIMEZONE_AUTOMATIC_SWITCH}
                             isOn={!!timezone.automatic}
                             onToggle={(isAutomatic: boolean) => {
                                 // Updates setting for automatic timezone selection.
@@ -65,12 +63,13 @@ function TimezoneInitialPage({currentUserPersonalDetails}: TimezoneInitialPagePr
                         />
                     </View>
                 </View>
-                <MenuItemWithTopDescription
-                    title={timezone.selected}
-                    description={translate('timezonePage.timezone')}
-                    shouldShowRightIcon
-                    disabled={!!timezone.automatic}
+                <MenuItemField
+                    sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.TIMEZONE_SELECT}
+                    name={translate('timezonePage.timezone')}
                     onPress={() => Navigation.navigate(ROUTES.SETTINGS_TIMEZONE_SELECT)}
+                    linkRoute={ROUTES.SETTINGS_TIMEZONE_SELECT}
+                    isDisabled={!!timezone.automatic}
+                    value={timezone.selected}
                 />
             </View>
         </ScreenWrapper>

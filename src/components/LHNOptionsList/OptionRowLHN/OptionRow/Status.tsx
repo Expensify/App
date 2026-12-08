@@ -6,6 +6,7 @@ import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import DateUtils from '@libs/DateUtils';
+import getStatusTooltipText from '@libs/getStatusTooltipText';
 import type {OptionData} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
@@ -19,7 +20,7 @@ type StatusProps = {
 
 function Status({optionItem}: StatusProps) {
     const styles = useThemeStyles();
-    const {translate} = useLocalize();
+    const {translate, dateFnsLocale} = useLocalize();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
 
     const emojiCode = optionItem.status?.emojiCode ?? '';
@@ -30,8 +31,14 @@ function Status({optionItem}: StatusProps) {
     const statusText = optionItem.status?.text ?? '';
     const statusClearAfterDate = optionItem.status?.clearAfter ?? '';
     const currentSelectedTimezone = currentUserPersonalDetails?.timezone?.selected ?? CONST.DEFAULT_TIME_ZONE.selected;
-    const formattedDate = DateUtils.getStatusUntilDate(translate, statusClearAfterDate, optionItem?.timezone?.selected ?? CONST.DEFAULT_TIME_ZONE.selected, currentSelectedTimezone);
-    const statusContent = formattedDate ? `${statusText ? `${statusText} ` : ''}(${formattedDate})` : statusText;
+    const formattedDate = DateUtils.getStatusUntilDate(
+        translate,
+        dateFnsLocale,
+        statusClearAfterDate,
+        optionItem?.timezone?.selected ?? CONST.DEFAULT_TIME_ZONE.selected,
+        currentSelectedTimezone,
+    );
+    const statusContent = getStatusTooltipText(statusText, formattedDate);
 
     return (
         <Tooltip

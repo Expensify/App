@@ -20,9 +20,6 @@ type UseOdometerReadingsStateParams = {
     /** The currently selected distance-request-type tab; used to detect "switched away from odometer". */
     selectedTab: string | undefined;
 
-    /** True while the selected-tab Onyx key is still loading - suppresses the tab-reset effect. */
-    isLoadingSelectedTab: boolean;
-
     /** True once `useRestartOnOdometerImagesFailure` has finished verifying any blob URIs in the transaction (gates the initial-refs snapshot). */
     hasVerifiedBlobs: boolean;
 
@@ -31,6 +28,17 @@ type UseOdometerReadingsStateParams = {
 
     /** Tracks whether the user has typed changes not yet written to the transaction - guards the resync from clobbering in-progress keystrokes. */
     userHasUnsavedTypingRef: React.RefObject<boolean>;
+};
+
+type ReadingsBaseline = {
+    /** The start reading captured at mount, mirroring `initialStartReadingRef`. */
+    start: string;
+
+    /** The end reading captured at mount, mirroring `initialEndReadingRef`. */
+    end: string;
+
+    /** True once the baseline has been captured, mirroring `hasInitializedRefs`. */
+    hasInitialized: boolean;
 };
 
 type UseOdometerReadingsStateResult = {
@@ -78,13 +86,17 @@ type UseOdometerReadingsStateResult = {
 
     /** True once the initial baseline has been captured - gates discard-changes detection. */
     hasInitializedRefs: React.RefObject<boolean>;
+
+    /** Render-visible mirror of the baseline refs above. The discard guard reads dirtiness during render, so the snapshot has to arrive with a commit. */
+    readingsBaseline: ReadingsBaseline;
 };
+
+const EMPTY_READINGS_BASELINE: ReadingsBaseline = {start: '', end: '', hasInitialized: false};
 
 function useOdometerReadingsState({
     currentTransaction,
     isEditing,
     selectedTab,
-    isLoadingSelectedTab,
     hasVerifiedBlobs,
     odometerDraft,
     userHasUnsavedTypingRef,
@@ -105,6 +117,7 @@ function useOdometerReadingsState({
     const initialStartImageRef = useRef<FileObject | string | undefined>(undefined);
     const initialEndImageRef = useRef<FileObject | string | undefined>(undefined);
     const prevSelectedTabRef = useRef<string | undefined>(undefined);
+    const [readingsBaseline, setReadingsBaseline] = useState<ReadingsBaseline>(EMPTY_READINGS_BASELINE);
 
     const resetOdometerLocalState = () => {
         setStartReading('');
@@ -116,14 +129,11 @@ function useOdometerReadingsState({
         initialStartImageRef.current = undefined;
         initialEndImageRef.current = undefined;
         hasInitializedRefs.current = false;
+        setReadingsBaseline(EMPTY_READINGS_BASELINE);
     };
 
     // Reset component state when switching away from the odometer tab
     useEffect(() => {
-        if (isLoadingSelectedTab) {
-            return;
-        }
-
         const prevSelectedTab = prevSelectedTabRef.current;
         if (prevSelectedTab === CONST.TAB_REQUEST.DISTANCE_ODOMETER && selectedTab !== CONST.TAB_REQUEST.DISTANCE_ODOMETER) {
             resetOdometerLocalState();
@@ -133,7 +143,7 @@ function useOdometerReadingsState({
         }
 
         prevSelectedTabRef.current = selectedTab;
-    }, [selectedTab, isLoadingSelectedTab]);
+    }, [selectedTab]);
 
     // Snapshot the baseline refs once on mount for the discard-changes diff; never update them after.
     useEffect(() => {
@@ -163,6 +173,9 @@ function useOdometerReadingsState({
         initialStartImageRef.current = currentTransaction?.comment?.odometerStartImage;
         initialEndImageRef.current = currentTransaction?.comment?.odometerEndImage;
         hasInitializedRefs.current = true;
+        // The discard guard diffs the readings during render, so the baseline has to arrive with a commit, not only in a ref.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setReadingsBaseline({start: startValue, end: endValue, hasInitialized: true});
     }, [
         currentTransaction?.transactionID,
         currentTransaction?.iouRequestType,
@@ -212,6 +225,7 @@ function useOdometerReadingsState({
         if (isExternalResync) {
             initialStartReadingRef.current = startValue;
             initialEndReadingRef.current = endValue;
+            setReadingsBaseline((prev) => (prev.start === startValue && prev.end === endValue ? prev : {...prev, start: startValue, end: endValue}));
         }
     }, [currentTransaction?.comment?.odometerStart, currentTransaction?.comment?.odometerEnd, isEditing, userHasUnsavedTypingRef]);
 
@@ -231,6 +245,7 @@ function useOdometerReadingsState({
         initialEndImageRef,
         resetOdometerLocalState,
         hasInitializedRefs,
+        readingsBaseline,
     };
 }
 

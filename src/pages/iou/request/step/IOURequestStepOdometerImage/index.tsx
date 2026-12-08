@@ -18,6 +18,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWebCamera from '@hooks/useWebCamera';
 
+import {setDraftHasUserEdits} from '@libs/actions/IOU/MoneyRequest';
 import {setMoneyRequestOdometerImage} from '@libs/actions/OdometerTransactionUtils';
 import {isMobile} from '@libs/Browser';
 import {base64ToFile} from '@libs/fileDownload/FileUtils';
@@ -42,7 +43,7 @@ import type SCREENS from '@src/SCREENS';
 import type {FileObject} from '@src/types/utils/Attachment';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import React, {useCallback, useEffect, useRef} from 'react';
+import React, {useEffect, useRef} from 'react';
 import {PanResponder, View} from 'react-native';
 
 type IOURequestStepOdometerImageProps = WithFullTransactionOrNotFoundProps<typeof SCREENS.MONEY_REQUEST.ODOMETER_IMAGE>;
@@ -102,11 +103,14 @@ function IOURequestStepOdometerImage({
 
     const handleImageSelected = (file: FileObject) => {
         setMoneyRequestOdometerImage(transaction, imageType, file as File, isTransactionDraft, isEditingConfirmation !== 'true');
+        if (isTransactionDraft) {
+            setDraftHasUserEdits(transactionID);
+        }
         shouldRevokeOnUnmountRef.current = false;
         navigateBack();
     };
 
-    const {validateFiles, ErrorModal} = useFilesValidation((files: FileObject[]) => {
+    const {validateFiles} = useFilesValidation((files: FileObject[]) => {
         const file = files.at(0);
         if (!file) {
             return;
@@ -131,7 +135,7 @@ function IOURequestStepOdometerImage({
             op: CONST.TELEMETRY.SPAN_ODOMETER_IMAGE_CAPTURE,
             attributes: {
                 [CONST.TELEMETRY.ATTRIBUTE_ODOMETER_IMAGE_TYPE]: imageType,
-                [CONST.TELEMETRY.ATTRIBUTE_PLATFORM]: 'web',
+                [CONST.TELEMETRY.ATTRIBUTE_PLATFORM]: CONST.TELEMETRY.SPAN_PLATFORM.WEB,
             },
         });
 
@@ -150,6 +154,9 @@ function IOURequestStepOdometerImage({
                     URL.revokeObjectURL(imageObject.source);
                 }
                 setMoneyRequestOdometerImage(transaction, imageType, file ?? source, isTransactionDraft, isEditingConfirmation !== 'true');
+                if (isTransactionDraft) {
+                    setDraftHasUserEdits(transactionID);
+                }
                 endSpan(CONST.TELEMETRY.SPAN_ODOMETER_IMAGE_CAPTURE);
                 navigateBack();
             })
@@ -163,13 +170,6 @@ function IOURequestStepOdometerImage({
         capturePhotoWithFlash(getScreenshot);
     };
 
-    const cameraLoadingReasonAttributes = {
-        context: 'IOURequestStepOdometerImage',
-        cameraPermissionState,
-        isQueriedPermissionState,
-        hasVideoConstraints: !isEmptyObject(videoConstraints),
-    };
-
     const mobileCameraView = () => (
         <>
             <View style={[styles.cameraView]}>
@@ -178,7 +178,6 @@ function IOURequestStepOdometerImage({
                         size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE}
                         style={[styles.flex1]}
                         color={theme.textSupporting}
-                        reasonAttributes={cameraLoadingReasonAttributes}
                     />
                 )}
                 {cameraPermissionState !== 'granted' && isQueriedPermissionState && (
@@ -198,13 +197,14 @@ function IOURequestStepOdometerImage({
                             <Text style={[styles.subTextFileUpload]}>{translate('distance.odometer.cameraAccessRequired')}</Text>
                         )}
                         <Button
-                            success
-                            text={translate('common.continue')}
+                            variant={CONST.BUTTON_VARIANT.SUCCESS}
                             accessibilityLabel={translate('common.continue')}
                             style={[styles.p9, styles.pt5]}
                             onPress={capturePhoto}
                             sentryLabel={CONST.SENTRY_LABEL.REQUEST_STEP.ODOMETER_IMAGE.CONTINUE_BUTTON}
-                        />
+                        >
+                            <Button.Text>{translate('common.continue')}</Button.Text>
+                        </Button>
                     </View>
                 )}
                 {cameraPermissionState === 'granted' && !isEmptyObject(videoConstraints) && (
@@ -231,7 +231,8 @@ function IOURequestStepOdometerImage({
                         />
                         <View style={[styles.flashButtonContainer, styles.primaryMediumIcon, isFlashLightOn && styles.bgGreenSuccess, !isTorchAvailable && styles.opacity0]}>
                             <PressableWithFeedback
-                                role={CONST.ROLE.BUTTON}
+                                role={CONST.ROLE.SWITCH}
+                                aria-checked={isFlashLightOn}
                                 accessibilityLabel={translate('receipt.flash')}
                                 disabled={!isTorchAvailable}
                                 onPress={toggleFlashlight}
@@ -301,14 +302,14 @@ function IOURequestStepOdometerImage({
         </>
     );
 
-    const revokeDropBlobUrls = useCallback(() => {
+    const revokeDropBlobUrls = () => {
         for (const url of dropBlobUrlsRef.current) {
             if (url.startsWith('blob:')) {
                 URL.revokeObjectURL(url);
             }
         }
         dropBlobUrlsRef.current = [];
-    }, []);
+    };
 
     const handleDrop = (event: DragEvent) => {
         const files = Array.from(event.dataTransfer?.files ?? []).filter((file) => CONST.FILE_TYPE_REGEX.IMAGE.test(file.name));
@@ -363,8 +364,7 @@ function IOURequestStepOdometerImage({
             <AttachmentPicker type={CONST.ATTACHMENT_PICKER_TYPE.IMAGE}>
                 {({openPicker}) => (
                     <Button
-                        success
-                        text={translate('common.chooseFile')}
+                        variant={CONST.BUTTON_VARIANT.SUCCESS}
                         accessibilityLabel={translate('common.chooseFile')}
                         style={[styles.p5, styles.mt4]}
                         onPress={() => {
@@ -373,7 +373,9 @@ function IOURequestStepOdometerImage({
                             });
                         }}
                         sentryLabel={CONST.SENTRY_LABEL.IOU_REQUEST_STEP.ODOMETER_CHOOSE_FILE_BUTTON}
-                    />
+                    >
+                        <Button.Text>{translate('common.chooseFile')}</Button.Text>
+                    </Button>
                 )}
             </AttachmentPicker>
         </View>
@@ -402,7 +404,6 @@ function IOURequestStepOdometerImage({
                             dashedBorderStyles={[styles.dropzoneArea, styles.easeInOpacityTransition, styles.activeDropzoneDashedBorder(theme.receiptDropBorderColorActive, true)]}
                         />
                     </DragAndDropConsumer>
-                    {ErrorModal}
                 </View>
             )}
         </StepScreenDragAndDropWrapper>

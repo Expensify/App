@@ -1,66 +1,77 @@
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
+import DropdownFieldRow from '@components/DropdownFieldRow';
+import MenuItem from '@components/MenuItem';
+import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import {useConfirmationFields} from '@components/MoneyRequestConfirmationFields/context';
 import TextInput from '@components/TextInput';
 
+import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearMoneyRequestMerchant, setMoneyRequestMerchant} from '@libs/actions/IOU/MoneyRequest';
-import Navigation from '@libs/Navigation/Navigation';
-import {isInvalidMerchantValue, isValidInputLength} from '@libs/ValidationUtils';
+import {hasAnyManuallyEnteredScanField} from '@libs/TransactionUtils';
+import {isUntypedPlaceholderMerchant, isValidInputLength} from '@libs/ValidationUtils';
 
 import {setDraftSplitTransaction} from '@userActions/IOU/Split';
 
 import CONST from '@src/CONST';
-import type {IOUAction, IOUType} from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
+import type {TranslationPaths} from '@src/languages/types';
 
-import React from 'react';
+import React, {useState} from 'react';
 import {View} from 'react-native';
 
+import AutomaticFieldHint from './AutomaticFieldHint';
+import ExpenseFieldContainer from './ExpenseFieldContainer';
+import {useExpenseFormLayout} from './ExpenseFormLayoutContext';
 import {merchantStateSelector} from './selectors';
+import useSplitDraftBaseTransaction from './useSplitDraftBaseTransaction';
 import useTransactionSelector from './useTransactionSelector';
 
 type MerchantFieldProps = {
     isMerchantRequired: boolean | undefined;
-    isNewManualExpenseFlowEnabled: boolean;
-    isReadOnly: boolean;
-    didConfirm: boolean;
     shouldDisplayFieldError: boolean;
-    formError: string;
-    transactionID: string | undefined;
-    action: IOUAction;
-    iouType: Exclude<IOUType, typeof CONST.IOU.TYPE.REQUEST | typeof CONST.IOU.TYPE.SEND>;
-    reportID: string;
-    reportActionID: string | undefined;
+
+    /** The merchant entry of the errors a blocked confirm revealed, from `getConfirmationFieldErrors` */
+    fieldError: TranslationPaths | undefined;
 };
 
-function MerchantField({
-    isMerchantRequired,
-    isNewManualExpenseFlowEnabled,
-    isReadOnly,
-    didConfirm,
-    shouldDisplayFieldError,
-    formError,
-    transactionID,
-    action,
-    iouType,
-    reportID,
-    reportActionID,
-}: MerchantFieldProps) {
-    const {isEditingSplitBill} = useConfirmationFields();
+function MerchantField({isMerchantRequired, shouldDisplayFieldError, fieldError}: MerchantFieldProps) {
+    const {transactionID, isReadOnly, didConfirm, isDiscardModalVisible, isEditingSplitBill, canEnterScanFieldsManually, fieldViewRefs} = useConfirmationFields();
+    const {shouldUseDropdownRows} = useExpenseFormLayout();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-
-    const [splitDraftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`);
+    const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
 
     const merchantState = useTransactionSelector(transactionID, merchantStateSelector);
+    const {baseTransaction} = useSplitDraftBaseTransaction(transactionID);
 
     const merchantValue = merchantState?.merchant ?? '';
-    const displayMerchantValue = !merchantState?.isMerchantSet && isInvalidMerchantValue(merchantValue) ? '' : merchantValue;
+    const displayMerchantValue = isUntypedPlaceholderMerchant(merchantState?.isMerchantSet, merchantValue) ? '' : merchantValue;
     const transactionHasReceipt = merchantState?.hasReceipt ?? false;
+
+    // Mirror the persisted merchant in local state so the controlled input updates synchronously as the user types;
+    // feeding the async Onyx value straight to `value` snaps the caret to the end on every keystroke (see #98647).
+    const [isMerchantInputFocused, setIsMerchantInputFocused] = useState(false);
+    const [merchantInput, setMerchantInput] = useState(displayMerchantValue);
+    const [prevDisplayValue, setPrevDisplayValue] = useState(displayMerchantValue);
+    const [prevTransactionID, setPrevTransactionID] = useState(transactionID);
+
+    // The hint says SmartScan will fill this in. It goes once the user takes the field over, by focusing it or by
+    // entering any of the three fields.
+    const shouldShowAutomaticHint = canEnterScanFieldsManually && !isMerchantInputFocused && !hasAnyManuallyEnteredScanField(merchantState);
+
+    // Sync the mirror during render (not in an effect) to avoid an extra render pass. Reset on transaction change
+    // even while focused; otherwise sync external updates (SmartScan, drafts) only when the field isn't being edited.
+    if (transactionID !== prevTransactionID) {
+        setPrevTransactionID(transactionID);
+        setPrevDisplayValue(displayMerchantValue);
+        setMerchantInput(displayMerchantValue);
+    } else if (displayMerchantValue !== prevDisplayValue) {
+        setPrevDisplayValue(displayMerchantValue);
+        if (!isMerchantInputFocused) {
+            setMerchantInput(displayMerchantValue);
+        }
+    }
 
     // Determine if the merchant error should be displayed
     const merchantErrorText = (() => {
@@ -70,8 +81,8 @@ function MerchantField({
             return translate('common.error.characterLimitExceedCounter', byteLength, CONST.MERCHANT_NAME_MAX_BYTES);
         }
 
-        if (formError === 'iou.error.invalidMerchant') {
-            return translate('iou.error.invalidMerchant');
+        if (fieldError) {
+            return translate(fieldError);
         }
 
         if (shouldDisplayFieldError && isMerchantRequired && !displayMerchantValue) {
@@ -84,6 +95,8 @@ function MerchantField({
     const shouldDisplayMerchantError = !!merchantErrorText;
 
     const handleMerchantInputChange = (newMerchant: string) => {
+        setMerchantInput(newMerchant);
+
         if (!transactionID) {
             return;
         }
@@ -92,10 +105,10 @@ function MerchantField({
         // SplitBillDetailsPage and completeSplitBill read the latest value.
         if (isEditingSplitBill) {
             if (newMerchant.trim() === '') {
-                setDraftSplitTransaction(transactionID, splitDraftTransaction, {merchant: '', isMerchantSet: false});
+                setDraftSplitTransaction(translate, transactionID, baseTransaction, {merchant: '', isMerchantSet: false}, getCurrencyDecimals, getCurrencySymbol);
                 return;
             }
-            setDraftSplitTransaction(transactionID, splitDraftTransaction, {merchant: newMerchant});
+            setDraftSplitTransaction(translate, transactionID, baseTransaction, {merchant: newMerchant, isMerchantSet: true}, getCurrencyDecimals, getCurrencySymbol);
             return;
         }
 
@@ -107,43 +120,75 @@ function MerchantField({
         setMoneyRequestMerchant(transactionID, newMerchant, true, transactionHasReceipt);
     };
 
-    if (isNewManualExpenseFlowEnabled && !isReadOnly) {
+    if (!isReadOnly) {
         return (
-            <View style={[styles.mh4, styles.mv2]}>
+            <View
+                ref={fieldViewRefs?.merchant}
+                style={[styles.mh4, styles.mv2]}
+            >
                 <TextInput
-                    value={displayMerchantValue}
-                    readOnly={didConfirm}
+                    value={merchantInput}
+                    readOnly={didConfirm || isDiscardModalVisible}
                     onChangeText={handleMerchantInputChange}
+                    onFocus={() => {
+                        setIsMerchantInputFocused(true);
+                    }}
+                    onBlur={() => {
+                        setIsMerchantInputFocused(false);
+                    }}
                     label={translate('common.merchant')}
                     accessibilityLabel={translate('common.merchant')}
                     errorText={merchantErrorText}
+                    rightHandSideComponent={shouldShowAutomaticHint ? <AutomaticFieldHint /> : undefined}
+                    sentryLabel={CONST.SENTRY_LABEL.REQUEST_CONFIRMATION_LIST.MERCHANT_FIELD}
                 />
             </View>
         );
     }
 
-    return (
-        <MenuItemWithTopDescription
-            shouldShowRightIcon={!isReadOnly}
-            title={displayMerchantValue}
-            description={translate('common.merchant')}
-            style={[styles.moneyRequestMenuItem]}
-            titleStyle={styles.flex1}
-            onPress={() => {
-                if (!transactionID) {
-                    return;
-                }
+    // The row hides the label once it has a value, and an error replaces it
+    const shouldShowRequiredLabel = !displayMerchantValue && !!isMerchantRequired && !shouldDisplayMerchantError;
 
-                Navigation.navigate(ROUTES.MONEY_REQUEST_STEP_MERCHANT.getRoute(action, iouType, transactionID, reportID, Navigation.getActiveRoute(), reportActionID));
-            }}
-            disabled={didConfirm}
-            interactive={!isReadOnly}
-            brickRoadIndicator={shouldDisplayMerchantError ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined}
-            errorText={shouldDisplayMerchantError ? translate('common.error.fieldRequired') : ''}
-            rightLabel={isMerchantRequired && !shouldDisplayMerchantError ? translate('common.required') : ''}
-            numberOfLinesTitle={2}
+    // On the bordered form the editable merchant is a text input, so a locked one has to read as a disabled input
+    // too rather than as a push row, or the same screen answers "this field can't be changed" two different ways.
+    if (shouldUseDropdownRows) {
+        return (
+            <ExpenseFieldContainer>
+                <DropdownFieldRow
+                    name={translate('common.merchant')}
+                    value={displayMerchantValue}
+                    numberOfLinesValue={2}
+                    rightLabel={isMerchantRequired ? translate('common.required') : ''}
+                    errorText={merchantErrorText}
+                    isDisabled={didConfirm}
+                    isInteractive={false}
+                    sentryLabel={CONST.SENTRY_LABEL.REQUEST_CONFIRMATION_LIST.MERCHANT_FIELD}
+                />
+            </ExpenseFieldContainer>
+        );
+    }
+
+    // Only read-only confirmations reach this row, so it never navigates
+    return (
+        <MenuItem.Root
+            isDisabled={didConfirm}
             sentryLabel={CONST.SENTRY_LABEL.REQUEST_CONFIRMATION_LIST.MERCHANT_FIELD}
-        />
+        >
+            <MenuItemField.Row
+                name={translate('common.merchant')}
+                value={displayMerchantValue}
+                numberOfLinesValue={2}
+            >
+                {shouldDisplayMerchantError && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
+                {shouldShowRequiredLabel && <MenuItem.RightLabel>{translate('common.required')}</MenuItem.RightLabel>}
+            </MenuItemField.Row>
+            {shouldDisplayMerchantError && (
+                <MenuItem.HelpText
+                    isError
+                    message={translate('common.error.fieldRequired')}
+                />
+            )}
+        </MenuItem.Root>
     );
 }
 

@@ -2,6 +2,8 @@ import useLocalize from '@hooks/useLocalize';
 
 import type {LoadedInspector} from '@libs/XStateInspector/types';
 
+import CONST from '@src/CONST';
+
 import React, {use} from 'react';
 
 import Button from './Button';
@@ -22,10 +24,12 @@ function XStateInspectorTestToolRow({ready}: XStateInspectorTestToolRowProps) {
     return (
         <TestToolRow title={translate('initialSettingsPage.troubleshoot.xstateInspector')}>
             <Button
-                small
-                text={translate('initialSettingsPage.troubleshoot.openXstateInspector')}
+                size={CONST.BUTTON_SIZE.SMALL}
                 onPress={inspector.start}
-            />
+                sentryLabel={CONST.SENTRY_LABEL.TEST_TOOL_MENU.XSTATE_INSPECTOR}
+            >
+                <Button.Text>{translate('initialSettingsPage.troubleshoot.openXstateInspector')}</Button.Text>
+            </Button>
         </TestToolRow>
     );
 }

@@ -1,4 +1,5 @@
 import Button from '@components/Button';
+import ButtonDisabledWhenOffline from '@components/Button/composed/ButtonDisabledWhenOffline';
 import DotIndicatorMessage from '@components/DotIndicatorMessage';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
@@ -17,7 +18,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {isMobileSafari} from '@libs/Browser';
-import {getLatestErrorField, getLatestErrorMessage} from '@libs/ErrorUtils';
+import {getLatestErrorField} from '@libs/ErrorUtils';
 import isWindowReadyToFocus from '@libs/isWindowReadyToFocus';
 import type {PlatformStackNavigationProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {RootNavigatorParamList} from '@libs/Navigation/types';
@@ -36,7 +37,7 @@ import type {ForwardedRef} from 'react';
 import type {StyleProp, ViewStyle} from 'react-native';
 
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
-import React, {useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useImperativeHandle, useRef, useState} from 'react';
 import {AccessibilityInfo, View} from 'react-native';
 
 type ValidateCodeFormHandle = {
@@ -52,9 +53,7 @@ type ValidateCodeFormProps = {
     /** Specifies autocomplete hints for the system, so it can provide autofill */
     autoComplete?: AutoCompleteVariant;
 
-    /** Forwarded inner ref */
     ref?: ForwardedRef<ValidateCodeFormHandle>;
-
     hasValidateCodeBeenSent?: boolean;
 
     /** The pending action of validateCode being sent
@@ -69,16 +68,11 @@ type ValidateCodeFormProps = {
      */
     validateCodeActionErrorField: string;
 
-    /** The error of submitting  */
     validateError?: Errors;
-
-    /** Function is called when submitting form  */
+    /** Send failures are displayed without marking the code input invalid. */
+    resendError?: Errors;
     handleSubmitForm: (validateCode: string) => void;
-
-    /** Styles for the button */
     buttonStyles?: StyleProp<ViewStyle>;
-
-    /** Function to clear error of the form */
     clearError: () => void;
 
     /** Whether to show the verify button  */
@@ -90,13 +84,8 @@ type ValidateCodeFormProps = {
     /** Function is called when validate code modal is mounted and on validateCode resend */
     sendValidateCode: () => void;
 
-    /** Whether the form is loading or not */
     isLoading?: boolean;
-
-    /** Whether to show skip button */
     shouldShowSkipButton?: boolean;
-
-    /** Function to call when skip button is pressed */
     handleSkipButtonPress?: () => void;
 
     /** Whether the modal is used as a page modal. Used to determine input auto focus timing. */
@@ -110,6 +99,7 @@ function BaseValidateCodeForm({
     validateCodeActionErrorField,
     validatePendingAction,
     validateError,
+    resendError,
     handleSubmitForm,
     clearError,
     sendValidateCode,
@@ -150,14 +140,14 @@ function BaseValidateCodeForm({
     const countdownRef = useRef<ValidateCodeCountdownHandle | null>(null);
     const isFirstCountdownRunRef = useRef(true);
 
-    const clearDefaultValidationCodeError = useCallback(() => {
+    const clearDefaultValidationCodeError = () => {
         // Clear "Failed to send validateCode" error
 
         if (isEmptyObject(defaultValidateCodeError)) {
             return;
         }
         clearValidateCodeActionError('actionVerified');
-    }, [defaultValidateCodeError]);
+    };
 
     useImperativeHandle(ref, () => ({
         focus() {
@@ -267,6 +257,7 @@ function BaseValidateCodeForm({
      * Request a validateCode be sent to verify this contact method
      */
     const resendValidateCode = () => {
+        setCanShowError(false);
         sendValidateCode();
         inputValidateCodeRef.current?.clear();
         countdownRef.current?.resetCountdown();
@@ -276,26 +267,23 @@ function BaseValidateCodeForm({
     /**
      * Handle text input and clear formError upon text change
      */
-    const onTextInput = useCallback(
-        (text: string) => {
-            setValidateCode(text);
-            setFormError({});
+    const onTextInput = (text: string) => {
+        setValidateCode(text);
+        setFormError({});
 
-            if (!isEmptyObject(validateError) || !isEmptyObject(latestValidateCodeError)) {
-                // Clear flow specific error
-                clearError();
+        if (!isEmptyObject(validateError) || !isEmptyObject(latestValidateCodeError)) {
+            // Clear flow specific error
+            clearError();
 
-                // Clear "incorrect validateCode code" error
-                clearValidateCodeActionError(validateCodeActionErrorField);
-            }
-        },
-        [validateError, clearError, latestValidateCodeError, validateCodeActionErrorField],
-    );
+            // Clear "incorrect validateCode code" error
+            clearValidateCodeActionError(validateCodeActionErrorField);
+        }
+    };
 
     /**
      * Check that all the form fields are valid, then trigger the submit callback
      */
-    const validateAndSubmitForm = useCallback(() => {
+    const validateAndSubmitForm = () => {
         // Clear flow specific error
         clearError();
 
@@ -316,27 +304,22 @@ function BaseValidateCodeForm({
 
         setFormError({});
         handleSubmitForm(validateCode);
-    }, [validateCode, handleSubmitForm, validateCodeActionErrorField, clearError, clearDefaultValidationCodeError]);
+    };
 
-    const errorText = useMemo(() => {
-        if (!canShowError) {
-            return '';
-        }
-        if (formError?.validateCode) {
-            return translate(formError?.validateCode);
-        }
-        return getLatestErrorMessage(account ?? {});
-    }, [canShowError, formError?.validateCode, account, translate]);
+    // Only this form's own input validation goes under the input. Server errors from the flow are shown above the submit button, and `account.errors` belongs to sign-in, so a
+    // stale sign-in error would otherwise show up here in an unrelated flow.
+    const errorText = canShowError && formError?.validateCode ? translate(formError.validateCode) : '';
 
     const shouldShowTimer = isCountdownRunning && !isOffline;
 
-    const handleCountdownFinish = useCallback(() => {
+    const handleCountdownFinish = () => {
         setIsCountdownRunning(false);
-    }, []);
+    };
 
     // latestValidateCodeError only holds an error related to bad validateCode
     // while validateError holds flow-specific errors
     const finalValidateError = !isEmptyObject(latestValidateCodeError) ? latestValidateCodeError : validateError;
+    const codeSendError = !isEmptyObject(resendError) ? resendError : defaultValidateCodeError;
     return (
         <>
             <ValidateCodeInput
@@ -399,7 +382,7 @@ function BaseValidateCodeForm({
             <OfflineWithFeedback
                 shouldDisplayErrorAbove
                 pendingAction={validatePendingAction}
-                errors={canShowError ? (finalValidateError ?? defaultValidateCodeError) : defaultValidateCodeError}
+                errors={canShowError && !isEmptyObject(finalValidateError) ? finalValidateError : codeSendError}
                 errorRowStyles={[styles.mt2, styles.textWrap]}
                 onClose={() => {
                     clearError();
@@ -412,26 +395,25 @@ function BaseValidateCodeForm({
             >
                 {shouldShowSkipButton && (
                     <Button
-                        text={translate('common.skip')}
                         onPress={handleSkipButtonPress}
                         style={[styles.mt4]}
-                        success={false}
-                        large
+                        size={CONST.BUTTON_SIZE.LARGE}
                         sentryLabel={CONST.SENTRY_LABEL.VALIDATE_CODE.SKIP}
-                    />
+                    >
+                        <Button.Text>{translate('common.skip')}</Button.Text>
+                    </Button>
                 )}
                 {!hideSubmitButton && (
-                    <Button
-                        isDisabled={isOffline}
-                        text={submitButtonText ?? translate('common.verify')}
+                    <ButtonDisabledWhenOffline
                         onPress={validateAndSubmitForm}
                         style={[shouldShowSkipButton ? styles.mt3 : styles.mt4]}
-                        success
-                        large
-                        // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+                        variant={CONST.BUTTON_VARIANT.SUCCESS}
+                        size={CONST.BUTTON_SIZE.LARGE}
                         isLoading={account?.isLoading || isLoading}
                         sentryLabel={CONST.SENTRY_LABEL.VALIDATE_CODE.VERIFY}
-                    />
+                    >
+                        <Button.Text>{submitButtonText ?? translate('common.verify')}</Button.Text>
+                    </ButtonDisabledWhenOffline>
                 )}
             </OfflineWithFeedback>
         </>

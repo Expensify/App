@@ -1,10 +1,12 @@
 import FormAlertWithSubmitButton from '@components/FormAlertWithSubmitButton';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import RadioButtons from '@components/RadioButtons';
 import ScreenWrapper from '@components/ScreenWrapper';
+import SidePanelButton from '@components/SidePanel/SidePanelButton';
 import Text from '@components/Text';
 
+import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useNonPersonalCardList from '@hooks/useNonPersonalCardList';
 import useOnyx from '@hooks/useOnyx';
@@ -14,6 +16,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {ReplacementReason} from '@libs/actions/Card';
 import {setErrors} from '@libs/actions/FormActions';
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
@@ -21,10 +24,12 @@ import {getFormattedAddress} from '@libs/PersonalDetailsUtils';
 
 import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 
+import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
+import INPUT_IDS from '@src/types/form/PersonalDetailsForm';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import React, {useEffect, useState} from 'react';
@@ -52,11 +57,11 @@ const OPTIONS: Option[] = [
     },
 ];
 
-type ReportCardLostPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.REPORT_CARD_LOST_OR_DAMAGED>;
+type ReportCardLostPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.DYNAMIC_REPORT_CARD_LOST_OR_DAMAGED>;
 
 function ReportCardLostPage({
     route: {
-        params: {cardID = '', isFromDomainCardDetail},
+        params: {cardID = ''},
     },
 }: ReportCardLostPageProps) {
     const styles = useThemeStyles();
@@ -74,6 +79,7 @@ function ReportCardLostPage({
     const {isLoading, startWithLoading} = usePressLoading({isLoading: formData?.isLoading});
 
     const physicalCard = cardList?.[cardID];
+    const backPath = useDynamicBackPath(DYNAMIC_ROUTES.WALLET_CARD_REPORT_LOST_OR_DAMAGED.path);
 
     const {paddingBottom} = useSafeAreaPaddings();
 
@@ -108,7 +114,7 @@ function ReportCardLostPage({
             return;
         }
         startWithLoading(() => {
-            Navigation.navigate(ROUTES.SETTINGS_WALLET_REPORT_CARD_LOST_OR_DAMAGED_CONFIRM_VALIDATE_CODE.getRoute(cardID, reason?.key ?? OPTIONS_KEYS.DAMAGED, !!isFromDomainCardDetail));
+            Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WALLET_CARD_REPLACE_VALIDATE_CODE.getRoute(reason?.key ?? OPTIONS_KEYS.DAMAGED)));
         });
     };
 
@@ -126,8 +132,7 @@ function ReportCardLostPage({
             return;
         }
 
-        const cardDetailRoute = isFromDomainCardDetail ? ROUTES.SETTINGS_DOMAIN_CARD_DETAIL.getRoute(cardID) : ROUTES.SETTINGS_WALLET_DOMAIN_CARD.getRoute(cardID);
-        Navigation.goBack(cardDetailRoute, {compareParams: false});
+        Navigation.goBack(backPath);
     };
 
     const isDamaged = reason?.key === OPTIONS_KEYS.DAMAGED;
@@ -142,22 +147,25 @@ function ReportCardLostPage({
             includeSafeAreaPaddingBottom
             testID="ReportCardLostPage"
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('reportCardLostOrDamaged.screenTitle')}
                 onBackButtonPress={handleBackButtonPress}
-                shouldDisplayHelpButton
-            />
+            >
+                <SidePanelButton />
+            </HeaderWithBackButtonAndTitle>
             <View style={[styles.flex1, styles.justifyContentBetween, styles.pt3, !paddingBottom ? styles.pb5 : null]}>
                 {isReasonConfirmed ? (
                     <>
                         <View>
                             <Text style={[styles.textHeadline, styles.mb3, styles.mh5]}>{translate('reportCardLostOrDamaged.confirmAddressTitle')}</Text>
-                            <MenuItemWithTopDescription
-                                title={formattedAddress}
-                                description={translate('reportCardLostOrDamaged.address')}
-                                shouldShowRightIcon
-                                onPress={() => Navigation.navigate(ROUTES.SETTINGS_ADDRESS)}
-                                numberOfLinesTitle={2}
+                            <MenuItemField
+                                sentryLabel={CONST.SENTRY_LABEL.EXPENSIFY_CARD_PAGE.REPORT_LOST_ADDRESS}
+                                name={translate('reportCardLostOrDamaged.address')}
+                                value={formattedAddress}
+                                numberOfLinesValue={2}
+                                onPress={() => Navigation.navigate(ROUTES.SETTINGS_PRIVATE_PERSONAL_DETAILS.getRoute(INPUT_IDS.ADDRESS_LINE_1))}
+                                linkRoute={ROUTES.SETTINGS_PRIVATE_PERSONAL_DETAILS.getRoute(INPUT_IDS.ADDRESS_LINE_1)}
+                                forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                             />
                             {isDamaged ? (
                                 <Text style={[styles.mt3, styles.mh5]}>{translate('reportCardLostOrDamaged.cardDamagedInfo')}</Text>
@@ -167,6 +175,7 @@ function ReportCardLostPage({
                         </View>
                         <View style={styles.mh5}>
                             <FormAlertWithSubmitButton
+                                sentryLabel={isDamaged ? CONST.SENTRY_LABEL.EXPENSIFY_CARD_PAGE.REPORT_LOST_SUBMIT.DAMAGED : CONST.SENTRY_LABEL.EXPENSIFY_CARD_PAGE.REPORT_LOST_SUBMIT.STOLEN}
                                 isAlertVisible={shouldShowAddressError}
                                 onSubmit={handleSubmitSecondStep}
                                 message={translate('reportCardLostOrDamaged.addressError')}
@@ -188,6 +197,7 @@ function ReportCardLostPage({
                         </View>
                         <View style={styles.mh5}>
                             <FormAlertWithSubmitButton
+                                sentryLabel={CONST.SENTRY_LABEL.EXPENSIFY_CARD_PAGE.REPORT_LOST_NEXT}
                                 isAlertVisible={shouldShowReasonError}
                                 onSubmit={handleSubmitFirstStep}
                                 message={translate('reportCardLostOrDamaged.reasonError')}

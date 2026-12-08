@@ -1,5 +1,4 @@
-import FullscreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import UserListItem from '@components/SelectionList/ListItem/UserListItem';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
@@ -8,6 +7,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
 import usePersonalDetailSearchSelector from '@hooks/usePersonalDetailSearchSelector';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -15,14 +15,12 @@ import {setDraftValues} from '@libs/actions/FormActions';
 import {searchInServer} from '@libs/actions/Report';
 import Navigation from '@libs/Navigation/Navigation';
 import {getHeaderMessage, getUserToInviteOption} from '@libs/PersonalDetailOptionsListUtils';
-import {getPersonalDetailByEmail} from '@libs/PersonalDetailsUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/WorkspaceConfirmationForm';
 import type {Participant} from '@src/types/onyx/IOU';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import React, {useEffect} from 'react';
 import {View} from 'react-native';
@@ -39,7 +37,7 @@ function WorkspaceConfirmationOwnerSelectorPageContent({currentOwner}: Workspace
     const [isSearchingForReports] = useOnyx(ONYXKEYS.RAM_ONLY_IS_SEARCHING_FOR_REPORTS);
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.OWNER_SELECTOR.path);
 
-    const ownerPersonalDetails = getPersonalDetailByEmail(currentOwner);
+    const ownerPersonalDetails = usePersonalDetailByLogin(currentOwner);
 
     // When the current owner isn't in the personal details list (e.g. an external email), build an optimistic option to seed the selection
     const ownerExtraOption =
@@ -140,7 +138,7 @@ function WorkspaceConfirmationOwnerSelectorPageContent({currentOwner}: Workspace
             includeSafeAreaPaddingBottom={false}
             testID="WorkspaceConfirmationOwnerSelectorPage"
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('workspace.common.workspaceOwner')}
                 onBackButtonPress={() => Navigation.goBack(backPath)}
             />
@@ -162,12 +160,7 @@ function WorkspaceConfirmationOwnerSelectorPageContent({currentOwner}: Workspace
 
 function WorkspaceConfirmationOwnerSelectorPage() {
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
-    const [draftValues, draftValuesMetadata] = useOnyx(ONYXKEYS.FORMS.WORKSPACE_CONFIRMATION_FORM_DRAFT);
-
-    // Wait for the draft to load so the initial owner selection is seeded correctly on mount
-    if (isLoadingOnyxValue(draftValuesMetadata)) {
-        return <FullscreenLoadingIndicator reasonAttributes={{context: 'WorkspaceConfirmationOwnerSelectorPage', isLoadingDraftValues: true}} />;
-    }
+    const [draftValues] = useOnyx(ONYXKEYS.FORMS.WORKSPACE_CONFIRMATION_FORM_DRAFT);
 
     return <WorkspaceConfirmationOwnerSelectorPageContent currentOwner={draftValues?.owner ?? currentUserLogin ?? ''} />;
 }

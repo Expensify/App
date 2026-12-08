@@ -42,7 +42,13 @@ function ConfirmationPrompt({workspaceName, checkboxRef, onLinkPress}: {workspac
     return (
         <View style={styles.gap4}>
             <Text>
-                {translate('report.newReport.emptyReportConfirmationPrompt', {workspaceName})} <TextLink onPress={onLinkPress}>{translate('search.tabs.reports')}.</TextLink>
+                {translate('report.newReport.emptyReportConfirmationPrompt', {workspaceName})}{' '}
+                <TextLink
+                    onPress={onLinkPress}
+                    sentryLabel={CONST.SENTRY_LABEL.CREATE_EMPTY_REPORT_CONFIRMATION.REPORTS_LINK}
+                >
+                    {translate('search.tabs.reports')}.
+                </TextLink>
             </Text>
             <CheckboxWithLabel
                 accessibilityLabel={translate('report.newReport.emptyReportConfirmationDontShowAgain')}
@@ -81,10 +87,11 @@ export default function useCreateEmptyReportConfirmation({
 
         const handleLinkPress = () => {
             closeModal();
-            Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT})}));
+            Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT}), searchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS}));
         };
 
         showConfirmModal({
+            settleOnSessionChange: true,
             // Adding a space at the end because of this bug in react-native: https://github.com/facebook/react-native/issues/53286
             title: `${translate('report.newReport.emptyReportConfirmationTitle')} `,
             confirmText: translate('report.newReport.createReport'),

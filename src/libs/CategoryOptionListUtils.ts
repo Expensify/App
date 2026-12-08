@@ -13,7 +13,7 @@ import lodashSet from 'lodash/set';
 
 import type {OptionTree} from './OptionsListUtils';
 
-import {getDecodedCategoryName, processCategoryNameSegments} from './CategoryUtils';
+import {getCategoryGLCode, getDecodedCategoryName, processCategoryNameSegments} from './CategoryUtils';
 import tokenizedSearch from './tokenizedSearch';
 
 type CategoryTreeSection = Section<OptionTree>;
@@ -23,6 +23,7 @@ type Category = {
     enabled: boolean;
     isSelected?: boolean;
     pendingAction?: OnyxCommon.PendingAction;
+    glCode?: string;
 };
 
 type Hierarchy = Record<string, Category & {[key: string]: Hierarchy & Category}>;
@@ -34,8 +35,22 @@ type Hierarchy = Record<string, Category & {[key: string]: Hierarchy & Category}
  * @param options[].enabled - a flag to enable/disable option in a list
  * @param options[].name - a name of an option
  */
-function getCategoryOptionTree(options: Record<string, Category> | Category[], selectedOptions: Category[] = []): OptionTree[] {
+function getCategoryOptionTree(options: Record<string, Category> | Category[], selectedOptions: Category[] = [], shouldShowGLCode = false): OptionTree[] {
     const optionCollection = new Map<string, OptionTree>();
+    // Parent rows are looked up by name for every segment of every category, so index both lists once.
+    // The first category with a name wins, the same one Array.find would return.
+    const optionsByName = new Map<string, Category>();
+    for (const option of Object.values(options)) {
+        if (!optionsByName.has(option.name)) {
+            optionsByName.set(option.name, option);
+        }
+    }
+    const selectedOptionsByName = new Map<string, Category>();
+    for (const option of Object.values(selectedOptions)) {
+        if (!selectedOptionsByName.has(option.name)) {
+            selectedOptionsByName.set(option.name, option);
+        }
+    }
     for (const option of Object.values(options)) {
         const array = processCategoryNameSegments(option.name);
         for (let index = 0; index < array.length; index++) {
@@ -50,8 +65,8 @@ function getCategoryOptionTree(options: Record<string, Category> | Category[], s
             // For leaf categories, use the original full name so it matches the policy.
             // For parent categories, build the path from the processed segments.
             const searchText = isChild ? option.name : array.slice(0, index + 1).join(CONST.PARENT_CHILD_SEPARATOR);
-            const selectedParentOption = !isChild && Object.values(selectedOptions).find((op) => op.name === searchText);
-            const optionParent = !isChild && Object.values(options).find((op) => op.name === searchText);
+            const selectedParentOption = !isChild && selectedOptionsByName.get(searchText);
+            const optionParent = !isChild && optionsByName.get(searchText);
             const parentOption = selectedParentOption ?? optionParent;
 
             const isParentOptionDisabled = !parentOption || !parentOption.enabled || parentOption.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
@@ -67,6 +82,7 @@ function getCategoryOptionTree(options: Record<string, Category> | Category[], s
             const shouldHideSelectionButton = !isChild && !parentOption;
             optionCollection.set(searchText, {
                 text: `${indents}${leafName}`,
+                ...(isChild && shouldShowGLCode && option.glCode ? {alternateText: option.glCode} : {}),
                 keyForList: searchText,
                 searchText,
                 tooltipText,
@@ -92,6 +108,8 @@ function getCategoryListSections({
     recentlyUsedCategories = [],
     maxRecentReportsToShow = CONST.IOU.MAX_RECENT_REPORTS_TO_SHOW,
     translate,
+    shouldShowGLCode = false,
+    searchInputThreshold = CONST.STANDARD_LIST_ITEM_LIMIT,
 }: {
     categories: PolicyCategories;
     localeCompare: LocaleContextProps['localeCompare'];
@@ -100,25 +118,39 @@ function getCategoryListSections({
     recentlyUsedCategories?: string[];
     maxRecentReportsToShow?: number;
     translate: LocalizedTranslate;
+    shouldShowGLCode?: boolean;
+    searchInputThreshold?: number;
 }): CategoryTreeSection[] {
+    const withGLCode = (category: Category): Category => (shouldShowGLCode ? {...category, glCode: getCategoryGLCode(categories, category.name)} : category);
     const sortedCategories = sortCategories(categories, localeCompare);
-    const enabledCategories = Object.values(sortedCategories).filter((category) => category.enabled);
-    const enabledCategoriesNames = new Set(enabledCategories.map((category) => category.name));
+    const enabledCategories = Object.values(sortedCategories)
+        .filter((category) => category.enabled)
+        .map(withGLCode);
+    const enabledCategoriesByName = new Map<string, Category>();
+    for (const category of enabledCategories) {
+        if (!enabledCategoriesByName.has(category.name)) {
+            enabledCategoriesByName.set(category.name, category);
+        }
+    }
     const selectedOptionsWithDisabledState: Category[] = [];
     const categorySections: CategoryTreeSection[] = [];
     const numberOfEnabledCategories = enabledCategories.length;
 
     for (const option of selectedOptions) {
-        if (enabledCategoriesNames.has(option.name)) {
-            const categoryObj = enabledCategories.find((category) => category.name === option.name);
-            selectedOptionsWithDisabledState.push({...(categoryObj ?? option), isSelected: true, enabled: true});
+        if (enabledCategoriesByName.has(option.name)) {
+            const categoryObj = enabledCategoriesByName.get(option.name);
+            selectedOptionsWithDisabledState.push({
+                ...(categoryObj ?? option),
+                isSelected: true,
+                enabled: true,
+            });
             continue;
         }
-        selectedOptionsWithDisabledState.push({...option, isSelected: true, enabled: false});
+        selectedOptionsWithDisabledState.push(withGLCode({...option, isSelected: true, enabled: false}));
     }
 
     if (numberOfEnabledCategories === 0 && selectedOptions.length > 0) {
-        const data = getCategoryOptionTree(selectedOptionsWithDisabledState);
+        const data = getCategoryOptionTree(selectedOptionsWithDisabledState, [], shouldShowGLCode);
         categorySections.push({
             // "Selected" section
             title: '',
@@ -129,16 +161,20 @@ function getCategoryListSections({
         return categorySections;
     }
 
+    const selectedOptionNames = new Set(selectedOptions.map((selectedOption) => selectedOption.name));
+
     if (searchValue) {
         // Step 1: Combine selected and enabled categories for searching
         const categoriesForSearch = [...selectedOptionsWithDisabledState, ...enabledCategories];
 
         // Step 2: Get search results using tokenizedSearch
-        let searchCategories: Category[] = tokenizedSearch(categoriesForSearch, searchValue, (category) => [category.name]).map((category) => ({
-            ...category,
-            // Temporarily store if it was selected
-            wasSelected: selectedOptions.some((selectedOption) => selectedOption.name === category.name),
-        }));
+        let searchCategories: Category[] = tokenizedSearch(categoriesForSearch, searchValue, (category) => (shouldShowGLCode ? [category.name, category.glCode ?? ''] : [category.name])).map(
+            (category) => ({
+                ...category,
+                // Temporarily store if it was selected
+                wasSelected: selectedOptionNames.has(category.name),
+            }),
+        );
 
         // Step 3: Deduplicate by name (keep first occurrence, which is likely the selected one if present)
         const seen = new Set<string>();
@@ -158,14 +194,14 @@ function getCategoryListSections({
         }
         const searchSortedCategories = sortCategories(categoriesRecord, localeCompare);
 
-        // Step 5: Re-apply the isSelected flag (lost during sortCategories)
+        // Step 5: Re-apply the isSelected flag and GL code (lost during sortCategories)
         const finalSearchCategories: Category[] = searchSortedCategories.map((category) => ({
-            ...category,
-            isSelected: selectedOptions.some((selectedOption) => selectedOption.name === category.name),
+            ...withGLCode(category),
+            isSelected: selectedOptionNames.has(category.name),
         }));
 
         // Step 6: Generate the option tree and push the section
-        const data = getCategoryOptionTree(finalSearchCategories);
+        const data = getCategoryOptionTree(finalSearchCategories, [], shouldShowGLCode);
         categorySections.push({
             // "Search" section
             title: '',
@@ -177,7 +213,7 @@ function getCategoryListSections({
     }
 
     if (selectedOptions.length > 0) {
-        const data = getCategoryOptionTree(selectedOptionsWithDisabledState);
+        const data = getCategoryOptionTree(selectedOptionsWithDisabledState, [], shouldShowGLCode);
         categorySections.push({
             // "Selected" section
             title: '',
@@ -186,11 +222,10 @@ function getCategoryListSections({
         });
     }
 
-    const selectedOptionNames = new Set(selectedOptions.map((selectedOption) => selectedOption.name));
     const filteredCategories = enabledCategories.filter((category) => !selectedOptionNames.has(category.name));
 
-    if (numberOfEnabledCategories < CONST.STANDARD_LIST_ITEM_LIMIT) {
-        const data = getCategoryOptionTree(filteredCategories, selectedOptionsWithDisabledState);
+    if (numberOfEnabledCategories < searchInputThreshold) {
+        const data = getCategoryOptionTree(filteredCategories, selectedOptionsWithDisabledState, shouldShowGLCode);
         categorySections.push({
             // "All" section when items amount less than the threshold
             title: '',
@@ -206,15 +241,17 @@ function getCategoryListSections({
             (categoryName) =>
                 !selectedOptionNames.has(categoryName) && categories[categoryName]?.enabled && categories[categoryName]?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
         )
-        .map((categoryName) => ({
-            name: categoryName,
-            enabled: categories[categoryName].enabled ?? false,
-        }));
+        .map((categoryName) =>
+            withGLCode({
+                name: categoryName,
+                enabled: categories[categoryName].enabled ?? false,
+            }),
+        );
 
     if (filteredRecentlyUsedCategories.length > 0) {
         const cutRecentlyUsedCategories = filteredRecentlyUsedCategories.slice(0, maxRecentReportsToShow);
 
-        const data = getCategoryOptionTree(cutRecentlyUsedCategories);
+        const data = getCategoryOptionTree(cutRecentlyUsedCategories, [], shouldShowGLCode);
         categorySections.push({
             // "Recent" section
             title: translate('common.recent'),
@@ -223,7 +260,7 @@ function getCategoryListSections({
         });
     }
 
-    const data = getCategoryOptionTree(filteredCategories, selectedOptionsWithDisabledState);
+    const data = getCategoryOptionTree(filteredCategories, selectedOptionsWithDisabledState, shouldShowGLCode);
     categorySections.push({
         // "All" section when items amount more than the threshold
         title: translate('common.all'),
@@ -241,7 +278,10 @@ function getCategoryListSections({
  */
 function sortCategories(categories: Record<string, Category>, localeCompare: LocaleContextProps['localeCompare']): Category[] {
     // Sorts categories alphabetically by name.
-    const sortedCategories = Object.values(categories).sort((a, b) => localeCompare(a.name, b.name));
+    // Onyx can hold partial entries without a name (e.g. a merge keyed by a category that was renamed or deleted), so skip them.
+    const sortedCategories = Object.values(categories)
+        .filter((category) => typeof category?.name === 'string')
+        .sort((a, b) => localeCompare(a.name, b.name));
 
     // An object that respects nesting of categories. Also, can contain only uniq categories.
     const hierarchy: Hierarchy = {};

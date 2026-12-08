@@ -30,10 +30,10 @@ Your email provider is blocking or filtering messages from Expensify.
 - Logging in with a phone number or backup email. The security code is always sent to the primary login set on the account - not any secondary contact methods. 
 
 **Who to contact**
-- **Using a work email?** Ask your IT team to [allowlist Expensify emails](https://help.expensify.com/articles/expensify-classic/email/How-to-Allowlist-Expensify).
+- **Using a work email?** Ask your IT team to add expensify.com to the allowlist.
 - **Using a personal email?** If you’ve already tried the steps above, contact Concierge.
 
-[See the full guide to fixing email delivery →](https://help.expensify.com/articles/expensify-classic/email/Troubleshoot-Email-Delivery-Issues)
+[See the full guide to fixing email delivery →](https://help.expensify.com/articles/expensify-classic/settings/Email-Notifications)
 
 ---
 
@@ -76,7 +76,7 @@ Your company's SAML SSO configuration may have an issue affecting your account o
 **Who to contact**
 - **Reach out to your IT team** to confirm SSO settings and ask them to follow the relevant steps to [Troubleshoot SAML SSO Login](https://help.expensify.com/articles/new-expensify/domains/Troubleshoot-SAML-SSO-Login)
 
-[More about SSO logins →](https://help.expensify.com/articles/new-expensify/domains/Managing-Single-Sign-On-(SSO)-in-Expensify)
+[More about SSO logins →](https://help.expensify.com/articles/new-expensify/domains/Set-Up-SAML-SSO)
 
 ---
 
@@ -96,7 +96,7 @@ You’ve changed jobs or lost access to the email inbox tied to your Expensify l
 
 ## Unblock your email address
 
-If you see a banner that says "We're having trouble emailing you", it means Expensify emails are temporarily suspended for your email address.
+If you see "We can't send you email notifications" under **Time sensitive** on **Home**, it means Expensify emails are temporarily suspended for your email address.
 
 **Common Cause**
 Expensify tried to email you but it bounced, either because it was not a real email address or the incoming mail server rejected it. 
@@ -104,7 +104,7 @@ Expensify tried to email you but it bounced, either because it was not a real em
 **What to do**
 1. Confirm the primary email address on your Expensify account is a real email account that can accept incoming emails.
 2. Confirm with your IT team or email server that Expensify emails are not being blocked. 
-3. Click the link in the banner to unblock your email. 
+3. On **Home**, click **Fix**, then click **I've completed the above steps** to unblock your email. 
 
 If you see errors like "mimecast", "blacklist", or "SMTP errors": 
 - Share the error message with your IT team.

@@ -6,13 +6,13 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 
-import IOURequestStepDistanceWithFullTransactionOrNotFound from '@pages/iou/request/step/IOURequestStepDistance';
+import DynamicIOURequestStepDistanceWithFullTransactionOrNotFound from '@pages/iou/request/step/DynamicIOURequestStepDistance';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
 import type {Report} from '@src/types/onyx';
 
+import {setLanguage} from '@rnmapbox/maps';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -29,6 +29,7 @@ jest.mock('@src/languages/IntlStore', () => {
     cache.set('en', flatten(en));
     return {
         getCurrentLocale: jest.fn(() => 'en'),
+        getDateFnsLocale: jest.fn(() => undefined),
         load: jest.fn(() => Promise.resolve()),
         get: jest.fn((key: string, locale?: string) => {
             const translations = cache.get(locale ?? 'en');
@@ -41,6 +42,7 @@ jest.mock('@rnmapbox/maps', () => ({
     default: jest.fn(),
     MarkerView: jest.fn(),
     setAccessToken: jest.fn(() => Promise.resolve(null)),
+    setLanguage: jest.fn(() => Promise.resolve()),
 }));
 
 jest.mock('@assets/emojis', () => {
@@ -80,16 +82,18 @@ jest.mock('@src/hooks/useResponsiveLayout');
 
 jest.mock('@libs/Navigation/navigationRef', () => ({
     getCurrentRoute: jest.fn(() => ({
-        name: 'Money_Request_Step_Distance',
+        name: 'Dynamic_Money_Request_Step_Distance',
         params: {},
     })),
     getState: jest.fn(() => ({})),
+    isReady: jest.fn(() => false),
+    addListener: jest.fn(() => jest.fn()),
 }));
 
 jest.mock('@libs/Navigation/Navigation', () => {
     const mockRef = {
         getCurrentRoute: jest.fn(() => ({
-            name: 'Money_Request_Step_Distance',
+            name: 'Dynamic_Money_Request_Step_Distance',
             params: {},
         })),
         getState: jest.fn(() => ({})),
@@ -107,7 +111,7 @@ jest.mock('@libs/Navigation/Navigation', () => {
 jest.mock('@react-navigation/native', () => {
     const mockRef = {
         getCurrentRoute: jest.fn(() => ({
-            name: 'Money_Request_Step_Distance',
+            name: 'Dynamic_Money_Request_Step_Distance',
             params: {},
         })),
         getState: jest.fn(() => ({})),
@@ -168,6 +172,7 @@ describe('IOURequestStepDistance', () => {
     });
 
     it('renders the distance step with isSelfTourViewed from onyx', async () => {
+        // Given a signed-in user whose onboarding state and distance draft are available
         await signInWithTestUser(ACCOUNT_ID, ACCOUNT_LOGIN);
 
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, createMinimalReport(REPORT_ID));
@@ -189,20 +194,20 @@ describe('IOURequestStepDistance', () => {
 
         await waitForBatchedUpdates();
 
+        // When the distance step mounts its native map
         render(
             <OnyxListItemProvider>
                 <CurrentUserPersonalDetailsProvider>
                     <LocaleContextProvider>
-                        <IOURequestStepDistanceWithFullTransactionOrNotFound
+                        <DynamicIOURequestStepDistanceWithFullTransactionOrNotFound
                             route={{
-                                key: 'Money_Request_Step_Distance',
-                                name: 'Money_Request_Step_Distance',
+                                key: 'Dynamic_Money_Request_Step_Distance',
+                                name: 'Dynamic_Money_Request_Step_Distance',
                                 params: {
                                     action: CONST.IOU.ACTION.CREATE,
                                     iouType: CONST.IOU.TYPE.SUBMIT,
                                     reportID: REPORT_ID,
                                     transactionID: TRANSACTION_ID,
-                                    backTo: ROUTES.MONEY_REQUEST_STEP_DISTANCE.getRoute(CONST.IOU.ACTION.CREATE, CONST.IOU.TYPE.SUBMIT, TRANSACTION_ID, REPORT_ID),
                                 },
                             }}
                             // @ts-expect-error we don't need navigation param here
@@ -215,7 +220,8 @@ describe('IOURequestStepDistance', () => {
 
         await waitForBatchedUpdatesWithAct();
 
-        // The component renders successfully with the isSelfTourViewed useOnyx hook
-        expect(screen.getByTestId('IOURequestStepDistance')).toBeTruthy();
+        // Then onboarding state is available and the map requests labels in the app's language
+        expect(screen.getByTestId('DynamicIOURequestStepDistance')).toBeTruthy();
+        expect(setLanguage).toHaveBeenCalledWith('en');
     });
 });

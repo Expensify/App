@@ -16,6 +16,7 @@ import Navigation from '@libs/Navigation/Navigation';
 
 import variables from '@styles/variables';
 
+import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 
 import React from 'react';
@@ -35,7 +36,7 @@ export default function DomainListTableRow({item, rowIndex, shouldUseNarrowTable
     const theme = useTheme();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const icons = useMemoizedLazyExpensifyIcons(['Globe', 'ArrowRight']);
+    const icons = useMemoizedLazyExpensifyIcons(['Globe', 'ArrowRight', 'DotIndicator']);
 
     const isTableSemanticsEnabled = shouldUseTableSemantics(shouldUseNarrowTableLayout);
 
@@ -45,6 +46,7 @@ export default function DomainListTableRow({item, rowIndex, shouldUseNarrowTable
         threeDotMenuItems.push({
             icon: icons.Globe,
             text: translate('domain.goToDomain'),
+            sentryLabel: CONST.SENTRY_LABEL.DOMAIN.LIST.THREE_DOT_MENU_ITEM.GO_TO_DOMAIN,
             onSelected: item.action,
         });
     }
@@ -53,9 +55,17 @@ export default function DomainListTableRow({item, rowIndex, shouldUseNarrowTable
         threeDotMenuItems.push({
             icon: icons.Globe,
             text: translate('domain.verifyDomain.title'),
+            sentryLabel: CONST.SENTRY_LABEL.DOMAIN.LIST.THREE_DOT_MENU_ITEM.VERIFY_DOMAIN,
             onSelected: () => Navigation.navigate(ROUTES.WORKSPACES_VERIFY_DOMAIN.getRoute(item.domainAccountID)),
         });
     }
+
+    const brickRoadIndicator = !!item.brickRoadIndicator && (
+        <Icon
+            src={icons.DotIndicator}
+            fill={item.brickRoadIndicator === CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR ? theme.danger : theme.iconSuccessFill}
+        />
+    );
 
     const VerifiedDomainBadge = (
         <Badge
@@ -85,6 +95,7 @@ export default function DomainListTableRow({item, rowIndex, shouldUseNarrowTable
 
     return (
         <TableRow
+            sentryLabel={CONST.SENTRY_LABEL.DOMAIN.LIST.ROW}
             interactive
             rowIndex={rowIndex}
             onPress={item.action}
@@ -116,11 +127,14 @@ export default function DomainListTableRow({item, rowIndex, shouldUseNarrowTable
                         </View>
                     </View>
                     <View
-                        style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentEnd, styles.gap3]}
+                        style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentEnd, styles.gap3, styles.wAuto]}
                         {...getCellAccessibilityProps(isTableSemanticsEnabled)}
                     >
+                        {brickRoadIndicator}
+
                         {threeDotMenuItems.length > 0 && (
                             <ThreeDotsMenu
+                                sentryLabel={CONST.SENTRY_LABEL.DOMAIN.LIST.THREE_DOT_MENU}
                                 isNested
                                 shouldOverlay
                                 shouldSelfPosition

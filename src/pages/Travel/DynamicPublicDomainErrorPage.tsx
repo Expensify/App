@@ -13,6 +13,7 @@ import type {TravelNavigatorParamList} from '@libs/Navigation/types';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 
+import CONST from '@src/CONST';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
@@ -49,12 +50,14 @@ function DynamicPublicDomainErrorPage({route}: DynamicPublicDomainErrorPageProps
                 </View>
                 <FixedFooter>
                     <Button
-                        success
-                        large
+                        sentryLabel={CONST.SENTRY_LABEL.TRAVEL.PUBLIC_DOMAIN_ERROR_CONFIRM}
+                        variant={CONST.BUTTON_VARIANT.SUCCESS}
+                        size={CONST.BUTTON_SIZE.LARGE}
                         style={[styles.w100]}
                         onPress={() => Navigation.closeRHPFlow()}
-                        text={translate('common.buttonConfirm')}
-                    />
+                    >
+                        <Button.Text>{translate('common.buttonConfirm')}</Button.Text>
+                    </Button>
                 </FixedFooter>
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>

@@ -1,7 +1,9 @@
+import Button from '@components/Button';
 import MentionReportContext from '@components/HTMLEngineProvider/HTMLRenderers/MentionReportRenderer/MentionReportContext';
-import type {ActionableItem} from '@components/ReportActionItem/ActionableItemButtons';
 import ActionableItemButtons from '@components/ReportActionItem/ActionableItemButtons';
 
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 
@@ -21,10 +23,7 @@ import React from 'react';
 import {View} from 'react-native';
 
 type ReportMentionWhisperContentProps = {
-    /** All the data of the action item */
     action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_REPORT_MENTION_WHISPER>;
-
-    /** Report ID for the current report */
     reportID: string | undefined;
 
     /** Report that owns this action for mutations (thread / merged-list cases use originalReport). This is a stable projection (heartbeat fields stripped). */
@@ -33,28 +32,14 @@ type ReportMentionWhisperContentProps = {
 
 function ReportMentionWhisperContent({action, reportID, actionOwnerReportStable}: ReportMentionWhisperContentProps) {
     const isReportArchived = useReportIsArchived(reportID);
+    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const resolution = getOriginalMessage(action)?.resolution;
+    const {translate} = useLocalize();
 
     // Subscribe to the full report here — the resolve action needs heartbeat fields for its failure-revert payload.
     const [actionOwnerReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${actionOwnerReportStable?.reportID}`);
 
     const mentionReportContextValue = {currentReportID: reportID, exactlyMatch: true};
-
-    const buttons: ActionableItem[] = resolution
-        ? []
-        : [
-              {
-                  text: 'common.yes',
-                  key: `${action.reportActionID}-actionableReportMentionWhisper-${CONST.REPORT.ACTIONABLE_REPORT_MENTION_WHISPER_RESOLUTION.CREATE}`,
-                  onPress: () => resolveActionableReportMentionWhisper(actionOwnerReport, action, CONST.REPORT.ACTIONABLE_REPORT_MENTION_WHISPER_RESOLUTION.CREATE, isReportArchived),
-                  isPrimary: true,
-              },
-              {
-                  text: 'common.no',
-                  key: `${action.reportActionID}-actionableReportMentionWhisper-${CONST.REPORT.ACTIONABLE_REPORT_MENTION_WHISPER_RESOLUTION.NOTHING}`,
-                  onPress: () => resolveActionableReportMentionWhisper(actionOwnerReport, action, CONST.REPORT.ACTIONABLE_REPORT_MENTION_WHISPER_RESOLUTION.NOTHING, isReportArchived),
-              },
-          ];
 
     return (
         <MentionReportContext.Provider value={mentionReportContextValue}>
@@ -64,12 +49,38 @@ function ReportMentionWhisperContent({action, reportID, actionOwnerReportStable}
                     reportID={reportID}
                     displayAsGroup
                 />
-                {buttons.length > 0 && (
-                    <ActionableItemButtons
-                        items={buttons}
-                        shouldUseLocalization
-                        layout="horizontal"
-                    />
+                {!resolution && (
+                    <ActionableItemButtons layout="horizontal">
+                        <Button
+                            sentryLabel={CONST.SENTRY_LABEL.REPORT.REPORT_MENTION_WHISPER_YES_BUTTON}
+                            variant={CONST.BUTTON_VARIANT.SUCCESS}
+                            onPress={() =>
+                                resolveActionableReportMentionWhisper(
+                                    actionOwnerReport,
+                                    action,
+                                    CONST.REPORT.ACTIONABLE_REPORT_MENTION_WHISPER_RESOLUTION.CREATE,
+                                    isReportArchived,
+                                    currentUserAccountID,
+                                )
+                            }
+                        >
+                            <Button.Text>{translate('common.yes')}</Button.Text>
+                        </Button>
+                        <Button
+                            sentryLabel={CONST.SENTRY_LABEL.REPORT.REPORT_MENTION_WHISPER_NO_BUTTON}
+                            onPress={() =>
+                                resolveActionableReportMentionWhisper(
+                                    actionOwnerReport,
+                                    action,
+                                    CONST.REPORT.ACTIONABLE_REPORT_MENTION_WHISPER_RESOLUTION.NOTHING,
+                                    isReportArchived,
+                                    currentUserAccountID,
+                                )
+                            }
+                        >
+                            <Button.Text>{translate('common.no')}</Button.Text>
+                        </Button>
+                    </ActionableItemButtons>
                 )}
             </View>
         </MentionReportContext.Provider>

@@ -8,12 +8,14 @@ import Text from '@components/Text';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import DateUtils from '@libs/DateUtils';
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import StringUtils from '@libs/StringUtils';
 
@@ -21,17 +23,24 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import type {ReservationData} from '@src/libs/TripReservationUtils';
-import {formatCancelledDescription, formatTransitLocationLabel, getPNRReservationDataFromTripReport, getTripReservationCode, getTripReservationIcon} from '@src/libs/TripReservationUtils';
-import ROUTES from '@src/ROUTES';
+import {
+    formatCancelledDescription,
+    formatTransitLocationLabel,
+    getBookingTitle,
+    getPNRReservationDataFromTripReport,
+    getTripReservationCode,
+    getTripReservationIcon,
+} from '@src/libs/TripReservationUtils';
+import ONYXKEYS from '@src/ONYXKEYS';
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Report} from '@src/types/onyx';
 import type {Reservation} from '@src/types/onyx/Transaction';
 import type Transaction from '@src/types/onyx/Transaction';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {differenceInCalendarDays} from 'date-fns';
 import {Str} from 'expensify-common';
-import React, {useCallback, useMemo} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
 type ReservationViewProps = {
@@ -48,7 +57,7 @@ function ReservationView({reservation, transactionID, tripRoomReportID, sequence
     const theme = useTheme();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
-    const {translate} = useLocalize();
+    const {translate, dateFnsLocale} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const expensifyIcons = useMemoizedLazyExpensifyIcons([
         'ArrowRightLong',
@@ -68,43 +77,40 @@ function ReservationView({reservation, transactionID, tripRoomReportID, sequence
     const getFormattedDate = () => {
         switch (reservation.type) {
             case CONST.RESERVATION_TYPE.FLIGHT:
-                return DateUtils.getFormattedTransportDate(translate, new Date(reservation.start.date));
+                return DateUtils.getFormattedTransportDate(translate, dateFnsLocale, new Date(reservation.start.date));
             case CONST.RESERVATION_TYPE.HOTEL:
             case CONST.RESERVATION_TYPE.CAR:
-                return DateUtils.getFormattedReservationRangeDate(translate, new Date(reservation.start.date), new Date(reservation.end.date));
+                return DateUtils.getFormattedReservationRangeDate(translate, dateFnsLocale, new Date(reservation.start.date), new Date(reservation.end.date));
             default:
-                return DateUtils.formatToLongDateWithWeekday(new Date(reservation.start.date));
+                return DateUtils.formatToLongDateWithWeekday(new Date(reservation.start.date), dateFnsLocale);
         }
     };
 
     const formattedDate = getFormattedDate();
 
-    const bottomDescription = useMemo(() => {
-        const code = getTripReservationCode(reservation);
-        if (reservation.type === CONST.RESERVATION_TYPE.FLIGHT) {
-            const longName = reservation.company?.longName ? `${reservation.company?.longName} • ` : '';
-            const shortName = reservation?.company?.shortName ? `${reservation?.company?.shortName} ` : '';
-            return `${code}${longName}${shortName}${reservation.route?.number}`;
-        }
-        if (reservation.type === CONST.RESERVATION_TYPE.HOTEL) {
-            return `${code}${StringUtils.removeDoubleQuotes(reservation.start.address)}`;
-        }
-        if (reservation.type === CONST.RESERVATION_TYPE.CAR) {
-            const vendor = reservation.vendor ? `${reservation.vendor} • ` : '';
-            return `${vendor}${reservation.start.location}`;
-        }
-        if (reservation.type === CONST.RESERVATION_TYPE.TRAIN) {
-            return reservation.route?.name;
-        }
-        return StringUtils.removeDoubleQuotes(reservation.start.address) ?? reservation.start.location;
-    }, [reservation]);
+    let bottomDescription;
+    const code = getTripReservationCode(reservation);
+    if (reservation.type === CONST.RESERVATION_TYPE.FLIGHT) {
+        const longName = reservation.company?.longName ? `${reservation.company?.longName} • ` : '';
+        const shortName = reservation?.company?.shortName ? `${reservation?.company?.shortName} ` : '';
+        bottomDescription = `${code}${longName}${shortName}${reservation.route?.number}`;
+    } else if (reservation.type === CONST.RESERVATION_TYPE.HOTEL) {
+        bottomDescription = `${code}${StringUtils.removeDoubleQuotes(reservation.start.address)}`;
+    } else if (reservation.type === CONST.RESERVATION_TYPE.CAR) {
+        const vendor = reservation.vendor ? `${reservation.vendor} • ` : '';
+        bottomDescription = `${vendor}${reservation.start.location}`;
+    } else if (reservation.type === CONST.RESERVATION_TYPE.TRAIN) {
+        bottomDescription = reservation.route?.name;
+    } else {
+        bottomDescription = StringUtils.removeDoubleQuotes(reservation.start.address) ?? reservation.start.location;
+    }
 
     const titleTextStyle = isCancelled ? [styles.textStrong, styles.textSupporting] : styles.textStrong;
 
     const titleComponent = () => {
         if (reservation.type === CONST.RESERVATION_TYPE.FLIGHT || reservation.type === CONST.RESERVATION_TYPE.TRAIN) {
             return (
-                <View style={styles.gap1}>
+                <View style={[styles.gap1, styles.mt1]}>
                     <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap2]}>
                         {shouldShowArrowIcon ? (
                             <>
@@ -129,7 +135,7 @@ function ReservationView({reservation, transactionID, tripRoomReportID, sequence
         }
 
         return (
-            <View style={styles.gap1}>
+            <View style={[styles.gap1, styles.mt1]}>
                 <Text
                     numberOfLines={1}
                     style={[titleTextStyle, styles.lh20]}
@@ -152,11 +158,11 @@ function ReservationView({reservation, transactionID, tripRoomReportID, sequence
 
     return (
         <MenuItemWithTopDescription
+            sentryLabel={CONST.SENTRY_LABEL.TRIP_DETAILS.RESERVATION}
             description={descriptionWithStatus}
             descriptionTextStyle={[styles.textLabelSupporting, styles.lh16]}
             titleComponent={titleComponent()}
             accessibilityLabel={isCancelled ? descriptionWithStatus : undefined}
-            titleContainerStyle={[styles.justifyContentStart, styles.gap1]}
             secondaryIcon={reservationIcon}
             isSecondaryIconHoverable
             shouldShowRightIcon
@@ -164,16 +170,12 @@ function ReservationView({reservation, transactionID, tripRoomReportID, sequence
             shouldGreyOutWhenDisabled={false}
             numberOfLinesTitle={0}
             interactive
-            shouldStackHorizontally={false}
-            onSecondaryInteraction={() => {}}
             iconHeight={20}
             iconWidth={20}
             iconStyles={[StyleUtils.getTripReservationIconContainer(false), styles.mr3, shouldCenterIcon && styles.alignSelfCenter]}
             secondaryIconFill={theme.icon}
             onPress={() =>
-                Navigation.navigate(
-                    ROUTES.TRAVEL_TRIP_DETAILS.getRoute(tripRoomReportID, transactionID, String(reservation.reservationID), sequenceIndex, Navigation.getReportRHPActiveRoute()),
-                )
+                Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.TRAVEL_TRIP_DETAILS.getRoute(tripRoomReportID, transactionID, String(reservation.reservationID), sequenceIndex)))
             }
         />
     );
@@ -183,7 +185,6 @@ type TripDetailsViewProps = {
     /** The active tripRoomReportID, used for Onyx subscription */
     tripRoomReport: OnyxEntry<Report>;
 
-    /** Whether we should display the horizontal rule below the component */
     shouldShowHorizontalRule: boolean;
 
     /** Trip transactions associated with the report */
@@ -196,65 +197,18 @@ function TripDetailsView({tripRoomReport, shouldShowHorizontalRule, tripTransact
     const {convertToDisplayString} = useCurrencyListActions();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
 
-    const getTripDescription = useCallback(
-        (amount: number, currency: string, reservations: ReservationData[]) => {
-            const trips = `${reservations.length} ${reservations.length === 1 ? translate('travel.trip') : translate('travel.trips')}`;
-            return `${convertToDisplayString(amount, currency)} • ${trips.toLowerCase()}`;
-        },
-        [convertToDisplayString, translate],
-    );
+    const getTripDescription = (amount: number, currency: string, reservations: ReservationData[]) => {
+        const trips = `${reservations.length} ${reservations.length === 1 ? translate('travel.trip') : translate('travel.trips')}`;
+        return `${convertToDisplayString(amount, currency)} • ${trips.toLowerCase()}`;
+    };
 
-    const getTripTitle = useCallback(
-        (reservations: ReservationData[]) => {
-            if (reservations.length === 0) {
-                return '';
-            }
-
-            const firstReservation = reservations.at(0)?.reservation;
-            const lastReservation = reservations.at(reservations.length - 1)?.reservation;
-
-            if (!lastReservation || !firstReservation) {
-                return '';
-            }
-
-            switch (firstReservation?.type) {
-                case CONST.RESERVATION_TYPE.FLIGHT: {
-                    const destinationReservation = reservations.findLast((reservation) => reservation.reservation.legId === firstReservation.legId);
-                    if (!destinationReservation) {
-                        return '';
-                    }
-                    return `${translate('travel.flightTo')} ${formatTransitLocationLabel(destinationReservation.reservation.end, true)}`;
-                }
-                case CONST.RESERVATION_TYPE.TRAIN:
-                    if (reservations.length === 2 && firstReservation.start.shortName === lastReservation.end.shortName) {
-                        return `${translate('travel.trainTo')} ${Str.recapitalize(lastReservation.start.longName ?? '')}`;
-                    }
-                    return `${translate('travel.trainTo')} ${Str.recapitalize(lastReservation.end.longName ?? '')}`;
-                case CONST.RESERVATION_TYPE.HOTEL: {
-                    const nights = differenceInCalendarDays(new Date(lastReservation?.end.date), new Date(firstReservation.start.date));
-                    return `${nights} ${nights > 1 ? translate('travel.nightsIn') : translate('travel.nightIn')} ${Str.recapitalize(firstReservation.start.longName ?? '')}`;
-                }
-                case CONST.RESERVATION_TYPE.CAR: {
-                    const days = differenceInCalendarDays(new Date(lastReservation.end.date), new Date(firstReservation.start.date));
-
-                    if (days > 0) {
-                        return `${days} ${days > 1 ? translate('common.days') : translate('common.day')}${translate('travel.carRental')}`;
-                    }
-
-                    return `${DateUtils.getFormattedDurationBetweenDates(translate, new Date(firstReservation.start.date), new Date(lastReservation.end.date))}${translate('travel.carRental')}`;
-                }
-                default:
-                    return '';
-            }
-        },
-        [translate],
-    );
+    const [reportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${tripRoomReport?.reportID}`);
 
     if (!tripRoomReport) {
         return null;
     }
 
-    const reservationsData = getPNRReservationDataFromTripReport(tripRoomReport, tripTransactions);
+    const reservationsData = getPNRReservationDataFromTripReport(tripRoomReport, reportNameValuePairs, tripTransactions);
 
     return (
         <View style={[styles.flex1, styles.ph5]}>
@@ -272,7 +226,7 @@ function TripDetailsView({tripRoomReport, shouldShowHorizontalRule, tripTransact
                 {reservationsData.map(({reservations, pnrID, currency, totalFareAmount}) => (
                     <Section
                         key={pnrID}
-                        title={getTripTitle(reservations)}
+                        title={getBookingTitle(translate, reservations)}
                         subtitle={getTripDescription(totalFareAmount, currency, reservations)}
                         containerStyles={[styles.ph0, styles.mh0, styles.mb0, shouldUseNarrowLayout ? styles.workspaceSectionMobile : styles.workspaceSection]}
                         titleStyles={[styles.textStrong, styles.textNormal, styles.ph5]}

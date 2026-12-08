@@ -1,7 +1,8 @@
 import ScreenWrapperStatusContext from '@components/ScreenWrapper/ScreenWrapperStatusContext';
 
-import {useContext, useMemo} from 'react';
+import {useContext} from 'react';
 
+import useHasVerticalBar from './useHasVerticalBar';
 import useSafeAreaInsets from './useSafeAreaInsets';
 import useStyleUtils from './useStyleUtils';
 
@@ -35,17 +36,15 @@ import useStyleUtils from './useStyleUtils';
 function useSafeAreaPaddings(isUsingEdgeToEdgeBottomSafeAreaPadding = false) {
     const StyleUtils = useStyleUtils();
     const insets = useSafeAreaInsets();
-    const {paddingTop, paddingBottom} = useMemo(() => StyleUtils.getPlatformSafeAreaPadding(insets), [StyleUtils, insets]);
+    const hasVerticalBar = useHasVerticalBar();
+    const {paddingTop, paddingBottom, paddingLeft, paddingRight} = StyleUtils.getPlatformSafeAreaPadding(insets, {hasVerticalBar});
 
     const screenWrapperStatusContext = useContext(ScreenWrapperStatusContext);
     const isSafeAreaTopPaddingApplied = screenWrapperStatusContext?.isSafeAreaTopPaddingApplied ?? false;
     const isSafeAreaBottomPaddingApplied = screenWrapperStatusContext?.isSafeAreaBottomPaddingApplied ?? false;
 
     const adaptedPaddingBottom = isSafeAreaBottomPaddingApplied ? 0 : paddingBottom;
-    const safeAreaPaddingBottomStyle = useMemo(
-        () => ({paddingBottom: isUsingEdgeToEdgeBottomSafeAreaPadding ? paddingBottom : adaptedPaddingBottom}),
-        [adaptedPaddingBottom, isUsingEdgeToEdgeBottomSafeAreaPadding, paddingBottom],
-    );
+    const safeAreaPaddingBottomStyle = {paddingBottom: isUsingEdgeToEdgeBottomSafeAreaPadding ? paddingBottom : adaptedPaddingBottom};
 
     if (isUsingEdgeToEdgeBottomSafeAreaPadding) {
         return {
@@ -66,9 +65,13 @@ function useSafeAreaPaddings(isUsingEdgeToEdgeBottomSafeAreaPadding = false) {
     return {
         paddingTop: isSafeAreaTopPaddingApplied ? 0 : paddingTop,
         paddingBottom: adaptedPaddingBottom,
+        paddingLeft,
+        paddingRight,
         unmodifiedPaddings: {
             top: paddingTop,
             bottom: paddingBottom,
+            left: paddingLeft,
+            right: paddingRight,
         },
         insets: adaptedInsets,
         safeAreaPaddingBottomStyle,
