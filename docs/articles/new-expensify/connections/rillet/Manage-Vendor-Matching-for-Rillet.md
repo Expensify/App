@@ -2,23 +2,52 @@
 title: Manage Vendor Matching for Rillet
 description: Learn how Rillet vendor matching assigns vendors to non-reimbursable company card expenses before they export, including automatic matching, manual selection, and default vendor behavior.
 keywords: [Rillet, vendor matching, vendor, company card expenses, default company card vendor, credit cards, company card export]
-internalScope: Audience is Workspace Admins using the Rillet connection for company card exports. Covers imported Rillet vendors, automatic and manual vendor assignment, default company card vendor behavior, and vendors that are no longer valid. Does not cover Rillet connection setup, other Rillet configuration settings, or vendor matching for other accounting connections.
+internalScope: Audience is members viewing or editing expenses and workspace admins using the Rillet connection for company card exports. Covers Vendor field visibility and edit access, imported Rillet vendors, automatic and manual vendor assignment, default company card vendor behavior, and vendors that are no longer valid. Does not cover Rillet connection setup, other Rillet configuration settings, or vendor matching for other accounting connections.
 ---
 
 # Manage Vendor Matching for Rillet
 
-Rillet vendor matching lets Workspace Admins review and update the vendor assigned to non-reimbursable company card expenses before they export to Rillet. Expensify imports your Rillet vendor list, automatically matches vendors where possible, and lets admins set or update the **Vendor** field before export. This helps ensure expenses export with the correct vendor instead of requiring manual corrections in Rillet.
+Vendor matching helps you get the right vendor on your non-reimbursable company card expenses before they export to Rillet. Expensify imports eligible vendors from Rillet and matches them to your expenses when it can. You can review or change a match in the **Vendor** field, or pick a vendor if the field is blank.
+
+Workspace admins can set a default vendor to use when an expense exports with the **Vendor** field blank.
 
 ## Who can use Rillet vendor matching
 
-This feature is available to Workspace Admins whose Workspace:
+This feature is available in workspaces that:
 
- - Is connected to Rillet.
- - Has finished configuring the Rillet connection.
+ - Are connected to Rillet.
+ - Have finished configuring the Rillet connection.
 
-Rillet vendor matching is rolling out gradually. If the **Vendors** feature and the **Vendor** field don't appear on a configured Rillet Workspace, they aren't enabled for your Workspace yet.
+In these workspaces, workspace admins can set the **Default company card vendor**.
 
-If your Workspace isn't connected to Rillet yet, learn how to [connect to Rillet](/articles/new-expensify/connections/rillet/Connect-to-Rillet).
+All members can see the **Vendor** field on expenses they have permission to view. If they can edit an expense, they can select or change its vendor.
+
+The **Vendor** field is only available on non-reimbursable expenses. It isn't shown on reimbursable expenses or invoices.
+
+Rillet vendor matching is rolling out gradually. If the **Vendors** feature and the **Vendor** field don't appear on a configured Rillet workspace, they aren't enabled for your workspace yet.
+
+If your workspace isn't connected to Rillet yet, learn how to [connect to Rillet](/articles/new-expensify/connections/rillet/Connect-to-Rillet).
+
+## How to select a Rillet vendor on an expense
+
+1. Open the non-reimbursable expense.
+2. Select **Vendor**.
+3. Search for the vendor by name.
+4. Select the vendor you want to assign, or select **None** to clear the current selection.
+5. Select **Save**.
+
+The vendor you select must still be active in Rillet.
+
+![Expense showing the Vendor field with a vendor selected]({{site.url}}/assets/images/Expense_select-vendor.png){:width="100%"}
+
+## How to set a default company card vendor for Rillet
+
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name] > Connections**, then select **Configure** next to Rillet.
+2. Select **Export**.
+3. Select **Default company card vendor**.
+4. Select a vendor from your imported Rillet vendor list.
+
+Setting a default is optional. When a company card expense exports to Rillet, Expensify uses the vendor already assigned to the expense. If the **Vendor** field is blank at export, Expensify uses the **Default company card vendor**, if one is configured.
 
 ## How vendors are matched to Rillet company card expenses
 
@@ -26,46 +55,19 @@ Expensify assigns vendors automatically in the following order:
 
  - If a workspace merchant rule specifies a vendor, that vendor is assigned.
  - Otherwise, Expensify automatically matches the merchant name against your imported Rillet vendor list. For example, **STARBUCKS #456 DOWNTOWN** matches **Starbucks**.
- - If no match is found, the **Vendor** field remains empty until a Workspace Admin selects one.
+ - If no match is found, the **Vendor** field remains empty unless a member with permission to edit the expense selects one.
 
 Whenever a vendor is assigned automatically, Concierge posts a system message on the expense indicating whether the vendor was set by a merchant rule or by vendor matching.
 
-The **Vendor** field appears only on non-reimbursable expenses. It isn't shown on reimbursable expenses or on invoices.
-
-## How to select a Rillet vendor on an expense
-
-1. Open the non-reimbursable expense.
-2. Select **Vendor**.
-3. Search for the vendor by name.
-4. Select the vendor you want to assign.
-5. Select **Save**.
-
-Once a vendor is selected manually, Expensify preserves that selection and won't overwrite it with automatic matching.
-
-<!-- SCREENSHOT:
-Suggestion: The expense details view for a non-reimbursable company card expense on a Rillet-connected Workspace, with the Vendor row visible directly below Category and a matched vendor name shown.
-Location: Immediately after the steps in "How to select a Rillet vendor on an expense".
-Purpose: Admins report not knowing where the Vendor field lives on an expense, and it only renders on non-reimbursable expenses, so a written description alone leaves them unsure whether they're looking at the right expense type.
--->
+Members with permission to edit an expense can manually select a vendor from its searchable **Vendor** field. Once a vendor is selected manually, Expensify preserves that selection and won't overwrite it with automatic matching.
 
 ## Where to find your imported Rillet vendors
 
-1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Workspaces > [Workspace Name]**.
-2. Select **Vendors**.
-3. Use **Find vendor** to search the list by name.
-4. Select a vendor to view its read-only **Name** and **External ID**.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name] > Vendors**.
+2. Use **Find vendor** to search the list by name.
+3. Select a vendor to view its read-only **Name** and **External ID**.
 
 Vendors are managed in Rillet, and the list refreshes when the connection syncs. To stop a vendor from appearing in the **Vendor** field on expenses, disable it in the **Enabled** column.
-
-## How to set a default company card vendor for Rillet
-
-1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Workspaces > [Workspace Name]**.
-2. Select **Connections**, then select **Configure** next to Rillet.
-3. Select **Export**.
-4. Select **Default company card vendor**.
-5. Select a vendor from your imported Rillet vendor list.
-
-The default company card vendor is used only when an expense doesn't already have a vendor assigned.
 
 ## How vendors export to Rillet
 
@@ -82,15 +84,23 @@ Select an active vendor on the expense to clear the error.
 
 # FAQ
 
-## Do I have to set a vendor?
+## Do I have to set a vendor for a non-reimbursable expense?
 
 No. The **Vendor** field is optional.
 
 Expensify automatically attempts to match a vendor using your imported Rillet vendor list. If no match is found, the field can remain blank, and the expense exports using the **Default company card vendor** configured in your Rillet export settings.
 
+## Who can see or edit the Vendor field on an expense?
+
+If you can view an expense, you can see its **Vendor** field. If you can edit the expense, you can also change its **Vendor** field.
+
+## Can a vendor be assigned on a reimbursable expense?
+
+No. The **Vendor** field only shows on non-reimbursable expenses.
+
 ## Does manually assigning a vendor stop automatic matching?
 
-Yes. Once a Workspace Admin manually assigns a vendor to an expense, Expensify preserves that selection and won't replace it with automatic matching.
+Yes. Once a member manually assigns a vendor to an expense, Expensify preserves that selection and won't replace it with automatic matching.
 
 ## Why don't I see any vendors to choose from?
 
