@@ -4836,8 +4836,8 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             malaysianNonResidentLimit:
                 'マレーシアに銀行口座をお持ちの非居住者は、1日に受け取れるマレーシアリンギットは10,000リンギットまでです。この上限を超える支払いを受け取ると、銀行口座が閉鎖される可能性があります。',
         },
-        nameCheckMismatch: (nameOnAccount: string) => `This doesn't match the name on the account: ${nameOnAccount}. Fix it, or confirm again to use these details anyway.`,
-        nameCheckUnmatched: "We couldn't match this to the account. Check it, or confirm again to use these details anyway.",
+        nameCheckMismatch: (nameOnAccount: string) => `口座上の名前（${nameOnAccount}）と一致しません。修正するか、それでもこの詳細を使用する場合はもう一度確認してください。`,
+        nameCheckUnmatched: 'この情報に該当する口座が見つかりませんでした。内容を確認するか、このままこの情報を使用する場合は、もう一度確認してください。',
     },
     addPersonalBankAccountPage: {
         enterPassword: 'Expensify のパスワードを入力',

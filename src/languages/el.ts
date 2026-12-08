@@ -4961,8 +4961,9 @@ ${amount} για ${merchant} - ${date}`,
             malaysianNonResidentLimit:
                 'Μη κάτοικοι με τραπεζικό λογαριασμό στη Μαλαισία μπορούν να λαμβάνουν μόνο 10.000 ρινγκίτ Μαλαισίας την ημέρα. Πληρωμή πάνω από αυτό το όριο μπορεί να οδηγήσει την τράπεζά σας να κλείσει τον λογαριασμό σας.',
         },
-        nameCheckMismatch: (nameOnAccount: string) => `This doesn't match the name on the account: ${nameOnAccount}. Fix it, or confirm again to use these details anyway.`,
-        nameCheckUnmatched: "We couldn't match this to the account. Check it, or confirm again to use these details anyway.",
+        nameCheckMismatch: (nameOnAccount: string) =>
+            `Αυτό δεν ταιριάζει με το όνομα στον λογαριασμό: ${nameOnAccount}. Διορθώστε το ή επιβεβαιώστε ξανά για να χρησιμοποιήσετε έτσι κι αλλιώς αυτά τα στοιχεία.`,
+        nameCheckUnmatched: 'Δεν μπορέσαμε να το αντιστοιχίσουμε με τον λογαριασμό. Ελέγξτε το ή επιβεβαιώστε ξανά για να χρησιμοποιήσετε ούτως ή άλλως αυτά τα στοιχεία.',
     },
     addPersonalBankAccountPage: {
         enterPassword: 'Εισαγάγετε τον κωδικό Expensify',
