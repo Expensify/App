@@ -401,6 +401,31 @@ describe('actions/Report', () => {
         await waitForBatchedUpdates();
     });
 
+    it('correlates requested Concierge responses in a reply nested under a Concierge thread', async () => {
+        // Given a reply nested under a Concierge thread, with no ancestors because the parent actions aren't loaded
+        apiWriteSpy.mockResolvedValue(undefined);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}400`, {...createRandomReport(400, undefined), reportID: '400', parentReportID: '300'});
+        await waitForBatchedUpdates();
+
+        // When the user sends a question from the nested reply
+        Report.addComment({
+            report: {...createRandomReport(800, undefined), reportID: '800', parentReportID: '400', chatType: undefined},
+            notifyReportID: '800',
+            ancestors: [],
+            text: 'Please help me with expenses',
+            timezoneParam: CONST.DEFAULT_TIME_ZONE,
+            currentUserAccountID: 10,
+            delegateAccountID: undefined,
+            conciergeReportID: '300',
+        });
+
+        // Then the request reserves the Concierge reply, so the thinking indicator shows right away
+        const trackedRequest = jest.mocked(trackConciergeResponse).mock.calls.at(-1)?.[0];
+        expect(trackedRequest).toEqual(expect.objectContaining({reportID: '800'}));
+        expect(apiWriteSpy.mock.calls.at(-1)?.[1]).toEqual(expect.objectContaining({optimisticConciergeReportActionID: trackedRequest?.responseReportActionID}));
+        await waitForBatchedUpdates();
+    });
+
     it.each<[string, string, string | undefined, string | undefined, boolean]>([
         ['Concierge DM', '300', undefined, undefined, true],
         ['new Concierge thread', '300', undefined, '700', true],
@@ -428,7 +453,7 @@ describe('actions/Report', () => {
                 delegateAccountID: undefined,
                 conciergeReportID: '300',
                 conciergeThreadReportID,
-                shouldNavigateToConciergeThread: false,
+                openInSidePanel: () => {},
             });
 
             // Then only Concierge conversations start immediately, on the predicted reply destination.
@@ -2629,6 +2654,63 @@ describe('actions/Report', () => {
         expect(relevant.slice(1).every((r) => r.command === WRITE_COMMANDS.ADD_ATTACHMENT)).toBe(true);
     });
 
+    it('opens the new Concierge thread in the side panel instead of navigating the main pane', async () => {
+        // Given a question sent to Concierge from the side panel, which opens the thread itself
+        setHasRadio(false);
+        await waitForBatchedUpdates();
+        const mockNavigation: {navigate: jest.Mock} = jest.requireMock('@libs/Navigation/Navigation');
+        mockNavigation.navigate.mockClear();
+        const report = {...createRandomReport(1, undefined), reportID: '100'};
+        const openInSidePanel = jest.fn();
+
+        // When the question is posted in a new thread
+        Report.addComment({
+            report,
+            notifyReportID: report.reportID,
+            ancestors: [],
+            text: 'Where is my expense?',
+            timezoneParam: CONST.DEFAULT_TIME_ZONE,
+            currentUserAccountID: 1,
+            delegateAccountID: undefined,
+            conciergeReportID: report.reportID,
+            conciergeThreadReportID: '9005',
+            openInSidePanel,
+        });
+        await waitForBatchedUpdates();
+
+        // Then the side panel opens the thread and the main pane stays where it is
+        expect(openInSidePanel).toHaveBeenCalledWith('9005', undefined);
+        expect(mockNavigation.navigate).not.toHaveBeenCalled();
+        AgentZeroOptimisticStore.clear('9005', CONST.ACCOUNT_ID.CONCIERGE);
+    });
+
+    it('navigates the main pane to the new Concierge thread when it is not in the side panel', async () => {
+        // Given a question sent to Concierge from the main pane
+        setHasRadio(false);
+        await waitForBatchedUpdates();
+        const mockNavigation: {navigate: jest.Mock} = jest.requireMock('@libs/Navigation/Navigation');
+        mockNavigation.navigate.mockClear();
+        const report = {...createRandomReport(1, undefined), reportID: '100'};
+
+        // When the question is posted in a new thread
+        Report.addComment({
+            report,
+            notifyReportID: report.reportID,
+            ancestors: [],
+            text: 'Where is my expense?',
+            timezoneParam: CONST.DEFAULT_TIME_ZONE,
+            currentUserAccountID: 1,
+            delegateAccountID: undefined,
+            conciergeReportID: report.reportID,
+            conciergeThreadReportID: '9004',
+        });
+        await waitForBatchedUpdates();
+
+        // Then the main pane opens the thread
+        expect(mockNavigation.navigate).toHaveBeenCalledWith(expect.stringContaining('9004'));
+        AgentZeroOptimisticStore.clear('9004', CONST.ACCOUNT_ID.CONCIERGE);
+    });
+
     it('shows a preloaded Concierge answer in the new thread and rolls it back if the question fails', async () => {
         // Given a Concierge chat while offline so the optimistic question and answer remain in the queue.
         setHasRadio(false);
@@ -2649,7 +2731,7 @@ describe('actions/Report', () => {
             delegateAccountID: undefined,
             conciergeReportID: report.reportID,
             conciergeThreadReportID: replyReportID,
-            shouldNavigateToConciergeThread: false,
+            openInSidePanel: () => {},
         });
         await waitForBatchedUpdates();
         const request = PersistedRequests.getAll().find((item) => item.command === WRITE_COMMANDS.ADD_COMMENT);
@@ -2692,7 +2774,7 @@ describe('actions/Report', () => {
             delegateAccountID: undefined,
             conciergeReportID: report.reportID,
             conciergeThreadReportID: replyReportID,
-            shouldNavigateToConciergeThread: false,
+            openInSidePanel: () => {},
         });
 
         // Then thinking starts immediately in the new thread, not the parent chat.
@@ -2724,7 +2806,7 @@ describe('actions/Report', () => {
             delegateAccountID: undefined,
             conciergeReportID: undefined,
             conciergeThreadReportID,
-            shouldNavigateToConciergeThread: false,
+            openInSidePanel: () => {},
         });
         await waitForBatchedUpdates();
 
@@ -8432,8 +8514,8 @@ describe('actions/Report', () => {
             // When the report is shared with them
             Report.shareReport('1', phoneNumber);
 
-            // Then the request names them by their SMS login and gives read and write access
-            expect(apiWriteSpy).toHaveBeenCalledWith(WRITE_COMMANDS.SHARE_REPORT, {reportID: '1', shareToEmail: `${phoneNumber}${CONST.SMS.DOMAIN}`, permissions: 'read, write'});
+            // Then the request names them by their SMS login and gives read access only, because the shared report is read-only for them
+            expect(apiWriteSpy).toHaveBeenCalledWith(WRITE_COMMANDS.SHARE_REPORT, {reportID: '1', shareToEmail: `${phoneNumber}${CONST.SMS.DOMAIN}`, permissions: 'read'});
         });
     });
 
@@ -9704,6 +9786,29 @@ describe('actions/Report', () => {
         });
     });
 
+    /** The guidedSetupData param of the first OpenReport request, or null when the request carried none */
+    function getSentGuidedSetupData() {
+        const requestOptions = TestHelper.getFetchMockCalls(WRITE_COMMANDS.OPEN_REPORT).at(0)?.at(1);
+        const body = requestOptions && typeof requestOptions === 'object' && 'body' in requestOptions ? requestOptions.body : undefined;
+        return body instanceof FormData ? body.get('guidedSetupData') : null;
+    }
+
+    /** Signs in a user with a Concierge chat and the given stored guided setup flag, so a new thread can carry guided setup data */
+    async function setUpUserWithStoredGuidedSetupFlag(accountID: number, login: string, conciergeChat: OnyxTypes.Report, storedHasCompletedGuidedSetupFlow: boolean) {
+        await TestHelper.signInWithTestUser(accountID, login);
+        await TestHelper.setPersonalDetails(login, accountID);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${conciergeChat.reportID}`, conciergeChat);
+        await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: storedHasCompletedGuidedSetupFlow});
+        await waitForBatchedUpdates();
+    }
+
+    /** Cases for the guided setup flag a caller passes: [description, passed flag, stored flag, whether guided setup data is sent] */
+    const GUIDED_SETUP_FLAG_CASES: Array<[string, boolean | undefined, boolean, boolean]> = [
+        ['sends guided setup data when the caller says the flow is not finished, even though the stored NVP says it is', false, true, true],
+        ['skips guided setup data when the caller says the flow is finished, even though the stored NVP says it is not', true, false, false],
+        ['falls back to the stored NVP when the caller passes no flag', undefined, false, true],
+    ];
+
     describe('navigateToAndOpenChildReport', () => {
         const TEST_USER_ACCOUNT_ID = 1;
         const TEST_USER_LOGIN = 'test@domain.com';
@@ -9727,7 +9832,7 @@ describe('actions/Report', () => {
             Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${PARENT_REPORT_ID}`, PARENT_REPORT);
             await waitForBatchedUpdates();
 
-            Report.navigateToAndOpenChildReport(EXISTING_CHILD_REPORT, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, INTRO_SELECTED, undefined, undefined, undefined);
+            Report.navigateToAndOpenChildReport(EXISTING_CHILD_REPORT, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, INTRO_SELECTED, undefined, undefined, undefined, undefined);
             await waitForBatchedUpdates();
 
             expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(EXISTING_CHILD_REPORT.reportID));
@@ -9748,7 +9853,7 @@ describe('actions/Report', () => {
             Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${PARENT_REPORT_ID}`, PARENT_REPORT);
             await waitForBatchedUpdates();
 
-            Report.navigateToAndOpenChildReport(EXISTING_CHILD_REPORT, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, INTRO_SELECTED, undefined, undefined, undefined);
+            Report.navigateToAndOpenChildReport(EXISTING_CHILD_REPORT, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, INTRO_SELECTED, undefined, undefined, undefined, undefined);
             await waitForBatchedUpdates();
 
             expect(Navigation.navigate).toHaveBeenCalledWith(
@@ -9771,7 +9876,7 @@ describe('actions/Report', () => {
             Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${PARENT_REPORT_ID}`, PARENT_REPORT);
             await waitForBatchedUpdates();
 
-            Report.navigateToAndOpenChildReport(EXISTING_CHILD_REPORT, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, INTRO_SELECTED, undefined, undefined, undefined);
+            Report.navigateToAndOpenChildReport(EXISTING_CHILD_REPORT, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, INTRO_SELECTED, undefined, undefined, undefined, undefined);
             await waitForBatchedUpdates();
 
             expect(Navigation.navigate).toHaveBeenCalledWith(
@@ -9794,7 +9899,7 @@ describe('actions/Report', () => {
             Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${PARENT_REPORT_ID}`, PARENT_REPORT);
             await waitForBatchedUpdates();
 
-            Report.navigateToAndOpenChildReport(EXISTING_CHILD_REPORT, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, INTRO_SELECTED, undefined, undefined, undefined);
+            Report.navigateToAndOpenChildReport(EXISTING_CHILD_REPORT, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, INTRO_SELECTED, undefined, undefined, undefined, undefined);
             await waitForBatchedUpdates();
 
             expect(Navigation.navigate).toHaveBeenCalledWith(
@@ -9817,7 +9922,7 @@ describe('actions/Report', () => {
             Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${PARENT_REPORT_ID}`, PARENT_REPORT);
             await waitForBatchedUpdates();
 
-            Report.navigateToAndOpenChildReport(EXISTING_CHILD_REPORT, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, INTRO_SELECTED, undefined, undefined, undefined);
+            Report.navigateToAndOpenChildReport(EXISTING_CHILD_REPORT, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, INTRO_SELECTED, undefined, undefined, undefined, undefined);
             await waitForBatchedUpdates();
 
             expect(Navigation.navigate).toHaveBeenCalledWith(
@@ -9838,10 +9943,46 @@ describe('actions/Report', () => {
             Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${PARENT_REPORT_ID}`, PARENT_REPORT);
             await waitForBatchedUpdates();
 
-            Report.navigateToAndOpenChildReport(undefined, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, INTRO_SELECTED, undefined, undefined, undefined);
+            Report.navigateToAndOpenChildReport(undefined, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, INTRO_SELECTED, undefined, undefined, undefined, undefined);
             await waitForBatchedUpdates();
 
             expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(MOCK_NEW_THREAD_REPORT_ID));
+        });
+
+        it('opens a new thread in the side panel instead of navigating the main pane', async () => {
+            // Given a parent action with no thread yet, pressed from the side panel
+            const PARENT_REPORT = createRandomReport(1, undefined);
+            const PARENT_REPORT_ACTION: OnyxTypes.ReportAction = {
+                ...createRandomReportAction(REPORT_ACTION_ID),
+                reportActionID: '1',
+                actorAccountID: TEST_USER_ACCOUNT_ID,
+            };
+            const openInSidePanel = jest.fn();
+
+            await TestHelper.signInWithTestUser(TEST_USER_ACCOUNT_ID, TEST_USER_LOGIN);
+            await TestHelper.setPersonalDetails(TEST_USER_LOGIN, TEST_USER_ACCOUNT_ID);
+            Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${PARENT_REPORT_ID}`, PARENT_REPORT);
+            await waitForBatchedUpdates();
+
+            // When the thread is opened with a side panel opener
+            Report.navigateToAndOpenChildReport(
+                undefined,
+                PARENT_REPORT_ACTION,
+                PARENT_REPORT,
+                TEST_USER_ACCOUNT_ID,
+                INTRO_SELECTED,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                openInSidePanel,
+            );
+            await waitForBatchedUpdates();
+
+            // Then the created thread opens in the side panel and the main pane stays where it was
+            expect(openInSidePanel).toHaveBeenCalledWith(MOCK_NEW_THREAD_REPORT_ID);
+            expect(Navigation.navigate).not.toHaveBeenCalled();
         });
 
         it('threads the conciergeChat report into the guided setup data sent with OpenReport', async () => {
@@ -9862,7 +10003,7 @@ describe('actions/Report', () => {
 
             // When a new thread is created with the conciergeChat threaded through
             const introSelected: OnyxTypes.IntroSelected = {choice: CONST.ONBOARDING_CHOICES.SUBMIT, isInviteOnboardingComplete: false};
-            Report.navigateToAndOpenChildReport(undefined, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, introSelected, undefined, undefined, conciergeChat);
+            Report.navigateToAndOpenChildReport(undefined, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, introSelected, undefined, undefined, conciergeChat, undefined);
             await waitForBatchedUpdates();
 
             // Then the optimistic onboarding actions target the threaded Concierge chat, not the deprecated module-level lookup
@@ -9888,6 +10029,7 @@ describe('actions/Report', () => {
                 undefined,
                 undefined,
                 undefined,
+                undefined,
             );
             await waitForBatchedUpdates();
 
@@ -9907,7 +10049,7 @@ describe('actions/Report', () => {
             Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${PARENT_REPORT_ID}`, PARENT_REPORT);
             await waitForBatchedUpdates();
 
-            Report.navigateToAndOpenChildReport(undefined, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, INTRO_SELECTED, undefined, undefined, undefined);
+            Report.navigateToAndOpenChildReport(undefined, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, INTRO_SELECTED, undefined, undefined, undefined, undefined);
             await waitForBatchedUpdates();
 
             expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(MOCK_NEW_THREAD_REPORT_ID));
@@ -9926,7 +10068,7 @@ describe('actions/Report', () => {
             Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${PARENT_REPORT_ID}`, PARENT_REPORT);
             await waitForBatchedUpdates();
 
-            Report.navigateToAndOpenChildReport(undefined, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, INTRO_SELECTED, undefined, undefined, undefined);
+            Report.navigateToAndOpenChildReport(undefined, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, INTRO_SELECTED, undefined, undefined, undefined, undefined);
             await waitForBatchedUpdates();
 
             // Verify navigation happened with the new thread report
@@ -9951,7 +10093,7 @@ describe('actions/Report', () => {
             Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${PARENT_REPORT_ID}`, PARENT_REPORT);
             await waitForBatchedUpdates();
 
-            Report.navigateToAndOpenChildReport(EXISTING_CHILD_REPORT, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, undefined, undefined, undefined, undefined);
+            Report.navigateToAndOpenChildReport(EXISTING_CHILD_REPORT, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, undefined, undefined, undefined, undefined, undefined);
             await waitForBatchedUpdates();
 
             expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(EXISTING_CHILD_REPORT.reportID));
@@ -9970,7 +10112,7 @@ describe('actions/Report', () => {
             Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${PARENT_REPORT_ID}`, PARENT_REPORT);
             await waitForBatchedUpdates();
 
-            Report.navigateToAndOpenChildReport(undefined, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, INTRO_SELECTED, undefined, undefined, undefined);
+            Report.navigateToAndOpenChildReport(undefined, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, INTRO_SELECTED, undefined, undefined, undefined, undefined);
             await waitForBatchedUpdates();
 
             TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.OPEN_REPORT, 1);
@@ -10004,10 +10146,20 @@ describe('actions/Report', () => {
             Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${PARENT_REPORT_ID}`, PARENT_REPORT);
             await waitForBatchedUpdates();
 
-            Report.navigateToAndOpenChildReport(undefined, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, introSelected, undefined, isSelfTourViewed, {
-                reportID: CONCIERGE_REPORT_ID,
-                type: CONST.REPORT.TYPE.CHAT,
-            });
+            Report.navigateToAndOpenChildReport(
+                undefined,
+                PARENT_REPORT_ACTION,
+                PARENT_REPORT,
+                TEST_USER_ACCOUNT_ID,
+                introSelected,
+                undefined,
+                isSelfTourViewed,
+                {
+                    reportID: CONCIERGE_REPORT_ID,
+                    type: CONST.REPORT.TYPE.CHAT,
+                },
+                undefined,
+            );
             await waitForBatchedUpdates();
 
             TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.OPEN_REPORT, 1);
@@ -10044,10 +10196,30 @@ describe('actions/Report', () => {
             Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${PARENT_REPORT_ID}`, PARENT_REPORT);
             await waitForBatchedUpdates();
 
-            Report.navigateToAndOpenChildReport(EXISTING_CHILD_REPORT, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, INTRO_SELECTED, undefined, undefined, undefined);
+            Report.navigateToAndOpenChildReport(EXISTING_CHILD_REPORT, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, INTRO_SELECTED, undefined, undefined, undefined, undefined);
             await waitForBatchedUpdates();
 
             expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(EXISTING_CHILD_REPORT.reportID));
+        });
+
+        describe('guided setup flag', () => {
+            const CONCIERGE_CHAT: OnyxTypes.Report = {reportID: '123456', type: CONST.REPORT.TYPE.CHAT};
+
+            it.each(GUIDED_SETUP_FLAG_CASES)('%s', async (_description, passedFlag, storedFlag, shouldSendGuidedSetupData) => {
+                // Given a user who picked an onboarding choice, whose stored NVP holds the stored flag
+                const PARENT_REPORT = createRandomReport(1, undefined);
+                const PARENT_REPORT_ACTION: OnyxTypes.ReportAction = {...createRandomReportAction(REPORT_ACTION_ID), reportActionID: '1', actorAccountID: TEST_USER_ACCOUNT_ID};
+                const introSelected: OnyxTypes.IntroSelected = {choice: CONST.ONBOARDING_CHOICES.SUBMIT, isInviteOnboardingComplete: false};
+                await setUpUserWithStoredGuidedSetupFlag(TEST_USER_ACCOUNT_ID, TEST_USER_LOGIN, CONCIERGE_CHAT, storedFlag);
+
+                // When a new thread is opened with the caller's flag
+                Report.navigateToAndOpenChildReport(undefined, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, introSelected, undefined, false, CONCIERGE_CHAT, passedFlag);
+                await waitForBatchedUpdates();
+
+                // Then the thread's OpenReport carries guided setup data only when the flag the caller passed (or the stored one, without it) says the flow is not finished
+                TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.OPEN_REPORT, 1);
+                expect(!!getSentGuidedSetupData()).toBe(shouldSendGuidedSetupData);
+            });
         });
     });
 
@@ -10087,6 +10259,7 @@ describe('actions/Report', () => {
                 introSelected: INTRO_SELECTED,
                 conciergeChat: undefined,
                 isSelfTourViewed: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 delegateAccountID: undefined,
                 participantsPersonalDetails: undefined,
                 timezone: CONST.DEFAULT_TIME_ZONE,
@@ -10105,6 +10278,7 @@ describe('actions/Report', () => {
                 introSelected: INTRO_SELECTED,
                 conciergeChat: undefined,
                 isSelfTourViewed: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 delegateAccountID: undefined,
                 participantsPersonalDetails: undefined,
                 timezone: CONST.DEFAULT_TIME_ZONE,
@@ -10136,6 +10310,7 @@ describe('actions/Report', () => {
                 introSelected: INTRO_SELECTED,
                 conciergeChat: undefined,
                 isSelfTourViewed: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 delegateAccountID: undefined,
                 participantsPersonalDetails: undefined,
                 timezone: CONST.DEFAULT_TIME_ZONE,
@@ -10143,6 +10318,42 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(EXISTING_CHILD_REPORT.reportID));
+        });
+
+        it('should leave navigation to the caller and return the thread reportID when shouldNavigateToThread is false', async () => {
+            // Given an action that already has an explanation thread, explained from the side panel
+            const PARENT_REPORT = createRandomReport(1, undefined);
+            const EXISTING_CHILD_REPORT = createRandomReport(2, undefined);
+            const REPORT_ACTION: OnyxTypes.ReportAction = {
+                ...createRandomReportAction(REPORT_ACTION_ID),
+                reportActionID: '1',
+                actorAccountID: TEST_USER_ACCOUNT_ID,
+                childReportID: CHILD_REPORT_ID,
+            };
+            await TestHelper.signInWithTestUser(TEST_USER_ACCOUNT_ID, TEST_USER_LOGIN);
+            jest.mocked(Navigation.navigate).mockClear();
+
+            // When the explanation is requested without navigating
+            const threadReportID = Report.explain({
+                childReport: EXISTING_CHILD_REPORT,
+                originalReport: PARENT_REPORT,
+                reportAction: REPORT_ACTION,
+                translate: TestHelper.translateLocal,
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                introSelected: INTRO_SELECTED,
+                conciergeChat: undefined,
+                isSelfTourViewed: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
+                delegateAccountID: undefined,
+                participantsPersonalDetails: undefined,
+                timezone: CONST.DEFAULT_TIME_ZONE,
+                shouldNavigateToThread: false,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the main pane stays put, and the caller gets the thread to open in the side panel
+            expect(Navigation.navigate).not.toHaveBeenCalled();
+            expect(threadReportID).toBe(EXISTING_CHILD_REPORT.reportID);
         });
 
         it('should bump the explained action reply count so the parent shows the Replies link', async () => {
@@ -10171,6 +10382,7 @@ describe('actions/Report', () => {
                 introSelected: INTRO_SELECTED,
                 conciergeChat: undefined,
                 isSelfTourViewed: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 delegateAccountID: undefined,
                 participantsPersonalDetails: undefined,
                 timezone: CONST.DEFAULT_TIME_ZONE,
@@ -10204,6 +10416,7 @@ describe('actions/Report', () => {
                 introSelected: INTRO_SELECTED,
                 conciergeChat: undefined,
                 isSelfTourViewed: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 delegateAccountID: undefined,
                 participantsPersonalDetails: undefined,
                 timezone: CONST.DEFAULT_TIME_ZONE,
@@ -10240,6 +10453,7 @@ describe('actions/Report', () => {
                 introSelected: INTRO_SELECTED,
                 conciergeChat: undefined,
                 isSelfTourViewed: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 delegateAccountID: undefined,
                 participantsPersonalDetails: undefined,
             });
@@ -10271,6 +10485,7 @@ describe('actions/Report', () => {
                 introSelected: undefined,
                 conciergeChat: undefined,
                 isSelfTourViewed: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 delegateAccountID: undefined,
                 participantsPersonalDetails: undefined,
                 timezone: CONST.DEFAULT_TIME_ZONE,
@@ -10302,6 +10517,7 @@ describe('actions/Report', () => {
                 introSelected: INTRO_SELECTED,
                 conciergeChat: undefined,
                 isSelfTourViewed: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 delegateAccountID: undefined,
                 participantsPersonalDetails: undefined,
                 timezone: CONST.DEFAULT_TIME_ZONE,
@@ -10348,6 +10564,7 @@ describe('actions/Report', () => {
                 introSelected,
                 conciergeChat: {reportID: CONCIERGE_REPORT_ID, type: CONST.REPORT.TYPE.CHAT},
                 isSelfTourViewed,
+                hasCompletedGuidedSetupFlow: undefined,
                 delegateAccountID: undefined,
                 participantsPersonalDetails: undefined,
                 timezone: CONST.DEFAULT_TIME_ZONE,
@@ -10397,6 +10614,7 @@ describe('actions/Report', () => {
                 introSelected: INTRO_SELECTED,
                 conciergeChat: undefined,
                 isSelfTourViewed: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
                 delegateAccountID: undefined,
                 participantsPersonalDetails: undefined,
                 timezone: CONST.DEFAULT_TIME_ZONE,
@@ -10404,6 +10622,38 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(EXISTING_CHILD_REPORT.reportID));
+        });
+
+        describe('guided setup flag', () => {
+            const CONCIERGE_CHAT: OnyxTypes.Report = {reportID: '123456', type: CONST.REPORT.TYPE.CHAT};
+
+            it.each(GUIDED_SETUP_FLAG_CASES)('%s', async (_description, passedFlag, storedFlag, shouldSendGuidedSetupData) => {
+                // Given a user who picked an onboarding choice, whose stored NVP holds the stored flag
+                const PARENT_REPORT = createRandomReport(1, undefined);
+                const REPORT_ACTION: OnyxTypes.ReportAction = {...createRandomReportAction(REPORT_ACTION_ID), reportActionID: '1', actorAccountID: TEST_USER_ACCOUNT_ID};
+                const introSelected: OnyxTypes.IntroSelected = {choice: CONST.ONBOARDING_CHOICES.SUBMIT, isInviteOnboardingComplete: false};
+                await setUpUserWithStoredGuidedSetupFlag(TEST_USER_ACCOUNT_ID, TEST_USER_LOGIN, CONCIERGE_CHAT, storedFlag);
+
+                // When an explanation thread is created with the caller's flag
+                Report.explain({
+                    childReport: undefined,
+                    originalReport: PARENT_REPORT,
+                    reportAction: REPORT_ACTION,
+                    translate: TestHelper.translateLocal,
+                    currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                    introSelected,
+                    conciergeChat: CONCIERGE_CHAT,
+                    isSelfTourViewed: false,
+                    hasCompletedGuidedSetupFlow: passedFlag,
+                    delegateAccountID: undefined,
+                    participantsPersonalDetails: undefined,
+                });
+                await waitForBatchedUpdates();
+
+                // Then the thread's OpenReport carries guided setup data only when the flag the caller passed (or the stored one, without it) says the flow is not finished
+                TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.OPEN_REPORT, 1);
+                expect(!!getSentGuidedSetupData()).toBe(shouldSendGuidedSetupData);
+            });
         });
     });
 
@@ -13033,6 +13283,7 @@ describe('actions/Report', () => {
                 testIntroSelected,
                 {},
                 false,
+                undefined,
                 undefined,
             );
             await waitForBatchedUpdates();
