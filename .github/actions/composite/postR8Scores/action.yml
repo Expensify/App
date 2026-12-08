@@ -78,6 +78,8 @@ runs:
         VARIANT: ${{ inputs.VARIANT }}
         APP_SHA: ${{ inputs.APP_SHA }}
         APP_PR_NUMBER: ${{ inputs.APP_PR_NUMBER }}
+        MOBILE_EXPENSIFY_SHA: ${{ inputs.MOBILE_EXPENSIFY_SHA }}
+        MOBILE_EXPENSIFY_PR_NUMBER: ${{ inputs.MOBILE_EXPENSIFY_PR_NUMBER }}
         R8_SCORES: ${{ inputs.R8_SCORES }}
         BASELINE_PATH: /tmp/r8-scores/r8-scores.json
         BASELINE_KEY: ${{ steps.restoreBaseline.outputs.cache-matched-key }}
@@ -129,8 +131,8 @@ runs:
               return change === 0 ? '0.00' : `${change > 0 ? '+' : ''}${change.toFixed(2)}`;
           }
 
-          function formatCommitLink(sha) {
-              return /^[0-9a-f]{40}$/.test(sha) ? `[${sha.slice(0, 10)}](${serverUrl}/${owner}/${repo}/commit/${sha})` : 'an unknown commit';
+          function formatCommitLink(repoName, sha) {
+              return /^[0-9a-f]{40}$/.test(sha) ? `[${sha.slice(0, 10)}](${serverUrl}/${owner}/${repoName}/commit/${sha})` : 'an unknown commit';
           }
 
           const build = readScores(process.env.R8_SCORES);
@@ -139,12 +141,13 @@ runs:
           const hasBaseline = baseline && !baseline.unknown;
           const variant = /^[A-Za-z]+$/.test(process.env.VARIANT) ? process.env.VARIANT : 'Android';
           const appPullRequest = /^\d+$/.test(process.env.APP_PR_NUMBER) ? ` (Expensify/App#${process.env.APP_PR_NUMBER})` : '';
+          const mobileExpensifyPullRequest = /^\d+$/.test(process.env.MOBILE_EXPENSIFY_PR_NUMBER) ? ` (Expensify/Mobile-Expensify#${process.env.MOBILE_EXPENSIFY_PR_NUMBER})` : '';
 
           // Main only records Adhoc builds, which use the Release R8 configuration and log the same scores, so Release builds are compared with them too.
           const lines = [
               `${COMMENT_PREFIX} of the ${variant} build`,
               '',
-              `Built from Expensify/App ${formatCommitLink(process.env.APP_SHA)}${appPullRequest} in [this workflow run](${serverUrl}/${owner}/${repo}/actions/runs/${runId}).`,
+              `Built from Expensify/App ${formatCommitLink(repo, process.env.APP_SHA)}${appPullRequest} and Expensify/Mobile-Expensify ${formatCommitLink('Mobile-Expensify', process.env.MOBILE_EXPENSIFY_SHA)}${mobileExpensifyPullRequest} in [this workflow run](${serverUrl}/${owner}/${repo}/actions/runs/${runId}).`,
               '',
               hasBaseline ? `| Score | This build (${variant}) | main (${baseline.buildType}) | Change |` : `| Score | This build (${variant}) |`,
               hasBaseline ? '| --- | --- | --- | --- |' : '| --- | --- |',
@@ -157,11 +160,11 @@ runs:
           if (hasBaseline) {
               lines.push(
                   baselineSha === process.env.MERGE_BASE
-                      ? `The main column is main at ${formatCommitLink(baselineSha)}, the commit this build is based on.`
-                      : `The main column is main at ${formatCommitLink(baselineSha)}, the closest commit with recorded scores before ${formatCommitLink(process.env.MERGE_BASE)}, which this build is based on.`,
+                      ? `The main column is main at ${formatCommitLink(repo, baselineSha)}, the commit this build is based on.`
+                      : `The main column is main at ${formatCommitLink(repo, baselineSha)}, the closest commit with recorded scores before ${formatCommitLink(repo, process.env.MERGE_BASE)}, which this build is based on.`,
               );
           } else if (baseline?.unknown) {
-              lines.push(`Main at ${formatCommitLink(baselineSha)} reused a native build without recorded R8 scores, so there is nothing to compare with.`);
+              lines.push(`Main at ${formatCommitLink(repo, baselineSha)} reused a native build without recorded R8 scores, so there is nothing to compare with.`);
           } else if (!process.env.MERGE_BASE) {
               lines.push('The main commit this build is based on could not be found, so there is nothing to compare with.');
           } else {
