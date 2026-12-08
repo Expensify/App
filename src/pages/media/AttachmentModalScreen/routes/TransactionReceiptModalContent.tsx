@@ -28,7 +28,7 @@ import {detachReceipt, navigateToStartStepIfScanFileCannotBeRead, replaceReceipt
 import {removeMoneyRequestOdometerImage, setMoneyRequestOdometerImage} from '@libs/actions/OdometerTransactionUtils';
 import {showOriginalReceipt} from '@libs/actions/ReceiptTranslation';
 import {openReport} from '@libs/actions/Report';
-import cropOrRotateImage from '@libs/cropOrRotateImage';
+import cropOrRotateImageWithMaxSize from '@libs/cropOrRotateImage/cropOrRotateImageWithMaxSize';
 import type {CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types';
 import fetchImage from '@libs/fetchImage';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
@@ -431,11 +431,16 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
         }
 
         setIsRotating(true);
-        cropOrRotateImage(sourceUri, [{rotate: -90}], {
-            compress: 1,
-            name: fileName,
-            type: fileType,
-        })
+        cropOrRotateImageWithMaxSize(
+            sourceUri,
+            [{rotate: -90}],
+            {
+                compress: 1,
+                name: fileName,
+                type: fileType,
+            },
+            CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE,
+        )
             .then((rotatedImage) => {
                 if (!rotatedImage) {
                     setIsRotating(false);
@@ -497,7 +502,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
         }
 
         setIsCropSaving(true);
-        cropOrRotateImage(
+        cropOrRotateImageWithMaxSize(
             sourceUri,
             [
                 {
@@ -514,6 +519,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                 name: fileName,
                 type: fileType,
             },
+            CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE,
         )
             .then((croppedImage) => {
                 if (!croppedImage) {
@@ -544,6 +550,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
             })
             .catch((error: unknown) => {
                 setIsCropSaving(false);
+                exitCropMode();
                 logReceiptImageEditFailed({step: 'crop', error});
             });
     };

@@ -24,6 +24,8 @@ const cropOrRotateImage: CropOrRotateImage = (uri, actions, options) =>
                 context.crop(action.crop);
             } else if ('rotate' in action) {
                 context.rotate(action.rotate);
+            } else if ('resize' in action) {
+                context.resize(action.resize);
             }
         }
         context

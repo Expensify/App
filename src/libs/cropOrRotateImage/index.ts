@@ -2,33 +2,41 @@ import {ImageManipulator} from 'expo-image-manipulator';
 
 import type {CropOrRotateImage} from './types';
 
+import discardImage from './discardImage';
 import getSaveFormat from './getSaveFormat';
 
-const cropOrRotateImage: CropOrRotateImage = (uri, actions, options) =>
-    new Promise((resolve, reject) => {
-        const format = getSaveFormat(options.type);
-        const context = ImageManipulator.manipulate(uri);
+const cropOrRotateImage: CropOrRotateImage = async (uri, actions, options) => {
+    const format = getSaveFormat(options.type);
+    const context = ImageManipulator.manipulate(uri);
+    try {
         for (const action of actions) {
             if ('crop' in action) {
                 context.crop(action.crop);
             } else if ('rotate' in action) {
                 context.rotate(action.rotate);
+            } else if ('resize' in action) {
+                context.resize(action.resize);
             }
         }
-        context
-            .renderAsync()
-            .then((imageRef) => imageRef.saveAsync({compress: options.compress, format}))
-            .then((result) =>
-                fetch(result.uri)
-                    .then((res) => res.blob())
-                    .then((blob) => {
-                        const file = new File([blob], options.name || 'fileName.jpeg', {type: options.type || 'image/jpeg'});
-                        file.uri = URL.createObjectURL(file);
-                        resolve(file);
-                    })
-                    .catch(reject),
-            )
-            .catch(reject);
-    });
+        const imageRef = await context.renderAsync();
+        try {
+            const result = await imageRef.saveAsync({compress: options.compress, format});
+            try {
+                const response = await fetch(result.uri);
+                const blob = await response.blob();
+                const file = new File([blob], options.name || 'fileName.jpeg', {type: options.type || 'image/jpeg'});
+                file.uri = URL.createObjectURL(file);
+                return file;
+            } finally {
+                await discardImage(result.uri);
+            }
+        } finally {
+            // Expo also owns a rendered PNG blob and canvases, separate from the returned File.
+            imageRef.release();
+        }
+    } finally {
+        context.release();
+    }
+};
 
 export default cropOrRotateImage;
