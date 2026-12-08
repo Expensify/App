@@ -62,6 +62,16 @@ function close(onModalCloseCallback?: () => void | Promise<void>, isNavigating =
     closeTop(topModalOffset);
 }
 
+/**
+ * Closes the topmost modal, such as the menu an option was just picked from, and settles once it has hidden.
+ * An option that runs at the press calls it first, so it can read Onyx right away and still open nothing until the menu is gone
+ */
+function waitForMenuToHide(): Promise<void> {
+    return new Promise((resolve) => {
+        close(resolve);
+    });
+}
+
 function onModalDidClose() {
     if (!onModalClose) {
         return;
@@ -120,4 +130,4 @@ function areAllModalsHidden() {
     return closeModals.length === 0;
 }
 
-export {setCloseModal, close, onModalDidClose, setModalVisibility, setModalCovering, willAlertModalBecomeVisible, setDisableDismissOnEscape, closeTop, areAllModalsHidden};
+export {setCloseModal, close, waitForMenuToHide, onModalDidClose, setModalVisibility, setModalCovering, willAlertModalBecomeVisible, setDisableDismissOnEscape, closeTop, areAllModalsHidden};

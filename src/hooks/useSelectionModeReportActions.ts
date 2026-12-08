@@ -4,6 +4,7 @@ import type {PopoverMenuItem} from '@components/PopoverMenu';
 import {useSearchSelectionActions} from '@components/Search/SearchContext';
 
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
+import {waitForMenuToHide} from '@libs/actions/Modal';
 import getHoldMenuAmounts from '@libs/HoldMenuUtils';
 import {getTotalAmountForIOUReportPreviewButton, isEveryReportTransactionSelected} from '@libs/MoneyRequestReportUtils';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
@@ -154,10 +155,6 @@ function useSelectionModeReportActions({
         onCleanup: turnOffMobileSelectionMode,
     });
 
-    const handleSubmitReport = () => {
-        lifecycleHandleSubmitReport(true);
-    };
-
     const confirmApproval = () => {
         lifecycleConfirmApproval(true);
     };
@@ -276,7 +273,8 @@ function useSelectionModeReportActions({
                 icon: expensifyIcons.Send,
                 value: CONST.REPORT.PRIMARY_ACTIONS.SUBMIT,
                 sentryLabel: CONST.SENTRY_LABEL.REPORT.SELECTION_TOOLBAR_MENU.SUBMIT,
-                onSelected: handleSubmitReport,
+                shouldCallAfterModalHide: false,
+                onSelected: () => lifecycleHandleSubmitReport(true, waitForMenuToHide()),
             };
         }
         if (hasApproveAction && !isBlockSubmitDueToPreventSelfApproval) {
@@ -289,8 +287,9 @@ function useSelectionModeReportActions({
                 backButtonText: shouldShowApproveSubMenu ? translate('iou.approve') : undefined,
                 subMenuItems: shouldShowApproveSubMenu ? approveSubMenuItems : undefined,
                 subMenuHeaderText: shouldShowApproveSubMenu ? approveSubMenuHeaderText : undefined,
+                shouldCallAfterModalHide: false,
                 // Only reached when there is no submenu; otherwise PopoverMenu opens the submenu instead.
-                onSelected: () => confirmApproval(),
+                onSelected: () => lifecycleConfirmApproval(true, waitForMenuToHide()),
             };
         }
         if (hasPayAction && !(isOffline && !canAllowSettlement)) {
@@ -306,7 +305,11 @@ function useSelectionModeReportActions({
             };
         }
         if (hasUnapproveAction) {
-            actions[index++] = {...lifecycleActions[CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE], onSelected: () => handleUnapproveReport(true)};
+            actions[index++] = {
+                ...lifecycleActions[CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE],
+                shouldCallAfterModalHide: false,
+                onSelected: () => handleUnapproveReport(true, waitForMenuToHide()),
+            };
         }
         return actions;
     })();

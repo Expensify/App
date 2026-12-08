@@ -27,6 +27,7 @@ import useStrictPolicyRules from '@hooks/useStrictPolicyRules';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 import useTransactionThreadReport from '@hooks/useTransactionThreadReport';
 
+import {waitForMenuToHide} from '@libs/actions/Modal';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getTotalAmountForIOUReportPreviewButton, isEveryReportTransactionSelected} from '@libs/MoneyRequestReportUtils';
 import {getSecondaryReportActions} from '@libs/ReportSecondaryActionUtils';
@@ -290,7 +291,8 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
                       icon: expensifyIcons.Send,
                       value: CONST.REPORT.PRIMARY_ACTIONS.SUBMIT,
                       sentryLabel: CONST.SENTRY_LABEL.REPORT.MONEY_REPORT_HEADER_SELECTION_MENU.SUBMIT,
-                      onSelected: () => handleSubmitReport(true),
+                      shouldCallAfterModalHide: false,
+                      onSelected: () => handleSubmitReport(true, waitForMenuToHide()),
                   },
               ]
             : []),
@@ -305,8 +307,9 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
                       backButtonText: shouldShowApproveSubMenu ? approveButtonText : undefined,
                       subMenuItems: shouldShowApproveSubMenu ? approveSubMenuItems : undefined,
                       subMenuHeaderText: shouldShowApproveSubMenu ? approveSubMenuHeaderText : undefined,
+                      shouldCallAfterModalHide: false,
                       // Only reached when there is no submenu; otherwise PopoverMenu opens the submenu instead.
-                      onSelected: () => confirmApproval(true),
+                      onSelected: () => confirmApproval(true, waitForMenuToHide()),
                   },
               ]
             : []),
@@ -323,7 +326,9 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
                   },
               ]
             : []),
-        ...(hasUnapproveAction ? [{...lifecycleActions[CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE], onSelected: () => handleUnapproveReport(true)}] : []),
+        ...(hasUnapproveAction
+            ? [{...lifecycleActions[CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE], shouldCallAfterModalHide: false, onSelected: () => handleUnapproveReport(true, waitForMenuToHide())}]
+            : []),
     ];
 
     const mappedOptions = originalSelectedTransactionsOptions.map((option) => {

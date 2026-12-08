@@ -56,8 +56,11 @@ jest.mock('@libs/actions/User', () => ({
 
 jest.mock('@userActions/IOU/RejectMoneyRequest', () => ({dismissRejectUseExplanation: jest.fn()}));
 
-/** Renders the hook for an expense that has a parent IOU action, with a track-intent user and a rule stored in Onyx */
-async function renderForTrackIntentUser() {
+/** What Hold read at the press: a track-intent user, a stored rule, and requests not set to fail */
+const HOLD_FOLLOW_UP_DATA = {isTrackIntentUser: true, rules: {[STORED_RULE_KEY]: STORED_RULE}, shouldFailAllRequests: false};
+
+/** Renders the hook for an expense that has a parent IOU action */
+function renderForExpense() {
     jest.mocked(useMoneyReportTransactionThread).mockReturnValue({
         isSingleExpenseTableView: false,
         iouTransactionID: undefined,
@@ -66,8 +69,6 @@ async function renderForTrackIntentUser() {
         transactionThreadReport: undefined,
         reportActions: [],
     });
-    await Onyx.multiSet({[ONYXKEYS.NVP_INTRO_SELECTED]: {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL}, [STORED_RULE_KEY]: STORED_RULE});
-    await waitForBatchedUpdates();
     return renderHook(() => useMoneyReportHeaderEducationalModals(TEST_REPORT_ID));
 }
 
@@ -82,46 +83,55 @@ describe('useMoneyReportHeaderEducationalModals', () => {
         jest.clearAllMocks();
     });
 
-    it('holds the expense with the onboarding intent and rules once the submitter dismisses the hold explanation', async () => {
-        // Given a track-intent submitter about to see the hold explanation for the first time
-        const {result} = await renderForTrackIntentUser();
+    it('holds the expense with the data Hold read once the submitter dismisses the hold explanation, without reading Onyx', async () => {
+        // Given a submitter about to see the hold explanation, with the data Hold read at the press
+        const {result} = renderForExpense();
+        const multiGetSpy = jest.spyOn(Onyx, 'multiGet');
+        const getSpy = jest.spyOn(Onyx, 'get');
 
         // When they dismiss the explanation
         await act(async () => {
-            result.current.openHoldEducational();
-            await waitForBatchedUpdates();
+            await result.current.openHoldEducational(HOLD_FOLLOW_UP_DATA);
         });
 
-        // Then the hold is applied, and the stored onboarding intent and rules still reach the hold action
+        // Then the hold is applied with the data Hold read, and nothing is read from Onyx, since a dismissal by backdrop or back runs from the modal's hide
         expect(changeMoneyRequestHoldStatus).toHaveBeenCalledWith(expect.objectContaining({isTrackIntentUser: true, rules: {[STORED_RULE_KEY]: STORED_RULE}}));
+        expect(setNameValuePair).toHaveBeenCalledWith(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION, true, false, true);
+        expect(multiGetSpy).not.toHaveBeenCalled();
+        expect(getSpy).not.toHaveBeenCalled();
+        multiGetSpy.mockRestore();
+        getSpy.mockRestore();
     });
 
-    it('holds the expense with the onboarding intent and rules once the approver dismisses the hold and reject explanation', async () => {
-        // Given a track-intent approver about to see the hold and reject explanation for the first time
-        const {result} = await renderForTrackIntentUser();
+    it('holds the expense with the data Hold read once the approver dismisses the hold and reject explanation, without reading Onyx', async () => {
+        // Given an approver about to see the hold and reject explanation, with the data Hold read at the press
+        const {result} = renderForExpense();
+        const multiGetSpy = jest.spyOn(Onyx, 'multiGet');
+        const getSpy = jest.spyOn(Onyx, 'get');
 
         // When they dismiss the explanation that opened from Hold
         await act(async () => {
-            result.current.openRejectModal(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.HOLD);
-            await waitForBatchedUpdates();
+            await result.current.openRejectModal(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.HOLD, HOLD_FOLLOW_UP_DATA);
         });
 
-        // Then the hold is applied, and the stored onboarding intent and rules still reach the hold action
+        // Then the hold is applied with the data Hold read, and nothing is read from Onyx
         expect(changeMoneyRequestHoldStatus).toHaveBeenCalledWith(expect.objectContaining({isTrackIntentUser: true, rules: {[STORED_RULE_KEY]: STORED_RULE}}));
+        expect(multiGetSpy).not.toHaveBeenCalled();
+        expect(getSpy).not.toHaveBeenCalled();
+        multiGetSpy.mockRestore();
+        getSpy.mockRestore();
     });
 
     it('keeps the hold explanation dismissed when its request fails while all requests are set to fail', async () => {
-        // Given a submitter about to see the hold explanation, with every request set to fail in the network settings
-        await Onyx.set(ONYXKEYS.NETWORK, {shouldFailAllRequests: true});
-        const {result} = await renderForTrackIntentUser();
+        // Given a submitter about to see the hold explanation, while every request is set to fail in the network settings
+        const {result} = renderForExpense();
 
         // When they dismiss the explanation
         await act(async () => {
-            result.current.openHoldEducational();
-            await waitForBatchedUpdates();
+            await result.current.openHoldEducational({...HOLD_FOLLOW_UP_DATA, shouldFailAllRequests: true});
         });
 
-        // Then the dismissal is told not to revert on failure, because the stored network setting still reaches the call
+        // Then the dismissal is told not to revert on failure
         expect(setNameValuePair).toHaveBeenCalledWith(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION, true, false, false);
     });
 });

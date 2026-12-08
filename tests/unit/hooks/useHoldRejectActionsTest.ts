@@ -6,6 +6,7 @@ import {useMoneyReportTransactionThread} from '@components/MoneyReportTransactio
 import useHoldRejectActions from '@hooks/useHoldRejectActions';
 
 import {changeMoneyRequestHoldStatus} from '@libs/actions/IOU/Hold';
+import {onModalDidClose, setCloseModal} from '@libs/actions/Modal';
 import {isDM} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
@@ -212,6 +213,37 @@ describe('useHoldRejectActions', () => {
         expect(changeMoneyRequestHoldStatus).not.toHaveBeenCalled();
     });
 
+    it.each([
+        {explanation: 'hold', isChatDM: true},
+        {explanation: 'hold and reject', isChatDM: false},
+    ])('hands what Hold read to the $explanation explanation, so it does not read Onyx once dismissed', async ({isChatDM}) => {
+        // Given an expense whose explanation hasn't been dismissed yet, a track-intent user, a stored rule, and every request set to fail
+        jest.mocked(isDM).mockReturnValue(isChatDM);
+        mockParentReportAction(PARENT_IOU_ACTION);
+        await Onyx.multiSet({
+            [ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION]: false,
+            [ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION]: false,
+            [ONYXKEYS.NVP_INTRO_SELECTED]: STORED_INTRO_SELECTED,
+            [ONYXKEYS.NETWORK]: {shouldFailAllRequests: true},
+            [STORED_RULE_KEY]: STORED_RULE,
+        });
+        await waitForBatchedUpdates();
+
+        // When the user holds the expense
+        const {result, onHoldEducationalOpen, onRejectModalOpen} = renderRejectActions();
+        await act(async () => {
+            await result.current[CONST.REPORT.SECONDARY_ACTIONS.HOLD].onSelected?.();
+        });
+
+        // Then the explanation gets the data read at the press, which it uses to hold the expense once dismissed
+        const holdFollowUpData = {isTrackIntentUser: true, rules: {[STORED_RULE_KEY]: STORED_RULE}, shouldFailAllRequests: true};
+        if (isChatDM) {
+            expect(onHoldEducationalOpen).toHaveBeenCalledWith(holdFollowUpData);
+        } else {
+            expect(onRejectModalOpen).toHaveBeenCalledWith(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.HOLD, holdFollowUpData);
+        }
+    });
+
     it('holds the expense with the onboarding intent and rules when the hold explanation has been dismissed', async () => {
         // Given a DM expense whose hold explanation was already dismissed, by a track-intent user, with a stored rule
         jest.mocked(isDM).mockReturnValue(true);
@@ -272,5 +304,47 @@ describe('useHoldRejectActions', () => {
 
         // Then the stored onboarding intent and rules still reach the hold action
         expect(changeMoneyRequestHoldStatus).toHaveBeenCalledWith(expect.objectContaining({isTrackIntentUser: true, rules: {[STORED_RULE_KEY]: STORED_RULE}}));
+    });
+
+    it.each([
+        {action: CONST.REPORT.SECONDARY_ACTIONS.HOLD, read: 'multiGet', hasActed: () => jest.mocked(changeMoneyRequestHoldStatus).mock.calls.length > 0},
+        {action: CONST.REPORT.SECONDARY_ACTIONS.REMOVE_HOLD, read: 'multiGet', hasActed: () => jest.mocked(changeMoneyRequestHoldStatus).mock.calls.length > 0},
+        {action: CONST.REPORT.SECONDARY_ACTIONS.REJECT, read: 'get', hasActed: () => mockNavigate.mock.calls.length > 0},
+    ] as const)('reads Onyx at the press of More > $action, and acts only once the menu has hidden', async ({action, read, hasActed}) => {
+        // Given an expense whose explanations were already dismissed, and the More menu still on screen
+        jest.mocked(isDM).mockReturnValue(true);
+        mockParentReportAction(PARENT_IOU_ACTION);
+        await Onyx.multiSet({
+            [ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION]: true,
+            [ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION]: true,
+        });
+        await waitForBatchedUpdates();
+        const {result} = renderRejectActions();
+        const readSpy = jest.spyOn(Onyx, read);
+        const unregisterMenu = setCloseModal(jest.fn());
+
+        // When the user picks the action, which the menu runs right at the press
+        expect(result.current[action].shouldCallAfterModalHide).toBe(false);
+        let selection: Promise<void> | void | undefined;
+        act(() => {
+            selection = result.current[action].onSelected?.();
+        });
+        await act(waitForBatchedUpdates);
+
+        // Then Onyx is read from the press, since a menu that runs the action after hiding does so from inside an effect on web
+        expect(readSpy).toHaveBeenCalled();
+        // And nothing runs while the menu is still on screen
+        expect(hasActed()).toBe(false);
+
+        // When the menu has hidden
+        await act(async () => {
+            onModalDidClose();
+            await selection;
+        });
+
+        // Then the action runs
+        expect(hasActed()).toBe(true);
+        readSpy.mockRestore();
+        unregisterMenu();
     });
 });

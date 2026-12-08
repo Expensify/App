@@ -1,8 +1,10 @@
 import {act, renderHook} from '@testing-library/react-native';
 
 import useLifecycleActions from '@hooks/useLifecycleActions';
+import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 
-import {approveMoneyRequest} from '@libs/actions/IOU/ReportWorkflow';
+import {approveMoneyRequest, retractReport, submitReport, unapproveExpenseReport} from '@libs/actions/IOU/ReportWorkflow';
+import {onModalDidClose, setCloseModal} from '@libs/actions/Modal';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -13,6 +15,7 @@ import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 const ACCOUNT_ID = 12345;
 const REPORT_ID = '1';
+const STORED_DELEGATE_EMAIL = 'copilot@expensify.com';
 
 jest.mock('@libs/actions/IOU/ReportWorkflow', () => ({
     approveMoneyRequest: jest.fn(),
@@ -68,6 +71,7 @@ describe('useLifecycleActions', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
+        jest.mocked(useTransactionsAndViolationsForReport).mockReturnValue({transactions: {}, violations: {}, isLoaded: true});
         await Onyx.clear();
         await waitForBatchedUpdates();
     });
@@ -94,9 +98,11 @@ describe('useLifecycleActions', () => {
         );
         await waitForBatchedUpdates();
 
-        act(() => {
+        await act(async () => {
             result.current.confirmApproval();
+            await waitForBatchedUpdates();
         });
+        expect(approveMoneyRequest).toHaveBeenCalledTimes(1);
 
         const onApproved = jest.mocked(approveMoneyRequest).mock.calls.at(0)?.at(0)?.onApproved;
         onApproved?.();
@@ -112,6 +118,45 @@ describe('useLifecycleActions', () => {
         expect(startApprovedAnimation).toHaveBeenCalled();
     });
 
+    it.each([
+        {
+            action: CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE,
+            reportAction: unapproveExpenseReport,
+            getRecordedDelegateEmail: () => jest.mocked(unapproveExpenseReport).mock.lastCall?.at(0)?.delegateEmail,
+        },
+        {
+            action: CONST.REPORT.SECONDARY_ACTIONS.RETRACT,
+            reportAction: retractReport,
+            getRecordedDelegateEmail: () => jest.mocked(retractReport).mock.lastCall?.[7],
+        },
+    ] as const)('passes the stored delegate email to $action', async ({action, reportAction, getRecordedDelegateEmail}) => {
+        // Given a report and a copilot whose stored account holds the delegate email the action records
+        await Onyx.multiSet({
+            [`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}` as const]: {reportID: REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, managerID: ACCOUNT_ID},
+            [ONYXKEYS.ACCOUNT]: {delegatedAccess: {delegate: STORED_DELEGATE_EMAIL}},
+        });
+        await waitForBatchedUpdates();
+        const {result} = renderHook(() =>
+            useLifecycleActions({
+                reportID: REPORT_ID,
+                startApprovedAnimation: jest.fn(),
+                startAnimation: jest.fn(),
+                startSubmittingAnimation: jest.fn(),
+                onHoldMenuOpen: jest.fn(),
+            }),
+        );
+        await waitForBatchedUpdates();
+
+        // When the user picks the action from the More menu
+        await act(async () => {
+            await result.current.actions[action].onSelected?.();
+        });
+
+        // Then the stored delegate email still reaches the action
+        expect(reportAction).toHaveBeenCalledTimes(1);
+        expect(getRecordedDelegateEmail()).toBe(STORED_DELEGATE_EMAIL);
+    });
+
     it('does not start the approved animation for a bill', async () => {
         // Given a bill waiting on the current user's approval
         // When the user approves it from the More menu
@@ -120,5 +165,99 @@ describe('useLifecycleActions', () => {
         // Then no animation starts, because bills don't show Pay and nothing would end the animation
         expect(jest.mocked(approveMoneyRequest)).toHaveBeenCalled();
         expect(startApprovedAnimation).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        {action: CONST.REPORT.SECONDARY_ACTIONS.SUBMIT, read: 'multiGet', reportAction: submitReport, stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN},
+        {
+            action: CONST.REPORT.SECONDARY_ACTIONS.APPROVE,
+            read: 'multiGet',
+            reportAction: approveMoneyRequest,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        },
+        {
+            action: CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE,
+            read: 'get',
+            reportAction: unapproveExpenseReport,
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+        },
+        {action: CONST.REPORT.SECONDARY_ACTIONS.RETRACT, read: 'get', reportAction: retractReport, stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED},
+    ] as const)('reads Onyx at the press of More > $action, and acts only once the menu has hidden', async ({action, read, reportAction, stateNum, statusNum}) => {
+        // Given a report, and the More menu still on screen
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, managerID: ACCOUNT_ID, stateNum, statusNum});
+        await waitForBatchedUpdates();
+        const {result} = renderHook(() =>
+            useLifecycleActions({
+                reportID: REPORT_ID,
+                startApprovedAnimation: jest.fn(),
+                startAnimation: jest.fn(),
+                startSubmittingAnimation: jest.fn(),
+                onHoldMenuOpen: jest.fn(),
+            }),
+        );
+        await waitForBatchedUpdates();
+        const readSpy = jest.spyOn(Onyx, read);
+        const unregisterMenu = setCloseModal(jest.fn());
+
+        // When the user picks the action, which the menu runs right at the press
+        expect(result.current.actions[action].shouldCallAfterModalHide).toBe(false);
+        let selection: Promise<void> | void | undefined;
+        act(() => {
+            selection = result.current.actions[action].onSelected?.();
+        });
+        await act(waitForBatchedUpdates);
+
+        // Then Onyx is read from the press, since a menu that runs the action after hiding does so from inside an effect on web
+        expect(readSpy).toHaveBeenCalled();
+        // And nothing runs while the menu is still on screen, so a modal the action opens can't stack on top of it
+        expect(reportAction).not.toHaveBeenCalled();
+
+        // When the menu has hidden
+        await act(async () => {
+            onModalDidClose();
+            await selection;
+        });
+
+        // Then the action runs
+        expect(reportAction).toHaveBeenCalledTimes(1);
+        readSpy.mockRestore();
+        unregisterMenu();
+    });
+
+    it('runs the Approve only and Approve all sub-options at the press, since they read Onyx like Approve', async () => {
+        // Given a submitted report with a held expense, so Approve offers a choice between approving only the expenses that aren't held and approving all
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            managerID: ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        });
+        jest.mocked(useTransactionsAndViolationsForReport).mockReturnValue({
+            transactions: {held: {transactionID: 'held', reportID: REPORT_ID, amount: -100, currency: CONST.CURRENCY.USD, created: '2026-12-01', merchant: 'Merchant', comment: {hold: '1'}}},
+            violations: {},
+            isLoaded: true,
+        });
+
+        // When the More menu and the selection dropdown build those sub-options
+        const {result} = renderHook(() =>
+            useLifecycleActions({
+                reportID: REPORT_ID,
+                startApprovedAnimation: jest.fn(),
+                startAnimation: jest.fn(),
+                startSubmittingAnimation: jest.fn(),
+                onHoldMenuOpen: jest.fn(),
+            }),
+        );
+        await waitForBatchedUpdates();
+        const subOptions = [...(result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.APPROVE].subMenuItems ?? []), ...(result.current.approveSubMenuItems ?? [])];
+
+        // Then every one of them runs at the press, since a menu that runs it after hiding does so from inside an effect on web
+        expect(subOptions.length).toBeGreaterThan(0);
+        for (const subOption of subOptions) {
+            expect(subOption.shouldCallAfterModalHide).toBe(false);
+        }
     });
 });

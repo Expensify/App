@@ -665,8 +665,10 @@ describe('useSelectionModeReportActions', () => {
             const submitAction = result.current.selectionModeReportLevelActions.find((a) => a.value === CONST.REPORT.PRIMARY_ACTIONS.SUBMIT);
             submitAction?.onSelected?.();
 
+            // Runs at the press so it reads Onyx there, and gets a promise to wait on for the menu to hide
+            expect(submitAction?.shouldCallAfterModalHide).toBe(false);
             await waitFor(() => {
-                expect(mockLifecycleHandleSubmitReport).toHaveBeenCalledWith(true);
+                expect(mockLifecycleHandleSubmitReport).toHaveBeenCalledWith(true, expect.any(Promise));
             });
         });
 
@@ -689,7 +691,7 @@ describe('useSelectionModeReportActions', () => {
             submitAction?.onSelected?.();
 
             await waitFor(() => {
-                expect(mockLifecycleHandleSubmitReport).toHaveBeenCalledWith(true);
+                expect(mockLifecycleHandleSubmitReport).toHaveBeenCalledWith(true, expect.any(Promise));
             });
             expect(jest.mocked(submitReport)).not.toHaveBeenCalled();
         });
@@ -732,8 +734,10 @@ describe('useSelectionModeReportActions', () => {
             const approveAction = result.current.selectionModeReportLevelActions.find((a) => a.value === CONST.REPORT.PRIMARY_ACTIONS.APPROVE);
             approveAction?.onSelected?.();
 
+            // Runs at the press so it reads Onyx there, and gets a promise to wait on for the menu to hide
+            expect(approveAction?.shouldCallAfterModalHide).toBe(false);
             await waitFor(() => {
-                expect(mockLifecycleConfirmApproval).toHaveBeenCalledWith(true);
+                expect(mockLifecycleConfirmApproval).toHaveBeenCalledWith(true, expect.any(Promise));
             });
         });
     });
@@ -766,9 +770,10 @@ describe('useSelectionModeReportActions', () => {
             const unapproveAction = result.current.selectionModeReportLevelActions.find((a) => a.value === CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE);
             unapproveAction?.onSelected?.();
 
-            // Then the selection-aware handler runs, so the selection is cleared once the unapprove proceeds, instead of the More menu handler that leaves rows checked
+            // Then the selection-aware handler runs at the press, so the selection is cleared once the unapprove proceeds, instead of the More menu handler that leaves rows checked
+            expect(unapproveAction?.shouldCallAfterModalHide).toBe(false);
             await waitFor(() => {
-                expect(mockLifecycleHandleUnapproveReport).toHaveBeenCalledWith(true);
+                expect(mockLifecycleHandleUnapproveReport).toHaveBeenCalledWith(true, expect.any(Promise));
             });
             expect(mockMoreMenuUnapprove).not.toHaveBeenCalled();
         });

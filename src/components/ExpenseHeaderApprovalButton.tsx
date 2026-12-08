@@ -80,15 +80,18 @@ type ApprovalOption = {
     value: string;
     text: string;
     icon: IconAsset;
-    onSelected: () => void;
+    onSelected: () => void | Promise<void>;
+    shouldCallAfterModalHide?: boolean;
     keyForList: string;
     sentryLabel: SentryLabel;
 };
 
 type ApprovalDropdownOptionProps = {
     moneyRequestReport: OnyxEntry<Report>;
-    onPartialApprove: () => void;
-    onFullApprove: () => void;
+    onPartialApprove: () => void | Promise<void>;
+    onFullApprove: () => void | Promise<void>;
+    /** Pass false when onPartialApprove and onFullApprove read Onyx, so they run at the press and wait for the menu to hide themselves */
+    shouldCallAfterModalHide?: boolean;
     translate: LocaleContextProps['translate'];
     illustrations: Record<'ThumbsUp' | 'DocumentCheck', IconAsset>;
     shouldShowPayButton: boolean;
@@ -103,6 +106,7 @@ type ApprovalDropdownOptionProps = {
 function getApprovalDropdownOptions({
     onPartialApprove,
     onFullApprove,
+    shouldCallAfterModalHide,
     translate,
     illustrations,
     moneyRequestReport,
@@ -122,6 +126,7 @@ function getApprovalDropdownOptions({
             text: `${translate('iou.approveOnly')} ${nonHeldAmount}`,
             icon: illustrations.ThumbsUp,
             onSelected: onPartialApprove,
+            shouldCallAfterModalHide,
             keyForList: APPROVE_PARTIAL,
             sentryLabel: CONST.SENTRY_LABEL.APPROVE_MENU.OPTION.PARTIAL,
         });
@@ -132,6 +137,7 @@ function getApprovalDropdownOptions({
         text: `${translate('iou.approve')} ${fullAmount}`,
         icon: illustrations.DocumentCheck,
         onSelected: onFullApprove,
+        shouldCallAfterModalHide,
         keyForList: APPROVE_FULL,
         sentryLabel: CONST.SENTRY_LABEL.APPROVE_MENU.OPTION.FULL,
     });

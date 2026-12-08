@@ -7,7 +7,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
-import {close} from '@libs/actions/Modal';
+import {waitForMenuToHide} from '@libs/actions/Modal';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
@@ -63,10 +63,7 @@ function HoldMenuModalWrapper({
         paymentMethod,
         methodID,
         // The choice runs once this modal has hidden and left the modal stack, so a modal it opens, like the Wise quote, doesn't stack on top of it
-        onClose: () =>
-            new Promise<void>((resolve) => {
-                close(resolve);
-            }),
+        onClose: waitForMenuToHide,
         onConfirm,
     });
 

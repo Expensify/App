@@ -44,6 +44,8 @@ type DropdownOption<TValueType> = WithRequiredSentryLabel & {
     numberOfLinesTitle?: number;
     titleStyle?: StyleProp<TextStyle>;
     shouldCloseModalOnSelect?: boolean;
+    /** Whether onSelected waits for the menu to hide. Defaults to true; pass false for an option that must run at the press, such as one that reads Onyx, and waits for the menu itself with waitForMenuToHide */
+    shouldCallAfterModalHide?: boolean;
     description?: string;
     /** Whether to show the description above the title (e.g. a gray label on top of a prominent value) */
     shouldShowDescriptionOnTop?: boolean;

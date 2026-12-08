@@ -3,6 +3,7 @@ import type {SecondaryActionEntry} from '@components/MoneyReportHeaderActions/ty
 import {useMoneyReportTransactionThread} from '@components/MoneyReportTransactionThreadContext';
 
 import {changeMoneyRequestHoldStatus} from '@libs/actions/IOU/Hold';
+import {waitForMenuToHide} from '@libs/actions/Modal';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
 import {isCurrentUserSubmitter, isDM} from '@libs/ReportUtils';
@@ -13,10 +14,12 @@ import ROUTES from '@src/ROUTES';
 
 import type {ValueOf} from 'type-fest';
 
+import {shouldFailAllRequestsSelector} from '@selectors/Network';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import Onyx from 'react-native-onyx';
 
 import type {RejectModalAction} from './useHoldRejectEducationalModal';
+import type {HoldFollowUpData} from './useMoneyReportHeaderEducationalModals';
 
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useDelegateAccountID from './useDelegateAccountID';
@@ -29,8 +32,8 @@ import useShouldSuppressPromotionalUI from './useShouldSuppressPromotionalUI';
 
 type UseHoldRejectActionsParams = {
     reportID: string | undefined;
-    onHoldEducationalOpen: () => void;
-    onRejectModalOpen: (action: RejectModalAction) => void;
+    onHoldEducationalOpen: (holdFollowUpData: HoldFollowUpData) => void;
+    onRejectModalOpen: (action: RejectModalAction, holdFollowUpData?: HoldFollowUpData) => void;
 };
 
 type UseHoldRejectActionsReturn = Pick<
@@ -70,22 +73,34 @@ function useHoldRejectActions({reportID, onHoldEducationalOpen, onRejectModalOpe
             icon: expensifyIcons.Stopwatch,
             value: CONST.REPORT.SECONDARY_ACTIONS.HOLD,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.HOLD,
+            shouldCallAfterModalHide: false,
             onSelected: async () => {
+                // Read Onyx before the menu hides, because on web its hide callback runs inside an effect, where Onyx reads aren't allowed
+                const menuHidden = waitForMenuToHide();
                 if (!requestParentReportAction) {
                     throw new Error('Parent action does not exist');
                 }
+
+                const [dismissedHoldUseExplanation, dismissedRejectUseExplanation, introSelected, rules, network] = await Onyx.multiGet([
+                    ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION,
+                    ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION,
+                    ONYXKEYS.NVP_INTRO_SELECTED,
+                    ONYXKEYS.COLLECTION.RULE,
+                    ONYXKEYS.NETWORK,
+                ]);
+                await menuHidden;
 
                 if (isDelegateAccessRestricted) {
                     showDelegateNoAccessModal();
                     return;
                 }
 
-                const [dismissedHoldUseExplanation, dismissedRejectUseExplanation, introSelected, rules] = await Onyx.multiGet([
-                    ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION,
-                    ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION,
-                    ONYXKEYS.NVP_INTRO_SELECTED,
-                    ONYXKEYS.COLLECTION.RULE,
-                ]);
+                // The explanation modals put the expense on hold once dismissed, so they get what was read here instead of reading Onyx from their hide
+                const holdFollowUpData: HoldFollowUpData = {
+                    isTrackIntentUser: isTrackIntentUserSelector(introSelected),
+                    rules,
+                    shouldFailAllRequests: shouldFailAllRequestsSelector(network),
+                };
                 const shouldShowHoldEducationalModal = isReportSubmitter || isChatReportDM;
                 const isDismissed = shouldShowHoldEducationalModal ? dismissedHoldUseExplanation : dismissedRejectUseExplanation;
 
@@ -100,14 +115,14 @@ function useHoldRejectActions({reportID, onHoldEducationalOpen, onRejectModalOpe
                         currentUserLogin: currentUserLogin ?? '',
                         currentUserAccountID,
                         transactionViolations,
-                        isTrackIntentUser: isTrackIntentUserSelector(introSelected),
+                        isTrackIntentUser: holdFollowUpData.isTrackIntentUser,
                         delegateAccountID,
                         rules,
                     });
                 } else if (shouldShowHoldEducationalModal) {
-                    onHoldEducationalOpen();
+                    onHoldEducationalOpen(holdFollowUpData);
                 } else {
-                    onRejectModalOpen(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.HOLD);
+                    onRejectModalOpen(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.HOLD, holdFollowUpData);
                 }
             },
         },
@@ -116,17 +131,21 @@ function useHoldRejectActions({reportID, onHoldEducationalOpen, onRejectModalOpe
             icon: expensifyIcons.Stopwatch,
             value: CONST.REPORT.SECONDARY_ACTIONS.REMOVE_HOLD,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.REMOVE_HOLD,
+            shouldCallAfterModalHide: false,
             onSelected: async () => {
+                const menuHidden = waitForMenuToHide();
                 if (!requestParentReportAction) {
                     throw new Error('Parent action does not exist');
                 }
+
+                const [introSelected, rules] = await Onyx.multiGet([ONYXKEYS.NVP_INTRO_SELECTED, ONYXKEYS.COLLECTION.RULE]);
+                await menuHidden;
 
                 if (isDelegateAccessRestricted) {
                     showDelegateNoAccessModal();
                     return;
                 }
 
-                const [introSelected, rules] = await Onyx.multiGet([ONYXKEYS.NVP_INTRO_SELECTED, ONYXKEYS.COLLECTION.RULE]);
                 changeMoneyRequestHoldStatus({
                     reportAction: requestParentReportAction,
                     iouTransaction: transaction,
@@ -148,7 +167,12 @@ function useHoldRejectActions({reportID, onHoldEducationalOpen, onRejectModalOpe
             icon: expensifyIcons.ThumbsDown,
             value: CONST.REPORT.SECONDARY_ACTIONS.REJECT,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.REJECT,
+            shouldCallAfterModalHide: false,
             onSelected: async () => {
+                const menuHidden = waitForMenuToHide();
+                const dismissedRejectUseExplanation = await Onyx.get(ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION);
+                await menuHidden;
+
                 if (isDelegateAccessRestricted) {
                     showDelegateNoAccessModal();
                     return;
@@ -157,8 +181,6 @@ function useHoldRejectActions({reportID, onHoldEducationalOpen, onRejectModalOpe
                 if (!moneyRequestReport?.reportID) {
                     return;
                 }
-
-                const dismissedRejectUseExplanation = await Onyx.get(ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION);
 
                 if (dismissedRejectUseExplanation || shouldSuppressPromotionalUI) {
                     Navigation.navigate(ROUTES.REJECT_EXPENSE_REPORT.getRoute(moneyRequestReport.reportID));
