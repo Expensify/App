@@ -63,7 +63,7 @@ function useOtherFeedsForFeedSelector(policyID: string): CardFeedListItem[] {
             if (feed?.linkedPolicyIDs?.filter(Boolean).some((linkedPolicyID) => linkedPolicyID.toUpperCase() === upperPolicyID)) {
                 continue;
             }
-            const feedName = feed.feed as CompanyCardFeedWithNumber;
+            const feedName = feed.feed;
             const fundID = Number(feed.fundID);
 
             // The key this feed gets in the active policy's available list (`${feed}${separator}${fundID}`). Without a valid fundID there is no such key.
@@ -80,6 +80,7 @@ function useOtherFeedsForFeedSelector(policyID: string): CardFeedListItem[] {
             const shouldShowRBR = shouldShowRbrForFeedNameWithDomainID[feed.id];
 
             otherPolicyFeeds.push({
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the value is the feed id (`${fundID}_${feed}`), not `feed#domainID`; the work-email routes pass this id on to find the feed
                 value: feed.id as CompanyCardFeedWithDomainID,
                 selectionValue: feedValueForActivePolicy,
                 feed: feedName,

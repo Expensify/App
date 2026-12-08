@@ -42,14 +42,12 @@ function resolveIconComponent(asset: IconAsset | undefined, fallback: IconAsset 
     return asset;
 }
 
-function getCachedIllustration(name: string): IconAsset | undefined {
-    const chunk = getIllustrationsChunk();
+function getCachedIllustration(name: string, chunk = getIllustrationsChunk()): IconAsset | undefined {
     const illustrationName = chunk?.AVAILABLE_ILLUSTRATIONS.find((availableName) => availableName === name);
     return illustrationName ? chunk?.getIllustration(illustrationName) : undefined;
 }
 
-function getCachedExpensifyIcon(name: string): IconAsset | undefined {
-    const chunk = getExpensifyIconsChunk();
+function getCachedExpensifyIcon(name: string, chunk = getExpensifyIconsChunk()): IconAsset | undefined {
     const iconName = chunk?.AVAILABLE_EXPENSIFY_ICONS.find((availableName) => availableName === name);
     return iconName ? chunk?.getExpensifyIcon(iconName) : undefined;
 }
@@ -136,7 +134,7 @@ function useLazyAsset<T>(importFn: () => {default: T} | Promise<{default: T}>, f
  * that can change across renders (e.g. a dynamic illustration name), remount the consumer with a
  * `key` tied to that value so a new importFn is captured.
  */
-function useMemoizedLazyAsset<T extends IconAsset>(importFn: () => {default: T} | Promise<{default: T}>, fallback?: T): {asset: T; isLoading: boolean} {
+function useMemoizedLazyAsset(importFn: () => {default: IconAsset} | Promise<{default: IconAsset}>, fallback?: IconAsset): {asset: IconAsset; isLoading: boolean} {
     // Capture the first importFn only. Callers pass inline loaders that close over constant asset
     // names; re-binding every render would invalidate useLazyAsset's effect and loop on setState.
     // useState's initializer runs once, which avoids writing a ref during render (OXC bailout).
@@ -144,7 +142,7 @@ function useMemoizedLazyAsset<T extends IconAsset>(importFn: () => {default: T} 
     const {asset, isLoaded, isLoading} = useLazyAsset(stableImportFn, fallback);
 
     return {
-        asset: (isLoaded ? resolveIconComponent(asset, fallback ?? PlaceholderIcon) : PlaceholderIcon) as T,
+        asset: isLoaded ? resolveIconComponent(asset, fallback ?? PlaceholderIcon) : PlaceholderIcon,
         isLoading: !!isLoading,
     };
 }
@@ -175,7 +173,7 @@ function useMemoizedLazyIllustrationsImpl(names: readonly IllustrationName[]): R
             return;
         }
 
-        const requestedNames = namesKey.split(',') as IllustrationName[];
+        const requestedNames = namesKey.split(',');
         let isMounted = true;
 
         loadIllustrationsChunk()
@@ -186,7 +184,7 @@ function useMemoizedLazyIllustrationsImpl(names: readonly IllustrationName[]): R
 
                 const loaded: Record<string, IconAsset> = {};
                 for (const name of requestedNames) {
-                    loaded[name] = chunk.getIllustration(name) ?? PlaceholderIcon;
+                    loaded[name] = getCachedIllustration(name, chunk) ?? PlaceholderIcon;
                 }
                 setAssets(loaded);
             })
@@ -253,7 +251,7 @@ function useMemoizedLazyExpensifyIconsImpl(names: readonly ExpensifyIconName[]):
             return;
         }
 
-        const requestedNames = namesKey.split(',') as ExpensifyIconName[];
+        const requestedNames = namesKey.split(',');
         let isMounted = true;
 
         loadExpensifyIconsChunk()
@@ -264,7 +262,7 @@ function useMemoizedLazyExpensifyIconsImpl(names: readonly ExpensifyIconName[]):
 
                 const loaded: Record<string, IconAsset> = {};
                 for (const name of requestedNames) {
-                    loaded[name] = chunk.getExpensifyIcon(name) ?? PlaceholderIcon;
+                    loaded[name] = getCachedExpensifyIcon(name, chunk) ?? PlaceholderIcon;
                 }
                 setAssets(loaded);
             })

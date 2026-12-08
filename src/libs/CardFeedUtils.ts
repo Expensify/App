@@ -9,7 +9,7 @@ import CONST from '@src/CONST';
 import type {CombinedCardFeeds} from '@src/hooks/useCardFeeds';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Card, CardFeeds, CardList, Domain, ExpensifyCardSettings, PersonalDetailsList, Policy, WorkspaceCardsList} from '@src/types/onyx';
-import type {CardFeedsStatus, CardFeedsStatusByDomainID, CardFeedWithNumber, CombinedCardFeed, CustomCardFeedData} from '@src/types/onyx/CardFeeds';
+import type {CardFeedsStatus, CardFeedsStatusByDomainID, CardFeedWithNumber, CombinedCardFeed, CompanyCardFeedWithNumber, CustomCardFeedData} from '@src/types/onyx/CardFeeds';
 import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
@@ -62,6 +62,9 @@ type CardFeedForDisplay = {
     subtitle?: string;
 };
 type CardFeedsForDisplay = Record<string, CardFeedForDisplay>;
+
+/** A feed for display that is a company card feed, not the Expensify Card */
+type CompanyCardFeedForDisplay = CardFeedForDisplay & {feed: CompanyCardFeedWithNumber};
 
 /**
  * Resolves the display name of a linked policy when preferredPolicy differs from the current policyID.
@@ -443,8 +446,8 @@ function getVisibleCompanyCardFeedsForSelector(
     policies: OnyxCollection<Policy>,
     domains: OnyxCollection<Domain>,
     currentUserAccountID: number,
-): CardFeedForDisplay[] {
-    const visibleFeeds: CardFeedForDisplay[] = [];
+): CompanyCardFeedForDisplay[] {
+    const visibleFeeds: CompanyCardFeedForDisplay[] = [];
     const seenFeedIDs = new Set<string>();
 
     // Precompute the fundIDs (policyAccountIDs) backed by non-deleted policies the user can administer.
