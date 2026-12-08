@@ -581,7 +581,6 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Importe',
         submitter: 'Remitente',
         clearField: (fieldName: string) => `Borrar ${fieldName}`,
-        showCalendar: 'Mostrar calendario',
         previousExpense: 'Gasto anterior',
         nextExpense: 'Gasto siguiente',
         previousReport: 'Informe anterior',

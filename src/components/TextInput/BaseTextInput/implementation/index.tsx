@@ -57,7 +57,6 @@ function BaseTextInput({
     errorText = '',
     icon = null,
     onIconPress,
-    iconAccessibilityLabel,
     iconSentryLabel = CONST.SENTRY_LABEL.TEXT_INPUT.ICON_BUTTON,
     iconLeft = null,
     includeIconPadding = true,
@@ -665,7 +664,7 @@ function BaseTextInput({
                                     <PressableWithoutFeedback
                                         style={iconContainerStyles}
                                         role={CONST.ROLE.BUTTON}
-                                        accessibilityLabel={iconAccessibilityLabel ?? accessibilityLabel}
+                                        accessibilityLabel={accessibilityLabel}
                                         // The field around it answers a press by focusing the input, which is the opposite of what a
                                         // button in the field is for, so the press is kept from reaching it.
                                         onMouseDown={(event) => {

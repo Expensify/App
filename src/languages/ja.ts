@@ -596,7 +596,6 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: '金額',
         submitter: '申請者',
         clearField: (fieldName: string) => `${fieldName}を消去`,
-        showCalendar: 'カレンダーを表示',
         previousExpense: '前回の経費',
         nextExpense: '次の経費',
         previousReport: '前のレポート',

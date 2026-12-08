@@ -544,7 +544,6 @@ function DatePicker({
                     forceActiveLabel
                     icon={rightHandSideIcon}
                     onIconPress={shouldAllowTyping ? toggleDatePicker : undefined}
-                    iconAccessibilityLabel={translate('common.showCalendar')}
                     iconContainerStyle={styles.pr0}
                     label={label}
                     accessibilityLabel={label}

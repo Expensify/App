@@ -131,6 +131,11 @@ function pressEnter(label: string) {
     return {wasSubmitReached: !stopPropagation.mock.calls.length};
 }
 
+/** Finds the right-hand calendar button, which takes the field's own label since it has no separate one */
+function getCalendarButton() {
+    return screen.getByRole(CONST.ROLE.BUTTON, {name: 'Date'});
+}
+
 async function renderDatePicker(props: Partial<DateInputWithPickerProps> = {}) {
     render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
@@ -480,7 +485,7 @@ describe('DatePicker typing', () => {
             expect(onPickerVisibilityChange).toHaveBeenLastCalledWith(true);
 
             // When the calendar button is pressed
-            fireEvent.press(screen.getByLabelText('Show calendar'));
+            fireEvent.press(getCalendarButton());
             await waitForBatchedUpdatesWithAct();
 
             // Then it closes, rather than the press being taken as another request to open it
@@ -501,7 +506,7 @@ describe('DatePicker typing', () => {
             expect(onPickerVisibilityChange).not.toHaveBeenCalledWith(true);
 
             // When the calendar button is pressed instead
-            fireEvent.press(screen.getByLabelText('Show calendar'));
+            fireEvent.press(getCalendarButton());
             await waitForBatchedUpdatesWithAct();
 
             // Then it opens, since asking for it outright is the only thing that brings it up there
@@ -515,7 +520,7 @@ describe('DatePicker typing', () => {
 
             // When the field is looked at
             // Then the calendar button is still there, since it is the only way to reach the calendar
-            expect(screen.getByLabelText('Show calendar')).toBeOnTheScreen();
+            expect(getCalendarButton()).toBeOnTheScreen();
         });
     });
 

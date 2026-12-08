@@ -597,7 +597,6 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Bedrag',
         submitter: 'Indiener',
         clearField: (fieldName: string) => `Wis ${fieldName}`,
-        showCalendar: 'Kalender weergeven',
         previousExpense: 'Vorige uitgave',
         nextExpense: 'Volgende uitgave',
         previousReport: 'Vorig rapport',
