@@ -2,7 +2,7 @@ plugins {
     `maven-publish`
 }
 
-fun getRequiredProperty(name: String): String = findProperty(name)?.toString() ?: error("$name property is required")
+fun getRequiredProperty(name: String): String = findProperty(name)?.toString()?.takeIf { it.isNotEmpty() } ?: error("$name property is required")
 
 val artifactsDir = getRequiredProperty("artifactsDir")
 val patchedVersion = getRequiredProperty("patchedVersion")
