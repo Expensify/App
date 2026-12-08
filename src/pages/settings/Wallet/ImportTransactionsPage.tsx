@@ -11,6 +11,7 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {closeImportPage, setImportTransactionCardName, setImportTransactionSettings} from '@libs/actions/ImportSpreadsheet';
+import {getExistingCardImportSettings} from '@libs/actions/ImportTransactions';
 import {isPersonalCard} from '@libs/CardUtils';
 import getNextCardUploadName from '@libs/getNextCardUploadName';
 import Navigation from '@libs/Navigation/Navigation';
@@ -48,13 +49,19 @@ function ImportTransactionsPage() {
         if (importedSpreadsheet?.importTransactionSettings?.cardDisplayName !== undefined) {
             return;
         }
+        const personalCardIDs = new Set<string>();
         const existingNames = Object.values(cards ?? {}).flatMap((card) => {
             if (!card || card.cardName === CONST.COMPANY_CARDS.CARD_NAME.CASH || !isPersonalCard(card)) {
                 return [];
             }
-            return [customNames?.[card.cardID], card.nameValuePairs?.cardTitle, card.cardName];
+            personalCardIDs.add(String(card.cardID));
+            return [getExistingCardImportSettings(card, savedLayouts?.[card.cardID], customNames?.[card.cardID]).cardDisplayName];
         });
-        existingNames.push(...Object.values(savedLayouts ?? {}).map((layout) => layout.name));
+        existingNames.push(
+            ...Object.entries(savedLayouts ?? {})
+                .filter(([cardID]) => !personalCardIDs.has(cardID))
+                .map(([, layout]) => layout.name),
+        );
         setImportTransactionCardName(getNextCardUploadName(CONST.PERSONAL_CARDS.DEFAULT_UPLOAD_NAME_PREFIX, existingNames));
     }, [importedSpreadsheet?.importTransactionSettings?.cardDisplayName, cards, customNames, savedLayouts]);
 

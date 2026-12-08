@@ -77,9 +77,12 @@ function ImportFromFileStep() {
         if (addNewCard?.data?.companyCardLayoutName !== undefined) {
             return;
         }
+        const nicknames = cardFeeds?.settings?.companyCardNicknames ?? {};
         const existingNames = [
-            ...Object.values(cardFeeds?.settings?.companyCardNicknames ?? {}),
-            ...Object.values(cardFeeds?.settings?.companyCards ?? {}).map((feed) => feed?.uploadLayoutSettings?.layoutName),
+            ...Object.values(nicknames),
+            ...Object.entries(cardFeeds?.settings?.companyCards ?? {})
+                .filter(([feed]) => !nicknames[feed as keyof typeof nicknames])
+                .map(([, feed]) => feed?.uploadLayoutSettings?.layoutName),
         ];
         setAddNewCompanyCardStepAndData({data: {companyCardLayoutName: getNextCardUploadName(CONST.COMPANY_CARDS.DEFAULT_UPLOAD_NAME_PREFIX, existingNames)}});
     }, [addNewCard?.data?.companyCardLayoutName, cardFeeds?.settings?.companyCardNicknames, cardFeeds?.settings?.companyCards, feedDomainAccountID]);
