@@ -1,4 +1,4 @@
-import {clearTwoFactorAuthData} from '@libs/actions/TwoFactorAuthActions';
+import {clearTwoFactorAuthData, getEnteredSecurityCode, setEnteredSecurityCode} from '@libs/actions/TwoFactorAuthActions';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 
@@ -64,5 +64,26 @@ describe('TwoFactorAuthActions', () => {
         expect(account?.twoFactorAuthSecretKey ?? null).toBeNull();
         expect(account?.codesAreCopied).toBe(false);
         expect(account?.twoFactorAuthSetupInProgress ?? null).toBeNull();
+    });
+
+    it('drops the entered security code when the account signs out', async () => {
+        // Given an account that entered its emailed security code on the first setup step
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, authToken: 'firstToken'});
+        await waitForBatchedUpdates();
+        setEnteredSecurityCode('123456');
+
+        // When the session gets a new authToken for the same account
+        await Onyx.merge(ONYXKEYS.SESSION, {authToken: 'secondToken'});
+        await waitForBatchedUpdates();
+
+        // Then the code is kept, because the same user is still mid-setup
+        expect(getEnteredSecurityCode()).toBe('123456');
+
+        // When the account signs out, which clears Onyx without reloading the page on web
+        await Onyx.clear();
+        await waitForBatchedUpdates();
+
+        // Then the code is gone, so the next account to sign in gets its own email instead of sending this code
+        expect(getEnteredSecurityCode()).toBeUndefined();
     });
 });

@@ -11,6 +11,22 @@ import Onyx from 'react-native-onyx';
 // code. It is only kept in memory, so it never lands in a URL or in stored Onyx data. If the app reloads, the verify step
 // asks for a new code.
 let enteredSecurityCode: string | undefined;
+let currentAccountID: number | undefined;
+
+// The code lives outside Onyx, so Onyx.clear on sign-out doesn't drop it, and web signs out without reloading the page.
+// Without this, the next account to sign in in the same tab skips the email and sends the previous account's code.
+// This uses connectWithoutView because no component renders it, and the code must be dropped even if 2FA setup isn't open.
+Onyx.connectWithoutView({
+    key: ONYXKEYS.SESSION,
+    callback: (session) => {
+        // The session also updates for the same user mid-setup, such as with a new authToken, so only a different account drops the code
+        if (session?.accountID === currentAccountID) {
+            return;
+        }
+        currentAccountID = session?.accountID;
+        enteredSecurityCode = undefined;
+    },
+});
 
 function setEnteredSecurityCode(securityCode: string | undefined) {
     enteredSecurityCode = securityCode;
