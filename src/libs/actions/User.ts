@@ -47,7 +47,6 @@ import playSound, {SOUNDS} from '@libs/Sound';
 import {getLoginKey} from '@libs/UserUtils';
 import Visibility from '@libs/Visibility';
 
-import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
@@ -67,7 +66,6 @@ import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 import type {OnyxKey} from 'react-native-onyx/dist/types';
 import type {ValueOf} from 'type-fest';
 
-import HybridAppModule from '@expensify/react-native-hybrid-app';
 import {isBefore} from 'date-fns';
 import debounce from 'lodash/debounce';
 import Onyx from 'react-native-onyx';
@@ -77,7 +75,7 @@ import applyOnyxUpdatesReliably from './applyOnyxUpdatesReliably';
 import {getDeviceInfoWithID} from './Device';
 import {openOldDotLink} from './Link';
 import {showReportActionNotification} from './Report';
-import {isAnonymousUser, resendValidateCode as sessionResendValidateCode, signOutForServerSwitch} from './Session';
+import {isAnonymousUser, resendValidateCode as sessionResendValidateCode, signOutForServerSwitch, storeActiveServer} from './Session';
 import redirectToSignIn from './SignInRedirect';
 
 function getExpensifyLoginKey(contactMethod: string) {
@@ -1037,13 +1035,6 @@ function updateChatPriorityMode(mode: ValueOf<typeof CONST.PRIORITY_MODE>, autom
     }
 }
 
-function storeActiveServer(server: Server) {
-    if (CONFIG.IS_HYBRID_APP) {
-        HybridAppModule.shouldUseStaging(server === CONST.SERVER.STAGING);
-    }
-    Onyx.set(ONYXKEYS.ACTIVE_SERVER, server);
-}
-
 /**
  * Switches the server the app sends requests to, and signs the user out when the new server doesn't share the current
  * one's database.
@@ -1054,12 +1045,10 @@ function setActiveServer(server: Server, currentServer: Server, session: OnyxEnt
         return;
     }
 
-    // Stored only after the clear, so other tabs never pair the new server with the old session, and a cancelled SAML sign-out keeps the old one
-    signOutForServerSwitch(session, credentials, currentServer)
-        .then(() => storeActiveServer(server))
-        .catch((error: unknown) => {
-            Log.warn('[setActiveServer] The server switch did not finish', {error});
-        });
+    // LogOut goes to the active server, so the new one is only stored once the sign-out has reached the server being left
+    signOutForServerSwitch(session, credentials, server).catch((error: unknown) => {
+        Log.warn('[setActiveServer] The server switch did not finish', {error});
+    });
 }
 
 function togglePlatformMute(platform: Platform, mutedPlatforms: Partial<Record<Platform, true>>) {

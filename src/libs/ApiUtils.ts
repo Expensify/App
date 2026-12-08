@@ -96,12 +96,11 @@ function getCurrentActiveServerState(): ActiveServerState {
 
 /**
  * Get the currently used API endpoint, unless forceProduction is set to true
- * (Non-production environments allow for dynamically switching the API).
- * A request's `server` skips the checks in `resolveActiveServer`, so only pass a server the app was really using.
+ * (Non-production environments allow for dynamically switching the API)
  */
-function getApiRoot<TKey extends OnyxKey = never>(request?: Partial<Pick<Request<TKey>, 'shouldUseSecure' | 'shouldSkipWebProxy' | 'command' | 'server'>>, forceProduction = false): string {
+function getApiRoot<TKey extends OnyxKey = never>(request?: Partial<Pick<Request<TKey>, 'shouldUseSecure' | 'shouldSkipWebProxy' | 'command'>>, forceProduction = false): string {
     const shouldUseSecure = request?.shouldUseSecure ?? false;
-    const server = forceProduction ? CONST.SERVER.PRODUCTION : (request?.server ?? getCurrentActiveServerState().activeServer);
+    const server = forceProduction ? CONST.SERVER.PRODUCTION : getCurrentActiveServerState().activeServer;
 
     if (server === CONST.SERVER.QA) {
         // No web-proxy branch: Cloudflare Access answers the preflight and matches the bearer against the

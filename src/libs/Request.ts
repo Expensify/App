@@ -39,7 +39,7 @@ function makeXHR<TKey extends OnyxKey>(request: Request<TKey>): Promise<Response
             authToken: typeof finalParameters.authToken === 'string' ? finalParameters.authToken : null,
             authTokenType: getAuthTokenType(),
         });
-        return HttpUtils.xhr(request.command, finalParameters, request.type, request.shouldUseSecure, request.initiatedOffline, request.server);
+        return HttpUtils.xhr(request.command, finalParameters, request.type, request.shouldUseSecure, request.initiatedOffline);
     });
 }
 
