@@ -242,7 +242,7 @@ describe('Approval workflow composed rows', () => {
         expect(screen.queryByText(/Changing the first approver moves only/)).toBeNull();
         const expensesFromRow = view.UNSAFE_getAllByType(MenuItem.Root).at(0);
         expect(expensesFromRow?.props.onPress).toBeUndefined();
-        expect(expensesFromRow?.findAllByType(MenuItem.Chevron)).toHaveLength(0);
+        expect(expensesFromRow?.findAll((node) => node.type === MenuItem.Chevron)).toHaveLength(0);
         expect(screen.queryByRole('button', {name: isDefault ? 'workspace.common.everyone' : 'Member One'})).toBeNull();
     });
 

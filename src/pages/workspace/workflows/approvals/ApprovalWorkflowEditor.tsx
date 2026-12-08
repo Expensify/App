@@ -27,6 +27,7 @@ import {getApproverTitles, getNonMemberApproverError} from '@libs/WorkflowUtils'
 import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
+import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {ApprovalWorkflowOnyx, Policy} from '@src/types/onyx';
@@ -64,11 +65,12 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
     const approverCount = approvalWorkflow.approvers.length;
     const currency = policy?.outputCurrency ?? CONST.CURRENCY.USD;
     const isNewMemberWorkflow = !!approvalWorkflow.memberWorkflow?.isConfirmed && !approvalWorkflow.memberWorkflow.destination;
-    const memberDescriptionKey = !approvalWorkflow.memberWorkflow?.isConfirmed
-        ? 'workflowsEditApprovalsPage.memberChangeDescription'
-        : isNewMemberWorkflow
-          ? 'workflowsEditApprovalsPage.memberNewWorkflowDescription'
-          : 'workflowsEditApprovalsPage.memberJoinWorkflowDescription';
+    let memberDescriptionKey: TranslationPaths = 'workflowsEditApprovalsPage.memberChangeDescription';
+    if (isNewMemberWorkflow) {
+        memberDescriptionKey = 'workflowsEditApprovalsPage.memberNewWorkflowDescription';
+    } else if (approvalWorkflow.memberWorkflow?.isConfirmed) {
+        memberDescriptionKey = 'workflowsEditApprovalsPage.memberJoinWorkflowDescription';
+    }
 
     const approverDescriptions = getApproverTitles({
         approvers: approvalWorkflow.approvers,

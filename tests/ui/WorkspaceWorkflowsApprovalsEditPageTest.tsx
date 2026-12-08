@@ -7,6 +7,7 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import Navigation from '@libs/Navigation/Navigation';
+import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 import {getIsOffline, setForceOffline} from '@libs/NetworkState';
 import Parser from '@libs/Parser';
 import {convertApprovalWorkflowRulesToWorkflows, convertPolicyEmployeesToApprovalWorkflows, INITIAL_APPROVAL_WORKFLOW} from '@libs/WorkflowUtils';
@@ -156,7 +157,11 @@ function buildConfirmedMemberDraft(isDefault = false): ApprovalWorkflowOnyx {
     };
 }
 
-const renderEditPage = (route = mockRoute) =>
+type EditPageTestRoute = Omit<typeof mockRoute, 'params'> & {
+    params: WorkspaceSplitNavigatorParamList[typeof SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_EDIT];
+};
+
+const renderEditPage = (route: EditPageTestRoute = mockRoute) =>
     render(
         <NavigationContainer>
             <Stack.Navigator>
