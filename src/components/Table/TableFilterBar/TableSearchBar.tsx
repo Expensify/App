@@ -7,6 +7,7 @@ import usePrevious from '@hooks/usePrevious';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import {getShouldSuppressBackgroundInputFocus, subscribeToShouldSuppressBackgroundInputFocus} from '@libs/ModalFocusManager';
 
 import variables from '@styles/variables';
@@ -18,12 +19,12 @@ import React, {useEffect, useLayoutEffect, useRef, useState, useSyncExternalStor
 /**
  * Renders a search input that filters table data.
  */
-type TableSearchBarProps = {
+type TableSearchBarProps = ForwardedFSClassProps & {
     /** Label and accessibility label for the search input. */
     label: string;
 };
 
-function TableSearchBar({label}: TableSearchBarProps) {
+function TableSearchBar({label, forwardedFSClass}: TableSearchBarProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const inputRef = useRef<BaseTextInputRef>(null);
@@ -70,10 +71,20 @@ function TableSearchBar({label}: TableSearchBarProps) {
             return;
         }
 
-        // Filtering to zero rows collapses the list below the persistent page header. Reset the
+        // Filters can remove the last row without changing the query. Reset the
         // old row offset so the focused input stays in the viewport while the keyboard remains open.
         listRef.current?.scrollToOffset({offset: 0, animated: false});
     }, [isEmptyResult, listRef]);
+
+    // Keep shared search edits and clearing visible, including on web where scrolling retains focus.
+    // Wait until native scroll refs are reattached after layout effects so FlashList can apply the reset.
+    useEffect(() => {
+        if (!isTextInputFocused(inputRef)) {
+            return;
+        }
+
+        listRef.current?.scrollToOffset({offset: 0, animated: false});
+    }, [activeSearchString, listRef]);
 
     const handleSearchStringChange = (text: string) => {
         updateSearchString(text);
@@ -104,6 +115,7 @@ function TableSearchBar({label}: TableSearchBarProps) {
             textInputContainerStyles={textInputContainerStyles}
             touchableInputWrapperStyle={touchableInputWrapperStyle}
             accessibilityLabel={label}
+            forwardedFSClass={forwardedFSClass}
             shouldHideClearButton={false}
             clearButtonStyle={shouldUseNarrowTableLayout ? undefined : styles.mr0}
             clearButtonIconSize={shouldUseNarrowTableLayout ? undefined : variables.iconSizeSmall}

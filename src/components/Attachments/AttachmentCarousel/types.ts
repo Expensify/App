@@ -6,9 +6,7 @@ import type {ViewToken} from '@src/types/utils/ReactNativeCompat';
 
 import type {ValueOf} from 'type-fest';
 
-type UpdatePageProps = {
-    viewableItems: ViewToken[];
-};
+type UpdatePageProps = {viewableItems: ReadonlyArray<Omit<ViewToken, 'item'> & {item: Attachment}>};
 
 type AttachmentCarouselProps = {
     /** Source is used to determine the starting index in the array of attachments */

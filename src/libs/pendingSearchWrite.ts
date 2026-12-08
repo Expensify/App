@@ -33,8 +33,22 @@ type PendingSearchWrite = {
     /** Set when a flush arrives before any write has received the barrier. */
     isFlushRequested: boolean;
 
+    /** Set by `release`. A flush can resolve the barrier before a write claims it, leaving this entry pending until the write arrives or the timeout expires. */
+    isReleased: boolean;
+
+    /** Resolves when `release` runs. Waiting on this promise leaves `consumerCount` unchanged. */
+    released: Promise<void>;
+
     /** Clears this object automatically if nothing releases it first. */
     safetyTimeoutID: ReturnType<typeof setTimeout>;
+};
+
+type FlushHold = {
+    /** Ends the hold if nothing releases it first. */
+    timeoutID: ReturnType<typeof setTimeout>;
+
+    /** Generation of the write whose flush was requested during the hold, so the release cannot flush a newer write. */
+    requestedGeneration?: number;
 };
 
 let pending: PendingSearchWrite | undefined;
@@ -68,26 +82,48 @@ function markPendingSearchWrite() {
     generationCounter += 1;
     const generation = generationCounter;
 
-    let release: () => void = () => {};
+    let resolveReleased: () => void = () => {};
     const released = new Promise<void>((resolve) => {
-        release = resolve;
+        resolveReleased = resolve;
     });
 
     // Self-clearing so a submission that never reaches a Search release point doesn't leave the skeleton up forever.
     const safetyTimeoutID = setTimeout(() => clearPending(generation), SAFETY_TIMEOUT_MS);
 
-    pending = {
+    const newPending: PendingSearchWrite = {
         barrier: () => released,
-        release,
+        release: () => {
+            newPending.isReleased = true;
+            resolveReleased();
+        },
         generation,
         consumerCount: 0,
         isFlushRequested: false,
+        isReleased: false,
+        released,
         safetyTimeoutID,
     };
+    pending = newPending;
 }
 
 function hasPendingSearchWrite(): boolean {
     return !!pending;
+}
+
+/** Whether a submit's write is held back, not yet released by a flush or the safety timeout. */
+function isSearchWriteHeld(): boolean {
+    return !!pending && !pending.isReleased;
+}
+
+/**
+ * Resolves once the held write is released, or right away when nothing is held.
+ * Unlike the barrier getters, it does not count as a consumer.
+ */
+function waitForSearchWriteRelease(): Promise<void> {
+    if (!pending || pending.isReleased) {
+        return Promise.resolve();
+    }
+    return pending.released;
 }
 
 function getPendingSearchWriteGeneration(): number | undefined {
@@ -145,9 +181,36 @@ function restartPendingSearchWriteSafetyTimeoutForGeneration(generation: number)
     pending.safetyTimeoutID = setTimeout(() => clearPending(generation), SAFETY_TIMEOUT_MS);
 }
 
+/** Set while a revealed wide pre-mount slides the RHP out, so the write does not re-render the visible list mid-slide. */
+let flushHold: FlushHold | undefined;
+
+/** Holds flushes until `releasePendingSearchWriteFlush`, or the safety timeout if the release never comes. */
+function holdPendingSearchWriteFlush() {
+    clearTimeout(flushHold?.timeoutID);
+    flushHold = {timeoutID: setTimeout(releasePendingSearchWriteFlush, SAFETY_TIMEOUT_MS), requestedGeneration: flushHold?.requestedGeneration};
+}
+
+/** Ends the hold and runs a flush that was requested during it. */
+function releasePendingSearchWriteFlush() {
+    if (!flushHold) {
+        return;
+    }
+    clearTimeout(flushHold.timeoutID);
+    const {requestedGeneration} = flushHold;
+    flushHold = undefined;
+    if (requestedGeneration === undefined || pending?.generation !== requestedGeneration) {
+        return;
+    }
+    flushPendingSearchWrite();
+}
+
 /** Resolves `pending.barrier`. Clears `pending` right away if a write already consumed it, otherwise flags `isFlushRequested` so the next one to consume it clears it instead. */
 function flushPendingSearchWrite() {
     if (!pending) {
+        return;
+    }
+    if (flushHold) {
+        flushHold.requestedGeneration = pending.generation;
         return;
     }
 
@@ -185,17 +248,23 @@ function resetForTesting() {
     }
     pending = undefined;
     watchKey = undefined;
+    clearTimeout(flushHold?.timeoutID);
+    flushHold = undefined;
 }
 
 export {
     markPendingSearchWrite,
     hasPendingSearchWrite,
+    isSearchWriteHeld,
+    waitForSearchWriteRelease,
     getPendingSearchWriteGeneration,
     acquireSearchWriteBarrier,
     consumePendingSearchWrite,
     consumePendingSearchWriteForGeneration,
     restartPendingSearchWriteSafetyTimeoutForGeneration,
     flushPendingSearchWrite,
+    holdPendingSearchWriteFlush,
+    releasePendingSearchWriteFlush,
     setSearchWriteWatchKey,
     getSearchWriteWatchKey,
     resetForTesting,

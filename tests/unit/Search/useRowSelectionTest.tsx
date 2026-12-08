@@ -21,6 +21,9 @@ const baseSelectionContext = {
 const noopSelectionActions: SearchSelectionActionsValue = {
     setCurrentSelectedTransactionReportID: () => {},
     setSelectedTransactions: () => {},
+    getSelectedTransactions: () => ({}),
+    getExcludedTransactions: () => ({}),
+    getAreAllMatchingItemsSelected: () => false,
     applySelection: () => {},
     setSelectedReports: () => {},
     removeTransaction: () => {},
@@ -36,7 +39,6 @@ function buildSelected(...keys: string[]): SelectedTransactions {
             canHold: true,
             canSplit: false,
             hasBeenSplit: false,
-            canChangeReport: false,
             isHeld: false,
             canUnhold: true,
             isFromOneTransactionReport: false,

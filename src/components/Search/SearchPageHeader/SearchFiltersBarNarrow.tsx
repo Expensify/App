@@ -1,6 +1,8 @@
+import useHorizontalSafeAreaBleed from '@components/HorizontalSafeArea/useHorizontalSafeAreaBleed';
 import type {SearchQueryJSON} from '@components/Search/types';
 import SearchFiltersSkeleton from '@components/Skeletons/SearchFiltersSkeleton';
 
+import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {SearchFilter} from '@libs/SearchUIUtils';
@@ -12,7 +14,7 @@ import {FlatList} from 'react-native';
 import type {FilterItem} from './useSearchFiltersBar';
 
 import SearchFilterBar from './SearchFilterBar';
-import SearchFiltersResetButton from './SearchFiltersResetButton';
+import SearchFiltersActionButtons from './SearchFiltersActionButtons';
 import useSearchFiltersBar from './useSearchFiltersBar';
 
 type SearchFiltersBarNarrowProps = {
@@ -21,8 +23,9 @@ type SearchFiltersBarNarrowProps = {
 
 function SearchFiltersBarNarrow({queryJSON}: SearchFiltersBarNarrowProps) {
     const styles = useThemeStyles();
+    const {pageGutter} = useLayoutSpacing();
     const scrollRef = useRef<FlatList<SearchFilter & FilterItem>>(null);
-    const {filters, hasErrors, shouldShowFiltersBarLoading, shouldShowResetFilters, resetFilters} = useSearchFiltersBar(queryJSON);
+    const {filters, hasErrors, shouldShowFiltersBarLoading, canReset, canSave, resetFilters} = useSearchFiltersBar(queryJSON);
 
     const adjustScroll = (info: {distanceFromEnd: number}) => {
         // Workaround for a known React Native bug on Android (https://github.com/facebook/react-native/issues/27504):
@@ -38,28 +41,34 @@ function SearchFiltersBarNarrow({queryJSON}: SearchFiltersBarNarrowProps) {
 
     const renderFilterItem = ({item}: {item: SearchFilter & FilterItem}) => <SearchFilterBar item={item} />;
 
-    if (hasErrors) {
-        return null;
-    }
-
-    if (shouldShowFiltersBarLoading) {
-        return <SearchFiltersSkeleton shouldAnimate />;
-    }
+    const data = shouldShowFiltersBarLoading || hasErrors ? [] : filters;
+    const {style, contentContainerStyle} = useHorizontalSafeAreaBleed({
+        style: [styles.flexRow, styles.overflowScroll, styles.flexGrow0, (!!data.length || canSave || canReset) && styles.mb4],
+        contentContainerStyle: [styles.flexRow, styles.flexGrow0, styles.gap2, pageGutter, styles.alignItemsCenter],
+        horizontal: true,
+    });
 
     return (
         <FlatList
             horizontal
             keyboardShouldPersistTaps="always"
-            style={[styles.flexRow, styles.overflowScroll, styles.flexGrow0, !!filters.length && styles.mb4]}
-            contentContainerStyle={[styles.flexRow, styles.flexGrow0, styles.gap2, styles.ph5, styles.alignItemsCenter]}
+            style={style}
+            contentContainerStyle={contentContainerStyle}
             ref={scrollRef}
             showsHorizontalScrollIndicator={false}
-            data={filters}
-            keyExtractor={(item) => item.key}
+            data={data}
+            keyExtractor={(item) => item.id}
             renderItem={renderFilterItem}
             onEndReached={adjustScroll}
             onEndReachedThreshold={0.75}
-            ListFooterComponent={shouldShowResetFilters ? <SearchFiltersResetButton onPress={resetFilters} /> : undefined}
+            ListHeaderComponent={shouldShowFiltersBarLoading ? <SearchFiltersSkeleton shouldAnimate /> : undefined}
+            ListFooterComponent={
+                <SearchFiltersActionButtons
+                    canReset={canReset}
+                    canSave={canSave}
+                    resetFilters={resetFilters}
+                />
+            }
         />
     );
 }

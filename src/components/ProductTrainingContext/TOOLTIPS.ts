@@ -15,7 +15,7 @@ const {
     HAS_FILTER_NEGATION,
     MILEAGE_RATE_AUTO_UPDATED,
     MARK_ALL_AS_READ,
-    ACCOUNT_MOVED_TO_TOP_BAR,
+    CONNECTIONS_MOVED,
 } = CONST.PRODUCT_TRAINING_TOOLTIP_NAMES;
 
 type ProductTrainingTooltipName = Exclude<
@@ -107,11 +107,12 @@ const TOOLTIPS: Record<ProductTrainingTooltipName, TooltipData> = {
         shouldShow: () => true,
         reappearsAfterMs: CONST.PRODUCT_TRAINING_TOOLTIP_REAPPEAR_WINDOW.SEVEN_DAYS,
     },
-    [ACCOUNT_MOVED_TO_TOP_BAR]: {
-        content: 'productTrainingTooltip.accountMovedToTopBar',
-        onHideTooltip: (isDismissedUsingCloseButton = false) => dismissProductTraining(ACCOUNT_MOVED_TO_TOP_BAR, isDismissedUsingCloseButton),
-        name: ACCOUNT_MOVED_TO_TOP_BAR,
-        priority: 1700,
+    [CONNECTIONS_MOVED]: {
+        content: 'productTrainingTooltip.connectionsMoved',
+        onHideTooltip: (isDismissedUsingCloseButton = false) => dismissProductTraining(CONNECTIONS_MOVED, isDismissedUsingCloseButton),
+        name: CONNECTIONS_MOVED,
+        priority: 1650,
+        // The workspace menu limits it to members who can read Connections
         shouldShow: () => true,
     },
 };

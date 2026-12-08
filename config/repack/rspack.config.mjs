@@ -8,6 +8,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 import oxcReactCompilerConfig from '../babel/oxcReactCompilerConfig.js';
+import BABEL_PACKAGES from './babelPackages.mjs';
 import SentryDebugIdPlugin from './sentryDebugIdPlugin.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -29,44 +30,6 @@ const expoPublicDefines = Object.fromEntries(
         .map((key) => [`process.env.${key}`, JSON.stringify(process.env[key])]),
 );
 
-/**
- * Packages that must stay on babel + hermes-parser: Flow-typed runtime JS (OXC/SWC can't parse
- * Flow) and packages calling `codegenNativeComponent` in shipped JS, which needs the RN preset's
- * codegen plugin to register Fabric view configs. Without it the app crashes on boot.
- */
-const BABEL_PACKAGES = [
-    // Flow-typed:
-    'react-native',
-    '@react-native',
-    '@react-native-picker/picker',
-    'deprecated-react-native-prop-types',
-    'react-native-blob-util',
-    'react-native-config',
-    'react-native-fs',
-    'react-native-image-size',
-    'react-native-pdf',
-    'shallowequal',
-    // Re.Pack's own runtime: its native-module lookup breaks on boot through the OXC chain.
-    '@callstack/repack',
-    // codegenNativeComponent in shipped JS:
-    '@expensify/react-native-live-markdown',
-    '@fullstory/react-native',
-    '@rnmapbox/maps',
-    '@sentry/react-native',
-    '@shopify/react-native-skia',
-    '@ua/react-native-airship',
-    'lottie-react-native',
-    'react-native-advanced-input-mask',
-    'react-native-gesture-handler',
-    'react-native-keyboard-controller',
-    'react-native-pager-view',
-    'react-native-plaid-link-sdk',
-    'react-native-reanimated',
-    'react-native-safe-area-context',
-    'react-native-screens',
-    'react-native-svg',
-    'react-native-webview',
-];
 const babelPackagesRegex = new RegExp(`node_modules/(${BABEL_PACKAGES.join('|')})/`);
 
 /**
@@ -90,7 +53,6 @@ export default Repack.defineRspackConfig((env) => {
             // Without this the cache reuses stale transform output after a babel, loader or .env change.
             buildDependencies: [
                 path.resolve(projectRoot, 'babel.config.js'),
-                path.resolve(projectRoot, 'config/babel/reactCompilerConfig.js'),
                 path.resolve(projectRoot, 'config/babel/oxcReactCompilerConfig.js'),
                 path.resolve(projectRoot, 'config/repack/rspack.config.mjs'),
                 path.resolve(projectRoot, 'config/repack/cjs-inline-requires-loader.mjs'),
@@ -143,7 +105,11 @@ export default Repack.defineRspackConfig((env) => {
                     include: [path.resolve(projectRoot, 'src')],
                     type: 'javascript/auto',
                     use: [
-                        {loader: path.resolve(__dirname, './cjs-inline-requires-loader.mjs')},
+                        {
+                            loader: path.resolve(__dirname, './cjs-inline-requires-loader.mjs'),
+                            // Rspack requires an options object to run a loader in a worker.
+                            ...(isDev ? {} : {parallel: true, options: {}}),
+                        },
                         {loader: path.resolve(__dirname, '../rsbuild/loaders/worklets-loader.mjs')},
                         {
                             loader: path.resolve(__dirname, '../rsbuild/loaders/oxc-react-compiler-loader.mjs'),
@@ -153,7 +119,7 @@ export default Repack.defineRspackConfig((env) => {
                                 jsx: {runtime: 'automatic', development: isDev, refresh: isDev},
                             },
                         },
-                        {loader: path.resolve(__dirname, '../rsbuild/loaders/fullstory-annotation-loader.mjs')},
+                        {loader: path.resolve(__dirname, '../rsbuild/loaders/fullstory-annotation-loader.mjs'), options: {native: true}},
                     ],
                 },
                 {
@@ -227,7 +193,6 @@ export default Repack.defineRspackConfig((env) => {
             /oxc-react-compiler-loader:/,
             /Module not found: Can't resolve '@react-native-masked-view\/masked-view'/,
             /Module not found: Can't resolve 'react-native-worklets-core'/,
-            /Module not found: Can't resolve '@shopify\/react-native-skia'/,
             /'`setUpTests` is available only in Jest environment\.'/,
             /Can't resolve 'expo-updates'/,
             /Critical dependency: require function is used in a way in which dependencies cannot be statically extracted/,

@@ -39,6 +39,7 @@ type MoneyRequestRouteName =
     | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DATE
     | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_CATEGORY
     | typeof SCREENS.MONEY_REQUEST.STEP_VENDOR
+    | typeof SCREENS.MONEY_REQUEST.STEP_REUSE_ROUTE
     | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DISTANCE_RATE
     | typeof SCREENS.MONEY_REQUEST.STEP_CONFIRMATION
     | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TAX_RATE
@@ -57,11 +58,8 @@ type MoneyRequestRouteName =
     | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_ATTENDEES
     | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_ACCOUNTANT
     | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_UPGRADE
-    | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESTINATION
     | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESTINATION_EDIT
-    | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TIME
     | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TIME_EDIT
-    | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_SUBRATE
     | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_SUBRATE_EDIT
     | typeof SCREENS.MONEY_REQUEST.DYNAMIC_EDIT_REPORT
     | typeof SCREENS.MONEY_REQUEST.DISTANCE_CREATE
@@ -96,7 +94,6 @@ function WithWritableReportOrNotFoundImpl<TProps extends WithWritableReportOrNot
     const [isLoadingApp = true] = useOnyx(ONYXKEYS.IS_LOADING_APP);
     const [reportDraft] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${route.params.reportID}`);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
-    const [betas] = useOnyx(ONYXKEYS.BETAS);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
@@ -116,7 +113,6 @@ function WithWritableReportOrNotFoundImpl<TProps extends WithWritableReportOrNot
             reportID: route.params.reportID,
             introSelected,
             conciergeChat,
-            betas,
             hasReportActions,
             currentUserAccountID,
             isSelfTourViewed: guidedSetupAndTourStatus?.isSelfTourViewed,

@@ -6,14 +6,9 @@ import type {KeyboardEventName} from 'react-native';
 import {Keyboard} from 'react-native';
 import Onyx from 'react-native-onyx';
 
-import mockUseSingleExecution from '../tests/utils/mockUseSingleExecution';
+import mockUseSingleExecution from './mockUseSingleExecution';
 
 jest.useRealTimers();
-
-jest.mock('@hooks/useAIFeaturesPromoModal', () => ({
-    __esModule: true,
-    default: jest.fn(),
-}));
 
 // The real hook relies on real navigation transitions to settle `isExecuting` (see
 // `runAfterPredictedTransition`/`TransitionTracker`), which don't happen in unit tests and would
@@ -22,6 +17,17 @@ jest.mock('@hooks/useAIFeaturesPromoModal', () => ({
 jest.mock('@hooks/useSingleExecution', () => ({
     __esModule: true,
     default: mockUseSingleExecution,
+}));
+
+// The real module subscribes to `navigationRef` as soon as it loads, which crashes every test that mocks
+// `navigationRef` without `addListener`, and it waits for navigation transitions that don't happen in unit
+// tests. Mocked globally so the callback runs right away; tests of the real one use `jest.unmock` or `jest.requireActual`.
+jest.mock('@libs/Navigation/runAfterPredictedTransition', () => ({
+    __esModule: true,
+    default: (callback: () => void) => {
+        callback();
+        return {cancel: () => {}};
+    },
 }));
 
 // Patch Keyboard.addListener to return a subscription object with .remove() so that

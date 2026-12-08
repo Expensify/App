@@ -1,16 +1,17 @@
 import Button from '@components/Button';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import ScreenWrapper from '@components/ScreenWrapper';
 import type {DomainAdminRequestRowData, DomainAdminRowData} from '@components/Tables/DomainAdminsTable';
 import DomainAdminsTable from '@components/Tables/DomainAdminsTable';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDomainDocumentTitle from '@hooks/useDomainDocumentTitle';
+import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButtonsInSeparateLine';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -69,8 +70,8 @@ function DomainAdminsPage({route}: DomainAdminsPageProps) {
     useDomainDocumentTitle(domainName, 'domain.domainAdmins');
     const {translate, formatPhoneNumber} = useLocalize();
     const styles = useThemeStyles();
+    const {pageGutter} = useLayoutSpacing();
     const theme = useTheme();
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
     const icons = useMemoizedLazyExpensifyIcons(['Gear', 'Plus', 'DotIndicator']);
 
     const [adminAccountIDs] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {
@@ -91,7 +92,7 @@ function DomainAdminsPage({route}: DomainAdminsPageProps) {
         selector: adminshipRequesterPendingActionSelector,
     });
 
-    const [personalDetails] = useOnyx(ONYXKEYS.PERSONAL_DETAILS_LIST);
+    const [personalDetails] = useAllPersonalDetails();
     const [technicalContactSettings] = useOnyx(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainAccountID}`, {
         selector: technicalContactSettingsSelector,
     });
@@ -170,6 +171,7 @@ function DomainAdminsPage({route}: DomainAdminsPageProps) {
     const headerContent = isAdmin ? (
         <View style={[styles.flexRow, styles.gap2]}>
             <Button
+                sentryLabel={CONST.SENTRY_LABEL.DOMAIN.ADMINS.ADD_ADMIN}
                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                 onPress={() => Navigation.navigate(ROUTES.DOMAIN_ADD_ADMIN.getRoute(domainAccountID))}
                 innerStyles={[shouldDisplayButtonsInSeparateLine && styles.alignItemsCenter]}
@@ -179,9 +181,10 @@ function DomainAdminsPage({route}: DomainAdminsPageProps) {
                 <Button.Text>{translate('domain.admins.addAdmin')}</Button.Text>
             </Button>
             <Button
+                sentryLabel={CONST.SENTRY_LABEL.DOMAIN.ADMINS.SETTINGS}
                 onPress={() => Navigation.navigate(ROUTES.DOMAIN_ADMINS_SETTINGS.getRoute(domainAccountID))}
                 innerStyles={[shouldDisplayButtonsInSeparateLine && styles.alignItemsCenter]}
-                style={shouldDisplayButtonsInSeparateLine ? [styles.flexGrow0, styles.mb3] : undefined}
+                style={shouldDisplayButtonsInSeparateLine && [styles.flexGrow0, styles.mb3]}
             >
                 <Button.Icon
                     src={hasSettingsErrors ? icons.DotIndicator : icons.Gear}
@@ -201,16 +204,8 @@ function DomainAdminsPage({route}: DomainAdminsPageProps) {
                 shouldShowOfflineIndicatorInWideScreen
                 testID="DomainAdminsPage"
             >
-                <HeaderWithBackButton
-                    title={translate('domain.admins.title')}
-                    onBackButtonPress={Navigation.goBack}
-                    shouldShowBackButton={shouldUseNarrowLayout}
-                    shouldUseHeadlineHeader
-                    shouldDisplayHelpButton
-                >
-                    {!shouldDisplayButtonsInSeparateLine && headerContent}
-                </HeaderWithBackButton>
-                {shouldDisplayButtonsInSeparateLine && !!headerContent && <View style={[styles.ph5, styles.flexRow, styles.gap2]}>{headerContent}</View>}
+                <HeaderCentralPane title={translate('domain.admins.title')}>{!shouldDisplayButtonsInSeparateLine && headerContent}</HeaderCentralPane>
+                {shouldDisplayButtonsInSeparateLine && !!headerContent && <View style={pageGutter}>{headerContent}</View>}
                 <DomainAdminsTable
                     domainAccountID={domainAccountID}
                     admins={admins}

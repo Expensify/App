@@ -29,6 +29,11 @@ jest.mock('@hooks/useLocalize', () =>
     })),
 );
 jest.mock('@hooks/useDocumentTitle', () => jest.fn());
+jest.mock('@react-navigation/native', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@react-navigation/native'),
+    useFocusEffect: jest.fn(),
+}));
+jest.mock('@libs/actions/HomePage', () => jest.fn());
 jest.mock('@hooks/useThemeStyles', () =>
     jest.fn(() => ({
         flex1: {},
@@ -53,18 +58,17 @@ jest.mock('@components/ScrollView', () => {
     }
     return MockScrollView;
 });
-jest.mock('@components/Navigation/NavigationTabBar', () => {
-    function MockNavigationTabBar() {
-        return null;
-    }
-    return MockNavigationTabBar;
-});
+jest.mock('@components/Navigation/TabBarBottomContent/useTabRootScreenWrapperProps', () => () => ({}));
 jest.mock('@components/Navigation/QuickCreationActionsBar', () => {
+    const ReactModule = require('react');
+    const {View: RNView} = require('react-native');
     function MockQuickCreationActionsBar() {
-        return null;
+        return ReactModule.createElement(RNView, {testID: 'quickCreationActionsBar'});
     }
     return MockQuickCreationActionsBar;
 });
+let mockShouldUseFlatNavigationBar = false;
+jest.mock('@components/Navigation/FlatNavigationBar/useShouldUseFlatNavigationBar', () => () => mockShouldUseFlatNavigationBar);
 // Rendered as a host View so `shouldShowLoadingBar` can be read back off the element's props.
 jest.mock('@components/Navigation/TopBar', () => {
     const ReactModule = require('react');
@@ -147,10 +151,9 @@ jest.mock('@pages/home/ForYouSection', () => {
     return MockForYouSection;
 });
 jest.mock('@pages/home/UpcomingTravelSection', () => mockSection('UpcomingTravelSection'));
-jest.mock('@pages/home/RecentlyAddedSection', () => mockSection('RecentlyAddedSection'), {virtual: true});
+jest.mock('@pages/home/RecentlyAddedSection', () => mockSection('RecentlyAddedSection'));
 jest.mock('@pages/home/YourSpendSection', () => mockSection('YourSpendSection'));
 jest.mock('@pages/home/InsightsSection', () => mockSection('InsightsSection'));
-jest.mock('@pages/home/DiscoverSection', () => mockSection('DiscoverSection'));
 
 const mockUseResponsiveLayout = jest.mocked(useResponsiveLayout);
 const mockUseNetwork = jest.mocked(useNetwork);
@@ -253,6 +256,7 @@ describe('HomePage', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
         mockForYouSectionMountCount = 0;
+        mockShouldUseFlatNavigationBar = false;
         setNarrowLayout();
         setIsOffline(false);
         await Onyx.clear();
@@ -277,6 +281,33 @@ describe('HomePage', () => {
 
             // Then the suggestions portal host is on the page
             expect(screen.getByTestId('portal-host-suggestions')).toBeOnTheScreen();
+        });
+    });
+
+    describe('create row', () => {
+        it('shows the create row on wide without the flat navigation bar', async () => {
+            // Given a wide layout that keeps the icon bar
+            setWideLayout();
+            await waitForBatchedUpdates();
+
+            // When the Home page renders
+            renderHomePage();
+
+            // Then the create row stays, because only the flat bar has its own Create button
+            expect(screen.getByTestId('quickCreationActionsBar')).toBeOnTheScreen();
+        });
+
+        it('hides the create row on wide with the flat navigation bar', async () => {
+            // Given a wide layout showing the flat navigation bar
+            setWideLayout();
+            mockShouldUseFlatNavigationBar = true;
+            await waitForBatchedUpdates();
+
+            // When the Home page renders
+            renderHomePage();
+
+            // Then the row is gone, since the Create button below the bar's logo opens the same actions
+            expect(screen.queryByTestId('quickCreationActionsBar')).not.toBeOnTheScreen();
         });
     });
 
@@ -374,7 +405,6 @@ describe('HomePage', () => {
                 'section-YourSpendSection',
                 'section-RecentlyAddedSection',
                 'section-InsightsSection',
-                'section-DiscoverSection',
             ]);
         });
 
@@ -398,7 +428,7 @@ describe('HomePage', () => {
 
     // Recently added moves into the right column directly below Your spend on wide layout (PRD-98653 R1/R2).
     describe('wide layout column placement', () => {
-        it('renders Discover and Recently added in the right column, not the left', async () => {
+        it('renders Recently added in the right column, not the left', async () => {
             setWideLayout();
             await waitForBatchedUpdates();
 
@@ -407,8 +437,6 @@ describe('HomePage', () => {
             const leftColumn = screen.getByTestId(LEFT_COLUMN_TEST_ID);
             const rightColumn = screen.getByTestId(RIGHT_COLUMN_TEST_ID);
 
-            expect(within(rightColumn).getByTestId('section-DiscoverSection')).toBeOnTheScreen();
-            expect(within(leftColumn).queryByTestId('section-DiscoverSection')).not.toBeOnTheScreen();
             expect(within(rightColumn).getByTestId('section-RecentlyAddedSection')).toBeOnTheScreen();
             expect(within(leftColumn).queryByTestId('section-RecentlyAddedSection')).not.toBeOnTheScreen();
         });

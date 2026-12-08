@@ -2,27 +2,41 @@ import useOnyx from '@hooks/useOnyx';
 
 import {
     isActionableVirtualExpensifyCard,
-    isCard,
+    isActiveExpensifyCard,
     isCardPendingActivate,
     isCardPendingDigitalWalletApproval,
     isCardPendingIssue,
     isCardPendingReplace,
     isCardWithCustomZeroLimit,
-    isCardWithPotentialFraud,
-    isExpensifyCard,
 } from '@libs/CardUtils';
 import {areAddressAndPersonalDetailsMissing} from '@libs/PersonalDetailsUtils';
 import {getUnresolvedCardFraudAlertAction} from '@libs/ReportUtils';
 
-import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Card} from '@src/types/onyx';
+import type {Card, ReportActions} from '@src/types/onyx';
+
+import type {OnyxCollection} from 'react-native-onyx';
 
 import {isActingAsDelegateSelector} from '@selectors/Account';
 
 function useTimeSensitiveCards() {
     const [cards] = useOnyx(ONYXKEYS.CARD_LIST);
-    const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
+    // Resolved in the selector, so other report action writes don't re-render Home.
+    const [cardIDsWithFraud] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS, {
+        selector: (reportActions: OnyxCollection<ReportActions>) => {
+            const cardIDs: Record<string, true> = {};
+            for (const card of Object.values(cards ?? {})) {
+                const fraudAlertReportID = card?.nameValuePairs?.possibleFraud?.fraudAlertReportID;
+                if (
+                    fraudAlertReportID &&
+                    !!getUnresolvedCardFraudAlertAction(card, String(fraudAlertReportID), reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${fraudAlertReportID}`])
+                ) {
+                    cardIDs[card.cardID] = true;
+                }
+            }
+            return cardIDs;
+        },
+    });
     const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
     const [isActingAsDelegate] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isActingAsDelegateSelector});
     const personalDetailsMissing = areAddressAndPersonalDetailsMissing(privatePersonalDetails);
@@ -32,24 +46,17 @@ function useTimeSensitiveCards() {
     const cardsWithFraud: Card[] = [];
     const virtualCardsNeedingPersonalDetails: Card[] = [];
     const cardsPendingDigitalWalletApproval: Card[] = [];
-    let hasActiveExpensifyCard = false;
 
     for (const card of Object.values(cards ?? {})) {
-        if (!isCard(card) || !isExpensifyCard(card) || !CONST.EXPENSIFY_CARD.ACTIVE_STATES.includes(card.state)) {
+        if (!isActiveExpensifyCard(card)) {
             continue;
         }
-
-        hasActiveExpensifyCard = true;
 
         if (isCardPendingDigitalWalletApproval(card)) {
             cardsPendingDigitalWalletApproval.push(card);
         }
 
-        const fraudAlertReportID = card.nameValuePairs?.possibleFraud?.fraudAlertReportID;
-        const reportActions = fraudAlertReportID ? allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${fraudAlertReportID}`] : undefined;
-        const hasUnresolvedFraudAction = !!fraudAlertReportID && !!getUnresolvedCardFraudAlertAction(String(fraudAlertReportID), reportActions);
-
-        if (isCardWithPotentialFraud(card) && !!fraudAlertReportID && hasUnresolvedFraudAction) {
+        if (cardIDsWithFraud?.[card.cardID]) {
             cardsWithFraud.push(card);
         }
 
@@ -90,7 +97,6 @@ function useTimeSensitiveCards() {
         shouldShowReviewCardFraud,
         shouldShowAddVirtualCardPersonalDetails,
         shouldShowConfirmDigitalWalletAddition,
-        hasActiveExpensifyCard,
         cardsNeedingShippingAddress,
         cardsNeedingActivation,
         cardsWithFraud,

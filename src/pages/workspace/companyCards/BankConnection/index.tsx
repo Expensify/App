@@ -1,13 +1,14 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import BlockingView from '@components/BlockingViews/BlockingView';
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
-import ConfirmationPage from '@components/ConfirmationPage';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import ConfirmationPageDefault from '@components/ConfirmationPage/composed/ConfirmationPageDefault';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextLink from '@components/TextLink';
 
 import useCardFeeds from '@hooks/useCardFeeds';
+import useCompanyCardConnectionError from '@hooks/useCompanyCardConnectionError';
 import useDuplicateFeedDetection from '@hooks/useDuplicateFeedDetection';
 import useImportPlaidAccounts from '@hooks/useImportPlaidAccounts';
 import useIsBlockedToAddFeed from '@hooks/useIsBlockedToAddFeed';
@@ -25,7 +26,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import WorkspaceCompanyCardsErrorConfirmation from '@pages/workspace/companyCards/WorkspaceCompanyCardsErrorConfirmation';
 
 import {updateSelectedFeed} from '@userActions/Card';
-import {setAddNewCompanyCardStepAndData} from '@userActions/CompanyCards';
+import {clearAddNewCompanyCardErrors, setAddNewCompanyCardStepAndData} from '@userActions/CompanyCards';
 import {getCompanyCardBankConnection} from '@userActions/getCompanyCardBankConnection';
 
 import CONST from '@src/CONST';
@@ -34,7 +35,7 @@ import ROUTES from '@src/ROUTES';
 import type {CompanyCardFeedWithDomainID} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 
 import openBankConnection from './openBankConnection';
 
@@ -61,10 +62,7 @@ function BankConnection({policyID, feed, title}: BankConnectionProps) {
     const [shouldBlockWindowOpen, setShouldBlockWindowOpen] = useState(false);
     const selectedBank = addNewCard?.data?.selectedBank;
     const bankName = feed ? getBankName(getCompanyCardFeed(feed)) : (addNewCard?.data?.plaidConnectedFeed ?? selectedBank);
-    const {isNewFeedConnected, newFeed} = useMemo(
-        () => checkIfNewFeedConnected(prevFeedsData ?? {}, cardFeeds ?? {}, addNewCard?.data?.plaidConnectedFeed),
-        [addNewCard?.data?.plaidConnectedFeed, cardFeeds, prevFeedsData],
-    );
+    const {isNewFeedConnected, newFeed} = checkIfNewFeedConnected(prevFeedsData ?? {}, cardFeeds ?? {}, addNewCard?.data?.plaidConnectedFeed);
     const {isOffline} = useNetwork();
     const plaidToken = addNewCard?.data?.publicToken ?? assignCard?.cardToAssign?.plaidAccessToken;
     const {updateBrokenConnection, isFeedConnectionBroken} = useUpdateFeedBrokenConnection({policyID, feed});
@@ -72,21 +70,25 @@ function BankConnection({policyID, feed, title}: BankConnectionProps) {
 
     const url = getCompanyCardBankConnection(policyID, bankName, feed);
     const isFeedExpired = feed ? isSelectedFeedExpired(cardFeeds?.[feed]) : false;
+    const feedExpiration = feed ? cardFeeds?.[feed]?.expiration : undefined;
+    const isFeedLoading = !!feed && !!cardFeeds?.[feed]?.status?.isLoading;
+    // null until the popup auto-opens, since the expiration itself can be undefined
+    const expirationAtAutoOpenRef = useRef<number | undefined | null>(null);
     const headerTitleAddCards = translate('workspace.companyCards.addCards');
     const headerTitle = feed ? translate('workspace.companyCards.assignCard') : headerTitleAddCards;
-    const isNewFeedHasError = !!(newFeed && cardFeeds?.[newFeed]?.errors);
+    const {errorMessage, hasError: isNewFeedHasError} = useCompanyCardConnectionError({cardFeeds, addNewCard, newFeed, isAddingNewCard: !feed});
     // importPlaidAccounts only writes these errors while repairing an existing feed, so the add-card flow ignores them
     const hasImportError = !!feed && !isEmptyObject(assignCard?.errors);
     const onImportPlaidAccounts = useImportPlaidAccounts(policyID);
     const {isBlockedToAddNewFeeds, isAllFeedsResultLoading} = useIsBlockedToAddFeed(policyID);
     const {checkForDuplicateFeed} = useDuplicateFeedDetection({policyID, isPlaid});
 
-    const onOpenBankConnectionFlow = useCallback(() => {
+    const onOpenBankConnectionFlow = () => {
         if (!url) {
             return;
         }
         customWindow = openBankConnection(url);
-    }, [url]);
+    };
 
     useEffect(() => {
         if (!policyID || !isBlockedToAddNewFeeds || feed) {
@@ -106,13 +108,20 @@ function BankConnection({policyID, feed, title}: BankConnectionProps) {
             return;
         }
 
+        clearAddNewCompanyCardErrors();
         setAddNewCompanyCardStepAndData({step: CONST.COMPANY_CARDS.STEP.SELECT_BANK});
     };
 
     const CustomSubtitle = (
         <Text style={[styles.textAlignCenter, styles.textSupporting]}>
             {bankName && translate(`workspace.moreFeatures.companyCards.pendingBankDescription`, addNewCard?.data?.plaidConnectedFeedName ?? bankName)}
-            <TextLink onPress={onOpenBankConnectionFlow}>{translate('workspace.moreFeatures.companyCards.pendingBankLink')}</TextLink>.
+            <TextLink
+                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.PENDING_BANK_LINK}
+                onPress={onOpenBankConnectionFlow}
+            >
+                {translate('workspace.moreFeatures.companyCards.pendingBankLink')}
+            </TextLink>
+            .
         </Text>
     );
 
@@ -130,8 +139,8 @@ function BankConnection({policyID, feed, title}: BankConnectionProps) {
         // Handle assign card flow
         if (feed) {
             if (!isFeedExpired) {
-                customWindow?.close();
                 if (isFeedConnectionBroken) {
+                    customWindow?.close();
                     updateBrokenConnection();
                     Navigation.closeRHPFlow();
                     return;
@@ -140,15 +149,25 @@ function BankConnection({policyID, feed, title}: BankConnectionProps) {
                 // The panel closes and the admin assigns the card again on the reconnected feed. During a refresh the
                 // panel stays open because RefreshCardFeedConnectionPage closes it once the reconnect completes.
                 if (!assignCard?.isRefreshing) {
+                    customWindow?.close();
                     Navigation.closeRHPFlow();
                     return;
                 }
             }
-            if (isPlaid) {
+            // A feed load can change the expiration too, so the popup waits for fresh data before recording it.
+            if (isPlaid || isFeedLoading) {
+                return;
+            }
+            // Auto-open once per mount so reruns don't reload a login in progress. A new expiration means the login finished.
+            if (expirationAtAutoOpenRef.current !== null) {
+                if (expirationAtAutoOpenRef.current !== feedExpiration) {
+                    customWindow?.close();
+                }
                 return;
             }
             if (url) {
                 customWindow = openBankConnection(url);
+                expirationAtAutoOpenRef.current = feedExpiration;
                 return;
             }
         }
@@ -189,6 +208,8 @@ function BankConnection({policyID, feed, title}: BankConnectionProps) {
         url,
         feed,
         isFeedExpired,
+        feedExpiration,
+        isFeedLoading,
         isOffline,
         assignCard?.isRefreshing,
         isPlaid,
@@ -203,14 +224,13 @@ function BankConnection({policyID, feed, title}: BankConnectionProps) {
     const getContent = () => {
         if (hasImportError) {
             return (
-                <ConfirmationPage
+                <ConfirmationPageDefault
                     heading={translate('workspace.companyCards.error.feedCouldNotBeLoadedTitle')}
                     description={translate('common.genericErrorMessage')}
                     illustration={illustrations.BrokenCompanyCardBankConnection}
                     illustrationStyle={styles.errorStateCardIllustration}
-                    containerStyle={styles.h100}
-                    shouldShowButton
                     buttonText={translate('common.buttonConfirm')}
+                    buttonSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.FEED_LOAD_ERROR_CONFIRM}
                     onButtonPress={() => Navigation.closeRHPFlow()}
                 />
             );
@@ -220,6 +240,7 @@ function BankConnection({policyID, feed, title}: BankConnectionProps) {
                 <WorkspaceCompanyCardsErrorConfirmation
                     policyID={policyID}
                     newFeed={newFeed}
+                    errorMessage={errorMessage}
                 />
             );
         }
@@ -249,7 +270,7 @@ function BankConnection({policyID, feed, title}: BankConnectionProps) {
             testID="BankConnection"
             enableEdgeToEdgeBottomSafeAreaPadding
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={title ?? headerTitle}
                 onBackButtonPress={handleBackButtonPress}
             />

@@ -1,6 +1,7 @@
 import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 
 import usePolicyConnectionsPrefetch from '@hooks/usePolicyConnectionsPrefetch';
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import type {ComponentType} from 'react';
 
@@ -30,15 +31,12 @@ type WithPolicyConnectionsImplProps<TProps extends WithPolicyConnectionsProps> =
  * For other policies, the connections data needs to be fetched when it's needed.
  */
 function WithPolicyConnectionsImpl<TProps extends WithPolicyConnectionsProps>({WrappedComponent, shouldBlockView, ...props}: WithPolicyConnectionsImplProps<TProps>) {
-    const {
-        isFetchNeeded: isConnectionDataFetchNeeded,
-        isLoadingFetchedFlag: isOnyxDataLoading,
-        hasBeenFetched: hasConnectionsDataBeenFetched,
-    } = usePolicyConnectionsPrefetch(props.policy, true);
+    const {isFetchNeeded: isConnectionDataFetchNeeded, hasBeenFetched: hasConnectionsDataBeenFetched} = usePolicyConnectionsPrefetch(props.policy, true);
+    const {shouldUseNarrowLayout} = useResponsiveLayout();
     const isFetchingData = isConnectionDataFetchNeeded && !!props.policy?.id && !isBoolean(hasConnectionsDataBeenFetched);
 
-    if ((isFetchingData || isOnyxDataLoading) && shouldBlockView) {
-        return <FullScreenLoadingIndicator />;
+    if (isFetchingData && shouldBlockView) {
+        return <FullScreenLoadingIndicator shouldUseGoBackButton={shouldUseNarrowLayout} />;
     }
 
     return (

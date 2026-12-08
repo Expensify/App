@@ -3,7 +3,7 @@ import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeed
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import type {OverlayStylesParams} from '@styles/index';
+import type {OverlayEdgeBand, OverlayPositionValue, OverlayStylesParams} from '@styles/index';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
@@ -21,16 +21,33 @@ type BaseOverlayProps = {
     progress?: OverlayStylesParams;
 
     /** Overlay position from the left edge of the container */
-    positionLeftValue?: number | Animated.Value | Animated.AnimatedAddition<number>;
+    positionLeftValue?: OverlayPositionValue;
 
     /** Overlay position from the right edge of the container */
-    positionRightValue?: number | Animated.Value | Animated.AnimatedAddition<number>;
+    positionRightValue?: OverlayPositionValue;
+
+    /** Peak opacity the overlay fades to, defaults to variables.overlayOpacity */
+    maxOpacity?: number;
+
+    /** Confines the overlay to a strip along the container's top or bottom edge. Covers the full height when omitted */
+    edgeBand?: OverlayEdgeBand;
+
+    /** Stays positioned and pressable, just paints nothing. */
+    transparent?: boolean;
 };
 
 const defaultPositionLeftValue = -2 * variables.sideBarWidth;
 
 // The default value of positionLeftValue is equal to -2 * variables.sideBarWidth, because we need to stretch the overlay to cover the sidebar and the translate animation distance.
-function BaseOverlay({onPress, progress, positionLeftValue = defaultPositionLeftValue, positionRightValue = 0}: BaseOverlayProps) {
+function BaseOverlay({
+    onPress,
+    progress,
+    positionLeftValue = defaultPositionLeftValue,
+    positionRightValue = 0,
+    edgeBand,
+    maxOpacity = variables.overlayOpacity,
+    transparent = false,
+}: BaseOverlayProps) {
     const styles = useThemeStyles();
     const {current} = useCardAnimation();
     const {translate} = useLocalize();
@@ -39,7 +56,13 @@ function BaseOverlay({onPress, progress, positionLeftValue = defaultPositionLeft
         <Animated.View
             id="BaseOverlay"
             aria-hidden
-            style={[styles.pFixed, styles.t0, styles.b0, styles.overlayBackground, styles.overlayStyles({progress: progress ?? current.progress, positionLeftValue, positionRightValue})]}
+            style={[
+                styles.pFixed,
+                // Overlays shorter than the 30px top bar (the floating RHP gap bands) would otherwise leak a pressable area onto the card below.
+                styles.overflowHidden,
+                !transparent && styles.overlayBackground,
+                styles.overlayStyles({progress: progress ?? current.progress, positionLeftValue, positionRightValue, edgeBand, maxOpacity}),
+            ]}
         >
             <View style={[styles.flex1, styles.flexColumn]}>
                 {/* In the latest Electron version buttons can't be both clickable and draggable.
@@ -47,6 +70,7 @@ function BaseOverlay({onPress, progress, positionLeftValue = defaultPositionLeft
              we have 30px draggable ba at the top and the rest of the dimmed area is clickable. On other devices,
              everything behaves normally like one big pressable */}
                 <PressableWithoutFeedback
+                    sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_OVERLAY.CLOSE}
                     style={[styles.draggableTopBar, styles.boxShadowNone, styles.cursorAuto]}
                     onPress={onPress}
                     accessibilityLabel={translate('common.close')}
@@ -55,6 +79,7 @@ function BaseOverlay({onPress, progress, positionLeftValue = defaultPositionLeft
                     tabIndex={-1}
                 />
                 <PressableWithoutFeedback
+                    sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_OVERLAY.CLOSE}
                     style={[styles.flex1, styles.boxShadowNone, styles.cursorAuto]}
                     onPress={onPress}
                     accessibilityLabel={translate('common.close')}

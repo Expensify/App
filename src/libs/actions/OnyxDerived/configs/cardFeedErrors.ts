@@ -4,10 +4,10 @@ import {
     forEachAssignedCard,
     getCardFeedWithDomainID,
     isBrokenConnectionPastDismissThreshold,
+    hasCardConnectionIssue,
     isCardConnectionBroken,
     isLastScrapePastDismissThreshold,
     isPersonalCard,
-    isPersonalCardBrokenConnection,
 } from '@libs/CardUtils';
 
 import createOnyxDerivedValueConfig from '@userActions/OnyxDerived/createOnyxDerivedValueConfig';
@@ -27,6 +27,7 @@ const DEFAULT_CARD_FEED_ERROR_STATE: CardFeedErrorState = {
     hasWorkspaceErrors: false,
     isFeedConnectionBroken: false,
     shouldPromptBrokenConnection: false,
+    hasFeedConnectionIssue: false,
 };
 
 function getShouldShowRBR(state: Partial<CardFeedErrorState>): boolean {
@@ -74,19 +75,8 @@ export default createOnyxDerivedValueConfig({
             // update), so they stay actionable no matter how old the connection is. The error itself stays on the card.
             const isPastDismissThreshold = isLastScrapePastDismissThreshold(card);
             const hasCardErrors = (!isPastDismissThreshold && !isEmptyObject(card.errors)) || !isEmptyObject(card.errorFields);
-            const cardErrors = {
-                ...(hasCardErrors
-                    ? {
-                          [card.cardID]: {
-                              errors: card.errors,
-                              errorFields: card.errorFields,
-                              pendingAction: card.pendingAction,
-                          },
-                      }
-                    : {}),
-            } as Record<string, CardErrors>;
 
-            const isFeedConnectionBroken = isPersonalCardBrokenConnection(card) && !isPastDismissThreshold;
+            const isFeedConnectionBroken = hasCardConnectionIssue(card) && !isPastDismissThreshold;
             // Track personal cards with broken feed connection
             if (isFeedConnectionBroken) {
                 personalCardsWithBrokenConnection[card.cardID] = card;
@@ -96,8 +86,9 @@ export default createOnyxDerivedValueConfig({
                 // A personal card is fixed from its own details page, which reads the card directly, so there is no
                 // separate capability signal to preserve here. Prompting follows the same grace period.
                 shouldPromptBrokenConnection: isFeedConnectionBroken,
-                hasFeedErrors: !isEmptyObject(cardErrors),
+                hasFeedErrors: hasCardErrors,
                 hasWorkspaceErrors: false,
+                hasFeedConnectionIssue: hasCardConnectionIssue(card),
             };
             const shouldShowRBR = getShouldShowRBR(newFeedState);
 
@@ -156,6 +147,7 @@ export default createOnyxDerivedValueConfig({
                 shouldPromptBrokenConnection: shouldPromptBrokenConnection || previousFeedErrors.shouldPromptBrokenConnection,
                 hasFeedErrors: hasFeedErrors || previousFeedErrors.hasFeedErrors,
                 hasWorkspaceErrors: hasWorkspaceErrors || previousFeedErrors.hasWorkspaceErrors,
+                hasFeedConnectionIssue: hasCardConnectionIssue(card) || previousFeedErrors.hasFeedConnectionIssue,
             };
 
             const shouldShowRBR = getShouldShowRBR(newFeedState) || previousFeedErrors.shouldShowRBR;
@@ -182,11 +174,13 @@ export default createOnyxDerivedValueConfig({
             allFeedsState.shouldPromptBrokenConnection ||= newFeedState.shouldPromptBrokenConnection;
             allFeedsState.hasFeedErrors ||= newFeedState.hasFeedErrors;
             allFeedsState.hasWorkspaceErrors ||= newFeedState.hasWorkspaceErrors;
+            allFeedsState.hasFeedConnectionIssue ||= newFeedState.hasFeedConnectionIssue;
 
             cardTypeState.isFeedConnectionBroken ||= newFeedState.isFeedConnectionBroken;
             cardTypeState.shouldPromptBrokenConnection ||= newFeedState.shouldPromptBrokenConnection;
             cardTypeState.hasFeedErrors ||= newFeedState.hasFeedErrors;
             cardTypeState.hasWorkspaceErrors ||= newFeedState.hasWorkspaceErrors;
+            cardTypeState.hasFeedConnectionIssue ||= newFeedState.hasFeedConnectionIssue;
 
             shouldShowRbrForWorkspaceAccountID[workspaceAccountID] ||= shouldShowRBR;
             shouldShowRbrForFeedNameWithDomainID[feedNameWithDomainID] ||= shouldShowRBR;

@@ -1,7 +1,9 @@
-import type {RefObject} from 'react';
-import type {FlatList} from 'react-native';
+import type ActionListRefType from '@pages/inbox/ActionListTypes';
 
-/** Ref to the underlying list instance attached via `ref={}`. */
-type FlatListRefType = RefObject<FlatList<unknown> | null> | null;
+import type {FlashListProps} from '@shopify/flash-list';
 
-export default FlatListRefType;
+/** A FlashList viewability handler that doesn't read the items, so it fits a list of any item type */
+type ViewableItemsChangedHandler = NonNullable<FlashListProps<unknown>['onViewableItemsChanged']>;
+
+export default ActionListRefType;
+export type {ViewableItemsChangedHandler};

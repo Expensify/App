@@ -1,13 +1,22 @@
 import {render} from '@testing-library/react-native';
 
+import {getSharedGroupUnion} from '@components/Search/hooks/useSharedGroupUnion';
 import SearchBulkActionsButton from '@components/Search/SearchBulkActionsButton';
-import type {SelectedTransactions} from '@components/Search/types';
+import type {SearchQueryJSON, SelectedTransactions} from '@components/Search/types';
 
+import type * as UseSearchBulkActionsModule from '@hooks/useSearchBulkActions';
+
+import {getFooterConvertedAmounts} from '@libs/actions/Search';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
+import type {SearchGroupKey} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
+import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
+import type {ViolationName} from '@src/types/onyx/TransactionViolation';
 
 import React from 'react';
+
+import {buildTransactionRow} from '../../utils/collections/searchListItems';
 
 type MockBulkActionBarProps = {
     selectedCount: number;
@@ -22,12 +31,18 @@ type MockButtonProps = {
 const mockBulkActionBar = jest.fn<null, [MockBulkActionBarProps]>(() => null);
 const mockButtonWithDropdownMenu = jest.fn<null, [MockButtonProps]>(() => null);
 let mockExcludedTransactions: SelectedTransactions = {};
+let mockSearchData: Record<string, unknown> = {};
+let mockSearchQueryJSON: SearchQueryJSON | undefined;
 let mockSearchCount: number | undefined;
 let mockSearchReportCount: number | undefined;
 let mockSearchIsLoading = false;
 let mockIsOffline = false;
+let mockSelectedTransactions: SelectedTransactions = {tx1: makeTransaction()};
 let mockAreAllMatchingItemsSelected = true;
 let mockShouldUseNarrowLayout = false;
+// The converted figures the server answered, which the shared groups' union count is read from
+let mockFooterConversion: unknown;
+let mockSearchCurrency: string | undefined = 'USD';
 
 jest.mock('@components/BulkActionBar', () => ({
     __esModule: true,
@@ -37,10 +52,7 @@ jest.mock('@components/ButtonWithDropdownMenu', () => ({
     __esModule: true,
     default: (props: MockButtonProps) => mockButtonWithDropdownMenu(props),
 }));
-jest.mock('@components/DecisionModal', () => () => null);
-jest.mock('@components/HoldOrRejectEducationalModal', () => () => null);
-jest.mock('@components/HoldSubmitterEducationalModal', () => () => null);
-jest.mock('@components/ReportPDFDownloadModal', () => () => null);
+jest.mock('@components/Modal/FileDownloadModal', () => () => null);
 jest.mock('@components/KYCWall', () => ({
     __esModule: true,
     default: ({children}: {children: (triggerKYCFlow: jest.Mock, buttonRef: React.RefObject<null>) => React.ReactNode}) => children(jest.fn(), {current: null}),
@@ -64,11 +76,21 @@ jest.mock('@hooks/useResponsiveLayout', () => ({
     default: () => ({shouldUseNarrowLayout: mockShouldUseNarrowLayout, isSmallScreenWidth: mockShouldUseNarrowLayout}),
 }));
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({__esModule: true, default: () => ({accountID: 1})}));
-jest.mock('@hooks/useOnyx', () => ({__esModule: true, default: () => [undefined]}));
+jest.mock('@hooks/useOnyx', () => ({
+    __esModule: true,
+    default: (key: string, options?: {selector?: (value: unknown) => unknown}) =>
+        key === 'searchFooterConversion' && options?.selector ? [options.selector(mockFooterConversion)] : [undefined],
+}));
+jest.mock('@libs/actions/Search', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/Search'),
+    getFooterConvertedAmounts: jest.fn(),
+}));
 jest.mock('@hooks/usePolicy', () => ({__esModule: true, default: () => undefined}));
 jest.mock('@hooks/useSortedActiveAdminPolicies', () => ({__esModule: true, default: () => []}));
 jest.mock('@hooks/useSearchBulkActions', () => ({
     __esModule: true,
+    // The shared groups' union is built from the selection the way an export builds its query, so those stay real
+    getTemplateGroupExportQuery: jest.requireActual<typeof UseSearchBulkActionsModule>('@hooks/useSearchBulkActions').getTemplateGroupExportQuery,
     default: () => ({
         headerButtonsOptions: [],
         dropdownButtonsOptions: [],
@@ -76,17 +98,16 @@ jest.mock('@hooks/useSearchBulkActions', () => ({
         selectedTransactionReportIDs: [],
         selectedReportIDs: [],
         businessBankAccountOptions: [],
-        emptyReportsCount: 0,
         isDuplicateOptionVisible: false,
         isDuplicateReportOptionVisible: false,
         allTransactions: {},
         allReports: {},
-        searchData: {},
+        searchData: mockSearchData,
     }),
 }));
 jest.mock('@components/Search/SearchContext', () => ({
     useSearchSelectionContext: () => ({
-        selectedTransactions: {tx1: {isSelected: true, reportID: 'report1'}},
+        selectedTransactions: mockSelectedTransactions,
         excludedTransactions: mockExcludedTransactions,
         selectedReports: [],
         areAllMatchingItemsSelected: mockAreAllMatchingItemsSelected,
@@ -95,8 +116,12 @@ jest.mock('@components/Search/SearchContext', () => ({
         clearSelectedTransactions: jest.fn(),
     }),
     useSearchResultsContext: () => ({
-        currentSearchResults: {search: {count: mockSearchCount, reportCount: mockSearchReportCount, isLoading: mockSearchIsLoading}},
+        currentSearchResults: {
+            search: {count: mockSearchCount, reportCount: mockSearchReportCount, isLoading: mockSearchIsLoading, currency: mockSearchCurrency},
+            data: mockSearchData,
+        },
     }),
+    useSearchQueryContext: () => ({currentSearchKey: undefined, currentSearchQueryJSON: mockSearchQueryJSON}),
 }));
 jest.mock('@libs/ReportUtils', () => {
     const reportUtils: unknown = jest.requireActual('@libs/ReportUtils');
@@ -113,19 +138,18 @@ if (!queryJSON || !reportQueryJSON) {
     throw new Error('Expected the search queries to be valid');
 }
 
-function makeTransaction(): SelectedTransactions[string] {
+function makeTransaction(reportID = 'report1'): SelectedTransactions[string] {
     return {
         isSelected: true,
         canReject: false,
         canHold: false,
         canSplit: false,
         hasBeenSplit: false,
-        canChangeReport: false,
         isHeld: false,
         canUnhold: false,
         isFromOneTransactionReport: false,
         action: CONST.SEARCH.ACTION_TYPES.VIEW,
-        reportID: 'report1',
+        reportID,
         policyID: 'policy1',
         amount: 100,
         displayAmount: 100,
@@ -151,14 +175,17 @@ function getButtonProps(): MockButtonProps {
     return {customText: props.customText, isLoading: props.isLoading};
 }
 
-describe('SearchBulkActionsButton all-matching label', () => {
+describe('SearchBulkActionsButton all-matching count', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockExcludedTransactions = {};
+        mockSelectedTransactions = {tx1: makeTransaction()};
+        mockSearchData = {};
         mockSearchCount = undefined;
         mockSearchReportCount = undefined;
         mockSearchIsLoading = false;
         mockIsOffline = false;
+        mockSelectedTransactions = {tx1: makeTransaction()};
         mockAreAllMatchingItemsSelected = true;
         mockShouldUseNarrowLayout = false;
     });
@@ -215,6 +242,53 @@ describe('SearchBulkActionsButton all-matching label', () => {
         expect(getButtonProps()).toEqual({customText: 'workspace.common.selected:1', isLoading: false});
     });
 
+    it('counts the rows of a group checked through its header as the whole group, including the rows not loaded', () => {
+        // Given a 692-expense group checked through its header with two rows loaded, next to an expense of another group
+        const groupKey = `${CONST.SEARCH.GROUP_PREFIX}2026_10_07`;
+        mockAreAllMatchingItemsSelected = false;
+        mockSearchData = {[groupKey]: {count: 692, total: 12990, currency: CONST.CURRENCY.USD}};
+        mockSelectedTransactions = {
+            tx1: {...makeTransaction(), groupKey, isSelectedViaGroup: true},
+            tx2: {...makeTransaction(), groupKey, isSelectedViaGroup: true},
+            tx3: {...makeTransaction(), groupKey: `${CONST.SEARCH.GROUP_PREFIX}2026_10_03`},
+        };
+
+        // When the bar shows that selection
+        render(<SearchBulkActionsButton queryJSON={queryJSON} />);
+
+        // Then it counts the whole group plus the other expense, as an export covers them
+        expect(getBarProps()).toEqual({selectedCount: 693, isSelectedCountLoading: false});
+    });
+
+    it('subtracts one expense for a row excluded from Select all after its group was checked through the header', () => {
+        // Given Select all with one row unchecked, which still carries the claim of the header that checked it
+        const groupKey = `${CONST.SEARCH.GROUP_PREFIX}2026_10_07`;
+        mockSearchCount = 694;
+        mockSearchData = {[groupKey]: {count: 692, total: 12990, currency: CONST.CURRENCY.USD}};
+        mockExcludedTransactions = {tx2: {...makeTransaction(), groupKey, isSelectedViaGroup: true}};
+
+        // When the bar shows the selection
+        render(<SearchBulkActionsButton queryJSON={queryJSON} />);
+
+        // Then only that row leaves the count, since the rest of its group stays selected
+        expect(getBarProps()).toEqual({selectedCount: 693, isSelectedCountLoading: false});
+    });
+
+    it('counts a row checked again inside a group excluded whole from Select all', () => {
+        // Given Select all over ten expenses, a five-expense group excluded whole, and one of its rows checked again
+        const groupKey = `${CONST.SEARCH.GROUP_PREFIX}2026_10_07`;
+        mockSearchCount = 10;
+        mockSearchData = {[groupKey]: {count: 5, total: 500, currency: CONST.CURRENCY.USD}};
+        mockExcludedTransactions = {[groupKey]: makeTransaction()};
+        mockSelectedTransactions = {tx1: {...makeTransaction(), groupKey}};
+
+        // When the bar shows the selection
+        render(<SearchBulkActionsButton queryJSON={queryJSON} />);
+
+        // Then the row counts alongside the five expenses still selected, as its checkbox shows
+        expect(getBarProps()).toEqual({selectedCount: 6, isSelectedCountLoading: false});
+    });
+
     it('keeps loading when an exclusion exists before the count arrives', () => {
         mockSearchIsLoading = true;
         mockExcludedTransactions = {tx2: makeTransaction()};
@@ -245,11 +319,21 @@ describe('SearchBulkActionsButton all-matching label', () => {
         // `count` is the expense total; `reportCount` is the matching-report total the Reports tab must show.
         mockSearchCount = 320;
         mockSearchReportCount = 50;
-        mockExcludedTransactions = {tx2: makeTransaction()};
 
         render(<SearchBulkActionsButton queryJSON={reportQueryJSON} />);
 
         expect(getBarProps()).toEqual({selectedCount: 50, isSelectedCountLoading: false});
+    });
+
+    it('subtracts excluded reports from the server report count', () => {
+        mockSearchCount = 320;
+        mockSearchReportCount = 50;
+        mockSelectedTransactions = {tx1: makeTransaction('report1'), tx2: makeTransaction('report2')};
+        mockExcludedTransactions = {tx3: makeTransaction('report3'), tx4: makeTransaction('report3')};
+
+        render(<SearchBulkActionsButton queryJSON={reportQueryJSON} />);
+
+        expect(getBarProps()).toEqual({selectedCount: 49, isSelectedCountLoading: false});
     });
 
     it('falls back to the loaded report count for expense reports offline before the report count arrives', () => {
@@ -258,5 +342,190 @@ describe('SearchBulkActionsButton all-matching label', () => {
         render(<SearchBulkActionsButton queryJSON={reportQueryJSON} />);
 
         expect(getBarProps()).toEqual({selectedCount: 1, isSelectedCountLoading: false});
+    });
+});
+
+describe('SearchBulkActionsButton group selection label', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockExcludedTransactions = {};
+        mockSelectedTransactions = {};
+        mockSearchData = {};
+        mockSearchCount = undefined;
+        mockSearchIsLoading = false;
+        mockIsOffline = false;
+        mockAreAllMatchingItemsSelected = false;
+        mockShouldUseNarrowLayout = false;
+    });
+
+    const selectGroups = (...keys: string[]) => {
+        mockSelectedTransactions = Object.fromEntries(keys.map((key) => [key, makeTransaction()]));
+    };
+
+    it('counts the expenses a selected settlement group holds', () => {
+        // Given a selected settlement that holds 12 expenses
+        mockSearchData = {[`${CONST.SEARCH.GROUP_PREFIX}cleared`]: {count: 12}};
+        selectGroups(`${CONST.SEARCH.GROUP_PREFIX}cleared`);
+
+        // When the selection count renders
+        render(<SearchBulkActionsButton queryJSON={queryJSON} />);
+
+        // Then the count reflects the expenses inside the settlement
+        expect(getBarProps().selectedCount).toBe(12);
+    });
+
+    it('counts a selected cash back group as one item even though it holds no expenses', () => {
+        // Given a selected cash back row, which holds no expenses
+        mockSearchData = {[`${CONST.SEARCH.GROUP_PREFIX}cashBack`]: {count: 0, isCashBack: true}};
+        selectGroups(`${CONST.SEARCH.GROUP_PREFIX}cashBack`);
+
+        // When the selection count renders
+        render(<SearchBulkActionsButton queryJSON={queryJSON} />);
+
+        // Then it still counts as one selected item, so the header never says 0 selected
+        expect(getBarProps().selectedCount).toBe(1);
+    });
+
+    it('keeps the all-matching count when the cash back row is unchecked after selecting all', () => {
+        // Given every match is selected and the cash back row is then unchecked
+        mockAreAllMatchingItemsSelected = true;
+        mockSearchCount = 50;
+        mockSearchData = {[`${CONST.SEARCH.GROUP_PREFIX}cashBack`]: {count: 0, isCashBack: true}};
+        mockExcludedTransactions = {[`${CONST.SEARCH.GROUP_PREFIX}cashBack`]: makeTransaction()};
+
+        // When the selection count renders
+        render(<SearchBulkActionsButton queryJSON={queryJSON} />);
+
+        // Then nothing is taken off the server count, because that count only sums expenses and the credit holds none
+        expect(getBarProps().selectedCount).toBe(50);
+    });
+
+    it('adds the cash back row to the expenses of the settlements selected alongside it', () => {
+        // Given a cash back row selected alongside a settlement of 12 expenses
+        mockSearchData = {
+            [`${CONST.SEARCH.GROUP_PREFIX}cashBack`]: {count: 0, isCashBack: true},
+            [`${CONST.SEARCH.GROUP_PREFIX}cleared`]: {count: 12},
+        };
+        selectGroups(`${CONST.SEARCH.GROUP_PREFIX}cashBack`, `${CONST.SEARCH.GROUP_PREFIX}cleared`);
+
+        // When the selection count renders
+        render(<SearchBulkActionsButton queryJSON={queryJSON} />);
+
+        // Then the cash back row adds one to the settlement's expenses
+        expect(getBarProps().selectedCount).toBe(13);
+    });
+});
+
+describe('SearchBulkActionsButton with violation groups that share an expense', () => {
+    const missingCategoryKey: SearchGroupKey = `${CONST.SEARCH.GROUP_PREFIX}${CONST.VIOLATIONS.MISSING_CATEGORY}`;
+    const receiptRequiredKey: SearchGroupKey = `${CONST.SEARCH.GROUP_PREFIX}${CONST.VIOLATIONS.RECEIPT_REQUIRED}`;
+    const violationQueryJSON = buildSearchQueryJSON(`type:expense group-by:${CONST.SEARCH.GROUP_BY.VIOLATION}`);
+    if (!violationQueryJSON) {
+        throw new Error('Expected the violation query to be valid');
+    }
+
+    const renderButton = () => render(<SearchBulkActionsButton queryJSON={violationQueryJSON} />);
+
+    /** The search data the bar reads, typed so the test can build the same union the footer asks for. */
+    let unionSearchData: SearchResultDataType = {};
+
+    /** The hash the footer asks the union under, which the bar reads the answer by. */
+    const getUnionHash = () => {
+        const union = getSharedGroupUnion(violationQueryJSON, mockSelectedTransactions, unionSearchData, false);
+        if (!union) {
+            throw new Error('Expected a union for the selected groups');
+        }
+        return union.unionQueryJSON.hash;
+    };
+
+    /** An expense checked on its own, carrying the violation it is grouped by. */
+    const makeLooseExpense = (key: string, violationName: ViolationName): SelectedTransactions[string] => ({
+        ...makeTransaction(),
+        transaction: buildTransactionRow(3, key, {violations: [{name: violationName, type: CONST.VIOLATION_TYPES.VIOLATION}]}),
+    });
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockExcludedTransactions = {};
+        mockSearchCount = 3;
+        mockSearchIsLoading = false;
+        mockIsOffline = false;
+        mockAreAllMatchingItemsSelected = false;
+        mockShouldUseNarrowLayout = false;
+        mockFooterConversion = undefined;
+        mockSearchCurrency = 'USD';
+        mockSearchQueryJSON = violationQueryJSON;
+        // Missing category holds X and Y, and Receipt required holds X as well
+        unionSearchData = {};
+        unionSearchData[missingCategoryKey] = {violation: CONST.VIOLATIONS.MISSING_CATEGORY, count: 2, total: 6000, currency: 'USD'};
+        unionSearchData[receiptRequiredKey] = {violation: CONST.VIOLATIONS.RECEIPT_REQUIRED, count: 1, total: 5000, currency: 'USD'};
+        mockSearchData = unionSearchData;
+        mockSelectedTransactions = {[missingCategoryKey]: makeTransaction(), [receiptRequiredKey]: makeTransaction()};
+    });
+
+    afterAll(() => {
+        mockSearchQueryJSON = undefined;
+    });
+
+    it('waits for the union of the groups rather than showing their counts added up, and leaves asking for it to the footer', () => {
+        // Given both groups checked while collapsed, and no answer yet for their union
+
+        // When the selection count renders
+        renderButton();
+
+        // Then the bar loads instead of showing 3 for the shared expense counted twice, and sends no request of its own
+        expect(getBarProps().isSelectedCountLoading).toBe(true);
+        expect(getFooterConvertedAmounts).not.toHaveBeenCalled();
+    });
+
+    it('counts the shared expense once once the union is answered', () => {
+        // Given the server's answer for the union of the two groups
+        mockFooterConversion = {searchTotals: {[getUnionHash()]: {USD: {count: 2, total: 6000}}}};
+
+        // When the selection count renders
+        renderButton();
+
+        // Then it counts the two expenses the groups hold between them
+        expect(getBarProps()).toEqual({selectedCount: 2, isSelectedCountLoading: false});
+    });
+
+    it('adds an expense checked on its own only when none of the checked groups holds it', () => {
+        // Given the union answered, with one expense checked on its own that no checked group holds and one that Receipt required holds by its violation
+        mockSelectedTransactions = {
+            ...mockSelectedTransactions,
+            loose: makeLooseExpense('loose', CONST.VIOLATIONS.OVER_LIMIT),
+            held: makeLooseExpense('held', CONST.VIOLATIONS.RECEIPT_REQUIRED),
+        };
+        mockFooterConversion = {searchTotals: {[getUnionHash()]: {USD: {count: 2, total: 6000}}}};
+
+        // When the selection count renders
+        renderButton();
+
+        // Then only the expense outside the groups is added, since the union already counts the other one
+        expect(getBarProps()).toEqual({selectedCount: 3, isSelectedCountLoading: false});
+    });
+
+    it('says how many groups are selected offline, when no answer can arrive', () => {
+        // Given both groups checked while offline, with no answer for their union
+        mockIsOffline = true;
+        mockShouldUseNarrowLayout = true;
+
+        // When the selection count renders
+        renderButton();
+
+        // Then it names the selected groups rather than a count it can't know
+        expect(getButtonProps()).toEqual({customText: 'search.groupsSelected:2', isLoading: false});
+    });
+
+    it('says how many groups are selected once the request has failed', () => {
+        // Given both groups checked and the union request failed
+        mockShouldUseNarrowLayout = true;
+        mockFooterConversion = {failedCurrencies: {USD: true}};
+
+        // When the selection count renders
+        renderButton();
+
+        // Then it names the selected groups rather than loading for an answer that isn't coming
+        expect(getButtonProps()).toEqual({customText: 'search.groupsSelected:2', isLoading: false});
     });
 });

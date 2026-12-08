@@ -1,15 +1,17 @@
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOnyx from '@hooks/useOnyx';
+import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 
 import {getConnectedIntegration, hasDynamicExternalWorkflow} from '@libs/PolicyUtils';
 import {hasPendingDEWSubmit} from '@libs/ReportActionsUtils';
 import getReportPreviewAction from '@libs/ReportPreviewActionUtils';
-
-import {canIOUBePaid as canIOUBePaidIOUActions} from '@userActions/IOU/ReportWorkflow';
+import {canIOUBePaid, isExportInProgress} from '@libs/ReportUtils';
+import {filterRulesForPolicy} from '@libs/RuleUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
-import {personalDetailsLoginSelector} from '@src/selectors/PersonalDetails';
+import {loginSelector} from '@src/selectors/PersonalDetails';
+import {reportPreviewPolicySelector} from '@src/selectors/Policy';
 import type {Policy, Report, Transaction, TransactionViolations} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
@@ -44,17 +46,18 @@ function useReportPreviewActionDecision({
     const currentUserDetails = useCurrentUserPersonalDetails();
     const isIouReportArchived = useReportIsArchived(iouReportID);
     const isChatReportArchived = useReportIsArchived(chatReportID);
-    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${iouReport?.policyID}`);
+    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${iouReport?.policyID}`, {selector: reportPreviewPolicySelector});
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [iouReportMetadata] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${iouReportID}`);
-    const [ownerLogin] = useOnyx(ONYXKEYS.PERSONAL_DETAILS_LIST, {selector: personalDetailsLoginSelector(iouReport?.ownerAccountID)});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const [isExpenseReportExportInProgress] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReportID}`, {selector: isExportInProgress});
+    const [ownerLogin] = usePersonalDetail(iouReport?.ownerAccountID, loginSelector);
+    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: (allRules) => filterRulesForPolicy(allRules, iouReport?.policyID)});
 
     const isDEWPolicy = hasDynamicExternalWorkflow(policy);
     const isDEWSubmitPending = hasPendingDEWSubmit(iouReportMetadata, isDEWPolicy);
     const connectedIntegration = getConnectedIntegration(policy);
 
-    const canIOUBePaid = canIOUBePaidIOUActions(
+    const isIOUPayable = canIOUBePaid(
         iouReport,
         chatReport,
         policy,
@@ -63,12 +66,12 @@ function useReportPreviewActionDecision({
         currentUserDetails.accountID,
         transactions,
         false,
-        undefined,
+        isChatReportArchived,
         invoiceReceiverPolicy,
     );
     const onlyShowPayElsewhere =
-        !canIOUBePaid &&
-        canIOUBePaidIOUActions(
+        !isIOUPayable &&
+        canIOUBePaid(
             iouReport,
             chatReport,
             policy,
@@ -77,10 +80,10 @@ function useReportPreviewActionDecision({
             currentUserDetails.accountID,
             transactions,
             true,
-            undefined,
+            isChatReportArchived,
             invoiceReceiverPolicy,
         );
-    const shouldShowPayButton = isPaidAnimationRunning || canIOUBePaid || onlyShowPayElsewhere;
+    const shouldShowPayButton = isPaidAnimationRunning || isIOUPayable || onlyShowPayElsewhere;
 
     const reportPreviewAction = getReportPreviewAction({
         isReportArchived: isIouReportArchived || isChatReportArchived,
@@ -97,11 +100,12 @@ function useReportPreviewActionDecision({
         isDEWSubmitPending,
         violationsData: transactionViolations,
         reportMetadata: iouReportMetadata,
+        isExportInProgress: isExpenseReportExportInProgress,
         ownerLogin,
         rules,
     });
 
-    return {reportPreviewAction, canIOUBePaid, onlyShowPayElsewhere, shouldShowPayButton, connectedIntegration};
+    return {reportPreviewAction, canIOUBePaid: isIOUPayable, onlyShowPayElsewhere, shouldShowPayButton, connectedIntegration, isChatReportArchived};
 }
 
 export default useReportPreviewActionDecision;

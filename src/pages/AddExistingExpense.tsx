@@ -1,4 +1,5 @@
 import AddExistingExpenseFooter from '@components/AddExistingExpenseFooter';
+import CollapsibleHeaderOnKeyboard from '@components/CollapsibleHeaderOnKeyboard';
 import EmptyStateComponent from '@components/EmptyStateComponent';
 import FixedFooter from '@components/FixedFooter';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
@@ -12,14 +13,12 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useMobileSelectionMode from '@hooks/useMobileSelectionMode';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useShouldFooterBeInsideList from '@hooks/useShouldFooterBeInsideList';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
 import {fetchUnreportedExpenses} from '@libs/actions/UnreportedExpenses';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
@@ -43,12 +42,13 @@ import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
-import {useCallback, useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 type AddExistingExpensePageType = PlatformStackScreenProps<AddExistingExpensesParamList, typeof SCREENS.ADD_EXISTING_EXPENSES_ROOT>;
 
 function AddExistingExpense({route}: AddExistingExpensePageType) {
+    const [session] = useOnyx(ONYXKEYS.SESSION);
     const {translate} = useLocalize();
     const illustrations = useMemoizedLazyIllustrations(['FolderWithPapersAndWatch']);
     const [errorMessage, setErrorMessage] = useState<string>('');
@@ -72,24 +72,28 @@ function AddExistingExpense({route}: AddExistingExpensePageType) {
     const [allOpenReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: openExpenseReportIDsSelector});
     const [openReportDrafts] = useOnyx(ONYXKEYS.COLLECTION.REPORT_DRAFT, {selector: openExpenseReportIDsSelector});
     const isInLandscapeMode = useIsInLandscapeMode();
+    const shouldFooterBeInsideList = useShouldFooterBeInsideList();
     const styles = useThemeStyles();
-    // The table enables selection in this narrow pane modal off the real screen size, so the header has to match it.
-    // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
-    const {isSmallScreenWidth} = useResponsiveLayout();
-    const isMobileSelectionModeEnabled = useMobileSelectionMode();
-    const shouldShowSelectionModeHeader = isMobileSelectionModeEnabled && isSmallScreenWidth;
 
-    const transactionsSelector = useCallback(
-        (allTransactions: OnyxCollection<Transaction>) =>
-            getEligibleTransactionsToAdd({transactions: allTransactions, report, policy, cardList, currentUserAccountID, reportID, allOpenReports, openReportDrafts}),
-        [report, policy, cardList, currentUserAccountID, reportID, allOpenReports, openReportDrafts],
-    );
+    // Onyx applies the optimistic isLoadingUnreportedTransactions asynchronously, so this ref blocks repeat onEndReached calls until the flag catches up.
+    const isFetchingMoreUnreportedTransactionsRef = useRef(false);
+
+    const transactionsSelector = (allTransactions: OnyxCollection<Transaction>) =>
+        getEligibleTransactionsToAdd({transactions: allTransactions, report, policy, cardList, currentUserAccountID, reportID, allOpenReports, openReportDrafts});
     const [transactions = getEmptyArray<Transaction>()] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {selector: transactionsSelector});
 
-    const fetchMoreUnreportedTransactions = () => {
-        if (!hasMoreUnreportedTransactionsResults || isLoadingUnreportedTransactions) {
+    useEffect(() => {
+        if (isLoadingUnreportedTransactions) {
             return;
         }
+        isFetchingMoreUnreportedTransactionsRef.current = false;
+    }, [isLoadingUnreportedTransactions]);
+
+    const fetchMoreUnreportedTransactions = () => {
+        if (!hasMoreUnreportedTransactionsResults || isLoadingUnreportedTransactions || isFetchingMoreUnreportedTransactionsRef.current) {
+            return;
+        }
+        isFetchingMoreUnreportedTransactionsRef.current = true;
         fetchUnreportedExpenses(offset + CONST.UNREPORTED_EXPENSES_PAGE_SIZE);
         setOffset((prevOffset) => prevOffset + CONST.UNREPORTED_EXPENSES_PAGE_SIZE);
     };
@@ -176,6 +180,7 @@ function AddExistingExpense({route}: AddExistingExpensePageType) {
                         buttons={[
                             {
                                 buttonText: translate('iou.createExpense'),
+                                sentryLabel: CONST.SENTRY_LABEL.REPORT.ADD_EXISTING_EXPENSE_EMPTY_STATE_CREATE_EXPENSE,
                                 buttonAction: () => {
                                     if (
                                         report?.policyID &&
@@ -186,7 +191,7 @@ function AddExistingExpense({route}: AddExistingExpensePageType) {
                                     }
                                     interceptAnonymousUser(() => {
                                         startMoneyRequest(CONST.IOU.TYPE.SUBMIT, reportID, draftTransactionIDs, undefined, false, backToReport);
-                                    });
+                                    }, session);
                                 },
                                 buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
                             },
@@ -207,17 +212,12 @@ function AddExistingExpense({route}: AddExistingExpensePageType) {
             testID="NewChatSelectorPage"
             focusTrapSettings={{active: false}}
         >
-            <HeaderWithBackButton
-                title={shouldShowSelectionModeHeader ? translate('common.selectMultiple') : translate('iou.addExistingExpense')}
-                onBackButtonPress={() => {
-                    if (shouldShowSelectionModeHeader) {
-                        setSelectedIds([]);
-                        turnOffMobileSelectionMode();
-                        return;
-                    }
-                    Navigation.goBack();
-                }}
-            />
+            <CollapsibleHeaderOnKeyboard>
+                <HeaderWithBackButton
+                    title={translate('iou.addExistingExpense')}
+                    onBackButtonPress={Navigation.goBack}
+                />
+            </CollapsibleHeaderOnKeyboard>
             <View style={styles.flex1}>
                 <AddExistingExpenseTable
                     data={unreportedExpenses}
@@ -225,10 +225,21 @@ function AddExistingExpense({route}: AddExistingExpensePageType) {
                     onRowSelectionChange={onRowSelectionChange}
                     onEndReached={fetchMoreUnreportedTransactions}
                     onEndReachedThreshold={0.75}
-                    ListFooterComponent={paginationFooterContent}
+                    ListFooterComponent={
+                        shouldFooterBeInsideList ? (
+                            <>
+                                {paginationFooterContent}
+                                {footerContent}
+                            </>
+                        ) : (
+                            paginationFooterContent
+                        )
+                    }
+                    // The skeleton appended while the next page loads continues the rows, so it draws the bottom corners.
+                    shouldFooterRenderAsLastRow={!!paginationFooterContent}
                 />
             </View>
-            {footerContent}
+            {!shouldFooterBeInsideList && footerContent}
         </ScreenWrapper>
     );
 }

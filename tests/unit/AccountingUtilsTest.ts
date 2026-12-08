@@ -1,14 +1,23 @@
 import {
     getAccountingIntegrationDisplayName,
+    getConnectionNameFromExportLabel,
     getExportLabelForConnection,
+    getExportTemplateSearchValue,
+    getExportedToDisplayName,
+    getExportedToPickerValue,
     getExportLabelsForConnection,
+    getQBORefreshTokenExpiryDate,
+    getQBORefreshTokenExpiryStatus,
     getQuickbooksOnlineIntegrationName,
     isIntuitEnterpriseSuiteConnection,
+    isQBORefreshTokenExpiringSoon,
 } from '@libs/AccountingUtils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import type {Policy} from '@src/types/onyx';
+
+import {addDays, getUnixTime, subDays} from 'date-fns';
 
 import createMock from '../utils/createMock';
 import {translateLocal} from '../utils/TestHelper';
@@ -32,10 +41,94 @@ function buildQBOConnectionPolicy(scope?: string): Policy {
     });
 }
 
+function buildQBOPolicyWithRefreshTokenExpiry(refreshTokenExpiresAt: number, isAuthenticationError = false): Policy {
+    return createMock<Policy>({
+        connections: {
+            quickbooksOnline: {
+                config: {
+                    credentials: {
+                        companyID: '12345',
+                        refreshTokenExpiresAt,
+                    },
+                },
+                lastSync: {
+                    isAuthenticationError,
+                },
+            },
+        },
+    });
+}
+
 describe('AccountingUtils', () => {
     beforeAll(() => {
         IntlStore.load(CONST.LOCALES.DEFAULT);
         return waitForBatchedUpdates();
+    });
+
+    describe('getQBORefreshTokenExpiryDate', () => {
+        it('converts the stored epoch seconds into a date', () => {
+            const expiry = addDays(new Date(), 10);
+
+            expect(getQBORefreshTokenExpiryDate(buildQBOPolicyWithRefreshTokenExpiry(getUnixTime(expiry)))?.getTime()).toBe(Math.floor(expiry.getTime() / 1000) * 1000);
+        });
+
+        it('returns undefined when the connection or the expiry is missing', () => {
+            expect(getQBORefreshTokenExpiryDate(buildQBOConnectionPolicy('com.intuit.quickbooks.accounting'))).toBeUndefined();
+            expect(getQBORefreshTokenExpiryDate(buildQBOConnectionPolicy())).toBeUndefined();
+            expect(getQBORefreshTokenExpiryDate(undefined)).toBeUndefined();
+        });
+    });
+
+    describe('getQBORefreshTokenExpiryStatus', () => {
+        const now = new Date('2026-09-15T12:00:00Z');
+
+        it('reports a token inside the warning window as expiring soon', () => {
+            expect(getQBORefreshTokenExpiryStatus(buildQBOPolicyWithRefreshTokenExpiry(getUnixTime(addDays(now, 3))), now)).toBe(
+                CONST.POLICY.CONNECTIONS.QBO_REFRESH_TOKEN_EXPIRY_STATUS.EXPIRING_SOON,
+            );
+        });
+
+        it('reports a token past its expiry as expired', () => {
+            expect(getQBORefreshTokenExpiryStatus(buildQBOPolicyWithRefreshTokenExpiry(getUnixTime(subDays(now, 1))), now)).toBe(
+                CONST.POLICY.CONNECTIONS.QBO_REFRESH_TOKEN_EXPIRY_STATUS.EXPIRED,
+            );
+        });
+
+        it('reports nothing for a healthy token or a connection that already failed to authenticate', () => {
+            expect(getQBORefreshTokenExpiryStatus(buildQBOPolicyWithRefreshTokenExpiry(getUnixTime(addDays(now, 90))), now)).toBeUndefined();
+            expect(getQBORefreshTokenExpiryStatus(buildQBOPolicyWithRefreshTokenExpiry(getUnixTime(addDays(now, 3)), true), now)).toBeUndefined();
+        });
+    });
+
+    describe('isQBORefreshTokenExpiringSoon', () => {
+        const now = new Date('2026-09-15T12:00:00Z');
+
+        it('returns true when the refresh token expires within the warning window', () => {
+            expect(isQBORefreshTokenExpiringSoon(buildQBOPolicyWithRefreshTokenExpiry(getUnixTime(addDays(now, 3))), now)).toBe(true);
+            expect(isQBORefreshTokenExpiringSoon(buildQBOPolicyWithRefreshTokenExpiry(getUnixTime(addDays(now, CONST.POLICY.CONNECTIONS.QBO_REFRESH_TOKEN_EXPIRY_WARNING_DAYS))), now)).toBe(
+                true,
+            );
+        });
+
+        it('returns true when the refresh token has already expired without a sync failing yet', () => {
+            expect(isQBORefreshTokenExpiringSoon(buildQBOPolicyWithRefreshTokenExpiry(getUnixTime(subDays(now, 1))), now)).toBe(true);
+        });
+
+        it('returns false while the refresh token is still far from expiring', () => {
+            expect(
+                isQBORefreshTokenExpiringSoon(buildQBOPolicyWithRefreshTokenExpiry(getUnixTime(addDays(now, CONST.POLICY.CONNECTIONS.QBO_REFRESH_TOKEN_EXPIRY_WARNING_DAYS + 1))), now),
+            ).toBe(false);
+            expect(isQBORefreshTokenExpiringSoon(buildQBOPolicyWithRefreshTokenExpiry(getUnixTime(addDays(now, 90))), now)).toBe(false);
+        });
+
+        it('returns false when the connection already reports an authentication error', () => {
+            expect(isQBORefreshTokenExpiringSoon(buildQBOPolicyWithRefreshTokenExpiry(getUnixTime(addDays(now, 3)), true), now)).toBe(false);
+        });
+
+        it('returns false when there is no expiry to compare against', () => {
+            expect(isQBORefreshTokenExpiringSoon(buildQBOConnectionPolicy('com.intuit.quickbooks.accounting'), now)).toBe(false);
+            expect(isQBORefreshTokenExpiringSoon(undefined, now)).toBe(false);
+        });
     });
 
     describe('isIntuitEnterpriseSuiteConnection', () => {
@@ -94,6 +187,25 @@ describe('AccountingUtils', () => {
         });
     });
 
+    describe('getConnectionNameFromExportLabel', () => {
+        it.each([
+            ['xero', CONST.POLICY.CONNECTIONS.NAME.XERO],
+            ['NetSuite QuickStart', CONST.POLICY.CONNECTIONS.NAME.NETSUITE],
+            ['Intacct', CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT],
+            ['FinancialForce', CONST.POLICY.CONNECTIONS.NAME.CERTINIA],
+            ['Intuit Enterprise Suite', CONST.POLICY.CONNECTIONS.NAME.QBO],
+            ['COUNT', CONST.POLICY.CONNECTIONS.NAME.COUNT],
+            ['Unknown export label', undefined],
+        ])('resolves the App connection for export label %s', (label, connectionName) => {
+            // Given an export label from a saved search, including labels with no App connection
+            // When resolving the connection for the integration icon
+            const result = getConnectionNameFromExportLabel(label);
+
+            // Then use the known connection or let the picker show its default icon
+            expect(result).toBe(connectionName);
+        });
+    });
+
     describe('getExportLabelsForConnection', () => {
         it('returns distinct labels for standard QBO and IES policies', () => {
             expect(
@@ -103,5 +215,57 @@ describe('AccountingUtils', () => {
                 ]),
             ).toEqual([CONST.EXPORT_LABELS.QBO, CONST.EXPORT_LABELS.INTUIT_ENTERPRISE_SUITE]);
         });
+    });
+});
+
+describe('getExportTemplateSearchValue', () => {
+    it.each([
+        ['NetSuite', 'template:NetSuite'],
+        ['Sage Intacct', 'template:Sage Intacct'],
+        ['Intacct', 'template:Intacct'],
+        ['Certinia', 'template:Certinia'],
+        ['NetSuite QuickStart', 'template:NetSuite QuickStart'],
+        ['Sage Accounting', 'template:Sage Accounting'],
+        ['Odoo', 'template:Odoo'],
+        ['My export', 'template:My export'],
+        ['template:NetSuite', 'template:template:NetSuite'],
+    ])('keeps template %s distinct as %s', (label, expected) => {
+        // Given a template name that may also be an accounting destination
+        // When preparing its picker value
+        const value = getExportTemplateSearchValue(label);
+        // Then keep its identity separate without changing the name
+        expect(value).toBe(expected);
+    });
+});
+
+describe('getExportedToDisplayName', () => {
+    it.each([
+        ['NetSuite', 'NetSuite'],
+        ['template:NetSuite', 'NetSuite'],
+        ['My export', 'My export'],
+        ['template:template:NetSuite', 'template:NetSuite'],
+    ])('keeps %s displayed as %s', (value, expected) => {
+        // Given an integration or template picker value
+        // When preparing its visible name
+        const displayName = getExportedToDisplayName(value);
+        // Then preserve the original name, including a literal prefix
+        expect(displayName).toBe(expected);
+    });
+});
+
+describe('getExportedToPickerValue', () => {
+    it.each([
+        ['NetSuite', false, 'NetSuite'],
+        ['NetSuite', true, 'template:NetSuite'],
+        ['Budget', false, 'template:Budget'],
+        ['Budget', true, 'template:Budget'],
+        ['template:Budget', false, 'template:template:Budget'],
+        ['template:Budget', true, 'template:template:Budget'],
+    ])('maps %s with template=%s to %s', (label, isTemplate, expected) => {
+        // Given a query value from either the legacy or explicit template key
+        // When resolving its picker identity
+        const value = getExportedToPickerValue(label, isTemplate);
+        // Then preserve accounting destinations and complete literal template names
+        expect(value).toBe(expected);
     });
 });

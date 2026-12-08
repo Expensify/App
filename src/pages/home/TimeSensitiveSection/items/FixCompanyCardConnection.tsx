@@ -4,6 +4,7 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import {usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
 import usePolicy from '@hooks/usePolicy';
 
 import {updateSelectedFeed} from '@libs/actions/Card';
@@ -16,9 +17,8 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {Card} from '@src/types/onyx';
-import type {CompanyCardFeed} from '@src/types/onyx/CardFeeds';
 
-import React, {useCallback, useEffect} from 'react';
+import React, {useEffect, useEffectEvent} from 'react';
 
 import FixCompanyCardConnectionSkeleton from './FixCompanyCardConnectionSkeleton';
 
@@ -41,11 +41,12 @@ function FixCompanyCardConnection({card, policyID, policyName}: FixCompanyCardCo
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Connect']);
     const policy = usePolicy(policyID);
+    const employeePersonalDetails = usePersonalDetailsByLogins(Object.keys(policy?.employeeList ?? {}));
 
     // Get the card feeds data to access custom nicknames
     const [cardFeeds] = useOnyx(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${card.fundID}`);
 
-    const fetchCardFeeds = useCallback(() => {
+    const fetchCardFeeds = () => {
         if (cardFeeds !== undefined || !card.fundID || !policy?.policyAccountID) {
             return;
         }
@@ -60,20 +61,24 @@ function FixCompanyCardConnection({card, policyID, policyName}: FixCompanyCardCo
         }
         pendingFundIDFetches.add(card.fundID);
 
-        const emailList = Object.keys(getMemberAccountIDsForWorkspace(policy?.employeeList));
+        const emailList = Object.keys(getMemberAccountIDsForWorkspace(policy?.employeeList, employeePersonalDetails));
         openPolicyCompanyCardsPage(policyID, domainOrWorkspaceAccountID, emailList, translate);
-    }, [cardFeeds, card.fundID, policy?.policyAccountID, policy?.employeeList, policyID, translate]);
+    };
 
     const {isOffline} = useNetwork({
         onReconnect: fetchCardFeeds,
     });
 
-    useEffect(() => {
+    const fetchCardFeedsEvent = useEffectEvent(() => {
         if (isOffline) {
             return;
         }
         fetchCardFeeds();
-    }, [fetchCardFeeds, isOffline]);
+    });
+
+    useEffect(() => {
+        fetchCardFeedsEvent();
+    }, []);
 
     // Clear deduplication tracking when card feed data arrives so future
     // reconnect retries are not blocked.
@@ -88,14 +93,16 @@ function FixCompanyCardConnection({card, policyID, policyName}: FixCompanyCardCo
         return <FixCompanyCardConnectionSkeleton />;
     }
 
-    const customFeedName = cardFeeds?.settings?.companyCardNicknames?.[card.bank as CompanyCardFeed];
-    const feedName = getCustomOrFormattedFeedName(translate, card.bank as CompanyCardFeed, customFeedName, false) ?? '';
+    const customFeedName = cardFeeds?.settings?.companyCardNicknames?.[card.bank];
+    const feedName = getCustomOrFormattedFeedName(translate, card.bank, customFeedName, false) ?? '';
     const subtitle = policyName
         ? translate('homePage.timeSensitiveSection.fixCompanyCardConnection.subtitle', {policyName})
         : translate('homePage.timeSensitiveSection.fixCompanyCardConnection.defaultSubtitle');
 
     return (
         <BaseWidgetItem
+            sentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.TIME_SENSITIVE_ITEM.FIX_COMPANY_CARD_CONNECTION}
+            buttonSentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.TIME_SENSITIVE_ITEM_BUTTON.FIX_COMPANY_CARD_CONNECTION}
             icon={icons.Connect}
             title={translate('homePage.timeSensitiveSection.fixCompanyCardConnection.title', {feedName})}
             subtitle={subtitle}

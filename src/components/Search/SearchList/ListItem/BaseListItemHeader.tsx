@@ -40,7 +40,8 @@ type GroupColumnKey =
     | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_MONTH
     | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_WEEK
     | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_YEAR
-    | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_QUARTER;
+    | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_QUARTER
+    | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_VIOLATION;
 
 /** Supported column style keys for sizing */
 type ColumnStyleKey =
@@ -51,7 +52,8 @@ type ColumnStyleKey =
     | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_MONTH
     | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_WEEK
     | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_YEAR
-    | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_QUARTER;
+    | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_QUARTER
+    | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_VIOLATION;
 
 type BaseListItemHeaderProps<TItem extends ListItem> = {
     item: BaseGroupListItemType;
@@ -121,6 +123,7 @@ function BaseListItemHeaderImpl({
                     <TextWithTooltip
                         text={displayName}
                         style={[styles.optionDisplayName, styles.sidebarLinkTextBold, styles.pre, styles.fontWeightNormal]}
+                        isSelectable
                     />
                 </View>
             </View>
@@ -167,6 +170,7 @@ function BaseListItemHeaderImpl({
                                 <TextWithTooltip
                                     text={displayName}
                                     style={[styles.optionDisplayName, styles.sidebarLinkTextBold, styles.pre, styles.fontWeightNormal]}
+                                    isSelectable
                                 />
                             </View>
                         </View>

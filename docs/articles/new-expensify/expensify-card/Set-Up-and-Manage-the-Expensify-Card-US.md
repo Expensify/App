@@ -71,7 +71,9 @@ You can issue virtual or physical cards to employees:
    - **When enabled:** Both dates are required. The card activates at 12:00 AM local time on the Start date and expires at 11:59 PM local time on the End date.
    - **When disabled:** The card does not expire automatically.
 8. Name the card for easier tracking
-9. Click **Issue card** to confirm
+9. For physical cards, choose **Prompt cardholder** to have the employee provide their shipping address, or **Enter address** to enter their name and shipping address yourself.
+10. Select **Next**. If prompted, enter the cardholder's phone number in the **Enter phone number** field, then select **Next**.
+11. Select **Issue card** to confirm.
 
 When issuing a card, you can also apply an existing Spend Rule or create a new one so the card has real-time spending controls from its first use. To learn more, [learn how to set up Expensify Card Spend Rules](/articles/new-expensify/expensify-card/Expensify-Card-Spend-Rules).
 
@@ -92,7 +94,8 @@ When issuing a card, you can also apply an existing Spend Rule or create a new o
    - Limit type
    - Card name
    - Deactivation
-4. To change the linked bank account, update settlement frequency, or manage cash back settings, click **Settings**.
+4. On the web, you can also hover over a card's **Name**, **Limit type**, or **Limit** in the list and click the pencil icon that appears to edit it inline.
+5. To change the linked bank account, update settlement frequency, or manage cash back settings, click **Settings**.
 
 Your workspace also has built-in default protections that automatically block certain transaction categories on every Expensify Card, and you can set Spend Rules to approve or decline transactions in real time. To learn more, [learn how to set up Expensify Card Spend Rules](/articles/new-expensify/expensify-card/Expensify-Card-Spend-Rules).
 
@@ -115,6 +118,7 @@ Settlement frequency controls how often Expensify pulls from your settlement acc
 Selecting an option does not change the setting on its own — the new frequency is saved only when you click **Save**. **Save** stays disabled until the option you select is different from the one currently saved, so leaving the page without clicking **Save** keeps your existing frequency. After you click **Save**, you return to the Expensify Card **Settings** page and the **Settlement frequency** row shows the new value.
 
 To switch to **Monthly**, you'll need to connect your bank account via Plaid and have a positive 90-day balance history.
+
 
 ## When your Expensify Cards settle each month
 

@@ -11,7 +11,6 @@ import type {OptionData} from '@libs/ReportUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Login, PersonalDetailsList} from '@src/types/onyx';
 import type NewGroupChatDraft from '@src/types/onyx/NewGroupChatDraft';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -39,14 +38,14 @@ function useGroupChatDraftParticipantSync(
     const shouldRestoreSelectedOptionsRef = useRef(true);
     const isScreenFocusedRef = useIsFocusedRef();
 
-    const {dateFnsLocale} = useLocalize();
+    const {dateFnsLocale, formatPhoneNumber} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
     const draftParticipantsSelector = (draft: NewGroupChatDraft | undefined) => {
         const isSubscriptionActive = shouldRestoreSelectedOptionsRef.current || !isScreenFocusedRef.current;
         return isSubscriptionActive ? draft?.participants : undefined;
     };
 
-    const [draftParticipants, draftParticipantsMetadata] = useOnyx(ONYXKEYS.NEW_GROUP_CHAT_DRAFT, {
+    const [draftParticipants] = useOnyx(ONYXKEYS.NEW_GROUP_CHAT_DRAFT, {
         selector: draftParticipantsSelector,
     });
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
@@ -75,6 +74,7 @@ function useGroupChatDraftParticipantSync(
                       currentUserEmail,
                       currentUserAccountID,
                       rules,
+                      formatPhoneNumber,
                   });
             if (option) {
                 result.push({...option, isSelected: true});
@@ -108,15 +108,13 @@ function useGroupChatDraftParticipantSync(
         syncSelectedOptionsWithDraft();
     }, [draftParticipants, isScreenFocusedRef]);
 
-    const areRestoreInputsReady = areOptionsInitialized && !isLoadingOnyxValue(draftParticipantsMetadata);
-
     // Handle reload with existing draft participants
     useEffect(() => {
-        if (!shouldRestoreSelectedOptionsRef.current || !areRestoreInputsReady) {
+        if (!shouldRestoreSelectedOptionsRef.current || !areOptionsInitialized) {
             return;
         }
         restoreParticipantsFromDraft();
-    }, [draftParticipants, areRestoreInputsReady]);
+    }, [draftParticipants, areOptionsInitialized]);
 }
 
 export default useGroupChatDraftParticipantSync;

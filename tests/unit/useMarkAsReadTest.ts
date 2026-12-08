@@ -1,19 +1,25 @@
 import {act, renderHook} from '@testing-library/react-native';
 
+import {IsHiddenWideTabPreMountContext} from '@hooks/useIsHiddenWideTabPreMount';
 import {IsInPreloadedTabContext} from '@hooks/useIsInPreloadedTab';
 import useMarkAsRead, {resetMarkAsReadScopes} from '@hooks/useMarkAsRead';
 
+import Log from '@libs/Log';
 import type Navigation from '@libs/Navigation/Navigation';
-import type * as ReportUtils from '@libs/ReportUtils';
+import {getDBTimeWithSkew} from '@libs/NetworkState';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
+import {DeviceEventEmitter} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import createRandomReportAction from '../utils/collections/reportActions';
+import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const REPORT_ID = '1';
 
@@ -23,6 +29,11 @@ let mockHasFocus = true;
 let mockIsFocused = true;
 let mockReferrer: string | undefined;
 let mockIsInPreloadedTab = false;
+let mockNotificationPreference: string = CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS;
+let mockLHNUnreadState = 'unread';
+let mockIsRevealingPreMountedFullscreen = false;
+let mockAuthToken: string | null = 'token';
+const CURRENT_USER_ACCOUNT_ID = 123;
 
 jest.mock('@libs/Visibility', () => ({
     __esModule: true,
@@ -42,17 +53,38 @@ jest.mock('@hooks/useAppFocusEvent', () => ({
 }));
 
 jest.mock('@libs/ReportUtils', () => {
-    const actual = jest.requireActual<typeof ReportUtils>('@libs/ReportUtils');
+    const actual = jest.requireActual<Record<string, unknown>>('@libs/ReportUtils');
     return {
         ...actual,
         isUnread: () => mockIsUnread,
+        getReportNotificationPreference: () => mockNotificationPreference,
     };
 });
+
+jest.mock('@libs/Network/NetworkStore', () => ({
+    getAuthToken: () => mockAuthToken,
+}));
+
+jest.mock('@libs/SidebarUtils', () => ({
+    getLHNUnreadState: () => mockLHNUnreadState,
+}));
+
+let mockIsOffline = false;
+jest.mock('@hooks/useNetwork', () => ({
+    __esModule: true,
+    default: () => ({isOffline: mockIsOffline}),
+}));
+
+jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
+    __esModule: true,
+    default: () => ({accountID: CURRENT_USER_ACCOUNT_ID, login: 'test@example.com'}),
+}));
 
 jest.mock('@libs/Navigation/Navigation', () => ({
     __esModule: true,
     default: {
         setParams: jest.fn(),
+        getIsRevealingPreMountedFullscreen: () => mockIsRevealingPreMountedFullscreen,
     },
 }));
 
@@ -83,9 +115,14 @@ function PreloadedTabWrapper({children}: {children: React.ReactNode}) {
     return React.createElement(IsInPreloadedTabContext.Provider, {value: mockIsInPreloadedTab}, children);
 }
 
-function renderMarkAsRead(params: Partial<Parameters<typeof useMarkAsRead>[0]> = {}) {
+/** Renders with the hidden flag a wide submit pre-mount gets until its reveal, read again on every render. */
+function createHiddenPreMountWrapper(getIsHiddenPreMount: () => boolean) {
+    return ({children}: {children: React.ReactNode}) => React.createElement(IsHiddenWideTabPreMountContext.Provider, {value: getIsHiddenPreMount()}, children);
+}
+
+function renderMarkAsRead(params: Partial<Parameters<typeof useMarkAsRead>[0]> = {}, wrapper: React.ComponentType<{children: React.ReactNode}> = PreloadedTabWrapper) {
     return renderHook(
-        () =>
+        (props?: {report: OnyxTypes.Report}) =>
             useMarkAsRead({
                 reportID: REPORT_ID,
                 report: REPORT as OnyxEntry<OnyxTypes.Report>,
@@ -94,8 +131,9 @@ function renderMarkAsRead(params: Partial<Parameters<typeof useMarkAsRead>[0]> =
                 isScrolledToEnd: true,
                 hasNewerActions: false,
                 ...params,
+                ...props,
             }),
-        {wrapper: PreloadedTabWrapper},
+        {wrapper},
     );
 }
 
@@ -109,9 +147,19 @@ describe('useMarkAsRead', () => {
         mockIsFocused = true;
         mockReferrer = undefined;
         mockIsInPreloadedTab = false;
+        mockNotificationPreference = CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS;
+        mockLHNUnreadState = 'unread';
+        mockIsRevealingPreMountedFullscreen = false;
+        mockAuthToken = 'token';
+        mockIsOffline = false;
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
     });
 
     it('holds the mark-as-read while the Inbox tab is preloaded, and marks read once the tab opens', () => {
+        jest.useFakeTimers();
         mockIsInPreloadedTab = true;
         const {rerender} = renderMarkAsRead({isScrolledToEnd: true});
 
@@ -121,6 +169,216 @@ describe('useMarkAsRead', () => {
         mockIsInPreloadedTab = false;
         rerender(undefined);
 
+        // Then the read waits for idle so it stays out of the tap that paints the sidebar, and runs after it
+        expect(readNewestAction).not.toHaveBeenCalled();
+        act(() => {
+            jest.runOnlyPendingTimers();
+        });
+        expect(readNewestAction).toHaveBeenCalledWith(REPORT_ID, false, false, expect.any(String));
+    });
+
+    it('keeps the reveal time on the held read, so a message that arrives while it waits stays unread', () => {
+        // Given an unread report revealed from the preloaded Inbox tab at a known time
+        jest.useFakeTimers();
+        jest.setSystemTime(new Date('2026-01-01T10:00:00.000Z'));
+        mockIsInPreloadedTab = true;
+        const {rerender} = renderMarkAsRead({isScrolledToEnd: true});
+        mockIsInPreloadedTab = false;
+        rerender(undefined);
+        const revealTime = getDBTimeWithSkew();
+
+        // When the main thread only goes idle half a second later
+        jest.setSystemTime(new Date('2026-01-01T10:00:00.500Z'));
+        act(() => {
+            jest.runOnlyPendingTimers();
+        });
+
+        // Then the read is stamped with the reveal time, not the later idle time, so it covers only what the user saw
+        expect(readNewestAction).toHaveBeenCalledWith(REPORT_ID, false, false, revealTime);
+        expect(getDBTimeWithSkew()).not.toBe(revealTime);
+    });
+
+    it('drops the held reveal read when another read runs first', () => {
+        // Given an unread report revealed from the preloaded Inbox tab, with its read still waiting for idle
+        jest.useFakeTimers();
+        mockIsInPreloadedTab = true;
+        const {result, rerender} = renderMarkAsRead({isScrolledToEnd: true});
+        mockIsInPreloadedTab = false;
+        rerender(undefined);
+
+        // When the report is marked read through another path before the main thread goes idle
+        act(() => {
+            result.current.markNewestActionAsRead();
+        });
+        act(() => {
+            jest.runOnlyPendingTimers();
+        });
+
+        // Then only that newer read is sent, so the older reveal time cannot overwrite it
+        expect(readNewestAction).toHaveBeenCalledTimes(1);
+        expect(readNewestAction).toHaveBeenCalledWith(REPORT_ID, true);
+    });
+
+    it('marks read right away when the preloaded tab is revealed by a wide submit pre-mount', () => {
+        // Given a report held in a preloaded tab by a wide submit pre-mount
+        jest.useFakeTimers();
+        mockIsInPreloadedTab = true;
+        const {rerender} = renderMarkAsRead({isScrolledToEnd: true});
+
+        // When the submit reveals it, which is not the Inbox tap
+        mockIsRevealingPreMountedFullscreen = true;
+        mockIsInPreloadedTab = false;
+        rerender(undefined);
+
+        // Then it is marked read in the same commit, as before, because only the Inbox tap waits for idle
+        expect(readNewestAction).toHaveBeenCalledWith(REPORT_ID, false);
+    });
+
+    it('skips the held reveal read when the report read time already moved past the reveal', () => {
+        // Given an unread report revealed from the preloaded Inbox tab, with its read still waiting for idle
+        jest.useFakeTimers();
+        jest.setSystemTime(new Date('2026-01-01T10:00:00.000Z'));
+        mockIsInPreloadedTab = true;
+        const {rerender} = renderMarkAsRead({isScrolledToEnd: true});
+        mockIsInPreloadedTab = false;
+        rerender(undefined);
+
+        // When the user sends a comment before the main thread goes idle, which moves the read time to a later moment
+        mockIsUnread = false;
+        rerender({report: {...REPORT, lastReadTime: '2026-01-01 10:00:00.300'}});
+        act(() => {
+            jest.runOnlyPendingTimers();
+        });
+
+        // Then the held read is skipped, so its older reveal time cannot move the read time backwards
+        expect(readNewestAction).not.toHaveBeenCalled();
+    });
+
+    it('skips the held reveal read when a mark-as-unread from another tab syncs in before it runs', () => {
+        // Given an unread report revealed from the preloaded Inbox tab, with its read still waiting for idle
+        jest.useFakeTimers();
+        mockIsInPreloadedTab = true;
+        const {rerender} = renderMarkAsRead({isScrolledToEnd: true});
+        mockIsInPreloadedTab = false;
+        rerender(undefined);
+
+        // When another tab marks a message unread, which only reaches this tab as an older synced read time
+        rerender({report: {...REPORT, lastReadTime: '2023-01-01 09:30:00.000'}});
+        act(() => {
+            jest.runOnlyPendingTimers();
+        });
+
+        // Then the held read is skipped, so it cannot undo the unread made in the other tab
+        expect(readNewestAction).not.toHaveBeenCalled();
+    });
+
+    it('does not mark read when a sign-out unmounts the report before the held reveal read runs', () => {
+        // Given an unread report revealed from the preloaded Inbox tab, with its read still waiting for idle
+        jest.useFakeTimers();
+        mockIsInPreloadedTab = true;
+        const {rerender, unmount} = renderMarkAsRead({isScrolledToEnd: true});
+        mockIsInPreloadedTab = false;
+        rerender(undefined);
+
+        // When the user signs out, which clears the session and then unmounts the report
+        mockAuthToken = null;
+        unmount();
+
+        // Then nothing is read, so a sign-out cannot queue a request or bring back cleared report data
+        expect(readNewestAction).not.toHaveBeenCalled();
+    });
+
+    it('does not undo a mark-as-unread made before the held reveal read runs', () => {
+        // Given an unread report revealed from the preloaded Inbox tab, with its read still waiting for idle
+        jest.useFakeTimers();
+        mockIsInPreloadedTab = true;
+        const {rerender} = renderMarkAsRead({isScrolledToEnd: true});
+        mockIsInPreloadedTab = false;
+        rerender(undefined);
+
+        // When the user marks a message unread before the main thread goes idle
+        act(() => {
+            DeviceEventEmitter.emit(`unreadAction_${REPORT_ID}`, '2023-01-01 10:30:00.000');
+        });
+        act(() => {
+            jest.runOnlyPendingTimers();
+        });
+
+        // Then the held read is dropped, so it cannot overwrite the user's own unread choice
+        expect(readNewestAction).not.toHaveBeenCalled();
+    });
+
+    it('still marks read when the report unmounts before the held reveal read runs', () => {
+        // Given an unread report revealed from the preloaded Inbox tab, with its read still waiting for idle
+        jest.useFakeTimers();
+        mockIsInPreloadedTab = true;
+        const {rerender, unmount} = renderMarkAsRead({isScrolledToEnd: true});
+        mockIsInPreloadedTab = false;
+        rerender(undefined);
+
+        // When the user leaves the report before the main thread goes idle
+        unmount();
+
+        // Then the report is marked read right away, as it was before the read was held, and only once
+        expect(readNewestAction).toHaveBeenCalledTimes(1);
+        expect(readNewestAction).toHaveBeenCalledWith(REPORT_ID, false, false, expect.any(String));
+        act(() => {
+            jest.runOnlyPendingTimers();
+        });
+        expect(readNewestAction).toHaveBeenCalledTimes(1);
+    });
+
+    it('marks the previous report read when the report changes before the held reveal read runs', () => {
+        // Given an unread report revealed from the preloaded Inbox tab, with its read still waiting for idle
+        jest.useFakeTimers();
+        mockIsInPreloadedTab = true;
+        const {rerender} = renderHook(
+            (props: {reportID: string}) =>
+                useMarkAsRead({
+                    reportID: props.reportID,
+                    report: {...REPORT, reportID: props.reportID},
+                    transactionThreadReport: undefined,
+                    sortedVisibleReportActions: [],
+                    isScrolledToEnd: true,
+                    hasNewerActions: false,
+                }),
+            {
+                initialProps: {reportID: REPORT_ID},
+                wrapper: PreloadedTabWrapper,
+            },
+        );
+        mockIsInPreloadedTab = false;
+        rerender({reportID: REPORT_ID});
+        expect(readNewestAction).not.toHaveBeenCalled();
+
+        // When the user switches to another report before the main thread goes idle
+        rerender({reportID: '2'});
+
+        // Then the report the user saw is still marked read, once, and the new report is read as usual
+        expect(readNewestAction).toHaveBeenCalledWith(REPORT_ID, false, false, expect.any(String));
+        expect(readNewestAction).toHaveBeenCalledWith('2', false);
+        act(() => {
+            jest.runOnlyPendingTimers();
+        });
+        expect(readNewestAction.mock.calls.filter(([id]) => id === REPORT_ID)).toHaveLength(1);
+    });
+
+    it('marks read right away on later report changes after the preloaded tab was opened', () => {
+        // Given a report revealed from the preloaded Inbox tab whose held read has already run
+        jest.useFakeTimers();
+        mockIsInPreloadedTab = true;
+        const {rerender} = renderMarkAsRead({isScrolledToEnd: true});
+        mockIsInPreloadedTab = false;
+        rerender(undefined);
+        act(() => {
+            jest.runOnlyPendingTimers();
+        });
+        readNewestAction.mockClear();
+
+        // When a new message arrives while the opened tab is in view
+        rerender({report: {...REPORT, lastVisibleActionCreated: '2023-01-01 12:00:00.000'}});
+
+        // Then it is read right away, because only the reveal itself waits for idle
         expect(readNewestAction).toHaveBeenCalledWith(REPORT_ID, false);
     });
 
@@ -347,6 +605,312 @@ describe('useMarkAsRead', () => {
         expect(readNewestAction).not.toHaveBeenCalled();
     });
 
+    it('does not complete a skipped mark-as-read while newer actions are unloaded, and completes it once they load', () => {
+        // Given a chat that opened at its unread divider with newer pages still on the server, so the read was skipped
+        const {result, rerender} = renderHook(
+            (props: {hasNewerActions: boolean}) =>
+                useMarkAsRead({
+                    reportID: REPORT_ID,
+                    report: REPORT as OnyxEntry<OnyxTypes.Report>,
+                    transactionThreadReport: undefined,
+                    sortedVisibleReportActions: [],
+                    isScrolledToEnd: true,
+                    hasNewerActions: props.hasNewerActions,
+                }),
+            {initialProps: {hasNewerActions: true}},
+        );
+
+        // When the divider is seen while the newer pages are not loaded
+        act(() => result.current.completeSkippedMarkAsRead());
+
+        // Then the read waits, because it would also mark the unloaded messages as read
+        expect(readNewestAction).not.toHaveBeenCalled();
+
+        // When the last newer page loads without changing anything on screen, so the divider isn't reported as seen again
+        rerender({hasNewerActions: false});
+
+        // Then the skipped read completes on its own, because the user is still at the bottom and nothing else would retry it
+        expect(readNewestAction).toHaveBeenCalledTimes(1);
+        expect(readNewestAction).toHaveBeenCalledWith(REPORT_ID, true);
+    });
+
+    it('does not complete a skipped read when the user marked a message unread before the last newer page loads', () => {
+        // Given a read skipped while newer pages were on the server, with the user at the loaded bottom
+        const {result, rerender} = renderHook(
+            (props: {hasNewerActions: boolean}) =>
+                useMarkAsRead({
+                    reportID: REPORT_ID,
+                    report: REPORT as OnyxEntry<OnyxTypes.Report>,
+                    transactionThreadReport: undefined,
+                    sortedVisibleReportActions: [],
+                    isScrolledToEnd: true,
+                    hasNewerActions: props.hasNewerActions,
+                }),
+            {initialProps: {hasNewerActions: true}},
+        );
+
+        // When the user marks a message as unread, and only then the last newer page loads and the list shows the divider
+        act(() => {
+            DeviceEventEmitter.emit(`unreadAction_${REPORT_ID}`, '2023-01-01 10:30:00.000');
+        });
+        rerender({hasNewerActions: false});
+        act(() => result.current.completeSkippedMarkAsRead());
+
+        // Then the chat stays unread, because the skipped read would overwrite the user's own unread choice
+        expect(readNewestAction).not.toHaveBeenCalled();
+    });
+
+    it('does not complete a skipped read when the last newer page loads while the user reads above the bottom', () => {
+        // Given a read skipped while newer pages were on the server, and the user has scrolled up away from the bottom
+        const {rerender} = renderHook(
+            (props: {hasNewerActions: boolean}) =>
+                useMarkAsRead({
+                    reportID: REPORT_ID,
+                    report: REPORT as OnyxEntry<OnyxTypes.Report>,
+                    transactionThreadReport: undefined,
+                    sortedVisibleReportActions: [],
+                    isScrolledToEnd: false,
+                    hasNewerActions: props.hasNewerActions,
+                }),
+            {initialProps: {hasNewerActions: true}},
+        );
+
+        // When the last newer page loads
+        rerender({hasNewerActions: false});
+
+        // Then the chat stays unread, because the user hasn't reached the newest messages
+        expect(readNewestAction).not.toHaveBeenCalled();
+    });
+
+    it('does not complete a skipped read when the last newer page loads after the user left the chat screen', () => {
+        // Given a read skipped while newer pages were on the server
+        const {rerender} = renderHook(
+            (props: {hasNewerActions: boolean}) =>
+                useMarkAsRead({
+                    reportID: REPORT_ID,
+                    report: REPORT as OnyxEntry<OnyxTypes.Report>,
+                    transactionThreadReport: undefined,
+                    sortedVisibleReportActions: [],
+                    isScrolledToEnd: true,
+                    hasNewerActions: props.hasNewerActions,
+                }),
+            {initialProps: {hasNewerActions: true}},
+        );
+
+        // When the user opens another screen on top of the chat, and only then the last newer page loads
+        mockIsFocused = false;
+        rerender({hasNewerActions: false});
+
+        // Then the chat stays unread, because the user isn't looking at it
+        expect(readNewestAction).not.toHaveBeenCalled();
+    });
+
+    it('does not complete an earlier skipped read after a new message already marked the chat as read', () => {
+        // Given a read skipped while newer pages were on the server
+        const {result, rerender} = renderHook(
+            (props: {hasNewerActions: boolean; report: OnyxTypes.Report}) =>
+                useMarkAsRead({
+                    reportID: REPORT_ID,
+                    report: props.report as OnyxEntry<OnyxTypes.Report>,
+                    transactionThreadReport: undefined,
+                    sortedVisibleReportActions: [],
+                    isScrolledToEnd: true,
+                    hasNewerActions: props.hasNewerActions,
+                }),
+            {initialProps: {hasNewerActions: true, report: REPORT}},
+        );
+
+        // When the last page loads and a new message arrives while the user is at the bottom, which reads the chat
+        rerender({hasNewerActions: false, report: {...REPORT, lastVisibleActionCreated: '2099-01-01 00:00:00.000'}});
+        expect(readNewestAction).toHaveBeenCalledTimes(1);
+
+        // When the user later marks a message as unread and the list shows its divider
+        act(() => result.current.completeSkippedMarkAsRead());
+
+        // Then the chat stays unread, because the skipped read was already covered by the read above
+        expect(readNewestAction).toHaveBeenCalledTimes(1);
+    });
+
+    describe('when a page saved on an earlier visit still claims the newest end', () => {
+        // Newest first, as the list sorts them. Only READ_ACTION is older than REPORT.lastReadTime.
+        const READ_ACTION = {...createRandomReportAction(10), reportActionID: '10', created: '2023-01-01 09:00:00.000'};
+        const MARKED_UNREAD_ACTION = {...createRandomReportAction(15), reportActionID: '15', created: '2023-01-01 10:30:00.000'};
+        const UNREAD_ACTION = {...createRandomReportAction(20), reportActionID: '20', created: '2023-01-01 11:00:00.000'};
+
+        type StalePageProps = {report: OnyxTypes.Report; sortedVisibleReportActions: OnyxTypes.ReportAction[]; oldestUnreadReportActionID?: string; hasReportLoadFinished?: boolean};
+
+        function renderWithAnchor(initialProps: StalePageProps) {
+            return renderHook(
+                (props: StalePageProps) =>
+                    useMarkAsRead({
+                        reportID: REPORT_ID,
+                        report: props.report as OnyxEntry<OnyxTypes.Report>,
+                        transactionThreadReport: undefined,
+                        sortedVisibleReportActions: props.sortedVisibleReportActions,
+                        isScrolledToEnd: true,
+                        hasNewerActions: false,
+                        oldestUnreadReportActionID: props.oldestUnreadReportActionID,
+                        hasReportLoadFinished: props.hasReportLoadFinished,
+                    }),
+                {initialProps, wrapper: PreloadedTabWrapper},
+            );
+        }
+
+        async function setPages(pages: string[][]) {
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${REPORT_ID}`, pages);
+                await waitForBatchedUpdates();
+            });
+        }
+
+        beforeEach(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${REPORT_ID}`, [[CONST.PAGINATION_START_ID, READ_ACTION.reportActionID, CONST.PAGINATION_END_ID]]);
+            await waitForBatchedUpdates();
+        });
+
+        afterEach(async () => {
+            await Onyx.clear();
+        });
+
+        it('does not mark read on open while an unread action is in no page, and marks read once OpenReport brings its page', async () => {
+            // Given a message that arrived after the saved page, so the page still ends at the newest marker but does not hold it
+            const props = {report: REPORT, sortedVisibleReportActions: [UNREAD_ACTION, READ_ACTION], oldestUnreadReportActionID: UNREAD_ACTION.reportActionID};
+            const {rerender} = renderWithAnchor(props);
+
+            // Then the chat is not read on open, because the server may hold more messages than the loaded list shows
+            expect(readNewestAction).not.toHaveBeenCalled();
+
+            // When OpenReport returns a page that holds the unread message and reaches the newest one
+            await setPages([[CONST.PAGINATION_START_ID, UNREAD_ACTION.reportActionID, READ_ACTION.reportActionID, CONST.PAGINATION_END_ID]]);
+            rerender(props);
+
+            // Then the chat is read, as it would have been on open
+            expect(readNewestAction).toHaveBeenCalledWith(REPORT_ID, false);
+        });
+
+        it('marks read on open when the oldest unread action is in the saved page, even if a newer unread action is in no page', async () => {
+            // Given a message marked as unread inside the saved page, and a newer message that arrived while the app was open, so it is in no page
+            const props = {
+                report: REPORT,
+                sortedVisibleReportActions: [UNREAD_ACTION, MARKED_UNREAD_ACTION, READ_ACTION],
+                oldestUnreadReportActionID: MARKED_UNREAD_ACTION.reportActionID,
+            };
+            await setPages([[CONST.PAGINATION_START_ID, MARKED_UNREAD_ACTION.reportActionID, READ_ACTION.reportActionID, CONST.PAGINATION_END_ID]]);
+
+            // When the chat opens
+            renderWithAnchor(props);
+
+            // Then it is read on open, as before. The saved page holds the message the list opens at, so it is not out of date, and
+            // waiting for the newer message's page would never end, because nothing fetches a page for a message the list already shows.
+            expect(readNewestAction).toHaveBeenCalledWith(REPORT_ID, false);
+        });
+
+        it('does not read the chat again when a later "Mark as unread" shows the divider', async () => {
+            // Given a read that waited for the unread page and completed once it arrived
+            const props = {report: REPORT, sortedVisibleReportActions: [UNREAD_ACTION, READ_ACTION], oldestUnreadReportActionID: UNREAD_ACTION.reportActionID};
+            const {result, rerender} = renderWithAnchor(props);
+            await setPages([[CONST.PAGINATION_START_ID, UNREAD_ACTION.reportActionID, READ_ACTION.reportActionID, CONST.PAGINATION_END_ID]]);
+            rerender(props);
+            expect(readNewestAction).toHaveBeenCalledTimes(1);
+
+            // When the user marks a message as unread and the list shows its divider
+            act(() => result.current.completeSkippedMarkAsRead());
+
+            // Then the chat stays unread, because the read that waited already happened
+            expect(readNewestAction).toHaveBeenCalledTimes(1);
+        });
+
+        it('does not mark read when the user marked a message unread before OpenReport brings the unread page', async () => {
+            // Given a chat that opened while an unread message is in no page, so the read waits for OpenReport
+            const props = {report: REPORT, sortedVisibleReportActions: [UNREAD_ACTION, READ_ACTION], oldestUnreadReportActionID: UNREAD_ACTION.reportActionID};
+            const {rerender} = renderWithAnchor(props);
+
+            // When the user marks a message as unread, and only then OpenReport brings the page
+            act(() => {
+                DeviceEventEmitter.emit(`unreadAction_${REPORT_ID}`, '2023-01-01 08:59:59.999');
+            });
+            await setPages([[CONST.PAGINATION_START_ID, UNREAD_ACTION.reportActionID, READ_ACTION.reportActionID, CONST.PAGINATION_END_ID]]);
+            rerender(props);
+
+            // Then the chat stays unread, because the read that waited for the page would overwrite the user's own unread choice
+            expect(readNewestAction).not.toHaveBeenCalled();
+        });
+
+        it('still marks read a message that arrives while the chat is open, though it is in no page either', () => {
+            // Given a chat that opened with nothing unread
+            mockIsUnread = false;
+            const {rerender} = renderWithAnchor({report: {...REPORT, lastVisibleActionCreated: REPORT.lastReadTime}, sortedVisibleReportActions: [READ_ACTION]});
+
+            // When a new message arrives while the user is at the newest end. Messages from Pusher are not added to pages.
+            mockIsUnread = true;
+            rerender({report: REPORT, sortedVisibleReportActions: [UNREAD_ACTION, READ_ACTION], oldestUnreadReportActionID: UNREAD_ACTION.reportActionID});
+
+            // Then it is read right away, as before
+            expect(readNewestAction).toHaveBeenCalledWith(REPORT_ID, false);
+        });
+
+        it('marks read on open while offline, because OpenReport cannot bring the unread page until the app reconnects', () => {
+            // Given the same saved page, opened while offline
+            mockIsOffline = true;
+
+            // When the chat opens
+            renderWithAnchor({report: REPORT, sortedVisibleReportActions: [UNREAD_ACTION, READ_ACTION], oldestUnreadReportActionID: UNREAD_ACTION.reportActionID});
+
+            // Then it is read on open, as before, instead of staying unread until the app reconnects
+            expect(readNewestAction).toHaveBeenCalledWith(REPORT_ID, false);
+        });
+
+        it('keeps waiting when the app goes offline after opening, and marks read once the page arrives after reconnecting', async () => {
+            // Given a chat opened online while an unread message is in no page
+            const props = {report: REPORT, sortedVisibleReportActions: [UNREAD_ACTION, READ_ACTION], oldestUnreadReportActionID: UNREAD_ACTION.reportActionID};
+            const {rerender} = renderWithAnchor(props);
+
+            // When the connection drops before OpenReport brings the page
+            mockIsOffline = true;
+            rerender(props);
+
+            // Then the chat is still not read, because the queued OpenReport can still bring newer messages once the app reconnects
+            expect(readNewestAction).not.toHaveBeenCalled();
+
+            // When the app reconnects and OpenReport brings the page
+            mockIsOffline = false;
+            await setPages([[CONST.PAGINATION_START_ID, UNREAD_ACTION.reportActionID, READ_ACTION.reportActionID, CONST.PAGINATION_END_ID]]);
+            rerender(props);
+
+            // Then the chat is read
+            expect(readNewestAction).toHaveBeenCalledWith(REPORT_ID, false);
+        });
+
+        it('marks read once OpenReport fails, though the unread action is still in no page', () => {
+            // Given a chat opened while an unread message is in no page, and OpenReport still loading
+            const props = {report: REPORT, sortedVisibleReportActions: [UNREAD_ACTION, READ_ACTION], oldestUnreadReportActionID: UNREAD_ACTION.reportActionID};
+            const {rerender} = renderWithAnchor(props);
+            expect(readNewestAction).not.toHaveBeenCalled();
+
+            // When OpenReport fails, so the saved page stays as it was
+            rerender({...props, hasReportLoadFinished: true});
+
+            // Then the chat is read, instead of staying unread until it is opened again
+            expect(readNewestAction).toHaveBeenCalledWith(REPORT_ID, false);
+        });
+
+        it('marks read on open when OpenReport failed before the list mounted', () => {
+            // Given an unread message in no page, and an OpenReport that failed while the skeleton showed, so the saved page stays as it was
+            const props = {
+                report: REPORT,
+                sortedVisibleReportActions: [UNREAD_ACTION, READ_ACTION],
+                oldestUnreadReportActionID: UNREAD_ACTION.reportActionID,
+                hasReportLoadFinished: true,
+            };
+
+            // When the list mounts after the skeleton
+            renderWithAnchor(props);
+
+            // Then the chat is read on open, because no OpenReport is left to bring a newer page and nothing else would end the wait
+            expect(readNewestAction).toHaveBeenCalledWith(REPORT_ID, false);
+        });
+    });
+
     it('should not mark the report as read on mount when the list is not scrolled to the end', () => {
         renderMarkAsRead({isScrolledToEnd: false});
 
@@ -490,5 +1054,150 @@ describe('useMarkAsRead', () => {
         rerender({report: reportAWithNewMessage});
 
         expect(readNewestAction).toHaveBeenCalledWith('A', expect.anything());
+    });
+
+    it('should keep marking the visible report read while a hidden pre-mount of another report shares its scope', () => {
+        // Given a visible report A and a hidden wide pre-mount of report B mounted later in the same scope
+        const reportA = {reportID: 'A', lastReadTime: '2023-01-01 10:00:00.000', lastVisibleActionCreated: '2023-01-01 10:00:00.000'} as OnyxTypes.Report;
+        const reportAWithNewMessage = {...reportA, lastVisibleActionCreated: '2023-01-01 11:00:00.000'} as OnyxTypes.Report;
+        const reportB = {reportID: 'B', lastReadTime: '2023-01-01 10:00:00.000', lastVisibleActionCreated: '2023-01-01 10:00:00.000'} as OnyxTypes.Report;
+
+        mockIsUnread = false;
+        const {rerender} = renderMarkAsRead({reportID: 'A', report: reportA});
+        renderMarkAsRead(
+            {reportID: 'B', report: reportB},
+            createHiddenPreMountWrapper(() => true),
+        );
+        readNewestAction.mockClear();
+
+        // When a new message lands in the visible report A
+        mockIsUnread = true;
+        rerender({report: reportAWithNewMessage});
+
+        // Then A is still marked read, because the hidden pre-mount did not take the scope over
+        expect(readNewestAction).toHaveBeenCalledWith('A', expect.anything());
+    });
+
+    it('should take the scope and mark the report read once a hidden pre-mount is revealed', () => {
+        // Given a visible report A and an unread hidden wide pre-mount of report B in the same scope
+        const reportA = {reportID: 'A', lastReadTime: '2023-01-01 10:00:00.000', lastVisibleActionCreated: '2023-01-01 10:00:00.000'} as OnyxTypes.Report;
+        const reportAWithNewMessage = {...reportA, lastVisibleActionCreated: '2023-01-01 11:00:00.000'} as OnyxTypes.Report;
+        const reportB = {reportID: 'B', lastReadTime: '2023-01-01 10:00:00.000', lastVisibleActionCreated: '2023-01-01 11:00:00.000'} as OnyxTypes.Report;
+        let isHiddenPreMount = true;
+
+        mockIsUnread = false;
+        const {rerender: rerenderA} = renderMarkAsRead({reportID: 'A', report: reportA});
+        mockIsUnread = true;
+        const {rerender: rerenderB} = renderMarkAsRead(
+            {reportID: 'B', report: reportB},
+            createHiddenPreMountWrapper(() => isHiddenPreMount),
+        );
+        expect(readNewestAction).not.toHaveBeenCalledWith('B', expect.anything());
+
+        // When the submit reveals B (the wrapper reads isHiddenPreMount again on rerenderB)
+        isHiddenPreMount = false;
+        rerenderB(undefined);
+
+        // Then B is marked read, as on a regular open, because the user now sees it
+        expect(readNewestAction).toHaveBeenCalledWith('B', expect.anything());
+
+        // And B owns the scope, so a new message in the covered report A is not marked read
+        readNewestAction.mockClear();
+        rerenderA({report: reportAWithNewMessage});
+        expect(readNewestAction).not.toHaveBeenCalledWith('A', expect.anything());
+    });
+
+    describe('LHN unread telemetry', () => {
+        const unreadChat = {
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.CHAT,
+            lastReadTime: '2023-01-01 10:00:00.000',
+            lastVisibleActionCreated: '2023-01-01 11:00:00.000',
+            lastActorAccountID: 999,
+            lastMessageText: 'hello',
+        } as OnyxTypes.Report;
+
+        let logInfoSpy: jest.SpyInstance;
+
+        beforeEach(() => {
+            logInfoSpy = jest.spyOn(Log, 'info').mockImplementation(() => {});
+        });
+
+        afterEach(() => {
+            logInfoSpy.mockRestore();
+        });
+
+        it('logs when an unread chat is opened that the LHN did not show as unread', () => {
+            // Given the LHN did not list the chat before it was opened
+            mockLHNUnreadState = 'notListed';
+
+            // When the chat is opened
+            renderMarkAsRead({report: unreadChat});
+
+            // Then the mismatch is logged with the fields needed to tell a stale LHN from a race
+            expect(logInfoSpy).toHaveBeenCalledWith(
+                '[LHNUnread] Opened unread report that LHN did not show as unread',
+                false,
+                expect.objectContaining({
+                    reportID: REPORT_ID,
+                    lhnUnreadState: 'notListed',
+                    hasLastMessageText: true,
+                    lastVisibleActionCreated: unreadChat.lastVisibleActionCreated,
+                    lastReadTime: unreadChat.lastReadTime,
+                    notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS,
+                }),
+            );
+        });
+
+        it('does not log when the LHN showed the chat as unread', () => {
+            // Given the LHN listed the chat as unread
+            mockLHNUnreadState = 'unread';
+
+            // When the chat is opened
+            renderMarkAsRead({report: unreadChat});
+
+            // Then nothing is logged
+            expect(logInfoSpy).not.toHaveBeenCalled();
+        });
+
+        it('does not log for muted chats, own messages, or preloaded tabs', () => {
+            mockLHNUnreadState = 'notListed';
+
+            // Given a muted chat, when it is opened, then nothing is logged
+            mockNotificationPreference = CONST.REPORT.NOTIFICATION_PREFERENCE.MUTE;
+            renderMarkAsRead({report: unreadChat});
+            expect(logInfoSpy).not.toHaveBeenCalled();
+            mockNotificationPreference = CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS;
+
+            // Given the last message is the current user's own, when it is opened, then nothing is logged
+            renderMarkAsRead({report: {...unreadChat, lastActorAccountID: CURRENT_USER_ACCOUNT_ID} as OnyxTypes.Report});
+            expect(logInfoSpy).not.toHaveBeenCalled();
+
+            // Given the chat is mounted in a preloaded tab, when it mounts, then nothing is logged
+            mockIsInPreloadedTab = true;
+            renderMarkAsRead({report: unreadChat});
+            expect(logInfoSpy).not.toHaveBeenCalled();
+        });
+
+        it('logs on reveal of a hidden wide pre-mount, not while it is hidden', () => {
+            // Given an unread chat the LHN did not list, mounted hidden as a wide submit pre-mount
+            mockLHNUnreadState = 'notListed';
+            let isHiddenPreMount = true;
+            const {rerender} = renderMarkAsRead(
+                {report: unreadChat},
+                createHiddenPreMountWrapper(() => isHiddenPreMount),
+            );
+
+            // Then nothing is logged while the user cannot see it
+            expect(logInfoSpy).not.toHaveBeenCalled();
+
+            // When the submit reveals it
+            isHiddenPreMount = false;
+            rerender(undefined);
+
+            // Then the mismatch is logged once, as on a regular open
+            expect(logInfoSpy).toHaveBeenCalledTimes(1);
+            expect(logInfoSpy).toHaveBeenCalledWith('[LHNUnread] Opened unread report that LHN did not show as unread', false, expect.objectContaining({reportID: REPORT_ID}));
+        });
     });
 });

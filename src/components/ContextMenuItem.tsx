@@ -1,13 +1,13 @@
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
-import useThrottledButtonState from '@hooks/useThrottledButtonState';
+import useThrottledPress from '@hooks/useThrottledPress';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import getButtonState from '@libs/getButtonState';
 
 import CONST from '@src/CONST';
 import type IconAsset from '@src/types/utils/IconAsset';
-import type WithSentryLabel from '@src/types/utils/SentryLabel';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ComponentRef} from 'react';
 import type {GestureResponderEvent, StyleProp, View, ViewStyle} from 'react-native';
@@ -18,7 +18,7 @@ import BaseMiniContextMenuItem from './BaseMiniContextMenuItem';
 import FocusableMenuItem from './FocusableMenuItem';
 import Icon from './Icon';
 
-type ContextMenuItemProps = WithSentryLabel & {
+type ContextMenuItemProps = WithRequiredSentryLabel & {
     icon: IconAsset;
     text: string;
 
@@ -31,7 +31,8 @@ type ContextMenuItemProps = WithSentryLabel & {
     /** Whether to show the mini menu */
     isMini?: boolean;
 
-    onPress: (event?: GestureResponderEvent | MouseEvent | KeyboardEvent) => void;
+    /** False or a rejected promise leaves the item available for retry. */
+    onPress: (event?: GestureResponderEvent | MouseEvent | KeyboardEvent) => boolean | void | Promise<boolean | void>;
 
     /** A description text to show under the title */
     description?: string;
@@ -82,20 +83,11 @@ function ContextMenuItem({
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {windowWidth} = useWindowDimensions();
-    const [isThrottledButtonActive, setThrottledButtonInactive] = useThrottledButtonState();
-
-    const triggerPressAndUpdateSuccess = (event?: GestureResponderEvent | MouseEvent | KeyboardEvent) => {
-        if (!isThrottledButtonActive) {
-            return;
-        }
-        onPress(event);
-
-        // We only set the success state when we have icon or text to represent the success state
-        // We may want to replace this check by checking the Result from OnPress Callback in future.
-        if (!!successIcon || successText) {
-            setThrottledButtonInactive();
-        }
-    };
+    // Menu actions retain asynchronous completion, including callbacks returning void.
+    const [isThrottledButtonActive, triggerPressAndUpdateSuccess] = useThrottledPress(
+        async (event?: GestureResponderEvent | MouseEvent | KeyboardEvent) => onPress(event),
+        !!(successIcon || successText),
+    );
 
     const itemIcon = !isThrottledButtonActive && successIcon ? successIcon : icon;
     const itemText = !isThrottledButtonActive && successText ? successText : text;
@@ -104,7 +96,9 @@ function ContextMenuItem({
         <BaseMiniContextMenuItem
             ref={buttonRef}
             tooltipText={itemText}
-            onPress={triggerPressAndUpdateSuccess}
+            onPress={(event?: GestureResponderEvent | MouseEvent | KeyboardEvent) => {
+                triggerPressAndUpdateSuccess(event);
+            }}
             isDelayButtonStateComplete={!isThrottledButtonActive}
             shouldPreventDefaultFocusOnPress={shouldPreventDefaultFocusOnPress}
             sentryLabel={sentryLabel}

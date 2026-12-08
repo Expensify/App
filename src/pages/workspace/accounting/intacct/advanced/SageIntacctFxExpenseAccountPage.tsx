@@ -1,22 +1,17 @@
-import BlockingView from '@components/BlockingViews/BlockingView';
-import type {SelectorType} from '@components/SelectionScreen';
-import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
 import useCanConfigureCurrencyConversionFees from '@hooks/useCanConfigureCurrencyConversionFees';
-import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
+import useFxExpenseAccountPicker from '@hooks/useFxExpenseAccountPicker';
 import useLocalize from '@hooks/useLocalize';
-import useSelectionListSearch from '@hooks/useSelectionListSearch';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {getSageIntacctExpenseAccounts, settingsPendingAction} from '@libs/PolicyUtils';
 
+import FxExpenseAccountSelectPage from '@pages/workspace/accounting/common/FxExpenseAccountSelectPage';
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
-
-import variables from '@styles/variables';
 
 import {updateSageIntacctFxExpenseAccount} from '@userActions/connections/SageIntacct';
 import {clearSageIntacctErrorField} from '@userActions/Policy/Policy';
@@ -24,7 +19,7 @@ import {clearSageIntacctErrorField} from '@userActions/Policy/Policy';
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 
-import React, {useCallback, useMemo} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
 function SageIntacctFxExpenseAccountPage({policy}: WithPolicyConnectionsProps) {
@@ -32,68 +27,49 @@ function SageIntacctFxExpenseAccountPage({policy}: WithPolicyConnectionsProps) {
     const {translate} = useLocalize();
     const canConfigureCurrencyConversionFees = useCanConfigureCurrencyConversionFees(policy);
 
-    const policyID = policy?.id ?? CONST.DEFAULT_NUMBER_ID.toString();
-    const illustrations = useMemoizedLazyIllustrations(['Telescope']);
+    const policyID = policy?.id;
 
     const {config} = policy?.connections?.intacct ?? {};
     const {syncReimbursedReports} = config?.sync ?? {};
-    const fxExpenseAccount = config?.fxExpenseAccount;
-    const expenseAccountOptions = useMemo<SelectorType[]>(() => getSageIntacctExpenseAccounts(policy, fxExpenseAccount), [policy, fxExpenseAccount]);
-    const {filteredData, textInputOptions} = useSelectionListSearch(expenseAccountOptions);
+    const {selectedAccountID, hasChanges, selectAccount, buildList} = useFxExpenseAccountPicker(config?.fxExpenseAccount);
+    const expenseAccountOptions = getSageIntacctExpenseAccounts(policy, selectedAccountID);
 
-    const listHeaderComponent = useMemo(
-        () => (
-            <View style={[styles.pb2, styles.ph5]}>
-                <Text style={[styles.pb5, styles.textNormal]}>{translate('workspace.sageIntacct.fxExpenseAccountDescription')}</Text>
-            </View>
-        ),
-        [translate, styles.pb2, styles.ph5, styles.pb5, styles.textNormal],
-    );
+    const saveSelectedAccount = () => {
+        if (hasChanges) {
+            updateSageIntacctFxExpenseAccount(policyID, selectedAccountID, config?.fxExpenseAccount);
+        }
+        Navigation.goBack(ROUTES.POLICY_ACCOUNTING_SAGE_INTACCT_ADVANCED.getRoute(policyID));
+    };
 
-    const updateAccount = useCallback(
-        ({value}: SelectorType) => {
-            updateSageIntacctFxExpenseAccount(policyID, value, fxExpenseAccount);
-            Navigation.goBack(ROUTES.POLICY_ACCOUNTING_SAGE_INTACCT_ADVANCED.getRoute(policyID));
-        },
-        [policyID, fxExpenseAccount],
-    );
+    const {searchableList, initiallyFocusedOptionKey, confirmButtonOptions} = buildList(expenseAccountOptions, saveSelectedAccount);
 
-    const listEmptyContent = useMemo(
-        () => (
-            <BlockingView
-                icon={illustrations.Telescope}
-                iconWidth={variables.emptyListIconWidth}
-                iconHeight={variables.emptyListIconHeight}
-                title={translate('workspace.sageIntacct.noAccountsFound')}
-                subtitle={translate('workspace.sageIntacct.noAccountsFoundDescription')}
-                containerStyle={styles.pb10}
-            />
-        ),
-        [illustrations.Telescope, translate, styles.pb10],
+    const listHeaderComponent = (
+        <View style={[styles.pb2, styles.ph5]}>
+            <Text style={[styles.pb5, styles.textNormal]}>{translate('workspace.sageIntacct.fxExpenseAccountDescription')}</Text>
+        </View>
     );
 
     return (
-        <SelectionScreen
+        <FxExpenseAccountSelectPage
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.PAID]}
-            featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="SageIntacctFxExpenseAccountPage"
-            data={filteredData}
-            textInputOptions={textInputOptions}
+            data={searchableList}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT}
             shouldBeBlocked={!syncReimbursedReports || !canConfigureCurrencyConversionFees}
-            onSelectRow={updateAccount}
-            shouldSingleExecuteRowSelect
-            initiallyFocusedOptionKey={expenseAccountOptions.find((mode) => mode.isSelected)?.keyForList}
-            headerContent={listHeaderComponent}
+            onSelectRow={selectAccount}
+            initiallyFocusedOptionKey={initiallyFocusedOptionKey}
             onBackButtonPress={() => Navigation.goBack(ROUTES.POLICY_ACCOUNTING_SAGE_INTACCT_ADVANCED.getRoute(policyID))}
             title="workspace.sageIntacct.fxExpenseAccount"
-            listEmptyContent={listEmptyContent}
+            emptyStateTitle={translate('workspace.sageIntacct.noAccountsFound')}
+            emptyStateSubtitle={translate('workspace.sageIntacct.noAccountsFoundDescription')}
             pendingAction={settingsPendingAction([CONST.SAGE_INTACCT_CONFIG.FX_EXPENSE_ACCOUNT], config?.pendingFields)}
             errors={getLatestErrorField(config ?? {}, CONST.SAGE_INTACCT_CONFIG.FX_EXPENSE_ACCOUNT)}
-            errorRowStyles={[styles.ph5, styles.pv3]}
             onClose={() => clearSageIntacctErrorField(policyID, CONST.SAGE_INTACCT_CONFIG.FX_EXPENSE_ACCOUNT)}
-        />
+            confirmButtonOptions={confirmButtonOptions}
+        >
+            {listHeaderComponent}
+        </FxExpenseAccountSelectPage>
     );
 }
 

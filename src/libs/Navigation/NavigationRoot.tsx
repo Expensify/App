@@ -4,8 +4,8 @@ import {useCurrentReportIDActions} from '@hooks/useCurrentReportID';
 import useOnyx from '@hooks/useOnyx';
 import usePrevious from '@hooks/usePrevious';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useShouldSuppressPromotionalUI from '@hooks/useShouldSuppressPromotionalUI';
 import useTheme from '@hooks/useTheme';
-import useThemePreference from '@hooks/useThemePreference';
 
 import FS from '@libs/Fullstory';
 import {buildPageViewedEvent, trackFullstoryEvent} from '@libs/Fullstory/utils';
@@ -20,6 +20,7 @@ import {updateOnboardingLastVisitedPath} from '@userActions/Welcome';
 
 import CONST from '@src/CONST';
 import {endSpan, getSpan} from '@src/libs/telemetry/activeSpans';
+import {recordScreen} from '@src/libs/telemetry/frameDrops/frameDropTimeline';
 import {navigationIntegration} from '@src/libs/telemetry/integrations';
 import useStartSpansOnRender from '@src/libs/telemetry/useStartSpansOnRender';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -32,16 +33,17 @@ import type {NavigationState} from '@react-navigation/native';
 import {findFocusedRoute, NavigationContainer} from '@react-navigation/native';
 import {hasCompletedGuidedSetupFlowSelector} from '@selectors/Onboarding';
 import * as Sentry from '@sentry/react-native';
-import React, {useCallback, useContext, useEffect, useMemo, useRef} from 'react';
+import React, {useContext, useEffect, useRef, useState} from 'react';
 
 import AppNavigator from './AppNavigator';
-import {cleanPreservedNavigatorStates, clearPreservedNavigatorStates} from './AppNavigator/createSplitNavigator/usePreserveNavigatorState';
+import {cleanPreservedNavigatorStates} from './AppNavigator/createSplitNavigator/usePreserveNavigatorState';
 import getNavigationBaseTheme from './getNavigationBaseTheme';
 import createDynamicRoute from './helpers/dynamicRoutesUtils/createDynamicRoute';
 import getActiveTabName from './helpers/getActiveTabName';
 import getAdaptedStateFromPath from './helpers/getAdaptedStateFromPath';
 import getPathFromState from './helpers/getPathFromState';
 import getStateToResetAfterLogout from './helpers/getStateToResetAfterLogout';
+import isJoinWorkspaceTaskPath, {isOnboardingPath} from './helpers/isJoinWorkspaceTaskPath';
 import {isSplitNavigatorName} from './helpers/isNavigatorName';
 import {saveSettingsTabPathToSessionStorage, saveWorkspacesTabPathToSessionStorage} from './helpers/lastVisitedTabPathUtils';
 import {linkingConfig} from './linkingConfig';
@@ -123,6 +125,22 @@ function parseAndLogRoute(state: NavigationState, authenticated: boolean) {
     trackFullstoryPageView(state);
 }
 
+/** Guided setup screens that useOnboardingFlowRouter reopens on its own. Test Drive and the join-workspace task screens are not among them. */
+function isGuidedSetupPath(path: string) {
+    return isOnboardingPath(path) && !isJoinWorkspaceTaskPath(path) && !path.replace(/^\//, '').startsWith(ROUTES.TEST_DRIVE_DEMO_ROOT);
+}
+
+let lastNewDotScreenName: string | undefined;
+
+function setNewDotScreenContext() {
+    const name = navigationRef.getCurrentRoute()?.name;
+    if (name === lastNewDotScreenName) {
+        return;
+    }
+    lastNewDotScreenName = name;
+    Sentry.setContext(CONST.TELEMETRY.CONTEXT_NEWDOT_SCREEN, {name, timestamp: Date.now() / 1000});
+}
+
 function NavigationRoot({authenticated, lastVisitedPath, initialUrl, onReady}: NavigationRootProps) {
     useStartSpansOnRender([
         {
@@ -136,32 +154,34 @@ function NavigationRoot({authenticated, lastVisitedPath, initialUrl, onReady}: N
     ]);
 
     const firstRenderRef = useRef(true);
-    const themePreference = useThemePreference();
     const theme = useTheme();
     const {cleanStaleScrollOffsets} = useContext(ScrollOffsetContext);
 
     const {updateCurrentReportID} = useCurrentReportIDActions();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
 
-    const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const [isOnboardingCompleted = true] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {
         selector: hasCompletedGuidedSetupFlowSelector,
     });
+    const shouldSuppressPromotionalUI = useShouldSuppressPromotionalUI();
 
     const previousAuthenticated = usePrevious(authenticated);
 
-    const initialState = useMemo(() => {
+    const [initialState] = useState(() => {
         const path = initialUrl ? getPathFromURL(initialUrl) : null;
+        const isOnboardingURL = !!path && isOnboardingPath(path) && !isJoinWorkspaceTaskPath(path);
+        // An initial state skips OnboardingGuard, so copilot and supportal sessions are kept out of onboarding here too.
+        // A signed-in user's cached onboarding NVP can be stale, so useOnboardingFlowRouter opens guided setup once fresh app data confirms it.
+        if (((isOnboardingCompleted || shouldSuppressPromotionalUI) && isOnboardingURL) || (authenticated && !!path && isGuidedSetupPath(path))) {
+            return getAdaptedStateFromPath(ROUTES.HOME);
+        }
+
         if (path?.includes(DYNAMIC_ROUTES.MIGRATED_USER_WELCOME.path) && shouldOpenLastVisitedPath(lastVisitedPath) && isOnboardingCompleted && authenticated) {
             Navigation.isNavigationReady().then(() => {
                 Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MIGRATED_USER_WELCOME.path, lastVisitedPath));
             });
 
             return getAdaptedStateFromPath(lastVisitedPath);
-        }
-
-        if (!account || account.isFromPublicDomain) {
-            return;
         }
 
         const isTransitioning = path?.includes(ROUTES.TRANSITION_BETWEEN_APPS);
@@ -172,7 +192,7 @@ function NavigationRoot({authenticated, lastVisitedPath, initialUrl, onReady}: N
             return undefined;
         }
 
-        if (shouldOpenLastVisitedPath(lastVisitedPath) && authenticated) {
+        if (shouldOpenLastVisitedPath(lastVisitedPath) && authenticated && !isGuidedSetupPath(lastVisitedPath)) {
             // Only skip restoration if there's a specific deep link that's not the root
             // This allows restoration when app is killed and reopened without a deep link
             const isRootPath = !path || path === '' || path === '/';
@@ -186,30 +206,24 @@ function NavigationRoot({authenticated, lastVisitedPath, initialUrl, onReady}: N
 
         // Default behavior - let React Navigation handle the initial state
         return undefined;
-
-        // The initialState value is relevant only on the first render.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    });
 
     // https://reactnavigation.org/docs/themes
-    const navigationTheme = useMemo(() => {
-        const defaultNavigationTheme = getNavigationBaseTheme(themePreference);
-
-        return {
-            ...defaultNavigationTheme,
-            colors: {
-                ...defaultNavigationTheme.colors,
-                /**
-                 * We want to have a stack with variable size of screens in RHP (wide layout).
-                 * The stack is the size of the biggest screen in RHP. Screens that should be smaller will reduce its size with margin.
-                 * The stack has to be this size because it has a container with overflow: hidden.
-                 * On wide layout, background: 'transparent' is used to make the bottom of the card stack transparent.
-                 * On narrow layout, we use theme.appBG to match the standard app background.
-                 */
-                background: shouldUseNarrowLayout ? theme.appBG : 'transparent',
-            },
-        };
-    }, [shouldUseNarrowLayout, theme.appBG, themePreference]);
+    const defaultNavigationTheme = getNavigationBaseTheme(theme.colorScheme);
+    const navigationTheme = {
+        ...defaultNavigationTheme,
+        colors: {
+            ...defaultNavigationTheme.colors,
+            /**
+             * We want to have a stack with variable size of screens in RHP (wide layout).
+             * The stack is the size of the biggest screen in RHP. Screens that should be smaller will reduce its size with margin.
+             * The stack has to be this size because it has a container with overflow: hidden.
+             * On wide layout, background: 'transparent' is used to make the bottom of the card stack transparent.
+             * On narrow layout, we use theme.appBG to match the standard app background.
+             */
+            background: shouldUseNarrowLayout ? theme.appBG : 'transparent',
+        },
+    };
 
     useEffect(() => {
         if (firstRenderRef.current) {
@@ -253,9 +267,9 @@ function NavigationRoot({authenticated, lastVisitedPath, initialUrl, onReady}: N
             return;
         }
 
-        // Drop the previous session's preserved navigator states. Otherwise restoreTabNavigatorRoutes
-        // reattaches the prior TAB_NAVIGATOR subtree to the public sign-in route (which shares that name).
-        clearPreservedNavigatorStates();
+        // Drop the previous session's navigation caches. Otherwise restoreTabNavigatorRoutes reattaches
+        // the prior TAB_NAVIGATOR subtree to the public sign-in route (which shares that name).
+        Navigation.clearSessionNavigationState();
 
         const stateToReset = getStateToResetAfterLogout(navigationRef.getRootState());
         if (!stateToReset) {
@@ -278,6 +292,8 @@ function NavigationRoot({authenticated, lastVisitedPath, initialUrl, onReady}: N
         }
         const currentRoute = navigationRef.getCurrentRoute();
         Sentry.addBreadcrumb({message: `[NAVIGATION] screen: ${currentRoute?.name}, params: ${JSON.stringify(currentRoute?.params ?? {})}`, category: 'navigation'});
+        setNewDotScreenContext();
+        recordScreen(currentRoute?.name);
 
         updateCurrentReportID(state);
         parseAndLogRoute(state, authenticated);
@@ -287,7 +303,7 @@ function NavigationRoot({authenticated, lastVisitedPath, initialUrl, onReady}: N
         cleanPreservedNavigatorStates(state);
     };
 
-    const onReadyWithSentry = useCallback(() => {
+    const onReadyWithSentry = () => {
         endSpan(CONST.TELEMETRY.SPAN_NAVIGATION_ROOT_READY);
         endSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.NAVIGATION);
         onReady();
@@ -297,10 +313,13 @@ function NavigationRoot({authenticated, lastVisitedPath, initialUrl, onReady}: N
 
         // React Navigation does not fire onStateChange for the initial state, so on a cold start that
         // restores directly into a report (via initialState) currentReportID would stay unset. Seed it
-        // from the restored root state so isTopMostReportId is correct on the first report screen
-        // (e.g. the composer's keyboard avoiding view is enabled right away).
+        // from the restored root state so the first report screen counts as current right away.
         updateCurrentReportID(navigationRef.getRootState());
-    }, [onReady, updateCurrentReportID]);
+
+        // Records the first screen, for the same reason.
+        setNewDotScreenContext();
+        recordScreen(navigationRef.getCurrentRoute()?.name);
+    };
 
     // Re-establish on (re)mount — StrictMode's cleanup-then-remount otherwise leaves us listener-less; setup is idempotent.
     useEffect(() => {

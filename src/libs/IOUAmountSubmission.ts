@@ -52,7 +52,17 @@ import {getLoginByAccountID} from './PersonalDetailsUtils';
 import {isTaxTrackingEnabled} from './PolicyUtils';
 import {getPolicyExpenseChat, getTransactionDetails, isMoneyRequestReport, isPolicyExpenseChat, isSelfDM, shouldEnableNegative} from './ReportUtils';
 import shouldUseDefaultExpensePolicy from './shouldUseDefaultExpensePolicy';
-import {calculateTaxAmount, getAmount, getCurrency, getDefaultTaxCode, getIsFromGlobalCreate, getTaxValue, hasReceipt, isExpenseUnreported} from './TransactionUtils';
+import {
+    calculateTaxAmount,
+    getAmount,
+    getCurrency,
+    getDefaultTaxCode,
+    getIsFromGlobalCreate,
+    getTaxValue,
+    hasReceipt,
+    isExpenseUnreported,
+    isFailedScanAmountPlaceholder,
+} from './TransactionUtils';
 
 type SubmitAmountArgs = {
     dateFnsLocale: DateFnsLocale | undefined;
@@ -102,7 +112,6 @@ type SubmitAmountArgs = {
     duplicateTransactionViolations: OnyxCollection<OnyxTypes.TransactionViolations>;
     isTrackIntentUser: boolean | undefined;
     reportAttributesDerivedValue: OnyxEntry<ReportAttributesDerivedValue>;
-    betas: OnyxEntry<OnyxTypes.Beta[]>;
     isASAPSubmitBetaEnabled: boolean;
     quickAction: OnyxEntry<OnyxTypes.QuickAction>;
     onboarding: OnyxEntry<OnyxTypes.Onboarding>;
@@ -263,6 +272,7 @@ function buildReportParticipants(args: SubmitAmountArgs) {
         translate,
         dateFnsLocale,
         convertToDisplayString,
+        formatPhoneNumber,
         rules,
     } = args;
     const selectedParticipants = getMoneyRequestParticipantsFromReport(report, currentUserPersonalDetails.accountID);
@@ -287,8 +297,11 @@ function buildReportParticipants(args: SubmitAmountArgs) {
                       translate,
                       dateFnsLocale,
                       convertToDisplayString,
+                      formatPhoneNumber,
                   },
                   rules,
+                  // Passing pendingDeleteMemberAccountIDs as undefined is intentional, getMoneyRequestParticipantsFromReport only report-backs policy expense chats, self DMs and invoice rooms.
+                  pendingDeleteMemberAccountIDs: undefined,
               });
     });
 }
@@ -313,17 +326,16 @@ function submitSkipConfirmationPayment(args: SubmitAmountArgs, ctx: SubmitAmount
         getCurrencyDecimals,
     };
 
-    const executeSendMoneyWrite = (overrides?: {shouldDeferForSearch?: boolean}) => {
-        const mergedParams = {...sendMoneyParams, ...overrides};
+    const executeSendMoneyWrite = () => {
         if (paymentMethod === CONST.IOU.PAYMENT_TYPE.EXPENSIFY) {
-            sendMoneyWithWallet(mergedParams);
+            sendMoneyWithWallet(sendMoneyParams);
         } else {
-            sendMoneyElsewhere(mergedParams);
+            sendMoneyElsewhere(sendMoneyParams);
         }
     };
 
     submitWithDismissFirst({
-        executeWrite: () => executeSendMoneyWrite({shouldDeferForSearch: false}),
+        executeWrite: executeSendMoneyWrite,
         destinationReportID: chatReportID,
         telemetryContext: {
             scenario: CONST.TELEMETRY.SUBMIT_EXPENSE_SCENARIO.SEND_MONEY,
@@ -351,7 +363,6 @@ function submitSkipConfirmationExpense(args: SubmitAmountArgs, ctx: SubmitAmount
         introSelected,
         isOffline,
         recentWaypoints,
-        betas,
         transactionViolations,
         transactionDrafts,
         storedTransaction,
@@ -378,7 +389,7 @@ function submitSkipConfirmationExpense(args: SubmitAmountArgs, ctx: SubmitAmount
     // "route to Spend > Expenses" behaviour to the self-DM case (matches the confirmation step).
     const isSelfDMDestination = isSelfDMSoleDestination(participants, iouType, currentUserAccountID);
     const draftTransactionIDsList = Object.keys(transactionDrafts ?? {});
-    const isSelfTourViewed = hasSeenTourSelector(onboarding) ?? false;
+    const isSelfTourViewed = hasSeenTourSelector(onboarding);
     const executeExpenseWrite = (overrides: WriteOverrides) => {
         if (isTrackExpenseSubmit) {
             trackExpense({
@@ -400,12 +411,12 @@ function submitSkipConfirmationExpense(args: SubmitAmountArgs, ctx: SubmitAmount
                 },
                 isASAPSubmitBetaEnabled,
                 currentUser: {accountID: currentUserAccountID, email: currentUserEmail},
+                currentUserPersonalDetails,
                 currentUserLocalCurrency: currentUserPersonalDetails.localCurrencyCode ?? CONST.CURRENCY.USD,
                 introSelected,
                 conciergeChat,
                 quickAction,
                 recentWaypoints,
-                betas,
                 draftTransactionIDs: draftTransactionIDsList,
                 isSelfTourViewed,
                 optimisticChatReportID,
@@ -455,6 +466,8 @@ function submitSkipConfirmationExpense(args: SubmitAmountArgs, ctx: SubmitAmount
                 formatPhoneNumber,
                 getCurrencyDecimals,
                 rules,
+                // Only used for the optimistic next approver of a submitted workspace report, which this skip-confirmation flow never targets (it excludes policy expense chats).
+                personalDetailsByLogins: undefined,
             });
         }
         cleanupAfterSkipConfirmSubmit(overrides.shouldHandleNavigation, {
@@ -622,76 +635,105 @@ function submitCreateAmount(args: SubmitAmountArgs, ctx: SubmitAmountContext): v
     submitGlobalCreate(args, ctx);
 }
 
-function submitEditAmount(args: SubmitAmountArgs, ctx: SubmitAmountContext): void {
-    const {
-        policy,
-        selectedCurrency,
-        decimals,
-        transactionID,
-        splitDraftTransaction,
-        transaction,
-        report,
-        duplicateTransactions,
-        duplicateTransactionViolations,
-        policyCategories,
-        delegateAccountID,
-        policyRecentlyUsedCurrencies,
-        allReports,
-        allPersonalDetails,
-        navigateBack,
-        isTrackIntentUser,
-        reportPolicyTags,
-        getCurrencyDecimals,
-        getCurrencySymbol,
-        rules,
-    } = args;
-    const {currentTransaction, allowNegative, disableOppositeConversion, isSplitBill, currentUserAccountID, currentUserEmail, isASAPSubmitBetaEnabled, newAmount} = ctx;
+/**
+ * The tax a saved expense takes once its amount or currency changes. A currency change re-applies the new currency's
+ * default tax rate, but only while the current rate is still the auto-applied default for the previous currency, so a
+ * rate the user picked is kept (mirrors the create-flow guard in `submitCreateAmount`).
+ */
+function getTaxForEditedAmount(policy: OnyxEntry<OnyxTypes.Policy>, transaction: OnyxEntry<OnyxTypes.Transaction>, newAmount: number, newCurrency: string, decimals: number) {
+    const transactionCurrency = getCurrency(transaction);
+    const transactionTaxCode = getTransactionDetails(transaction)?.taxCode;
+    const defaultTaxCode = getDefaultTaxCode(policy, transaction, newCurrency) ?? '';
+    const isCurrentTaxAutoDefault = isTaxCodeAutoDefaultForCurrency(policy, transaction, transactionCurrency, transactionTaxCode);
+    const isTransactionTaxCodeValid = transactionTaxCode === '' || getTaxValue(policy, transaction, transactionTaxCode ?? '') !== undefined;
+    const taxCode = ((newCurrency !== transactionCurrency && isCurrentTaxAutoDefault) || !isTransactionTaxCodeValid ? defaultTaxCode : transactionTaxCode) ?? defaultTaxCode;
+    const taxValue = getTaxValue(policy, transaction, taxCode) ?? '';
+    const taxAmount = convertToBackendAmount(calculateTaxAmount(taxValue, newAmount, decimals));
+    return {taxCode, taxValue, taxAmount};
+}
 
-    // If the value hasn't changed, don't request to save changes on the server and just close the modal
-    const transactionCurrency = getCurrency(currentTransaction);
-    if (newAmount === getAmount(currentTransaction, false, false, allowNegative, disableOppositeConversion) && selectedCurrency === transactionCurrency) {
-        navigateBack();
-        return;
-    }
+type UpdateSavedExpenseAmountParams = Pick<
+    SubmitAmountArgs,
+    | 'translate'
+    | 'policy'
+    | 'transactionID'
+    | 'transaction'
+    | 'duplicateTransactions'
+    | 'duplicateTransactionViolations'
+    | 'policyCategories'
+    | 'delegateAccountID'
+    | 'policyRecentlyUsedCurrencies'
+    | 'isTrackIntentUser'
+    | 'reportPolicyTags'
+    | 'getCurrencyDecimals'
+    | 'getCurrencySymbol'
+    | 'rules'
+    | 'isASAPSubmitBetaEnabled'
+    | 'isVendorMatchingBetaEnabled'
+> & {
+    transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
+    parentReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportOwnerLogin: string | undefined;
 
-    // When the currency changes we re-apply the new currency's default tax rate, but only when the current tax rate is
-    // still the auto-applied default for the previous currency. A tax rate the user picked manually is preserved across
-    // the currency change (mirrors the create-flow guard in `submitCreateAmount`).
-    const transactionTaxCode = getTransactionDetails(currentTransaction)?.taxCode;
-    const defaultTaxCode = getDefaultTaxCode(policy, currentTransaction, selectedCurrency) ?? '';
-    const isCurrentTaxAutoDefault = isTaxCodeAutoDefaultForCurrency(policy, currentTransaction, transactionCurrency, transactionTaxCode);
-    const isTransactionTaxCodeValid = transactionTaxCode === '' || getTaxValue(policy, currentTransaction, transactionTaxCode ?? '') !== undefined;
-    const taxCode = ((selectedCurrency !== transactionCurrency && isCurrentTaxAutoDefault) || !isTransactionTaxCodeValid ? defaultTaxCode : transactionTaxCode) ?? defaultTaxCode;
-    const taxPercentage = getTaxValue(policy, currentTransaction, taxCode) ?? '';
-    const taxAmount = convertToBackendAmount(calculateTaxAmount(taxPercentage, newAmount, decimals));
+    /** New amount, signed and in the smallest currency unit */
+    amount: number;
+    currency: string;
+    currentUserAccountID: number;
+    currentUserEmail: string;
+};
 
-    if (isSplitBill) {
-        setDraftSplitTransaction(transactionID, splitDraftTransaction, {amount: newAmount, currency: selectedCurrency, taxCode, taxAmount}, getCurrencyDecimals, getCurrencySymbol);
-        navigateBack();
-        return;
-    }
+/**
+ * Saves a new amount and currency to a saved expense, along with the tax they work out to. Both the amount page and
+ * the inline amount input on the expense view save through here, so an edit in either leaves the expense in the same state.
+ */
+function updateSavedExpenseAmount({
+    translate,
+    policy,
+    transactionID,
+    transaction,
+    transactionThreadReport,
+    parentReport,
+    iouReportOwnerLogin,
+    amount,
+    currency,
+    duplicateTransactions,
+    duplicateTransactionViolations,
+    policyCategories,
+    currentUserAccountID,
+    currentUserEmail,
+    isASAPSubmitBetaEnabled,
+    policyRecentlyUsedCurrencies,
+    delegateAccountID,
+    reportPolicyTags,
+    isTrackIntentUser,
+    getCurrencyDecimals,
+    getCurrencySymbol,
+    rules,
+    isVendorMatchingBetaEnabled,
+}: UpdateSavedExpenseAmountParams): void {
+    const {taxCode, taxValue, taxAmount} = getTaxForEditedAmount(policy, transaction, amount, currency, getCurrencyDecimals(currency));
 
     // Reset split shares for non-split-bill edits (split-bill share recalculation is handled by the confirmation list).
     if (transaction?.splitShares) {
-        resetSplitShares(transaction, newAmount, selectedCurrency, currentUserAccountID, getCurrencyDecimals, false);
+        resetSplitShares(transaction, amount, currency, currentUserAccountID, getCurrencyDecimals, false);
     }
 
-    const parentReport = report?.parentReportID ? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report.parentReportID}`] : undefined;
-
     updateMoneyRequestAmountAndCurrency({
-        isVendorMatchingBetaEnabled: ctx.isVendorMatchingBetaEnabled,
+        translate,
+        isVendorMatchingBetaEnabled,
         transactionID,
-        transactionThreadReport: report,
+        transaction,
+        transactionThreadReport,
         parentReport,
-        iouReportOwnerLogin: getLoginByAccountID(parentReport?.ownerAccountID, allPersonalDetails),
+        iouReportOwnerLogin,
         transactions: duplicateTransactions,
         transactionViolations: duplicateTransactionViolations,
-        currency: selectedCurrency,
-        amount: newAmount,
+        currency,
+        amount,
         taxAmount,
         policy,
         taxCode,
-        taxValue: taxPercentage,
+        taxValue,
         policyCategories,
         currentUserAccountIDParam: currentUserAccountID,
         currentUserEmailParam: currentUserEmail,
@@ -703,6 +745,75 @@ function submitEditAmount(args: SubmitAmountArgs, ctx: SubmitAmountContext): voi
         getCurrencyDecimals,
         getCurrencySymbol,
         rules,
+    });
+}
+
+function submitEditAmount(args: SubmitAmountArgs, ctx: SubmitAmountContext): void {
+    const {
+        translate,
+        policy,
+        selectedCurrency,
+        decimals,
+        transactionID,
+        splitDraftTransaction,
+        transaction,
+        report,
+        allReports,
+        allPersonalDetails,
+        navigateBack,
+        getCurrencyDecimals,
+        getCurrencySymbol,
+    } = args;
+    const {currentTransaction, allowNegative, disableOppositeConversion, isSplitBill, currentUserAccountID, currentUserEmail, isASAPSubmitBetaEnabled, newAmount} = ctx;
+
+    // If the value hasn't changed, don't request to save changes on the server and just close the modal
+    const transactionCurrency = getCurrency(currentTransaction);
+    const hasFailedScanAmountPlaceholder = isFailedScanAmountPlaceholder(currentTransaction);
+    if (!hasFailedScanAmountPlaceholder && newAmount === getAmount(currentTransaction, false, false, allowNegative, disableOppositeConversion) && selectedCurrency === transactionCurrency) {
+        navigateBack();
+        return;
+    }
+
+    if (isSplitBill) {
+        const {taxCode, taxAmount} = getTaxForEditedAmount(policy, currentTransaction, newAmount, selectedCurrency, decimals);
+        setDraftSplitTransaction(
+            translate,
+            transactionID,
+            splitDraftTransaction ?? transaction,
+            {amount: newAmount, currency: selectedCurrency, taxCode, taxAmount},
+            getCurrencyDecimals,
+            getCurrencySymbol,
+        );
+        navigateBack();
+        return;
+    }
+
+    const parentReport = report?.parentReportID ? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report.parentReportID}`] : undefined;
+
+    updateSavedExpenseAmount({
+        translate,
+        policy,
+        transactionID,
+        transaction,
+        transactionThreadReport: report,
+        parentReport,
+        iouReportOwnerLogin: getLoginByAccountID(parentReport?.ownerAccountID, allPersonalDetails),
+        amount: newAmount,
+        currency: selectedCurrency,
+        duplicateTransactions: args.duplicateTransactions,
+        duplicateTransactionViolations: args.duplicateTransactionViolations,
+        policyCategories: args.policyCategories,
+        currentUserAccountID,
+        currentUserEmail,
+        isASAPSubmitBetaEnabled,
+        policyRecentlyUsedCurrencies: args.policyRecentlyUsedCurrencies,
+        delegateAccountID: args.delegateAccountID,
+        reportPolicyTags: args.reportPolicyTags,
+        isTrackIntentUser: args.isTrackIntentUser,
+        getCurrencyDecimals,
+        getCurrencySymbol,
+        rules: args.rules,
+        isVendorMatchingBetaEnabled: ctx.isVendorMatchingBetaEnabled,
     });
     navigateBack();
 }
@@ -722,5 +833,5 @@ function submitAmount(args: SubmitAmountArgs): void {
     submitEditAmount(args, ctx);
 }
 
-export {submitAmount, getIsP2PForAmount};
+export {submitAmount, getIsP2PForAmount, updateSavedExpenseAmount};
 export type {SubmitAmountArgs};

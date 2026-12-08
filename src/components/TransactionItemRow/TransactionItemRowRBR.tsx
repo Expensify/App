@@ -60,6 +60,7 @@ function TransactionItemRowRBRInner({transaction, violations, report, containerS
     const [reportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transaction.reportID}`);
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`);
+    const [policyVendors] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_VENDORS}${report?.policyID}`);
     const companyCardPageURL = `${environmentURL}/${ROUTES.WORKSPACE_COMPANY_CARDS.getRoute(report?.policyID)}`;
     const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${report?.policyID}`);
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
@@ -69,7 +70,7 @@ function TransactionItemRowRBRInner({transaction, violations, report, containerS
     const [transactionThreadActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadId}`);
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
     const [currentUserAccountID = CONST.DEFAULT_NUMBER_ID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
-    const isMarkAsCash = parentReport && currentUserLogin && violations ? isMarkAsCashActionForTransaction(currentUserLogin, parentReport, violations, policy) : false;
+    const isMarkAsCash = parentReport && currentUserLogin && violations ? isMarkAsCashActionForTransaction(currentUserLogin, currentUserAccountID, parentReport, violations, policy) : false;
 
     const canEdit = wasActionTakenByCurrentUser(iouAction, currentUserAccountID);
     const RBRMessages = ViolationsUtils.getRBRMessages({
@@ -85,14 +86,16 @@ function TransactionItemRowRBRInner({transaction, violations, report, containerS
         cardList,
         isMarkAsCash: isMarkAsCash || undefined,
         canEdit,
+        policyVendors,
     });
     const hasHTMLTags = CONST.HTML_TAG_REGEX.test(RBRMessages);
 
     return (
         RBRMessages.length > 0 && (
             <View
-                style={[styles.flexRow, styles.alignItemsCenter, styles.gap1, containerStyles]}
+                style={[styles.flexRow, styles.alignItemsCenter, styles.gap1, styles.userSelectNone, containerStyles]}
                 testID="TransactionItemRowRBR"
+                dataSet={{[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true}}
             >
                 <Icon
                     src={icons.DotIndicator}

@@ -8,6 +8,7 @@ import type {CardList} from './Card';
 import type {CardFeedWithDomainID} from './CardFeeds';
 import type {Errors} from './OnyxCommon';
 import type Report from './Report';
+import type Rule from './Rule';
 import type Transaction from './Transaction';
 import type TransactionViolations from './TransactionViolation';
 
@@ -16,6 +17,13 @@ import type TransactionViolations from './TransactionViolation';
  */
 type ReportAttributes = {
     reportName: string;
+
+    /**
+     * The report's stored `reportName`, without the display decoration that `reportName` adds, such as the archived suffix.
+     * Only set for chat rooms for now, since room mentions are its only use (`<mention-report>` tags render the stored name).
+     * Set it for other report types when another use needs it.
+     */
+    rawReportName?: string;
     /**
      * Whether the report is empty (has no visible messages).
      */
@@ -47,6 +55,9 @@ type ReportAttributes = {
      */
     needsParentChatErrorPropagation?: boolean;
 };
+
+/** Report names keyed by reportID, the only part of the report attributes that option rows read for reports other than their own */
+type ReportNamesDerivedValue = Record<string, Pick<ReportAttributes, 'reportName' | 'rawReportName'>>;
 
 /**
  * The derived value for report attributes.
@@ -82,6 +93,11 @@ type ReportTransactionsAndViolationsDerivedValue = Record<string, ReportTransact
  * The derived value for report outstanding reports.
  */
 type OutstandingReportsByPolicyIDDerivedValue = Record<string, OnyxCollection<Report>>;
+
+/**
+ * The workspace approval workflow rules, grouped by the policy ID they belong to.
+ */
+type ApprovalRulesByPolicyIDDerivedValue = Record<string, NonNullable<OnyxCollection<Rule>>>;
 
 /**
  * The derived value for visible report actions.
@@ -136,6 +152,13 @@ type CardFeedErrorState = {
      * unresolved past the grace period, so we stop nagging without taking away the ability to fix it.
      */
     shouldPromptBrokenConnection: boolean;
+
+    /**
+     * Whether a card on the feed reports something its holder has to act on, which covers the scrape statuses
+     * `isFeedConnectionBroken` ignores (e.g. 434, the bank changing the account number). The wallet sends those
+     * cards to the Company cards page, so that page has to offer the same fix for them.
+     */
+    hasFeedConnectionIssue: boolean;
 };
 
 /**
@@ -218,12 +241,33 @@ type LoginToAccountIDMapDerivedValue = Record<string, number>;
  */
 type GuideAccountIDsDerivedValue = number[];
 
+/**
+ * Counters that move when spend data changes, used by the Home cards to know a refetch is owed.
+ */
+type SpendDataSignatureDerivedValue = {
+    /** Moves on every change to any expense */
+    expenses: number;
+
+    /** Moves only on changes to expenses charged to one of the user's cards */
+    cardExpenses: number;
+};
+
+/**
+ * Maps a participant set to the reportID of its 1:1 (or system) chat, for the accountID it was built for.
+ */
+type OneOnOneChatReportIDsDerivedValue = {
+    reportIDs: Record<string, string>;
+    accountID?: number;
+};
+
 export type {
     ReportAttributes,
     ReportAttributesDerivedValue,
+    ReportNamesDerivedValue,
     ReportTransactionsAndViolationsDerivedValue,
     ReportTransactionsAndViolations,
     OutstandingReportsByPolicyIDDerivedValue,
+    ApprovalRulesByPolicyIDDerivedValue,
     VisibleReportActionsDerivedValue,
     SortedReportActionsDerivedValue,
     NonPersonalAndWorkspaceCardListDerivedValue,
@@ -231,6 +275,8 @@ export type {
     CardFeedErrorsDerivedValue,
     LoginToAccountIDMapDerivedValue,
     GuideAccountIDsDerivedValue,
+    SpendDataSignatureDerivedValue,
+    OneOnOneChatReportIDsDerivedValue,
     CardFeedErrorsObject,
     CardFeedErrorState,
     CardFeedErrors,

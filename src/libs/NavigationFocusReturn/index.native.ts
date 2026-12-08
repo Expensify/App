@@ -49,6 +49,11 @@ function skipNextFocusRestore(): void {
     skipNextRestore = true;
 }
 
+/** Undo `skipNextFocusRestore` when its goBack never happened. */
+function cancelSkipNextFocusRestore(): void {
+    skipNextRestore = false;
+}
+
 function registerPressable(routeKey: string, identifier: string, ref: RefObject<ComponentRef<typeof View> | null>): () => void {
     let routeMap = pressableRegistry.get(routeKey);
     if (!routeMap) {
@@ -324,6 +329,10 @@ function shouldSkipAutoFocusDueToExistingFocus(): boolean {
     return false;
 }
 
+/** Web only. Native restores to a registered pressable rather than to a DOM element, so there is nothing to nominate. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+function nominateTriggerFallback(_element: HTMLElement | null): void {}
+
 function resetForTests(): void {
     teardownNavigationFocusReturn();
 }
@@ -347,11 +356,13 @@ export {
     teardownNavigationFocusReturn,
     handleStateChange,
     notifyPressedTrigger,
+    nominateTriggerFallback,
     registerPressable,
     notifyPushParamsForward,
     notifyPushParamsBackward,
     cancelPendingFocusRestore,
     skipNextFocusRestore,
+    cancelSkipNextFocusRestore,
     isFocusRestoreInProgress,
     shouldSkipAutoFocusDueToExistingFocus,
     resetForTests,

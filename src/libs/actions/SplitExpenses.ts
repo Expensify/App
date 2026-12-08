@@ -6,13 +6,12 @@ import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTop
 import Navigation from '@libs/Navigation/Navigation';
 import {rand64} from '@libs/NumberUtils';
 import {getTransactionDetails, isSelfDM} from '@libs/ReportUtils';
-import {buildOptimisticTransaction, getChildTransactions, getOriginalTransactionWithSplitInfo, isDistanceRequest} from '@libs/TransactionUtils';
+import {buildOptimisticTransaction, getAttendees, getChildTransactions, getOriginalTransactionWithSplitInfo, isDistanceRequest} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Policy, Report, Transaction} from '@src/types/onyx';
-import type {Attendee} from '@src/types/onyx/IOU';
 import type {TransactionCustomUnit} from '@src/types/onyx/Transaction';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
@@ -20,11 +19,13 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import Onyx from 'react-native-onyx';
 
 import {
+    getEvenDistanceSplit,
     getSplitReimbursable,
     initDraftSplitExpenseDataForEdit,
     initSplitExpenseItemData,
     resolveSplitItemReportID,
     resolveSplitMileageRate,
+    shouldSplitByDistance,
     updateSplitExpenseDistanceFromAmount,
 } from './IOU/SplitExpenseItems';
 
@@ -122,7 +123,7 @@ function initSplitExpense(
                 currency: transactionDetails?.currency ?? CONST.CURRENCY.USD,
                 participants: transaction?.participants,
                 merchant: transaction?.modifiedMerchant ? transaction.modifiedMerchant : (transaction?.merchant ?? ''),
-                attendees: transactionDetails?.attendees as Attendee[],
+                attendees: originalTransaction ? getAttendees(originalTransaction) : undefined,
                 reportID,
                 reimbursable: getSplitReimbursable(effectivePolicy, transactionDetails?.reimbursable, originalTransaction),
             },
@@ -134,8 +135,13 @@ function initSplitExpense(
                 ? createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_SPLIT_EXPENSE_SEARCH.getRoute(reportID, originalTransactionID))
                 : createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_SPLIT_EXPENSE.getRoute(reportID, originalTransactionID));
             initDraftSplitExpenseDataForEdit(draftTransaction, transaction.transactionID, reportID);
-            Navigation.navigate(splitExpenseOverviewRoute);
-            Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.SPLIT_EXPENSE_EDIT.getRoute(reportID, transaction.transactionID), splitExpenseOverviewRoute));
+            // Open the edit page only after the overview's RHP has mounted. Pushed in the same tick, the edit page replaces the overview's RHP,
+            // so going back from it (e.g. after Remove split) closes the RHP instead of returning to the overview to Save.
+            Navigation.navigate(splitExpenseOverviewRoute, {
+                afterTransition: () => {
+                    Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.SPLIT_EXPENSE_EDIT.getRoute(reportID, transaction.transactionID), splitExpenseOverviewRoute));
+                },
+            });
             return;
         }
         if (isSearchTopmostFullScreenRoute()) {
@@ -168,7 +174,23 @@ function initSplitExpense(
         const mileageRate = resolveSplitMileageRate({transaction, policy: effectivePolicy ?? undefined, isSelfDMSplit: isSelfDMReport, personalPolicyOutputCurrency});
         const {rate, unit, currency} = mileageRate;
 
-        if (rate && rate > 0 && transaction?.comment?.customUnit) {
+        if (shouldSplitByDistance(rate) && transaction?.comment?.customUnit) {
+            for (let i = 0; i < splitAmounts.length; i++) {
+                const {customUnit: updatedCustomUnit, merchant} = getEvenDistanceSplit({
+                    transaction,
+                    splitCount: splitAmounts.length,
+                    index: i,
+                    rate,
+                    unit,
+                    customUnit: transaction.comment.customUnit,
+                    currency: transactionDetails?.currency ?? currency ?? CONST.CURRENCY.USD,
+                    getCurrencySymbol,
+                });
+
+                splitCustomUnits[i] = updatedCustomUnit;
+                splitMerchants[i] = merchant;
+            }
+        } else if (rate && rate > 0 && transaction?.comment?.customUnit) {
             for (let i = 0; i < splitAmounts.length; i++) {
                 if (splitAmounts.at(i)) {
                     const splitAmount = splitAmounts.at(i) ?? 0;
@@ -224,7 +246,7 @@ function initSplitExpense(
             currency: transactionDetails?.currency ?? CONST.CURRENCY.USD,
             merchant: transactionDetails?.merchant ?? '',
             participants: transaction?.participants,
-            attendees: transactionDetails?.attendees as Attendee[],
+            attendees: getAttendees(transaction),
             reportID,
             reimbursable: getSplitReimbursable(effectivePolicy, transactionDetails?.reimbursable, transaction),
             customUnit: transaction?.comment?.customUnit,

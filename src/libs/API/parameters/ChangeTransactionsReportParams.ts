@@ -7,6 +7,8 @@
  */
 type TransactionThreadInfo = {
     movedReportActionID?: string;
+    /** Shared with Auth so its Concierge rate adjustment replaces the optimistic action. */
+    modifiedExpenseReportActionID?: string;
     moneyRequestPreviewReportActionID: string;
     transactionThreadReportID?: string;
     transactionThreadCreatedReportActionID?: string;
@@ -19,7 +21,8 @@ type ChangeTransactionsReportParams = {
     transactionList: string;
     reportID: string;
     transactionIDToReportActionAndThreadData: string; // A map of transactionID to TransactionThreadInfo
-    transactionIDToUpdatedCustomUnitRateID?: string; // A JSON map of transactionID to the new customUnitRateID (for distance expenses moving to a workspace with an invalid rate)
+    jsonQuery?: string;
+    hash?: number;
 };
 
 export type {ChangeTransactionsReportParams, TransactionThreadInfo};

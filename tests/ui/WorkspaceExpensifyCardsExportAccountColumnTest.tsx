@@ -21,6 +21,7 @@ TestHelper.setupApp();
 
 let capturedColumns: Array<TableColumn<string, WorkspaceExpensifyCardTableRowData>> = [];
 let capturedCompareItems: CompareItemsCallback<WorkspaceExpensifyCardTableRowData, string> | undefined;
+let capturedSortProps: Pick<MockTableProps, 'initialSortColumn'> = {};
 
 jest.mock('@hooks/useLazyAsset', () => ({
     useMemoizedLazyExpensifyIcons: () => ({}),
@@ -35,6 +36,7 @@ type MockTableProps = {
     children?: React.ReactNode;
     columns: Array<TableColumn<string, WorkspaceExpensifyCardTableRowData>>;
     compareItems: CompareItemsCallback<WorkspaceExpensifyCardTableRowData, string>;
+    initialSortColumn?: string;
 };
 
 // The real Table drives a FlashList and its own text measurement, neither of which this test needs: it only checks
@@ -46,13 +48,14 @@ jest.mock('@components/Table', () => {
 
     // Kept outside MockTable, which the React Compiler treats as a component: capturing render props into a module
     // variable is only for this test's assertions and would otherwise look like an impure component body.
-    function captureTableProps(columns: MockTableProps['columns'], compareItems: MockTableProps['compareItems']) {
+    function captureTableProps({columns, compareItems, initialSortColumn}: Omit<MockTableProps, 'children'>) {
         capturedColumns = columns;
         capturedCompareItems = compareItems;
+        capturedSortProps = {initialSortColumn};
     }
 
-    function MockTable({children, columns, compareItems}: MockTableProps) {
-        captureTableProps(columns, compareItems);
+    function MockTable({children, columns, compareItems, initialSortColumn}: MockTableProps) {
+        captureTableProps({columns, compareItems, initialSortColumn});
         return <View testID="WorkspaceExpensifyCardsTable">{children}</View>;
     }
 
@@ -116,6 +119,7 @@ function renderTable(cards: WorkspaceExpensifyCardTableRowData[], shouldShowExpo
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
             <WorkspaceExpensifyCardsTable
                 policyID="policy123"
+                policy={undefined}
                 cards={cards}
                 selectionEnabled={false}
                 selectedKeys={[]}
@@ -163,5 +167,16 @@ describe('WorkspaceExpensifyCardsTable Export account column', () => {
         const rowC = buildRow({cardID: 3, cardholder: {accountID: 3, displayName: 'Ann', login: 'ann2@example.com'}, exportAccountTitle: 'Amex Corporate'});
         const tieBreak = capturedCompareItems?.(rowA, rowC, {columnKey: 'exportAccount', order: CONST.SEARCH.SORT_ORDER.ASC});
         expect(tieBreak).toBeGreaterThan(0);
+    });
+
+    it('defaults to sorting by name', async () => {
+        // Given an Expensify Card table
+        renderTable([buildRow()], false);
+
+        // When it renders
+        await waitForBatchedUpdates();
+
+        // Then it preserves the initial alphabetical order
+        expect(capturedSortProps.initialSortColumn).toBe('name');
     });
 });

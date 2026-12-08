@@ -11,7 +11,16 @@ import Share from 'react-native-share';
 
 import type {FileDownload} from './types';
 
-import {appendTimeToFileName, getFileName, getFileType, showGeneralErrorAlert, showPermissionErrorAlert, showSuccessAlert} from './FileUtils';
+import {
+    appendTimeToFileName,
+    getFileName,
+    getFileType,
+    isErrorResponseForFileDownload,
+    readBlobAsBase64,
+    showGeneralErrorAlert,
+    showPermissionErrorAlert,
+    showSuccessAlert,
+} from './FileUtils';
 import saveLocalFileToGallery from './saveLocalFileToGallery';
 
 const isUserCancelled = (err: unknown) => {
@@ -55,10 +64,10 @@ const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?:
                 throw new Error('Failed to download file');
             }
             const contentType = response.headers.get('content-type');
-            if (contentType === 'application/json' && fileName?.includes('.csv')) {
+            if (isErrorResponseForFileDownload(contentType, fileName)) {
                 throw new Error();
             }
-            return response.text();
+            return response.blob().then(readBlobAsBase64);
         })
         .then((fileData) => {
             const resolvedFileName = fileName ?? 'Expensify';
@@ -69,7 +78,7 @@ const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?:
             const localPath = `${expensifyDir}/${finalFileName}`;
             return RNFS.mkdir(expensifyDir).then(() => {
                 return (
-                    RNFS.writeFile(localPath, fileData, 'utf8')
+                    RNFS.writeFile(localPath, fileData, 'base64')
                         // The share sheet lets the user save the file to the Files app. The staged copy is removed afterwards.
                         .then(() => Share.open({url: localPath, failOnCancel: false, saveToFiles: true}))
                         .then(() => RNFS.unlink(localPath))
@@ -134,7 +143,7 @@ const fileDownload: FileDownload = (translate, fileUrl, fileName, successMessage
     new Promise((resolve) => {
         let fileDownloadPromise;
         const fileType = getFileType(fileUrl);
-        // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- Disabling this line for safeness as nullish coalescing works only if the value is undefined or null, and since fileName can be an empty string we want to default to `FileUtils.getFileName(url)`
+        // `fileName` can be an empty string, so fall back to `FileUtils.getFileName(url)`
         const resolvedFileName = fileName || getFileName(fileUrl);
         const attachmentName = appendTimestamp ? appendTimeToFileName(resolvedFileName) : resolvedFileName;
 

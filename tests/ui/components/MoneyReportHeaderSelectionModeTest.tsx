@@ -3,8 +3,10 @@ import {render} from '@testing-library/react-native';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import MoneyReportHeader from '@components/MoneyReportHeader';
 import MoneyReportHeaderActions from '@components/MoneyReportHeaderActions';
+import {useMoneyReportTransactionThread} from '@components/MoneyReportTransactionThreadContext';
 
 import useMobileSelectionMode from '@hooks/useMobileSelectionMode';
+import useMoneyReportHeaderMoreContentVisibility from '@hooks/useMoneyReportHeaderMoreContentVisibility';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -54,8 +56,15 @@ jest.mock('@components/HeaderWithBackButton', () => {
 
 // Siblings of the header row are stubbed to keep the render lightweight; only their mounting is asserted.
 jest.mock('@components/MoneyReportHeaderActions', () => jest.fn(() => null));
+jest.mock('@components/MoneyReportTransactionThreadContext', () => ({useMoneyReportTransactionThread: jest.fn()}));
 jest.mock('@components/MoneyReportHeaderMoreContent', () => jest.fn(() => null));
 jest.mock('@components/HeaderLoadingBar', () => jest.fn(() => null));
+
+// The route mocked above is a search route, so the wide branch of the header renders the report carousel beside the
+// title. These tests are about which header branch renders, not about the arrows, and the real carousels read the
+// search contexts and Onyx directly, which the mocks below deliberately do not provide.
+jest.mock('@components/MoneyRequestReportView/MoneyRequestReportNavigation', () => jest.fn(() => null));
+jest.mock('@components/MoneyRequestReportView/MoneyRequestReportTransactionsNavigation', () => jest.fn(() => null));
 
 // The modal host and the payment animation provider only wrap the content, so render each as a plain
 // wrapper that yields its children instead of wiring up their full Onyx/context dependency chains.
@@ -79,6 +88,10 @@ jest.mock('@components/Search/SearchContext', () => ({__esModule: true, useSearc
 jest.mock('@libs/actions/MobileSelectionMode', () => ({__esModule: true, turnOffMobileSelectionMode: jest.fn(), turnOnMobileSelectionMode: jest.fn()}));
 
 jest.mock('@hooks/useMobileSelectionMode', () => jest.fn());
+// The more-content row decides whether the actions sit in the header row or under it. These tests are about the
+// selection-mode branch rather than that placement, and the row's real visibility is derived from the filler
+// transactions below, so it is pinned to "nothing to show" and the actions stay in the header row.
+jest.mock('@hooks/useMoneyReportHeaderMoreContentVisibility', () => jest.fn());
 jest.mock('@hooks/useNetwork', () => jest.fn());
 jest.mock('@hooks/useOnyx', () => jest.fn());
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
@@ -91,6 +104,7 @@ jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: jest.fn((key: s
 const mockHeaderWithBackButton = jest.mocked(HeaderWithBackButton);
 const mockMoneyReportHeaderActions = jest.mocked(MoneyReportHeaderActions);
 const mockUseMobileSelectionMode = jest.mocked(useMobileSelectionMode);
+const mockUseMoneyReportHeaderMoreContentVisibility = jest.mocked(useMoneyReportHeaderMoreContentVisibility);
 const mockUseNetwork = jest.mocked(useNetwork);
 const mockUseOnyx = jest.mocked(useOnyx);
 const mockUseResponsiveLayout = jest.mocked(useResponsiveLayout);
@@ -185,9 +199,18 @@ const lastHeaderReport = () => mockHeaderWithBackButton.mock.calls.at(-1)?.at(0)
 describe('MoneyReportHeader selection mode header', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        jest.mocked(useMoneyReportTransactionThread).mockReturnValue({
+            iouTransactionID: undefined,
+            requestParentReportAction: null,
+            transactionThreadReportID: 'expense-thread',
+            transactionThreadReport: undefined,
+            isSingleExpenseTableView: false,
+            reportActions: [],
+        });
 
         mockUseNetwork.mockReturnValue({isOffline: false});
         mockUseMobileSelectionMode.mockReturnValue(true);
+        mockUseMoneyReportHeaderMoreContentVisibility.mockReturnValue({statusBarType: undefined, shouldShowNextStep: false, hasStatusOrNextStep: false});
         mockUseOnyx.mockImplementation((key) => {
             if (key === `${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`) {
                 return createOnyxResult<Report>(report);
@@ -277,6 +300,80 @@ describe('MoneyReportHeader selection mode header', () => {
     });
 
     describe('selection mode cleanup when one or no transactions remain', () => {
+        it('preserves a single table selection when a wide RHP is resized to a narrow window and back', () => {
+            // Given a selected single-expense table in a wide RHP
+            const context = useMoneyReportTransactionThread();
+            jest.mocked(useMoneyReportTransactionThread).mockReturnValue({...context, isSingleExpenseTableView: true});
+            mockTransactions([null]);
+            mockWindow(WIDE_WINDOW_IN_RHP, 'wideRHP');
+            const {rerender} = renderHeader();
+            expect(mockTurnOffMobileSelectionMode).not.toHaveBeenCalled();
+
+            // When resizing switches the header to its narrow selection layout
+            mockWindow(NARROW_WINDOW);
+            rerender(
+                <MoneyReportHeader
+                    reportID={REPORT_ID}
+                    onBackButtonPress={jest.fn()}
+                />,
+            );
+
+            // Then resizing does not discard the selected expense
+            expect(mockTurnOffMobileSelectionMode).not.toHaveBeenCalled();
+            expect(lastHeaderTitle()).toBe('common.selectMultiple');
+
+            // When widening the window mounts the normal header actions again
+            mockMoneyReportHeaderActions.mockClear();
+            mockWindow(WIDE_WINDOW_IN_RHP, 'wideRHP');
+            rerender(
+                <MoneyReportHeader
+                    reportID={REPORT_ID}
+                    onBackButtonPress={jest.fn()}
+                />,
+            );
+
+            // Then the table selection also survives returning to the wide header
+            expect(mockTurnOffMobileSelectionMode).not.toHaveBeenCalled();
+            expect(lastHeaderTitle()).toBeUndefined();
+            expect(mockMoneyReportHeaderActions).toHaveBeenCalled();
+        });
+
+        it('preserves selection after deleting down to one expense while staying in table view', () => {
+            // Given a selected multi-expense table
+            const {rerender} = renderHeader();
+            expect(mockTurnOffMobileSelectionMode).not.toHaveBeenCalled();
+
+            // When another expense is deleted and the remaining expense stays in a one-row table
+            const context = useMoneyReportTransactionThread();
+            jest.mocked(useMoneyReportTransactionThread).mockReturnValue({...context, isSingleExpenseTableView: true});
+            mockTransactions([null, CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE]);
+            rerender(
+                <MoneyReportHeader
+                    reportID={REPORT_ID}
+                    onBackButtonPress={jest.fn()}
+                />,
+            );
+
+            // Then the single-expense transition must not exit selection mode
+            expect(mockTurnOffMobileSelectionMode).not.toHaveBeenCalled();
+            expect(lastHeaderTitle()).toBe('common.selectMultiple');
+        });
+
+        it.each([NARROW_WINDOW, WIDE_WINDOW_IN_RHP])('keeps a single table expense selected in layout %j', (layout) => {
+            // Given a single-expense table still has its underlying expense thread
+            const context = useMoneyReportTransactionThread();
+            jest.mocked(useMoneyReportTransactionThread).mockReturnValue({...context, isSingleExpenseTableView: true});
+            mockWindow(layout);
+            mockTransactions([null]);
+
+            // When its focused header renders with mobile selection active
+            renderHeader();
+
+            // Then the one-row table must not exit selection mode
+            expect(mockTurnOffMobileSelectionMode).not.toHaveBeenCalled();
+            expect(lastHeaderTitle()).toBe('common.selectMultiple');
+        });
+
         it.each([
             ['narrow window', NARROW_WINDOW, 'narrowPane'],
             ['wide RHP', WIDE_WINDOW_IN_RHP, 'wideRHP'],

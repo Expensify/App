@@ -1,11 +1,11 @@
-import AmountForm from '@components/AmountForm';
+import type {AmountEditingRef} from '@components/AmountEditingController';
+import AmountFormInline from '@components/AmountFormAdapters/AmountFormInline';
 import DatePicker from '@components/DatePicker';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
-import type {NumberWithSymbolFormRef} from '@components/NumberWithSymbolForm';
+import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import PercentageForm from '@components/PercentageForm';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TextInput from '@components/TextInput';
@@ -20,7 +20,8 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {buildOOOCommand, computeDurationDays, computeEndDate, parseDate} from '@libs/ChronosUtils';
+import {buildOOOCommand, computeDurationDays, computeEndDate} from '@libs/ChronosUtils';
+import DateUtils from '@libs/DateUtils';
 import {addErrorMessage} from '@libs/ErrorUtils';
 import {replaceCommasWithPeriod} from '@libs/MoneyRequestUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -59,7 +60,7 @@ function ChronosScheduleOOOPage({route}: ChronosScheduleOOOPageProps) {
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
     const [durationAmount, setDurationAmount] = useState('');
-    const durationAmountRef = useRef<NumberWithSymbolFormRef | null>(null);
+    const durationAmountRef = useRef<AmountEditingRef | null>(null);
     const lastEditedRef = useRef<'duration' | 'endDate' | null>(null);
     const ancestors = useAncestors(report);
 
@@ -80,7 +81,7 @@ function ChronosScheduleOOOPage({route}: ChronosScheduleOOOPageProps) {
     const selectedLeaveTypeItem = leaveTypeItems.find((item) => item.value === selectedLeaveType);
     const shouldShowReason = selectedLeaveType === CONST.CHRONOS.OOO_LEAVE_TYPES.NORMAL;
 
-    const startDateAsDate = parseDate(startDate);
+    const startDateAsDate = DateUtils.parseCalendarDate(startDate);
     const isHourDuration = selectedDurationUnit === CONST.CHRONOS.OOO_DURATION_UNITS.HOUR;
 
     const applyDurationDays = (days: number) => {
@@ -173,8 +174,8 @@ function ChronosScheduleOOOPage({route}: ChronosScheduleOOOPageProps) {
             addErrorMessage(errors, INPUT_IDS.DATE, translate('chronos.dateRequired'));
         }
 
-        const start = parseDate(values[INPUT_IDS.DATE] ?? '');
-        const end = parseDate(values[INPUT_IDS.END_DATE] ?? '');
+        const start = DateUtils.parseCalendarDate(values[INPUT_IDS.DATE]);
+        const end = DateUtils.parseCalendarDate(values[INPUT_IDS.END_DATE]);
         if (start && end && differenceInCalendarDays(end, start) < 0) {
             addErrorMessage(errors, INPUT_IDS.END_DATE, translate('chronos.endDateBeforeStart'));
         }
@@ -268,18 +269,17 @@ function ChronosScheduleOOOPage({route}: ChronosScheduleOOOPageProps) {
                             valueType="string"
                             label={translate('chronos.endDate')}
                             value={endDate}
-                            minDate={startDateAsDate ?? undefined}
+                            minDate={startDateAsDate}
                             onValueChange={applyEndDate}
                         />
                     </View>
                 )}
                 <View style={styles.mb4}>
                     <InputWrapper
-                        InputComponent={AmountForm}
+                        InputComponent={AmountFormInline}
                         inputID={INPUT_IDS.DURATION_AMOUNT}
                         valueType="string"
                         label={translate('chronos.durationAmount')}
-                        displayAsTextInput
                         hideCurrencySymbol
                         shouldShowCurrencyButton
                         currencyButtonLabel={durationUnitButtonLabel}
@@ -289,7 +289,6 @@ function ChronosScheduleOOOPage({route}: ChronosScheduleOOOPageProps) {
                         value={durationAmount}
                         onValueChange={applyDurationAmount}
                         onCurrencyButtonPress={() => setIsDurationUnitModalVisible(true)}
-                        isCurrencyPressable
                         numberFormRef={durationAmountRef}
                     />
                     <ValueSelectorModal
@@ -316,13 +315,14 @@ function ChronosScheduleOOOPage({route}: ChronosScheduleOOOPageProps) {
                     </View>
                 )}
                 <View style={styles.mb4}>
-                    <MenuItemWithTopDescription
-                        shouldShowRightIcon
-                        outerWrapperStyle={styles.mhn5}
-                        title={selectedLeaveTypeItem?.label ?? ''}
-                        description={translate('chronos.leaveType')}
-                        onPress={() => setIsLeaveTypeModalVisible(true)}
-                    />
+                    <View style={styles.mhn5}>
+                        <MenuItemField
+                            sentryLabel={CONST.SENTRY_LABEL.REPORT.CHRONOS_OOO_LEAVE_TYPE_FIELD}
+                            name={translate('chronos.leaveType')}
+                            value={selectedLeaveTypeItem?.label ?? ''}
+                            onPress={() => setIsLeaveTypeModalVisible(true)}
+                        />
+                    </View>
                     <ValueSelectorModal
                         isVisible={isLeaveTypeModalVisible}
                         label={translate('chronos.leaveType')}

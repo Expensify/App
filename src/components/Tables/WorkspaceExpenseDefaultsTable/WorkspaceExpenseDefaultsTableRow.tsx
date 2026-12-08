@@ -43,13 +43,17 @@ type ExpenseDefaultTableItem = TableData & {
 
 const SECTION_HEADER_TRANSLATION_KEYS = {
     [CONST.POLICY.EXPENSE_DEFAULTS_SECTION.CATEGORIES]: 'workspace.rules.spendRules.categories',
+    [CONST.POLICY.EXPENSE_DEFAULTS_SECTION.TAGS]: 'workspace.rules.spendRules.tags',
     [CONST.POLICY.EXPENSE_DEFAULTS_SECTION.MERCHANTS]: 'workspace.rules.spendRules.merchants',
+    [CONST.POLICY.EXPENSE_DEFAULTS_SECTION.MULTIPLE_CONDITIONS]: 'workspace.rules.spendRules.multipleConditions',
     [CONST.POLICY.EXPENSE_DEFAULTS_SECTION.MERCHANT_TYPES]: 'workspace.rules.spendRules.merchantTypes',
 } as const satisfies Record<ExpenseDefaultsSection, TranslationPaths>;
 
 const SECTION_SENTRY_LABELS = {
     [CONST.POLICY.EXPENSE_DEFAULTS_SECTION.CATEGORIES]: CONST.SENTRY_LABEL.WORKSPACE.RULES.CATEGORY_TAX_RULE_ITEM,
+    [CONST.POLICY.EXPENSE_DEFAULTS_SECTION.TAGS]: CONST.SENTRY_LABEL.WORKSPACE.RULES.TAG_RULE_ITEM,
     [CONST.POLICY.EXPENSE_DEFAULTS_SECTION.MERCHANTS]: CONST.SENTRY_LABEL.WORKSPACE.RULES.MERCHANT_RULE_ITEM,
+    [CONST.POLICY.EXPENSE_DEFAULTS_SECTION.MULTIPLE_CONDITIONS]: CONST.SENTRY_LABEL.WORKSPACE.RULES.MERCHANT_RULE_ITEM,
     [CONST.POLICY.EXPENSE_DEFAULTS_SECTION.MERCHANT_TYPES]: CONST.SENTRY_LABEL.WORKSPACE.RULES.MERCHANT_TYPE_RULE_ITEM,
 } as const satisfies Record<ExpenseDefaultsSection, string>;
 
@@ -96,17 +100,15 @@ function WorkspaceExpenseDefaultsTableRow({item, rowIndex, shouldUseNarrowTableL
     return (
         <>
             {!!showSectionHeader && (
-                <View style={[styles.mh5, styles.pv2, styles.ph3, StyleUtils.getBackgroundColorStyle(theme.hoverComponentBG), rowIndex === 0 ? styles.borderBottom : styles.borderTop]}>
-                    <TextWithTooltip
-                        text={translate(SECTION_HEADER_TRANSLATION_KEYS[item.section])}
-                        style={[styles.textMicroBoldSupporting, styles.lh14]}
-                    />
-                </View>
+                <Table.SectionHeader
+                    rowIndex={rowIndex}
+                    text={translate(SECTION_HEADER_TRANSLATION_KEYS[item.section])}
+                />
             )}
             <Table.Row
                 interactive
                 rowIndex={rowIndex}
-                disabled={isDeleting}
+                disabled={isDeleting || !!item.disabled}
                 accessibilityLabel={accessibilityLabel}
                 sentryLabel={SECTION_SENTRY_LABELS[item.section]}
                 offlineWithFeedback={{

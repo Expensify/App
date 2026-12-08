@@ -117,6 +117,9 @@ type Comment = {
 
     liabilityType?: ValueOf<typeof CONST.TRANSACTION.LIABILITY_TYPE>;
 
+    /** Restriction saved at import: true/false locks reimbursability; null or missing allows changes regardless of later feed settings */
+    forceReimbursable?: boolean | null;
+
     /**
      * Accounting-system vendor matched to this expense.
      * Stored on non-reimbursable card expenses when a vendor is set either by the
@@ -134,6 +137,9 @@ type Comment = {
 
     /** Odometer end reading for distance expenses */
     odometerEnd?: number;
+
+    /** Distance unit the odometer readings were entered in, which can differ from customUnit.distanceUnit after the rate changes */
+    odometerUnit?: Unit | null;
 
     /** Both image fields are needed only locally because server receives only one merged image as receipt */
     /** Odometer start image (File object with uri on web, URI string on native) */
@@ -165,6 +171,9 @@ type TransactionCustomUnit = {
 
     customUnitID?: string;
     customUnitRateID?: string;
+
+    /** Selected per diem workspace, retained locally before its custom units have loaded */
+    customUnitPolicyID?: string;
 
     /** Custom unit amount */
     quantity?: number | null;
@@ -293,11 +302,11 @@ type Receipt = {
     /** Correlation id created at capture, used to follow this receipt from capture to upload in the logs. */
     receiptTraceId?: string;
 
-    /** Check-in date of a SmartScanned multi-day reservation, in YYYY-MM-DD */
-    hotelReservationStartDate?: string;
+    /** Check-in date of a SmartScanned multi-day reservation, in YYYY-MM-DD. Null while a replacement receipt is pending. */
+    hotelReservationStartDate?: string | null;
 
-    /** Check-out date of a SmartScanned multi-day reservation, in YYYY-MM-DD */
-    hotelReservationEndDate?: string;
+    /** Check-out date of a SmartScanned multi-day reservation, in YYYY-MM-DD. Null while a replacement receipt is pending. */
+    hotelReservationEndDate?: string | null;
 };
 
 /** Model of route */
@@ -324,7 +333,10 @@ type ReceiptError = {
     action?: string;
 
     /** Parameters required to retry the failed action */
-    retryParams?: StartSplitBilActionParams | CreateTrackExpenseParams | RequestMoneyInformation | ReplaceReceiptRetryParams;
+    retryParams?: StartSplitBilActionParams | CreateTrackExpenseParams | RequestMoneyInformation | ReplaceReceiptRetryParams | string;
+
+    /** Server rejection reason attached when expense creation failed with a specific message */
+    message?: string;
 
     error: typeof CONST.IOU.RECEIPT_ERROR;
 };
@@ -352,10 +364,10 @@ type Reservation = {
     company?: Company;
 
     /** In car and hotel reservations, this represents the cancellation policy */
-    cancellationPolicy?: string;
+    cancellationPolicy?: string | null;
 
     /** In car and hotel reservations, this represents the cancellation deadline */
-    cancellationDeadline?: string;
+    cancellationDeadline?: string | null;
 
     /** Collection of passenger confirmations */
     confirmations?: ReservationConfirmation[];
@@ -554,8 +566,17 @@ type Transaction = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** The exchange rate of the transaction if the transaction is grouped. Defaults to the exchange rate against the active policy currency if group has no target currency */
         groupExchangeRate?: number;
 
+        /** The transaction amount converted to its workspace's output currency, stored with the same sign as `amount`. Only sent in search results, and null after an edit changes the amount, currency or report until the next search */
+        policyConvertedAmount?: number | null;
+
+        /** The currency of `policyConvertedAmount`, which is the transaction's own currency when it has no workspace. Only sent in search results */
+        policyCurrency?: string;
+
         /** The transaction's request type (e.g. manual, scan, distance). */
         iouRequestType?: IOURequestType;
+
+        /** Draft-only marker set when waypoints come from a reused route, so the client must not refetch the route from the map SDK */
+        isReusedRoute?: boolean | null;
 
         /**
          * Tracks whether the user has explicitly set an amount in the new manual expense flow.
@@ -565,11 +586,17 @@ type Transaction = OnyxCommon.OnyxValueWithOfflineFeedback<
          */
         isAmountSet?: boolean;
 
+        /** Prevents recipient defaults from overriding an explicit currency choice, even after the amount is cleared */
+        isCurrencySet?: boolean;
+
         /** Whether the merchant has been explicitly set by the user */
         isMerchantSet?: boolean;
 
         /** Whether the date has been explicitly picked by the user */
         isCreatedSet?: boolean;
+
+        /** Only on drafts. Set when the user changes a field that has no flag of its own above (category, tag, tax, billable, ...) */
+        hasUserEdits?: boolean;
 
         /** The original merchant name */
         merchant: string;
@@ -639,6 +666,12 @@ type Transaction = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         /** Whether the transaction was created globally */
         isFromGlobalCreate?: boolean;
+
+        /**
+         * Whether the workspace was set to auto-categorize new expenses when this expense was created.
+         * Turning the setting on later does not categorize an expense that already exists.
+         */
+        wasAutoCategorizeEnabledOnCreation?: boolean;
 
         /** Whether the transaction was created from the FAB, including Global create button, FloatingCameraButton, QuickAction,... */
         isFromFloatingActionButton?: boolean;

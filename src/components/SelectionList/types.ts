@@ -1,6 +1,6 @@
-import type {SearchRouterItem} from '@components/Search/SearchAutocompleteList';
-import type {TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
+
+import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 
 import type CONST from '@src/CONST';
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
@@ -9,40 +9,18 @@ import type {Ref} from 'react';
 import type {GestureResponderEvent, InputModeOptions, StyleProp, TextStyle, ViewStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
-import type BareUserListItem from './ListItem/BareUserListItem';
-import type InviteMemberListItem from './ListItem/InviteMemberListItem';
-import type MultiSelectListItem from './ListItem/MultiSelectListItem';
-import type SingleSelectListItem from './ListItem/SingleSelectListItem';
-import type SingleSelectWithAvatarListItem from './ListItem/SingleSelectWithAvatarListItem';
-import type SpendCategorySelectorListItem from './ListItem/SpendCategorySelectorListItem';
-import type SplitListItem from './ListItem/SplitListItem';
-import type TravelDomainListItem from './ListItem/TravelDomainListItem';
-import type {ListItem} from './ListItem/types';
-import type UserListItem from './ListItem/UserListItem';
-import type UserSelectionListItem from './ListItem/UserSelectionListItem';
+import type {ListItem, ListItemComponent} from './ListItem/types';
 import type {SelectionListWithSectionsHandle, SelectionListWithSectionsProps} from './SelectionListWithSections/types';
-
-type ValidListItem =
-    | typeof InviteMemberListItem
-    | typeof MultiSelectListItem
-    | typeof SearchRouterItem
-    | typeof SingleSelectListItem
-    | typeof SingleSelectWithAvatarListItem
-    | typeof SpendCategorySelectorListItem
-    | typeof SplitListItem
-    | typeof TravelDomainListItem
-    | typeof BareUserListItem
-    | typeof UserListItem
-    | typeof UserSelectionListItem;
 
 /**
  * Base props shared between SelectionList and SelectionListWithSections.
  * Contains common configuration for list behavior, styling, and callbacks.
  */
 type BaseSelectionListProps<TItem extends ListItem> = {
-    ListItem: ValidListItem;
+    /** Component rendering each row. `NoInfer` keeps the row component from widening `TItem`, which is inferred from `data`/`sections` */
+    ListItem: ListItemComponent<NoInfer<TItem>>;
     initiallyFocusedItemKey?: string;
-    onSelectRow: (item: TItem) => void;
+    onSelectRow: (item: TItem) => void | Promise<void>;
     canSelectMultiple?: boolean;
     footerContent?: React.ReactNode;
 
@@ -53,7 +31,6 @@ type BaseSelectionListProps<TItem extends ListItem> = {
     shouldShowLoadingPlaceholder?: boolean;
     shouldShowTooltips?: boolean;
     customListHeaderContent?: React.JSX.Element | null;
-    onSelectionButtonPress?: (item: TItem) => void;
     onDismissError?: (item: TItem) => void;
     shouldPreventDefaultFocusOnSelectRow?: boolean;
 
@@ -118,7 +95,8 @@ type BaseSelectionListProps<TItem extends ListItem> = {
     /** Which side of the row to render the selection button on */
     selectionButtonPosition?: ValueOf<typeof CONST.SELECTION_BUTTON_POSITION>;
 
-    shouldHighlightSelectedItem?: boolean;
+    /** Maximum number of title lines per row. Values above 1 enable wrapping */
+    titleNumberOfLines?: number;
 };
 
 /**
@@ -134,7 +112,7 @@ type SelectionListProps<TItem extends ListItem> = Partial<ChildrenProps> &
         /** Called when "Select All" button is pressed */
         onSelectAll?: () => void;
 
-        onLongPressRow?: (item: TItem, itemTransactions?: TransactionListItemType[]) => void;
+        onSelectionButtonPress?: (item: TItem) => void;
 
         /** Custom header content to render instead of the default select all header */
         customListHeader?: React.ReactNode;
@@ -152,9 +130,6 @@ type SelectionListProps<TItem extends ListItem> = Partial<ChildrenProps> &
 
         /** Whether the layout is narrow */
         isSmallScreenWidth?: boolean;
-
-        /** Whether to wrap long text */
-        isRowMultilineSupported?: boolean;
 
         /** Whether to show the vertical scroll indicator */
         showScrollIndicator?: boolean;
@@ -178,15 +153,11 @@ type SelectionListStyle = {
     listFooterContentStyle?: StyleProp<ViewStyle>;
 
     containerStyle?: StyleProp<ViewStyle>;
-    listItemTitleStyles?: StyleProp<TextStyle>;
-    listItemWrapperStyle?: StyleProp<ViewStyle>;
     listHeaderWrapperStyle?: StyleProp<ViewStyle>;
 
     /** Styles for the default "Select all" label in the list header (merged after textStrong) */
     listHeaderSelectAllTextStyle?: StyleProp<TextStyle>;
 
-    listItemTitleContainerStyles?: StyleProp<ViewStyle>;
-    listItemErrorRowStyles?: StyleProp<ViewStyle>;
     sectionTitleStyles?: StyleProp<TextStyle>;
 };
 
@@ -212,6 +183,9 @@ type TextInputOptions = {
     /** Input mode e.g., 'text', 'email', 'numeric') */
     inputMode?: InputModeOptions;
 
+    /** Web only. Defaults to true because selection searches are not credential inputs. */
+    shouldIgnorePasswordManager?: boolean;
+
     errorText?: string;
 
     /** Whether the text input should be shown as a header inside list */
@@ -225,6 +199,9 @@ type TextInputOptions = {
 
     /** Whether the text input should intercept swipes */
     shouldInterceptSwipe?: boolean;
+
+    /** FullStory class for the text input, to mask searches that can hold sensitive data */
+    forwardedFSClass?: ForwardedFSClassProps['forwardedFSClass'];
 
     /** Styles for the text input */
     style?: {
@@ -242,8 +219,11 @@ type ConfirmButtonOptions<TItem extends ListItem> = {
     /** Whether to show the confirm button */
     showButton?: boolean;
 
-    /** Called when the button is pressed */
-    onConfirm?: (e?: GestureResponderEvent | KeyboardEvent | undefined, option?: TItem) => void;
+    /** Confirms the current selection */
+    onConfirm?: (event?: GestureResponderEvent | KeyboardEvent) => void | Promise<void>;
+
+    /** Confirms one row instead of the selection, for lists where confirming acts on a single item. Falls back to `onConfirm` */
+    onConfirmFocusedOption?: (option: TItem) => void;
 
     /** Custom style for the button */
     style?: StyleProp<ViewStyle>;

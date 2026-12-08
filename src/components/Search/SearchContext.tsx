@@ -7,7 +7,10 @@ import {
     SearchResultsContext,
     SearchRowSelectionActionsContext,
     SearchSelectionActionsContext,
+    SearchSelectionClearGenerationContext,
     SearchSelectionContext,
+    SearchShiftRangeGroupsContext,
+    SearchShouldUseLiveDataContext,
 } from './SearchContextDefinitions';
 
 // Lightweight public surface for search contexts.
@@ -43,11 +46,20 @@ function useSearchRowSelectionActions() {
     return useContext(SearchRowSelectionActionsContext);
 }
 
+function useSearchShiftRangeGroups() {
+    return useContext(SearchShiftRangeGroupsContext);
+}
+
+function useSelectionClearGeneration() {
+    return useContext(SearchSelectionClearGenerationContext);
+}
+
 export {
     SearchQueryContext,
     SearchQueryActionsContext,
     SearchResultsContext,
     SearchResultsActionsContext,
+    SearchShouldUseLiveDataContext,
     SearchSelectionContext,
     SearchSelectionActionsContext,
     useSearchQueryContext,
@@ -57,4 +69,6 @@ export {
     useSearchSelectionContext,
     useSearchSelectionActions,
     useSearchRowSelectionActions,
+    useSearchShiftRangeGroups,
+    useSelectionClearGeneration,
 };

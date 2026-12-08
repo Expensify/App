@@ -1,5 +1,6 @@
 import ConfirmedRoute from '@components/ConfirmedRoute';
 import type {IconSize} from '@components/EReceiptThumbnail';
+import ImageLoadEventContext from '@components/ImageLoadEventContext';
 import PressableWithoutFocus from '@components/Pressable/PressableWithoutFocus';
 import type {ReceiptImageProps} from '@components/ReceiptImage';
 import ReceiptImage from '@components/ReceiptImage';
@@ -14,13 +15,15 @@ import {getReportIDForExpense} from '@libs/MergeTransactionUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import {getThumbnailAndImageURIs} from '@libs/ReceiptUtils';
+import {createReceiptImageLoadReporter} from '@libs/telemetry/ReceiptImageLoadLog';
+import {logReceiptShown} from '@libs/telemetry/ReceiptObservability';
 import {
+    canOverlayReceiptPDF,
     hasEReceipt,
     hasPendingDistanceReceiptRegeneration,
     hasReceiptSource,
     isDistanceRequest,
     isManualDistanceRequest,
-    isMapBasedDistanceRequest,
     isPerDiemRequest,
 } from '@libs/TransactionUtils';
 import tryResolveUrlFromApiRoot from '@libs/tryResolveUrlFromApiRoot';
@@ -83,9 +86,6 @@ type ReportActionItemImageProps = {
     /** Merge transaction ID to show in merge transaction flow */
     mergeTransactionID?: string;
 
-    /** Callback to be called on pressing the image */
-    onPress?: () => void;
-
     /** Whether the receipt empty state should extend to the full height of the container. */
     shouldUseFullHeight?: boolean;
 
@@ -97,6 +97,15 @@ type ReportActionItemImageProps = {
 
     /** Whether the receipt can be hover-zoomed. When true, remote PDFs render the actual PDF on top of the thumbnail so magnification stays sharp (web only). */
     canZoomReceipt?: boolean;
+
+    /** 1-indexed page of a multi-page PDF to show in the high-res overlay */
+    pdfPage?: number;
+
+    /** Called once the high-res PDF overlay has loaded its pages. Only fires when `pdfPage` is set. */
+    onPDFLoadSuccess?: () => void;
+
+    /** Called when the high-res PDF overlay fails, leaving only the thumbnail */
+    onPDFLoadFailure?: () => void;
 
     /** Callback to be called when the image loads */
     onLoad?: (event?: {nativeEvent: {width: number; height: number}}) => void;
@@ -125,11 +134,13 @@ function ReportActionItemImage({
     readonly = false,
     shouldMapHaveBorderRadius,
     mergeTransactionID,
-    onPress,
     shouldUseFullHeight,
     report: reportProp,
     shouldUseThumbnailImage,
     canZoomReceipt = false,
+    pdfPage,
+    onPDFLoadSuccess,
+    onPDFLoadFailure,
     onLoad,
     onLoadFailure,
 }: ReportActionItemImageProps) {
@@ -208,42 +219,59 @@ function ReportActionItemImage({
             shouldUseThumbnailImage: shouldUseThumbnailImage ?? true,
             isAuthTokenRequired: false,
             source: shouldUseThumbnailImage ? (effectiveThumbnail ?? effectiveImage ?? '') : originalImageSource,
+            fallbackIcon: icons.Receipt,
+            fallbackIconSize: isSingleImage ? variables.iconSizeSuperLarge : variables.iconSizeExtraLarge,
 
             // If the image is full height, use initial position to make sure it will grow properly to fill the container
             shouldUseInitialObjectPosition: isMapDistanceRequest && !shouldUseFullHeight,
             isEmptyReceipt,
-            onPress,
         };
     }
 
     propsObj.isPerDiemRequest = isPerDiemRequest(transaction);
 
+    const logShownAndForwardLoad = (event?: {nativeEvent: {width: number; height: number}}) => {
+        // The retained local file wins over the server URL above, so report the source that is actually on screen
+        logReceiptShown({receiptTraceId: transaction?.receipt?.receiptTraceId, transactionID: transaction?.transactionID, source: localSource ?? transaction?.receipt?.source});
+        onLoad?.(event);
+    };
+
     // A remote PDF is shown as the server's low-resolution JPG thumbnail, which blurs when hover-zoomed.
     // Where zooming is available (web only), render the actual PDF on top of the thumbnail so the magnified
     // view stays sharp. The thumbnail stays underneath as an instant preview and as a fallback if the PDF fails.
-    // Map/route distance requests are excluded: their hover overlay is a DistanceEReceipt card, not the PDF.
-    // isMapBasedDistanceRequest covers map, GPS, and manual-typed transactions that still carry waypoints.
+    // Page navigation also needs the real PDF for local files, whose thumbnail only shows page 1.
     const pdfSourceURL = typeof originalImageSource === 'string' && !!originalImageSource ? originalImageSource : undefined;
-    const isRemotePDF = !!isPDF && !effectiveIsLocalFile && !isEReceipt && !isMapBasedDistanceRequest(transaction) && !!pdfSourceURL;
-    const shouldOverlayHighResPDF = canZoomReceipt && isRemotePDF && hasHoverSupport();
+    const canOverlayPDF = !!isPDF && canOverlayReceiptPDF(transaction) && !!pdfSourceURL;
+    const shouldOverlayHighResPDF = canZoomReceipt && canOverlayPDF && hasHoverSupport() && (!effectiveIsLocalFile || pdfPage !== undefined);
 
-    const renderReceiptContent = (receiptImage: React.ReactNode) =>
-        shouldOverlayHighResPDF ? (
-            <View style={[styles.w100, styles.h100]}>
-                {receiptImage}
-                <View
-                    style={StyleSheet.absoluteFill}
-                    pointerEvents="none"
-                >
-                    <ReceiptPDFOverlay
-                        sourceURL={pdfSourceURL}
-                        onLoadFailure={onLoadFailure}
-                    />
+    const reportImageLoadEvent = createReceiptImageLoadReporter(transaction, 'expense');
+
+    const renderReceiptContent = (receiptImage: React.ReactNode) => (
+        <ImageLoadEventContext.Provider value={reportImageLoadEvent}>
+            {shouldOverlayHighResPDF ? (
+                <View style={[styles.w100, styles.h100]}>
+                    {receiptImage}
+                    <View
+                        style={StyleSheet.absoluteFill}
+                        pointerEvents="none"
+                    >
+                        <ReceiptPDFOverlay
+                            sourceURL={pdfSourceURL}
+                            isAuthTokenRequired={!effectiveIsLocalFile}
+                            onLoadFailure={() => {
+                                onLoadFailure?.();
+                                onPDFLoadFailure?.();
+                            }}
+                            page={pdfPage}
+                            onLoadSuccess={onPDFLoadSuccess}
+                        />
+                    </View>
                 </View>
-            </View>
-        ) : (
-            receiptImage
-        );
+            ) : (
+                receiptImage
+            )}
+        </ImageLoadEventContext.Provider>
+    );
 
     if (enablePreviewModal) {
         return (
@@ -257,7 +285,7 @@ function ReportActionItemImage({
                 {renderReceiptContent(
                     <ReceiptImage
                         {...propsObj}
-                        onLoad={onLoad}
+                        onLoad={logShownAndForwardLoad}
                         shouldUseFullHeight={shouldUseFullHeight}
                         onLoadFailure={onLoadFailure}
                         previewUri={previewUriSource}
@@ -272,7 +300,7 @@ function ReportActionItemImage({
             {...propsObj}
             shouldUseFullHeight={shouldUseFullHeight}
             thumbnailContainerStyles={styles.thumbnailImageContainerHover}
-            onLoad={onLoad}
+            onLoad={logShownAndForwardLoad}
             onLoadFailure={onLoadFailure}
             previewUri={previewUriSource}
         />,

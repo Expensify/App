@@ -6,6 +6,16 @@ import Onyx from 'react-native-onyx';
 
 let allPersonalDetails: PersonalDetailsList = {};
 let loginToPersonalDetails: Record<string, PersonalDetails> = {};
+let accountIDToName: Record<string, string> = {};
+let allLogins: string[] = [];
+
+// Cleanup callers must wait for the initial read before treating an absent record as already removed.
+let resolvePersonalDetailsHydration!: () => void;
+const personalDetailsHydrationPromise = new Promise<void>((resolve) => {
+    resolvePersonalDetailsHydration = resolve;
+});
+
+const personalDetailsListeners = new Set<() => void>();
 
 function buildLoginMapping(personalDetailsList: PersonalDetailsList): Record<string, PersonalDetails> {
     const mapping: Record<string, PersonalDetails> = {};
@@ -28,6 +38,17 @@ Onyx.connectWithoutView({
     callback: (value) => {
         allPersonalDetails = value ?? {};
         loginToPersonalDetails = buildLoginMapping(allPersonalDetails);
+        accountIDToName = {};
+        for (const personalDetail of Object.values(allPersonalDetails)) {
+            if (personalDetail) {
+                accountIDToName[personalDetail.accountID] = personalDetail.login ?? personalDetail.displayName ?? '';
+            }
+        }
+        allLogins = Object.values(allPersonalDetails).map((personalDetail) => personalDetail?.login ?? '');
+        resolvePersonalDetailsHydration();
+        for (const listener of personalDetailsListeners) {
+            listener();
+        }
     },
 });
 
@@ -46,4 +67,23 @@ function getPersonalDetailByLogin(login: string | undefined): PersonalDetails | 
     return loginToPersonalDetails[login.toLowerCase()];
 }
 
-export {getAllPersonalDetails, getPersonalDetail, getPersonalDetailByLogin};
+// Login, falling back to display name, per accountID, in the shape ExpensiMark expects for mentions
+function getAccountIDToNameMap(): Record<string, string> {
+    return accountIDToName;
+}
+
+// Every known login, in the shape `addDomainToShortMention` expects
+function getAllPersonalDetailLogins(): string[] {
+    return allLogins;
+}
+
+// For non-React code that must act once a personal detail arrives, since it cannot add its own connection. Returns the
+// unsubscribe function.
+function subscribeToPersonalDetails(listener: () => void): () => void {
+    personalDetailsListeners.add(listener);
+    return () => {
+        personalDetailsListeners.delete(listener);
+    };
+}
+
+export {getAllPersonalDetails, getPersonalDetail, getPersonalDetailByLogin, getAccountIDToNameMap, getAllPersonalDetailLogins, personalDetailsHydrationPromise, subscribeToPersonalDetails};

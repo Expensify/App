@@ -56,7 +56,6 @@ jest.mock('@react-navigation/native', () => {
 jest.mock('@components/SelectionList', () => jest.fn(() => null));
 jest.mock('@components/SelectionList/ListItem/InviteMemberListItem', () => jest.fn(() => null));
 jest.mock('@components/ScreenWrapper', () => jest.fn(({children}: PropsWithChildren) => children));
-jest.mock('@components/HeaderWithBackButton', () => jest.fn(() => null));
 jest.mock('@components/Text', () => jest.fn(() => null));
 jest.mock('@pages/workspace/AccessOrNotFoundWrapper', () => jest.fn(({children}: PropsWithChildren) => children));
 
@@ -86,7 +85,6 @@ jest.mock('@hooks/useDebouncedState', () =>
 
 jest.mock('@libs/OptionsListUtils', () => ({
     formatMemberForList: (member: Record<string, unknown>) => ({...member}),
-    sortAlphabetically: (items: Array<Record<string, string>>, key: string, cmp: (a: string, b: string) => number) => [...items].sort((a, b) => cmp(a[key] ?? '', b[key] ?? '')),
     getSearchValueForPhoneOrEmail: (value: string) => value,
     getHeaderMessage: () => '',
 }));

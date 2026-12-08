@@ -7,13 +7,14 @@ import {createTransactionThreadReport} from '@libs/actions/Report';
 import Navigation from '@libs/Navigation/Navigation';
 
 import RecentlyAddedSection from '@pages/home/RecentlyAddedSection';
+import type {RecentlyAddedItem} from '@pages/home/RecentlyAddedSection/useRecentlyAddedData';
 import {useRecentlyAddedData} from '@pages/home/RecentlyAddedSection/useRecentlyAddedData';
 
 import OnyxListItemProvider from '@src/components/OnyxListItemProvider';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {Transaction} from '@src/types/onyx';
+import type {Report, Transaction} from '@src/types/onyx';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -28,6 +29,9 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 }));
 
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
+
+const mockConvertToDisplayString = jest.fn((amount: number, currency: string) => `${currency} ${amount}`);
+jest.mock('@hooks/useCurrencyList', () => ({useCurrencyListActions: () => ({convertToDisplayString: mockConvertToDisplayString})}));
 
 // The component calls useIsFocused to dismiss the hovered receipt preview on blur; the test harness doesn't
 // mount a NavigationContainer, so stub it to a focused state.
@@ -76,6 +80,7 @@ jest.mock('react-native-reanimated', () => {
 });
 
 jest.mock('@pages/home/RecentlyAddedSection/useRecentlyAddedData', () => ({
+    ...jest.requireActual('@pages/home/RecentlyAddedSection/useRecentlyAddedData'),
     useRecentlyAddedData: jest.fn(),
 }));
 
@@ -107,37 +112,20 @@ const mockCreateTransactionThreadReport = jest.mocked(createTransactionThreadRep
 
 const ACCOUNT_ID = 12345;
 
-type RecentlyAddedRowFixture = {
-    transactionID: string;
-    reportID: string;
-    created: string;
-    merchant: string;
-    amount: number;
-    currency: string;
-    transaction: Transaction;
-};
-
-function buildTransaction(transactionID: string, reportID: string): Transaction {
-    return {transactionID, reportID, amount: 0, created: '', currency: 'USD', merchant: '', comment: {}} as Transaction;
+function buildTransaction(transactionID: string, reportID: string, merchant: string, amount: number, created: string): Transaction {
+    return {transactionID, reportID, amount, created, currency: 'USD', merchant, comment: {}} as Transaction;
 }
 
-const ROW_1: RecentlyAddedRowFixture = {
+const ROW_1_TRANSACTION = buildTransaction('t1', 'thread1', 'Velocity Systems', 87690, '2026-03-26');
+const ROW_1: RecentlyAddedItem = {
     transactionID: 't1',
     reportID: 'thread1',
-    created: '2026-03-26',
-    merchant: 'Velocity Systems',
-    amount: 87690,
-    currency: 'USD',
-    transaction: buildTransaction('t1', 'thread1'),
+    snapshotTransaction: ROW_1_TRANSACTION,
 };
-const ROW_2: RecentlyAddedRowFixture = {
+const ROW_2: RecentlyAddedItem = {
     transactionID: 't2',
     reportID: 'thread2',
-    created: '2026-03-25',
-    merchant: 'Nitro Fuel Supply Co.',
-    amount: 97622,
-    currency: 'USD',
-    transaction: buildTransaction('t2', 'thread2'),
+    snapshotTransaction: buildTransaction('t2', 'thread2', 'Nitro Fuel Supply Co.', 97622, '2026-03-25'),
 };
 
 function setWideLayout() {
@@ -309,6 +297,143 @@ describe('RecentlyAddedSection', () => {
             expect(screen.getByText('Nitro Fuel Supply Co.')).toBeOnTheScreen();
             expect(screen.queryByTestId('recentlyAddedEmptyState')).not.toBeOnTheScreen();
         });
+
+        it('hides a failed-scan placeholder amount and shows its failure status', async () => {
+            // Given a failed Scan whose zero amount is only a placeholder
+            const failedScanRow = {
+                ...ROW_1,
+                snapshotTransaction: {
+                    ...ROW_1_TRANSACTION,
+                    amount: 0,
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
+                    receipt: {state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED},
+                },
+            };
+            mockUseRecentlyAddedData.mockReturnValue({transactions: [failedScanRow], isAwaitingFirstResult: false});
+
+            // When the Recently Added row is rendered
+            renderRecentlyAddedSection();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the placeholder is not formatted as a real zero amount and its failed state is clear
+            expect(screen.queryByText('USD 0')).not.toBeOnTheScreen();
+            expect(screen.getByText(/violations\.shortName\.smartscanFailed/)).toBeOnTheScreen();
+        });
+
+        it('does not show a scan failure status for an offline Scan edit that has not failed', async () => {
+            // Given an incomplete Scan that is OPEN while its merchant edit is pending offline
+            const offlineScanRow = {
+                ...ROW_1,
+                snapshotTransaction: {
+                    ...ROW_1_TRANSACTION,
+                    amount: 0,
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
+                    receipt: {state: CONST.IOU.RECEIPT_STATE.OPEN},
+                    pendingFields: {merchant: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                },
+            };
+            mockUseRecentlyAddedData.mockReturnValue({transactions: [offlineScanRow], isAwaitingFirstResult: false});
+
+            // When the Recently Added row is rendered
+            renderRecentlyAddedSection();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then its placeholder amount stays hidden without incorrectly claiming that scanning failed
+            expect(screen.queryByText('USD 0')).not.toBeOnTheScreen();
+            expect(screen.queryByText(/violations\.shortName\.smartscanFailed/)).not.toBeOnTheScreen();
+        });
+
+        it('shows a zero amount that the user explicitly confirmed', async () => {
+            // Given a Scan whose zero amount was explicitly confirmed by the user
+            const confirmedZeroRow = {
+                ...ROW_1,
+                snapshotTransaction: {
+                    ...ROW_1_TRANSACTION,
+                    amount: 0,
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
+                    receipt: {state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED},
+                    isAmountSet: true,
+                },
+            };
+            mockUseRecentlyAddedData.mockReturnValue({transactions: [confirmedZeroRow], isAwaitingFirstResult: false});
+
+            // When the Recently Added row is rendered
+            renderRecentlyAddedSection();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the confirmed zero remains visible
+            expect(screen.getByText('USD 0')).toBeOnTheScreen();
+            expect(screen.queryByText(/violations\.shortName\.smartscanFailed/)).not.toBeOnTheScreen();
+        });
+
+        it('shows a zero amount on a settled report', async () => {
+            // Given a zero-value Scan on a settled report
+            const settledZeroRow = {
+                ...ROW_1,
+                snapshotReport: {reportID: ROW_1.reportID, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED} as Report,
+                snapshotTransaction: {
+                    ...ROW_1_TRANSACTION,
+                    amount: 0,
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
+                    receipt: {state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED},
+                },
+            };
+            mockUseRecentlyAddedData.mockReturnValue({transactions: [settledZeroRow], isAwaitingFirstResult: false});
+
+            // When the Recently Added row is rendered
+            renderRecentlyAddedSection();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the settled zero remains visible
+            expect(screen.getByText('USD 0')).toBeOnTheScreen();
+            expect(screen.queryByText(/violations\.shortName\.smartscanFailed/)).not.toBeOnTheScreen();
+        });
+    });
+
+    describe('live row data', () => {
+        it('should show the live transaction once it changes after the row rendered', async () => {
+            // Given a row rendered from the Search snapshot copy of an expense
+            mockUseRecentlyAddedData.mockReturnValue({transactions: [ROW_1], isAwaitingFirstResult: false});
+            renderRecentlyAddedSection();
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.getByText('Velocity Systems')).toBeOnTheScreen();
+
+            // When the expense is edited offline, which only updates its live transactions_ key and never the snapshot
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${ROW_1.transactionID}`, {
+                    ...ROW_1_TRANSACTION,
+                    merchant: 'Edited Merchant',
+                    pendingFields: {merchant: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                });
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the row reads its own live transaction and shows the edit instead of the stale snapshot merchant
+            expect(screen.getByText('Edited Merchant')).toBeOnTheScreen();
+            expect(screen.queryByText('Velocity Systems')).not.toBeOnTheScreen();
+        });
+
+        it('should use the live report once it changes after the row rendered', async () => {
+            // Given a failed Scan whose zero amount is hidden because the snapshot still has its report open
+            const failedScanRow: RecentlyAddedItem = {
+                ...ROW_1,
+                snapshotReport: {reportID: ROW_1.reportID, statusNum: CONST.REPORT.STATUS_NUM.OPEN},
+                snapshotTransaction: {...ROW_1_TRANSACTION, amount: 0, iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN, receipt: {state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED}},
+            };
+            mockUseRecentlyAddedData.mockReturnValue({transactions: [failedScanRow], isAwaitingFirstResult: false});
+            renderRecentlyAddedSection();
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.queryByText('USD 0')).not.toBeOnTheScreen();
+
+            // When the report is reimbursed, which only updates its live report_ key and never the snapshot
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${ROW_1.reportID}`, {reportID: ROW_1.reportID, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED});
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the row reads its own live report, so the zero on a settled report is a real amount and shows
+            expect(screen.getByText('USD 0')).toBeOnTheScreen();
+        });
     });
 
     describe('row navigation to the expense RHP on Home', () => {
@@ -323,7 +448,7 @@ describe('RecentlyAddedSection', () => {
             await waitForBatchedUpdatesWithAct();
 
             expect(mockNavigate).toHaveBeenCalledTimes(1);
-            expect(mockNavigate).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: ROW_1.reportID, backTo: ROUTES.HOME}));
+            expect(mockNavigate).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: ROW_1.reportID, backTo: ROUTES.HOME, anchorTransactionID: ROW_1.transactionID}));
         });
 
         it('navigates to SEARCH_REPORT with backTo Home on narrow layout (carousel available on both layouts)', async () => {
@@ -337,7 +462,7 @@ describe('RecentlyAddedSection', () => {
             await waitForBatchedUpdatesWithAct();
 
             expect(mockNavigate).toHaveBeenCalledTimes(1);
-            expect(mockNavigate).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: ROW_1.reportID, backTo: ROUTES.HOME}));
+            expect(mockNavigate).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: ROW_1.reportID, backTo: ROUTES.HOME, anchorTransactionID: ROW_1.transactionID}));
         });
 
         it('opens the tapped expense in a multi-expense report by navigating to its transaction thread', async () => {
@@ -366,7 +491,7 @@ describe('RecentlyAddedSection', () => {
             await waitForBatchedUpdatesWithAct();
 
             expect(mockNavigate).toHaveBeenCalledTimes(1);
-            expect(mockNavigate).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: threadReportID, backTo: ROUTES.HOME}));
+            expect(mockNavigate).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: threadReportID, backTo: ROUTES.HOME, anchorTransactionID: ROW_1.transactionID}));
         });
 
         it('opens (creating if needed) the transaction thread for an expense in a one-transaction report, not the parent report', async () => {
@@ -390,7 +515,7 @@ describe('RecentlyAddedSection', () => {
 
             expect(mockCreateTransactionThreadReport).toHaveBeenCalledTimes(1);
             expect(mockNavigate).toHaveBeenCalledTimes(1);
-            expect(mockNavigate).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: 'created_thread_report', backTo: ROUTES.HOME}));
+            expect(mockNavigate).toHaveBeenCalledWith(ROUTES.SEARCH_REPORT.getRoute({reportID: 'created_thread_report', backTo: ROUTES.HOME, anchorTransactionID: ROW_1.transactionID}));
         });
 
         it('seeds the prev/next carousel with the IDs and a lazy descriptor for every recently added expense', async () => {
@@ -407,7 +532,7 @@ describe('RecentlyAddedSection', () => {
                 const connection = Onyx.connect({
                     key: ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS,
                     callback: (value) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(value);
                     },
                 });
@@ -416,7 +541,7 @@ describe('RecentlyAddedSection', () => {
                 const connection = Onyx.connect({
                     key: ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS,
                     callback: (value) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(value);
                     },
                 });
@@ -429,6 +554,45 @@ describe('RecentlyAddedSection', () => {
                 [ROW_1.transactionID]: expect.objectContaining({reportID: ROW_1.reportID, transaction: expect.objectContaining({transactionID: ROW_1.transactionID})}),
                 [ROW_2.transactionID]: expect.objectContaining({reportID: ROW_2.reportID, transaction: expect.objectContaining({transactionID: ROW_2.transactionID})}),
             });
+        });
+
+        it('seeds a pending-delete expense without a descriptor so the carousel follows its live transaction', async () => {
+            // Given an expense deleted offline, which stays in the list with strikethrough
+            setWideLayout();
+            const pendingDeleteRow: RecentlyAddedItem = {...ROW_1, snapshotTransaction: {...ROW_1_TRANSACTION, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}};
+            mockUseRecentlyAddedData.mockReturnValue({transactions: [pendingDeleteRow, ROW_2], isAwaitingFirstResult: false});
+
+            renderRecentlyAddedSection();
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user opens the expense next to it
+            fireEvent.press(screen.getByTestId('recentlyAddedRow-t2'));
+            await waitForBatchedUpdatesWithAct();
+
+            const seededIDs = await new Promise((resolve) => {
+                const connection = Onyx.connect({
+                    key: ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS,
+                    callback: (value) => {
+                        connection.unsubscribe();
+                        resolve(value);
+                    },
+                });
+            });
+            const seededDescriptors = await new Promise((resolve) => {
+                const connection = Onyx.connect({
+                    key: ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS,
+                    callback: (value) => {
+                        connection.unsubscribe();
+                        resolve(value);
+                    },
+                });
+            });
+
+            // Then the deleted expense keeps its ID, so the carousel can bring it back if the delete rolls back,
+            // but gets no descriptor, so nothing keeps it in the arrows once the delete syncs and its live copy is gone
+            expect(seededIDs).toEqual([ROW_1.transactionID, ROW_2.transactionID]);
+            expect(seededDescriptors).not.toHaveProperty(ROW_1.transactionID);
+            expect(seededDescriptors).toHaveProperty(ROW_2.transactionID);
         });
 
         it('resolves only the tapped expense and creates no threads for siblings (lazy carousel)', async () => {

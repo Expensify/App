@@ -7,6 +7,8 @@ import type {ConnectionName, PolicyConnectionName} from '@src/types/onyx/Policy'
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
+import {differenceInCalendarDays, fromUnixTime} from 'date-fns';
+
 const ROUTE_NAME_MAPPING = {
     [CONST.POLICY.CONNECTIONS.ROUTE.QBO]: CONST.POLICY.CONNECTIONS.NAME.QBO,
     [CONST.POLICY.CONNECTIONS.ROUTE.XERO]: CONST.POLICY.CONNECTIONS.NAME.XERO,
@@ -21,7 +23,11 @@ const ROUTE_NAME_MAPPING = {
     [CONST.POLICY.CONNECTIONS.ROUTE.MERGE_ATS]: CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS,
     [CONST.POLICY.CONNECTIONS.ROUTE.DUALENTRY]: CONST.POLICY.CONNECTIONS.NAME.DUALENTRY,
     [CONST.POLICY.CONNECTIONS.ROUTE.CAMPFIRE]: CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE,
+    [CONST.POLICY.CONNECTIONS.ROUTE.DIGITS]: CONST.POLICY.CONNECTIONS.NAME.DIGITS,
+    [CONST.POLICY.CONNECTIONS.ROUTE.ZOHO_BOOKS]: CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS,
     [CONST.POLICY.CONNECTIONS.ROUTE.BUSINESS_CENTRAL]: CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL,
+    [CONST.POLICY.CONNECTIONS.ROUTE.ODOO]: CONST.POLICY.CONNECTIONS.NAME.ODOO,
+    [CONST.POLICY.CONNECTIONS.ROUTE.COUNT]: CONST.POLICY.CONNECTIONS.NAME.COUNT,
 };
 
 const NAME_ROUTE_MAPPING = {
@@ -38,7 +44,11 @@ const NAME_ROUTE_MAPPING = {
     [CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS]: CONST.POLICY.CONNECTIONS.ROUTE.MERGE_ATS,
     [CONST.POLICY.CONNECTIONS.NAME.DUALENTRY]: CONST.POLICY.CONNECTIONS.ROUTE.DUALENTRY,
     [CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE]: CONST.POLICY.CONNECTIONS.ROUTE.CAMPFIRE,
+    [CONST.POLICY.CONNECTIONS.NAME.DIGITS]: CONST.POLICY.CONNECTIONS.ROUTE.DIGITS,
+    [CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS]: CONST.POLICY.CONNECTIONS.ROUTE.ZOHO_BOOKS,
     [CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: CONST.POLICY.CONNECTIONS.ROUTE.BUSINESS_CENTRAL,
+    [CONST.POLICY.CONNECTIONS.NAME.ODOO]: CONST.POLICY.CONNECTIONS.ROUTE.ODOO,
+    [CONST.POLICY.CONNECTIONS.NAME.COUNT]: CONST.POLICY.CONNECTIONS.ROUTE.COUNT,
 };
 
 const STANDARD_EXPORT_TEMPLATE_NAME_MAPPING = {
@@ -49,6 +59,34 @@ const STANDARD_EXPORT_TEMPLATE_NAME_MAPPING = {
 };
 
 const STANDARD_EXPORT_TEMPLATE_LABELS = new Set<string>(Object.values(STANDARD_EXPORT_TEMPLATE_NAME_MAPPING));
+
+const CONNECTION_NAME_BY_EXPORT_LABEL = new Map<string, ConnectionName>([
+    ...CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES.map((name) => [getExportLabelForConnection(name).toLowerCase(), name] as const),
+    [CONST.EXPORT_LABELS.NETSUITE_QUICKSTART.toLowerCase(), CONST.POLICY.CONNECTIONS.NAME.NETSUITE],
+    [CONST.EXPORT_LABELS.INTACCT.toLowerCase(), CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT],
+    [CONST.EXPORT_LABELS.CERTINIA.toLowerCase(), CONST.POLICY.CONNECTIONS.NAME.CERTINIA],
+    [CONST.EXPORT_LABELS.INTUIT_ENTERPRISE_SUITE.toLowerCase(), CONST.POLICY.CONNECTIONS.NAME.QBO],
+]);
+
+const EXPORT_TEMPLATE_SEARCH_PREFIX = 'template:';
+const ACCOUNTING_EXPORT_SEARCH_VALUES = new Set(
+    [...Object.values(CONST.EXPORT_LABELS), ...CONST.POLICY.CONNECTIONS.EXPORTED_TO_INTEGRATION_DISPLAY_NAMES, CONST.SEARCH.COUNT_EXPORT_LABEL].map((label) => label.toLowerCase()),
+);
+
+/** Returns a picker ID distinct from accounting destinations, even for identical names. */
+function getExportTemplateSearchValue(label: string): string {
+    return `${EXPORT_TEMPLATE_SEARCH_PREFIX}${label}`;
+}
+
+/** Maps a query destination to its picker ID, preserving literal names in existing searches. */
+function getExportedToPickerValue(label: string, isTemplate: boolean): string {
+    return !isTemplate && ACCOUNTING_EXPORT_SEARCH_VALUES.has(label.toLowerCase()) ? label : getExportTemplateSearchValue(label);
+}
+
+/** Returns the recorded template name without its Search discriminator. */
+function getExportedToDisplayName(value: string): string {
+    return value.startsWith(EXPORT_TEMPLATE_SEARCH_PREFIX) ? value.slice(EXPORT_TEMPLATE_SEARCH_PREFIX.length) : value;
+}
 
 function getConnectionNameFromRouteParam(routeParam: ValueOf<typeof CONST.POLICY.CONNECTIONS.ROUTE>) {
     return ROUTE_NAME_MAPPING[routeParam];
@@ -65,6 +103,10 @@ function getExportLabelForConnection(connectionName: ConnectionName, policy?: On
     return CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[connectionName];
 }
 
+function getConnectionNameFromExportLabel(label: string): ConnectionName | undefined {
+    return CONNECTION_NAME_BY_EXPORT_LABEL.get(label.toLowerCase());
+}
+
 function getExportLabelsForConnection(connectionName: ConnectionName, policies: Array<OnyxEntry<Policy>>): string[] {
     const connectionPolicies = policies.filter((policy) => !!policy?.connections?.[connectionName]);
     if (connectionPolicies.length === 0) {
@@ -75,6 +117,37 @@ function getExportLabelsForConnection(connectionName: ConnectionName, policies: 
 
 function isIntuitEnterpriseSuiteConnection(policy: OnyxEntry<Policy>): boolean {
     return !!policy?.connections?.quickbooksOnline?.config?.credentials?.scope?.includes(CONST.POLICY.CONNECTIONS.INTUIT_ENTERPRISE_SUITE_SCOPE);
+}
+
+/** The moment the QuickBooks Online refresh token stops working. Intuit restarts its 100-day lifetime on every refresh, so this only gets close on idle connections. */
+function getQBORefreshTokenExpiryDate(policy: OnyxEntry<Policy>): Date | undefined {
+    const refreshTokenExpiresAt = policy?.connections?.quickbooksOnline?.config?.credentials?.refreshTokenExpiresAt;
+    if (!refreshTokenExpiresAt) {
+        return undefined;
+    }
+    return fromUnixTime(refreshTokenExpiresAt);
+}
+
+/**
+ * Whether the QuickBooks Online refresh token expires within the warning window or already has, so the workspace should ask its admins to reconnect
+ * before exports start failing. A connection that already reports an authentication error is excluded since it shows the reconnect error state instead.
+ */
+function getQBORefreshTokenExpiryStatus(policy: OnyxEntry<Policy>, now: Date = new Date()): ValueOf<typeof CONST.POLICY.CONNECTIONS.QBO_REFRESH_TOKEN_EXPIRY_STATUS> | undefined {
+    const expiryDate = getQBORefreshTokenExpiryDate(policy);
+    if (!expiryDate || policy?.connections?.quickbooksOnline?.lastSync?.isAuthenticationError === true) {
+        return undefined;
+    }
+    if (expiryDate.getTime() <= now.getTime()) {
+        return CONST.POLICY.CONNECTIONS.QBO_REFRESH_TOKEN_EXPIRY_STATUS.EXPIRED;
+    }
+    if (differenceInCalendarDays(expiryDate, now) <= CONST.POLICY.CONNECTIONS.QBO_REFRESH_TOKEN_EXPIRY_WARNING_DAYS) {
+        return CONST.POLICY.CONNECTIONS.QBO_REFRESH_TOKEN_EXPIRY_STATUS.EXPIRING_SOON;
+    }
+    return undefined;
+}
+
+function isQBORefreshTokenExpiringSoon(policy: OnyxEntry<Policy>, now: Date = new Date()): boolean {
+    return !!getQBORefreshTokenExpiryStatus(policy, now);
 }
 
 function getQuickbooksOnlineIntegrationName(policy: OnyxEntry<Policy>, translate: LocaleContextProps['translate']): string {
@@ -103,14 +176,22 @@ function isStandardExportTemplateLabel(label: string): boolean {
 }
 
 export {
+    EXPORT_TEMPLATE_SEARCH_PREFIX,
+    getExportTemplateSearchValue,
+    getExportedToDisplayName,
+    getExportedToPickerValue,
     getAccountingIntegrationDisplayName,
+    getConnectionNameFromExportLabel,
     getConnectionNameFromRouteParam,
     getExportLabelForConnection,
     getExportLabelsForConnection,
+    getQBORefreshTokenExpiryDate,
+    getQBORefreshTokenExpiryStatus,
     getQuickbooksOnlineIntegrationName,
     getRouteParamForConnection,
     getStandardExportTemplateDisplayName,
     isStandardExportTemplate,
     isStandardExportTemplateLabel,
     isIntuitEnterpriseSuiteConnection,
+    isQBORefreshTokenExpiringSoon,
 };

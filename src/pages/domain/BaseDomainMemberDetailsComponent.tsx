@@ -1,4 +1,5 @@
 import UserAvatar from '@components/Avatar/UserAvatar';
+import type {FullPageNotFoundViewProps} from '@components/BlockingViews/FullPageNotFoundView';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
@@ -10,7 +11,7 @@ import Text from '@components/Text';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
+import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -19,14 +20,10 @@ import {temporaryGetDisplayNameOrDefault, getPhoneNumber} from '@libs/PersonalDe
 import Navigation from '@navigation/Navigation';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
-import type {PersonalDetailsList} from '@src/types/onyx';
-
-import type {OnyxEntry} from 'react-native-onyx';
 
 import {Str} from 'expensify-common';
-import React, {useCallback} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
 import DomainNotFoundPageWrapper from './DomainNotFoundPageWrapper';
@@ -35,6 +32,12 @@ type BaseDomainMemberDetailsComponentProps = {
     domainAccountID: number;
     accountID: number;
 
+    /** Additional access restriction, evaluated after domain loading finishes. */
+    shouldBeBlocked?: boolean;
+
+    /** If omitted, Not Found retains the wrapper's default navigation to the Domains list. */
+    fullPageNotFoundViewProps?: FullPageNotFoundViewProps;
+
     /** List of additional fields (e.g., force 2FA) */
     children?: React.ReactNode;
 
@@ -42,15 +45,12 @@ type BaseDomainMemberDetailsComponentProps = {
     avatarButton?: React.ReactNode;
 };
 
-function BaseDomainMemberDetailsComponent({domainAccountID, accountID, children, avatarButton}: BaseDomainMemberDetailsComponentProps) {
+function BaseDomainMemberDetailsComponent({domainAccountID, accountID, children, avatarButton, shouldBeBlocked, fullPageNotFoundViewProps}: BaseDomainMemberDetailsComponentProps) {
     const styles = useThemeStyles();
     const {translate, formatPhoneNumber} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Info']);
 
-    const personalDetailsSelector = useCallback((personalDetailsList: OnyxEntry<PersonalDetailsList>) => personalDetailsList?.[accountID], [accountID]);
-    const [personalDetails] = useOnyx(ONYXKEYS.PERSONAL_DETAILS_LIST, {
-        selector: personalDetailsSelector,
-    });
+    const [personalDetails] = usePersonalDetail(accountID);
 
     const displayName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: personalDetails, translate, formatPhoneNumber});
     const phoneNumber = getPhoneNumber(personalDetails);
@@ -59,7 +59,11 @@ function BaseDomainMemberDetailsComponent({domainAccountID, accountID, children,
     const copyableName = isSMSLogin ? formatPhoneNumber(phoneNumber ?? '') : memberLogin;
 
     return (
-        <DomainNotFoundPageWrapper domainAccountID={domainAccountID}>
+        <DomainNotFoundPageWrapper
+            domainAccountID={domainAccountID}
+            shouldBeBlocked={shouldBeBlocked}
+            fullPageNotFoundViewProps={fullPageNotFoundViewProps}
+        >
             <ScreenWrapper
                 enableEdgeToEdgeBottomSafeAreaPadding
                 testID={BaseDomainMemberDetailsComponent.displayName}
@@ -98,6 +102,7 @@ function BaseDomainMemberDetailsComponent({domainAccountID, accountID, children,
                             </MenuItemField>
                             {children}
                             <MenuItemNavigation
+                                sentryLabel={CONST.SENTRY_LABEL.DOMAIN.MEMBER_DETAILS.PROFILE}
                                 title={translate('common.profile')}
                                 icon={icons.Info}
                                 onPress={() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.PROFILE.getRoute(accountID)))}

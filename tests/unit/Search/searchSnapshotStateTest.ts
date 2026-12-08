@@ -1,5 +1,6 @@
 import {search} from '@libs/actions/Search';
 import {makeRequestWithSideEffects, waitForWrites} from '@libs/API';
+import {getLatestErrorMessage} from '@libs/ErrorUtils';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import {isSearchDataLoaded} from '@libs/SearchUIUtils';
 
@@ -11,6 +12,7 @@ import type {OnyxUpdate} from 'react-native-onyx';
 import Onyx from 'react-native-onyx';
 
 import getOnyxValue from '../../utils/getOnyxValue';
+import {translateLocal} from '../../utils/TestHelper';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/API', () => ({
@@ -197,24 +199,110 @@ describe('search snapshot terminal state', () => {
         expect(snapshot?.search?.responseJsonCode).toBe(CONST.JSON_CODE.INVALID_SEARCH_QUERY);
     });
 
-    it('persists a non-401 server failure code over the NO_RESPONSE placeholder written by failureData', async () => {
+    it('keeps the localized reason for a rejected search', async () => {
+        // Given a query rejected by the server with a recognized validation error
+        const UUID = CONST.SEARCH.QUERY_ERROR_UUID.TOO_MANY_KEYWORDS;
+        const translationKey = 'search.searchResults.tooManyKeywords';
         const queryJSON = getQueryJSON();
-        // failureData lands first and writes NO_RESPONSE. The real code must overwrite it, otherwise the error view
-        // would show the "stale results" copy for a request the server actually rejected.
         jest.mocked(makeRequestWithSideEffects).mockImplementationOnce(async (_command, _parameters, onyxData) => {
             await Onyx.update(onyxData?.optimisticData ?? []);
             await Onyx.update(onyxData?.failureData ?? []);
             await Onyx.update(onyxData?.finallyData ?? []);
-            return {jsonCode: CONST.JSON_CODE.EXP_ERROR};
+            return {jsonCode: CONST.JSON_CODE.INVALID_SEARCH_QUERY, UUID};
         });
 
+        // When the failed response is saved
         await search({queryJSON, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES, offset: 0, isLoading: false});
         await waitForBatchedUpdates();
 
+        // Then the persisted error contains the specific message displayed by Search
+        const snapshot = await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}` as const);
+        expect(getLatestErrorMessage(snapshot)).toBe(translateLocal(translationKey));
+        expect(snapshot?.search?.errorTranslationKey).toBe(translationKey);
+        expect(snapshot?.search?.responseJsonCode).toBe(CONST.JSON_CODE.INVALID_SEARCH_QUERY);
+    });
+
+    it.each([
+        ['type:expense-report groupBy:category', 'search.searchResults.unsupportedGrouping'],
+        ['type:expense-report view:bar', 'search.searchResults.unsupportedGrouping'],
+        ['type:expense-report group-by:violation', 'search.searchResults.unsupportedGrouping'],
+        ['type:expense status:drafts reportID:0', 'search.searchResults.invalidReportID'],
+        ['type:expense is:unreported', 'search.searchResults.unsupportedFilter'],
+        [`type:expense-report ${Array.from({length: 77}, (_, index) => `R00${String(index).padStart(9, '0')}`).join(' ')}`, 'search.searchResults.tooManyKeywords'],
+    ] as const)('rejects invalid query %s before sending it', async (inputQuery, translationKey) => {
+        // Given a raw query with one of the validation failures seen in production
+        const queryJSON = buildSearchQueryJSON(inputQuery);
+        if (!queryJSON) {
+            throw new Error('Query JSON should be defined for test setup');
+        }
+
+        // When the user submits the query
+        const jsonCode = await search({queryJSON, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES, offset: 0, isLoading: false});
+        await waitForBatchedUpdates();
+
+        // Then the page settles with an actionable error without making an API request
+        const snapshot = await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}` as const);
+        expect(makeRequestWithSideEffects).not.toHaveBeenCalled();
+        expect(jsonCode).toBe(CONST.JSON_CODE.INVALID_SEARCH_QUERY);
+        expect(snapshot?.search?.state).toBe(CONST.SEARCH.SNAPSHOT_STATE.LOADED);
+        expect(snapshot?.search?.isLoading).toBe(false);
+        expect(getLatestErrorMessage(snapshot)).toBe(translateLocal(translationKey));
+        expect(snapshot?.search?.errorTranslationKey).toBe(translationKey);
+    });
+
+    it.each([
+        Array.from({length: CONST.SEARCH.MAX_KEYWORD_TOKENS}, (_, index) => `word${index}`).join(' '),
+        'type:EXPENSE groupBy:category',
+        'type:expense-report group-by:paid-by',
+        'type:CHAT is:unread',
+    ])('sends supported query %s to the server', async (inputQuery) => {
+        // Given a supported query, including the keyword boundary and suggested alternatives
+        const queryJSON = buildSearchQueryJSON(inputQuery);
+        if (!queryJSON) {
+            throw new Error('Query JSON should be defined for test setup');
+        }
+
+        // When the user submits the query
+        await search({queryJSON, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES, offset: 0, isLoading: false});
+
+        // Then validation allows the server to perform the search
+        expect(makeRequestWithSideEffects).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not write a response code in failureData', async () => {
+        // Given a request whose failureData has been applied
+        const queryJSON = getQueryJSON();
+        await search({queryJSON, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES, offset: 0, isLoading: false});
+        const {optimisticData, failureData} = getCapturedSearchOnyxData();
+        await Onyx.update(optimisticData ?? []);
+        await Onyx.update(failureData ?? []);
+        await waitForBatchedUpdates();
+
+        // Then the errors carry no code yet. failureData cannot know the code, and a guessed NO_RESPONSE rendered the
+        // "Refresh needed" copy for a frame before the real code replaced it (#101615)
         const snapshot = await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}` as const);
         expect(snapshot?.errors).toBeDefined();
-        expect(snapshot?.search?.responseJsonCode).toBe(CONST.JSON_CODE.EXP_ERROR);
-        expect(snapshot?.search?.responseJsonCode).not.toBe(CONST.JSON_CODE.NO_RESPONSE);
+        expect(snapshot?.search?.responseJsonCode).toBeUndefined();
+    });
+
+    it('records NO_RESPONSE when the failed response carries no numeric jsonCode', async () => {
+        // Given a response the API layer treats as a failure (not 200) but that has no numeric code to classify it with
+        const queryJSON = getQueryJSON();
+        jest.mocked(makeRequestWithSideEffects).mockImplementationOnce(async (_command, _parameters, onyxData) => {
+            await Onyx.update(onyxData?.optimisticData ?? []);
+            await Onyx.update(onyxData?.failureData ?? []);
+            await Onyx.update(onyxData?.finallyData ?? []);
+            return {};
+        });
+
+        // When the request resolves
+        await search({queryJSON, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES, offset: 0, isLoading: false});
+        await waitForBatchedUpdates();
+
+        // Then the errors still get a code, otherwise the error view would hold its skeleton waiting for one that never comes
+        const snapshot = await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}` as const);
+        expect(snapshot?.errors).toBeDefined();
+        expect(snapshot?.search?.responseJsonCode).toBe(CONST.JSON_CODE.NO_RESPONSE);
     });
 
     it('does not persist a jsonCode for a successful response', async () => {
@@ -230,7 +318,9 @@ describe('search snapshot terminal state', () => {
 
     it('clears a previously persisted jsonCode when a new request starts', async () => {
         const queryJSON = getQueryJSON();
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}`, {search: {responseJsonCode: CONST.JSON_CODE.INVALID_SEARCH_QUERY}});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}`, {
+            search: {responseJsonCode: CONST.JSON_CODE.INVALID_SEARCH_QUERY, errorTranslationKey: 'search.searchResults.tooManyKeywords'},
+        });
 
         await search({queryJSON, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES, offset: 0, isLoading: false});
         const {optimisticData} = getCapturedSearchOnyxData();
@@ -239,6 +329,7 @@ describe('search snapshot terminal state', () => {
 
         const snapshot = await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}` as const);
         expect(snapshot?.search?.responseJsonCode).toBeUndefined();
+        expect(snapshot?.search?.errorTranslationKey).toBeUndefined();
     });
 
     it('deduplicates concurrent requests for the same hash and offset', async () => {
@@ -279,5 +370,40 @@ describe('search snapshot terminal state', () => {
         // There is no response to read a code from, but the errors still need one so the error view can
         // classify them after a reload. NO_RESPONSE records "failed without a usable code" rather than leaving a gap.
         expect(snapshot?.search?.responseJsonCode).toBe(CONST.JSON_CODE.NO_RESPONSE);
+    });
+
+    it('records the query string on the snapshot even when the response replaces the search info', async () => {
+        // Given a search with a non-empty query. IOU optimistic updates read `search.inputQuery` to decide
+        // which loaded snapshots a new expense belongs in, so every searched snapshot must carry it.
+        const queryJSON = buildSearchQueryJSON('type:expense from:3');
+        if (!queryJSON) {
+            throw new Error('Query JSON should be defined for test setup');
+        }
+        await search({queryJSON, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES, offset: 0, isLoading: false});
+
+        // When only the optimistic data has been applied, as when the request is still queued offline
+        const {optimisticData} = getCapturedSearchOnyxData();
+        await Onyx.update(optimisticData ?? []);
+        await waitForBatchedUpdates();
+
+        // Then the query is already on the snapshot
+        const optimisticSnapshot = await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}` as const);
+        expect(optimisticSnapshot?.search?.inputQuery).toBe(queryJSON.inputQuery);
+
+        // When the server response replaces the whole snapshot, dropping the client-only query
+        await simulateResolvedRequest({
+            jsonCode: CONST.JSON_CODE.SUCCESS,
+            serverOnyxData: [
+                {
+                    onyxMethod: Onyx.METHOD.SET,
+                    key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}`,
+                    value: {search: {hasResults: true}},
+                },
+            ],
+        });
+
+        // Then finallyData writes the query back
+        const snapshot = await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}` as const);
+        expect(snapshot?.search?.inputQuery).toBe(queryJSON.inputQuery);
     });
 });

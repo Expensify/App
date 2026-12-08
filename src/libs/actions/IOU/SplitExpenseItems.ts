@@ -6,16 +6,18 @@ import {calculateAmount as calculateIOUAmount} from '@libs/IOUUtils';
 import {toLocaleDigit} from '@libs/LocaleDigitUtils';
 import {translate} from '@libs/Localize';
 import {rand64, roundToTwoDecimalPlaces} from '@libs/NumberUtils';
-import {getDistanceRateCustomUnitRate, getTaxByID, resolveCurrentTaxCode} from '@libs/PolicyUtils';
-import {getTransactionDetails, isSelfDM} from '@libs/ReportUtils';
+import {getDistanceRateCustomUnitRate, isSelectableTaxCode} from '@libs/PolicyUtils';
+import {getReportOrDraftReport, getTransactionDetails, isExpenseReport, isSelfDM} from '@libs/ReportUtils';
 import {
     buildOptimisticTransaction,
     getAmount,
     getCurrency,
     getDefaultTaxCode,
     getSelectedRouteKey,
+    getTaxAmount,
     getTaxValue,
     hasManualDistanceOverride,
+    hasValidModifiedAmount,
     isDistanceRequest as isDistanceRequestTransactionUtils,
     isManagedCardTransaction,
     calculateTaxAmount,
@@ -28,6 +30,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {Attendee, SplitExpense} from '@src/types/onyx/IOU';
 import type {Unit} from '@src/types/onyx/Policy';
+import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 import type {TransactionCustomUnit} from '@src/types/onyx/Transaction';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
@@ -36,6 +39,25 @@ import {eachDayOfInterval, format, parse} from 'date-fns';
 import Onyx from 'react-native-onyx';
 
 import {getAllTransactions} from './index';
+
+/**
+ * Whether a resolved mileage rate can be used to calculate split amounts and distances. A $0 rate is valid.
+ */
+function isUsableSplitRate(rate: number | undefined): rate is number {
+    return rate !== undefined && rate >= 0;
+}
+
+/**
+ * The distance of one of `splitCount` even splits of `totalQuantity`, rounded to the distance precision,
+ * with whatever the rounding leaves over added to the split at `remainderIndex`.
+ */
+function getEvenSplitQuantity(totalQuantity: number, splitCount: number, index: number, remainderIndex: number): number {
+    const precision = 10 ** CONST.DISTANCE_DECIMAL_PLACES;
+    const totalUnits = Math.round(totalQuantity * precision);
+    const baseUnits = Math.floor(totalUnits / splitCount);
+    const remainderUnits = totalUnits - baseUnits * splitCount;
+    return (baseUnits + (index === remainderIndex ? remainderUnits : 0)) / precision;
+}
 
 /**
  * Calculate merchant for distance transactions based on distance and rate
@@ -47,7 +69,7 @@ function getDistanceMerchantFromDistance(
     currency: string,
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'],
 ): string {
-    if (!rate || rate <= 0 || !unit) {
+    if (!isUsableSplitRate(rate) || !unit) {
         return '';
     }
 
@@ -78,18 +100,87 @@ function getDistanceMerchantFromDistance(
  *
  * When the field is not locked (the two "default" modes), the split keeps inheriting the parent's value.
  *
- * Managed-card transactions are always non-reimbursable and their reimbursable control is hidden in the split
- * editor, so they must stay `false` even under a locked "Always reimbursable" policy. Otherwise the split
- * would be submitted as reimbursable with no way for the user to correct it.
+ * Managed-card transactions always inherit the parent's value. The workspace "Always …" modes only apply to cash
+ * expenses, while a card expense's reimbursable value is set at import by the card feed's reimbursable preference.
+ * Their reimbursable control is hidden in the split editor, so the split must keep that stored value rather than
+ * the policy default or a hardcoded `false`.
  */
 function getSplitReimbursable(policy: OnyxEntry<OnyxTypes.Policy>, parentReimbursable: boolean | undefined, transaction: OnyxEntry<OnyxTypes.Transaction>): boolean | undefined {
     if (isManagedCardTransaction(transaction)) {
-        return false;
+        return parentReimbursable;
     }
     if (policy?.disabledFields?.reimbursable === true) {
         return policy.defaultReimbursable;
     }
     return parentReimbursable;
+}
+
+/**
+ * Whether the splits divide the expense's distance evenly instead of deriving it from their amounts. A $0 rate can't turn an
+ * amount into a distance.
+ */
+function shouldSplitByDistance(rate: number | undefined): boolean {
+    return rate === 0;
+}
+
+/**
+ * The distance a distance expense is billed for, which leaves out any commuter exclusion.
+ */
+function getBilledDistance(transaction: OnyxEntry<OnyxTypes.Transaction>): number | undefined {
+    const customUnit = transaction?.comment?.customUnit;
+    if (typeof customUnit?.reimbursableDistance === 'number') {
+        return customUnit.reimbursableDistance;
+    }
+    const quantity = customUnit?.quantity ?? undefined;
+    const commuterExclusion = customUnit?.commuterExclusion;
+    // The reimbursable distance isn't always stored, so derive it the same way the expense displays it
+    if (quantity !== undefined && typeof commuterExclusion === 'number' && commuterExclusion > 0) {
+        return Math.max(0, quantity - commuterExclusion);
+    }
+    return quantity;
+}
+
+/**
+ * The expense's billed distance in `unit`. A split can be moved to a rate that bills in the other unit, and an
+ * expense isn't re-expressed when that happens, so its stored quantity can't be divided as it is.
+ */
+function getBilledDistanceInUnit(transaction: OnyxEntry<OnyxTypes.Transaction>, unit: Unit | undefined): number {
+    const distance = getBilledDistance(transaction) ?? 0;
+    const transactionUnit = transaction?.comment?.customUnit?.distanceUnit;
+    if (!unit || !transactionUnit || unit === transactionUnit || distance === 0) {
+        return distance;
+    }
+    return roundToTwoDecimalPlaces(DistanceRequestUtils.convertDistanceUnit(DistanceRequestUtils.convertToDistanceInMeters(distance, transactionUnit), unit));
+}
+
+/**
+ * One of `splitCount` even shares of the expense's distance, with the remainder on the first share, and its merchant.
+ */
+function getEvenDistanceSplit({
+    transaction,
+    splitCount,
+    index,
+    rate,
+    unit,
+    customUnit,
+    currency,
+    getCurrencySymbol,
+}: {
+    transaction: OnyxEntry<OnyxTypes.Transaction>;
+    splitCount: number;
+    index: number;
+    rate: number | undefined;
+    unit: Unit | undefined;
+    customUnit: TransactionCustomUnit;
+    currency: string;
+    getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
+}): {customUnit: TransactionCustomUnit; merchant: string} {
+    const splitUnit = unit ?? customUnit.distanceUnit;
+    const quantity = getEvenSplitQuantity(getBilledDistanceInUnit(transaction, splitUnit), splitCount, index, 0);
+    return {
+        customUnit: {...customUnit, quantity, distanceUnit: splitUnit},
+        merchant: getDistanceMerchantFromDistance(quantity, unit, rate, currency, getCurrencySymbol),
+    };
 }
 
 /**
@@ -159,7 +250,10 @@ function resolveSplitMileageRate({
         (!rawPolicyRate || rawPolicyRate.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || rawPolicyRate.enabled === false);
 
     const baseMileageRate = DistanceRequestUtils.getRate({transaction, policy: policy ?? undefined, personalPolicyOutputCurrency});
-    if (baseMileageRate.rate && !isOriginalRateDeleted) {
+    // The expense's own rate can be $0, but `getRate` also falls back to the workspace's default rate when the expense's rate no longer
+    // exists, and that one is only used when it's nonzero
+    const isExpenseRate = isP2PRate || baseMileageRate.customUnitRateID === customUnitRateID;
+    if ((baseMileageRate.rate || (isExpenseRate && baseMileageRate.rate === 0)) && !isOriginalRateDeleted) {
         return baseMileageRate;
     }
     // Policy is present but the originally-stored rate was deleted/disabled — pick the policy's
@@ -215,7 +309,7 @@ function resolveSplitItemRate({
     }
 
     const selectedRate = DistanceRequestUtils.getRateByCustomUnitRateIDAcrossPolicies({policy, customUnitRateID, policies});
-    if (!selectedRate?.rate || selectedRate.rate <= 0 || selectedRate.enabled === false) {
+    if (!selectedRate || !isUsableSplitRate(selectedRate.rate) || selectedRate.enabled === false) {
         return {rate: fallbackMileageRate.rate, unit};
     }
 
@@ -247,6 +341,18 @@ function resolveSplitItemReportID({
         return selfDMReportIDFallback;
     }
     return undefined;
+}
+
+/**
+ * The amount a split's tax is worked out from. Distance tax is reclaimable on only part of the mileage amount,
+ * so the rate's claimable percentage applies, the way `DistanceRequestUtils.getTaxableAmount` does it.
+ */
+function getSplitTaxableAmount(transaction: OnyxEntry<OnyxTypes.Transaction>, policy: OnyxEntry<OnyxTypes.Policy>, customUnit: TransactionCustomUnit | undefined, amount: number): number {
+    if (!transaction || !isDistanceRequestTransactionUtils(transaction)) {
+        return amount;
+    }
+    const customUnitRate = customUnit?.customUnitRateID ? getDistanceRateCustomUnitRate(policy, customUnit.customUnitRateID) : undefined;
+    return amount * (customUnitRate?.attributes?.taxClaimablePercentage ?? CONST.DEFAULT_NUMBER_ID);
 }
 
 function initSplitExpenseItemData(
@@ -289,9 +395,7 @@ function initSplitExpenseItemData(
     // rate still resolves to a value, yet the user can no longer pick it, so treat it the same as a removed rate.
     const getSelectableTaxValue = (code: string | undefined) => {
         const value = code ? getTaxValue(policy, transaction, code) : undefined;
-        const taxRate = code ? getTaxByID(policy, resolveCurrentTaxCode(policy, code)) : undefined;
-        const isSelectable = !!taxRate && !taxRate.isDisabled && taxRate.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
-        return value !== undefined && isSelectable ? value : undefined;
+        return value !== undefined && isSelectableTaxCode(policy, code) ? value : undefined;
     };
 
     // The stored tax is out of date when the stored taxCode and taxValue no longer match a currently-selectable rate,
@@ -314,15 +418,20 @@ function initSplitExpenseItemData(
                 liveTaxCode = undefined;
             }
         }
-        // Only refresh when a live rate resolves. If none does, keep the parent's stored trio, which is internally
-        // consistent, instead of pairing an undefined code and value with a recomputed amount. The tax is computed
-        // from the whole split amount, matching every other split tax recalculation in this file.
+        // The tax is computed from the split's own amount, the same as every other split tax recalculation in this file.
         if (liveTaxValue !== undefined) {
-            const splitAmount = Math.abs(amount ?? transactionDetails?.amount ?? 0);
+            const taxableAmount = getSplitTaxableAmount(transaction, policy, splitCustomUnit, Math.abs(amount ?? transactionDetails?.amount ?? 0));
             const splitCurrency = transactionDetails?.currency ?? CONST.CURRENCY.USD;
             resolvedTaxCode = liveTaxCode;
             resolvedTaxValue = liveTaxValue;
-            resolvedTaxAmount = convertToBackendAmount(calculateTaxAmount(liveTaxValue, splitAmount, getCurrencyDecimals(splitCurrency)));
+            resolvedTaxAmount = convertToBackendAmount(calculateTaxAmount(liveTaxValue, taxableAmount, getCurrencyDecimals(splitCurrency)));
+        } else {
+            // No selectable rate resolves, so clear all three fields, the same as removing the tax by hand. Keeping the
+            // parent's stored trio would send a tax code the policy no longer accepts, and the split request would fail.
+            // Empty strings (not undefined) are used so the save path doesn't fall back to the parent's stale values.
+            resolvedTaxCode = '';
+            resolvedTaxValue = '';
+            resolvedTaxAmount = 0;
         }
     }
 
@@ -334,7 +443,6 @@ function initSplitExpenseItemData(
         tags: transaction?.tag ? [transaction?.tag] : [],
         created: created ?? transactionDetails?.created ?? DateUtils.formatMachineDateWithUTCTimeZone(DateUtils.getDBTime(), CONST.DATE.FNS_FORMAT_STRING),
         merchant: merchant ?? transactionDetails?.merchant,
-        statusNum: transactionReport?.statusNum ?? 0,
         reportID: reportID ?? transaction?.reportID ?? String(CONST.DEFAULT_NUMBER_ID),
         reimbursable: getSplitReimbursable(policy, transactionDetails?.reimbursable, transaction),
         billable: transactionDetails?.billable,
@@ -438,6 +546,52 @@ function redistributeSplitExpenseAmounts(
     });
 }
 
+/** Bundled to stay within the max-params lint limit. */
+type FrozenSplitsContext = {
+    frozenSplitTransactionIDs?: Set<string>;
+    searchResultsData?: SearchResultDataType;
+};
+
+/**
+ * Same as `redistributeSplitExpenseAmounts`, but a frozen split is restored to its live transaction amount
+ * instead. `unlockManualEditsIfAllLocked` unlocks non-frozen manual edits if every split is locked, so there's
+ * still somewhere to redistribute to.
+ */
+function redistributeExcludingFrozenSplits(
+    splitExpenses: SplitExpense[],
+    total: number,
+    currency: string,
+    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
+    frozenSplitsContext?: FrozenSplitsContext,
+    unlockManualEditsIfAllLocked = false,
+): SplitExpense[] {
+    const isFrozenSplit = (item: SplitExpense) => frozenSplitsContext?.frozenSplitTransactionIDs?.has(item.transactionID) ?? false;
+    const lockedSplits = splitExpenses.map((item) => (isFrozenSplit(item) ? {...item, isManuallyEdited: true} : item));
+    const hasAnyUneditedSplit = lockedSplits.some((item) => !item.isManuallyEdited);
+    const splitExpensesToRedistribute =
+        unlockManualEditsIfAllLocked && !hasAnyUneditedSplit ? lockedSplits.map((item) => (isFrozenSplit(item) ? item : {...item, isManuallyEdited: false})) : lockedSplits;
+
+    return redistributeSplitExpenseAmounts(splitExpensesToRedistribute, total, currency, getCurrencyDecimals).map((item) => {
+        if (!isFrozenSplit(item)) {
+            return item;
+        }
+        const original = splitExpenses.find((split) => split.transactionID === item.transactionID) ?? item;
+        const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${item.transactionID}` as const;
+        const liveTransaction = getAllTransactions()[transactionKey] ?? frozenSplitsContext?.searchResultsData?.[transactionKey];
+        if (!liveTransaction) {
+            return original;
+        }
+        const liveReport =
+            getReportOrDraftReport({reportID: liveTransaction.reportID, reportDraft: {}}) ??
+            frozenSplitsContext?.searchResultsData?.[`${ONYXKEYS.COLLECTION.REPORT}${liveTransaction.reportID}`];
+        const isLiveTransactionFromExpenseReport = isExpenseReport(liveReport);
+        const rawLiveAmount = hasValidModifiedAmount(liveTransaction) ? Number(liveTransaction.modifiedAmount) : (liveTransaction.amount ?? 0);
+        const liveAmount = isLiveTransactionFromExpenseReport && rawLiveAmount ? -rawLiveAmount : rawLiveAmount;
+        // Keep the live tax as-is - a frozen split isn't supposed to change, and its tax may have been edited manually.
+        return {...original, amount: liveAmount, taxAmount: getTaxAmount(liveTransaction, isLiveTransactionFromExpenseReport)};
+    });
+}
+
 /**
  * Append a new split expense entry to the draft transaction's splitExpenses array
  * and auto-redistribute amounts among all unedited splits.
@@ -452,6 +606,7 @@ function addSplitExpenseField(
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'],
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
     policies?: OnyxCollection<OnyxTypes.Policy>,
+    frozenSplitsContext?: FrozenSplitsContext,
 ) {
     if (!transaction || !draftTransaction) {
         return;
@@ -488,6 +643,9 @@ function addSplitExpenseField(
             );
             customUnit = updatedCustomUnit;
             merchant = calculatedMerchant;
+        } else if (rate === 0 && customUnit) {
+            // A $0 rate can't turn the amount into a distance, so the merchant is built straight from the new split's 0 distance
+            merchant = getDistanceMerchantFromDistance(0, unit, rate, transaction.currency ?? mileageRate.currency ?? CONST.CURRENCY.USD, getCurrencySymbol);
         }
     }
 
@@ -521,7 +679,7 @@ function addSplitExpenseField(
     // Skip redistribution only when manual edits exist AND splits sum to total
     const shouldRedistribute = !splitsAlreadyMatchTotal || !hasManuallyEditedSplits;
     if (!isDistanceRequest && shouldRedistribute) {
-        redistributedSplitExpenses = redistributeSplitExpenseAmounts(updatedSplitExpenses, total, currency, getCurrencyDecimals);
+        redistributedSplitExpenses = redistributeExcludingFrozenSplits(updatedSplitExpenses, total, currency, getCurrencyDecimals, frozenSplitsContext);
     }
 
     Onyx.merge(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${originalTransactionID}`, {
@@ -579,7 +737,9 @@ function evenlyDistributeSplitExpenseAmounts(
         const amount = calculateIOUAmount(splitCount - 1, total, currency, index === 0, true, getCurrencyDecimals);
         // "Make splits even" is a user action on splits that already have their own tax rate, not the initial
         // split state, so recalculate each split's tax from its own rate rather than splitting the original tax amount.
-        const splitTaxAmount = convertToBackendAmount(calculateTaxAmount(splitExpense.taxValue, amount, getCurrencyDecimals(currency)));
+        const splitTaxAmount = convertToBackendAmount(
+            calculateTaxAmount(splitExpense.taxValue, getSplitTaxableAmount(transaction, policy, splitExpense.customUnit, amount), getCurrencyDecimals(currency)),
+        );
 
         let updatedSplitExpense: SplitExpense = {
             ...splitExpense,
@@ -590,9 +750,21 @@ function evenlyDistributeSplitExpenseAmounts(
         };
 
         // Update distance for distance transactions based on new amount and rate
-        if (isDistanceRequest && transaction && splitExpense.customUnit && amount !== 0) {
+        if (isDistanceRequest && transaction && splitExpense.customUnit) {
             const {unit, rate} = resolveSplitItemRate({customUnit: splitExpense.customUnit, fallbackMileageRate: mileageRate, policy, policies});
-            if (rate && rate > 0) {
+            if (shouldSplitByDistance(rate)) {
+                const evenDistanceSplit = getEvenDistanceSplit({
+                    transaction,
+                    splitCount,
+                    index,
+                    rate,
+                    unit,
+                    customUnit: splitExpense.customUnit,
+                    currency: transaction.currency ?? mileageRate.currency ?? CONST.CURRENCY.USD,
+                    getCurrencySymbol,
+                });
+                updatedSplitExpense = {...updatedSplitExpense, ...evenDistanceSplit};
+            } else if (amount !== 0 && rate && rate > 0) {
                 const {customUnit: updatedCustomUnit, merchant} = updateSplitExpenseDistanceFromAmount(
                     amount,
                     rate,
@@ -694,7 +866,10 @@ function resetSplitExpensesByDateRange({
     const newSplitExpenses: SplitExpense[] = dates.map((date, index) => {
         const amount = calculateIOUAmount(dates.length - 1, total, currency, index === 0, true, getCurrencyDecimals);
         // Not the initial split state: recalculate tax from the (inherited) tax rate applied to the new amount.
-        const splitTaxAmount = convertToBackendAmount(calculateTaxAmount(transactionDetails?.taxValue, amount, getCurrencyDecimals(currency)));
+        // The split inherits the parent's custom unit, which `initSplitExpenseItemData` copies just below.
+        const splitTaxAmount = convertToBackendAmount(
+            calculateTaxAmount(transactionDetails?.taxValue, getSplitTaxableAmount(transaction, policy, transaction?.comment?.customUnit, amount), getCurrencyDecimals(currency)),
+        );
 
         let splitExpense = initSplitExpenseItemData(transaction, transactionReport, {
             amount,
@@ -707,9 +882,23 @@ function resetSplitExpensesByDateRange({
         });
 
         // Update distance for distance transactions based on new amount and rate
-        if (isDistanceRequest && splitExpense.customUnit && amount !== 0) {
+        if (isDistanceRequest && splitExpense.customUnit) {
             const {unit, rate} = resolveSplitItemRate({customUnit: splitExpense.customUnit, fallbackMileageRate: mileageRate, policy, policies});
-            if (rate && rate > 0) {
+            if (shouldSplitByDistance(rate)) {
+                splitExpense = {
+                    ...splitExpense,
+                    ...getEvenDistanceSplit({
+                        transaction,
+                        splitCount: dates.length,
+                        index,
+                        rate,
+                        unit,
+                        customUnit: splitExpense.customUnit,
+                        currency: transaction.currency ?? mileageRate.currency ?? CONST.CURRENCY.USD,
+                        getCurrencySymbol,
+                    }),
+                };
+            } else if (amount !== 0 && rate && rate > 0) {
                 const {customUnit: updatedCustomUnit, merchant} = updateSplitExpenseDistanceFromAmount(
                     amount,
                     rate,
@@ -744,8 +933,14 @@ function removeSplitExpenseField(
     draftTransaction: OnyxEntry<OnyxTypes.Transaction>,
     splitExpenseTransactionID: string,
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
+    frozenSplitsContext?: FrozenSplitsContext,
 ) {
     if (!draftTransaction || !splitExpenseTransactionID) {
+        return;
+    }
+
+    // A frozen split can't be dropped from the set either - its amount must stay accounted for.
+    if (frozenSplitsContext?.frozenSplitTransactionIDs?.has(splitExpenseTransactionID)) {
         return;
     }
 
@@ -761,11 +956,7 @@ function removeSplitExpenseField(
 
     // Auto-redistribute amounts for all splits if this is not a distance request
     if (!isDistanceRequest) {
-        const hasAnyUneditedSplit = splitExpenses.some((item) => !item.isManuallyEdited);
-        // If every remaining split is locked, temporarily unlock them so removing one split
-        // still redistributes to a valid, saveable total in the split edit flow.
-        const splitExpensesToRedistribute = hasAnyUneditedSplit ? splitExpenses : splitExpenses.map((item) => ({...item, isManuallyEdited: false}));
-        redistributedSplitExpenses = redistributeSplitExpenseAmounts(splitExpensesToRedistribute, total, currency, getCurrencyDecimals);
+        redistributedSplitExpenses = redistributeExcludingFrozenSplits(splitExpenses, total, currency, getCurrencyDecimals, frozenSplitsContext, true);
     }
 
     Onyx.merge(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${originalTransactionID}`, {
@@ -787,8 +978,15 @@ function updateSplitExpenseField(
     personalPolicyOutputCurrency: string | undefined,
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'],
     policies?: OnyxCollection<OnyxTypes.Policy>,
+    frozenSplitsContext?: FrozenSplitsContext,
 ) {
     if (!splitExpenseDraftTransaction || !splitExpenseTransactionID || !originalTransactionDraft) {
+        return;
+    }
+
+    // A frozen split's fields must stay fixed - editing it here and saving would push the dirty amount/tax
+    // into the finalized report.
+    if (frozenSplitsContext?.frozenSplitTransactionIDs?.has(splitExpenseTransactionID)) {
         return;
     }
 
@@ -841,14 +1039,19 @@ function updateSplitExpenseField(
                 const mileageRate = resolveSplitMileageRate({transaction: splitExpenseDraftTransaction, policy, isSelfDMSplit, personalPolicyOutputCurrency});
                 const {unit, rate} = resolveSplitItemRate({customUnit: splitExpenseDraftTransaction?.comment?.customUnit, fallbackMileageRate: mileageRate, policy, policies});
 
-                if (rate && rate > 0) {
+                // A $0 rate's split keeps whatever amount it has, so saving only its other fields must not reset it to $0
+                const hasDistanceOrRateChanged =
+                    quantity !== item.customUnit?.quantity || splitExpenseDraftTransaction?.comment?.customUnit?.customUnitRateID !== item.customUnit?.customUnitRateID;
+                if ((rate && rate > 0) || (hasDistanceOrRateChanged && rate === 0)) {
                     // Calculate amount from the same distance `quantity` resolved to, so the amount and merchant can't
                     // drift from the stored distance: amount = distance * rate.
                     // Both amount and rate are in cents, distance is in units
                     const sign = item.amount < 0 ? -1 : 1;
                     updatedItem.amount = quantity > 0 ? Math.round(quantity * rate) * sign : 0;
+                }
 
-                    // Update merchant for distance transactions
+                // A $0 rate keeps the split's amount but its merchant still follows the edited distance
+                if (isUsableSplitRate(rate)) {
                     const currency = originalTransaction.currency ?? mileageRate?.currency ?? CONST.CURRENCY.USD;
                     updatedItem.merchant = getDistanceMerchantFromDistance(quantity, unit, rate, currency, getCurrencySymbol);
                 }
@@ -879,8 +1082,15 @@ function updateSplitExpenseAmountField(
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'],
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
     policies?: OnyxCollection<OnyxTypes.Policy>,
+    frozenSplitsContext?: FrozenSplitsContext,
 ) {
     if (!draftTransaction?.transactionID || !currentItemTransactionID || Number.isNaN(amount)) {
+        return;
+    }
+
+    // A frozen split's amount must stay fixed - `redistributeExcludingFrozenSplits` only guards it from
+    // absorbing changes made to other splits, not from a direct edit applied to itself below.
+    if (frozenSplitsContext?.frozenSplitTransactionIDs?.has(currentItemTransactionID)) {
         return;
     }
 
@@ -898,7 +1108,9 @@ function updateSplitExpenseAmountField(
                 amount,
                 // Editing a split's amount is a user action on a split that already has its own tax rate, so
                 // recalculate its tax from that rate applied to the new amount rather than the original tax amount.
-                taxAmount: convertToBackendAmount(calculateTaxAmount(splitExpense.taxValue, amount, getCurrencyDecimals(currency))),
+                taxAmount: convertToBackendAmount(
+                    calculateTaxAmount(splitExpense.taxValue, getSplitTaxableAmount(originalTransaction, policy, splitExpense.customUnit, amount), getCurrencyDecimals(currency)),
+                ),
                 isManuallyEdited: true,
             };
 
@@ -935,7 +1147,7 @@ function updateSplitExpenseAmountField(
 
     // Auto-redistribute amounts for all splits if this is not a distance request
     if (!isDistanceRequest) {
-        redistributedSplitExpenses = redistributeSplitExpenseAmounts(splitWithUpdatedAmount, total, currency, getCurrencyDecimals);
+        redistributedSplitExpenses = redistributeExcludingFrozenSplits(splitWithUpdatedAmount, total, currency, getCurrencyDecimals, frozenSplitsContext);
     }
 
     Onyx.merge(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${originalTransactionID}`, {
@@ -963,6 +1175,10 @@ function updateSplitExpenseDraftField(fields: Partial<OnyxTypes.Transaction>) {
 }
 
 export {
+    getEvenDistanceSplit,
+    getEvenSplitQuantity,
+    isUsableSplitRate,
+    shouldSplitByDistance,
     updateSplitExpenseDistanceFromAmount,
     initSplitExpenseItemData,
     getSplitReimbursable,

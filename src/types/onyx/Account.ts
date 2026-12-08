@@ -80,8 +80,14 @@ type Account = {
     /** Whether SAML is required for the current account */
     isSAMLRequired?: boolean;
 
+    /** Email that Google sign-in was refused for because its domain requires SAML */
+    loginRequiringSAML?: string;
+
     /** Is this account having trouble receiving emails? */
     hasEmailDeliveryFailure?: boolean;
+
+    /** Whether an email unblock request is currently in flight */
+    isUnblockingEmail?: boolean;
 
     /** User recovery codes for setting up 2-FA */
     recoveryCodes?: string;
@@ -132,6 +138,9 @@ type Account = {
 
     /** Errors related to specific account fields */
     errorFields?: OnyxCommon.ErrorFields;
+
+    /** Pending account changes while requests are queued. */
+    pendingFields?: OnyxCommon.PendingFields<'exactOnlineWaitlist' | 'odooWaitlist'>;
 
     /** Authentication success message */
     success?: string;

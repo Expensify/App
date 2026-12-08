@@ -1,3 +1,5 @@
+import type {ConfirmationFieldErrors} from '@components/MoneyRequestConfirmationList/getConfirmationFieldErrors';
+
 import type {MileageRate} from '@libs/DistanceRequestUtils';
 
 import type {TranslationPaths} from '@src/languages/types';
@@ -30,6 +32,9 @@ type RequiredFlags = {
     isCategoryRequired: boolean;
     isMerchantRequired: boolean | undefined;
     isDescriptionRequired: boolean;
+
+    /** The selected category's description hint, empty when it shouldn't be shown */
+    descriptionHint: string;
 };
 
 /** Caller-supplied visibility decisions before they are merged with derived flags */
@@ -40,16 +45,23 @@ type VisibilityFlags = {
     shouldShowCategories: boolean;
     shouldShowTax: boolean;
 
-    /** Whether the parent-owned participant picker modal is currently open (new manual expense flow). Drives amount autofocus on picker close. */
-    isParticipantPickerVisible: boolean;
+    /** Whether the attendees field renders. The confirmation's validation reads the same value, so it never flags attendees on a form without them. */
+    shouldShowAttendees: boolean;
+
+    /**
+     * Whether the list renders a participant section ("To" / "Paid by") above the footer. The manual form draws a
+     * divider under it so the workspace row reads as its own section rather than as the first expense detail.
+     */
+    hasParticipantSection: boolean;
 };
 
 /** Shared error state surfaced into multiple fields */
 type ErrorState = {
     shouldDisplayFieldError: boolean;
-    formError: string;
-    clearFormErrors: (errors: string[]) => void;
-    setFormError: (error: TranslationPaths | '') => void;
+    formError: TranslationPaths | '';
+
+    /** The errors each field shows on itself. Empty until a confirm is blocked by one of them. */
+    fieldErrors: ConfirmationFieldErrors;
 };
 
 /** Shared toggle handlers + flags */
@@ -72,8 +84,8 @@ type CompactControls = {
 
 /** Receipt-related inputs threaded into the receipt section */
 type ReceiptOptions = {
-    receiptFilename: string;
-    receiptPath: string | number;
+    receiptFilename?: string;
+    receiptPath?: string | number;
     isLoadingReceipt?: boolean;
     isReceiptEditable?: boolean;
     shouldDisplayReceipt: boolean;

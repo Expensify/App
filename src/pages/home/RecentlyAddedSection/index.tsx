@@ -1,17 +1,19 @@
-import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import {useWideRHPActions} from '@components/WideRHPContextProvider';
 import WidgetContainer from '@components/WidgetContainer';
 import WidgetHeaderMenu from '@components/WidgetHeaderMenu';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useIsAnonymousUser from '@hooks/useIsAnonymousUser';
+import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {setActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
+import {CAROUSEL_SOURCE, setActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
+import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 import {buildQueryStringFromFilterFormValues} from '@libs/SearchQueryUtils';
 import type {TransactionThreadNavigationDescriptor} from '@libs/TransactionThreadNavigationUtils';
@@ -23,55 +25,87 @@ import ROUTES from '@src/ROUTES';
 
 import {useIsFocused} from '@react-navigation/native';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
+import {fullPolicySnapshotLastModifiedByPolicyIDSelector} from '@selectors/Policy';
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
-import type {RecentlyAddedExpense} from './useRecentlyAddedData';
+import type {RecentlyAddedItem} from './useRecentlyAddedData';
 
 import RecentlyAddedPlaceholder from './RecentlyAddedPlaceholder';
 import RecentlyAddedRow from './RecentlyAddedRow';
-import {useRecentlyAddedData} from './useRecentlyAddedData';
+import {buildRecentlyAddedExpense, useRecentlyAddedData} from './useRecentlyAddedData';
 
 function RecentlyAddedSection() {
     const {transactions, isAwaitingFirstResult} = useRecentlyAddedData();
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const {cardPaddingHorizontal} = useLayoutSpacing();
     // The hovered receipt preview is a portal on document.body, so it isn't dismissed by navigation alone.
     // Once the screen blurs (e.g. after opening an expense), we hide the preview instead of leaving it floating over the RHP.
     const isFocused = useIsFocused();
     const icons = useMemoizedLazyExpensifyIcons(['Receipt']);
     const {markReportRHPWidth} = useWideRHPActions();
     const {email: currentUserEmail, accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
-    const personalDetails = usePersonalDetails();
+    const [personalDetails] = usePersonalDetailsByIDs([
+        currentUserAccountID,
+        ...transactions.flatMap((transaction) => [transaction.reportAction?.actorAccountID, transaction.snapshotReport?.ownerAccountID]),
+    ]);
     const isAnonymousUser = useIsAnonymousUser();
-    const [betas] = useOnyx(ONYXKEYS.BETAS);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
+    const [fullPolicySnapshotLastModifiedByPolicyID] = useOnyx(ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT, {selector: fullPolicySnapshotLastModifiedByPolicyIDSelector});
 
     const hasExpenses = transactions.length > 0;
     const listBottomPadding = shouldUseNarrowLayout ? styles.pb2 : styles.pb5;
 
-    const openExpense = (expense: RecentlyAddedExpense) => {
+    const openExpense = async (item: RecentlyAddedItem) => {
+        // Rows read their own live data, so the full siblings are read only now, on press.
+        let localTransactions;
+        let localReports;
+        try {
+            [localTransactions, localReports] = await Promise.all([
+                // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- Home is never inside a Search scope, so the rows read live data too
+                Onyx.multiGet(transactions.map((sibling) => `${ONYXKEYS.COLLECTION.TRANSACTION}${sibling.transactionID}` as const)),
+                // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- Home is never inside a Search scope, so the rows read live data too
+                Onyx.multiGet(transactions.map((sibling) => `${ONYXKEYS.COLLECTION.REPORT}${sibling.reportID}` as const)),
+            ]);
+        } catch (error) {
+            Log.warn('[RecentlyAddedSection] Failed to read the expenses to open', {error});
+            return;
+        }
+        const resolvedSiblings = transactions
+            .map((sibling, index) => buildRecentlyAddedExpense(sibling, localTransactions.at(index), localReports.at(index), translate))
+            .filter((sibling) => !!sibling);
+        const expense = resolvedSiblings.find((sibling) => sibling.transactionID === item.transactionID);
+        if (!expense) {
+            return;
+        }
+
         // Resolve only the tapped expense now. getReportIDToOpenForExpense may create a transaction thread, so
         // resolving every sibling up front would create a thread for each multi-expense sibling on a single tap.
         // Instead, seed the cheap snapshot-derived descriptors and let the carousel resolve each sibling lazily,
         // one at a time, only when the user actually navigates to it.
         const resolveContext = {
             introSelected,
-            betas,
             conciergeChat,
             isSelfTourViewed: guidedSetupAndTourStatus?.isSelfTourViewed,
             hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
             currentUserEmail,
             currentUserAccountID,
             personalDetails,
+            fullPolicySnapshotLastModifiedByPolicyID,
         };
         const reportID = getReportIDToOpenForExpense(expense, resolveContext);
 
+        // A pending-delete row keeps its ID but gets no descriptor. The carousel hides it while the delete is
+        // pending and re-adds it if the delete rolls back, both from its live transaction. A descriptor would keep
+        // it in the arrows after the delete syncs and its live copy is gone, landing the arrow on "not here".
         const siblingTransactionIDs = transactions.map((sibling) => sibling.transactionID);
-        const siblingDescriptorsByTransactionID = transactions.reduce<Record<string, TransactionThreadNavigationDescriptor>>((map, sibling) => {
+        const navigableSiblings = resolvedSiblings.filter((sibling) => sibling.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+        const siblingDescriptorsByTransactionID = navigableSiblings.reduce<Record<string, TransactionThreadNavigationDescriptor>>((map, sibling) => {
             // eslint-disable-next-line no-param-reassign
             map[sibling.transactionID] = {
                 reportID: sibling.reportID,
@@ -85,9 +119,12 @@ function RecentlyAddedSection() {
         // Each row opens a single-expense view that always lands in (Wide) RHP on both layouts so the carousel
         // arrows are available. Marking the report as an expense lets the RHP open wide immediately, before its
         // data loads, instead of flickering from narrow to wide.
-        setActiveTransactionIDs(siblingTransactionIDs, siblingDescriptorsByTransactionID).then(() => {
+        setActiveTransactionIDs(siblingTransactionIDs, {source: CAROUSEL_SOURCE.homeRecentlyAdded, descriptors: siblingDescriptorsByTransactionID}).then(() => {
             markReportRHPWidth(reportID, 'wide');
-            Navigation.navigate(ROUTES.SEARCH_REPORT.getRoute({reportID, backTo: ROUTES.HOME}));
+            // The anchor is what lets the header show the carousel on a cold open: getReportIDToOpenForExpense
+            // resolves the snapshot's childReportID without materializing the thread, so the header has no
+            // transaction of its own until OpenReport round-trips, and the counter would pop in only after that.
+            Navigation.navigate(ROUTES.SEARCH_REPORT.getRoute({reportID, backTo: ROUTES.HOME, anchorTransactionID: expense.transactionID}));
         });
     };
 
@@ -109,10 +146,11 @@ function RecentlyAddedSection() {
     const overflowMenu = hasExpenses ? (
         <WidgetHeaderMenu
             testID="recentlyAddedOverflowMenu"
-            sentryLabel="RecentlyAddedOverflowMenu"
+            sentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.RECENTLY_ADDED_OVERFLOW_MENU}
             menuItems={[
                 {
                     text: translate('homePage.recentlyAddedSection.viewAll'),
+                    sentryLabel: CONST.SENTRY_LABEL.HOME_PAGE.RECENTLY_ADDED_OVERFLOW_MENU_VIEW_ALL,
                     icon: icons.Receipt,
                     onSelected: navigateToExpensesPage,
                     shouldCallAfterModalHide: true,
@@ -130,14 +168,16 @@ function RecentlyAddedSection() {
             containerStyles={hasExpenses || isAwaitingFirstResult ? listBottomPadding : undefined}
         >
             {hasExpenses ? (
-                transactions.map((expense, index) => (
+                transactions.map((item, index) => (
                     <RecentlyAddedRow
-                        key={expense.transactionID}
-                        expense={expense}
-                        onPress={() => openExpense(expense)}
+                        key={item.transactionID}
+                        item={item}
+                        onPress={() => {
+                            openExpense(item);
+                        }}
                         shouldShowSeparator={index < transactions.length - 1}
                         shouldShowReceiptPreview={isFocused}
-                        rowStyle={shouldUseNarrowLayout ? styles.ph5 : styles.ph8}
+                        rowStyle={cardPaddingHorizontal}
                     />
                 ))
             ) : (

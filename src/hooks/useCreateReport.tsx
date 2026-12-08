@@ -1,7 +1,8 @@
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
-import {getDefaultChatEnabledPolicy, isGroupPolicy} from '@libs/PolicyUtils';
+import {canCreateReportOnPolicy, getDefaultChatEnabledPolicySelection, isGroupPolicy} from '@libs/PolicyUtils';
 import {generateReportID} from '@libs/ReportUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 
@@ -9,11 +10,11 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
-import type {OnyxEntry} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
-import {useCallback} from 'react';
+// eslint-disable-next-line no-restricted-imports -- Need original useOnyx to avoid reading partial Search snapshot policy data.
+import Onyx, {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
 
 import useCreateEmptyReportConfirmation from './useCreateEmptyReportConfirmation';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
@@ -24,8 +25,6 @@ import useShouldShowEmptyReportConfirmation from './useShouldShowEmptyReportConf
 type UseCreateReportParams = {
     /** Callback that creates the report on the resolved workspace and navigates after creation */
     onCreateReport: (policy: OnyxEntry<OnyxTypes.Policy>, shouldDismissEmptyReportsConfirmation?: boolean) => void;
-    /** Group paid policies with expense chat enabled */
-    groupPoliciesWithChatEnabled: readonly never[] | Array<OnyxEntry<OnyxTypes.Policy>>;
     /** Optional custom navigation to the workspace selector */
     onNavigateToWorkspaceSelection?: () => void;
     /** Whether the empty-report confirmation modal should push a history entry so browser-back dismisses it (default: true) */
@@ -36,7 +35,7 @@ type UseCreateReportParams = {
 
 type UseCreateReportResult = {
     /** The callback to trigger when the user clicks "Create report" */
-    createReport: () => void;
+    createReport: () => Promise<void>;
     /** Whether the menu item/button should be visible */
     isVisible: boolean;
 };
@@ -47,37 +46,29 @@ type UseCreateReportResult = {
  *
  * Decision flow:
  * 1. Navigate to upgrade path if user has no valid group policies at all
- * 2. Navigate to workspace selector if default is personal AND there are at least 2 non-personal workspaces, or if the chosen default is billing-restricted and alternatives exist
+ * 2. Navigate to workspace selector if default is personal AND there are at least 2 non-personal workspaces, or if the chosen default is billing-restricted and alternatives exist.
+ *    When the domain security group locks the user to an eligible preferred workspace, that workspace is the default and the selector is never offered.
  * 3. Show empty report confirmation or create directly if workspace is valid
  * 4. Navigate to restricted action if billing restricts the workspace
  */
 export default function useCreateReport({
     onCreateReport,
-    groupPoliciesWithChatEnabled,
     onNavigateToWorkspaceSelection,
     shouldHandleNavigationBack = true,
     shouldSkipEmptyReportConfirmation = false,
 }: UseCreateReportParams): UseCreateReportResult {
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
-    const [activePolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`);
-    const [, policiesLoadStatus] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
-    const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
-    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
-    const {accountID} = useCurrentUserPersonalDetails();
+    const {accountID, login} = useCurrentUserPersonalDetails();
+    const defaultChatEnabledPolicySelector = (policies: OnyxCollection<OnyxTypes.Policy>) => getDefaultChatEnabledPolicySelection(policies, login, activePolicyID);
+    const [defaultChatEnabledPolicySelection] = useOnyxWithoutSnapshots(ONYXKEYS.COLLECTION.POLICY, {selector: defaultChatEnabledPolicySelector});
+    const [defaultChatEnabledPolicyByKey] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(defaultChatEnabledPolicySelection?.defaultChatEnabledPolicyID)}`);
     const {isRestrictedToPreferredPolicy, preferredPolicyID} = usePreferredPolicy();
+    const [preferredPolicy] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(preferredPolicyID)}`);
 
-    // Gate visibility and routing on policy hydration. Without this, during Onyx cold-start
-    // groupPoliciesWithChatEnabled.length === 0 would be true even for users who actually have
-    // workspaces, sending them to MONEY_REQUEST_UPGRADE as if they had none.
-    const arePoliciesLoaded = !isLoadingOnyxValue(policiesLoadStatus);
-    const isVisible = arePoliciesLoaded;
-    const shouldNavigateToUpgradePath = groupPoliciesWithChatEnabled.length === 0;
+    const shouldNavigateToUpgradePath = !defaultChatEnabledPolicySelection?.hasChatEnabledPolicies;
 
-    // A domain security group can lock the user to a preferred workspace. It then takes precedence over the active policy and the selector is skipped.
-    const lockedPreferredPolicy = isRestrictedToPreferredPolicy ? groupPoliciesWithChatEnabled.find((policy) => policy?.id === preferredPolicyID) : undefined;
-    const isLockedToPreferredPolicy = !!lockedPreferredPolicy;
-    const defaultChatEnabledPolicy = lockedPreferredPolicy ?? getDefaultChatEnabledPolicy(groupPoliciesWithChatEnabled as Array<OnyxEntry<OnyxTypes.Policy>>, activePolicy) ?? undefined;
+    const isLockedToPreferredPolicy = isRestrictedToPreferredPolicy && canCreateReportOnPolicy(preferredPolicy, login);
+    const defaultChatEnabledPolicy = isLockedToPreferredPolicy ? preferredPolicy : defaultChatEnabledPolicyByKey;
     const defaultChatEnabledPolicyID = defaultChatEnabledPolicy?.id;
 
     const shouldShowEmptyReportConfirmation = useShouldShowEmptyReportConfirmation(defaultChatEnabledPolicyID, shouldSkipEmptyReportConfirmation);
@@ -89,12 +80,16 @@ export default function useCreateReport({
         shouldHandleNavigationBack,
     });
 
-    const createReport = useCallback(() => {
+    const createReport = async () => {
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces a live POLICY read (useOnyxWithoutSnapshots) that never used the Search snapshot
+        const [session, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, activePolicy] = await Onyx.multiGet([
+            ONYXKEYS.SESSION,
+            ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+            `${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`,
+        ]);
         interceptAnonymousUser(() => {
-            if (!arePoliciesLoaded) {
-                return;
-            }
-
             // No valid policy at all → upgrade + create workspace flow
             if (shouldNavigateToUpgradePath) {
                 const freshReportID = generateReportID();
@@ -120,7 +115,7 @@ export default function useCreateReport({
             // the default is billing-restricted and alternatives exist, so the user isn't dead-ended
             // on the restricted-action page.
             const isDefaultPersonal = !activePolicy || activePolicy.type === CONST.POLICY.TYPE.PERSONAL || !isGroupPolicy(activePolicy);
-            const hasMultipleNonPersonalWorkspaces = groupPoliciesWithChatEnabled.length > 1;
+            const hasMultipleNonPersonalWorkspaces = !!defaultChatEnabledPolicySelection?.hasMultipleChatEnabledPolicies;
             const isDefaultBillingRestricted =
                 !!workspaceIDForReportCreation && shouldRestrictUserBillableActions(defaultChatEnabledPolicy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID);
             const shouldOfferAlternatives = !isLockedToPreferredPolicy && hasMultipleNonPersonalWorkspaces && (isDefaultPersonal || isDefaultBillingRestricted);
@@ -145,24 +140,8 @@ export default function useCreateReport({
             }
 
             Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(workspaceIDForReportCreation));
-        });
-    }, [
-        arePoliciesLoaded,
-        shouldNavigateToUpgradePath,
-        activePolicy,
-        defaultChatEnabledPolicy,
-        defaultChatEnabledPolicyID,
-        ownerBillingGracePeriodEnd,
-        userBillingGracePeriodEnds,
-        amountOwed,
-        accountID,
-        isLockedToPreferredPolicy,
-        groupPoliciesWithChatEnabled.length,
-        onNavigateToWorkspaceSelection,
-        shouldShowEmptyReportConfirmation,
-        openCreateReportConfirmation,
-        onCreateReport,
-    ]);
+        }, session);
+    };
 
-    return {createReport, isVisible};
+    return {createReport, isVisible: true};
 }

@@ -38,8 +38,8 @@ On the web, you can also edit an expense directly from the table without opening
 Use edit multiple to update the same field across several expenses simultaneously.
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Spend > Expenses**. 
-2. Select 2 or more expenses. 
-3. In the selection bar, choose **Edit multiple**.
+2. Select 2 or more expenses using the checkboxes.
+3. On the selection bar, choose **Edit multiple**.
 4. In the side panel, select the field you want to update. 
 5. Enter the new value.
 6. Click **Save**.
@@ -86,9 +86,9 @@ Learn more about [dependent and independent multi-level Tags](/articles/new-expe
 **Attendees** appears in the **Edit multiple expenses** panel when every selected expense belongs to a Workspace on the Control plan that has **Attendee tracking** enabled. [Learn how to enable Workspace Rules](/articles/new-expensify/workspaces/Workspace-Rules).
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Spend > Expenses**. 
-2. Select 2 or more expenses.
-3. In the selection bar, choose **Edit multiple**.
-4. Select **Attendees**.
+2. Select 2 or more expenses using the checkboxes.
+3. On the selection bar, choose **Edit multiple**.
+4. Click **Attendees**.
 5. Select attendees from **Recents**, **Contacts**, or enter a name, email, or phone number.
 6. Click **Save**.
 7. Click **Save** again to apply your changes to every selected expense.

@@ -23,7 +23,6 @@ import {
     getDisplayedReportID,
     getParsedComment,
     getReimbursableTotal,
-    getReportTransactions,
     hasOutstandingChildRequest,
     isIOUReport,
     isOpenReport,
@@ -46,7 +45,10 @@ import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
-import {getAllReports, getAllTransactions, getAllTransactionViolations} from '.';
+import type AdditionalPayOnyxData from './types/AdditionalPayOnyxData';
+
+import {getAllTransactions, getAllTransactionViolations} from '.';
+import mergeAdditionalPayOnyxData from './mergeAdditionalPayOnyxData';
 
 type RejectMoneyRequestData = {
     optimisticData: Array<
@@ -82,11 +84,6 @@ type RejectMoneyRequestOptions = {
     sharedRejectedToReportID?: string;
     existingRejectedReport?: OnyxEntry<OnyxTypes.Report>;
     setExistingRejectedReport?: (report: OnyxEntry<OnyxTypes.Report>) => void;
-};
-
-type RejectMoneyRequestRulesAndOptions = {
-    rules: OnyxCollection<OnyxTypes.Rule>;
-    options?: RejectMoneyRequestOptions;
 };
 
 function dismissRejectUseExplanation() {
@@ -130,6 +127,11 @@ type PrepareRejectMoneyRequestDataParams = {
     rules: OnyxCollection<OnyxTypes.Rule>;
     options?: RejectMoneyRequestOptions;
     shouldUseBulkAction?: boolean;
+    reportTransactionsCollection: Record<string, OnyxTypes.Transaction>;
+    isChatReportArchived: boolean;
+
+    /** Needed in full, not just the expense report, to find an open report the rejected expense can move to */
+    allReports: OnyxCollection<OnyxTypes.Report>;
 };
 
 function prepareRejectMoneyRequestData({
@@ -145,9 +147,11 @@ function prepareRejectMoneyRequestData({
     rules,
     options,
     shouldUseBulkAction,
+    reportTransactionsCollection,
+    isChatReportArchived,
+    allReports,
 }: PrepareRejectMoneyRequestDataParams): RejectMoneyRequestData | undefined {
     const allTransactions = getAllTransactions();
-    const allReports = getAllReports();
     // TODO: https://github.com/Expensify/App/issues/66512
     // eslint-disable-next-line @typescript-eslint/no-deprecated
     const allTransactionViolations = getAllTransactionViolations();
@@ -178,7 +182,7 @@ function prepareRejectMoneyRequestData({
     let createdIOUReportActionID;
     let expenseCreatedReportActionID;
 
-    const hasMultipleExpenses = getReportTransactions(reportID).length > 1;
+    const hasMultipleExpenses = Object.keys(reportTransactionsCollection ?? {}).length > 1;
 
     // A reject starts from a clean slate, dropping the error and the report pin left behind by an earlier failed one.
     const staleRejectErrorCleanup = {
@@ -534,7 +538,7 @@ function prepareRejectMoneyRequestData({
                 delegateAccountIDParam: delegateAccountID,
             });
 
-            reportPreviewAction = buildOptimisticReportPreview(policyExpenseChat, newExpenseReport, getCurrencyDecimals, undefined, transaction, undefined, undefined, delegateAccountID);
+            reportPreviewAction = buildOptimisticReportPreview(policyExpenseChat, newExpenseReport, getCurrencyDecimals, delegateAccountID, undefined, transaction);
             // The reject action posted below already tells the user this expense left the report,
             // so a MOVED_TRANSACTION action in the same thread would repeat it
             createdIOUReportActionID = iouAction.reportActionID;
@@ -815,6 +819,7 @@ function prepareRejectMoneyRequestData({
             currentUserAccountIDParam,
             allTransactionViolations,
             undefined,
+            isChatReportArchived,
         );
 
         if (policyExpenseChat.hasOutstandingChildRequest !== shouldHaveOutstandingChildRequest) {
@@ -962,31 +967,8 @@ function prepareRejectMoneyRequestData({
     return {optimisticData, successData, failureData, parameters, urlToNavigateBack: urlToNavigateBack as Route};
 }
 
-function rejectMoneyRequest(
-    transactionID: string,
-    reportID: string,
-    comment: string,
-    policy: OnyxEntry<OnyxTypes.Policy>,
-    currentUserAccountIDParam: number,
-    currentUserLogin: string,
-    isASAPSubmitBetaEnabled: boolean,
-    delegateAccountID: number | undefined,
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
-    {rules, options}: RejectMoneyRequestRulesAndOptions,
-): Route | undefined {
-    const data = prepareRejectMoneyRequestData({
-        transactionID,
-        reportID,
-        comment,
-        policy,
-        currentUserAccountIDParam,
-        currentUserLogin,
-        isASAPSubmitBetaEnabled,
-        delegateAccountID,
-        getCurrencyDecimals,
-        rules,
-        options,
-    });
+function rejectMoneyRequest(params: Omit<PrepareRejectMoneyRequestDataParams, 'shouldUseBulkAction'>): Route | undefined {
+    const data = prepareRejectMoneyRequestData(params);
     if (!data) {
         return;
     }
@@ -997,7 +979,13 @@ function rejectMoneyRequest(
     return urlToNavigateBack;
 }
 
-function markRejectViolationAsResolved(transactionID: string, isOffline: boolean, transactionViolations: OnyxEntry<OnyxTypes.TransactionViolations>, reportID?: string) {
+function markRejectViolationAsResolved(
+    transactionID: string,
+    isOffline: boolean,
+    transactionViolations: OnyxEntry<OnyxTypes.TransactionViolations>,
+    reportID: string | undefined,
+    parentReportActions: OnyxEntry<OnyxTypes.ReportActions> | OnyxTypes.ReportAction[],
+) {
     if (!reportID) {
         return;
     }
@@ -1061,7 +1049,7 @@ function markRejectViolationAsResolved(transactionID: string, isOffline: boolean
         failureData,
     });
 
-    const currentReportID = getDisplayedReportID(reportID, isOffline);
+    const currentReportID = getDisplayedReportID(reportID, isOffline, parentReportActions);
     notifyNewAction(currentReportID, undefined, true);
 }
 
@@ -1075,6 +1063,7 @@ function rejectExpenseReport(
     isTrackIntentUser: boolean | undefined,
     delegateAccountID: number | undefined,
     rules: OnyxCollection<OnyxTypes.Rule>,
+    additionalOnyxData?: AdditionalPayOnyxData,
 ) {
     const {reportID} = report;
     const isRejectToSubmitter = targetAccountID === report.ownerAccountID;
@@ -1100,6 +1089,7 @@ function rejectExpenseReport(
     const optimisticStateNum = isRejectToSubmitter ? CONST.REPORT.STATE_NUM.OPEN : CONST.REPORT.STATE_NUM.SUBMITTED;
     const optimisticStatusNum = isRejectToSubmitter ? CONST.REPORT.STATUS_NUM.OPEN : CONST.REPORT.STATUS_NUM.SUBMITTED;
 
+    // Rejecting either reopens the report or sends it to targetAccountID, so the next approver is never looked up and personalDetailsByLogins isn't needed.
     const optimisticNextStep = isRejectToSubmitter
         ? buildOptimisticNextStep({
               report,
@@ -1107,6 +1097,7 @@ function rejectExpenseReport(
               isRejectedReport: true,
               isTrackIntentUser,
               rules,
+              personalDetailsByLogins: undefined,
           })
         : buildOptimisticNextStep({
               report,
@@ -1114,6 +1105,7 @@ function rejectExpenseReport(
               bypassNextApproverID: targetAccountID,
               isTrackIntentUser,
               rules,
+              personalDetailsByLogins: undefined,
           });
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
@@ -1240,7 +1232,7 @@ function rejectExpenseReport(
         rejectedCommentReportActionID: optimisticCommentAction.reportActionID,
     };
 
-    API.write(WRITE_COMMANDS.REJECT_EXPENSE_REPORT, parameters, {optimisticData, successData, failureData});
+    API.write(WRITE_COMMANDS.REJECT_EXPENSE_REPORT, parameters, mergeAdditionalPayOnyxData({optimisticData, successData, failureData}, additionalOnyxData));
 }
 
 export {dismissRejectUseExplanation, prepareRejectMoneyRequestData, rejectMoneyRequest, markRejectViolationAsResolved, rejectExpenseReport};

@@ -14,7 +14,7 @@ import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 
 import type {ValueOf} from 'type-fest';
 
-import React, {memo} from 'react';
+import React from 'react';
 
 import type {ButtonWithDropdownMenuRef, DropdownOption} from './ButtonWithDropdownMenu/types';
 import type {KYCWallProps} from './KYCWall/types';
@@ -44,8 +44,14 @@ type MoneyReportHeaderKYCDropdownProps = Omit<KYCWallProps, 'children' | 'enable
     shouldShowSuccessStyle?: boolean;
     dropdownMenuRef?: React.Ref<ButtonWithDropdownMenuRef>;
 
+    /** Callback fired when the dropdown menu shows */
+    onOptionsMenuShow?: () => void;
+
     /** Callback fired when the dropdown menu hides */
     onOptionsMenuHide?: () => void;
+
+    /** Disables the "More" dropdown, e.g. while expenses are selected */
+    isDisabled?: boolean;
 };
 
 function MoneyReportHeaderKYCDropdown({
@@ -59,7 +65,9 @@ function MoneyReportHeaderKYCDropdown({
     customText,
     shouldShowSuccessStyle,
     dropdownMenuRef,
+    onOptionsMenuShow,
     onOptionsMenuHide,
+    isDisabled,
     ref,
     headerText = '',
     shouldPutHeaderTextAfterBackButton = false,
@@ -108,6 +116,7 @@ function MoneyReportHeaderKYCDropdown({
                     }}
                     buttonRef={buttonRef}
                     shouldAlwaysShowDropdownMenu
+                    isDisabled={isDisabled}
                     shouldPopoverUseScrollView={shouldPopoverUseScrollView(applicableSecondaryActions)}
                     customText={customText ?? translate('common.more')}
                     options={applicableSecondaryActions}
@@ -115,6 +124,7 @@ function MoneyReportHeaderKYCDropdown({
                     wrapperStyle={shouldDisplayNarrowVersion && [!primaryAction && !customText && !isInLandscapeMode && styles.w100, !!customText && styles.w100]}
                     style={shouldDisplayNarrowVersion && !primaryAction && !customText && !isInLandscapeMode ? styles.w100 : undefined}
                     shouldUseModalPaddingStyle
+                    onOptionsMenuShow={onOptionsMenuShow}
                     onOptionsMenuHide={onOptionsMenuHide}
                     sentryLabel={CONST.SENTRY_LABEL.MORE_MENU.MORE_BUTTON}
                     menuHeaderText={headerText}
@@ -125,4 +135,4 @@ function MoneyReportHeaderKYCDropdown({
     );
 }
 
-export default memo(MoneyReportHeaderKYCDropdown);
+export default MoneyReportHeaderKYCDropdown;

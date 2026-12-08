@@ -2,6 +2,8 @@ import {generateThumbnail} from '@pages/iou/request/step/IOURequestStepScan/crop
 
 import {useEffect, useRef, useState, useTransition} from 'react';
 
+import useReceiptUpgradeCount from './useReceiptUpgradeCount';
+
 const thumbnailCache = new Map<string, string>();
 /** Track how many mounted hook instances reference each sourceUri */
 const thumbnailRefCount = new Map<string, number>();
@@ -37,17 +39,20 @@ function precacheReceiptImage(sourceUri: string) {
  * If it wasn't, this hook generates a thumbnail as a fallback, but in that case
  * a source swap (flash) may occur.
  */
-function useLocalReceiptThumbnail(sourceUri: string | undefined, isLocalFile: boolean): {thumbnailUri: string | undefined; isGenerating: boolean} {
+function useLocalReceiptThumbnail(sourceUri: string | undefined, isLocalFile: boolean, {generateIfMissing = true} = {}): {thumbnailUri: string | undefined; isGenerating: boolean} {
     const [asyncResult, setAsyncResult] = useState<{source: string; uri?: string; done: boolean} | undefined>();
     const [, startTransition] = useTransition();
     const retainedUriRef = useRef<string | undefined>(undefined);
 
+    const upgradeCount = useReceiptUpgradeCount(sourceUri);
+
     // Resolve cached thumbnails synchronously during render (fast path)
     const cachedUri = sourceUri ? thumbnailCache.get(sourceUri) : undefined;
     const resultForCurrentSource = asyncResult?.source === sourceUri ? asyncResult : undefined;
-    const thumbnailUri = cachedUri ?? resultForCurrentSource?.uri;
+    const resolvedUri = cachedUri ?? resultForCurrentSource?.uri;
+    const thumbnailUri = resolvedUri && upgradeCount > 0 ? `${resolvedUri.split('#').at(0) ?? resolvedUri}#upgraded${upgradeCount}` : resolvedUri;
 
-    const shouldGenerate = !!sourceUri && isLocalFile && !cachedUri;
+    const shouldGenerate = generateIfMissing && !!sourceUri && isLocalFile && !cachedUri;
     const isGenerating = shouldGenerate && !resultForCurrentSource?.done;
 
     // Retain / release the cache entry so it lives as long as at least one
@@ -69,12 +74,14 @@ function useLocalReceiptThumbnail(sourceUri: string | undefined, isLocalFile: bo
 
     // Fallback: generate if not already in cache (e.g. gallery pick path)
     useEffect(() => {
-        if (!sourceUri || !isLocalFile || thumbnailCache.has(sourceUri)) {
+        if (!generateIfMissing || !sourceUri || !isLocalFile || thumbnailCache.has(sourceUri)) {
             return;
         }
 
         let cancelled = false;
-        generateThumbnail(sourceUri)
+        // Thumbnails are generated one at a time, so by the time this one's turn comes the row may be gone, or another
+        // consumer of the same receipt may have filled the cache. Either way there is nothing left to decode.
+        generateThumbnail(sourceUri, {shouldSkip: () => cancelled || thumbnailCache.has(sourceUri)})
             .then((uri) => {
                 if (cancelled) {
                     return;
@@ -96,7 +103,7 @@ function useLocalReceiptThumbnail(sourceUri: string | undefined, isLocalFile: bo
         return () => {
             cancelled = true;
         };
-    }, [sourceUri, isLocalFile, startTransition]);
+    }, [sourceUri, isLocalFile, generateIfMissing, startTransition]);
 
     return {thumbnailUri, isGenerating};
 }

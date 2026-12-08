@@ -1,7 +1,7 @@
 import Button from '@components/Button';
 import ButtonWithDropdownMenu from '@components/ButtonWithDropdownMenu';
 import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 import type {ReportFieldListValueRowData} from '@components/Tables/WorkspaceReportFieldListValuesTable';
@@ -11,6 +11,7 @@ import Text from '@components/Text';
 import useCleanupSelectedOptions from '@hooks/useCleanupSelectedOptions';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useFilteredSelection from '@hooks/useFilteredSelection';
+import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useMobileSelectionMode from '@hooks/useMobileSelectionMode';
@@ -45,7 +46,7 @@ import type DeepValueOf from '@src/types/utils/DeepValueOf';
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
-import React, {useCallback, useMemo} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
 type FieldsListValuesPageProps = {
@@ -71,10 +72,11 @@ type FieldsListValuesTableHeaderProps = {
 
 function FieldsListValuesTableHeader({headerButtons, shouldDisplayButtonsInSeparateLine, subtitle}: FieldsListValuesTableHeaderProps) {
     const styles = useThemeStyles();
+    const {pageGutter} = useLayoutSpacing();
 
     return (
         <>
-            {shouldDisplayButtonsInSeparateLine && <View style={[styles.pl5, styles.pr5]}>{headerButtons}</View>}
+            {shouldDisplayButtonsInSeparateLine && <View style={pageGutter}>{headerButtons}</View>}
             <View style={[styles.ph5, styles.pb5, styles.pt3]}>
                 <Text style={[styles.sidebarLinkText, styles.optionAlternateText]}>{subtitle}</Text>
             </View>
@@ -100,83 +102,73 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
     const isReportFieldInvalid = !!reportFieldID && (!reportField || !isReportFieldTargetValid(reportField, expectedTarget));
     const listInputSubtitleKey = isInvoicePage ? 'workspace.invoiceFields.listInputSubtitle' : 'workspace.reportFields.listInputSubtitle';
 
-    const [listValues, disabledListValues] = useMemo(() => {
-        let reportFieldValues: string[];
-        let reportFieldDisabledValues: boolean[];
+    let reportFieldValues: string[];
+    let reportFieldDisabledValues: boolean[];
+    if (reportFieldID) {
+        const reportFieldKey = getReportFieldKey(reportFieldID);
+        reportFieldValues = Object.values(policy?.fieldList?.[reportFieldKey]?.values ?? {});
+        reportFieldDisabledValues = Object.values(policy?.fieldList?.[reportFieldKey]?.disabledOptions ?? {});
+    } else {
+        reportFieldValues = formDraft?.listValues ?? [];
+        reportFieldDisabledValues = formDraft?.disabledListValues ?? [];
+    }
+    const [listValues, disabledListValues] = [reportFieldValues, reportFieldDisabledValues];
 
+    const updateReportFieldListValueEnabled = (value: boolean, valueIndex: number) => {
         if (reportFieldID) {
-            const reportFieldKey = getReportFieldKey(reportFieldID);
-
-            reportFieldValues = Object.values(policy?.fieldList?.[reportFieldKey]?.values ?? {});
-            reportFieldDisabledValues = Object.values(policy?.fieldList?.[reportFieldKey]?.disabledOptions ?? {});
-        } else {
-            reportFieldValues = formDraft?.listValues ?? [];
-            reportFieldDisabledValues = formDraft?.disabledListValues ?? [];
+            updateReportFieldListValueEnabledReportField({
+                policy,
+                reportFieldID,
+                valueIndexes: [Number(valueIndex)],
+                enabled: value,
+            });
+            return;
         }
 
-        return [reportFieldValues, reportFieldDisabledValues];
-    }, [formDraft?.disabledListValues, formDraft?.listValues, policy?.fieldList, reportFieldID]);
+        setReportFieldsListValueEnabled({
+            valueIndexes: [valueIndex],
+            enabled: value,
+            disabledListValues,
+        });
+    };
 
-    const updateReportFieldListValueEnabled = useCallback(
-        (value: boolean, valueIndex: number) => {
-            if (reportFieldID) {
-                updateReportFieldListValueEnabledReportField({
-                    policy,
-                    reportFieldID,
-                    valueIndexes: [Number(valueIndex)],
-                    enabled: value,
-                });
-                return;
-            }
+    const openListValuePage = (valueIndex: number) => {
+        Navigation.navigate(getValueSettingsRoute(isInvoicePage, policyID, valueIndex, reportFieldID));
+    };
 
-            setReportFieldsListValueEnabled({
-                valueIndexes: [valueIndex],
-                enabled: value,
-                disabledListValues,
-            });
-        },
-        [disabledListValues, policy, reportFieldID],
-    );
+    const listValueRows: ReportFieldListValueRowData[] = listValues.map((value, index) => ({
+        keyForList: value,
+        value,
+        name: value,
+        index,
+        enabled: !disabledListValues.at(index),
+        isLocked: !canWrite,
+        isSwitchDisabled: !canWrite,
+        action: () => openListValuePage(index),
+        onToggleEnabled: (enabled: boolean) => updateReportFieldListValueEnabled(enabled, index),
+        onDisabledSwitchPress: withReadOnlyFallback(),
+    }));
 
-    const openListValuePage = useCallback(
-        (valueIndex: number) => {
-            Navigation.navigate(getValueSettingsRoute(isInvoicePage, policyID, valueIndex, reportFieldID));
-        },
-        [getValueSettingsRoute, isInvoicePage, policyID, reportFieldID],
-    );
+    const listValueRowsKeyed = listValueRows.reduce<Record<string, ReportFieldListValueRowData>>((acc, row) => {
+        acc[row.keyForList] = row;
+        return acc;
+    }, {});
 
-    const listValueRows = useMemo<ReportFieldListValueRowData[]>(
-        () =>
-            listValues.map((value, index) => ({
-                keyForList: value,
-                value,
-                name: value,
-                index,
-                enabled: !disabledListValues.at(index),
-                isLocked: !canWrite,
-                isSwitchDisabled: !canWrite,
-                action: () => openListValuePage(index),
-                onToggleEnabled: (enabled: boolean) => updateReportFieldListValueEnabled(enabled, index),
-                onDisabledSwitchPress: withReadOnlyFallback(),
-            })),
-        [canWrite, disabledListValues, listValues, openListValuePage, updateReportFieldListValueEnabled, withReadOnlyFallback],
-    );
+    // listValueRowsKeyed keeps the last row of a duplicated value, but the bulk actions need the first index, like listValues.indexOf
+    const listValueIndexByValue = new Map<string, number>();
+    for (const [index, value] of listValues.entries()) {
+        if (!listValueIndexByValue.has(value)) {
+            listValueIndexByValue.set(value, index);
+        }
+    }
+    const getListValueIndex = (value: string) => listValueIndexByValue.get(value) ?? -1;
 
-    const listValueRowsKeyed = useMemo(
-        () =>
-            listValueRows.reduce<Record<string, ReportFieldListValueRowData>>((acc, row) => {
-                acc[row.keyForList] = row;
-                return acc;
-            }, {}),
-        [listValueRows],
-    );
-
-    const filterListValueRow = useCallback((row?: ReportFieldListValueRowData) => !!row, []);
+    const filterListValueRow = (row?: ReportFieldListValueRowData) => !!row;
     const [selectedKeys, setSelectedKeys] = useFilteredSelection(listValueRowsKeyed, filterListValueRow);
 
-    const clearTableSelection = useCallback(() => {
+    const clearTableSelection = () => {
         setSelectedKeys((prevSelectedKeys) => (prevSelectedKeys.length > 0 ? [] : prevSelectedKeys));
-    }, [setSelectedKeys]);
+    };
 
     useCleanupSelectedOptions(clearTableSelection);
 
@@ -187,8 +179,8 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
 
     const icons = useMemoizedLazyExpensifyIcons(['Checkmark', 'Close', 'Plus', 'Trashcan']);
 
-    const handleDeleteValues = useCallback(() => {
-        const valuesToDelete = selectedKeys.map((value) => listValues.indexOf(value)).filter((index) => index !== -1);
+    const handleDeleteValues = () => {
+        const valuesToDelete = selectedKeys.map((value) => getListValueIndex(value)).filter((index) => index !== -1);
 
         if (reportFieldID) {
             removeReportFieldListValue({
@@ -205,7 +197,7 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
         }
 
         clearTableSelection();
-    }, [clearTableSelection, disabledListValues, listValues, policy, reportFieldID, selectedKeys]);
+    };
 
     const shouldDisplayButtonsInSeparateLine = useShouldDisplayButtonsInSeparateLine();
 
@@ -221,6 +213,7 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
                     icon: icons.Trashcan,
                     text: translate(selectedKeys.length === 1 ? 'workspace.reportFields.deleteValue' : 'workspace.reportFields.deleteValues'),
                     value: CONST.POLICY.BULK_ACTION_TYPES.DELETE,
+                    sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.REPORT_FIELDS.LIST_VALUES_BULK_ACTIONS_DELETE,
                     shouldSkipFocusRestore: true,
                     onSelected: () => {
                         showConfirmModal({
@@ -241,13 +234,13 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
             }
 
             const enabledValues = selectedKeys.filter((value) => {
-                const index = listValues.indexOf(value);
+                const index = getListValueIndex(value);
                 return index !== -1 && !disabledListValues.at(index);
             });
 
             if (enabledValues.length > 0) {
                 const valuesToDisable = selectedKeys.reduce<number[]>((acc, value) => {
-                    const index = listValues.indexOf(value);
+                    const index = getListValueIndex(value);
                     if (index !== -1 && !disabledListValues.at(index)) {
                         acc.push(index);
                     }
@@ -259,6 +252,7 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
                     icon: icons.Close,
                     text: translate(enabledValues.length === 1 ? 'workspace.reportFields.disableValue' : 'workspace.reportFields.disableValues'),
                     value: CONST.POLICY.BULK_ACTION_TYPES.DISABLE,
+                    sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.REPORT_FIELDS.LIST_VALUES_BULK_ACTIONS.DISABLE,
                     onSelected: () => {
                         clearTableSelection();
 
@@ -282,13 +276,13 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
             }
 
             const disabledValues = selectedKeys.filter((value) => {
-                const index = listValues.indexOf(value);
+                const index = getListValueIndex(value);
                 return index !== -1 && disabledListValues.at(index);
             });
 
             if (disabledValues.length > 0) {
                 const valuesToEnable = selectedKeys.reduce<number[]>((acc, value) => {
-                    const index = listValues.indexOf(value);
+                    const index = getListValueIndex(value);
                     if (index !== -1 && disabledListValues.at(index)) {
                         acc.push(index);
                     }
@@ -300,6 +294,7 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
                     icon: icons.Checkmark,
                     text: translate(disabledValues.length === 1 ? 'workspace.reportFields.enableValue' : 'workspace.reportFields.enableValues'),
                     value: CONST.POLICY.BULK_ACTION_TYPES.ENABLE,
+                    sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.REPORT_FIELDS.LIST_VALUES_BULK_ACTIONS.ENABLE,
                     onSelected: () => {
                         clearTableSelection();
 
@@ -324,6 +319,7 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
 
             return (
                 <ButtonWithDropdownMenu
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.REPORT_FIELDS.LIST_VALUES_BULK_ACTIONS_DROPDOWN}
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                     onPress={() => null}
                     shouldAlwaysShowDropdownMenu
@@ -331,7 +327,7 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
                     customText={translate('workspace.common.selected', {count: selectedKeys.length})}
                     options={options}
                     isSplitButton={false}
-                    style={[shouldDisplayButtonsInSeparateLine && styles.flexGrow1, shouldDisplayButtonsInSeparateLine && styles.mb3]}
+                    style={shouldDisplayButtonsInSeparateLine ? [styles.flexGrow1, styles.mb3] : styles.pr2}
                     isDisabled={!selectedKeys.length}
                 />
             );
@@ -340,7 +336,8 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
         if (canWrite && !isImportedReportField) {
             return (
                 <Button
-                    style={[shouldDisplayButtonsInSeparateLine && styles.flexGrow1, shouldDisplayButtonsInSeparateLine && styles.mb3]}
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.REPORT_FIELDS.LIST_VALUES_ADD_VALUE}
+                    style={shouldDisplayButtonsInSeparateLine ? [styles.flexGrow1, styles.mb3] : styles.pr2}
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                     onPress={() => Navigation.navigate(getAddValueRoute(isInvoicePage, policyID, reportFieldID))}
                 >
@@ -374,7 +371,7 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
                 testID={testID}
                 shouldEnableMaxHeight
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate(selectionModeHeader ? 'common.selectMultiple' : 'workspace.reportFields.listValues')}
                     onBackButtonPress={() => {
                         if (isMobileSelectionModeEnabled) {
@@ -386,7 +383,7 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
                     }}
                 >
                     {!shouldDisplayButtonsInSeparateLine && headerButtons}
-                </HeaderWithBackButton>
+                </HeaderWithBackButtonAndTitle>
                 {isInvoicePage && tableHeaderComponent}
                 <WorkspaceReportFieldListValuesTable
                     listValues={listValueRows}

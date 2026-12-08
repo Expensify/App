@@ -1,8 +1,8 @@
 import BlockingView from '@components/BlockingViews/BlockingView';
-import ConfirmationPage from '@components/ConfirmationPage';
+import ConfirmationPageDefault from '@components/ConfirmationPage/composed/ConfirmationPageDefault';
 import ErrorMessageRow from '@components/ErrorMessageRow';
 import FormAlertWithSubmitButton from '@components/FormAlertWithSubmitButton';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import SelectionList from '@components/SelectionList';
@@ -36,6 +36,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
+import {bankAccountByIDSelector} from '@selectors/BankAccount';
 import React, {useEffect, useState} from 'react';
 
 type ShareBankAccountProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.WALLET.SHARE_BANK_ACCOUNT>;
@@ -53,13 +54,14 @@ function ShareBankAccount({route}: ShareBankAccountProps) {
     const isLoading = sharedBankAccountData?.isLoading ?? false;
 
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
+    const [currentBankAccount] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: bankAccountByIDSelector(bankAccountID)});
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
     const [selectedOptions, setSelectedOptions] = useState<MemberForList[]>([]);
     const [isAlertVisible, setIsAlertVisible] = useState<boolean>(false);
 
     const [searchTerm, debouncedSearchTerm, setSearchTerm] = useDebouncedState('');
     const {translate} = useLocalize();
-    const adminEmails = getEligibleBankAccountShareRecipientEmails(allPolicies, currentUserLogin, bankAccountID);
+    const adminEmails = getEligibleBankAccountShareRecipientEmails(allPolicies, currentUserLogin, currentBankAccount);
     const adminPersonalDetails = usePersonalDetailsByLogins(adminEmails);
     const admins = adminEmails.flatMap((email) => {
         const personalDetails = adminPersonalDetails[email];
@@ -132,6 +134,7 @@ function ShareBankAccount({route}: ShareBankAccountProps) {
         setShareBankAccountAdmins(selectedOptions);
         shareBankAccount(Number(bankAccountID), emails);
     };
+    const selectedLogins = new Set(selectedOptions.map((selectedOption) => selectedOption.login));
     const getAdminList = () => {
         if (admins.length === 0) {
             return [];
@@ -139,7 +142,7 @@ function ShareBankAccount({route}: ShareBankAccountProps) {
 
         let adminsToDisplay = admins.map((admin) => ({
             ...admin,
-            isSelected: selectedOptions.some((selectedOption) => selectedOption.login === admin.login),
+            isSelected: selectedLogins.has(admin.login),
         }));
 
         // Apply search filter if there's a search term
@@ -156,14 +159,13 @@ function ShareBankAccount({route}: ShareBankAccountProps) {
     const toggleSelectAll = () => {
         setIsAlertVisible(false);
 
-        const areAllFilteredOptionsSelected = adminsList.length > 0 && adminsList.every((admin) => selectedOptions.some((selected) => selected.login === admin.login));
+        const areAllFilteredOptionsSelected = adminsList.length > 0 && adminsList.every((admin) => selectedLogins.has(admin.login));
 
         if (areAllFilteredOptionsSelected) {
             const filteredLogins = new Set(adminsList.map((admin) => admin.login));
             setSelectedOptions(selectedOptions.filter((option) => !filteredLogins.has(option.login)));
         } else {
-            const existingLogins = new Set(selectedOptions.map((option) => option.login));
-            const newSelections = adminsList.filter((admin) => !existingLogins.has(admin.login)).map((admin) => ({...admin, isSelected: true}));
+            const newSelections = adminsList.filter((admin) => !selectedLogins.has(admin.login)).map((admin) => ({...admin, isSelected: true}));
             setSelectedOptions([...selectedOptions, ...newSelections]);
         }
     };
@@ -176,28 +178,27 @@ function ShareBankAccount({route}: ShareBankAccountProps) {
         },
     ];
 
-    const headerMessage = getHeaderMessage(sections?.at(0)?.data.length !== 0, false, debouncedSearchValue, countryCode, false);
+    const headerMessage = getHeaderMessage(translate, sections?.at(0)?.data.length !== 0, false, debouncedSearchValue, countryCode, false);
 
     const onButtonPress = () => Navigation.goBack(ROUTES.SETTINGS_WALLET);
 
     return (
         <ScreenWrapper testID={ShareBankAccount.displayName}>
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate(shouldShowSuccess ? 'walletPage.bankAccountShared' : 'walletPage.shareBankAccount')}
                 onBackButtonPress={onButtonPress}
             />
             {shouldShowSuccess ? (
                 <ScrollView contentContainerStyle={styles.flexGrow1}>
-                    <ConfirmationPage
+                    <ConfirmationPageDefault
                         heading={translate('walletPage.shareBankAccountSuccess')}
                         description={translate('walletPage.shareBankAccountSuccessDescription')}
                         illustration={illustrations.ShareBank}
-                        shouldShowButton
                         descriptionStyle={[styles.ph4, styles.textSupporting]}
                         illustrationStyle={styles.successBankSharedCardIllustration}
+                        buttonSentryLabel={CONST.SENTRY_LABEL.SETTINGS_WALLET.SHARE_BANK_ACCOUNT_SUCCESS_CONFIRM}
                         onButtonPress={onButtonPress}
                         buttonText={translate('common.buttonConfirm')}
-                        containerStyle={styles.h100}
                     />
                 </ScrollView>
             ) : (
@@ -228,6 +229,7 @@ function ShareBankAccount({route}: ShareBankAccountProps) {
                         onSelectRow={toggleOption}
                         footerContent={
                             <FormAlertWithSubmitButton
+                                sentryLabel={CONST.SENTRY_LABEL.SETTINGS_WALLET.SHARE_BANK_ACCOUNT}
                                 isLoading={isLoading}
                                 message={translate('walletPage.shareBankAccountNoAdminsSelected')}
                                 isAlertVisible={isAlertVisible}

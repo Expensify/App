@@ -2,7 +2,7 @@ import DelegateNoAccessWrapper from '@components/DelegateNoAccessWrapper';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
@@ -14,6 +14,7 @@ import useOnyx from '@hooks/useOnyx';
 import useRuleBotGuardModal from '@hooks/useRuleBotGuardModal';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {clearDraftValues, setDraftValues} from '@libs/actions/FormActions';
 import {getRuleBotEnforcedPolicy} from '@libs/AgentRulesUtils';
 import {formatE164PhoneNumber, getPhoneNumberWithoutSpecialChars, sanitizePhoneOrEmail} from '@libs/LoginUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -61,9 +62,15 @@ function CloseAccountPage() {
     // nothing runs on mount and we pass empty dependencies to prevent this from running on every re-render.
     // TODO: We should refactor this so that the data in instead passed directly as a prop instead of "side loading" the data
     // here, we left this as is during refactor to limit the breaking changes.
-    useEffect(() => () => clearError(), []);
+    useEffect(
+        () => () => {
+            clearError();
+            clearDraftValues(ONYXKEYS.FORMS.CLOSE_ACCOUNT_FORM);
+        },
+        [],
+    );
 
-    const onSubmit = () => {
+    const onSubmit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.CLOSE_ACCOUNT_FORM>) => {
         if (ruleBotEnforcedPolicy) {
             showRuleBotGuardModal('closeAccount', ruleBotEnforcedPolicy.id);
             return;
@@ -72,7 +79,12 @@ function CloseAccountPage() {
             if (result.action !== ModalActions.CONFIRM) {
                 return;
             }
-            Navigation.navigate(ROUTES.SETTINGS_CLOSE_ACCOUNT_CONFIRM_VALIDATE_CODE);
+            setDraftValues(ONYXKEYS.FORMS.CLOSE_ACCOUNT_FORM, {
+                reasonForLeaving: values.reasonForLeaving,
+                phoneOrEmail: values.phoneOrEmail,
+            }).then(() => {
+                Navigation.navigate(ROUTES.SETTINGS_CLOSE_ACCOUNT_CONFIRM_VALIDATE_CODE);
+            });
         });
     };
 
@@ -112,10 +124,7 @@ function CloseAccountPage() {
             testID="CloseAccountPage"
         >
             <DelegateNoAccessWrapper accessDeniedVariants={[CONST.DELEGATE.DENIED_ACCESS_VARIANTS.DELEGATE]}>
-                <HeaderWithBackButton
-                    title={translate('closeAccountPage.closeAccount')}
-                    onBackButtonPress={() => Navigation.goBack()}
-                />
+                <HeaderWithBackButtonAndTitle title={translate('closeAccountPage.closeAccount')} />
                 <FormProvider
                     formID={ONYXKEYS.FORMS.CLOSE_ACCOUNT_FORM}
                     validate={validate}
@@ -136,8 +145,6 @@ function CloseAccountPage() {
                         <InputWrapper
                             InputComponent={TextInput}
                             inputID={INPUT_IDS.REASON_FOR_LEAVING}
-                            // The validateCode page reads the reason from the draft, so it has to survive navigating there
-                            shouldSaveDraft
                             autoGrowHeight
                             maxAutoGrowHeight={variables.textInputAutoGrowMaxHeight}
                             label={translate('closeAccountPage.enterMessageHere')}

@@ -1,10 +1,18 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
+// eslint-disable-next-line no-restricted-imports -- testing computeReportName directly
+import computeReportNameOriginal from '@libs/computeReportName';
 import {translate} from '@libs/Localize';
 import {
+    getAddedOfficeLocationMessage,
+    getDeletedOfficeLocationMessage,
+    getPolicyWorkArrangementMessage,
+    getUpdatedEmployeeOfficeLocationMessage,
+    getUpdatedMemberWorkArrangementMessage,
+    getUpdatedOfficeLocationMessage,
+} from '@libs/ReportActionsUtils';
+import {
     buildReportNameFromParticipantNames,
-    // eslint-disable-next-line no-restricted-imports -- testing computeReportName directly
-    computeReportName as computeReportNameOriginal,
     getGroupChatName,
     getInvoicePayerName,
     getInvoicesChatName,
@@ -64,6 +72,7 @@ describe('ReportNameUtils', () => {
             reportTransactions: buildTransactionsByReportID(transactions),
             translate: translateLocal,
             isTrackIntentUser: false,
+            formatPhoneNumber,
             rules: undefined,
         });
     const participantsPersonalDetails: PersonalDetailsList = [
@@ -116,13 +125,11 @@ describe('ReportNameUtils', () => {
         reports: OnyxCollection<Report>;
         policies: OnyxCollection<Policy>;
         transactions: OnyxCollection<Transaction>;
-        reportNameValuePairs: OnyxCollection<ReportNameValuePairs>;
         reportActions: OnyxCollection<ReportActions>;
     } = {
         reports: {},
         policies: {},
         transactions: {},
-        reportNameValuePairs: {},
         reportActions: {},
     };
 
@@ -206,6 +213,47 @@ describe('ReportNameUtils', () => {
         });
     });
 
+    describe('computeReportName - support tickets', () => {
+        test('shows the support ticket title before server details arrive', () => {
+            // Given a support ticket that exists only optimistically
+            const supportTicket = {reportID: 'supportTicketReportID', type: CONST.REPORT.TYPE.SUPPORT_TICKET};
+
+            // When its name is displayed before creation completes
+            const name = computeReportName(supportTicket);
+
+            // Then the customer sees a support ticket title without needing participant details
+            expect(name).toBe('Support ticket');
+        });
+
+        test('uses the support rep login when their display name is unavailable', () => {
+            const supportTicket = createMock<Report>({
+                reportID: 'supportTicketReportID',
+                type: CONST.REPORT.TYPE.SUPPORT_TICKET,
+                ownerAccountID: 1,
+                managerID: 2,
+                created: '2026-09-30 00:00:00.000',
+            });
+            const personalDetailsWithoutSupportRepName = {...participantsPersonalDetails};
+            personalDetailsWithoutSupportRepName[2] = {
+                accountID: 2,
+                login: 'support.rep@expensify.com',
+            };
+
+            const name = computeReportName(
+                supportTicket,
+                emptyCollections.reports,
+                emptyCollections.policies,
+                undefined,
+                undefined,
+                personalDetailsWithoutSupportRepName,
+                emptyCollections.reportActions,
+                currentUserAccountID,
+            );
+
+            expect(name).toBe('Support ticket, Sep 30, 2026: Ragnar Lothbrok and support.rep@expensify.com');
+        });
+    });
+
     describe('computeReportName - Admin room', () => {
         test('Active admin room', () => {
             const report = createAdminRoom(10);
@@ -254,6 +302,68 @@ describe('ReportNameUtils', () => {
             expect(nameEs).toBe('#admins (archivado)');
 
             await IntlStore.load(CONST.LOCALES.EN);
+        });
+    });
+
+    describe('computeReportName - Bills', () => {
+        const billPolicy: Policy = {
+            ...createRandomPolicy(300, CONST.POLICY.TYPE.CORPORATE),
+            id: 'billPolicy',
+            name: 'Receiver Policy',
+            fieldList: {
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                text_title: {
+                    defaultValue: '{report:type} {report:startdate}',
+                    deletable: false,
+                    externalIDs: [],
+                    fieldID: 'text_title',
+                    isTax: false,
+                    name: 'title',
+                    orderWeight: 0,
+                    type: 'formula',
+                    target: 'expense',
+                    values: [],
+                    disabledOptions: [],
+                    keys: [],
+                },
+            },
+        };
+        const bill: Report = {
+            reportID: '300',
+            type: CONST.REPORT.TYPE.BILL,
+            policyID: billPolicy.id,
+            ownerAccountID: currentUserAccountID,
+            managerID: currentUserAccountID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            total: -12500,
+            currency: CONST.CURRENCY.USD,
+            reportName: 'Bill #R00000001upZ',
+        };
+
+        it.each([
+            ['the default name from Auth', 'Bill #R00000001upZ'],
+            ['a name the user gave it', 'Office chairs for the new floor'],
+        ])('shows the stored name of a bill with %s', (_, reportName) => {
+            // Given a bill with a stored name, on a policy whose title field is a formula
+            const namedBill: Report = {...bill, reportName};
+
+            // When the Inbox, the header, and the derived report attributes compute its name
+            const computedName = computeReportName(namedBill, {}, {[`${ONYXKEYS.COLLECTION.POLICY}${billPolicy.id}`]: billPolicy});
+            const moneyRequestReportName = getMoneyRequestReportName({
+                report: namedBill,
+                policy: billPolicy,
+                personalDetailsList: participantsPersonalDetails,
+                linkedTransactions: [],
+                translate: translateLocal,
+                formatPhoneNumber,
+                convertToDisplayString,
+            });
+
+            // Then they show the stored name, so neither the policy title formula nor the amount replaces it
+            expect(computedName).toBe(reportName);
+            expect(moneyRequestReportName).toBe(reportName);
+            expect(getReportName(namedBill, computedName)).toBe(reportName);
         });
     });
 
@@ -325,6 +435,7 @@ describe('ReportNameUtils', () => {
                 translate: translateWithYouMarker,
                 isTrackIntentUser: false,
                 reportTransactions: {},
+                formatPhoneNumber,
                 rules: undefined,
             });
             // temporaryGetDisplayNameOrDefault lowercases the "you" postfix sourced from translate('common.you').
@@ -453,6 +564,7 @@ describe('ReportNameUtils', () => {
                 reportTransactions: buildTransactionsByReportID(undefined),
                 translate: translateLocal,
                 isTrackIntentUser: false,
+                formatPhoneNumber,
                 rules: undefined,
             });
         };
@@ -484,6 +596,35 @@ describe('ReportNameUtils', () => {
     });
 
     describe('computeReportName - Thread report action names', () => {
+        test('Comment parent action that mentions a room by reportID', () => {
+            // Given a thread whose parent comment mentions a room by reportID, and the room only in the reports passed to the computation
+            const thread: Report = createWorkspaceThread(49);
+            const mentionedRoomID = '777';
+            const parentAction = createMock<ReportAction>({
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                reportActionID: String(thread.parentReportActionID),
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: `see <mention-report reportID="${mentionedRoomID}"></mention-report>`, text: 'see'}],
+                created: '',
+                lastModified: '',
+                actorAccountID: 1,
+                person: [],
+            });
+            const reports: OnyxCollection<Report> = {
+                [`${ONYXKEYS.COLLECTION.REPORT}${mentionedRoomID}`]: {reportID: mentionedRoomID, reportName: '#mentioned-room'},
+            };
+            const reportActionsCollection: Record<string, ReportActions> = {
+                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${thread.parentReportID}`]: {
+                    [String(thread.parentReportActionID)]: parentAction,
+                },
+            };
+
+            // When the thread name is computed from the parent comment
+            const name = computeReportName(thread, reports, emptyCollections.policies, undefined, undefined, participantsPersonalDetails, reportActionsCollection, currentUserAccountID);
+
+            // Then the room keeps its name instead of showing as #Hidden
+            expect(name).toBe('see #mentioned-room');
+        });
+
         test('Submitted parent action', () => {
             const thread: Report = createWorkspaceThread(50);
             const parentAction = createMock<ReportAction>({
@@ -560,6 +701,52 @@ describe('ReportNameUtils', () => {
             );
             expect(name).toBe(expected);
         });
+
+        test('Agent prompt update parent action', () => {
+            const thread: Report = createWorkspaceThread(52);
+            const originalMessage = {
+                previousPrompt: 'Review every expense',
+                newPrompt: 'Review expenses over $100',
+                updatedByAccountID: 1,
+                updatedBy: 'owner@expensify.com',
+            };
+            const parentAction = createMock<ReportAction>({
+                actionName: CONST.REPORT.ACTIONS.TYPE.AGENT_PROMPT_UPDATED,
+                reportActionID: String(thread.parentReportActionID),
+                message: [
+                    {
+                        type: CONST.REPORT.MESSAGE.TYPE.TEXT,
+                        style: 'normal',
+                        text: "owner@expensify.com updated this agent's instructions.",
+                    },
+                ],
+                created: '',
+                lastModified: '',
+                actorAccountID: 1,
+                person: [],
+                originalMessage,
+            });
+
+            const reportActionsCollection: Record<string, ReportActions> = {
+                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${thread.parentReportID}`]: {
+                    [String(thread.parentReportActionID)]: parentAction,
+                },
+            };
+
+            const name = computeReportName(
+                thread,
+                emptyCollections.reports,
+                emptyCollections.policies,
+                undefined,
+                undefined,
+                participantsPersonalDetails,
+                reportActionsCollection,
+                currentUserAccountID,
+            );
+
+            expect(name).toBe(translate(CONST.LOCALES.EN, 'agentPromptUpdated', originalMessage));
+        });
+
         test('VBBA pay parent action uses action accountNumber before current policy account', () => {
             const policyID = '123';
             const thread: Report = {
@@ -789,6 +976,7 @@ describe('ReportNameUtils', () => {
                 allPolicyTags: policyTagsCollection,
                 reportTransactions: {},
                 isTrackIntentUser: false,
+                formatPhoneNumber,
                 rules: undefined,
             });
 
@@ -919,6 +1107,59 @@ describe('ReportNameUtils', () => {
                 currentUserAccountID,
             );
             expect(disabledName).toBe('disabled the expense categorization requirement');
+        });
+
+        test.each([
+            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_POLICY_WORK_ARRANGEMENT, {newValue: true, oldValue: false}, getPolicyWorkArrangementMessage],
+            [
+                CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MEMBER_WORK_ARRANGEMENT,
+                {accountID: 1, email: 'member@test.com', name: 'Member One', newValue: true, oldValue: false},
+                getUpdatedMemberWorkArrangementMessage,
+            ],
+            [
+                CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_OFFICE_LOCATION,
+                {officeID: 'OFFICE1', name: 'Headquarters', address: {addressStreet: '88 Kearny St', city: 'San Francisco', state: 'CA', zipCode: '94108', country: 'US'}},
+                getAddedOfficeLocationMessage,
+            ],
+            [
+                CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_OFFICE_LOCATION,
+                {officeID: 'OFFICE1', name: 'HQ', updatedField: CONST.POLICY.OFFICE_LOCATION_FIELD.NAME, newValue: 'HQ', oldValue: 'Headquarters'},
+                getUpdatedOfficeLocationMessage,
+            ],
+            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_OFFICE_LOCATION, {officeID: 'OFFICE1', name: 'Headquarters'}, getDeletedOfficeLocationMessage],
+            [
+                CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_EMPLOYEE_OFFICE_LOCATION,
+                {accountID: 1, email: 'member@test.com', name: 'Member One', officeID: 'OFFICE2', officeName: 'New Jersey Office', oldOfficeID: '', oldOfficeName: ''},
+                getUpdatedEmployeeOfficeLocationMessage,
+            ],
+        ] as const)('%s parent action', (actionName, originalMessage, getMessage) => {
+            // Given a thread on a work arrangement or office location change log, whose stored text is Auth's English message
+            const thread: Report = createWorkspaceThread(171);
+            const parentId = String(thread.parentReportID);
+            const actionId = String(thread.parentReportActionID);
+            const parentAction: ReportAction = {
+                ...createRandomReportAction(171),
+                actionName,
+                reportActionID: actionId,
+                message: [{type: 'COMMENT', text: 'stored message', html: 'stored message'}],
+                originalMessage,
+            };
+
+            // When the thread is named after that change log
+            const name = computeReportName(
+                thread,
+                emptyCollections.reports,
+                emptyCollections.policies,
+                undefined,
+                undefined,
+                participantsPersonalDetails,
+                {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentId}`]: {[actionId]: parentAction}},
+                currentUserAccountID,
+            );
+
+            // Then the name reads the same as the in-chat change log rather than the stored text
+            expect(name).toBe(getMessage(translateLocal, parentAction));
+            expect(name).not.toBe('stored message');
         });
 
         test('UPDATE_REQUIRES_TAG parent action', () => {
@@ -1692,6 +1933,73 @@ describe('ReportNameUtils', () => {
         });
     });
 
+    describe('computeReportName - invoices', () => {
+        const invoiceRoomID = '990201';
+        const createInvoice = (reportName: string): Report => ({
+            reportID: '990202',
+            type: CONST.REPORT.TYPE.INVOICE,
+            chatReportID: invoiceRoomID,
+            ownerAccountID: currentUserAccountID,
+            reportName,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            total: 100,
+            currency: 'USD',
+        });
+
+        beforeAll(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${invoiceRoomID}`, {
+                reportID: invoiceRoomID,
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.INVOICE,
+                invoiceReceiver: {type: CONST.REPORT.INVOICE_RECEIVER_TYPE.INDIVIDUAL, accountID: 1},
+            });
+            await waitForBatchedUpdates();
+        });
+
+        it('shows the stored name of an invoice sent from NewDot', () => {
+            // Given an invoice with an invoice room and the name Auth stored when it was sent
+            const invoice = createInvoice('Invoice #R00SK9Qpc9BY');
+
+            // When its name is computed
+            const name = computeReportName(invoice, emptyCollections.reports, emptyCollections.policies, undefined, undefined, participantsPersonalDetails, emptyCollections.reportActions);
+
+            // Then it shows the stored name, so the sender and the receiver see the same name as Auth
+            expect(name).toBe('Invoice #R00SK9Qpc9BY');
+        });
+
+        it('shows the stored name of an invoice linked to a bill', () => {
+            // Given an invoice with an invoice room and a link to a bill, with a name the user chose
+            const invoice = createInvoice('Office chairs for March');
+            const billLinkNVPs = {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${invoice.reportID}`]: {billID: '990203'}} satisfies Record<string, ReportNameValuePairs>;
+
+            // When its name is computed
+            const name = computeReportName(
+                invoice,
+                emptyCollections.reports,
+                emptyCollections.policies,
+                undefined,
+                billLinkNVPs,
+                participantsPersonalDetails,
+                emptyCollections.reportActions,
+            );
+
+            // Then it shows the stored name, because a bill link doesn't change how an invoice is named
+            expect(name).toBe('Office chairs for March');
+        });
+
+        it('shows the payer and amount for an invoice sent from NewDot with an empty stored name', () => {
+            // Given an invoice with an invoice room and an empty stored name
+            const invoice = createInvoice('');
+
+            // When its name is computed
+            const name = computeReportName(invoice, emptyCollections.reports, emptyCollections.policies, undefined, undefined, participantsPersonalDetails, emptyCollections.reportActions);
+
+            // Then it falls back to the name built from the payer, because there is no stored name to show
+            expect(name.replaceAll(/\s+/g, ' ')).toContain('Ragnar Lothbrok owes');
+        });
+    });
+
     describe('buildReportNameFromParticipantNames', () => {
         test('Excludes current user and uses short names for multiple participants', () => {
             const report = createMock<Report>({
@@ -1744,6 +2052,7 @@ describe('ReportNameUtils', () => {
                 policy: undefined,
                 currentUserAccountID,
                 translate: translateLocal,
+                formatPhoneNumber,
             });
 
             expect(name).toBe('Personal Workspace');
@@ -1764,6 +2073,7 @@ describe('ReportNameUtils', () => {
                 policy: undefined,
                 currentUserAccountID,
                 translate: translateLocal,
+                formatPhoneNumber,
             });
 
             const normalizedName = name?.replaceAll('\u00A0', ' ');
@@ -1775,7 +2085,7 @@ describe('ReportNameUtils', () => {
                 reportID: 'invoice-chat-3',
                 invoiceReceiver: {type: CONST.REPORT.INVOICE_RECEIVER_TYPE.INDIVIDUAL, accountID: 1},
             };
-            const name = getInvoicePayerName(report, translateLocal, participantsPersonalDetails['1']);
+            const name = getInvoicePayerName(report, translateLocal, formatPhoneNumber, participantsPersonalDetails['1']);
 
             const normalizedName = name?.replaceAll('\u00A0', ' ');
             expect(normalizedName).toBe('Ragnar Lothbrok');
@@ -1795,6 +2105,7 @@ describe('ReportNameUtils', () => {
                 policy: undefined,
                 currentUserAccountID,
                 translate: translateWithHiddenMarker,
+                formatPhoneNumber,
             });
 
             expect(name).toBe('HiddenMarker');
@@ -1807,7 +2118,7 @@ describe('ReportNameUtils', () => {
                 invoiceReceiver: {type: CONST.REPORT.INVOICE_RECEIVER_TYPE.INDIVIDUAL, accountID: 424242},
             };
 
-            const name = getInvoicePayerName(report, translateWithHiddenMarker, null);
+            const name = getInvoicePayerName(report, translateWithHiddenMarker, formatPhoneNumber, null);
 
             expect(name).toBe('HiddenMarker');
         });
@@ -1828,6 +2139,7 @@ describe('ReportNameUtils', () => {
                 policy: undefined,
                 currentUserAccountID,
                 translate: translateWithUnavailableMarker,
+                formatPhoneNumber,
             });
 
             expect(name).toBe('UnavailableMarker');
@@ -1849,6 +2161,7 @@ describe('ReportNameUtils', () => {
                 policy: undefined,
                 currentUserAccountID,
                 translate: translateWithUnavailableMarker,
+                formatPhoneNumber,
             });
 
             expect(name).toBe('UnavailableMarker');
@@ -1863,7 +2176,7 @@ describe('ReportNameUtils', () => {
                 invoiceReceiver: {type: CONST.REPORT.INVOICE_RECEIVER_TYPE.BUSINESS, policyID: 'missing-policy'},
             };
 
-            const name = getInvoicePayerName(report, translateWithUnavailableMarker, null);
+            const name = getInvoicePayerName(report, translateWithUnavailableMarker, formatPhoneNumber, null);
 
             expect(name).toBe('UnavailableMarker');
         });
@@ -1876,7 +2189,7 @@ describe('ReportNameUtils', () => {
                 reportName: 'Fallback Report Name',
             });
 
-            const name = getPolicyExpenseChatName({report, personalDetailsList: participantsPersonalDetails, translate: translateLocal});
+            const name = getPolicyExpenseChatName({report, personalDetailsList: participantsPersonalDetails, translate: translateLocal, formatPhoneNumber});
             expect(name).toBe(translate(CONST.LOCALES.EN, 'workspace.common.policyExpenseChatName', 'Ragnar Lothbrok'));
         });
 
@@ -1886,7 +2199,7 @@ describe('ReportNameUtils', () => {
                 reportName: 'Fallback Report Name',
             });
 
-            const name = getPolicyExpenseChatName({report, personalDetailsList: participantsPersonalDetails, translate: translateLocal});
+            const name = getPolicyExpenseChatName({report, personalDetailsList: participantsPersonalDetails, translate: translateLocal, formatPhoneNumber});
             expect(name).toBe(translate(CONST.LOCALES.EN, 'workspace.common.policyExpenseChatName', 'floki'));
         });
 
@@ -1896,7 +2209,7 @@ describe('ReportNameUtils', () => {
                 reportName: 'Fallback Report Name',
             });
 
-            const name = getPolicyExpenseChatName({report, personalDetailsList: {}, translate: translateLocal});
+            const name = getPolicyExpenseChatName({report, personalDetailsList: {}, translate: translateLocal, formatPhoneNumber});
             expect(name).toBe('Fallback Report Name');
         });
 
@@ -1906,7 +2219,7 @@ describe('ReportNameUtils', () => {
             const translateWithMarker: LocalizedTranslate = (path, ...parameters) =>
                 path === 'workspace.common.policyExpenseChatName' ? `PolicyMarker:${String(parameters.at(0))}` : translateLocal(path, ...parameters);
 
-            const name = getPolicyExpenseChatName({report, personalDetailsList: participantsPersonalDetails, translate: translateWithMarker});
+            const name = getPolicyExpenseChatName({report, personalDetailsList: participantsPersonalDetails, translate: translateWithMarker, formatPhoneNumber});
             expect(name).toBe('PolicyMarker:Ragnar Lothbrok');
         });
     });
@@ -2088,6 +2401,7 @@ describe('ReportNameUtils', () => {
                 convertToDisplayString,
                 personalDetailsList: undefined,
                 linkedTransactions: [],
+                formatPhoneNumber,
             });
             expect(reportName).toContain('HiddenMarker');
         });
@@ -2116,6 +2430,7 @@ describe('ReportNameUtils', () => {
                 personalDetailsList: participantsPersonalDetails,
                 linkedTransactions: [],
                 translate: translateLocal,
+                formatPhoneNumber,
                 convertToDisplayString,
             });
             expect(reportName?.replaceAll(/\s+/g, ' ')).toContain('Ragnar Lothbrok');
@@ -2147,6 +2462,7 @@ describe('ReportNameUtils', () => {
                 personalDetailsList: undefined,
                 linkedTransactions: [],
                 translate: translateLocal,
+                formatPhoneNumber,
                 convertToDisplayString,
             });
 
@@ -2196,6 +2512,7 @@ describe('ReportNameUtils', () => {
                 personalDetailsList: undefined,
                 linkedTransactions: [],
                 translate: translateLocal,
+                formatPhoneNumber,
                 convertToDisplayString,
             });
 
@@ -2259,6 +2576,7 @@ describe('ReportNameUtils', () => {
                 personalDetailsList: undefined,
                 linkedTransactions: [nonReimbursableTransaction],
                 translate: translateLocal,
+                formatPhoneNumber,
                 convertToDisplayString,
             });
 
@@ -2316,6 +2634,7 @@ describe('ReportNameUtils', () => {
                 personalDetailsList: undefined,
                 linkedTransactions: [],
                 translate: translateWithUnavailableMarker,
+                formatPhoneNumber,
                 convertToDisplayString,
             });
 
@@ -2471,6 +2790,7 @@ describe('ReportNameUtils', () => {
                 translate: translateLocal,
                 reportTransactions: {},
                 isTrackIntentUser: false,
+                formatPhoneNumber,
                 rules: undefined,
             });
             expect(nameWithMatchingID).toBe(CONST.CONCIERGE_DISPLAY_NAME);
@@ -2489,6 +2809,7 @@ describe('ReportNameUtils', () => {
                 translate: translateLocal,
                 reportTransactions: {},
                 isTrackIntentUser: false,
+                formatPhoneNumber,
                 rules: undefined,
             });
             expect(nameWithDifferentID).not.toBe(CONST.CONCIERGE_DISPLAY_NAME);

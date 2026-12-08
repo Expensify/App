@@ -5,7 +5,8 @@ import {useMoneyReportTransactionThread} from '@components/MoneyReportTransactio
 
 import useHoldRejectActions from '@hooks/useHoldRejectActions';
 
-import {changeMoneyRequestHoldStatus, isDM} from '@libs/ReportUtils';
+import {changeMoneyRequestHoldStatus} from '@libs/actions/IOU/Hold';
+import {isDM} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -71,6 +72,10 @@ jest.mock('@libs/ReportUtils', () => ({
     __esModule: true,
     isCurrentUserSubmitter: jest.fn(() => false),
     isDM: jest.fn(() => false),
+}));
+
+jest.mock('@libs/actions/IOU/Hold', () => ({
+    __esModule: true,
     changeMoneyRequestHoldStatus: jest.fn(),
 }));
 
@@ -160,6 +165,7 @@ describe('useHoldRejectActions - report-level reject', () => {
     it('opens the hold educational modal for DM expenses instead of bypassing it', async () => {
         jest.mocked(isDM).mockReturnValue(true);
         jest.mocked(useMoneyReportTransactionThread).mockReturnValue({
+            isSingleExpenseTableView: false,
             iouTransactionID: undefined,
             // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- minimal stub so HOLD onSelected can run
             requestParentReportAction: {reportActionID: 'parent-action-1', actionName: CONST.REPORT.ACTIONS.TYPE.IOU} as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>,
