@@ -20,6 +20,7 @@ import type {AnyRequest} from '@src/types/onyx/Request';
 
 import Onyx from 'react-native-onyx';
 
+import getOnyxValue from '../utils/getOnyxValue';
 import OnyxUpdateMockUtils from '../utils/OnyxUpdateMockUtils';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
@@ -65,6 +66,19 @@ const update5 = OnyxUpdateMockUtils.createUpdate(5);
 const update6 = OnyxUpdateMockUtils.createUpdate(6);
 const update7 = OnyxUpdateMockUtils.createUpdate(7);
 const update8 = OnyxUpdateMockUtils.createUpdate(8);
+
+const commentReportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}1` as const;
+const pendingComment = {comment1: {reportActionID: 'comment1', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}};
+const sentComment = {comment1: {reportActionID: 'comment1'}};
+
+// An AddComment response whose successData clears the pending flag. Only the client knows that data, so no catch-up carries it.
+function createAddCommentUpdate(lastUpdateID: number, previousUpdateID: number) {
+    const successData = [{onyxMethod: Onyx.METHOD.MERGE, key: commentReportActionsKey, value: {comment1: {pendingAction: null}}}];
+    return {
+        ...OnyxUpdateMockUtils.createUpdate(lastUpdateID, successData, previousUpdateID),
+        response: {jsonCode: 200, previousUpdateID, lastUpdateID, onyxData: []},
+    };
+}
 
 describe('OnyxUpdateManager', () => {
     let lastUpdateIDAppliedToClient = 1;
@@ -655,6 +669,179 @@ describe('OnyxUpdateManager', () => {
         // Then update4 is applied after the catch-up instead of being dropped
         expect(ApplyUpdates.applyUpdates).toHaveBeenCalledWith({[update4.lastUpdateID]: update4});
         expect(lastUpdateIDAppliedToClient).toBe(4);
+    });
+
+    it('should still apply the successData of a held HTTPS update that the queued catch-up already covered', async () => {
+        // Given an offline comment still marked as pending, and a WRITE staged for the deferred flush
+        const reportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}1` as const;
+        await Onyx.set(reportActionsKey, {comment1: {reportActionID: 'comment1', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}});
+        await ActualOnyxUpdates.apply({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: 1,
+            lastUpdateID: 2,
+            request: {command: 'AddComment', data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}},
+            response: {jsonCode: 200, onyxData: []},
+        });
+        await waitForBatchedUpdates();
+
+        // Given the comment's own AddComment response arrives with a gap, so it is deferred. Its successData clears the
+        // pending flag, which only the client knows about, so no server update carries it.
+        const commentSuccessData = [{onyxMethod: Onyx.METHOD.MERGE, key: reportActionsKey, value: {comment1: {pendingAction: null}}}];
+        const addCommentUpdate = {
+            ...OnyxUpdateMockUtils.createUpdate(4, commentSuccessData, 3),
+            response: {jsonCode: 200, previousUpdateID: 3, lastUpdateID: 4, onyxData: []},
+        };
+
+        // When the gap fetch's catch-up reaches past the deferred update and is queued behind the staged WRITE
+        const catchUpResponse = {jsonCode: 200, previousUpdateID: 2, lastUpdateID: 5, onyxData: []};
+        App.getMissingOnyxUpdates.mockImplementationOnce(async () => {
+            await ActualOnyxUpdates.apply({
+                type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+                previousUpdateID: 2,
+                lastUpdateID: 5,
+                request: {command: 'GetMissingOnyxMessages', data: {updateIDFrom: 2, updateIDTo: 3}},
+                response: catchUpResponse,
+            });
+            return catchUpResponse;
+        });
+        OnyxUpdateManager.handleMissingOnyxUpdates(addCommentUpdate);
+        await OnyxUpdateManager.queryPromise;
+
+        // When the staged updates flush and the held update replays behind a watermark that already covers it
+        await flushQueue();
+        await waitForBatchedUpdates();
+
+        // Then the comment is no longer pending, because the request's successData still lands
+        const reportActions = await getOnyxValue(reportActionsKey);
+        expect(reportActions).toEqual({comment1: {reportActionID: 'comment1'}});
+        expect(lastUpdateIDAppliedToClient).toBe(5);
+    });
+
+    it('should apply the successData of a deferred update only after the escalated ReconnectApp covers it', async () => {
+        // Given a pending comment whose AddComment response arrives with a gap, so it is deferred
+        await Onyx.set(commentReportActionsKey, pendingComment);
+        App.mockValues.missingOnyxUpdatesResponse = {jsonCode: 200, onyxData: []};
+
+        // When the gap fetch makes no progress, so the manager escalates to a ReconnectApp and clears the deferred updates
+        OnyxUpdateManager.handleMissingOnyxUpdates(createAddCommentUpdate(3, 2));
+        await OnyxUpdateManager.queryPromise;
+        await waitForBatchedUpdates();
+
+        // Then the comment stays pending, because successData must land after the server data the ReconnectApp brings
+        expect(App.reconnectApp).toHaveBeenCalledTimes(1);
+        expect(await getOnyxValue(commentReportActionsKey)).toEqual(pendingComment);
+
+        // When the ReconnectApp response moves the client past the deferred update
+        await Onyx.set(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 3);
+        await waitForBatchedUpdates();
+
+        // Then the request's successData lands and the comment is no longer pending
+        expect(await getOnyxValue(commentReportActionsKey)).toEqual(sentComment);
+    });
+
+    it('should apply the successData of an update that arrives during the stalled-fetch back-off once the client covers it', async () => {
+        // Given a gap fetch that stalled and escalated, so further fetches from this client state back off
+        App.mockValues.missingOnyxUpdatesResponse = {jsonCode: 200, onyxData: []};
+        OnyxUpdateManager.handleMissingOnyxUpdates(update3);
+        await OnyxUpdateManager.queryPromise;
+        await Onyx.set(commentReportActionsKey, pendingComment);
+
+        // When a pending comment's AddComment response arrives with a gap during the back-off, so it is never deferred
+        OnyxUpdateManager.handleMissingOnyxUpdates(createAddCommentUpdate(5, 4));
+        await OnyxUpdateManager.queryPromise;
+        await waitForBatchedUpdates();
+
+        // Then no new fetch runs and the comment stays pending until the server data arrives
+        expect(App.getMissingOnyxUpdates).toHaveBeenCalledTimes(1);
+        expect(await getOnyxValue(commentReportActionsKey)).toEqual(pendingComment);
+
+        // When the escalated ReconnectApp moves the client past that update
+        await Onyx.set(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 5);
+        await waitForBatchedUpdates();
+
+        // Then the request's successData lands and the comment is no longer pending
+        expect(await getOnyxValue(commentReportActionsKey)).toEqual(sentComment);
+    });
+
+    it('should apply the successData of a deferred update dropped between two gaps once the catch-up covers it', async () => {
+        // Given a pending comment, and a first gap fetch that moves the client only to 2
+        await Onyx.set(commentReportActionsKey, pendingComment);
+        App.getMissingOnyxUpdates.mockImplementationOnce(async () => {
+            await Onyx.set(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 2);
+        });
+
+        // When the comment's AddComment response (4, after the missing 3) and a later update (7, after the missing 6) are
+        // deferred, so validation finds two gaps and keeps only the update after the last one
+        OnyxUpdateManager.handleMissingOnyxUpdates(createAddCommentUpdate(4, 3));
+        OnyxUpdateManager.handleMissingOnyxUpdates(update7);
+        await OnyxUpdateManager.queryPromise;
+        await waitForBatchedUpdates();
+
+        // Then the second fetch covers both gaps, the comment's successData still lands, and the later update applies
+        expect(App.getMissingOnyxUpdates).toHaveBeenNthCalledWith(2, 2, 6);
+        expect(await getOnyxValue(commentReportActionsKey)).toEqual(sentComment);
+        expect(lastUpdateIDAppliedToClient).toBe(7);
+    });
+
+    it('should not apply held successData from a previous session after the user signs out', async () => {
+        // Given a pending comment whose deferred AddComment response is held after a stalled fetch escalated
+        await Onyx.set(commentReportActionsKey, pendingComment);
+        App.mockValues.missingOnyxUpdatesResponse = {jsonCode: 200, onyxData: []};
+        OnyxUpdateManager.handleMissingOnyxUpdates(createAddCommentUpdate(3, 2));
+        await OnyxUpdateManager.queryPromise;
+
+        // When the user signs out, which clears the watermark, and the next session moves the watermark past the held update
+        await Onyx.set(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, null);
+        await Onyx.set(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 3);
+        await waitForBatchedUpdates();
+
+        // Then the previous session's successData is not written
+        expect(await getOnyxValue(commentReportActionsKey)).toEqual(pendingComment);
+    });
+
+    it('should store held request data without the server data, and remove it once applied', async () => {
+        // Given a pending comment whose AddComment response arrives with a gap
+        await Onyx.set(commentReportActionsKey, pendingComment);
+        App.mockValues.missingOnyxUpdatesResponse = {jsonCode: 200, onyxData: []};
+        const addCommentUpdate = createAddCommentUpdate(3, 2);
+
+        // When the gap fetch stalls and the deferred response is held for the escalated ReconnectApp
+        OnyxUpdateManager.handleMissingOnyxUpdates(addCommentUpdate);
+        await OnyxUpdateManager.queryPromise;
+        await waitForBatchedUpdates();
+
+        // Then the held request data is stored, so an app restart does not lose it. The server data is left out, because
+        // the catch-up brings it back.
+        const heldRequestData = await getOnyxValue(ONYXKEYS.ONYX_UPDATES_HELD_REQUEST_DATA);
+        expect(heldRequestData?.[3]?.request?.successData).toEqual(addCommentUpdate.request?.successData);
+        expect(heldRequestData?.[3]?.response).toEqual({jsonCode: 200, previousUpdateID: 2, lastUpdateID: 3});
+
+        // When the ReconnectApp response moves the client past it
+        await Onyx.set(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 3);
+        await waitForBatchedUpdates();
+
+        // Then the applied entry is gone from storage, so a later run does not apply it again
+        expect(await getOnyxValue(ONYXKEYS.ONYX_UPDATES_HELD_REQUEST_DATA)).toEqual({});
+    });
+
+    it('should apply request data held by a previous app run once the client covers it', async () => {
+        // Given a pending comment and its request data, stored by a previous app run that closed before the catch-up landed
+        await Onyx.set(commentReportActionsKey, pendingComment);
+        const {request, lastUpdateID, previousUpdateID, type} = createAddCommentUpdate(3, 2);
+        await Onyx.set(ONYXKEYS.ONYX_UPDATES_HELD_REQUEST_DATA, {[lastUpdateID]: {type, lastUpdateID, previousUpdateID, request, response: {jsonCode: 200, previousUpdateID, lastUpdateID}}});
+
+        // When the app starts again and the catch-up moves the client past the stored update
+        jest.isolateModules(() => {
+            // The reloaded module reads the same store, like a restarted app reads the same disk.
+            jest.doMock('react-native-onyx', () => ({__esModule: true, default: Onyx}));
+            require('@userActions/OnyxUpdateManager/utils/HeldRequestData');
+        });
+        await waitForBatchedUpdates();
+        await Onyx.set(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 3);
+        await waitForBatchedUpdates();
+
+        // Then the stored successData lands and the comment is no longer pending
+        expect(await getOnyxValue(commentReportActionsKey)).toEqual(sentComment);
     });
 
     it('should apply every held batch when two catch-ups queue behind the same staged WRITE flush', async () => {
