@@ -3,8 +3,6 @@
  * with the user's choice, but switching to Classic and signing out happen in New Expensify, whose API requests don't carry cookies,
  * so New Expensify writes the cookie itself for those two flows.
  */
-import {getOldDotURLFromEnvironment} from '@libs/Environment/Environment';
-import type Environment from '@libs/Environment/getEnvironment/types';
 import Log from '@libs/Log';
 
 import CONFIG from '@src/CONFIG';
@@ -29,27 +27,13 @@ function getExperienceCookieDomain(): string {
     return `.${getHostnameWithoutWWW(CONFIG.EXPENSIFY.EXPENSIFY_URL)}`;
 }
 
-function isEnvironment(value: string): value is Environment {
-    return Object.values<string>(CONST.ENVIRONMENT).includes(value);
-}
-
-/**
- * The host that serves both products is the Expensify Classic host of the build's environment without `www.`, for example `expensify.com` in production.
- */
-function getSharedProductHost(): string | undefined {
-    if (!isEnvironment(CONFIG.ENVIRONMENT)) {
-        return undefined;
-    }
-    return getHostnameWithoutWWW(getOldDotURLFromEnvironment(CONFIG.ENVIRONMENT));
-}
-
 /**
  * New Expensify on its own hosts (new.expensify.com, dev.new.expensify.com) doesn't use the cookie, so the host has to match exactly.
  * The cookie domain check stops a build with a mismatched EXPENSIFY_URL from writing a cookie for a different environment's domain.
  */
 const isSharedProductHost: IsSharedProductHost = () => {
     const hostname = window.location.hostname;
-    if (hostname !== getSharedProductHost()) {
+    if (hostname !== __SHARED_PRODUCT_HOST__) {
         return false;
     }
 

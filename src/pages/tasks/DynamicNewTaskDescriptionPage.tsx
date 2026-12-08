@@ -1,7 +1,6 @@
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapperWithRef from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TextInput from '@components/TextInput';
@@ -27,7 +26,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/NewTaskForm';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -35,7 +33,7 @@ import {View} from 'react-native';
 function DynamicNewTaskDescriptionPage() {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const [task, taskMetadata] = useOnyx(ONYXKEYS.TASK);
+    const [task] = useOnyx(ONYXKEYS.TASK);
     const {inputCallbackRef, inputRef} = useAutoFocusInput();
     const accountIDToName = useMentionedAccountIDToNameMap(task?.description);
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.NEW_TASK_DESCRIPTION.path);
@@ -55,10 +53,6 @@ function DynamicNewTaskDescriptionPage() {
 
         return errors;
     };
-
-    if (isLoadingOnyxValue(taskMetadata)) {
-        return <FullScreenLoadingIndicator onGoBack={goBack} />;
-    }
 
     return (
         <ScreenWrapper
