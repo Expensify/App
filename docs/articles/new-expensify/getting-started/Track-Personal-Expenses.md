@@ -167,7 +167,7 @@ Popular options:
 - [Tags](https://help.expensify.com/articles/new-expensify/workspaces/Create-expense-tags)
 - [Taxes](https://help.expensify.com/articles/new-expensify/workspaces/Track-taxes)
 
-**Note:** [Distance rates](https://help.expensify.com/articles/new-expensify/workspaces/Set-distance-rates) is already enabled, so you don't need to enable it.
+**Note:** [Distance rates](/articles/new-expensify/workspaces/Set-distance-rates) is already enabled, so you don't need to enable it.
 
 To enable a feature:
 1. Go to **More features** in the left-hand menu.
