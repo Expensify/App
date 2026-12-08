@@ -192,7 +192,25 @@ jobs:
       - name: Cherry-pick the E/App version-bump to target branch
         run: |
           git switch ${{ inputs.TARGET }}
-          git cherry-pick -S -x --mainline 1 --strategy=recursive -Xtheirs ${{ steps.getVersionBumpCommit.outputs.VERSION_BUMP_SHA }}
+          if ! git cherry-pick -S -x --mainline 1 --strategy=recursive -Xtheirs ${{ steps.getVersionBumpCommit.outputs.VERSION_BUMP_SHA }}; then
+            # The version bump edits android/app/build.gradle.kts, which the target branch lacks until the Kotlin DSL migration
+            # is deployed to it, so write the new version to its Groovy build.gradle instead.
+            # Remove this once production has android/app/build.gradle.kts.
+            if [[ "$(git diff --name-only --diff-filter=U)" != 'android/app/build.gradle.kts' || ! -f android/app/build.gradle ]]; then
+              exit 1
+            fi
+            BUMPED_BUILD_GRADLE="$(git show ${{ steps.getVersionBumpCommit.outputs.VERSION_BUMP_SHA }}:android/app/build.gradle.kts)"
+            VERSION_CODE="$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+)$/\1/p' <<< "$BUMPED_BUILD_GRADLE")"
+            VERSION_NAME="$(sed -nE 's/^[[:space:]]*versionName = "([0-9.-]+)"$/\1/p' <<< "$BUMPED_BUILD_GRADLE")"
+            if [[ -z "$VERSION_CODE" || -z "$VERSION_NAME" ]]; then
+              echo "::error::❌ Could not read the new version from android/app/build.gradle.kts"
+              exit 1
+            fi
+            git rm -q android/app/build.gradle.kts
+            sed -i -E "s/versionCode [0-9]+/versionCode $VERSION_CODE/; s/versionName \"[0-9.-]+\"/versionName \"$VERSION_NAME\"/" android/app/build.gradle
+            git add android/app/build.gradle
+            GIT_EDITOR=true git cherry-pick --continue
+          fi
           git commit --amend -m "$(git log -1 --pretty=%B)" -m "(cherry-picked to ${{ inputs.TARGET }} by ${{ github.actor }})"
 
       - name: Update the Mobile-Expensify submodule on E/App target branch
