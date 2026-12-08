@@ -1,5 +1,5 @@
 import PrevNextButtons from '@components/PrevNextButtons';
-import {useSearchResultsContext} from '@components/Search/SearchContext';
+import {useSearchResultsUIContext} from '@components/Search/SearchContext';
 
 import useFilterPendingDeleteReports from '@hooks/useFilterPendingDeleteReports';
 import useLocalize from '@hooks/useLocalize';
@@ -278,7 +278,7 @@ function MoneyRequestReportNavigation({reportID, shouldDisplayNarrowVersion}: Mo
     // Fast-path source: pre-computed IDs from the search context. The heavier useSearchSections
     // subscription is deferred to the standalone child rendered by the content component, which mounts
     // it only on the slow path (pagination/loading or no context list).
-    const {sortedReportIDs} = useSearchResultsContext();
+    const {sortedReportIDs} = useSearchResultsUIContext();
     const contextReports = useFilterPendingDeleteReports(sortedReportIDs).filter(isNavigableReportID);
 
     const isLiveGuardSatisfied = isExpenseReportSearch && snapshotGuard.hasMultiple && snapshotGuard.includesReport;

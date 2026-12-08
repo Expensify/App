@@ -39,7 +39,8 @@ jest.mock('@components/Navigation/FlatNavigationBar/useShouldUseFlatNavigationBa
 jest.mock('@hooks/useResponsiveLayout', () => () => ({shouldUseNarrowLayout: false}));
 jest.mock('@components/Navigation/useSearchLoadingBarVisibility', () => () => false);
 jest.mock('@components/Search/SearchContext', () => ({
-    useSearchResultsContext: () => ({lastSearchType: undefined, currentSearchResults: undefined}),
+    useSearchResultsContext: () => ({currentSearchResults: undefined}),
+    useSearchResultsUIContext: () => ({lastSearchType: undefined}),
     useSearchResultsActions: () => ({setLastSearchType: () => {}}),
 }));
 // Jest resolves the native variant, which does nothing, so the web one is loaded by its file name.

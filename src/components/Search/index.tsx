@@ -133,7 +133,15 @@ import useShouldShowBulkActionBar from './hooks/useShouldShowBulkActionBar';
 import SearchChartView from './SearchChartView';
 import SearchChartWrapper from './SearchChartWrapper';
 import SearchColumnPinItems from './SearchColumnPinItems';
-import {useSearchQueryActions, useSearchQueryContext, useSearchResultsActions, useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from './SearchContext';
+import {
+    useSearchQueryActions,
+    useSearchQueryContext,
+    useSearchResultsActions,
+    useSearchResultsContext,
+    useSearchResultsUIContext,
+    useSearchSelectionActions,
+    useSearchSelectionContext,
+} from './SearchContext';
 import {useRegisterSearchScrollView, useSearchListScrollLockStyle} from './SearchListScrollLockContext';
 import {useMarkSearchResultsReady} from './SearchResultsSwap';
 import {SearchScopeProvider} from './SearchScopeProvider';
@@ -196,7 +204,8 @@ function Search({
 
     const {markReportRHPWidth} = useWideRHPActions();
     const {currentSearchHash, currentSearchKey, shouldResetSearchQuery, suggestedSearches} = useSearchQueryContext();
-    const {lastSearchType, shouldUseLiveData} = useSearchResultsContext();
+    const {shouldUseLiveData} = useSearchResultsContext();
+    const {lastSearchType} = useSearchResultsUIContext();
 
     const {setShouldResetSearchQuery} = useSearchQueryActions();
     const {setShouldShowFiltersBarLoading} = useSearchResultsActions();

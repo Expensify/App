@@ -5,6 +5,7 @@ import {
     SearchQueryContext,
     SearchResultsActionsContext,
     SearchResultsContext,
+    SearchResultsUIContext,
     SearchRowSelectionActionsContext,
     SearchSelectionActionsContext,
     SearchSelectionClearGenerationContext,
@@ -28,6 +29,10 @@ function useSearchQueryActions() {
 
 function useSearchResultsContext() {
     return useContext(SearchResultsContext);
+}
+
+function useSearchResultsUIContext() {
+    return useContext(SearchResultsUIContext);
 }
 
 function useSearchResultsActions() {
@@ -58,6 +63,7 @@ export {
     SearchQueryContext,
     SearchQueryActionsContext,
     SearchResultsContext,
+    SearchResultsUIContext,
     SearchResultsActionsContext,
     SearchShouldUseLiveDataContext,
     SearchSelectionContext,
@@ -65,6 +71,7 @@ export {
     useSearchQueryContext,
     useSearchQueryActions,
     useSearchResultsContext,
+    useSearchResultsUIContext,
     useSearchResultsActions,
     useSearchSelectionContext,
     useSearchSelectionActions,

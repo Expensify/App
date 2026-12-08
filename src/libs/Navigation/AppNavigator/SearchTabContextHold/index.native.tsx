@@ -1,4 +1,12 @@
-import {SearchQueryContext, SearchResultsContext, SearchShouldUseLiveDataContext, useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
+import {
+    SearchQueryContext,
+    SearchResultsContext,
+    SearchResultsUIContext,
+    SearchShouldUseLiveDataContext,
+    useSearchQueryContext,
+    useSearchResultsContext,
+    useSearchResultsUIContext,
+} from '@components/Search/SearchContext';
 
 import useHasTabBeenShown from '@hooks/useHasTabBeenShown';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -19,6 +27,7 @@ import type SearchTabContextHoldProps from './types';
 function SearchTabContextHold({shouldHoldWhenHidden, children}: SearchTabContextHoldProps) {
     const query = useSearchQueryContext();
     const results = useSearchResultsContext();
+    const resultsUI = useSearchResultsUIContext();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const hasSpendBeenShown = useHasTabBeenShown(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
     const shouldHold = shouldUseNarrowLayout && !hasSpendBeenShown && shouldHoldWhenHidden;
@@ -27,19 +36,21 @@ function SearchTabContextHold({shouldHoldWhenHidden, children}: SearchTabContext
     const [heldContexts, setHeldContexts] = useState<SearchTabHold>();
     const isHeldQueryCurrent = heldContexts?.query.currentSearchHash === query.currentSearchHash;
     if (shouldHold && (!heldContexts || !isHeldQueryCurrent)) {
-        setHeldContexts({query, results});
+        setHeldContexts({query, results, resultsUI});
     } else if (!shouldHold && heldContexts) {
         setHeldContexts(undefined);
     }
 
-    const providedContexts = shouldHold && heldContexts ? heldContexts : {query, results};
+    const providedContexts = shouldHold && heldContexts ? heldContexts : {query, results, resultsUI};
 
     // Snapshot reads use the live data flag directly, so it is held with the results.
     return (
         <SearchQueryContext value={providedContexts.query}>
             <SearchShouldUseLiveDataContext value={providedContexts.results.shouldUseLiveData}>
                 <SearchResultsContext value={providedContexts.results}>
-                    <SearchTabHoldContext value={shouldHold ? heldContexts : undefined}>{children}</SearchTabHoldContext>
+                    <SearchResultsUIContext value={providedContexts.resultsUI}>
+                        <SearchTabHoldContext value={shouldHold ? heldContexts : undefined}>{children}</SearchTabHoldContext>
+                    </SearchResultsUIContext>
                 </SearchResultsContext>
             </SearchShouldUseLiveDataContext>
         </SearchQueryContext>

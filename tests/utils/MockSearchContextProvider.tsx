@@ -3,6 +3,7 @@ import {
     SearchQueryContext,
     SearchResultsActionsContext,
     SearchResultsContext,
+    SearchResultsUIContext,
     SearchSelectionActionsContext,
     SearchSelectionContext,
 } from '@components/Search/SearchContext';
@@ -13,6 +14,7 @@ import type {
     SearchQueryContextValue,
     SearchResultsActionsValue,
     SearchResultsContextValue,
+    SearchResultsUIContextValue,
     SearchSelectionActionsValue,
     SearchSelectionContextValue,
     SearchStateContextValue,
@@ -33,6 +35,7 @@ type MockSearchContextProviderProps = {
 function splitState(value: SearchStateContextValue): {
     query: SearchQueryContextValue;
     results: SearchResultsContextValue;
+    resultsUI: SearchResultsUIContextValue;
     selection: SearchSelectionContextValue;
 } {
     return {
@@ -51,6 +54,8 @@ function splitState(value: SearchStateContextValue): {
             currentSearchTransactionsByReportID: value.currentSearchTransactionsByReportID,
             currentSearchViolations: value.currentSearchViolations,
             shouldUseLiveData: value.shouldUseLiveData,
+        },
+        resultsUI: {
             sortedReportIDs: value.sortedReportIDs,
             shouldShowFiltersBarLoading: value.shouldShowFiltersBarLoading,
             lastSearchType: value.lastSearchType,
@@ -110,13 +115,15 @@ function MockSearchContextProvider({state, actions, selectionClearGeneration = 0
             <SearchQueryActionsContext value={actionsSlices.query}>
                 <SearchShouldUseLiveDataContext value={state.shouldUseLiveData}>
                     <SearchResultsContext value={stateSlices.results}>
-                        <SearchResultsActionsContext value={actionsSlices.results}>
-                            <SearchSelectionContext value={stateSlices.selection}>
-                                <SearchSelectionActionsContext value={selectionActions}>
-                                    <SearchSelectionClearGenerationContext value={selectionClearGeneration}>{children}</SearchSelectionClearGenerationContext>
-                                </SearchSelectionActionsContext>
-                            </SearchSelectionContext>
-                        </SearchResultsActionsContext>
+                        <SearchResultsUIContext value={stateSlices.resultsUI}>
+                            <SearchResultsActionsContext value={actionsSlices.results}>
+                                <SearchSelectionContext value={stateSlices.selection}>
+                                    <SearchSelectionActionsContext value={selectionActions}>
+                                        <SearchSelectionClearGenerationContext value={selectionClearGeneration}>{children}</SearchSelectionClearGenerationContext>
+                                    </SearchSelectionActionsContext>
+                                </SearchSelectionContext>
+                            </SearchResultsActionsContext>
+                        </SearchResultsUIContext>
                     </SearchResultsContext>
                 </SearchShouldUseLiveDataContext>
             </SearchQueryActionsContext>

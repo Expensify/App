@@ -11,6 +11,7 @@ import type {
     SearchQueryContextValue,
     SearchResultsActionsValue,
     SearchResultsContextValue,
+    SearchResultsUIContextValue,
     SearchRowSelectionActionsValue,
     SearchSelectionActionsValue,
     SearchSelectionContextValue,
@@ -44,6 +45,9 @@ const defaultSearchResultsContext: SearchResultsContextValue = {
     currentSearchTransactionsByReportID: EMPTY_TRANSACTIONS_BY_REPORT_ID,
     currentSearchViolations: CONST.EMPTY_OBJECT,
     shouldUseLiveData: false,
+};
+
+const defaultSearchResultsUIContext: SearchResultsUIContextValue = {
     sortedReportIDs: CONST.EMPTY_ARRAY,
     shouldShowFiltersBarLoading: false,
     lastSearchType: undefined,
@@ -93,6 +97,7 @@ const defaultSearchShiftRangeGroupsActions: SearchShiftRangeGroupsActions = {
 const SearchQueryContext = React.createContext<SearchQueryContextValue>(defaultSearchQueryContext);
 const SearchQueryActionsContext = React.createContext<SearchQueryActionsValue>(defaultSearchQueryActions);
 const SearchResultsContext = React.createContext<SearchResultsContextValue>(defaultSearchResultsContext);
+const SearchResultsUIContext = React.createContext<SearchResultsUIContextValue>(defaultSearchResultsUIContext);
 const SearchResultsActionsContext = React.createContext<SearchResultsActionsValue>(defaultSearchResultsActions);
 const SearchSelectionContext = React.createContext<SearchSelectionContextValue>(defaultSearchSelectionContext);
 const SearchSelectionActionsContext = React.createContext<SearchSelectionActionsValue>(defaultSearchSelectionActions);
@@ -107,6 +112,7 @@ export {
     SearchQueryContext,
     SearchQueryActionsContext,
     SearchResultsContext,
+    SearchResultsUIContext,
     SearchResultsActionsContext,
     SearchShouldUseLiveDataContext,
     SearchSelectionContext,
