@@ -52,6 +52,7 @@ import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {SpendRuleForm} from '@src/types/form';
+import SETTLE_BALANCE_INPUT_IDS from '@src/types/form/SettleExpensifyCardBalanceForm';
 import type {Card, CompanyCardFeedWithDomainID, ExpensifyCardManualBilling, PersonalDetailsList, Report, Transaction} from '@src/types/onyx';
 import type {CardLimitType, ExpensifyCardDetails, IssueNewCardData, IssueNewCardStep, PossibleFraudData} from '@src/types/onyx/Card';
 import type {ExpensifyCardRule} from '@src/types/onyx/ExpensifyCardSettings';
@@ -65,6 +66,9 @@ import type {PartialDeep, ValueOf} from 'type-fest';
 import Onyx from 'react-native-onyx';
 
 type ReplacementReason = 'damaged' | 'stolen';
+
+// The preview the Settle balance flow is still waiting for, so a slower answer to a submission the flow left behind is dropped instead of overwriting what it shows
+let activePartialSettlementPreviewID = 0;
 
 type IssueNewCardFlowData = {
     /** Step to be set in Onyx */
@@ -1865,11 +1869,13 @@ function queueExpensifyCardForBilling(
     API.write(command, parameters, {optimisticData, failureData});
 }
 
-function setExpensifyCardSettlementPreviewForFullBalance() {
-    Onyx.set(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW, {settlementType: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.FULL});
+function setExpensifyCardSettlementPreviewForFullBalance(domainAccountID: number, feedCountry: CardProgramKey | undefined) {
+    Onyx.set(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW, {settlementType: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.FULL, domainAccountID, feedCountry});
 }
 
+/** Drops the preview along with any preview request still in flight, so a late answer cannot bring it back */
 function clearExpensifyCardSettlementPreview() {
+    activePartialSettlementPreviewID += 1;
     Onyx.set(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW, null);
 }
 
@@ -1883,17 +1889,24 @@ type PartialSettlementPreviewResult = {
 
 /**
  * Asks the backend how much a partial settlement of the entered amount will bill once rounded up to whole transactions.
- * The rounded amount lands in the preview key, and a refusal lands on the settle balance form.
+ * The rounded amount lands in the preview key, and a refusal lands under the amount on the settle balance form.
  */
 function previewExpensifyCardPartialSettlement(domainAccountID: number, feedCountry: CardProgramKey | undefined, amount: number): Promise<PartialSettlementPreviewResult> {
-    Onyx.set(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW, {settlementType: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL, requestedAmount: amount});
+    activePartialSettlementPreviewID += 1;
+    const previewID = activePartialSettlementPreviewID;
+    Onyx.set(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW, {settlementType: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL, domainAccountID, feedCountry, requestedAmount: amount});
     Onyx.merge(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM, {isLoading: true});
 
     const parameters: CalculateExpensifyCardPartialSettlementParams = {domainAccountID, feedCountry, amount};
 
+    // A request that fails outright is caught as a missing answer, so it gets the generic error below like any answer the flow has no message for
     // eslint-disable-next-line rulesdir/no-api-side-effects-method -- the rounded amount is shown to the admin before anything is written, so the response has to come back to the caller
     return API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.CALCULATE_EXPENSIFY_CARD_PARTIAL_SETTLEMENT, parameters)
+        .catch(() => undefined)
         .then((response) => {
+            if (previewID !== activePartialSettlementPreviewID) {
+                return {isReady: false};
+            }
             if (response?.jsonCode !== CONST.JSON_CODE.SUCCESS) {
                 let errorKey: TranslationPaths = 'common.genericErrorMessage';
                 if (response?.jsonCode === CONST.JSON_CODE.PAYMENT_REQUIRED) {
@@ -1901,7 +1914,11 @@ function previewExpensifyCardPartialSettlement(domainAccountID: number, feedCoun
                 } else if (response?.jsonCode === CONST.JSON_CODE.CONFLICT) {
                     errorKey = 'workspace.expensifyCard.settleBalanceAlreadyQueuedError';
                 }
-                Onyx.merge(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM, {isLoading: false, errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey(errorKey)});
+                // On the amount rather than the whole form, since a form error blocks Next until an input changes and pressing Next again is how the admin retries
+                Onyx.merge(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM, {
+                    isLoading: false,
+                    errorFields: {[SETTLE_BALANCE_INPUT_IDS.AMOUNT]: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey(errorKey)},
+                });
                 return {isReady: false};
             }
             Onyx.merge(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM, {isLoading: false});
@@ -1910,10 +1927,6 @@ function previewExpensifyCardPartialSettlement(domainAccountID: number, feedCoun
             }
             Onyx.merge(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW, {roundedAmount: response.roundedAmount, isEverythingEligible: response.isEverythingEligible});
             return {isReady: true};
-        })
-        .catch(() => {
-            Onyx.merge(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM, {isLoading: false, errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')});
-            return {isReady: false};
         });
 }
 

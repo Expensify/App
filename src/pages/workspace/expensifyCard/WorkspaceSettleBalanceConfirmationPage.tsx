@@ -47,9 +47,10 @@ function WorkspaceSettleBalanceConfirmationPage({route}: WorkspaceSettleBalanceC
     const isPartial = preview?.settlementType === CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL;
     const roundedAmount = preview?.roundedAmount ?? 0;
     const requestedAmount = preview?.requestedAmount ?? 0;
-    const hasPreview = !!preview?.settlementType && (!isPartial || roundedAmount > 0);
+    const isPreviewForThisFund = preview?.domainAccountID === defaultFundID && preview.feedCountry === programKey;
+    const hasPreview = isPreviewForThisFund && !!preview?.settlementType && (!isPartial || roundedAmount > 0);
 
-    // A reload or deep link has no preview, so it goes back to the first page
+    // A reload or deep link has no preview for this fund, so it goes back to the first page
     const amountPageRoute = ROUTES.WORKSPACE_EXPENSIFY_CARD_SETTLE_BALANCE.getRoute(policyID);
     useEffect(() => {
         if (hasPreview || !isFocused) {

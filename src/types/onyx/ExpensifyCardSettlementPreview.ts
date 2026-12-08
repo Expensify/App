@@ -7,6 +7,12 @@ type ExpensifyCardSettlementPreview = {
     /** Unset until the first page records a choice */
     settlementType?: ValueOf<typeof CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE>;
 
+    /** The fund the preview was made for, so the confirmation page never settles it on another fund */
+    domainAccountID?: number;
+
+    /** The card program the preview was made for */
+    feedCountry?: string;
+
     /** The entered amount, in cents */
     requestedAmount?: number;
 

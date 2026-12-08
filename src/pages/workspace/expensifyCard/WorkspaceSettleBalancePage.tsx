@@ -15,7 +15,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {previewExpensifyCardPartialSettlement, setExpensifyCardSettlementPreviewForFullBalance} from '@libs/actions/Card';
+import {clearExpensifyCardSettlementPreview, previewExpensifyCardPartialSettlement, setExpensifyCardSettlementPreviewForFullBalance} from '@libs/actions/Card';
 import {clearErrorFields, clearErrors, setErrorFields, setIsLoading} from '@libs/actions/FormActions';
 import {getCardProgramKey, getCardSettings, getQueuedExpensifyCardSettlement} from '@libs/CardUtils';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
@@ -67,6 +67,9 @@ function WorkspaceSettleBalancePage({route}: WorkspaceSettleBalancePageProps) {
         clearErrors(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM);
         clearErrorFields(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM);
         setIsLoading(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM, false);
+
+        // Closing the flow drops its preview, so browser history cannot reopen the confirmation page on it and a preview still loading cannot navigate there
+        return () => clearExpensifyCardSettlementPreview();
     }, []);
 
     const settlementTypeItems = [
@@ -94,7 +97,7 @@ function WorkspaceSettleBalancePage({route}: WorkspaceSettleBalancePageProps) {
     const submit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM>) => {
         const confirmationRoute = ROUTES.WORKSPACE_EXPENSIFY_CARD_SETTLE_BALANCE_CONFIRMATION.getRoute(policyID);
         if (values[INPUT_IDS.SETTLEMENT_TYPE] !== CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL) {
-            setExpensifyCardSettlementPreviewForFullBalance();
+            setExpensifyCardSettlementPreviewForFullBalance(defaultFundID, programKey);
             Navigation.navigate(confirmationRoute);
             return;
         }
