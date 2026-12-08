@@ -1,6 +1,6 @@
 import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButtonsInSeparateLine';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import BillingBanner from '@pages/settings/Subscription/CardSection/BillingBanner/BillingBanner';
@@ -43,7 +43,7 @@ type AgentPromotionalBannerProps = WithSentryLabelWhenPressable<'onCtaPress', 'c
 function AgentPromotionalBanner({title, subtitle, onDismiss, dismissSentryLabel, ctaText, onCtaPress, ctaSentryLabel, style}: AgentPromotionalBannerProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const {shouldUseNarrowLayout, isInLandscapeMode} = useResponsiveLayout();
+    const shouldDisplayButtonsInSeparateLine = useShouldDisplayButtonsInSeparateLine();
     const illustrations = useMemoizedLazyIllustrations(['AiBot']);
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Close']);
 
@@ -68,18 +68,8 @@ function AgentPromotionalBanner({title, subtitle, onDismiss, dismissSentryLabel,
     if (!hasCta) {
         rightComponent = null;
     } else {
-        rightComponent =
-            shouldUseNarrowLayout && !isInLandscapeMode ? (
-                <View style={[styles.w100, styles.justifyContentCenter]}>
-                    <Button
-                        variant={CONST.BUTTON_VARIANT.SUCCESS}
-                        onPress={onCtaPress}
-                        sentryLabel={ctaSentryLabel}
-                    >
-                        <Button.Text>{ctaText ?? ''}</Button.Text>
-                    </Button>
-                </View>
-            ) : (
+        rightComponent = shouldDisplayButtonsInSeparateLine ? (
+            <View style={[styles.w100, styles.justifyContentCenter]}>
                 <Button
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                     onPress={onCtaPress}
@@ -87,7 +77,16 @@ function AgentPromotionalBanner({title, subtitle, onDismiss, dismissSentryLabel,
                 >
                     <Button.Text>{ctaText ?? ''}</Button.Text>
                 </Button>
-            );
+            </View>
+        ) : (
+            <Button
+                variant={CONST.BUTTON_VARIANT.SUCCESS}
+                onPress={onCtaPress}
+                sentryLabel={ctaSentryLabel}
+            >
+                <Button.Text>{ctaText ?? ''}</Button.Text>
+            </Button>
+        );
     }
 
     return (
