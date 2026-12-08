@@ -38,15 +38,21 @@ type DistancePolicyChangeParams = {
     isExpenseReport: boolean;
 };
 
+/** The result for an expense the policy change leaves as it is. */
+function getUnchangedResult(transaction: Transaction) {
+    const commuterExclusionUpdate: CommuterExclusionCustomUnitUpdate = {};
+    return {updatedTransaction: transaction, isFallback: false, isRepriced: false, repricedTransaction: undefined, commuterExclusionUpdate};
+}
+
 function getDistanceTransactionForPolicyChange({transaction, policy, sourcePolicy, policies, rules, getCurrencyDecimals, getCurrencySymbol, isExpenseReport}: DistancePolicyChangeParams) {
     if (!isDistanceRequest(transaction)) {
-        return {updatedTransaction: transaction, isFallback: false, isRepriced: false, repricedTransaction: undefined, commuterExclusionUpdate: {}};
+        return getUnchangedResult(transaction);
     }
     const currentRateID = transaction.comment?.customUnit?.customUnitRateID;
     // Auth prices a P2P expense saved without a unit in the default unit of the currency it was created in, and that mapping only exists in Auth.
     // Repricing it here would read the distance in the wrong unit, so the expense waits for Auth's response.
     if (currentRateID === CONST.CUSTOM_UNITS.FAKE_P2P_ID && !transaction.comment?.customUnit?.distanceUnit) {
-        return {updatedTransaction: transaction, isFallback: false, isRepriced: false, repricedTransaction: undefined, commuterExclusionUpdate: {}};
+        return getUnchangedResult(transaction);
     }
     const currentRate =
         currentRateID && currentRateID !== CONST.CUSTOM_UNITS.FAKE_P2P_ID
@@ -55,7 +61,7 @@ function getDistanceTransactionForPolicyChange({transaction, policy, sourcePolic
     const selection = DistanceRequestUtils.getRateForPolicyChange({transaction, policy, currentRate});
     const selectedRate = selection?.rate;
     if (!selectedRate?.customUnitRateID) {
-        return {updatedTransaction: transaction, isFallback: false, isRepriced: false, repricedTransaction: undefined, commuterExclusionUpdate: {}};
+        return getUnchangedResult(transaction);
     }
     const isRateChanged = selectedRate.customUnitRateID !== currentRateID;
     const updatedTransaction: Transaction = {
@@ -104,7 +110,7 @@ function getDistanceTransactionForPolicyChange({transaction, policy, sourcePolic
         updatedCustomUnit.commuterExclusionType !== previousCustomUnit?.commuterExclusionType ||
         updatedCustomUnit.commuterExclusionMethod !== previousCustomUnit?.commuterExclusionMethod;
     if (!isRateChanged && !isCommuterExclusionChanged) {
-        return {updatedTransaction: transaction, isFallback: false, isRepriced: false, repricedTransaction: undefined, commuterExclusionUpdate: {}};
+        return getUnchangedResult(transaction);
     }
     updatedTransaction.comment = {...updatedTransaction.comment, customUnit: updatedCustomUnit};
     const reimbursableDistance = updatedTransaction.comment?.customUnit?.reimbursableDistance;
@@ -122,7 +128,7 @@ function getDistanceTransactionForPolicyChange({transaction, policy, sourcePolic
         const calculatedAmount = DistanceRequestUtils.getDistanceRequestAmount(distanceInMeters, unit, rate ?? 0);
         // Auth leaves the expense on its rate when the new price rounds to zero, unless a commuter exclusion covers the whole distance.
         if (!calculatedAmount && !hasAppliedCommuterExclusion(updatedTransaction)) {
-            return {updatedTransaction: transaction, isFallback: false, isRepriced: false, repricedTransaction: undefined, commuterExclusionUpdate: {}};
+            return getUnchangedResult(transaction);
         }
         // Expense reports store amounts with the opposite sign. Auth keeps a credit a credit when it reprices it.
         const isCredit = isExpenseReport && getAmount(transaction, true) < 0;
