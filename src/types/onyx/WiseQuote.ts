@@ -84,4 +84,4 @@ type WiseQuoteError = {
 };
 
 export default WiseQuote;
-export type {WiseQuoteError, WiseQuoteNotice, WiseQuoteRequest};
+export type {WiseQuoteError, WiseQuoteRequest};
