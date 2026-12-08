@@ -65,6 +65,10 @@ function InsightsBiggestChangeRow({change, groupBy, asOfDate, period, periodGrou
     const amount = convertToDisplayString(change.total, change.currency);
     const differenceAmount = convertToDisplayString(Math.abs(difference), change.currency);
     const percentage = formatBiggestChangePercentage(change.total, change.average, preferredLocale);
+    let differenceLabel = translate('insightsPage.compare.noChange');
+    if (difference !== 0) {
+        differenceLabel = translate(isIncrease ? 'insightsPage.compare.increase' : 'insightsPage.compare.decrease', differenceAmount);
+    }
 
     // Opens the item's own panel for the same period
     const openItem = () => {
@@ -85,7 +89,7 @@ function InsightsBiggestChangeRow({change, groupBy, asOfDate, period, periodGrou
         <PressableWithFeedback
             onPress={openItem}
             accessibilityRole={CONST.ROLE.BUTTON}
-            accessibilityLabel={[title, amount, differenceAmount, percentage].filter(Boolean).join(', ')}
+            accessibilityLabel={[title, amount, differenceLabel, percentage].filter(Boolean).join(', ')}
             sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.DETAILS_BIGGEST_CHANGE}
             style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.p4]}
             hoverStyle={styles.hoveredComponentBG}
