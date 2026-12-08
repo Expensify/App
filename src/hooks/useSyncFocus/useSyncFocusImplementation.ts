@@ -17,16 +17,15 @@ type UseSyncFocusOptions = {
     /** Whether the element takes browser focus when its item is focused */
     shouldSyncFocus?: boolean;
 
-    /**
-     * Whether the element gives up browser focus when its item loses focus, for a list cell that is reused for another
-     * item. It turns on the hand back of focus to another cell showing the focused item.
-     */
+    /** Whether a recycled list cell gives up browser focus when its item loses focus */
     shouldBlurOnFocusLoss?: boolean;
 };
 
 // The opted-in elements whose item is focused. A list can briefly render one item in two cells, so it can't rely on a
 // single element.
 const focusedElementRefs = new Set<FocusableRef>();
+// The opted-in elements that held browser focus when their item lost focus, checked again in the next frame
+const unfocusedItemRefs = new Set<FocusableRef>();
 let handBackFocusFrame: number | undefined;
 let isSyncingFocus = false;
 
@@ -46,23 +45,29 @@ function focusWithSyncGuard(element: ComponentRef<typeof View> | HTMLElement | n
 }
 
 /**
- * Gives browser focus back to a cell showing the focused item, in the next frame rather than during the commit, so it
- * can't start another render from inside this one. If something else took focus meanwhile, such as the list restoring
- * focus after reordering its rows, that focus stays.
+ * Gives browser focus back to a cell showing the focused item, or blurs the cell if none does, in the next frame
+ * rather than during the commit, so it can't start another render from inside this one. It only acts if the cell still
+ * holds focus then: a plain arrow move has already focused the next row, and an element that took focus in the
+ * meantime, such as the list restoring focus after reordering its rows, keeps it.
  */
-function scheduleHandBackFocus() {
+function scheduleHandBackFocus(unfocusedItemRef: FocusableRef) {
+    unfocusedItemRefs.add(unfocusedItemRef);
     if (handBackFocusFrame !== undefined) {
-        cancelAnimationFrame(handBackFocusFrame);
+        return;
     }
     handBackFocusFrame = requestAnimationFrame(() => {
         handBackFocusFrame = undefined;
-        if (document.activeElement && document.activeElement !== document.body) {
+        const staleElement = [...unfocusedItemRefs].find((ref) => !focusedElementRefs.has(ref) && !!ref.current && ref.current === document.activeElement)?.current;
+        unfocusedItemRefs.clear();
+        if (!staleElement) {
             return;
         }
         const focusedElement = [...focusedElementRefs].find((focusedRef) => focusedRef.current instanceof HTMLElement && focusedRef.current.isConnected)?.current;
         if (focusedElement) {
             focusWithSyncGuard(focusedElement);
+            return;
         }
+        staleElement.blur();
     });
 }
 
@@ -83,11 +88,9 @@ const useSyncFocusImplementation = (ref: FocusableRef, isFocused: boolean, {shou
             focusedItemRef = ref.current;
         }
 
-        // A recycled list cell keeps the browser focus of the item it showed before, so its focus ring would follow it
-        // onto whichever item it shows next. The cell now showing the focused item takes the focus back instead.
+        // A recycled cell would otherwise carry its focus ring onto the next item it shows
         if (!isFocused && shouldBlurOnFocusLoss && ref.current && ref.current === document.activeElement) {
-            ref.current.blur();
-            scheduleHandBackFocus();
+            scheduleHandBackFocus(ref);
         }
 
         if (!isFocused || !shouldSyncFocus || !didScreenTransitionEnd) {
@@ -102,6 +105,8 @@ const useSyncFocusImplementation = (ref: FocusableRef, isFocused: boolean, {shou
         return () => {
             focusedElementRefs.delete(ref);
         };
+
+        // The option flags are fixed per call site, and re-running on their change would focus the row again
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [didScreenTransitionEnd, isFocused, ref]);
 };
