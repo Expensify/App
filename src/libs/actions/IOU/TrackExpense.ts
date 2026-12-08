@@ -385,9 +385,7 @@ function buildOnyxDataForTrackExpense({
                     ...iouReport,
                     lastMessageText: getReportActionText(iouAction),
                     lastMessageHtml: getReportActionHtml(iouAction),
-                    pendingFields: {
-                        ...(shouldCreateNewMoneyRequestReport ? {createChat: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD} : {preview: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}),
-                    },
+                    pendingFields: shouldCreateNewMoneyRequestReport ? {createChat: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD} : {preview: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
                 },
             },
             shouldCreateNewMoneyRequestReport
@@ -584,30 +582,26 @@ function buildOnyxDataForTrackExpense({
                 value: {
                     ...previousIOUReportState,
                     pendingFields: null,
-                    errorFields: {
-                        ...(shouldCreateNewMoneyRequestReport ? {createChat: getMicroSecondOnyxErrorWithTranslationKey('report.genericCreateReportFailureMessage')} : {}),
-                    },
+                    errorFields: shouldCreateNewMoneyRequestReport ? {createChat: getMicroSecondOnyxErrorWithTranslationKey('report.genericCreateReportFailureMessage')} : {},
                 },
             },
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReport.reportID}`,
-                value: {
-                    ...(shouldCreateNewMoneyRequestReport
-                        ? {
-                              [iouCreatedAction.reportActionID]: {
-                                  errors: getReceiptError(transaction.receipt, transaction.receipt?.filename, isScanRequest, undefined, CONST.IOU.ACTION_PARAMS.TRACK_EXPENSE),
-                              },
-                              [iouAction.reportActionID]: {
-                                  errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericCreateFailureMessage'),
-                              },
-                          }
-                        : {
-                              [iouAction.reportActionID]: {
-                                  errors: getReceiptError(transaction.receipt, transaction.receipt?.filename, isScanRequest, undefined, CONST.IOU.ACTION_PARAMS.TRACK_EXPENSE),
-                              },
-                          }),
-                },
+                value: shouldCreateNewMoneyRequestReport
+                    ? {
+                          [iouCreatedAction.reportActionID]: {
+                              errors: getReceiptError(transaction.receipt, transaction.receipt?.filename, isScanRequest, undefined, CONST.IOU.ACTION_PARAMS.TRACK_EXPENSE),
+                          },
+                          [iouAction.reportActionID]: {
+                              errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericCreateFailureMessage'),
+                          },
+                      }
+                    : {
+                          [iouAction.reportActionID]: {
+                              errors: getReceiptError(transaction.receipt, transaction.receipt?.filename, isScanRequest, undefined, CONST.IOU.ACTION_PARAMS.TRACK_EXPENSE),
+                          },
+                      },
             },
         );
     } else {
@@ -2414,11 +2408,9 @@ function moveTrackedExpenseToPolicy(trackedExpenseParams: TrackedExpenseParams, 
     successData?.push(...moveTransactionSuccessData);
     failureData?.push(...moveTransactionFailureData);
 
-    const parameters: AddTrackedExpenseToPolicyParams = {
-        ...{
-            ...reportInformation,
-            linkedTrackedExpenseReportAction: undefined,
-        },
+    const parameters: AddTrackedExpenseToPolicyParams & {linkedTrackedExpenseReportAction: undefined} = {
+        ...reportInformation,
+        linkedTrackedExpenseReportAction: undefined,
         ...policyApiParams,
         ...transactionParams,
         modifiedExpenseReportActionID,
