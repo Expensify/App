@@ -3,7 +3,7 @@ import {renderHook} from '@testing-library/react-native';
 import type UsePinnedScrollVariables from '@components/Search/hooks/usePinnedScrollVariables';
 import {PINNED_HEADER_ROW_DATA_SET, PINNED_TABLE_SCROLLER_DATA_SET, STICKY_HEADER_HEIGHT_VARIABLE} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
 
-import type {RefObject} from 'react';
+import type {ComponentRef, RefObject} from 'react';
 import type {View} from 'react-native';
 
 // Jest resolves the native no-op, so the web hook is loaded by its file name.
@@ -70,7 +70,7 @@ function buildTable() {
 
     // The hook reads the DOM node behind the ref, which is what react-native-web hands it on web.
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- a DOM node stands in for the react-native-web View
-    const containerRef = {current: container as unknown as View} as RefObject<View | null>;
+    const containerRef = {current: container as unknown as ComponentRef<typeof View>} as RefObject<ComponentRef<typeof View> | null>;
 
     return {container, headerRow, containerRef, setHeaderHeight};
 }
