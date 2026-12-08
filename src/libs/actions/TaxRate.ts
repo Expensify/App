@@ -576,8 +576,8 @@ function setPolicyTaxCode(
 
     const distanceRates = distanceRateCustomUnit?.rates ?? {};
     const optimisticRates: Record<string, NullishDeep<Rate>> = {};
-    for (const rateID of Object.keys(distanceRates)) {
-        if (distanceRates[rateID].attributes?.taxRateExternalID !== oldTaxCode) {
+    for (const [rateID, rate] of Object.entries(distanceRates)) {
+        if (rate.attributes?.taxRateExternalID !== oldTaxCode) {
             continue;
         }
         optimisticRates[rateID] = {attributes: {taxRateExternalID: newTaxCode}};
