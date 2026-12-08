@@ -1198,6 +1198,8 @@ const translations: TranslationDeepObject<typeof en> = {
             allReportsApproved: 'Sie haben alle Ihre Genehmigungsaufgaben erledigt. Gut gemacht.',
             allReportsPaid: 'Sie haben alle Ihre Zahlungsaufgaben erledigt. Gut gemacht.',
             allReportsExported: 'Sie haben alle Ihre Exportaufgaben erledigt. Gut gemacht.',
+            reportMarkedAsDone: 'Bericht als erledigt markiert',
+            allReportsMarkedAsDone: 'Sie haben alle Ihre Berichte als erledigt markiert, gute Arbeit.',
         },
         upcomingTravel: 'Bevorstehende Reisen',
         upcomingTravelSection: {
@@ -4669,6 +4671,10 @@ ${amount} für ${merchant} – ${date}`,
         title: 'Etwas ist schiefgelaufen ...',
         subtitle: `Wir konnten nicht alle Ihre Daten laden. Wir wurden benachrichtigt und prüfen das Problem. Wenn es weiterhin besteht, wenden Sie sich bitte an`,
         refreshAndTryAgain: 'Aktualisieren und erneut versuchen',
+    },
+    cloudflareChallengeModal: {
+        title: 'Sicherheitsprüfung',
+        body: 'Bitte schließen Sie die Prüfung ab, um fortzufahren',
     },
     smsDeliveryFailurePage: {
         smsDeliveryFailureMessage: (login: string) =>
@@ -9919,6 +9925,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 createRule: 'Regel erstellen',
                 saveAnyway: 'Trotzdem speichern',
                 checkingRule: 'Ihre Regel wird geprüft...',
+                standardRuleExplanation: 'Eine Standardregel kann das ohne Agent erledigen, und Sie können sie vor dem Speichern prüfen.',
+                useStandardRule: 'Standardregel verwenden',
                 fallbackBanner:
                     'Dies ist keine Standardregel, daher haben wir eine Agentenregel erstellt. Agentenregeln werden ausgeführt, wenn eine Ausgabe oder ein Bericht erstellt oder aktualisiert wird.',
                 fallbackBannerWithExplanation: (explanation: string) =>
@@ -10014,9 +10022,9 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                     historyLimit: 'Regeln können nicht so weit zurückblicken.',
                     useSuggestion: 'Vorschlag verwenden',
                     explanationWithSuggestion: (explanation: string) => `${explanation} Probieren Sie stattdessen den Vorschlag unten aus:`,
-                    quotedSuggestion: (suggestedPrompt: string) => `„${suggestedPrompt}“`,
-                    createAnyway: 'Trotzdem erstellen',
                 },
+                quotedText: (text: string) => `„${text}“`,
+                createAnyway: 'Trotzdem erstellen',
             },
             expenseDefaultsTable: {
                 tableColumnType: 'Typ',
@@ -10445,6 +10453,35 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             },
             travelBillingPayableAccount: {label: 'Konto für konsolidierte Reisekostenverbindlichkeiten'},
             missingSettlementAccount: (accountName: string) => `Abrechnungen werden nicht synchronisiert, bis Sie ${accountName} auswählen.`,
+            exportToMultipleAccounts: 'Export in mehrere Konten konfigurieren',
+            cardProgramAccount: {
+                label: 'Kartenprogramm-Konto',
+                description: 'Workspace-Konto für diese Kartenprogramme überschreiben.',
+                descriptionLevel2: 'Überschreiben Sie das Arbeitsbereichskonto für dieses Kartenprogramm.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Alle Programme verwenden das Standardkonto';
+                    }
+                    return {
+                        one: `${count} Programm mit individuellem Konto`,
+                        other: `${count} Programme mit benutzerdefinierten Konten`,
+                    };
+                },
+            },
+            cardAccount: {
+                label: 'Konto pro Karte',
+                description: 'Überschreiben Sie das Programmkonto für einzelne Karten.',
+                descriptionLevel2: 'Programm-Konto für diese Karten überschreiben.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Alle Karten verwenden Programmkonten';
+                    }
+                    return {
+                        one: `${count} Karte mit benutzerdefiniertem Konto`,
+                        other: `${count} Karten mit individuellen Konten`,
+                    };
+                },
+            },
         },
         odoo: {
             odooSetup: 'Odoo-Einrichtung',
@@ -11619,6 +11656,13 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             }),
             editMultipleDescription: 'Änderungen werden für alle ausgewählten Ausgaben übernommen und überschreiben alle zuvor festgelegten Werte.',
             approve: 'Genehmigen',
+            unapprove: 'Genehmigung aufheben',
+            unapproveExportedReportsWarning: ({count}: {count: number}) => ({
+                one: '1 dieser Berichte wurde bereits in eine Buchhaltungsintegration exportiert. Änderungen können zu Datenabweichungen führen. Möchtest du die Genehmigung wirklich aufheben?',
+                other: `${count} dieser Berichte wurden bereits in eine Buchhaltungsintegration exportiert. Änderungen können zu Datenabweichungen führen. Möchtest du die Genehmigung wirklich aufheben?`,
+            }),
+            unapproveMayIncludeExportedReportsWarning:
+                'Einige dieser Berichte wurden möglicherweise bereits in eine Buchhaltungsintegration exportiert. Änderungen können zu Datenabweichungen führen. Möchtest du die Genehmigung wirklich aufheben?',
             pay: 'Bezahlen',
             delete: 'Löschen',
             hold: 'Warteschleife',
@@ -11776,6 +11820,28 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             searchFilters: 'Suchfilter',
             noFiltersSelected: 'Keine Filter ausgewählt',
             anySubmission: 'Beliebige Einreichung',
+            travelType: {
+                label: 'Reiseart',
+                [CONST.SEARCH.TRAVEL_TYPE.FLIGHT]: 'Flug',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL]: 'Hotel',
+                [CONST.SEARCH.TRAVEL_TYPE.CAR]: 'Mietwagen',
+                [CONST.SEARCH.TRAVEL_TYPE.TRAIN]: 'Schiene',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL_BLOCK]: 'Hotelkontingent',
+            },
+            travelPlatform: {
+                label: 'Reiseplattform',
+                [CONST.SEARCH.TRAVEL_PLATFORM.EXPENSIFY_TRAVEL]: 'Expensify Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.AMEX_GBT]: 'Amex GBT/Egencia',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CONCUR]: 'SAP Concur',
+                [CONST.SEARCH.TRAVEL_PLATFORM.NAVAN]: 'Navan',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FCM]: 'FCM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FLIGHT_CENTRE]: 'Flight Centre',
+                [CONST.SEARCH.TRAVEL_PLATFORM.SERKO]: 'Serko',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CTM]: 'CTM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.BCD_TRAVEL]: 'BCD Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
+                [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Sonstiges',
+            },
         },
         display: {
             label: 'Anzeige',
@@ -11855,6 +11921,10 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         exportedTo: 'Exportiert nach',
         exportIntegrationAccessibilityLabel: (name: string) => `${name}, Integration`,
         exportTemplateAccessibilityLabel: (name: string) => `${name}, Exportvorlage`,
+        groupsSelected: () => ({
+            one: '1 Gruppe ausgewählt',
+            other: (count: number) => `${count} Gruppen ausgewählt`,
+        }),
         exportAll: {
             selectAllMatchingItems: 'Alle passenden Einträge auswählen',
             allMatchingItemsSelected: 'Alle passenden Elemente ausgewählt',
@@ -13728,6 +13798,7 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
     },
     bulkAction: {
         approvingTitle: 'Berichte werden genehmigt …',
+        unapprovingTitle: 'Genehmigungen werden aufgehoben …',
         submittingTitle: 'Berichte werden eingereicht …',
         payingTitle: 'Berichte werden als bezahlt markiert …',
         payingWithBankTitle: 'Berichte werden bezahlt ...',
@@ -13745,6 +13816,10 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
         approvedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `${doneCount} von ${count} Bericht genehmigt`,
             other: `${doneCount} von ${count} Berichte genehmigt`,
+        }),
+        unapprovedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `Genehmigung für ${doneCount} von ${count} Bericht aufgehoben`,
+            other: `Genehmigung für ${doneCount} von ${count} Berichten aufgehoben`,
         }),
         submittedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `${doneCount} von ${count} Bericht eingereicht`,
@@ -13791,6 +13866,10 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
         notApprovedBody: ({count}: {count: number}) => ({
             one: '1 Bericht konnte nicht genehmigt werden.',
             other: `${count} Berichte konnten nicht genehmigt werden.`,
+        }),
+        notUnapprovedBody: ({count}: {count: number}) => ({
+            one: 'Die Genehmigung von 1 Bericht konnte nicht aufgehoben werden.',
+            other: `Die Genehmigung von ${count} Berichten konnte nicht aufgehoben werden.`,
         }),
         notSubmittedBody: ({count}: {count: number}) => ({
             one: '1 Bericht konnte nicht eingereicht werden.',

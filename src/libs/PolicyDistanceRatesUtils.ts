@@ -618,10 +618,7 @@ function getGovernmentRateNote(
     }
 
     if (country === CONST.COUNTRY.BE) {
-        return translate(
-            'workspace.distanceRates.addRatePage.governmentRateIndexedQuarterly',
-            DateUtils.formatWithUTCTimeZone(governmentRate.startDate, CONST.DATE.MONTH_DAY_YEAR_FORMAT, dateFnsLocale),
-        );
+        return translate('workspace.distanceRates.addRatePage.governmentRateIndexedQuarterly', DateUtils.formatToLongDateInUTC(governmentRate.startDate, dateFnsLocale));
     }
 
     if (country === CONST.COUNTRY.SE) {

@@ -1,7 +1,7 @@
 ---
 title: Create and Manage Company Agents
 description: Create AI agents that belong to your workspace or domain instead of to you, choose their workspace role, and manage them alongside other workspace admins.
-keywords: [company agents, workspace agents, company-owned agents, domain agents, shared agents, agent owner, agent role, workspace admin, domain admin, create company agent, manage company agent, Owner column, new expensify]
+keywords: [company agents, workspace agents, company-owned agents, domain agents, shared agents, agent owner, agent role, workspace admin, domain admin, create company agent, manage company agent, new expensify]
 internalScope: Audience is workspace admins and domain admins. Covers creating company agents from a workspace, choosing their workspace role, who owns and manages them, and how they differ from personal agents. Does not cover personal agents, agent rules, RuleBot, what each agent template does, or best practices for writing agent instructions.
 retrievalIntent: How do I create an agent that my company owns instead of me?
 contentType: task
@@ -62,8 +62,6 @@ When you create a company agent, you don't become its owner. Instead:
 - If you're a domain admin and your email address is on that private domain, your domain owns the agent.
 - Otherwise, the workspace you created it from owns the agent.
 
-You can see each agent's owner in the **Owner** column under **Account > Agents**. Personal agents show the person who owns them, workspace-owned agents show the workspace name, and domain-owned agents show the domain name.
-
 ---
 
 ## Who can manage a company agent
@@ -75,7 +73,7 @@ The admins of the agent's owner manage it:
 
 These admins can chat with the agent, edit its instructions, Copilot into its account, and delete it. They automatically get full Copilot access to the agent's account, so you don't need to add them by hand.
 
-Company agents you can manage appear in your list under **Account > Agents**, next to your personal agents. To chat, Copilot, edit, or delete one, follow the same steps as for a personal agent. [Learn how to use agents](/articles/new-expensify/ai-agents/Create-and-Use-Agents).
+To manage a company agent, select **Workspaces > [workspace name] > Agents** in a workspace where the agent is listed. **Account > Agents** only lists agents you personally own.
 
 On a workspace's **Agents** page, agents you can't manage are shown dimmed, and their buttons are turned off.
 

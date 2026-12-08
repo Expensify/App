@@ -1,5 +1,7 @@
 import type {TransactionGroupListItemType, TransactionReportGroupListItemType} from '@components/Search/SearchList/ListItem/types';
 import {
+    deselectSharedGroup,
+    getGroupKeysSelectedViaGroup,
     mapEmptyReportToSelectedEntry,
     mapTransactionItemToSelectedEntry,
     mergeRowsIntoPartlyLoadedGroups,
@@ -34,6 +36,59 @@ function buildDayGroupData(groups: Array<[SearchGroupKey, Omit<SearchDayGroup, '
 }
 
 describe('selectionBuilders', () => {
+    describe('deselectSharedGroup', () => {
+        const otherGroupKey: SearchGroupKey = `${CONST.SEARCH.GROUP_PREFIX}43`;
+        const noViolationGroups = new Map<string, SearchGroupKey>();
+
+        it('keeps a shared expense selected under the other checked group, and unchecks the expenses only this group held', () => {
+            // Given both groups checked through their headers, sharing transaction1 stored under this group, while transaction2 is only in this group
+            const selection = buildSelection({
+                transaction1: {groupKey, isSelectedViaGroup: true, claimedGroupCount: 2, otherGroupChecks: {[otherGroupKey]: {claimedGroupCount: 1}}},
+                transaction2: {groupKey, isSelectedViaGroup: true, claimedGroupCount: 2},
+            });
+
+            // When this group's header is unchecked
+            const result = deselectSharedGroup(selection, groupKey, ['transaction1', 'transaction2'], noViolationGroups);
+
+            // Then only this group's check ends: the shared expense moves under the other group, which still holds it, and the other expense is unchecked
+            expect(result.selectedTransactions.transaction1).toEqual(expect.objectContaining({groupKey: otherGroupKey, isSelectedViaGroup: true, claimedGroupCount: 1}));
+            expect(result.selectedTransactions.transaction1?.otherGroupChecks).toBeUndefined();
+            expect(result.selectedTransactions.transaction2).toBeUndefined();
+            expect([...result.touchedGroupKeys]).toEqual([otherGroupKey]);
+        });
+
+        it('keeps a shared expense selected under a group checked while collapsed, which holds it through the expense violations', () => {
+            // Given the other group checked while collapsed, so only its own entry records the check, and an expense of this group carrying the other group's violation
+            const selection = buildSelection({
+                [otherGroupKey]: {claimedGroupCount: 3},
+                transaction1: {
+                    groupKey,
+                    isSelectedViaGroup: true,
+                    transaction: buildTransactionRow(1, 'transaction1', {violations: [{name: CONST.VIOLATIONS.RECEIPT_REQUIRED, type: CONST.VIOLATION_TYPES.VIOLATION}]}),
+                },
+            });
+
+            // When this group's header is unchecked
+            const result = deselectSharedGroup(selection, groupKey, ['transaction1'], new Map([[CONST.VIOLATIONS.RECEIPT_REQUIRED, otherGroupKey]]));
+
+            // Then the expense stays selected, now under the collapsed group's check, which goes on covering the expense
+            expect(result.selectedTransactions.transaction1).toEqual(expect.objectContaining({groupKey: otherGroupKey, isSelectedViaGroup: true, claimedGroupCount: 3}));
+            expect(result.selectedTransactions[otherGroupKey]).toBeDefined();
+        });
+
+        it('drops an off-page row stored under the unchecked group when no other group holds it', () => {
+            // Given an expense checked on its own under this group, which a refresh left off the group's loaded page
+            const selection = buildSelection({transaction1: {groupKey}});
+
+            // When this group is unchecked with none of its rows loaded
+            const result = deselectSharedGroup(selection, groupKey, [], noViolationGroups);
+
+            // Then the expense is cleared too, since the unchecked header no longer leaves a checkbox to clear it with
+            expect(result.selectedTransactions.transaction1).toBeUndefined();
+            expect(result.touchedGroupKeys.size).toBe(0);
+        });
+    });
+
     describe('mapEmptyReportToSelectedEntry', () => {
         it('takes displayAmount from the report-signed total for a report row', () => {
             // totalDisplaySpend is already negated for expense reports, so a credit report keeps its negative sign.
@@ -212,6 +267,65 @@ describe('selectionBuilders', () => {
                 [CONST.SEARCH.FOOTER_TOTAL.BILLABLE]: 500,
                 [CONST.SEARCH.FOOTER_TOTAL.NON_BILLABLE]: 12490,
             });
+        });
+
+        it('keeps the other groups the merged rows were checked for, so an export still covers them', () => {
+            // Given two loaded rows of a 692-expense group checked through its header, which another checked group lists too
+            const searchData = buildDayGroupData([
+                [groupKey, {count: 692, total: 12990}],
+                [otherGroupKey, {count: 40, total: 800}],
+            ]);
+            const selection = buildSelection({
+                txn1: {isSelectedViaGroup: true, groupKey, otherGroupChecks: {[otherGroupKey]: {}}},
+                txn2: {isSelectedViaGroup: true, groupKey, otherGroupChecks: {[otherGroupKey]: {}}},
+            });
+
+            // When the rows are merged into the groups they stand for
+            const merged = mergeRowsIntoPartlyLoadedGroups(selection, searchData, false);
+
+            // Then the group's entry still names the other group, whose own unloaded expenses the rows were the only record of, and that group gets its own entry too
+            expect(Object.keys(merged).sort()).toEqual([groupKey, otherGroupKey].sort());
+            expect(merged[groupKey]?.otherGroupChecks).toEqual({[otherGroupKey]: {}});
+            expect(getGroupKeysSelectedViaGroup(merged).sort()).toEqual([groupKey, otherGroupKey].sort());
+        });
+
+        it('adds an entry for a partly loaded group that only the rows of another checked group still claim, so no action skips its unloaded expenses', () => {
+            // Given a three-expense group whose two loaded rows were then checked through another group's header, which stored them there
+            const searchData = buildDayGroupData([
+                [groupKey, {count: 2, total: 20}],
+                [otherGroupKey, {count: 3, total: 30}],
+            ]);
+            const selection = buildSelection({
+                txn1: {isSelectedViaGroup: true, groupKey, isEntireGroupSelected: true, otherGroupChecks: {[otherGroupKey]: {}}},
+                txn2: {isSelectedViaGroup: true, groupKey, isEntireGroupSelected: true, otherGroupChecks: {[otherGroupKey]: {}}},
+            });
+
+            // When the rows are merged into the groups they stand for
+            const merged = mergeRowsIntoPartlyLoadedGroups(selection, searchData, false);
+
+            // Then the partly loaded group gets its own entry, so actions send its query, while the rows stay with the group they are stored under
+            expect(Object.keys(merged).sort()).toEqual([otherGroupKey, 'txn1', 'txn2'].sort());
+            expect(merged[otherGroupKey]).toEqual(expect.objectContaining({displayAmount: 30}));
+            expect(merged.txn1).toBe(selection.txn1);
+        });
+
+        it('adds no entry for a group the rows of another checked group claim when they are every expense in it', () => {
+            // Given a two-expense group whose rows were then checked through another group's header, which stored them there
+            const searchData = buildDayGroupData([
+                [groupKey, {count: 3, total: 30}],
+                [otherGroupKey, {count: 2, total: 20}],
+            ]);
+            const selection = buildSelection({
+                txn1: {isSelectedViaGroup: true, groupKey, isEntireGroupSelected: true, otherGroupChecks: {[otherGroupKey]: {}}},
+                txn2: {isSelectedViaGroup: true, groupKey, isEntireGroupSelected: true, otherGroupChecks: {[otherGroupKey]: {}}},
+                txn3: {isSelectedViaGroup: true, groupKey, isEntireGroupSelected: true},
+            });
+
+            // When the rows are merged into the groups they stand for
+            const merged = mergeRowsIntoPartlyLoadedGroups(selection, searchData, false);
+
+            // Then the selection is left as it was, since its rows already are the whole of both groups
+            expect(merged).toBe(selection);
         });
 
         it('keeps the workspace of the rows it replaces, and whether they all come from one-expense reports', () => {
