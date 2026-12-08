@@ -3,7 +3,7 @@
  * an unread reply, or a Concierge message posted after the user last read the DM that they haven't opened yet. The DM
  * itself only starts new conversations on the Concierge page, so its own read state isn't counted.
  */
-import {isUnreadConciergeMessage, isUnreadConciergeThread} from '@libs/ConciergeConversationUtils';
+import {getLatestUnreadConciergeThread, isUnreadConciergeMessage} from '@libs/ConciergeConversationUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -28,8 +28,8 @@ function useConciergeTabIndicatorStatus(): ConciergeTabIndicatorStatusResult {
     const theme = useTheme();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
 
-    const hasUnreadThreadSelector = (reports: OnyxCollection<Report>) =>
-        !!conciergeReportID && Object.values(reports ?? {}).some((report) => isUnreadConciergeThread(report, conciergeReportID));
+    const [conciergeThreads] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_CONCIERGE_THREADS);
+    const hasUnreadThreadSelector = (reports: OnyxCollection<Report>) => !!getLatestUnreadConciergeThread(reports, conciergeThreads);
     const [hasUnreadThread = false] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: hasUnreadThreadSelector});
 
     const [conciergeLastReadTime] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(conciergeReportID)}`, {selector: getReportLastReadTime});

@@ -9,13 +9,13 @@ import useOnyx from './useOnyx';
 
 function useConciergeConversations(): ConciergeConversation[] {
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [reports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
+    const [conciergeThreads] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_CONCIERGE_THREADS);
     const [conciergeReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(conciergeReportID)}`);
 
-    const {messageConversations, threadLastActivities} = getConciergeDMConversations(conciergeReportActions);
-    const threadConversations = getConciergeThreadConversations(reports, conciergeReportID).map((conversation) => {
-        const lastActivity = threadLastActivities[conversation.reportID];
-        return lastActivity ? {...conversation, lastActivity} : conversation;
+    const {messageConversations, emptyThreadMessageTimes} = getConciergeDMConversations(conciergeReportActions);
+    const threadConversations = getConciergeThreadConversations(conciergeThreads).map((conversation) => {
+        const messageTime = emptyThreadMessageTimes[conversation.reportID];
+        return messageTime ? {...conversation, lastActivity: messageTime} : conversation;
     });
 
     return sortConciergeConversations([...threadConversations, ...messageConversations]);

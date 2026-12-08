@@ -3,13 +3,14 @@
  * Concierge posted in the DM that has no thread yet, which gets one when the user opens it.
  */
 import CONST from '@src/CONST';
-import type {Report, ReportAction, ReportActions} from '@src/types/onyx';
+import ONYXKEYS from '@src/ONYXKEYS';
+import type {ConciergeThreadsDerivedValue, Report, ReportAction, ReportActions} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {isConciergePageThread} from './isInConciergeConversation';
 import {isDeletedAction, isWhisperAction} from './ReportActionsUtils';
-import {isHiddenForCurrentUser, isTaskReport, isUnread} from './ReportUtils';
+import {getReportNotificationPreference, isHiddenForCurrentUser, isTaskReport, isUnread} from './ReportUtils';
 
 type ConciergeConversationBase = {
     /** Unique across both kinds, for list keys */
@@ -34,43 +35,45 @@ type ConciergeDMConversations = {
     /** The messages Concierge posted in its DM that nobody opened a thread on yet */
     messageConversations: ConciergeMessageConversation[];
 
-    /** When each thread of the DM last changed, by the thread's reportID */
-    threadLastActivities: Record<string, string>;
+    /** The time of the message each thread with no replies was opened on, by the thread's reportID */
+    emptyThreadMessageTimes: Record<string, string>;
 };
 
-function buildThreadConversation(report: Report): ConciergeThreadConversation {
-    return {
-        key: `thread-${report.reportID}`,
-        reportID: report.reportID,
-        lastActivity: report.lastVisibleActionCreated ?? report.created ?? '',
-    };
-}
-
-/** The threads of the Concierge DM the user has not left, without support tickets. Tasks start hidden, so they are kept. */
-function getConciergeThreadConversations(reports: OnyxCollection<Report>, conciergeReportID: string | undefined): ConciergeThreadConversation[] {
-    if (!conciergeReportID) {
-        return [];
-    }
-    const conversations: ConciergeThreadConversation[] = [];
-    for (const report of Object.values(reports ?? {})) {
-        if (!report || !isConciergePageThread(report, conciergeReportID) || (isHiddenForCurrentUser(report) && !isTaskReport(report))) {
-            continue;
-        }
-        conversations.push(buildThreadConversation(report));
-    }
-    return conversations;
+function buildThreadConversation(reportID: string, lastActivity: string): ConciergeThreadConversation {
+    return {key: `thread-${reportID}`, reportID, lastActivity};
 }
 
 /**
- * The messages Concierge posted in its DM that nobody opened a thread on yet, and when each thread of the DM last changed.
- * A thread created by opening a Concierge message is newer than the message, so its time comes from the message.
+ * When a thread on the Concierge page last changed, or undefined if the page doesn't list the report.
+ * Tasks start hidden, so they stay listed.
+ */
+function getConciergeThreadLastActivity(report: OnyxEntry<Report>, conciergeReportID: string | undefined, currentUserAccountID: number): string | undefined {
+    if (!report?.reportID || !isConciergePageThread(report, conciergeReportID)) {
+        return undefined;
+    }
+    if (isHiddenForCurrentUser(getReportNotificationPreference(report, currentUserAccountID)) && !isTaskReport(report)) {
+        return undefined;
+    }
+    return report.lastVisibleActionCreated ?? report.created ?? '';
+}
+
+function getConciergeThreadConversations(conciergeThreads: OnyxEntry<ConciergeThreadsDerivedValue>): ConciergeThreadConversation[] {
+    return Object.entries(conciergeThreads?.lastActivities ?? {}).map(([reportID, lastActivity]) => buildThreadConversation(reportID, lastActivity));
+}
+
+/**
+ * The messages Concierge posted in its DM that nobody opened a thread on yet, and the message times of threads with no replies.
+ * Opening a message creates its thread with the current time, so a thread with no replies uses the message time.
+ * That keeps it in place in the list.
  */
 function getConciergeDMConversations(reportActions: OnyxEntry<ReportActions>): ConciergeDMConversations {
     const messageConversations: ConciergeMessageConversation[] = [];
-    const threadLastActivities: Record<string, string> = {};
+    const emptyThreadMessageTimes: Record<string, string> = {};
     for (const reportAction of Object.values(reportActions ?? {})) {
         if (reportAction?.childReportID) {
-            threadLastActivities[reportAction.childReportID] = reportAction.childLastVisibleActionCreated ?? reportAction.created;
+            if (!reportAction.childVisibleActionCount) {
+                emptyThreadMessageTimes[reportAction.childReportID] = reportAction.created;
+            }
             continue;
         }
         if (!isConciergeMessageWithoutThread(reportAction)) {
@@ -82,12 +85,7 @@ function getConciergeDMConversations(reportActions: OnyxEntry<ReportActions>): C
             lastActivity: reportAction.created,
         });
     }
-    return {messageConversations, threadLastActivities};
-}
-
-/** Whether a thread listed on the Concierge page has a reply the user hasn't read */
-function isUnreadConciergeThread(report: OnyxEntry<Report>, conciergeReportID: string | undefined): boolean {
-    return isConciergePageThread(report, conciergeReportID) && !isHiddenForCurrentUser(report) && isUnread(report, undefined, false, undefined);
+    return {messageConversations, emptyThreadMessageTimes};
 }
 
 /** Whether a Concierge message without a thread was posted after the user last read the DM */
@@ -96,18 +94,16 @@ function isUnreadConciergeMessage(reportAction: OnyxEntry<ReportAction>, concier
 }
 
 /** The listed thread with the most recent unread reply */
-function getLatestUnreadConciergeThread(reports: OnyxCollection<Report>, conciergeReportID: string | undefined): ConciergeThreadConversation | undefined {
-    if (!conciergeReportID) {
-        return undefined;
-    }
+function getLatestUnreadConciergeThread(reports: OnyxCollection<Report>, conciergeThreads: OnyxEntry<ConciergeThreadsDerivedValue>): ConciergeThreadConversation | undefined {
     let latestThread: ConciergeThreadConversation | undefined;
-    for (const report of Object.values(reports ?? {})) {
-        if (!report || !isUnreadConciergeThread(report, conciergeReportID)) {
+    for (const [reportID, lastActivity] of Object.entries(conciergeThreads?.lastActivities ?? {})) {
+        const report = reports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+        // Hidden tasks are listed but can't be unread
+        if (!report || isHiddenForCurrentUser(report) || !isUnread(report, undefined, false, undefined)) {
             continue;
         }
-        const thread = buildThreadConversation(report);
-        if (!latestThread || thread.lastActivity > latestThread.lastActivity) {
-            latestThread = thread;
+        if (!latestThread || lastActivity > latestThread.lastActivity) {
+            latestThread = buildThreadConversation(reportID, lastActivity);
         }
     }
     return latestThread;
@@ -154,11 +150,11 @@ function sortConciergeConversations(conversations: ConciergeConversation[]): Con
 export {
     getConciergeDMConversations,
     getConciergeThreadConversations,
+    getConciergeThreadLastActivity,
     getLatestUnreadConciergeMessage,
     getLatestUnreadConciergeThread,
     isConciergeMessageWithoutThread,
     isUnreadConciergeMessage,
-    isUnreadConciergeThread,
     sortConciergeConversations,
 };
 export type {ConciergeConversation};

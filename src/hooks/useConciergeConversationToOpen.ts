@@ -20,7 +20,8 @@ function useConciergeConversationToOpen() {
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeLastReadTime] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(conciergeReportID)}`, {selector: getReportLastReadTime});
 
-    const latestUnreadThreadSelector = (reports: OnyxCollection<Report>) => getLatestUnreadConciergeThread(reports, conciergeReportID);
+    const [conciergeThreads] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_CONCIERGE_THREADS);
+    const latestUnreadThreadSelector = (reports: OnyxCollection<Report>) => getLatestUnreadConciergeThread(reports, conciergeThreads);
     const [latestUnreadThread] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: latestUnreadThreadSelector});
     const latestUnreadMessageSelector = (reportActions: OnyxEntry<ReportActions>) => getLatestUnreadConciergeMessage(reportActions, conciergeLastReadTime);
     const [latestUnreadMessage] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(conciergeReportID)}`, {selector: latestUnreadMessageSelector});
