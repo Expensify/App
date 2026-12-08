@@ -6,7 +6,7 @@ import computeDynamicChartHeight from '@components/HTMLEngineProvider/HTMLRender
 import parseStyles from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/parseStyles';
 import scaleVictoryChartContextValue from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/scaleVictoryChartContextValue';
 
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 
 import React, {createContext, useContext} from 'react';
 

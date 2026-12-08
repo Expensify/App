@@ -22,6 +22,7 @@ import {
     getWorkflowMemberEmails,
     hasRuleBasedDefaultWorkflow,
     includesEveryWorkspaceMember,
+    INITIAL_APPROVAL_WORKFLOW,
     isOverLimitAmountBelowPreviousApprover,
     mergeApprovalWorkflowRulesDiffs,
     mergeWorkflowMembersWithAvailableMembers,
@@ -808,6 +809,27 @@ function setApprovalWorkflow(approvalWorkflow: NullishDeep<ApprovalWorkflowOnyx>
     Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, approvalWorkflow);
 }
 
+type InitializeApprovalCreationDraftParams = {
+    /** Members not already in a workflow, used to populate the member picker. */
+    availableMembers: Member[];
+
+    /** Approver emails already taken by other workflows. */
+    usedApproverEmails: string[];
+
+    /** Whether the draft starts the step-by-step wizard (true) or opens straight on the create page (false). */
+    isInitialFlow?: boolean;
+};
+
+/** Seed an empty approval workflow draft for the create flow. */
+function initializeApprovalCreationDraft({availableMembers, usedApproverEmails, isInitialFlow = INITIAL_APPROVAL_WORKFLOW.isInitialFlow}: InitializeApprovalCreationDraftParams) {
+    setApprovalWorkflow({
+        ...INITIAL_APPROVAL_WORKFLOW,
+        isInitialFlow,
+        availableMembers,
+        usedApproverEmails,
+    });
+}
+
 type SelectApprovalWorkflowForEditParams = {
     workflow: ApprovalWorkflow;
     /** Members not already in this workflow — used to populate the picker. */
@@ -946,6 +968,7 @@ export {
     setApprovalWorkflowPendingInviteMembers,
     setApprovalWorkflowApprover,
     setApprovalWorkflow,
+    initializeApprovalCreationDraft,
     selectApprovalWorkflowForEdit,
     clearApprovalWorkflowApprover,
     removeApprovalWorkflowApprover,
