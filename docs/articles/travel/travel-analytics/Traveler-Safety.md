@@ -30,7 +30,7 @@ Having a strong travel risk management program can:
 
 ## Traveler tracking for admins
 
-Travel admins can monitor employee travel locations using the duty of care tool:
+Travel admins can monitor expected employee travel locations using the duty of care tool:
 1. Select **Insights > Duty of care** to access the **Safety** page.
 2. View each traveler's last known travel segment location for up to 100 days after their last travel and their next known travel segment location up to 12 hours before it begins.
 3. Filter by:
