@@ -7,7 +7,7 @@
  */
 import useLocalize from '@hooks/useLocalize';
 
-import {RANGE_INPUT_KEYS, isRangeInputKey} from '@libs/RangeInputUtils';
+import {hasKeyModifier, isRangeInputKey} from '@libs/RangeInputUtils';
 
 import CONST from '@src/CONST';
 
@@ -43,6 +43,12 @@ type UseKeyboardResizeParams<Target> = {
     /** The size the first arrow press steps from, `undefined` when there's none yet. */
     readSize: (target: Target) => number | undefined;
 
+    /** The handle sits on its target's left edge, so the left arrow widens the target. */
+    isLeftEdge?: boolean;
+
+    /** The same bounds a drag is held to. A left edge's input value is mirrored between them. */
+    getBounds: (target: Target) => {min: number; max: number};
+
     /** Paints a size ahead of React. The size is stored once the key is released. */
     paintSize: (target: Target, size: number) => void;
 
@@ -58,20 +64,6 @@ type UseKeyboardResizeParams<Target> = {
     /** Called after the size the arrow keys painted is stored on blur. */
     onBlur: () => void;
 };
-
-/** A left edge's input value is mirrored between the bounds, so it needs an upper bound. */
-type EdgeBounds<Target> =
-    | {
-          /** The handle sits on its target's left edge, so the left arrow widens the target. */
-          isLeftEdge: true;
-
-          /** The same bounds a drag is held to. */
-          getBounds: (target: Target) => {min: number; max: number};
-      }
-    | {
-          isLeftEdge?: false;
-          getBounds: (target: Target) => {min: number; max?: number};
-      };
 
 type KeyboardResizeInputProps = Pick<
     React.ComponentPropsWithoutRef<'input'>,
@@ -95,12 +87,21 @@ const RANGE_INPUT_STYLE: React.CSSProperties = {
     pointerEvents: 'none',
 };
 
-function useKeyboardResize<Target>(params: UseKeyboardResizeParams<Target> & EdgeBounds<Target>): KeyboardResizeController<Target> {
-    const {keyboardResizeRef, isDragging, readSize, getBounds, paintSize, settleSize, onActivate, onShowFocus, onBlur} = params;
-    const isLeftEdge = !!params.isLeftEdge;
+function useKeyboardResize<Target>({
+    keyboardResizeRef,
+    isDragging,
+    readSize,
+    isLeftEdge = false,
+    getBounds,
+    paintSize,
+    settleSize,
+    onActivate,
+    onShowFocus,
+    onBlur,
+}: UseKeyboardResizeParams<Target>): KeyboardResizeController<Target> {
     const {translate} = useLocalize();
 
-    /** Set while an arrow, Home, End or a Page key is held with a modifier, so the step the browser makes on the range input on its own is ignored. */
+    /** Set while a key is held with a modifier, so the step the browser makes on the range input on its own is ignored. */
     const isModifiedKeyHeldRef = useRef(false);
 
     /** Shared by key release, blur, value changes and Enter or Space. */
@@ -117,22 +118,15 @@ function useKeyboardResize<Target>(params: UseKeyboardResizeParams<Target> & Edg
     };
 
     /** The input fills its handle, which draws the line that shows where focus is. */
-    const showFocus = (input: HTMLInputElement) => {
-        if (!input.parentElement) {
-            return;
-        }
-
-        onShowFocus(input.parentElement);
-    };
+    const showFocus = (input: HTMLInputElement) => input.parentElement && onShowFocus(input.parentElement);
 
     /** Size to input value and back. On a left edge the value is where the edge sits, so a lower value is a wider target. */
     const mirrorOnLeftEdge = (target: Target, sizeOrValue: number) => {
-        // Read from `params`, not the destructured values, so TypeScript narrows to the left edge's bounds, whose `max` is required.
-        if (!params.isLeftEdge) {
+        if (!isLeftEdge) {
             return sizeOrValue;
         }
 
-        const {min, max} = params.getBounds(target);
+        const {min, max} = getBounds(target);
         return min + max - sizeOrValue;
     };
 
@@ -177,10 +171,7 @@ function useKeyboardResize<Target>(params: UseKeyboardResizeParams<Target> & Edg
             }
 
             // A modified key keeps its browser shortcut, e.g. Alt+Left. Chrome still steps the input, which `resizeFromValue` ignores.
-            if (RANGE_INPUT_KEYS.has(event.key)) {
-                isModifiedKeyHeldRef.current = true;
-            }
-
+            isModifiedKeyHeldRef.current = hasKeyModifier(event);
             return;
         }
 
@@ -215,8 +206,8 @@ function useKeyboardResize<Target>(params: UseKeyboardResizeParams<Target> & Edg
 
         // The value moved 1px from what the input showed: the rendered size or a held arrow's unrendered one, whichever is closer.
         const requestedSize = mirrorOnLeftEdge(target, Number(event.currentTarget.value));
-        const isFromPendingSize = !!pendingResize && Math.abs(requestedSize - pendingResize.size) < Math.abs(requestedSize - renderedSize);
-        const direction = Math.sign(requestedSize - (isFromPendingSize && pendingResize ? pendingResize.size : renderedSize));
+        const shownSize = pendingResize && Math.abs(requestedSize - pendingResize.size) < Math.abs(requestedSize - renderedSize) ? pendingResize.size : renderedSize;
+        const direction = Math.sign(requestedSize - shownSize);
 
         if (!direction) {
             return;

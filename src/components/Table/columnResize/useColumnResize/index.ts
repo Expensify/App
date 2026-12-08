@@ -161,7 +161,7 @@ function useColumnResize({
         keyboardResizeRef,
         isDragging: () => !!dragRef.current,
         readSize: readColumnWidth,
-        getBounds: (columnKey) => ({min: getMinWidth(columnKey)}),
+        getBounds: (columnKey) => ({min: getMinWidth(columnKey), max: Number.MAX_SAFE_INTEGER}),
         paintSize: (columnKey, width) => writeColumnWidths(getResizedColumnWidths(columnKey, width)),
         settleSize: ({target, startSize}) => settlePaintedWidth(target, startSize),
         onActivate: toggleColumnFit,

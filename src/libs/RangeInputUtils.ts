@@ -52,4 +52,4 @@ function isTextEntryElement(target: EventTarget | null | undefined): boolean {
 }
 
 export type {KeyPress};
-export {RANGE_INPUT_KEYS, getRangeInput, hasKeyModifier, isRangeInput, isRangeInputKey, isTextEntryElement, isTextFieldElement};
+export {getRangeInput, hasKeyModifier, isRangeInput, isRangeInputKey, isTextEntryElement, isTextFieldElement};
