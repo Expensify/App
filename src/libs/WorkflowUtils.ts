@@ -65,6 +65,18 @@ type ApprovalWorkflowSource = {
     settingsRoute: Route;
 };
 
+/**
+ * Upgrade page to send a workspace to when it can't create approval workflows on its current plan.
+ * Submit workspaces get the Submit-specific intro and return to Workflows; other non-Control workspaces return to `controlPlanBackTo` after upgrading.
+ */
+function getApprovalsUpgradeRoute(policy: OnyxEntry<Policy>, controlPlanBackTo: string): Route {
+    if (isSubmitPolicy(policy)) {
+        return ROUTES.WORKSPACE_UPGRADE.getRoute(policy?.id, CONST.UPGRADE_FEATURE_INTRO_MAPPING.approvalSubmit.alias, ROUTES.WORKSPACE_WORKFLOWS.getRoute(policy?.id));
+    }
+
+    return ROUTES.WORKSPACE_UPGRADE.getRoute(policy?.id, CONST.UPGRADE_FEATURE_INTRO_MAPPING.approvals.alias, controlPlanBackTo);
+}
+
 function getApprovalWorkflowSource(policy: OnyxEntry<Policy>, policyID: string | undefined): ApprovalWorkflowSource | undefined {
     if (isAnyHRConnected(policy)) {
         return {
@@ -2843,6 +2855,7 @@ function getNonMemberApproverError(approver: Approver | undefined, isDefaultWork
 
 export {
     applyApprovalWorkflowRulesDiff,
+    getApprovalsUpgradeRoute,
     buildApproverChainFromRules,
     getApproverChainKey,
     buildApprovalWorkflowRules,
