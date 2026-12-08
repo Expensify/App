@@ -14,6 +14,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.sha }}
   cancel-in-progress: false
 
+env:
+  # Match the collection policy in the PR measurements.
+  REASSURE_GC_PER_SCENARIO: 'true'
+
 jobs:
   seedJestPerfCache:
     name: Seed the Jest transform cache and main's baseline

@@ -62,6 +62,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Only render counts are gated, so a full collection between samples isn't needed here.
+  REASSURE_GC_PER_SCENARIO: 'true'
+
 jobs:
   baseline-perf-tests:
     if: ${{ github.actor != 'OSBotify' && github.actor != 'os-botify[bot]' }}
