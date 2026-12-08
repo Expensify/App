@@ -90,7 +90,7 @@ function handleDownload(
                 const openSavedFile =
                     shouldShowOpenButton && savedFileURI
                         ? () => {
-                              RNFetchBlob.android.actionViewIntent(savedFileURI, mimeType).catch(() => {});
+                              RNFetchBlob.open.file(savedFileURI, {mime: mimeType}).catch(() => {});
                           }
                         : undefined;
                 showSuccessAlert(translate, successMessage, openSavedFile);
