@@ -234,6 +234,9 @@ export default {
     searchSidebarExpandedWidth: 260,
     searchSidebarCollapsedWidth: 76,
     navigationTabBarSize: 72,
+    // Short windows use one FAB to leave more room for the navigation tabs.
+    leftNavigationTabBarCompactHeight: 640,
+    leftNavigationTabBarScrollFadeHeight: 24,
     navigationTabBarCompactItemHeight: 64,
     flatNavigationBarWidth: 232,
     // Expanded, the collapse toggle sits this far from the bar's right edge. Collapsed, the bar narrows until the toggle lands on the icon column.
@@ -682,6 +685,8 @@ export default {
     humptyDumptyWidth: 245,
     cardReaderWidth: 224,
     cardReaderHeight: 260,
+    cardPosRefreshWidth: 224,
+    cardPosRefreshHeight: 261,
     humptyDumptyHeight: 165,
     magnifyingGlassSpyMouthClosedWidth: 161,
     magnifyingGlassSpyMouthClosedHeight: 169,

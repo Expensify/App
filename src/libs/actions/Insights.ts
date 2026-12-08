@@ -101,15 +101,27 @@ function getInsights(dashboard: InsightsDashboardID, hash: number, jsonQuery: st
                 responseJsonCode: null,
             },
         },
-        ...snapshotHashes.map<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>>((snapshotHash) => ({
+    ];
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [];
+    for (const snapshotHash of snapshotHashes) {
+        const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${snapshotHash}` as const;
+        optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${snapshotHash}`,
+            key: snapshotKey,
             value: {
                 errors: null,
                 search: {responseJsonCode: null, errorTranslationKey: null},
             },
-        })),
-    ];
+        });
+        successData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: snapshotKey,
+            value: {
+                search: {state: CONST.SEARCH.SNAPSHOT_STATE.LOADED, type: queryType, hash: snapshotHash},
+            },
+        });
+    }
+
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.INSIGHTS>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -120,16 +132,6 @@ function getInsights(dashboard: InsightsDashboardID, hash: number, jsonQuery: st
                 errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
             },
         },
-    ];
-
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [
-        ...snapshotHashes.map<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>>((snapshotHash) => ({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${snapshotHash}`,
-            value: {
-                search: {state: CONST.SEARCH.SNAPSHOT_STATE.LOADED, type: queryType, hash: snapshotHash},
-            },
-        })),
     ];
 
     const responseTagLevelsKey = `${ONYXKEYS.COLLECTION.INSIGHTS_TAG_LEVELS}${dashboard}_${hash}` as const;

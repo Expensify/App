@@ -62,6 +62,7 @@ const WORKFLOW_STAGES: InsightsChartStage[] = [
         durationField: 'reimburseAverageTime',
         color: colors.blue200,
         comparisonColor: colors.green200,
+        isPolicyEligible: arePaymentsEnabled,
     },
 ];
 
