@@ -649,10 +649,10 @@ describe('updateAgentPrompt', () => {
         // When the second save is shown optimistically and both requests then succeed, in order
         const first = getWriteOptions(0);
         const second = getWriteOptions(1);
-        let record: Record<string, unknown> = {prompt: 'Created prompt'};
+        const record: Record<string, unknown> = {prompt: 'Created prompt'};
         for (const update of [...second.optimisticData, ...first.successData, ...second.successData]) {
             if (update.key === realAgentKey && isRecord(update.value)) {
-                record = {...record, ...update.value};
+                Object.assign(record, update.value);
             }
         }
 
