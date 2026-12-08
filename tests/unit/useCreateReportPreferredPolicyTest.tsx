@@ -101,8 +101,8 @@ async function renderAndPress(wrapper?: (props: PropsWithChildren) => ReactNode)
     const {result} = renderHook(() => useCreateReport({onCreateReport}), {wrapper});
     await waitForBatchedUpdates();
 
-    act(() => {
-        result.current();
+    await act(async () => {
+        await result.current();
     });
     return onCreateReport;
 }

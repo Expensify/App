@@ -14,7 +14,7 @@ import type * as OnyxTypes from '@src/types/onyx';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 // eslint-disable-next-line no-restricted-imports -- Need original useOnyx to avoid reading partial Search snapshot policy data.
-import {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
+import Onyx, {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
 
 import useCreateEmptyReportConfirmation from './useCreateEmptyReportConfirmation';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
@@ -34,7 +34,7 @@ type UseCreateReportParams = {
 };
 
 /** The callback to trigger when the user clicks "Create report" */
-type UseCreateReportResult = () => void;
+type UseCreateReportResult = () => Promise<void>;
 
 /**
  * Hook that encapsulates the shared "create report" branching logic used across
@@ -53,17 +53,11 @@ export default function useCreateReport({
     shouldHandleNavigationBack = true,
     shouldSkipEmptyReportConfirmation = false,
 }: UseCreateReportParams): UseCreateReportResult {
-    const [session] = useOnyx(ONYXKEYS.SESSION);
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
-    // Read live: under SearchScopeProvider (Reports empty view) useOnyx would serve stale snapshot policies.
-    const [activePolicy] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`);
     const {accountID, login} = useCurrentUserPersonalDetails();
     const defaultChatEnabledPolicySelector = (policies: OnyxCollection<OnyxTypes.Policy>) => getDefaultChatEnabledPolicySelection(policies, login, activePolicyID);
     const [defaultChatEnabledPolicySelection] = useOnyxWithoutSnapshots(ONYXKEYS.COLLECTION.POLICY, {selector: defaultChatEnabledPolicySelector});
     const [defaultChatEnabledPolicyByKey] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(defaultChatEnabledPolicySelection?.defaultChatEnabledPolicyID)}`);
-    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
-    const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
-    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const {isRestrictedToPreferredPolicy, preferredPolicyID} = usePreferredPolicy();
     const [preferredPolicy] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(preferredPolicyID)}`);
 
@@ -82,7 +76,15 @@ export default function useCreateReport({
         shouldHandleNavigationBack,
     });
 
-    const createReport = () => {
+    const createReport = async () => {
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces a live POLICY read (useOnyxWithoutSnapshots) that never used the Search snapshot
+        const [session, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, activePolicy] = await Onyx.multiGet([
+            ONYXKEYS.SESSION,
+            ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+            `${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`,
+        ]);
         interceptAnonymousUser(() => {
             // No valid policy at all → upgrade + create workspace flow
             if (shouldNavigateToUpgradePath) {

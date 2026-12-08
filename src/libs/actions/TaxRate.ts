@@ -298,22 +298,21 @@ function deletePolicyTaxes(
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
 ) {
     const policyTaxRates = policy?.taxRates?.taxes;
+    if (!policyTaxRates) {
+        console.debug('Policy or tax rates not found');
+        return;
+    }
+
     const foreignTaxDefault = policy?.taxRates?.foreignTaxDefault;
     const firstTaxID = Object.keys(policyTaxRates ?? {})
         .sort((a, b) => localeCompare(a, b))
         .at(0);
     const distanceRateCustomUnit = getDistanceRateCustomUnit(policy);
     const customUnitID = distanceRateCustomUnit?.customUnitID;
-    const ratesToUpdate = Object.values(distanceRateCustomUnit?.rates ?? {}).filter(
-        (rate) => !!rate.attributes?.taxRateExternalID && taxesToDelete.includes(rate.attributes?.taxRateExternalID),
-    );
+    const taxIDsToDelete = new Set(taxesToDelete);
+    const ratesToUpdate = Object.values(distanceRateCustomUnit?.rates ?? {}).filter((rate) => !!rate.attributes?.taxRateExternalID && taxIDsToDelete.has(rate.attributes?.taxRateExternalID));
 
-    if (!policyTaxRates) {
-        console.debug('Policy or tax rates not found');
-        return;
-    }
-
-    const isForeignTaxRemoved = foreignTaxDefault && taxesToDelete.includes(foreignTaxDefault);
+    const isForeignTaxRemoved = foreignTaxDefault && taxIDsToDelete.has(foreignTaxDefault);
 
     const optimisticRates: Record<string, NullishDeep<Rate>> = {};
     const successRates: Record<string, NullishDeep<Rate>> = {};
