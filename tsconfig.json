@@ -10,7 +10,7 @@
     //      project's options. Without the references a file outside the app program (a Jest test, a
     //      Bun script) falls into an inferred project, which has no `paths`, which is why `@libs`
     //      and friends stopped resolving in `tests/` when the Jest project was split out.
-    //   2. `npm run typecheck`, which type-checks exactly the projects listed here. Adding a project
+    //   2. `bun run typecheck`, which type-checks exactly the projects listed here. Adding a project
     //      to `references` is all it takes to put it in CI.
     //
     // `paths` is duplicated here from `tsconfig.base.json` because tools that read this file

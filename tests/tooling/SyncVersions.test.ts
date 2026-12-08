@@ -7,7 +7,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
-// Every case builds throw-away git repos and shells out to git, and the full sync path also runs npm,
+// Every case builds throw-away git repos and shells out to git, and the full sync path also runs Bun,
 // which is far past bun:test's 5 second default.
 setDefaultTimeout(120000);
 
@@ -128,14 +128,6 @@ function setUpFixture(appVersion: string, mobileExpensifyVersion: string, fullSy
             return;
         }
 
-        // `npm version` refuses to update a lockfile that isn't there, and rewrites the root package entry itself
-        writeJSON(path.join(workingDir, 'package-lock.json'), {
-            name: 'new.expensify',
-            version: appVersion,
-            lockfileVersion: 3,
-            requires: true,
-            packages: Object.fromEntries([['', {name: 'new.expensify', version: appVersion}]]),
-        });
         fs.mkdirSync(path.join(workingDir, 'android/app'), {recursive: true});
         fs.writeFileSync(
             path.join(workingDir, 'android/app/build.gradle'),

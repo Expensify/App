@@ -6,35 +6,35 @@ The App is linted with [oxlint](https://oxc.rs/docs/guide/usage/linter). Rule co
 
 ```bash
 # Lint the whole repo (same command CI runs, minus the sharding flag):
-npm run lint
+bun run lint
 
 # Lint only the files added/modified/renamed on this branch vs origin/main:
-npm run lint-changed
+bun run lint-changed
 
 # Lint specific files or directories:
-npm run lint -- src/components/Foo/index.tsx src/libs/bar.ts
+bun run lint src/components/Foo/index.tsx src/libs/bar.ts
 
 # Include grandfathered seatbelt warnings in the output:
-npm run lint -- --show-warnings
+bun run lint --show-warnings
 
 # Continuously re-lint changed files as you edit:
-npm run lint-watch
+bun run lint-watch
 
 # HTML dashboard: seatbelt baseline broken down by rule and by file:
-npm run lint-report
+bun run lint-report
 ```
 
 Put flags before file or directory paths. The CLI stops parsing flags once it starts collecting variadic targets.
 
-Prefer `npm run lint` (or `lint-changed` / `lint -- <files>`) over raw `npx oxlint` invocations. The wrapper applies the seatbelt ratchet and the other post-processors, splits the JS plugins across several oxlint processes (`--shards`), and runs the Onyx lint bypass checks.
+Prefer `bun run lint` (or `lint-changed` / `lint -- <files>`) over raw `bunx --no-install oxlint` invocations. The wrapper applies the seatbelt ratchet and the other post-processors, splits the JS plugins across several oxlint processes (`--shards`), and runs the Onyx lint bypass checks.
 
-Bare `npx oxlint` runs the rule set from `oxlint.config.mts` but does **not** apply the seatbelt ratchet, the React Compiler filter, or no-deprecated stratification. Those run only in `scripts/lint/`.
+Bare `bunx --no-install oxlint` runs the rule set from `oxlint.config.mts` but does **not** apply the seatbelt ratchet, the React Compiler filter, or no-deprecated stratification. Those run only in `scripts/lint/`.
 
 By default the wrapper only prints blocking errors — seatbelt-grandfathered violations (which CI does not fail on) are suppressed from the output but still evaluated against the baseline. Pass `--show-warnings` when you want to see them too, e.g. when paying down baselined errors.
 
 ### Editor setup
 
-The oxlint language server doesn't apply the `scripts/lint/` processors either, so grandfathered seatbelt rows show as errors. [`scripts/lint/lsp/oxlint.ts`](../scripts/lint/lsp/oxlint.ts) wraps it and applies the same processors, so the editor matches `npm run lint`: grandfathered errors show as warnings with the seatbelt note. In VS Code, install the [oxc extension](https://marketplace.visualstudio.com/items?itemName=oxc.oxc-vscode) and add this to `.vscode/settings.json`:
+The oxlint language server doesn't apply the `scripts/lint/` processors either, so grandfathered seatbelt rows show as errors. [`scripts/lint/lsp/oxlint.ts`](../scripts/lint/lsp/oxlint.ts) wraps it and applies the same processors, so the editor matches `bun run lint`: grandfathered errors show as warnings with the seatbelt note. In VS Code, install the [oxc extension](https://marketplace.visualstudio.com/items?itemName=oxc.oxc-vscode) and add this to `.vscode/settings.json`:
 
 ```json
 "oxc.path.oxlint": "scripts/lint/lsp/oxlint.ts"
@@ -78,7 +78,7 @@ In plain English: during normal development, fixing baselined errors does not di
 ### "I just wrote some code — is it clean?"
 
 ```bash
-npm run lint-changed
+bun run lint-changed
 ```
 
 This lints every file added, modified, or renamed on your branch relative to `origin/main`. It's the fastest "am I clean?" check during active development.
@@ -86,15 +86,15 @@ This lints every file added, modified, or renamed on your branch relative to `or
 If you're iterating specifically on a CI failure and you already know which files are flagged, lint just those:
 
 ```bash
-npm run lint -- src/components/Foo/index.tsx src/libs/bar.ts
+bun run lint src/components/Foo/index.tsx src/libs/bar.ts
 ```
 
 ### "What if I want to see lint errors broken down by type or by file?"
 
-Use `npm run lint-report`. It will show an HTML report of current lint errors in the project (populated from `oxlint.seatbelt.tsv`)
+Use `bun run lint-report`. It will show an HTML report of current lint errors in the project (populated from `oxlint.seatbelt.tsv`)
 
 ```bash
-npm run lint-report
+bun run lint-report
 ```
 
 ![Seatbelt report: breakdown by ESLint rule](https://github.com/user-attachments/assets/2e1cc9dd-155e-4975-8a1f-365c5a830f27)
@@ -103,7 +103,7 @@ npm run lint-report
 
 ### "I fixed an existing baselined error"
 
-Just run `npm run lint` (or `npm run lint-changed`) locally. Seatbelt notices the count went down and passes. **It does not rewrite `config/oxlint/oxlint.seatbelt.tsv` locally** — `readOnly` defaults to on unless `CI` is set, so the TSV is only rewritten in CI. After your PR merges, the lint job on `main` re-runs, writes the tightened TSV, and OSBotify commits it back to `main` for you.
+Just run `bun run lint` (or `bun run lint-changed`) locally. Seatbelt notices the count went down and passes. **It does not rewrite `config/oxlint/oxlint.seatbelt.tsv` locally** — `readOnly` defaults to on unless `CI` is set, so the TSV is only rewritten in CI. After your PR merges, the lint job on `main` re-runs, writes the tightened TSV, and OSBotify commits it back to `main` for you.
 
 No TSV commit required on your end.
 
@@ -115,9 +115,9 @@ The default assumption is that you fix it. If you genuinely need to land code th
 
     ```bash
     # Allow the new count for one rule:
-    SEATBELT_INCREASE=@typescript-eslint/no-unsafe-type-assertion npm run lint
+    SEATBELT_INCREASE=@typescript-eslint/no-unsafe-type-assertion bun run lint
     # no-deprecated is baselined per API, so pass the rule ID lint prints, in quotes:
-    SEATBELT_INCREASE='@typescript-eslint/no-deprecated/getReportTransactions' npm run lint
+    SEATBELT_INCREASE='@typescript-eslint/no-deprecated/getReportTransactions' bun run lint
     ```
 
    That will modify `config/oxlint/oxlint.seatbelt.tsv`. **Always commit the diff alongside your code**, and expect a reviewer to ask you why a fix wasn't feasible. Because the violation stays visible in the baseline, it can still be fixed later.
@@ -131,7 +131,7 @@ The default assumption is that you fix it. If you genuinely need to land code th
 When you move or rename a file, seatbelt's baseline entry for the old path is no longer matched. Even though you made no logical change to the code, the violations now appear under a path the baseline doesn't know about, so CI will fail. Use `SEATBELT_INCREASE` to re-baseline the file under its new name:
 
 ```bash
-SEATBELT_INCREASE=<rule-id> npm run lint
+SEATBELT_INCREASE=<rule-id> bun run lint
 ```
 
 Commit the updated `config/oxlint/oxlint.seatbelt.tsv` alongside the rename. The old path will be removed from the TSV automatically by the lint job on `main` after your PR merges.
@@ -154,14 +154,14 @@ Commit the updated `config/oxlint/oxlint.seatbelt.tsv` alongside the rename. The
 2. Save the initial baseline:
 
     ```bash
-    SEATBELT_INCREASE=<rule-id> npm run lint
+    SEATBELT_INCREASE=<rule-id> bun run lint
     ```
 
 3. Commit the config change and the new lines in `config/oxlint/oxlint.seatbelt.tsv` together.
 
 ## CI behavior
 
-The [`Oxlint check`](../.github/workflows/lint.yml) workflow runs `npm run lint -- --shards=4`. In CI, `readOnly` is off (so seatbelt can write) and `SEATBELT_FROZEN` defaults to off so GitHub Actions' auto-set `CI=true` doesn't flip seatbelt into frozen mode.
+The [`Oxlint check`](../.github/workflows/lint.yml) workflow runs `bun run lint --shards=4`. In CI, `readOnly` is off (so seatbelt can write) and `SEATBELT_FROZEN` defaults to off so GitHub Actions' auto-set `CI=true` doesn't flip seatbelt into frozen mode.
 
 - **PR runs:** counts go down, passes (TSV rewrite is ephemeral and thrown away with the runner). Counts go up without `SEATBELT_INCREASE`, fails with seatbelt's "exceeds allowed count" error.
 - **`push: main` runs:** same behavior, plus an extra step — if `config/oxlint/oxlint.seatbelt.tsv` changed, OSBotify commits the tightened baseline straight back to `main`.

@@ -17,10 +17,10 @@ function getWebCommands({root, isWorkerEnabled, isProxyEnabled, shouldStartProxy
     const workerDir = `${root}/web/cloudflare-worker`;
     // concurrently accepts command strings, so escape its dynamic paths and JSON bindings.
     return [
-        ...(isProxyEnabled && shouldStartProxy ? [{name: 'api', command: 'npm run web-proxy', env: {USE_WEB_PROXY: 'true'}}] : []),
+        ...(isProxyEnabled && shouldStartProxy ? [{name: 'api', command: 'bun run web-proxy', env: {USE_WEB_PROXY: 'true'}}] : []),
         {
             name: 'rsbuild',
-            command: 'npx rsbuild dev --config config/rsbuild/rsbuild.config.ts',
+            command: 'bunx --no-install rsbuild dev --config config/rsbuild/rsbuild.config.ts',
             // WEB_LAUNCHER tells Rsbuild these settings came from this launcher, not from a user's .env.
             env: {
                 WEB_LAUNCHER: 'true',

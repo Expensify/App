@@ -10,7 +10,7 @@ These run as part of `test:bun`, alongside the `server/` suite — one Bun invoc
 
 ```sh
 # Everything Bun runs (this is what CI runs)
-npm run test:bun
+bun run test:bun
 
 # Just this directory
 TZ=utc bun test --parallel --preload ./scripts/stubReactNative.js --preload ./tests/tooling/setup.ts ./tests/tooling
@@ -19,7 +19,7 @@ TZ=utc bun test --parallel --preload ./scripts/stubReactNative.js --preload ./te
 TZ=utc bun test --parallel --preload ./scripts/stubReactNative.js --preload ./tests/tooling/setup.ts ./tests/tooling/GithubUtils.test.ts
 
 # One test, by name
-npm run test:bun -- -t 'getPullRequestNumberFromURL'
+bun run test:bun -t 'getPullRequestNumberFromURL'
 ```
 
 The leading `./` on a file path is required: without it Bun treats the argument as a name filter and finds

@@ -229,7 +229,7 @@ https://github.com/user-attachments/assets/4c3da04d-87a1-411f-a93b-2b146c115ad5
 
 **Usage:**
 ```bash
-npx react-scan https://localhost:8082
+bunx react-scan https://localhost:8082
 ```
 
 https://github.com/user-attachments/assets/39e8514a-caac-4296-b837-b986e088fa9a
@@ -368,7 +368,7 @@ ___
 ## 6. Automated Tests & QA
 *Tests are required by default. If you cannot add them, explain why.*
 - [ ] **Unit Tests:** Added to prevent regression.
-- [ ] **Reassure Tests:** Added (Required for re-render improvements, since CI only checks render counts). For execution time improvements, add a `measureFunction` benchmark (`npm run perf-local`) and include the local before/after numbers from one machine in the PR description.
+- [ ] **Reassure Tests:** Added (Required for re-render improvements, since CI only checks render counts). For execution time improvements, add a `measureFunction` benchmark (`bun run perf-local`) and include the local before/after numbers from one machine in the PR description.
 - [ ] **Exception:** I cannot add automated tests because: _________________
 - [ ] **Manual Verification:** I have included manual verification steps (Required).
 

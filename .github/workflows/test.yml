@@ -4,7 +4,7 @@ on:
   workflow_call:
   pull_request:
     types: [opened, synchronize]
-    paths: ['**.js', '**.ts', '**.tsx', 'package.json', 'package-lock.json', 'patches/**', '.nvmrc', '.env.example', '.github/fullTestRunPaths.yml']
+    paths: ['**.js', '**.ts', '**.tsx', 'package.json', 'bun.lock', 'patches/**', '.nvmrc', '.env.example', '.github/fullTestRunPaths.yml']
 
 concurrency:
   group: ${{ github.ref == 'refs/heads/main' && format('{0}-{1}', github.ref, github.sha) || github.ref }}-jest
@@ -53,16 +53,16 @@ jobs:
           # cache when dependencies or Babel config change; restore-keys warms it in between.
           # The key includes the shard count: shard N of 16 runs different suites than shard N of 8, and an exact
           # match on another layout's cache would stop this shard from ever saving its own.
-          key: ${{ runner.os }}-jest-${{ strategy.job-total }}shards-${{ matrix.chunk }}-${{ hashFiles('package-lock.json', 'patches/**', 'babel.config.js') }}
+          key: ${{ runner.os }}-jest-${{ strategy.job-total }}shards-${{ matrix.chunk }}-${{ hashFiles('bun.lock', 'patches/**', 'babel.config.js') }}
           restore-keys: ${{ runner.os }}-jest-${{ strategy.job-total }}shards-${{ matrix.chunk }}-
 
       # On PRs, only the tests that import a changed file. Pushes to main and deploys run everything.
       - name: Jest tests
-        run: npm test -- --silent --shard=${{ fromJSON(matrix.chunk) }}/${{ strategy.job-total }} --maxWorkers=3 --coverage --coverageDirectory=coverage/shard-${{ matrix.chunk }} ${{ github.event_name == 'pull_request' && steps.fullRun.outputs.any != 'true' && '--changedSince=HEAD^1 --passWithNoTests' || '' }}
+        run: bun run test --silent --shard=${{ fromJSON(matrix.chunk) }}/${{ strategy.job-total }} --maxWorkers=3 --coverage --coverageDirectory=coverage/shard-${{ matrix.chunk }} ${{ github.event_name == 'pull_request' && steps.fullRun.outputs.any != 'true' && '--changedSince=HEAD^1 --passWithNoTests' || '' }}
 
       - name: Jest tests that read files instead of importing them
         if: ${{ github.event_name == 'pull_request' && steps.fullRun.outputs.any != 'true' && matrix.chunk == 1 }}
-        run: git grep -lE "['\"](node:)?(fs|fs/promises|child_process)['\"]" -- tests/unit tests/ui tests/actions tests/navigation | xargs -r npm test -- --silent
+        run: git grep -lE "['\"](node:)?(fs|fs/promises|child_process)['\"]" -- tests/unit tests/ui tests/actions tests/navigation | xargs -r bun run test --silent
 
       - name: Upload coverage to Codecov (PRs - tokenless)
         if: ${{ github.event_name == 'pull_request' }}
@@ -111,4 +111,4 @@ jobs:
       - uses: ./.github/actions/composite/setupNode
 
       - name: Storybook run
-        run: npm run storybook -- --smoke-test --ci
+        run: bun run storybook --smoke-test --ci

@@ -108,9 +108,11 @@ async function main(): Promise<number> {
             await rm(join(projectRoot, 'node_modules', packageName), {recursive: true, force: true});
         }
 
-        const installResult = await $`npm install --ignore-scripts`.cwd(projectRoot).nothrow();
+        // patch-package writes files in place. Keep the recovered files independent of the cache on Linux.
+        const installArgs = process.platform === 'linux' ? ['--backend=copyfile'] : [];
+        const installResult = await $`bun install --frozen-lockfile --ignore-scripts ${installArgs}`.cwd(projectRoot).nothrow();
         if (installResult.exitCode !== 0) {
-            error('npm install failed while restoring packages');
+            error('Bun install failed while restoring packages');
             return 1;
         }
 

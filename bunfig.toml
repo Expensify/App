@@ -2,6 +2,12 @@
 # `import` and `require()`, so scripts don't load the real Flow-typed RN packages at runtime).
 preload = ["./scripts/stubReactNative.js"]
 
+[install]
+# patch-package expects patched dependencies at the root of node_modules.
+linker = "hoisted"
+minimumReleaseAge = 604800
+minimumReleaseAgeExcludes = ["expensify-common", "react-native-onyx", "eslint-config-expensify", "@expensify/react-native-live-markdown", "@expensify/react-native-wallet", "react-fast-pdf", "react-native-key-command", "react-native-qrcode-svg"]
+
 # Where a bare `bun test` looks. Both suites are actually run through the `test:bun` npm script, which passes
 # their roots explicitly along with the --parallel and --preload flags they need (see tests/tooling/README.md).
 [test]

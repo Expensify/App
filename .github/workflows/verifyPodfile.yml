@@ -6,7 +6,7 @@ on:
     paths:
       - ios/**
       - 'package.json'
-      - 'package-lock.json'
+      - 'bun.lock'
       - 'patches/react-native-nitro-sqlite/**'
       - '.github/scripts/verifyNitroSQLiteDatabaseLocation.sh'
       - '.github/scripts/nitroSQLiteDatabaseLocation/**'

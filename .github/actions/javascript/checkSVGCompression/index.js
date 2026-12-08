@@ -19924,9 +19924,9 @@ var require_lib = __commonJS({
   }
 });
 
-// node_modules/@octokit/request/node_modules/content-type/dist/index.js
+// node_modules/content-type/dist/index.js
 var require_dist = __commonJS({
-  "node_modules/@octokit/request/node_modules/content-type/dist/index.js"(exports) {
+  "node_modules/content-type/dist/index.js"(exports) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.format = format;
@@ -26868,7 +26868,7 @@ async function run2() {
     const token = getInput("GITHUB_TOKEN", { required: true });
     const summary2 = await compressSvg_default("pullRequest", { token });
     if (summary2.totalSavings) {
-      throw new Error(`SVG ${summary2.totalCompressedFilesLength} file(s) were not compressed. Run 'npm run compress-svg' locally and check results on all platforms.`);
+      throw new Error(`SVG ${summary2.totalCompressedFilesLength} file(s) were not compressed. Run 'bun run compress-svg' locally and check results on all platforms.`);
     }
   } catch (error2) {
     if (error2 instanceof Error) {

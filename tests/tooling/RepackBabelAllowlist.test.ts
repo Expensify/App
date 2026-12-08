@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import {findMissingAllowlistEntries, getShippedDirectories, isAllowlisted, isToolingPackage, loadProdPackageNames} from '../../scripts/checkRepackBabelAllowlist';
+import {findMissingAllowlistEntries, getShippedDirectories, isAllowlisted, isToolingPackage, parseProdPackageNames} from '../../scripts/checkRepackBabelAllowlist';
 
 let fixtureRoot: string;
 let nodeModulesPath: string;
@@ -150,30 +150,22 @@ describe('findMissingAllowlistEntries', () => {
     });
 });
 
-describe('loadProdPackageNames', () => {
-    it('collects non-dev packages from a v3 lockfile, including nested installs', () => {
-        // Given a lockfile with prod, dev, and nested entries
-        const lockfilePath = path.join(fixtureRoot, 'package-lock.json');
-        fs.writeFileSync(
-            lockfilePath,
-            JSON.stringify({
-                packages: {
-                    '': {},
-                    'node_modules/prod-pkg': {},
-                    'node_modules/dev-pkg': {dev: true},
-                    'node_modules/prod-pkg/node_modules/nested-pkg': {},
-                },
-            }),
-        );
+describe('parseProdPackageNames', () => {
+    it('collects package names from the Bun production tree, including nested and scoped packages', () => {
+        // Given Bun's production tree with a nested scoped package
+        const tree = '/app node_modules\n├── prod-pkg@1.0.0\n│   └── @scope/nested-pkg@2.0.0\n└── last-pkg@1.0.0\n';
         // When loading the prod set
-        const prodNames = loadProdPackageNames(lockfilePath);
-        // Then prod and nested names are present, dev ones are not
-        expect(prodNames?.has('prod-pkg')).toBe(true);
-        expect(prodNames?.has('nested-pkg')).toBe(true);
-        expect(prodNames?.has('dev-pkg')).toBe(false);
+        const prodNames = parseProdPackageNames(tree);
+        // Then the result contains package names without versions or tree prefixes
+        expect(prodNames).toEqual(new Set(['prod-pkg', '@scope/nested-pkg', 'last-pkg']));
     });
 
-    it('returns null when the lockfile is unreadable', () => {
-        expect(loadProdPackageNames(path.join(fixtureRoot, 'missing.json'))).toBeNull();
+    it('falls back to scanning everything when Bun does not list any packages', () => {
+        // Given output without any package lines
+        const tree = '/app node_modules\n';
+        // When parsing the production package list
+        const prodNames = parseProdPackageNames(tree);
+        // Then the caller receives null, so it can scan all installed packages
+        expect(prodNames).toBeNull();
     });
 });

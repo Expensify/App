@@ -23,15 +23,15 @@ We use Reassure for monitoring performance regression. It helps us check if our 
 - Identifying functions with heavy calculations.
 - Targeting functions that are frequently used throughout the app.
 - `measureFunction` benchmarks only produce durations, so CI does not run them. Put new ones in `tests/perf-local/*.perf-local.ts`.
-- Run them with `npm run perf-local -- --baseline` on the base and `npm run perf-local` on your branch, on the same machine, and put the numbers in the PR description.
+- Run them with `bun run perf-local --baseline` on the base and `bun run perf-local` on your branch, on the same machine, and put the numbers in the PR description.
 - `perf-local` and `perf-test` share `.reassure/baseline.perf` and `current.perf`, so don't mix them. Pair `perf-local -- --baseline` with `perf-local`, and `perf-test -- --baseline` with `perf-test`, or every entry shows up as added or removed.
 
 ## Running tests locally
 
 - Checkout your base environment, eg. `git checkout main`.
-- Collect baseline metrics with `npm run perf-test -- --baseline`.
+- Collect baseline metrics with `bun run perf-test --baseline`.
 - Apply any desired changes (for testing purposes you can eg. try to slow down a list).
-- Collect current metrics with `npm run perf-test`.
+- Collect current metrics with `bun run perf-test`.
 - Open up the resulting `output1.md` (and possibly consecutive output files) / `output.json` (see console output) to compare the results.
 - With all that information, Reassure can present the render duration times as statistically significant or meaningless.
 

@@ -64,7 +64,7 @@ export default Repack.defineRspackConfig((env) => {
                 // babel.config.js bakes EXPO_PUBLIC_* values from .env into the output at transform time.
                 path.resolve(projectRoot, '.env'),
                 // node_modules is a `snapshot.managedPaths` entry, so dependency changes are otherwise invisible.
-                path.resolve(projectRoot, 'package-lock.json'),
+                path.resolve(projectRoot, 'bun.lock'),
             ],
         },
         devServer: {

@@ -194,7 +194,7 @@ function messageFrozenUnderMaxErrorCountText(seatbeltFilename: string, errorCoun
     const fixedMessage = fixed === 1 ? 'error' : 'errors';
     return `[${SEATBELT_NAME}]: SEATBELT_FROZEN: Expected ${maxErrorCount} ${pluralErrors(maxErrorCount)}, found ${errorCount}.
 If you fixed ${fixed} ${fixedMessage}, thank you, but you'll need to update the seatbelt file to match.
-Try running npm run lint, then committing ${seatbeltFilename}.`.trim();
+Try running bun run lint, then committing ${seatbeltFilename}.`.trim();
 }
 
 function messageFrozenUnderMaxErrorCount(message: LintMessage, seatbeltFilename: string, errorCount: number, maxErrorCount: number): LintMessage {

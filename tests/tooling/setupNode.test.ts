@@ -140,14 +140,15 @@ describe('setupNode workspace installs', () => {
             mkdirSync(target, {recursive: true});
             writeFileSync(path.join(target, 'package.json'), JSON.stringify(contents));
         };
-        writePackage('.', {name: 'setup-node-fixture', private: true, workspaces: ['worker', 'renderer'], devDependencies: {root: 'file:./root-dependency'}});
+        writePackage('.', {name: 'new.expensify', private: true, workspaces: ['worker', 'renderer'], devDependencies: {root: 'file:./root-dependency'}});
+        writeFileSync(path.join(directory, 'bunfig.toml'), '[install]\nlinker = "hoisted"\n');
         writePackage('root-dependency', {name: 'root', version: '1.0.0'});
         writePackage('worker', {name: 'fixture-worker', version: '1.0.0', devDependencies: {tool: 'file:../worker-dependency'}});
         writePackage('worker-dependency', {name: 'tool', version: '1.0.0'});
         writePackage('renderer', {name: 'fixture-renderer', version: '1.0.0', devDependencies: {chart: 'file:../renderer-dependency'}});
         writePackage('renderer-dependency', {name: 'chart', version: '1.0.0'});
-        const env = {...process.env, NPM_CONFIG_OFFLINE: 'true', NPM_CONFIG_CACHE: path.join(directory, '.npm')};
-        const lockfile = Bun.spawnSync(['npm', 'install', '--package-lock-only', '--ignore-scripts'], {cwd: directory, env});
+        const env = {...process.env, BUN_INSTALL_CACHE_DIR: path.join(directory, '.bun-cache')};
+        const lockfile = Bun.spawnSync([process.execPath, 'install', '--lockfile-only', '--offline', '--ignore-scripts'], {cwd: directory, env});
         expect(lockfile.exitCode).toBe(0);
 
         // When the actual action scripts configure and install the requested subset
@@ -156,15 +157,14 @@ describe('setupNode workspace installs', () => {
         const command = findActionStep('Install root project node packages').with?.command;
         expect(command).toBeDefined();
         const install = Bun.spawnSync(['/bin/bash', '-e', '-o', 'pipefail', '-c', command ?? ''], {cwd: directory, env: {...env, WORKSPACES: outputs.workspaces}});
-        expect(install.stderr.toString()).not.toContain('npm error');
         expect(install.exitCode).toBe(0);
 
         // Then root tooling must always remain available, without dependencies from unselected workspaces.
         expect(existsSync(path.join(directory, 'node_modules/root'))).toBe(true);
         expect(existsSync(path.join(directory, 'node_modules/fixture-worker'))).toBe(selection.includes('worker'));
-        expect(existsSync(path.join(directory, 'node_modules/tool'))).toBe(selection.includes('worker'));
+        expect(existsSync(path.join(directory, 'node_modules/tool')) || existsSync(path.join(directory, 'worker/node_modules/tool'))).toBe(selection.includes('worker'));
         expect(existsSync(path.join(directory, 'node_modules/fixture-renderer'))).toBe(selection.includes('renderer'));
-        expect(existsSync(path.join(directory, 'node_modules/chart'))).toBe(selection.includes('renderer'));
+        expect(existsSync(path.join(directory, 'node_modules/chart')) || existsSync(path.join(directory, 'renderer/node_modules/chart'))).toBe(selection.includes('renderer'));
     });
 
     it.each([

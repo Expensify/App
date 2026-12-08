@@ -15,7 +15,7 @@ async function startWeb() {
     const isWorkerInstalled = await Bun.file('web/cloudflare-worker/node_modules/wrangler/bin/wrangler.js').exists();
     const {isWorkerEnabled, isWorkerMissing, isProxyEnabled, shouldOpenBrowser} = getWebDevFlags(Bun.env, isWorkerInstalled);
     if (isWorkerMissing) {
-        console.warn('Cloudflare Worker tooling is not installed, so serving Rsbuild directly without the Worker. Run npm install (it skips the Worker when CI is set).');
+        console.warn('Cloudflare Worker tooling is not installed, so serving Rsbuild directly without the Worker. Run bun install (it skips the Worker when CI is set).');
     }
     const {publicPort, internalPort} = findWebDevPorts(Bun.env, isWorkerEnabled, isWebPortAvailable);
     const shouldStartProxy = isProxyEnabled && isWebPortAvailable(API_PROXY_PORT, '::');
@@ -24,7 +24,7 @@ async function startWeb() {
     }
     for (const file of ['key.pem', 'certificate.pem']) {
         if (!(await Bun.file(`config/rsbuild/${file}`).exists())) {
-            throw new Error('Missing local HTTPS certificate. Run npm run setup-https first.');
+            throw new Error('Missing local HTTPS certificate. Run bun run setup-https first.');
         }
     }
     const origin = `https://dev.new.expensify.com:${publicPort}`;
@@ -51,7 +51,7 @@ async function startWeb() {
     const readiness = (async () => {
         const isReady = await waitForWebServer((signal) => checkWebServer(origin, isWorkerEnabled, signal), controller.signal, {
             slowAfter: 180_000,
-            onSlow: () => console.warn(`Still waiting for ${origin}/. Check the dev server output. If it compiled, check that its certificate is trusted (npm run setup-https).`),
+            onSlow: () => console.warn(`Still waiting for ${origin}/. Check the dev server output. If it compiled, check that its certificate is trusted (bun run setup-https).`),
         });
         if (!isReady) {
             return;

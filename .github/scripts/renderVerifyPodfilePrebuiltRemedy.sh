@@ -19,10 +19,10 @@ readonly LOCKFILE="$1"
 # App's ios/Podfile.lock is the Standalone target; Mobile-Expensify's iOS/Podfile.lock is HybridApp.
 if [[ "$LOCKFILE" == iOS/* ]]; then
   ARTIFACT_TARGET='HybridApp'
-  POD_INSTALL_CMD='npm run pod-install'
+  POD_INSTALL_CMD='bun run pod-install'
 else
   ARTIFACT_TARGET='Standalone'
-  POD_INSTALL_CMD='npm run pod-install-standalone'
+  POD_INSTALL_CMD='bun run pod-install-standalone'
 fi
 
 sed -e "s/{{ARTIFACT_TARGET}}/$ARTIFACT_TARGET/" -e "s/{{POD_INSTALL_CMD}}/$POD_INSTALL_CMD/" \

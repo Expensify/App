@@ -16,7 +16,12 @@ NEW_DOT_FLAG="${STANDALONE_NEW_DOT:-false}"
 if [[ "$IS_HYBRID_APP_REPO" == "true" && "$NEW_DOT_FLAG" == "false" ]]; then
   echo -e "\n${GREEN}Installing node modules in Mobile-Expensify submodule!${NC}"
   cd Mobile-Expensify || exit 1
-  npm i
+  if [[ -f bun.lock ]]; then
+    bun install --frozen-lockfile
+  else
+    # HybridApp builds can check out a Mobile-Expensify revision that still uses npm.
+    npm install
+  fi
 
   cd "$ROOT_DIR" || exit 1
 fi
@@ -32,12 +37,11 @@ rm -rf "$ROOT_DIR/web/static"
 bun scripts/applyPatches.ts
 
 # `@typescript/old` (pulled in by `@typescript/typescript6`) also ships a `tsc` bin.
-# npm's last-writer-wins linking can point `node_modules/.bin/tsc` at TypeScript 6.
-# Force the TypeScript 7 native compiler, so `npx tsc` is the compiler `npm run typecheck` runs.
+# Link the TypeScript 7 native compiler explicitly so `bunx tsc` uses the same compiler as `bun run typecheck`.
 #
 # It is not the same *command*: the root tsconfig.json is a solution that lists projects and owns no
-# files, and project mode does not follow `references`. `npx tsc` at the repo root therefore checks
-# nothing and exits 0. Use `npx tsc --build`, which walks the references, or `npm run typecheck`.
+# files, and project mode does not follow `references`. `bunx tsc` at the repo root therefore checks
+# nothing and exits 0. Use `bunx tsc --build`, which walks the references, or `bun run typecheck`.
 ln -sfn ../typescript/bin/tsc "$ROOT_DIR/node_modules/.bin/tsc"
 
 # Pin the launcher's local Worker CLI from the standalone lockfile as well as linking the workspace package.

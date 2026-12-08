@@ -13,16 +13,13 @@
     "dependencies": {
         "canvaskit-wasm": "0.41.1",
         "react-native-skia": "2.15.5",
-        "react": "19.2.0",
+        "react": "19.3.0",
         "react-native-render-html": "6.3.1"
     },
     "devDependencies": {
         "@types/pngjs": "^6.0.5",
         "pixelmatch": "^7.2.0",
         "pngjs": "^7.0.0"
-    },
-    "installConfig": {
-        "hoistingLimits": "workspaces"
     },
     "engines": {
         "bun": "1.4.4"

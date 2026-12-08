@@ -19745,16 +19745,16 @@ async function updateIOS(version) {
     throw new Error("Error updating iOS");
   }
 }
-async function updateNPM(version) {
-  console.log(`Setting npm version to ${version}`);
+async function updatePackageVersion(version) {
+  console.log(`Setting package version to ${version}`);
   try {
-    const { stdout } = await exec(`npm --no-git-tag-version version ${version} -m "Update version to ${version}"`);
+    const { stdout } = await exec(`bun pm version ${version} --no-git-tag-version`);
     console.log(stdout);
   } catch (err) {
     if (err instanceof Error) {
       console.error("Error:", err.message);
     }
-    throw new Error("Error updating npm version");
+    throw new Error("Error updating package version");
   }
 }
 async function updateConfigJSON(version) {
@@ -19778,7 +19778,7 @@ async function run(semanticVersionLevel) {
   }
   const newVersion = incrementVersion(previousVersion ?? "", semanticVersionLevel);
   console.log(`Previous version: ${previousVersion}`, `New version: ${newVersion}`);
-  await Promise.all([updateAndroid(newVersion), updateIOS(newVersion), updateNPM(newVersion), updateConfigJSON(newVersion)]);
+  await Promise.all([updateAndroid(newVersion), updateIOS(newVersion), updatePackageVersion(newVersion), updateConfigJSON(newVersion)]);
   return newVersion;
 }
 var bumpVersion_default = run;

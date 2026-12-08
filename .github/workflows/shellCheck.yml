@@ -14,5 +14,10 @@ jobs:
       - name: Checkout
         uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
 
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: '.bun-version'
+
       - name: Lint shell scripts with ShellCheck
-        run: npm run shellcheck
+        run: bun run shellcheck

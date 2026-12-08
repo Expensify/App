@@ -1,6 +1,6 @@
 /**
  * Rewrites the Lottie animations in `assets/animations` that are expensive to play because of how they were exported,
- * whichever player renders them. Run `npm run fix-lottie-assets` after Design re-exports one of the files listed in
+ * whichever player renders them. Run `bun run fix-lottie-assets` after Design re-exports one of the files listed in
  * `ASSET_FIXES`. A file that is already fixed is left untouched, so the script can be run at any time.
  */
 import type {JsonObject, JsonValue} from 'type-fest';

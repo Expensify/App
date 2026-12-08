@@ -3,7 +3,7 @@ name: Validate Github Actions
 on:
   pull_request:
     types: [opened, synchronize]
-    paths: ['.github/**', 'scripts/**', 'package.json', 'package-lock.json', '**/tsconfig*.json']
+    paths: ['.github/**', 'scripts/**', 'package.json', 'bun.lock', '**/tsconfig*.json']
 
 jobs:
   verify:

@@ -1,5 +1,5 @@
 /**
- * oxlint config for `npm run lint`, see contributingGuides/LINTING.md. `buildOxlintConfig` converts the
+ * oxlint config for `bun run lint`, see contributingGuides/LINTING.md. `buildOxlintConfig` converts the
  * eslint-config-expensify presets listed below; the rest is the App's own env, globals, settings, plugins, ignores and
  * overrides.
  */
