@@ -128,8 +128,11 @@ function getFlatNavSectionIDForSearchKey(searchKey: SearchKey | undefined): Flat
  */
 function getFlatNavSectionBadgeText(section: FlatNavSection, todoCounts: TodoCounts, shouldCountUnlistedApprovals = false): string | undefined {
     const todoSearchKeys = new Set(section.items.map((item) => item.key).filter(isTodoSearchKey));
-    const definition = FLAT_NAV_SECTION_DEFINITIONS.find(({id}) => id === section.id);
-    if (shouldCountUnlistedApprovals && todoCounts[CONST.SEARCH.SEARCH_KEYS.APPROVE] > 0 && definition?.searchKeys.includes(CONST.SEARCH.SEARCH_KEYS.APPROVE)) {
+    if (
+        shouldCountUnlistedApprovals &&
+        todoCounts[CONST.SEARCH.SEARCH_KEYS.APPROVE] > 0 &&
+        FLAT_NAV_SECTION_DEFINITIONS.find(({id}) => id === section.id)?.searchKeys.includes(CONST.SEARCH.SEARCH_KEYS.APPROVE)
+    ) {
         todoSearchKeys.add(CONST.SEARCH.SEARCH_KEYS.APPROVE);
     }
     let total = 0;

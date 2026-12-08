@@ -139,4 +139,20 @@ describe('useDeferredTodoCounts', () => {
         expect(passesPerRender.at(rendersBeforeWrite)).toBe(0);
         expect(passesPerRender.slice(rendersBeforeWrite + 1).reduce((sum, passes) => sum + passes, 0)).toBe(1);
     });
+
+    it('should run no pass when the bar re-renders on data it has already classified', () => {
+        // Given counts already classified
+        const params = createParams();
+        jest.mocked(useTodoClassificationParams).mockReturnValue(params);
+        mockTodos(2, 1);
+        const {passesPerRender, rerender, result} = renderCountingPasses();
+        const rendersBeforeRerender = passesPerRender.length;
+
+        // When the bar re-renders for a reason other than data, such as collapsing, while the data is the same
+        rerender({});
+
+        // Then no render classifies again, so a cache another consumer has since overwritten cannot cost a synchronous pass
+        expect(passesPerRender.slice(rendersBeforeRerender).reduce((sum, passes) => sum + passes, 0)).toBe(0);
+        expect(result.current?.[SEARCH_KEYS.SUBMIT]).toBe(2);
+    });
 });
