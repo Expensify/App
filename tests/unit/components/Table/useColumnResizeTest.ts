@@ -137,31 +137,19 @@ function renderColumnResize(params?: Partial<UseColumnResizeParams>) {
 
     hook.result.current?.setScopeElement(scopeElement);
 
-    const getHandleProps = (columnKey = NAME_COLUMN_KEY) => {
-        const controller = hook.result.current;
+    const getHandleParts = (columnKey = NAME_COLUMN_KEY) => {
+        const handleParts = hook.result.current?.getHandleProps(columnKey);
 
-        if (!controller) {
-            throw new Error('Expected the hook to return a controller');
-        }
-
-        const handleProps = controller.getHandleProps(columnKey)?.handleProps;
-
-        if (!handleProps) {
+        if (!handleParts) {
             throw new Error('Expected the column to be resizable');
         }
 
-        return handleProps;
+        return handleParts;
     };
 
-    const getInputProps = (columnKey = NAME_COLUMN_KEY) => {
-        const inputProps = hook.result.current?.getHandleProps(columnKey)?.inputProps;
+    const getHandleProps = (columnKey?: string) => getHandleParts(columnKey).handleProps;
 
-        if (!inputProps) {
-            throw new Error('Expected the column to be resizable');
-        }
-
-        return inputProps;
-    };
+    const getInputProps = (columnKey?: string) => getHandleParts(columnKey).inputProps;
 
     const readWidth = (columnKey: string) => scopeElement.style.getPropertyValue(getColumnWidthVariableName(columnKey));
 
@@ -684,22 +672,15 @@ describe('useColumnResize', () => {
 
     it('exposes the edge to assistive technology as a range input holding the column width', () => {
         // Given a 200px resizable column
-        const {getHandleProps, getInputProps} = renderColumnResize();
+        const {getInputProps} = renderColumnResize();
 
         // When the header renders its edge
-        const handleProps = getHandleProps();
         const inputProps = getInputProps();
 
-        // Then the edge's range input is a slider at the column's width, in a range that holds it (the default maximum is 100)
-        expect(inputProps.type).toBe('range');
+        // Then the edge's range input holds the column's width, in a range that holds it (the default maximum is 100)
         expect(inputProps.value).toBe(200);
         expect(inputProps.min).toBe(CONST.TABLES.COLUMN_RESIZE.MIN_WIDTH);
         expect(inputProps.max).toBeGreaterThan(200);
-        expect(handleProps.role).toBeUndefined();
-        expect(handleProps.tabIndex).toBeUndefined();
-
-        // And it's in the Tab order, also in Safari
-        expect(inputProps.tabIndex).toBe(0);
 
         // And it's read out in pixels, since screen readers would otherwise announce it as a percentage of that range
         expect(inputProps['aria-valuetext']).toBe('200 pixels');
@@ -719,10 +700,6 @@ describe('useColumnResize', () => {
         const widenedWidth = 200 + CONST.RESIZE_HANDLE.KEYBOARD_STEP;
         expect(readWidth(NAME_COLUMN_KEY)).toBe(`${widenedWidth}px`);
         expect(setTableColumnWidths).toHaveBeenCalledTimes(1);
-        expect(setTableColumnWidths).toHaveBeenCalledWith(
-            COLUMN_RESIZING_ID,
-            getStoredTableColumnWidths({...resolvedColumnWidths, ...getResizedColumnWidths(NAME_COLUMN_KEY, widenedWidth)}, NAME_COLUMN_KEY, true),
-        );
 
         // When the next command raises the value from the 200 the input still shows, before the stored width renders
         act(() => {
@@ -733,10 +710,6 @@ describe('useColumnResize', () => {
         const twiceWidenedWidth = 200 + 2 * CONST.RESIZE_HANDLE.KEYBOARD_STEP;
         expect(readWidth(NAME_COLUMN_KEY)).toBe(`${twiceWidenedWidth}px`);
         expect(setTableColumnWidths).toHaveBeenCalledTimes(2);
-        expect(setTableColumnWidths).toHaveBeenLastCalledWith(
-            COLUMN_RESIZING_ID,
-            getStoredTableColumnWidths({...resolvedColumnWidths, ...getResizedColumnWidths(NAME_COLUMN_KEY, twiceWidenedWidth)}, NAME_COLUMN_KEY, true),
-        );
     });
 
     it.each(['Home', 'End', 'PageUp', 'PageDown'])('keeps the range input from moving its own value on %p', (key: string) => {

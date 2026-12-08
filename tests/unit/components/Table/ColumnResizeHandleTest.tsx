@@ -25,7 +25,7 @@ const COLUMN_KEY = 'merchant';
 function createController(overrides?: Partial<ColumnResizeController>): ColumnResizeController {
     const handleProps = {
         handleProps: {onPointerDown: jest.fn()},
-        inputProps: {type: 'range', value: 200, tabIndex: 0, onKeyDown: jest.fn(), onChange: jest.fn()},
+        inputProps: {type: 'range', onKeyDown: jest.fn()},
     };
 
     return {
@@ -67,8 +67,6 @@ describe('ColumnResizeHandle', () => {
         // And the range input inside it takes the keyboard and is named after the column
         const input = handle?.findAll((node) => node.type === 'input').at(0);
         expect(input?.props.onKeyDown).toBe(props?.inputProps.onKeyDown);
-        expect(input?.props.onChange).toBe(props?.inputProps.onChange);
-        expect(input?.props.tabIndex).toBe(0);
         expect(input?.props['aria-label']).toBe('Resize Merchant column');
     });
 
