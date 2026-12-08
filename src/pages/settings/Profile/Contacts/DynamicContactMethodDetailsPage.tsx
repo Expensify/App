@@ -83,8 +83,8 @@ function DynamicContactMethodDetailsPage({route}: DynamicContactMethodDetailsPag
     // The contact methods list URL - i.e. the current URL with our own suffix stripped off.
     const listPath = useDynamicBackPath(DYNAMIC_ROUTES.CONTACT_METHOD_DETAILS.path);
     // The URL of the screen the contact methods list itself goes back to (e.g. settings/profile).
-    // Threaded through to SETTINGS_CONTACT_METHOD_SET_DEFAULT_CONFIRM and deleteContactMethod, which
-    // still use it to rebuild the contact methods list URL via DYNAMIC_ROUTES.CONTACT_METHODS.
+    // Threaded through to SETTINGS_CONTACT_METHOD_SET_DEFAULT_CONFIRM, which
+    // still uses it to rebuild the contact methods list URL via DYNAMIC_ROUTES.CONTACT_METHODS.
     const backTo = getPathWithoutDynamicSuffix(listPath, DYNAMIC_ROUTES.CONTACT_METHODS.path) || ROUTES.SETTINGS_PROFILE.route;
 
     const loginDataRef = useRef<Login | undefined>(undefined);
@@ -188,7 +188,8 @@ function DynamicContactMethodDetailsPage({route}: DynamicContactMethodDetailsPag
                 return;
             }
 
-            deleteContactMethod(contactMethod, loginList ?? {}, backTo);
+            deleteContactMethod(contactMethod, loginList ?? {});
+            Navigation.goBack(listPath);
         };
 
         if (canUseTouchScreen()) {
@@ -201,7 +202,7 @@ function DynamicContactMethodDetailsPage({route}: DynamicContactMethodDetailsPag
         }
 
         openDeleteModal();
-    }, [contactMethod, loginList, backTo, confirmRemoveContactMethod]);
+    }, [contactMethod, loginList, listPath, confirmRemoveContactMethod]);
 
     if (isLoadingReportData && isEmptyObject(loginList)) {
         return <FullscreenLoadingIndicator onGoBack={() => Navigation.goBack(listPath)} />;
