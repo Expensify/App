@@ -131,6 +131,7 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
             report,
             {},
             {
+                report: reportData,
                 dateFnsLocale,
                 convertToDisplayString,
                 convertToDisplayStringWithoutCurrency,
@@ -181,6 +182,7 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
                   lastActions,
                   currentUserLogin: currentUserEmail,
                   conciergeReportID,
+                  reportAttributesDerived,
                   isTrackIntentUser,
                   translate,
                   getReportByID,

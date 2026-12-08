@@ -1,4 +1,5 @@
 import useContentHeaderHeight from '@hooks/useContentHeaderHeight';
+import useRemeasureOnWindowResize from '@hooks/useRemeasureOnWindowResize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
 import useWindowDimensions from '@hooks/useWindowDimensions';
@@ -11,6 +12,7 @@ import type AnchorAlignment from '@src/types/utils/AnchorAlignment';
 import type {ComponentRef, ReactNode, Ref} from 'react';
 import type {View} from 'react-native';
 
+import {shallowEqual} from 'fast-equals';
 import React, {useImperativeHandle, useRef, useState} from 'react';
 
 import type {DropdownFieldRowProps} from './DropdownFieldRow';
@@ -42,7 +44,7 @@ const ANCHOR_ALIGNMENT_ABOVE: AnchorAlignment = {
     vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.BOTTOM,
 };
 
-/** Where and how big the container is, measured off the row each time it opens */
+/** Where and how big the container is, measured off the row each time it opens and again whenever the window changes size under it */
 type DropdownLayout = {
     horizontal: number;
     vertical: number;
@@ -90,6 +92,9 @@ type DropdownFieldProps = Omit<DropdownFieldRowProps, 'onPress' | 'anchorRef' | 
      */
     onPress?: () => void;
 
+    /** Called whenever the field opens its list, in the container or on its own page, e.g. to dismiss the keyboard first */
+    onOpen?: () => void;
+
     /** Height of a header the list shows above its options, e.g. an add button, added to the container's limits so it still fits as many options */
     listHeaderHeight?: number;
 
@@ -112,7 +117,7 @@ type DropdownFieldHandle = {
  * pop-over matches the row's width and opens below it, or above when there isn't room, capped so it is never
  * clipped. Knows nothing about any particular field: each passes its own list in through `renderDropdown`.
  */
-function DropdownField({renderDropdown, shouldOpenInDropdown, onPress, listHeaderHeight = 0, ref, onVisibilityChange, ...rowProps}: DropdownFieldProps) {
+function DropdownField({renderDropdown, shouldOpenInDropdown, onPress, onOpen, listHeaderHeight = 0, ref, onVisibilityChange, ...rowProps}: DropdownFieldProps) {
     const {windowHeight} = useWindowDimensions();
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth -- must match PopoverWithMeasuredContent's dock decision, which is on isSmallScreenWidth
     const {isSmallScreenWidth} = useResponsiveLayout();
@@ -139,39 +144,72 @@ function DropdownField({renderDropdown, shouldOpenInDropdown, onPress, listHeade
 
     const closeDropdown = () => updateVisibility(false);
 
-    const openDropdown = () => {
-        if (isSmallScreenWidth) {
-            setHasEverOpened(true);
-            updateVisibility(true);
-            return;
-        }
+    const openFullPage = () => {
+        onOpen?.();
+        onPress?.();
+    };
 
+    /** Measures the row and hands back where the container goes, and whether that side has room for a list */
+    const measureLayout = (onMeasured: (measuredLayout: DropdownLayout, hasUsableHeight: boolean) => void) => {
         anchorRef.current?.measureInWindow((x, y, width, height) => {
             const spaceBelow = windowHeight - (y + height + CONTAINER_GAP);
             const spaceAbove = y - CONTAINER_GAP - (safeAreaTop + contentHeaderHeight);
             const shouldOpenAbove = spaceBelow < maxContainerHeight && spaceAbove > spaceBelow;
             const availableHeight = (shouldOpenAbove ? spaceAbove : spaceBelow) - CONTAINER_BORDER;
 
-            if (availableHeight < minUsableHeight && onPress) {
+            onMeasured(
+                {
+                    horizontal: x,
+                    vertical: shouldOpenAbove ? y - CONTAINER_GAP : y + height + CONTAINER_GAP,
+                    width,
+                    height: Math.min(maxContainerHeight, availableHeight),
+                    shouldOpenAbove,
+                },
+                availableHeight >= minUsableHeight,
+            );
+        });
+    };
+
+    const openDropdown = () => {
+        onOpen?.();
+        if (isSmallScreenWidth) {
+            setHasEverOpened(true);
+            updateVisibility(true);
+            return;
+        }
+
+        measureLayout((measuredLayout, hasUsableHeight) => {
+            if (!hasUsableHeight && onPress) {
                 onPress();
                 return;
             }
 
-            setLayout({
-                horizontal: x,
-                vertical: shouldOpenAbove ? y - CONTAINER_GAP : y + height + CONTAINER_GAP,
-                width,
-                height: Math.min(maxContainerHeight, availableHeight),
-                shouldOpenAbove,
-            });
+            setLayout(measuredLayout);
             setHasEverOpened(true);
             updateVisibility(true);
         });
     };
 
+    const remeasureOpenDropdown = (isStale: () => boolean) => {
+        measureLayout((measuredLayout, hasUsableHeight) => {
+            if (isStale()) {
+                return;
+            }
+            // Pressing the row here would have opened its page instead, but a resize is no reason to navigate, so the list just closes.
+            if (!hasUsableHeight && onPress) {
+                closeDropdown();
+                return;
+            }
+            setLayout((currentLayout) => (shallowEqual(currentLayout, measuredLayout) ? currentLayout : measuredLayout));
+        });
+    };
+
+    // The row moves and resizes with the window, so an open pop-over is placed off it again. A bottom sheet doesn't hang off the row.
+    useRemeasureOnWindowResize(isVisible && !isSmallScreenWidth, remeasureOpenDropdown);
+
     const handlePress = () => {
         if (!shouldOpenInDropdown) {
-            onPress?.();
+            openFullPage();
             return;
         }
         if (isVisible) {
@@ -184,7 +222,7 @@ function DropdownField({renderDropdown, shouldOpenInDropdown, onPress, listHeade
     useImperativeHandle(ref, () => ({
         open: () => {
             if (!shouldOpenInDropdown) {
-                onPress?.();
+                openFullPage();
                 return;
             }
             if (!isVisible) {
@@ -198,7 +236,7 @@ function DropdownField({renderDropdown, shouldOpenInDropdown, onPress, listHeade
             <DropdownFieldRow
                 {...rowProps}
                 anchorRef={shouldOpenInDropdown ? anchorRef : undefined}
-                isExpanded={shouldOpenInDropdown ? isVisible : undefined}
+                isExpanded={shouldOpenInDropdown && rowProps.isInteractive !== false ? isVisible : undefined}
                 onPress={handlePress}
             />
             {hasEverOpened &&
