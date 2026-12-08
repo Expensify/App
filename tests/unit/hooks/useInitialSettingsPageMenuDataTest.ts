@@ -26,7 +26,6 @@ jest.mock('@hooks/usePrivateSubscription', () => () => undefined);
 jest.mock('@hooks/useSignOut', () => () => ({signOut: jest.fn(), signOutImmediately: jest.fn()}));
 jest.mock('@libs/actions/ExitSurvey', () => ({resetExitSurveyForm: jest.fn()}));
 jest.mock('@libs/actions/HybridApp', () => ({closeReactNativeApp: jest.fn()}));
-jest.mock('@libs/AgentUtils', () => ({hasAgentErrorsSelector: jest.fn()}));
 jest.mock('@libs/BankAccountUtils', () => ({hasPartiallySetupBankAccount: jest.fn(), hasPersonalBankAccountMissingInfo: jest.fn()}));
 jest.mock('@libs/CardUtils', () => ({
     hasCardPendingDigitalWalletApproval: jest.fn(),
@@ -92,7 +91,7 @@ describe('Account settings Classic eligibility', () => {
 
     it('keeps the item hidden through reset and blocked-account hydration without tapping', () => {
         // Given an eligible nudged account whose Classic item is initially available
-        tryNewDot = createMock<TryNewDot>({nudgeMigration: {timestamp: new Date()}});
+        tryNewDot = createMock<TryNewDot>({nudgeMigration: {timestamp: new Date().toISOString()}});
         isLoadingApp = false;
         const {result, rerender} = renderMenu();
         expect(findClassicItem(result.current)).toBeDefined();
@@ -102,7 +101,7 @@ describe('Account settings Classic eligibility', () => {
         isLoadingApp = true;
         rerender({});
         expect(findClassicItem(result.current)).toBeUndefined();
-        tryNewDot = createMock<TryNewDot>({nudgeMigration: {timestamp: new Date()}, isLockedToNewApp: true});
+        tryNewDot = createMock<TryNewDot>({nudgeMigration: {timestamp: new Date().toISOString()}, isLockedToNewApp: true});
         isLoadingApp = false;
         rerender({});
 
@@ -113,7 +112,7 @@ describe('Account settings Classic eligibility', () => {
 
     it('shows the eligible nudged item and preserves its exit action', () => {
         // Given an eligible nudged account after OpenApp has finished loading
-        tryNewDot = createMock<TryNewDot>({nudgeMigration: {timestamp: new Date()}});
+        tryNewDot = createMock<TryNewDot>({nudgeMigration: {timestamp: new Date().toISOString()}});
         isLoadingApp = false;
         const {result} = renderMenu();
 
@@ -142,7 +141,7 @@ describe('Account settings Classic eligibility', () => {
     it('preserves web availability and the existing exit survey action', () => {
         // Given a nudged web account with a mobile-only lock while OpenApp is still loading
         jest.replaceProperty(CONFIG, 'IS_HYBRID_APP', false);
-        tryNewDot = createMock<TryNewDot>({nudgeMigration: {timestamp: new Date()}, isLockedToNewApp: true});
+        tryNewDot = createMock<TryNewDot>({nudgeMigration: {timestamp: new Date().toISOString()}, isLockedToNewApp: true});
 
         // When the user selects the web Classic item
         const {result} = renderMenu();
