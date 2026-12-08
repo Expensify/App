@@ -58,8 +58,6 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
         isSingleExpenseReport,
         isMissingReportActions,
         hasVisibleReportActionsData,
-        isConciergeHiddenHistory,
-        showConciergeSidePanelWelcome,
         derivedIsEmptyReport,
     } = readinessSignals;
 
@@ -96,24 +94,18 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
     // because remounting the list would discard the scroll position.
     const shouldShowSkeletonForAppLoad = !!isLoadingApp && !isOffline && !hasDisplayedReportActions;
 
-    // Show skeleton for the Concierge side panel until report data has been loaded
-    // at least once. Before the first openReport response, hasOlderActions is
-    // unreliable, so we can't determine whether to show the greeting or onboarding
-    // messages. The skeleton avoids flashing wrong content.
-    const shouldShowSkeletonForConciergePanel = isConciergeHiddenHistory && !hasOnceLoadedReportActions && !isOffline;
-
     // When opening a linked message online, wait for the first load before rendering the list: the batch of
     // actions that arrives right after the initial load shifts the list and breaks the anchor to the linked action.
     const shouldShowSkeletonForLinkedMessageLoad = !!reportActionIDFromRoute && !isOffline && !hasOnceLoadedReportActions && isReportLoadPending;
 
-    const shouldShowInitialSkeleton = shouldShowSkeletonForConciergePanel || shouldShowSkeletonForInitialLoad || shouldShowSkeletonForAppLoad || shouldShowSkeletonForLinkedMessageLoad;
+    const shouldShowInitialSkeleton = shouldShowSkeletonForInitialLoad || shouldShowSkeletonForAppLoad || shouldShowSkeletonForLinkedMessageLoad;
 
     // Until `VISIBLE_REPORT_ACTIONS` covers this report, an empty list may only mean its visibility isn't computed yet.
     const isWaitingForVisibleReportActions = isMissingReportActions && !hasVisibleReportActionsData;
     const hasDerivedValueTimingIssue = reportActionsLength > 0 && isWaitingForVisibleReportActions;
 
     const shouldShowLoadingSkeleton = !report || !isReportReady || shouldShowInitialSkeleton;
-    const shouldShowDerivedTimingSkeleton = (hasDerivedValueTimingIssue || (!isReportTransactionThread && isWaitingForVisibleReportActions)) && !showConciergeSidePanelWelcome;
+    const shouldShowDerivedTimingSkeleton = hasDerivedValueTimingIssue || (!isReportTransactionThread && isWaitingForVisibleReportActions);
 
     return {
         shouldShowLoadingSkeleton,

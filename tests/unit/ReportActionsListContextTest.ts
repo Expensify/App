@@ -49,8 +49,6 @@ function createReadinessSignals(overrides: Partial<ReportActionsReadinessSignals
         isSingleExpenseReport: false,
         isMissingReportActions: true,
         hasVisibleReportActionsData: false,
-        isConciergeHiddenHistory: false,
-        showConciergeSidePanelWelcome: false,
         derivedIsEmptyReport: undefined,
         hasUnreadConciergeMessageFromOthers: false,
         ...overrides,

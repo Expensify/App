@@ -62,7 +62,6 @@ function buildHookProps(reportID: string, actions: ReportActions): HookProps {
         allReportActions: actionsArray,
         sortedAllReportActions: actionsArray,
         canPerformWriteAction: true,
-        hasOlderActions: false,
         loadOlderChats: jest.fn(),
     };
 }

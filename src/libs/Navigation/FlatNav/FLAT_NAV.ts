@@ -6,6 +6,9 @@ const FLAT_NAV = {
         TRAVEL: 'travel',
         SAVED: 'saved',
     },
+    ACCOUNTING_SUBTAB: {
+        MONTH_END_CLOSE: 'monthEndClose',
+    },
     ITEM_TYPE: {
         CANNED_SEARCH: 'cannedSearch',
         SAVED_SEARCH: 'savedSearch',
