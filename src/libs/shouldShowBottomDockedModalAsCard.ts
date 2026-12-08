@@ -1,3 +1,7 @@
+/**
+ * Decides from the window's layout whether a bottom docked modal shows as a card instead of a sheet. It is a plain function
+ * so the modal styles in ModalStyleUtils and useShouldShowBottomDockedModalAsCard share it.
+ */
 import variables from '@styles/variables';
 
 type WindowLayout = {
