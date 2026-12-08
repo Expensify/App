@@ -91,6 +91,12 @@ const RORY_PERSONAL_DETAILS_BY_LOGINS: PersonalDetailsByLogin = {
 };
 const CARLOS_ACCOUNT_ID = 1;
 
+/** Reads every transaction on the report from Onyx, so a test passes deleteMoneyRequest the same list the app would. */
+async function getReportTransactionsFromOnyx(reportID: string | undefined): Promise<Transaction[]> {
+    const allTransactions = await getOnyxValue(ONYXKEYS.COLLECTION.TRANSACTION);
+    return Object.values(allTransactions ?? {}).filter((transaction): transaction is Transaction => !!transaction && transaction.reportID === reportID);
+}
+
 OnyxUpdateManager();
 
 describe('actions/IOU/DeleteMoneyRequest', () => {
@@ -550,7 +556,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                     transactions: {},
                     violations: {},
                     iouReport,
-                    iouReportTransactions: transaction ? [transaction] : [],
+                    iouReportTransactions: await getReportTransactionsFromOnyx(iouReport?.reportID),
                     chatReport,
                     transactionThreadReport: thread,
                     allTransactionViolationsParam: {},
@@ -652,7 +658,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                     reportID: iouReport.reportID,
                     transactionThreadReport: thread,
                     iouReport,
-                    iouReportTransactions: [transaction],
+                    iouReportTransactions: await getReportTransactionsFromOnyx(iouReport.reportID),
                     chatReport,
                     isChatIOUReportArchived: false,
                     originalReportID: iouReport.reportID,
@@ -1360,7 +1366,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                     transactions: {},
                     violations: {},
                     iouReport,
-                    iouReportTransactions: transaction ? [transaction] : [],
+                    iouReportTransactions: await getReportTransactionsFromOnyx(iouReport?.reportID),
                     chatReport,
                     transactionThreadReport: thread,
                     isChatIOUReportArchived: false,
@@ -1483,7 +1489,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                     transactions: {},
                     violations: {},
                     iouReport,
-                    iouReportTransactions: transaction ? [transaction] : [],
+                    iouReportTransactions: await getReportTransactionsFromOnyx(iouReport?.reportID),
                     chatReport,
                     transactionThreadReport: thread,
                     isSingleTransactionView: true,
@@ -1731,7 +1737,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                     transactions: {},
                     violations: {},
                     iouReport,
-                    iouReportTransactions: transaction ? [transaction] : [],
+                    iouReportTransactions: await getReportTransactionsFromOnyx(iouReport?.reportID),
                     chatReport,
                     transactionThreadReport: thread,
                     allTransactionViolationsParam: {},
@@ -1870,6 +1876,64 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             expect(report?.total).toBe(10);
             expect(report?.unheldTotal).toBe(10);
             expect(report?.unheldNonReimbursableTotal).toBe(10);
+        });
+
+        it.each([
+            {pending: ['t1', 't1', 't2'], shouldDeleteReport: true, description: 'every other expense is pending deletion, listed with a duplicate'},
+            {pending: ['t1', 'not-on-report'], shouldDeleteReport: false, description: 'another expense is left on the report'},
+        ])('deletes the report comments only when the last expense is deleted ($description)', async ({pending, shouldDeleteReport}) => {
+            // Given an expense report with three expenses and a visible comment
+            const expenseReport: Report = {...createRandomReport(21, undefined), type: CONST.REPORT.TYPE.EXPENSE, total: 30, currency: CONST.CURRENCY.USD};
+            const buildTransaction = (transactionID: string, index: number): Transaction => ({
+                ...createRandomTransaction(index),
+                transactionID,
+                amount: 10,
+                currency: CONST.CURRENCY.USD,
+                reportID: expenseReport.reportID,
+            });
+            const transactions = [buildTransaction('t1', 1), buildTransaction('t2', 2), buildTransaction('t3', 3)];
+            const commentAction: ReportAction = {
+                ...createRandomReportAction(21),
+                reportActionID: 'comment',
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                reportID: expenseReport.reportID,
+                message: [{type: 'COMMENT', html: 'Hello', text: 'Hello'}],
+                pendingAction: null,
+            };
+            for (const transaction of transactions) {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+            }
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`, {[commentAction.reportActionID]: commentAction});
+            await waitForBatchedUpdates();
+            mockFetch?.pause?.();
+
+            // When the third expense is deleted during a bulk delete with the given pending list
+            deleteMoneyRequest({
+                isArchivedIOUReport: false,
+                isChatIOUReportArchived: false,
+                transactionThreadReportActions: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                transactionID: 't3',
+                reportAction: undefined,
+                transactions: {},
+                violations: {},
+                iouReport: expenseReport,
+                iouReportTransactions: transactions,
+                chatReport: expenseReport,
+                transactionThreadReport: undefined,
+                transactionIDsPendingDeletion: pending,
+                selectedTransactionIDs: ['t1', 't2', 't3'],
+                allTransactionViolationsParam: {},
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                currentUserEmail: TEST_USER_LOGIN,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the comment is deleted with the report only when no other expense is left on it
+            const reportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`);
+            expect(reportActions?.[commentAction.reportActionID]?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE).toBe(shouldDeleteReport);
+            mockFetch?.resume?.();
         });
     });
 
@@ -3217,7 +3281,18 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             const getLastVisibleActionSpy = jest.spyOn(require('@libs/ReportActionsUtils'), 'getLastVisibleAction');
 
             // When the navigation URL is calculated for the current user
-            getNavigationUrlOnMoneyRequestDelete(DELETED_TRANSACTION_ID, deletedIOUAction, undefined, iouReport, chatReport, false, getCurrencyDecimalsLocal, CURRENT_USER_ACCOUNT_ID, false);
+            getNavigationUrlOnMoneyRequestDelete({
+                transactionID: DELETED_TRANSACTION_ID,
+                reportAction: deletedIOUAction,
+                transactionThreadReport: undefined,
+                iouReport,
+                iouReportTransactions: await getReportTransactionsFromOnyx(IOU_REPORT_ID),
+                chatReport,
+                isChatReportArchived: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                isSingleTransactionView: false,
+            });
 
             // Then the last visible action is resolved with that user's whisper visibility instead of the session fallback
             expect(getLastVisibleActionSpy).toHaveBeenCalledWith(IOU_REPORT_ID, expect.anything(), expect.anything(), undefined, undefined, CURRENT_USER_ACCOUNT_ID);
