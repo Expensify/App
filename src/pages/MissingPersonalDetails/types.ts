@@ -9,5 +9,5 @@ type CustomSubPageProps = SubPageProps & {
     shouldCollectPIN: boolean;
 };
 
-// eslint-disable-next-line import/prefer-default-export
+// eslint-disable-next-line import/prefer-default-export -- the subpages import this type by name
 export type {CustomSubPageProps};
