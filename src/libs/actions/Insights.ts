@@ -9,7 +9,7 @@ import {isRecord} from '@libs/ObjectUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {OnyxKey} from '@src/ONYXKEYS';
-import type {InsightsDashboardID, InsightsSearchKey} from '@src/types/onyx';
+import type {InsightsDashboardID, InsightsExclusionsSearchKey, InsightsSearchKey} from '@src/types/onyx';
 import type {InsightsTagLevel} from '@src/types/onyx/InsightsDashboard';
 import type {OnyxData} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
@@ -19,6 +19,7 @@ import type {OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
+import {saveSearchFilters} from './Search';
 import {trackSearchSnapshotAccess} from './SearchSnapshotCache';
 
 // The last GetInsights request sent for each dashboard key, so a slower, older response can't replace the tag levels a newer one stored
@@ -100,15 +101,27 @@ function getInsights(dashboard: InsightsDashboardID, hash: number, jsonQuery: st
                 responseJsonCode: null,
             },
         },
-        ...snapshotHashes.map<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>>((snapshotHash) => ({
+    ];
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [];
+    for (const snapshotHash of snapshotHashes) {
+        const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${snapshotHash}` as const;
+        optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${snapshotHash}`,
+            key: snapshotKey,
             value: {
                 errors: null,
                 search: {responseJsonCode: null, errorTranslationKey: null},
             },
-        })),
-    ];
+        });
+        successData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: snapshotKey,
+            value: {
+                search: {state: CONST.SEARCH.SNAPSHOT_STATE.LOADED, type: queryType, hash: snapshotHash},
+            },
+        });
+    }
+
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.INSIGHTS>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -119,16 +132,6 @@ function getInsights(dashboard: InsightsDashboardID, hash: number, jsonQuery: st
                 errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
             },
         },
-    ];
-
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [
-        ...snapshotHashes.map<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>>((snapshotHash) => ({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${snapshotHash}`,
-            value: {
-                search: {state: CONST.SEARCH.SNAPSHOT_STATE.LOADED, type: queryType, hash: snapshotHash},
-            },
-        })),
     ];
 
     const responseTagLevelsKey = `${ONYXKEYS.COLLECTION.INSIGHTS_TAG_LEVELS}${dashboard}_${hash}` as const;
@@ -206,4 +209,9 @@ function preloadInsightsExplanation(jsonQuery: string, hash: number): Promise<vo
     return request;
 }
 
-export {getInsights, getInsightsDetails, preloadInsightsExplanation, setInsightsFilters};
+/** Saves the items the user excluded from one chart, replacing its previous list. An empty list clears them, since the server needs a query to save. */
+function saveInsightsExclusions(searchKey: InsightsExclusionsSearchKey, excludedItemKeys: string[]) {
+    saveSearchFilters(searchKey, JSON.stringify(excludedItemKeys));
+}
+
+export {getInsights, getInsightsDetails, preloadInsightsExplanation, saveInsightsExclusions, setInsightsFilters};
