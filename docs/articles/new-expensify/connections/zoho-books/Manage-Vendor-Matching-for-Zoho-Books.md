@@ -56,8 +56,6 @@ Whenever a vendor is assigned automatically, Concierge posts a system message on
  
 Members can manually select a vendor from the searchable **Vendor** field on an expense at any time. Once a vendor is selected manually, Expensify preserves that selection and won't overwrite it with automatic matching.
 
-Whenever a vendor is assigned automatically, Concierge posts a system message on the expense indicating whether the vendor was set by a merchant rule or by vendor matching.
-
 # FAQ
 
 ## Do I have to set a vendor for a non-reimbursable expense?
