@@ -161,8 +161,8 @@ If you don't need to use categories, go to **More features** and toggle **Catego
 You can customize your workspace by enabling additional features. Once enabled, new menu items appear.
 
 Popular options:
-- [Accounting integrations](https://help.expensify.com/new-expensify/hubs/connections/)
-- [Workflows](https://help.expensify.com/articles/new-expensify/workspaces/Workspace-Workflows)
+- [Accounting integrations](/new-expensify/hubs/connections/)
+- [Workflows](/articles/new-expensify/workspaces/Workspace-Workflows)
 - [Distance rates](https://help.expensify.com/articles/new-expensify/workspaces/Set-distance-rates)
 - [Tags](https://help.expensify.com/articles/new-expensify/workspaces/Create-expense-tags)
 - [Taxes](https://help.expensify.com/articles/new-expensify/workspaces/Track-taxes)
