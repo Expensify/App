@@ -350,8 +350,8 @@ function getContactMethodListOptions(
     const options: ContactMethodListOption[] = getContactMethodsOptions(translate, formatPhoneNumber, loginList, defaultEmail)
         .filter((option): option is ContactMethodOption => !!option)
         .map((option) => {
-            const isDefault = option.partnerUserID === defaultEmail;
-            const isAlert = option.partnerUserID === alertContactMethod;
+            const isDefault = !!defaultEmail && Str.caseInsensitiveEquals(option.partnerUserID, defaultEmail);
+            const isAlert = !!alertContactMethod && Str.caseInsensitiveEquals(option.partnerUserID, alertContactMethod);
             let description = option.description;
             if (isDefault && isAlert) {
                 description = translate('contacts.usedForNotificationsAndAlerts');

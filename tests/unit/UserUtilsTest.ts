@@ -242,6 +242,15 @@ describe('UserUtils', () => {
             const unverifiedOption = otherOptions.find((option) => option.partnerUserID === unverifiedEmail);
             expect(unverifiedOption?.isValidated).toBe(false);
             expect(unverifiedOption?.description).toBe(translateLocal('contacts.pleaseVerify'));
+
+            // When the default email differs only in case from the stored login
+            const mixedCaseDefaultOption = UserUtils.getContactMethodListOptions(translateLocal, formatPhoneNumber, unflaggedLoginList, defaultEmail.toUpperCase()).at(0);
+
+            // Then it still matches as both default and alert
+            expect(mixedCaseDefaultOption?.partnerUserID).toBe(defaultEmail);
+            expect(mixedCaseDefaultOption?.isDefault).toBe(true);
+            expect(mixedCaseDefaultOption?.isAlert).toBe(true);
+            expect(mixedCaseDefaultOption?.description).toBe(translateLocal('contacts.usedForNotificationsAndAlerts'));
         });
 
         it('puts the alert contact method right after the default when they are different', () => {
