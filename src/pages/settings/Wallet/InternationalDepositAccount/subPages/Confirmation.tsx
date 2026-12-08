@@ -34,7 +34,7 @@ const STEP_INDEXES = CONST.CORPAY_FIELDS.INDEXES.MAPPING;
 type MenuItemProps = {
     id: string;
     description: string;
-    title: string;
+    title: string | undefined;
     onPress: () => void;
     interactive?: boolean;
     disabled?: boolean;

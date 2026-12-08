@@ -44,7 +44,7 @@ function getSubstepValues(
     privatePersonalDetails: OnyxEntry<PrivatePersonalDetails>,
     corpayFields: OnyxEntry<CorpayFields>,
     bankAccountList: OnyxEntry<BankAccountList>,
-    // The draft holds only field values
+    // A draft holds input values only, never form status such as isLoading or errors
     internationalBankAccountDraft: OnyxEntry<Partial<Record<string, string>>>,
     country: OnyxEntry<string>,
     fieldsMap: CorpayFieldsMapByPage,
