@@ -876,7 +876,6 @@
 "../../src/libs/ValidationUtils.ts"	"unicorn/prefer-array-some"	2
 "../../src/libs/Violations/ViolationsUtils.ts"	"import/no-cycle"	3
 "../../src/libs/Violations/ViolationsUtils.ts"	"no-restricted-syntax"	1
-"../../src/libs/Violations/ViolationsUtils.ts"	"oxc/no-accumulating-spread"	1
 "../../src/libs/Wallet/index.ios.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/WorkspacesSettingsUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	2
 "../../src/ONYXKEYS.ts"	"no-restricted-syntax"	2
