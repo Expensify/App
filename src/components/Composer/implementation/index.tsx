@@ -162,7 +162,6 @@ function Composer({
             if (textInputRef.current !== event.target && !(isContenteditableDivFocused && !event.clipboardData?.files.length)) {
                 // To make sure the composer does not capture paste events from other inputs, we check where the event originated
                 // If it did originate in another input, we return early to prevent the composer from handling the paste
-                // A slider takes no text, so a paste on one still goes to the composer.
                 const isTargetInput = isTextEntryElement(event.target);
                 if (isTargetInput || (!isFocused && isContenteditableDivFocused && event.clipboardData?.files.length)) {
                     return true;

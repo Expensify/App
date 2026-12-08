@@ -38,7 +38,6 @@ function isRangeInputKey(event: KeyPress): boolean {
     return !hasKeyModifier(event) && RANGE_INPUT_KEYS.has(event.key);
 }
 
-/** Whether the element is a text input or a textarea. */
 function isTextFieldElement(target: EventTarget | null | undefined): boolean {
     if (!isHTMLElement(target)) {
         return false;

@@ -33,7 +33,6 @@ function setup(): void {
         }
         // Typing inside an editable field is data entry, not a modality switch — preserves ring focus through form-submit Enter onto the next screen. Mouse-arrived users are already false via mousedown/pointerdown.
         const target = e.target as HTMLElement | null;
-        // A slider takes no text, so a typing key on one is a modality switch like anywhere outside a text field.
         const isInEditable = !!target && (isTextFieldElement(target) || target.isContentEditable);
         if (isInEditable) {
             return;

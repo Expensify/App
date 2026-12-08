@@ -62,7 +62,6 @@ export default function (useCachedViewportHeight = false): WindowDimensions {
 
     const handleFocusIn = useRef((event: FocusEvent) => {
         const targetElement = event.target;
-        // A slider opens no keyboard.
         if (isTextFieldElement(targetElement)) {
             setCachedViewportHeight(cachedViewportHeightWithKeyboardRef.current);
         }

@@ -68,7 +68,6 @@ function FocusTrapForScreen({children, focusTrapSettings}: FocusTrapProps) {
             focusTrapOptions={{
                 onActivate: () => {
                     const activeElement = document?.activeElement as HTMLElement;
-                    // A focused slider is blurred like any other non-text element.
                     if (isTextFieldElement(activeElement)) {
                         return;
                     }

@@ -38,10 +38,9 @@ function usePointerDrag<Drag>({dragRef, onMove, onEnd}: UsePointerDragParams<Dra
     };
 
     const startDrag = (event: PointerDragEvent, createDrag: () => Drag) => {
-        // The drag cancels pointerdown, and the handle's range input lets pointer events through, so the press would otherwise
-        // never focus the input for the arrow keys. Focused before the drag starts, so the input losing focus hides its line.
-        // A script focus inherits the last input's modality, so after any key press it would otherwise match :focus-visible
-        // and show the focus ring and line on a plain click.
+        // The drag cancels pointerdown and the range input lets pointer events through, so the input is focused here for the arrow
+        // keys, before the drag starts, so losing focus hides its line. A script focus inherits the last input's modality, so
+        // without `focusVisible: false` it would match :focus-visible after any key press and show the ring and line on a click.
         getRangeInput(event.currentTarget)?.focus({preventScroll: true, focusVisible: false});
 
         // Secondary buttons open context menus rather than dragging.

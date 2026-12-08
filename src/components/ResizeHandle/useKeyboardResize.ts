@@ -125,11 +125,7 @@ function useKeyboardResize<Target>(params: UseKeyboardResizeParams<Target> & Edg
         onShowFocus(input.parentElement);
     };
 
-    /**
-     * Size to input value and back. On a left edge the value is where the edge sits, as in a window splitter, so lowering it
-     * widens the target the way the left arrow does, also when a screen reader's own left arrow lowers it. Elsewhere the
-     * value is the size.
-     */
+    /** Size to input value and back. On a left edge the value is where the edge sits, so a lower value is a wider target. */
     const mirrorOnLeftEdge = (target: Target, sizeOrValue: number) => {
         // Read from `params`, not the destructured values, so TypeScript narrows to the left edge's bounds, whose `max` is required.
         if (!params.isLeftEdge) {
@@ -174,15 +170,13 @@ function useKeyboardResize<Target>(params: UseKeyboardResizeParams<Target> & Edg
         const action = getKeyboardResizeAction(event);
 
         if (!action || isDragging()) {
-            // The range input would otherwise move its own value, outside the steps and bounds the handle keeps to. End would
-            // otherwise jump a column to its unbounded maximum.
+            // Otherwise the range input moves its own value past the handle's steps and bounds, e.g. End to a column's unbounded maximum.
             if (isRangeInputKey(event)) {
                 event.preventDefault();
                 return;
             }
 
-            // A modified key keeps its browser shortcut, e.g. Alt+Left goes back. Chrome still steps the range input on it, which
-            // `resizeFromValue` ignores until the key is released.
+            // A modified key keeps its browser shortcut, e.g. Alt+Left. Chrome still steps the input, which `resizeFromValue` ignores.
             if (RANGE_INPUT_KEYS.has(event.key)) {
                 isModifiedKeyHeldRef.current = true;
             }
@@ -190,8 +184,7 @@ function useKeyboardResize<Target>(params: UseKeyboardResizeParams<Target> & Edg
             return;
         }
 
-        // Otherwise the arrows also move the range input's own value or scroll sideways, Space scrolls the page, and Enter
-        // reaches global shortcuts.
+        // Otherwise the arrows also move the input's value or scroll, Space scrolls the page, and Enter reaches global shortcuts.
         event.preventDefault();
         event.stopPropagation();
 
@@ -212,10 +205,7 @@ function useKeyboardResize<Target>(params: UseKeyboardResizeParams<Target> & Edg
         onActivate(target);
     };
 
-    /**
-     * A screen reader's slider command sets the value with no key event. It moves one keyboard step and is stored right
-     * away, since no key release follows to store it.
-     */
+    /** A screen reader's slider command sets the value with no key event, so it moves one step and is stored right away. */
     const resizeFromValue = (target: Target, renderedSize: number, event: React.ChangeEvent<HTMLInputElement>) => {
         if (isDragging() || isModifiedKeyHeldRef.current) {
             return;
@@ -223,8 +213,7 @@ function useKeyboardResize<Target>(params: UseKeyboardResizeParams<Target> & Edg
 
         const pendingResize = keyboardResizeRef.current?.target === target ? keyboardResizeRef.current : null;
 
-        // A command moves the value 1px from what the input shows: the rendered size, or a held arrow's size set on the DOM since
-        // the last render. So it moved from whichever of the two it's closer to.
+        // The value moved 1px from what the input showed: the rendered size or a held arrow's unrendered one, whichever is closer.
         const requestedSize = mirrorOnLeftEdge(target, Number(event.currentTarget.value));
         const isFromPendingSize = !!pendingResize && Math.abs(requestedSize - pendingResize.size) < Math.abs(requestedSize - renderedSize);
         const direction = Math.sign(requestedSize - (isFromPendingSize && pendingResize ? pendingResize.size : renderedSize));

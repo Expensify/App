@@ -781,7 +781,7 @@ function ComposerWithSuggestions({
             return;
         }
 
-        // if we're typing on another input/text area, do not focus. A slider takes no text, so typing on one still reaches the composer.
+        // if we're typing on another input/text area, do not focus
         if (isTextFieldElement(e.target)) {
             return;
         }
