@@ -46,7 +46,7 @@ To narrow your results, select **Filters** and add more criteria. To start over,
 
 [Learn how to use search operators to filter expenses](/articles/new-expensify/reports-and-expenses/Use-Search-Operators-to-Filter-and-Analyze).
 
-![Reports page showing Filters expanded and Describe your search populated]({{site.url}}/assets/images/spend_filters_describe-your-search.png){:width="100%"}
+![Reports page showing Filters expanded and Describe your search populated]({{site.url}}/assets/images/spend_reports_describe-your-search.png){:width="100%"}
 
 # FAQ
 
