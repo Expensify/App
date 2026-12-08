@@ -37,14 +37,8 @@ const CATEGORIES = [
 
 type Category = TupleToUnion<typeof CATEGORIES>;
 
-type IssueItem = string | {name?: string; symbol?: string};
-
-type Entry = {
-    file?: string;
-} & Partial<Record<Category, IssueItem[]>>;
-
 type Report = {
-    issues?: Entry[];
+    issues: Array<Record<string, unknown>>;
 };
 
 function parseReport(filepath: string): Report {
@@ -72,7 +66,7 @@ function parseReport(filepath: string): Report {
         }
         try {
             const parsed: unknown = JSON.parse(raw.slice(braceIdx));
-            if (isRecord(parsed) && Array.isArray(parsed.issues)) {
+            if (isRecord(parsed) && Array.isArray(parsed.issues) && parsed.issues.every(isRecord)) {
                 return {issues: parsed.issues};
             }
         } catch (e) {
@@ -90,15 +84,17 @@ function flatten(report: Report): Map<Category, Set<string>> {
         out.set(cat, new Set<string>());
     }
 
-    for (const entry of report.issues ?? []) {
-        const file = entry.file ?? '';
+    for (const entry of report.issues) {
+        const file = typeof entry.file === 'string' ? entry.file : '';
         for (const cat of CATEGORIES) {
             const items = entry[cat];
             if (!Array.isArray(items)) {
                 continue;
             }
             for (const item of items) {
-                const name = typeof item === 'string' ? item : (item.symbol ?? item.name ?? JSON.stringify(item));
+                // An item is either the name itself or an object with a `symbol` or `name`.
+                const symbolOrName: unknown = isRecord(item) ? (item.symbol ?? item.name) : item;
+                const name = typeof symbolOrName === 'string' ? symbolOrName : JSON.stringify(item);
                 out.get(cat)?.add(`${file}::${name}`);
             }
         }
