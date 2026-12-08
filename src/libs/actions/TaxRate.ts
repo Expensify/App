@@ -579,7 +579,7 @@ function setPolicyTaxCode(
         rates: Object.keys(distanceRateCustomUnit.rates).reduce(
             (rates, rateID) => {
                 if (distanceRateCustomUnit.rates[rateID].attributes?.taxRateExternalID === oldTaxCode) {
-                    // eslint-disable-next-line no-param-reassign
+                    // eslint-disable-next-line no-param-reassign -- Only the fresh accumulator is mutated.
                     rates[rateID] = {
                         attributes: {
                             taxRateExternalID: newTaxCode,

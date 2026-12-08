@@ -511,6 +511,44 @@ describe('actions/PolicyCategory', () => {
         });
     });
     describe('setWorkspaceCategoriesEnabled', () => {
+        it('rolls back a failed toggle while preserving a newer GL code edit', async () => {
+            // Given a disabled category and a paused request.
+            const fakePolicy = createRandomPolicy(0);
+            const categoriesKey = `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${fakePolicy.id}` as const;
+            const glCodeField = 'GL Code';
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+            await Onyx.set(categoriesKey, {Fees: {name: 'Fees', enabled: false, [glCodeField]: '100'}});
+            mockFetch?.pause?.();
+            const {result: policyData} = renderHook(() => usePolicyData(fakePolicy.id), {wrapper: OnyxListItemProvider});
+            await waitForBatchedUpdates();
+
+            // When the category is enabled and its GL code is edited while the toggle is pending.
+            setWorkspaceCategoryEnabled({
+                isVendorMatchingBetaEnabled: false,
+                policyData: policyData.current,
+                categoriesToUpdate: {Fees: {name: 'Fees', enabled: true}},
+                isSetupCategoriesTaskParentReportArchived: false,
+                setupCategoryTaskReport: undefined,
+                setupCategoryTaskParentReport: undefined,
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
+                hasOutstandingChildTask: false,
+                parentReportAction: undefined,
+            });
+            await waitForBatchedUpdates();
+            expect((await Onyx.get(categoriesKey))?.Fees?.enabled).toBe(true);
+            await Onyx.merge(categoriesKey, {Fees: {[glCodeField]: '200'}});
+            mockFetch?.fail?.();
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+
+            // Then the toggle rolls back and shows its error while the GL code edit survives.
+            const categories = await Onyx.get(categoriesKey);
+            expect(categories?.Fees?.enabled).toBe(false);
+            expect(categories?.Fees?.pendingFields?.enabled).toBeFalsy();
+            expect(categories?.Fees?.errors).toBeTruthy();
+            expect(categories?.Fees?.[glCodeField]).toBe('200');
+        });
+
         it('Enable category', async () => {
             const fakePolicy = createRandomPolicy(0);
             const fakeCategories = createRandomPolicyCategories(3);
