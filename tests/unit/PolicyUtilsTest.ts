@@ -7448,11 +7448,11 @@ describe('PolicyUtils', () => {
             });
 
         describe('Business Central vendors', () => {
-            it('requires a configured connection and the matching beta', () => {
+            it('requires a configured connection', () => {
                 const policy = buildBusinessCentralPolicy();
                 expect(isBusinessCentralVendorMatchingActive(policy)).toBe(true);
                 expect(hasVendorFeature(policy, true)).toBe(true);
-                expect(hasVendorFeature(policy, false)).toBe(false);
+                expect(hasVendorFeature(policy, false)).toBe(true);
                 expect(hasVendorFeature(buildBusinessCentralPolicy(undefined, {isConfigured: false}), true)).toBe(false);
                 expect(isBusinessCentralVendorMatchingActive(undefined)).toBe(false);
             });
@@ -7880,15 +7880,15 @@ describe('PolicyUtils', () => {
                     },
                 });
 
-            it('requires Codat apiProvider and CREDIT_CARD_CHARGE export to activate', () => {
+            it('requires Codat apiProvider and CREDIT_CARD_CHARGE export for matching predicate while workspace Vendors is available without beta', () => {
                 // Given a QBD workspace correctly configured for vendor matching
                 const policy = buildQBDPolicy(CONST.QUICKBOOKS_DESKTOP_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD);
 
                 // When checking activation
-                // Then the predicate is true and the feature requires the vendor matching beta
+                // Then the predicate is true and workspace Vendors is available regardless of beta
                 expect(isQuickbooksDesktopVendorMatchingActive(policy)).toBe(true);
                 expect(hasVendorFeature(policy, true)).toBe(true);
-                expect(hasVendorFeature(policy, false)).toBe(false);
+                expect(hasVendorFeature(policy, false)).toBe(true);
                 expect(isQuickbooksDesktopVendorMatchingActive(undefined)).toBe(false);
             });
 
@@ -8066,19 +8066,19 @@ describe('PolicyUtils', () => {
                 });
             };
 
-            it('requires REST oauth2 and CREDIT_CARD_CHARGE export and the vendorMatching beta', () => {
+            it('requires REST oauth2 and CREDIT_CARD_CHARGE export for matching predicate while workspace Vendors is available without beta', () => {
                 // Given NetSuite REST workspaces with authType in options.config or root config
                 const optionsAuthPolicy = buildNetSuitePolicy(CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE);
                 const rootAuthPolicy = buildNetSuitePolicy(CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE, undefined, {shouldPlaceAuthTypeAtRoot: true});
 
-                // When checking activation and beta gating
-                // Then both activate only when the vendorMatching beta is enabled
+                // When checking activation
+                // Then both activate for matching and workspace Vendors is available regardless of beta
                 expect(isNetSuiteVendorMatchingActive(optionsAuthPolicy)).toBe(true);
                 expect(isNetSuiteVendorMatchingActive(rootAuthPolicy)).toBe(true);
                 expect(hasVendorFeature(optionsAuthPolicy, true)).toBe(true);
-                expect(hasVendorFeature(optionsAuthPolicy, false)).toBe(false);
+                expect(hasVendorFeature(optionsAuthPolicy, false)).toBe(true);
                 expect(hasVendorFeature(rootAuthPolicy, true)).toBe(true);
-                expect(hasVendorFeature(rootAuthPolicy, false)).toBe(false);
+                expect(hasVendorFeature(rootAuthPolicy, false)).toBe(true);
                 expect(isNetSuiteVendorMatchingActive(undefined)).toBe(false);
             });
 
@@ -8326,20 +8326,20 @@ describe('PolicyUtils', () => {
                 expect(hasVendorFeature(buildQBOPolicy(CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.DEBIT_CARD), false)).toBe(true);
             });
 
-            it('returns false when beta is disabled and QBO non-reimbursable export is Vendor Bill because GA did not widen the export mode gate', () => {
-                expect(hasVendorFeature(buildQBOPolicy(CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.VENDOR_BILL), false)).toBe(false);
+            it('returns true when beta is disabled and QBO non-reimbursable export is Vendor Bill', () => {
+                expect(hasVendorFeature(buildQBOPolicy(CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.VENDOR_BILL), false)).toBe(true);
             });
 
             it('returns true when beta is disabled and Intacct non-reimbursable export is Credit Card Charge because Intacct (R2) is generally available', () => {
                 expect(hasVendorFeature(buildIntacctPolicy(CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.CREDIT_CARD_CHARGE), false)).toBe(true);
             });
 
-            it('returns false when beta is disabled and Intacct non-reimbursable export is Vendor Bill because GA did not widen the export mode gate', () => {
-                expect(hasVendorFeature(buildIntacctPolicy(CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.VENDOR_BILL), false)).toBe(false);
+            it('returns true when beta is disabled and Intacct non-reimbursable export is Vendor Bill', () => {
+                expect(hasVendorFeature(buildIntacctPolicy(CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.VENDOR_BILL), false)).toBe(true);
             });
 
-            it('returns false when beta is disabled and the Intacct non-reimbursable export destination is not set', () => {
-                expect(hasVendorFeature(buildIntacctPolicy(undefined), false)).toBe(false);
+            it('returns true when beta is disabled and the Intacct non-reimbursable export destination is not set', () => {
+                expect(hasVendorFeature(buildIntacctPolicy(undefined), false)).toBe(true);
             });
 
             it('returns true when beta is disabled and Xero is connected because Xero (R3) is generally available', () => {
@@ -8429,16 +8429,16 @@ describe('PolicyUtils', () => {
                 expect(hasVendorFeature(buildRilletPolicy(undefined, {isConfigured: false}), false)).toBe(false);
             });
 
-            it('returns false when QBO non-reimbursable export is Vendor Bill', () => {
-                expect(hasVendorFeature(buildQBOPolicy(CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.VENDOR_BILL), true)).toBe(false);
+            it('returns true when QBO non-reimbursable export is Vendor Bill', () => {
+                expect(hasVendorFeature(buildQBOPolicy(CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.VENDOR_BILL), true)).toBe(true);
             });
 
-            it('returns false when Intacct non-reimbursable export is Vendor Bill', () => {
-                expect(hasVendorFeature(buildIntacctPolicy(CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.VENDOR_BILL), true)).toBe(false);
+            it('returns true when Intacct non-reimbursable export is Vendor Bill', () => {
+                expect(hasVendorFeature(buildIntacctPolicy(CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.VENDOR_BILL), true)).toBe(true);
             });
 
-            it('returns false when QBO export destination is not set', () => {
-                expect(hasVendorFeature(buildQBOPolicy(undefined), true)).toBe(false);
+            it('returns true when QBO export destination is not set', () => {
+                expect(hasVendorFeature(buildQBOPolicy(undefined), true)).toBe(true);
             });
 
             it('returns false when no supported connection exists on the policy', () => {
@@ -8450,7 +8450,7 @@ describe('PolicyUtils', () => {
                 expect(hasVendorFeature(undefined, true)).toBe(false);
             });
 
-            it('returns true for QBD Codat + CREDIT_CARD_CHARGE when beta is enabled', () => {
+            it('returns true for QBD Codat + CREDIT_CARD_CHARGE regardless of beta', () => {
                 // Given a QBD workspace correctly configured for vendor matching
                 const policy = createMock<Policy>({
                     connections: {
@@ -8464,12 +8464,12 @@ describe('PolicyUtils', () => {
                 });
 
                 // When checking with the beta on and off
-                // Then QBD requires the beta
+                // Then QBD workspace Vendors is available
                 expect(hasVendorFeature(policy, true)).toBe(true);
-                expect(hasVendorFeature(policy, false)).toBe(false);
+                expect(hasVendorFeature(policy, false)).toBe(true);
             });
 
-            it('returns false for QBD CHECK export even when beta is enabled', () => {
+            it('returns true for QBD CHECK export', () => {
                 // Given a QBD workspace in CHECK export mode
                 const policy = createMock<Policy>({
                     connections: {
@@ -8482,9 +8482,9 @@ describe('PolicyUtils', () => {
                     },
                 });
 
-                // When checking with the beta on
-                // Then CHECK mode does not qualify
-                expect(hasVendorFeature(policy, true)).toBe(false);
+                // When checking workspace Vendors availability
+                // Then CHECK mode still exposes workspace Vendors
+                expect(hasVendorFeature(policy, true)).toBe(true);
             });
         });
 
@@ -8718,15 +8718,15 @@ describe('PolicyUtils', () => {
                 expect(isVendorFeatureAvailable).toBe(true);
             });
 
-            it('ignores beta-gated integrations while the beta is off', () => {
-                // Given only a Business Central workspace, an integration that still depends on the beta
+            it('is true for a Business Central workspace without the beta', () => {
+                // Given only a configured Business Central workspace
                 const policies = {[businessCentralKey]: businessCentralPolicy};
 
                 // When the vendor feature is checked across the workspaces without the vendorMatching beta
                 const isVendorFeatureAvailable = hasVendorFeatureOnAnyPolicy(policies, false);
 
-                // Then the feature is not available on any workspace because Business Central still depends on the beta
-                expect(isVendorFeatureAvailable).toBe(false);
+                // Then the feature is available across connected accounting workspaces
+                expect(isVendorFeatureAvailable).toBe(true);
             });
 
             it('lists the workspaces that have the vendor feature', () => {
@@ -8737,9 +8737,9 @@ describe('PolicyUtils', () => {
                 const policyIDsWithBeta = getVendorFeaturePolicyIDs(policies, true);
                 const policyIDsWithoutBeta = getVendorFeaturePolicyIDs(policies, false);
 
-                // Then every connected workspace is listed with the beta, and Business Central is dropped without it because it still depends on the beta
+                // Then every connected workspace is listed regardless of beta
                 expect(policyIDsWithBeta.toSorted()).toEqual(['businessCentral', 'qbo', 'xero']);
-                expect(policyIDsWithoutBeta.toSorted()).toEqual(['qbo', 'xero']);
+                expect(policyIDsWithoutBeta.toSorted()).toEqual(['businessCentral', 'qbo', 'xero']);
             });
         });
 
@@ -9106,7 +9106,7 @@ describe('PolicyUtils', () => {
                 expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.XERO);
             });
 
-            it('returns undefined when no integration is configured for vendor matching', () => {
+            it('falls back to connected QBO when no export-active integration is configured', () => {
                 const policy = createMock<Policy>({
                     ...createRandomPolicy(0),
                     connections: {
@@ -9118,7 +9118,7 @@ describe('PolicyUtils', () => {
                         },
                     },
                 });
-                expect(getActiveVendorMatchingIntegration(policy)).toBeUndefined();
+                expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.QBO);
             });
 
             it('returns undefined when policy is undefined', () => {
@@ -9143,7 +9143,7 @@ describe('PolicyUtils', () => {
                 expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.QBD);
             });
 
-            it('returns undefined when QBD is connected but not in CREDIT_CARD_CHARGE mode', () => {
+            it('returns QBD when QBD is connected outside CREDIT_CARD_CHARGE mode', () => {
                 // Given a QBD workspace in CHECK mode
                 const policy = createMock<Policy>({
                     connections: {
@@ -9156,9 +9156,9 @@ describe('PolicyUtils', () => {
                     },
                 });
 
-                // When resolving the active integration
-                // Then no vendor matching integration is active
-                expect(getActiveVendorMatchingIntegration(policy)).toBeUndefined();
+                // When resolving the workspace vendor integration
+                // Then QBD is returned
+                expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.QBD);
             });
         });
 
@@ -9257,15 +9257,15 @@ describe('PolicyUtils', () => {
                 });
             });
 
-            it('falls back to QBO default copy when no supported integration is active', () => {
+            it('falls back to generic empty state copy when no supported integration is active', () => {
                 // Given a policy with no active vendor-matching integration
                 const policy = createMock<Policy>({...createRandomPolicy(0), connections: {}});
 
                 // When retrieving the vendor empty state
-                // Then the QBO default messages are returned
+                // Then the generic default messages are returned
                 expect(getVendorEmptyState(policy, translate)).toEqual({
-                    title: translate('workspace.qbo.noAccountsFound'),
-                    subtitle: translate('workspace.qbo.noAccountsFoundDescription', 'QuickBooks Online'),
+                    title: translate('workspace.common.noVendorsFound'),
+                    subtitle: translate('workspace.common.noVendorsFoundDescription'),
                 });
             });
         });
@@ -9367,6 +9367,7 @@ describe('PolicyUtils', () => {
                         [CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT]: {
                             config: {
                                 export: {
+                                    nonReimbursable: CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.CREDIT_CARD_CHARGE,
                                     nonReimbursableCreditCardChargeDefaultVendor: 'intacct_vendor_1',
                                 },
                             },

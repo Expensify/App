@@ -13,7 +13,7 @@ import type {TransactionCommentVendor} from '@src/types/onyx/Transaction';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
-import {hasAccountingConnections} from './connections';
+import {getConnectedIntegration} from './connections';
 
 /**
  * True when the QBO connection is exporting non-reimbursables to a card account, which is the
@@ -149,17 +149,27 @@ function hasVendorFeature(policy: OnyxEntry<Policy>, isVendorMatchingBetaEnabled
     if (!policy) {
         return false;
     }
+    const netsuiteConnection = policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.NETSUITE];
     if (
-        hasAccountingConnections(policy) ||
-        isQBOVendorMatchingActive(policy) ||
-        isIntacctVendorMatchingActive(policy) ||
+        !!policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.QBO] ||
+        !!policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT] ||
+        !!policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.QBD] ||
+        (!!netsuiteConnection && netsuiteConnection.verified !== false) ||
         isXeroVendorMatchingActive(policy) ||
         isRilletVendorMatchingActive(policy) ||
         isDualEntryVendorMatchingActive(policy) ||
         isCampfireVendorMatchingActive(policy) ||
         isZohoBooksVendorMatchingActive(policy) ||
         isDigitsVendorMatchingActive(policy) ||
-        isCertiniaVendorMatchingActive(policy)
+        isCertiniaVendorMatchingActive(policy) ||
+        isBusinessCentralVendorMatchingActive(policy) ||
+        !!getConnectedIntegration(policy, [
+            CONST.POLICY.CONNECTIONS.NAME.ODOO,
+            CONST.POLICY.CONNECTIONS.NAME.COUNT,
+            CONST.POLICY.CONNECTIONS.NAME.EXACT_ONLINE,
+            CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING,
+            CONST.POLICY.CONNECTIONS.NAME.ACUMATICA,
+        ])
     ) {
         return true;
     }
