@@ -1,4 +1,7 @@
-/** Keeps a linked action positioned as its measured layout settles, until the reader takes over scrolling. */
+/**
+ * Keeps a linked action positioned as its measured layout settles, until the reader takes over scrolling.
+ * Also reports the first frames after the list is ready, in which a late row resize is still being laid out.
+ */
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 
 import {useActionListContext} from '@pages/inbox/ActionListContext';
@@ -23,6 +26,12 @@ type LinkedReportActionScrollParams = {
 // Offsets this close are the same position: native lists report whole pixels.
 const POSITIONED_OFFSET_TOLERANCE = 1;
 
+// LegendList moves the rows below a resized row one frame after the browser has drawn its new height.
+const SETTLED_FRAME_COUNT = 2;
+
+// Rows that keep resizing, like a streamed reply, must not keep the chat covered.
+const SETTLE_TIMEOUT_MS = 250;
+
 function useLinkedReportActionScroll({listID, linkedReportActionID, targetIndex, isLastAction, shouldAlignToStart}: LinkedReportActionScrollParams) {
     const isFocused = useIsFocused();
     const {getListRef} = useActionListContext();
@@ -32,6 +41,9 @@ function useLinkedReportActionScroll({listID, linkedReportActionID, targetIndex,
     const shouldPositionRef = useRef(false);
     const wasLastActionRef = useRef(false);
     const cancelPositionRef = useRef<(() => void) | undefined>(undefined);
+    const [settlingListID, setSettlingListID] = useState<string>();
+    const settleFrameRef = useRef<number | undefined>(undefined);
+    const settleTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const shouldAlignToEnd = isLastAction && !shouldAlignToStart;
 
     const stopPositioning = () => {
@@ -56,6 +68,34 @@ function useLinkedReportActionScroll({listID, linkedReportActionID, targetIndex,
         // Returning from a child screen must keep the reader's viewport, not reopen the old link.
         return stopPositioningFromEffect;
     }, [isFocused]);
+
+    const cancelSettling = () => {
+        if (settleFrameRef.current !== undefined) {
+            cancelAnimationFrame(settleFrameRef.current);
+            settleFrameRef.current = undefined;
+        }
+        clearTimeout(settleTimeoutRef.current);
+        settleTimeoutRef.current = undefined;
+    };
+    const cancelSettlingFromEffect = useEffectEvent(cancelSettling);
+    useEffect(() => cancelSettlingFromEffect, []);
+
+    const finishSettling = () => {
+        cancelSettling();
+        setSettlingListID(undefined);
+    };
+    const waitForSettledFrames = (remainingFrames = SETTLED_FRAME_COUNT) => {
+        if (settleFrameRef.current !== undefined) {
+            cancelAnimationFrame(settleFrameRef.current);
+        }
+        settleFrameRef.current = requestAnimationFrame(() => {
+            if (remainingFrames <= 1) {
+                finishSettling();
+                return;
+            }
+            waitForSettledFrames(remainingFrames - 1);
+        });
+    };
 
     const positionLinkedAction = useEffectEvent(() => {
         const shouldSkipPositioning = !shouldPositionRef.current || targetIndex < 0;
@@ -115,7 +155,20 @@ function useLinkedReportActionScroll({listID, linkedReportActionID, targetIndex,
 
     const onReady = () => {
         setReadyListID(listID);
-        if (!linkedReportActionID || shouldAlignToEnd) {
+        if (!linkedReportActionID) {
+            return;
+        }
+        // A row that resized just before the list became ready, like a report preview replacing its placeholder, is
+        // drawn at its new height one frame before LegendList moves the rows below it and the browser limits the
+        // scroll offset to the shorter content. Report that so the caller keeps the list covered for those frames.
+        // A list the reader already sees must not be covered again.
+        if (readyListID !== listID) {
+            cancelSettling();
+            setSettlingListID(listID);
+            settleTimeoutRef.current = setTimeout(finishSettling, SETTLE_TIMEOUT_MS);
+            waitForSettledFrames();
+        }
+        if (shouldAlignToEnd) {
             return;
         }
         // LegendList otherwise keeps the last visible row in place. A linked row that resizes after its first
@@ -142,6 +195,11 @@ function useLinkedReportActionScroll({listID, linkedReportActionID, targetIndex,
         }
     };
     const onItemSizeChanged = ({index, size, previous}: {index: number; size: number; previous: number}) => {
+        // Rows above the linked action are outside the viewport, so only the linked row and the rows below it count.
+        const didVisibleRowResizeWhileSettling = settleTimeoutRef.current !== undefined && index >= targetIndex && size !== previous;
+        if (didVisibleRowResizeWhileSettling) {
+            waitForSettledFrames();
+        }
         const shouldIgnoreItemSizeChange = !shouldPositionRef.current || readyListID !== listID || index > targetIndex || size === previous;
         if (shouldIgnoreItemSizeChange) {
             return;
@@ -149,7 +207,7 @@ function useLinkedReportActionScroll({listID, linkedReportActionID, targetIndex,
         setMeasurementVersion((version) => version + 1);
     };
 
-    return {onReady, onItemSizeChanged, onScroll, stopPositioning};
+    return {onReady, onItemSizeChanged, onScroll, stopPositioning, isSettling: settlingListID === listID};
 }
 
 /** Returns the scroll offset that shows a linked action near the top of the viewport, within the list's scroll range. */

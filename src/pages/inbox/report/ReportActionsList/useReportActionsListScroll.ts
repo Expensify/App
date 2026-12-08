@@ -223,6 +223,7 @@ function useReportActionsListScroll({
         onItemSizeChanged,
         trackLinkedMessageScroll,
         stopLinkedMessagePositioning,
+        isLinkedActionSettling,
     } = useReportActionsScroll({
         listID,
         reportID,
@@ -282,8 +283,9 @@ function useReportActionsListScroll({
     }, [isFocused, listID, loadedInitialViewportListID]);
 
     // Cover every initial LegendList layout, including cached chats, until the rows are positioned.
-    // Offline reports still need their cached rows positioned, but cannot wait for OpenReport.
-    const shouldShowInitialViewportSkeleton = loadedInitialViewportListID !== listID || (!isOffline && isInitialReportLoadPending);
+    // Offline reports still need their cached rows positioned, but cannot wait for OpenReport. A chat opened at a
+    // linked action stays covered a few frames longer, so a row that resized as the list became ready does not move.
+    const shouldShowInitialViewportSkeleton = loadedInitialViewportListID !== listID || isLinkedActionSettling || (!isOffline && isInitialReportLoadPending);
 
     const readyEndListIDRef = useRef<string | undefined>(undefined);
     const {startViewportAnchor, deferScrollUntilViewportCorrected, finishViewportCorrection, preserveViewportBottom, renderScrollComponent} = useViewportBottomAnchor({

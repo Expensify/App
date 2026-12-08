@@ -27,6 +27,8 @@ const LINKED_ACTION_ID = '777';
 const UNREAD_ACTION_ID = '888';
 const UNREAD_SUMMARY_ACTION_ID = '999';
 const NEWEST_CREATED = '2023-09-12 16:27:35.124';
+// The longest a list opened at a linked action reports itself as settling.
+const LINKED_ACTION_SETTLE_TIMEOUT_MS = 250;
 
 // Run animation frames synchronously so the autoscroll callbacks settle within the test.
 jest.spyOn(global, 'requestAnimationFrame').mockImplementation((callback: FrameRequestCallback) => {
@@ -250,6 +252,36 @@ function flushTransitions() {
             callback();
         }
     });
+}
+
+/** Holds animation frames until the test runs them, instead of the synchronous frames the other tests use. */
+function queueAnimationFrames() {
+    const frames = new Map<number, FrameRequestCallback>();
+    let lastFrameID = 0;
+    const requestFrame = jest.mocked(global.requestAnimationFrame);
+    const runFramesImmediately = requestFrame.getMockImplementation();
+    requestFrame.mockImplementation((callback: FrameRequestCallback) => {
+        lastFrameID += 1;
+        frames.set(lastFrameID, callback);
+        return lastFrameID;
+    });
+    const cancelFrame = jest.spyOn(global, 'cancelAnimationFrame').mockImplementation((frameID) => {
+        frames.delete(Number(frameID));
+    });
+    return {
+        runFrame: () =>
+            act(() => {
+                const callbacks = [...frames.values()];
+                frames.clear();
+                for (const callback of callbacks) {
+                    callback(0);
+                }
+            }),
+        restore: () => {
+            requestFrame.mockImplementation(runFramesImmediately);
+            cancelFrame.mockRestore();
+        },
+    };
 }
 
 describe('useReportActionsScroll', () => {
@@ -580,6 +612,92 @@ describe('useReportActionsScroll', () => {
     });
 
     describe('linked message positioning', () => {
+        it('reports a linked list as settling until two frames pass without a visible row resizing', async () => {
+            // Given a chat opened at a linked report preview that has rows below it. The preview swaps its placeholder
+            // for shorter content around the time LegendList becomes ready, and LegendList moves the rows below it one
+            // frame after the browser drew the new height.
+            mockRouteParams = {reportActionID: LINKED_ACTION_ID};
+            const actions = [makeAction('1'), makeAction(LINKED_ACTION_ID), makeAction('999')];
+            const {result, rerender} = await renderScroll({sortedVisibleReportActions: actions.toReversed(), renderedVisibleReportActions: actions});
+            expect(result.current.isLinkedActionSettling).toBe(false);
+            const frames = queueAnimationFrames();
+            try {
+                // When LegendList becomes ready and a row above the linked one is measured in the next frame.
+                act(() => result.current.onLoad());
+                expect(result.current.isLinkedActionSettling).toBe(true);
+                frames.runFrame();
+                act(() => result.current.onItemSizeChanged({index: 0, previous: 80, size: 120}));
+
+                // Then the list still settles after the second frame, because rows above the link are not on screen.
+                expect(result.current.isLinkedActionSettling).toBe(true);
+                frames.runFrame();
+                expect(result.current.isLinkedActionSettling).toBe(false);
+
+                // When LegendList reports the same list as ready once more.
+                act(() => result.current.onLoad());
+
+                // Then the list the reader already sees is not covered again.
+                expect(result.current.isLinkedActionSettling).toBe(false);
+
+                // When the list is replaced, as after the first server page, and the linked row resizes after the first frame.
+                rerender(buildParams({listID: 'hydrated', sortedVisibleReportActions: actions.toReversed(), renderedVisibleReportActions: actions}));
+                act(() => result.current.onLoad());
+                frames.runFrame();
+                act(() => result.current.onItemSizeChanged({index: 1, previous: 489, size: 453}));
+                frames.runFrame();
+
+                // Then the caller keeps the list covered for two more frames, so the rows below are moved before it shows.
+                expect(result.current.isLinkedActionSettling).toBe(true);
+                frames.runFrame();
+                expect(result.current.isLinkedActionSettling).toBe(false);
+            } finally {
+                frames.restore();
+            }
+        });
+
+        it('stops reporting a linked list as settling when its rows keep resizing', async () => {
+            // Given a chat opened at a linked message whose row keeps growing, like a reply that is still streaming.
+            mockRouteParams = {reportActionID: LINKED_ACTION_ID};
+            const actions = [makeAction(LINKED_ACTION_ID), makeAction('999')];
+            const {result} = await renderScroll({sortedVisibleReportActions: actions.toReversed(), renderedVisibleReportActions: actions});
+            const frames = queueAnimationFrames();
+            // Only the timeout is faked: the frames stay with the queue above, and Onyx needs the real nextTick.
+            jest.useFakeTimers({doNotFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'nextTick']});
+            try {
+                // When the row resizes in every frame for longer than the list may stay covered.
+                act(() => result.current.onLoad());
+                for (let frame = 0; frame < 5; frame++) {
+                    frames.runFrame();
+                    act(() => result.current.onItemSizeChanged({index: 0, previous: 80 + frame, size: 81 + frame}));
+                }
+                expect(result.current.isLinkedActionSettling).toBe(true);
+                act(() => {
+                    jest.advanceTimersByTime(LINKED_ACTION_SETTLE_TIMEOUT_MS);
+                });
+
+                // Then the list is reported as settled anyway, so the chat can never stay hidden.
+                expect(result.current.isLinkedActionSettling).toBe(false);
+            } finally {
+                jest.useRealTimers();
+                frames.restore();
+            }
+        });
+
+        it('does not report a list opened without a link as settling', async () => {
+            // Given a chat opened at its newest message, which has no linked row to keep in place.
+            const {result} = await renderScroll();
+            const frames = queueAnimationFrames();
+            try {
+                // When LegendList becomes ready.
+                act(() => result.current.onLoad());
+
+                // Then nothing delays showing the chat.
+                expect(result.current.isLinkedActionSettling).toBe(false);
+            } finally {
+                frames.restore();
+            }
+        });
+
         it.each([undefined, 'start'] as const)('releases a final link when a reply arrives before its deferred correction (%s)', async (reportActionAlignment) => {
             // Given the linked final answer opens far enough from the end that live-tail following will not cancel its correction.
             mockRouteParams = {reportActionID: LINKED_ACTION_ID, reportActionAlignment};

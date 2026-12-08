@@ -270,6 +270,7 @@ jest.mock('@hooks/useReportActionsScroll', () =>
         onLoad: jest.fn(),
         onItemSizeChanged: jest.fn(),
         stopLinkedMessagePositioning: jest.fn(),
+        isLinkedActionSettling: false,
     })),
 );
 jest.mock('@pages/inbox/report/ReportActionsList/ReportActionsListFloatingMessageCounter', () => jest.fn(() => null));
@@ -1171,6 +1172,41 @@ describe('ReportActionsList (body)', () => {
 
         act(() => getCapturedListProps()?.onReady?.());
         expect(screen.queryByTestId('ReportActionsSkeletonCover')).toBeNull();
+    });
+
+    it('keeps a chat opened at a linked message covered until its rows have settled', () => {
+        // Given a loaded chat opened at a linked message whose row resized as LegendList became ready.
+        mockUseNetwork.mockReturnValue({isOffline: false});
+        mockUseIsFocused.mockReturnValue(true);
+        mockShouldCallLegendListOnLoad = false;
+        const originalImplementation = mockUseReportActionsScroll.getMockImplementation();
+        const defaultScrollState = mockUseReportActionsScroll(createMock<Parameters<typeof useReportActionsScroll>[0]>({}));
+        mockUseReportActionsScroll.mockReturnValue({...defaultScrollState, isLinkedActionSettling: true});
+        try {
+            const view = renderReportActionsList();
+
+            // When LegendList reports the list as ready while that resize is still being laid out.
+            act(() => getCapturedListProps()?.onReady?.());
+
+            // Then the cover stays, so the reader does not see the linked message move, and the open is not timed as done.
+            expect(screen.getByTestId('ReportActionsSkeletonCover')).toBeTruthy();
+            expect(mockMarkOpenReportEnd).not.toHaveBeenCalledWith(mockReport.reportID, mockReport, {warm: true});
+
+            // When the rows have settled.
+            mockUseReportActionsScroll.mockReturnValue({...defaultScrollState, isLinkedActionSettling: false});
+            view.rerender(
+                <ReportActionsList
+                    reportID={mockReport.reportID}
+                    onLayout={jest.fn()}
+                />,
+            );
+
+            // Then the chat is shown.
+            expect(screen.queryByTestId('ReportActionsSkeletonCover')).toBeNull();
+            expect(mockMarkOpenReportEnd).toHaveBeenCalledWith(mockReport.reportID, mockReport, {warm: true});
+        } finally {
+            mockUseReportActionsScroll.mockImplementation(originalImplementation);
+        }
     });
 
     it('covers cached offline messages until the list is positioned without waiting for OpenReport', () => {

@@ -141,6 +141,9 @@ type UseReportActionsScrollResult = {
     trackLinkedMessageScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
 
     stopLinkedMessagePositioning: () => void;
+
+    /** Whether a list opened at a linked action became ready so recently that a late row resize may still be laid out */
+    isLinkedActionSettling: boolean;
 };
 
 function useReportActionsScroll({
@@ -379,6 +382,7 @@ function useReportActionsScroll({
         onItemSizeChanged,
         onScroll: trackLinkedMessageScroll,
         stopPositioning: stopLinkedMessagePositioning,
+        isSettling: isLinkedActionSettling,
     } = useLinkedReportActionScroll({
         listID,
         linkedReportActionID: initialScrollKey === linkedReportActionID || shouldKeepUnreadExpensePosition ? initialScrollKey : undefined,
@@ -469,6 +473,7 @@ function useReportActionsScroll({
         onItemSizeChanged,
         trackLinkedMessageScroll,
         stopLinkedMessagePositioning,
+        isLinkedActionSettling,
     };
 }
 
