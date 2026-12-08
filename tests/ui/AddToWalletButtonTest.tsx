@@ -57,7 +57,7 @@ jest.mock('@components/ActivityIndicator', () => {
 
 jest.mock('@libs/actions/Wallet', () => ({issuerEncryptPayloadCallback: jest.fn(), createDigitalGoogleWallet: jest.fn()}));
 jest.mock('@libs/actions/PaymentMethods', () => ({getPaymentMethods: jest.fn()}));
-jest.mock('@components/MultifactorAuthentication/Context/MultifactorAuthenticationMainContext', () => ({useMultifactorAuthentication: () => ({executeScenario: jest.fn()})}));
+jest.mock('@components/MultifactorAuthentication/Context', () => ({__esModule: true, useMultifactorAuthentication: () => ({executeScenario: jest.fn()})}));
 jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn()}));
 
 // Render the raw translation keys so assertions don't depend on the copy.

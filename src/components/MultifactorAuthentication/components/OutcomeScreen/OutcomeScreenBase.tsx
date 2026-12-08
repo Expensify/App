@@ -3,7 +3,7 @@ import Button from '@components/Button';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import {loadIllustration} from '@components/Icon/IllustrationLoader';
 import type {IllustrationName} from '@components/Icon/IllustrationLoader';
-import {useMultifactorAuthenticationActions} from '@components/MultifactorAuthentication/Context/MultifactorAuthenticationActionsContext';
+import {useMultifactorAuthenticationInternal} from '@components/MultifactorAuthentication/Context/MultifactorAuthenticationInternalApiContext';
 import RenderHTML from '@components/RenderHTML';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
@@ -82,13 +82,9 @@ function OutcomeScreenBaseContent({
     const styles = useThemeStyles();
     // useMemoizedLazyAsset freezes the first importFn; remount when illustration changes (see OutcomeScreenBase key).
     const {asset: icon} = useMemoizedLazyAsset(() => loadIllustration(illustration));
-    const {dispatch} = useMultifactorAuthenticationActions();
+    const {closeModal} = useMultifactorAuthenticationInternal();
 
-    const onClose =
-        onCloseOverride ??
-        (() => {
-            dispatch({type: 'CLOSE_MODAL'});
-        });
+    const onClose = onCloseOverride ?? closeModal;
 
     const CustomSubtitle = customSubtitle ?? (
         <HTMLSubtitle
@@ -98,7 +94,7 @@ function OutcomeScreenBaseContent({
     );
 
     return (
-        <ScreenWrapper testID={OutcomeScreenBase.displayName}>
+        <ScreenWrapper testID={CONST.MULTIFACTOR_AUTHENTICATION.TEST_ID.OUTCOME_SCREEN}>
             <HeaderWithBackButton
                 title={headerTitle}
                 onBackButtonPress={onClose}
@@ -115,7 +111,6 @@ function OutcomeScreenBaseContent({
                         titleStyles={[styles.mb2, titleStyle]}
                         CustomSubtitle={CustomSubtitle}
                         containerStyle={[styles.ph5, padding]}
-                        testID={OutcomeScreenBase.displayName}
                     />
                 </ScrollView>
                 <View style={[styles.flexRow, styles.m5, styles.mt0]}>
@@ -125,6 +120,7 @@ function OutcomeScreenBaseContent({
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         style={styles.flex1}
                         onPress={onClose}
+                        testID={CONST.MULTIFACTOR_AUTHENTICATION.TEST_ID.OUTCOME_CONFIRM_BUTTON}
                     >
                         <Button.Text>{translate('common.buttonConfirm')}</Button.Text>
                     </Button>

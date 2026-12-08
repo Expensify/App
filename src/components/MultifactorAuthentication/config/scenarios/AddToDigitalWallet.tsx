@@ -93,7 +93,7 @@ export default {
     },
     callback: async (isSuccessful, input, payload) => {
         // Dismissing the wallet sheet is a user choice, so no failure screen is shown.
-        if (!isSuccessful && input.message === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.WALLET_PROVISIONING_CANCELED) {
+        if (!isSuccessful && input.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.WALLET_PROVISIONING_CANCELED) {
             return CONST.MULTIFACTOR_AUTHENTICATION.CALLBACK_RESPONSE.SKIP_OUTCOME_SCREEN;
         }
         if (!isSuccessful || !payload || !('card' in payload)) {

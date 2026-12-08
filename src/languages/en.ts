@@ -2920,6 +2920,8 @@ const translations = {
             invalidateWithDelay: 'Invalidate with delay',
             leftHandNavCache: 'Left Hand Nav cache',
             clearleftHandNavCache: 'Clear',
+            xstateInspector: 'XState inspector',
+            openXstateInspector: 'Open',
             softKillTheApp: 'Soft kill the app',
             testBusinessBankAccount: 'Test USD business bank account',
             testPersonalBankAccount: 'Test USD personal bank account',

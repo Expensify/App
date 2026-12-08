@@ -12,12 +12,24 @@ import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
-const mockBiometrics: {deviceVerificationType: string | undefined; doesDeviceSupportAuthenticationMethod: () => Promise<boolean>} = {
-    deviceVerificationType: undefined,
-    doesDeviceSupportAuthenticationMethod: () => Promise.resolve(false),
-};
+type MockBiometrics = {deviceVerificationType: string | undefined; doesDeviceSupportAuthenticationMethod: () => Promise<boolean>};
 
-jest.mock('@components/MultifactorAuthentication/biometrics/useBiometrics', () => () => mockBiometrics);
+jest.mock('@components/MultifactorAuthentication/biometrics/operations', () => {
+    const mockState: MockBiometrics = {
+        deviceVerificationType: undefined,
+        doesDeviceSupportAuthenticationMethod: () => Promise.resolve(false),
+    };
+    return {
+        __esModule: true,
+        mockState,
+        get deviceVerificationType() {
+            return mockState.deviceVerificationType;
+        },
+        deviceCheckFailureReason: 'Local: No authentication methods enrolled',
+        doesDeviceSupportAuthenticationMethod: () => mockState.doesDeviceSupportAuthenticationMethod(),
+    };
+});
+const mockBiometrics = jest.requireMock<{mockState: MockBiometrics}>('@components/MultifactorAuthentication/biometrics/operations').mockState;
 
 jest.mock('@hooks/useRootNavigationState', () => (selector: (state: undefined) => unknown) => selector(undefined));
 

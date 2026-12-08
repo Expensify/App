@@ -65,6 +65,7 @@ function MultifactorAuthenticationValidateCodeResendButton({
                 <PressableWithFeedback
                     sentryLabel={CONST.SENTRY_LABEL.MULTIFACTOR_AUTHENTICATION.RESEND_VALIDATION_CODE}
                     style={styles.mt5}
+                    testID={CONST.MULTIFACTOR_AUTHENTICATION.TEST_ID.VALIDATE_CODE_RESEND_BUTTON}
                     onPress={onResendValidationCode}
                     disabled={shouldDisableResendCode}
                     hoverDimmingValue={1}

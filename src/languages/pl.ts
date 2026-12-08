@@ -2833,6 +2833,8 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidateWithDelay: 'Unieważnij z opóźnieniem',
             leftHandNavCache: 'Pamięć podręczna lewego panelu nawigacji',
             clearleftHandNavCache: 'Wyczyść',
+            xstateInspector: 'Inspektor XState',
+            openXstateInspector: 'Otwórz',
             softKillTheApp: 'Miękko zamknij aplikację',
             testBusinessBankAccount: 'Przetestuj firmowe konto bankowe w USD',
             testPersonalBankAccount: 'Testowe osobiste konto bankowe w USD',

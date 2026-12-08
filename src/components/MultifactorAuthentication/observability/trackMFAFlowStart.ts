@@ -1,18 +1,18 @@
-import Log from '@libs/Log';
+import type {MFARegistrationStateSnapshot} from '@components/MultifactorAuthentication/biometrics/captureRegistrationState';
 
-import type {CredentialsState} from './trackMFAFlowOutcome';
+import Log from '@libs/Log';
 
 type MFAFlowStartContext = {
     scenario: string;
     isOffline: boolean;
-    credentialsState: CredentialsState;
+    registrationState: MFARegistrationStateSnapshot;
 };
 
 function trackMFAFlowStart(context: MFAFlowStartContext): void {
     const extra = {
         scenario: context.scenario,
         isOffline: context.isOffline,
-        ...context.credentialsState,
+        ...context.registrationState,
     };
 
     Log.info('[MFA] Flow started', false, {mfa: extra});

@@ -66,6 +66,8 @@ const REASON = {
         WALLET_PROVISIONING_CANCELED: 'Local: Digital wallet provisioning canceled by user',
         /** No HTTP status code present — typically a network failure, JSON parse error, or unhandled exception in an action function. */
         UNHANDLED_API_RESPONSE: 'Local: Missing HTTP status in API response',
+        /** Updating the local passkey credential list failed before backend registration. */
+        LOCAL_CREDENTIAL_UPDATE_FAILED: 'Local: Failed to update passkey credentials',
         WEBAUTHN: {
             NOT_ALLOWED: 'Local WebAuthn: Operation not allowed',
             INVALID_STATE: 'Local WebAuthn: Invalid state',
@@ -223,6 +225,21 @@ const ROUTINE_FAILURES = new Set<ReasonValue>([
 /** Non-error flow outcomes that are not MFA successes but represent valid, expected terminal states (e.g. user-initiated deny). Logged at 'info' level. */
 const ALTERNATIVE_OUTCOMES = new Set<ReasonValue>([REASON.FLOW_OUTCOMES.TRANSACTION_DENIED]);
 
+/**
+ * Local credential failures that confirm the device credential is unusable, so it should be deleted
+ * before recovery. The native library reports `KEY_ACCESS_FAILED` only when signing on iOS finds the key
+ * data corrupted; a keystore read that fails reports its own reason instead.
+ */
+const CREDENTIAL_FAILURES_REQUIRING_LOCAL_DELETION = new Set<ReasonValue>([
+    REASON.LOCAL_ERRORS.HSM.KEY_NOT_FOUND,
+    REASON.LOCAL_ERRORS.HSM.NO_MATCHING_LOCAL_CREDENTIAL,
+    REASON.LOCAL_ERRORS.HSM.KEY_ACCESS_FAILED,
+    REASON.LOCAL_ERRORS.WEBAUTHN.NO_MATCHING_LOCAL_CREDENTIAL,
+]);
+
+/** How many times one flow may go back to re-registration after a recoverable credential failure. */
+const MAX_RECOVERY_ATTEMPTS = 1;
+
 /** Known errors that should rarely happen and may indicate a bug or unexpected state. Logged at 'error' level. Any reason not in either set is treated as UNCLASSIFIED (e.g. missing reason). */
 const ANOMALOUS_FAILURES = new Set<ReasonValue>([
     REASON.CLIENT_ERRORS.REGISTRATION_REQUIRED,
@@ -232,6 +249,7 @@ const ANOMALOUS_FAILURES = new Set<ReasonValue>([
     REASON.LOCAL_ERRORS.UNHANDLED_EXCEPTION,
     REASON.LOCAL_ERRORS.UNRECOGNIZED,
     REASON.LOCAL_ERRORS.SIGNATURE_MISSING,
+    REASON.LOCAL_ERRORS.LOCAL_CREDENTIAL_UPDATE_FAILED,
     REASON.LOCAL_ERRORS.WEBAUTHN.INVALID_STATE,
     REASON.LOCAL_ERRORS.WEBAUTHN.SECURITY_ERROR,
     REASON.LOCAL_ERRORS.WEBAUTHN.CONSTRAINT_ERROR,
@@ -249,6 +267,42 @@ const ANOMALOUS_FAILURES = new Set<ReasonValue>([
     REASON.LOCAL_ERRORS.HSM.UNRECOGNIZED_AUTH_TYPE,
     REASON.LOCAL_ERRORS.HSM.NO_MATCHING_LOCAL_CREDENTIAL,
 ]);
+
+/** All states the MFA state machine can be in. */
+const MFA_STATE = {
+    CLOSED: 'closed',
+    OPEN: 'open',
+    CLOSING: 'closing',
+    FLOW: 'flow',
+    CANCEL_CONFIRM: 'cancelConfirm',
+    CANCEL_CONFIRM_HIDDEN: 'hidden',
+    CANCEL_CONFIRM_VISIBLE: 'visible',
+    CANCELLING: 'cancelling',
+    PREPARING: 'preparing',
+    VALIDATING_DEVICE: 'validatingDevice',
+    DECIDING_REGISTRATION: 'decidingRegistration',
+    VALIDATE_CODE: 'validateCodeState',
+    AWAITING_VALIDATE_CODE: 'awaitingValidateCode',
+    AWAITING_INPUT: 'awaitingInput',
+    INVALID_CODE: 'invalidCode',
+    REQUESTING_REGISTRATION_CHALLENGE: 'requestingRegistrationChallenge',
+    PROMPT: 'prompt',
+    AWAITING_SOFT_PROMPT: 'awaitingSoftPrompt',
+    CREATING_CREDENTIAL: 'creatingCredential',
+    WAITING_TO_CREATE: 'waitingToCreate',
+    CREATING_KEY: 'creatingKey',
+    REGISTERING_KEY: 'registeringKey',
+    AUTHORIZING: 'authorizing',
+    WAITING_TO_SIGN: 'waitingToSign',
+    SIGNING_CHALLENGE: 'signingChallenge',
+    EXECUTING_SCENARIO_ACTION: 'executingScenarioAction',
+    AWAITING_RESULT: 'awaitingResult',
+    CANCELLING_IN_FLIGHT: 'cancellingInFlight',
+    OUTCOME: 'outcome',
+    FINALIZING_OUTCOME: 'finalizingOutcome',
+    SUCCESS: 'success',
+    FAILURE: 'failure',
+} as const;
 
 const SHARED_VALUES = {
     /**
@@ -297,6 +351,8 @@ const SHARED_VALUES = {
     ROUTINE_FAILURES,
     ALTERNATIVE_OUTCOMES,
     ANOMALOUS_FAILURES,
+    CREDENTIAL_FAILURES_REQUIRING_LOCAL_DELETION,
+    MAX_RECOVERY_ATTEMPTS,
 
     /**
      * Specifically meaningful values for `multifactorAuthenticationPublicKeyIDs` in the `account` Onyx key.
@@ -332,6 +388,26 @@ const SHARED_VALUES = {
 
         /** Show the outcome screen - continue with normal flow */
         SHOW_OUTCOME_SCREEN: 'SHOW_OUTCOME_SCREEN',
+    },
+
+    /** All states the MFA state machine can be in. See {@link MFA_STATE}. */
+    MFA_STATE,
+
+    /** How long a confirmed cancel waits for its requests before the flow fails on its own. */
+    CANCEL_TIMEOUT_MS: 60 * 1000,
+
+    /** Stable testIDs shared between MFA views and tests. */
+    TEST_ID: {
+        INITIAL_SCREEN: 'MultifactorAuthenticationInitialScreen',
+        MODAL_BACKDROP: 'MultifactorAuthenticationModalBackdrop',
+        OUTCOME_SCREEN: 'MultifactorAuthenticationOutcomeScreen',
+        OUTCOME_CONFIRM_BUTTON: 'MultifactorAuthenticationOutcomeConfirmButton',
+        PROMPT_CONFIRM_BUTTON: 'MultifactorAuthenticationPromptConfirmButton',
+        CANCEL_DIALOG_CONFIRM_BUTTON: 'MultifactorAuthenticationCancelDialogConfirmButton',
+        CANCEL_DIALOG_DISMISS_BUTTON: 'MultifactorAuthenticationCancelDialogDismissButton',
+        VALIDATE_CODE_INPUT: 'MultifactorAuthenticationValidateCodeInput',
+        VALIDATE_CODE_SUBMIT_BUTTON: 'MultifactorAuthenticationValidateCodeSubmitButton',
+        VALIDATE_CODE_RESEND_BUTTON: 'MultifactorAuthenticationValidateCodeResendButton',
     },
 } as const;
 

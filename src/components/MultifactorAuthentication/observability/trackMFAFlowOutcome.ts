@@ -1,3 +1,4 @@
+import type {MFARegistrationStateSnapshot} from '@components/MultifactorAuthentication/biometrics/captureRegistrationState';
 import type {MultifactorAuthenticationScenarioResponse} from '@components/MultifactorAuthentication/config/types';
 
 import Log from '@libs/Log';
@@ -26,26 +27,36 @@ function classifyFailure(reason: MultifactorAuthenticationReason | undefined): F
     return 'unclassified';
 }
 
-type CredentialsState = {
-    hasServerCredentials: boolean;
-    hasLocalCredentials: boolean;
-    hasEverAcceptedSoftPrompt: boolean;
-};
-
 type MFAFlowOutcomeContext = {
     isSuccessful: boolean;
     scenario: string | undefined;
+
+    /** Callers pass the scenario response as-is; only its status/reason/message ever leave this module - see the sanitization in {@link trackMFAFlowOutcome}. */
     scenarioResponse: MultifactorAuthenticationScenarioResponse | undefined;
     error: MFAError | undefined;
     authenticationMethod: AuthTypeName | undefined;
     isRegistrationComplete: boolean;
     isAuthorizationComplete: boolean;
     softPromptApproved: boolean;
-    startState: CredentialsState;
-    endState: CredentialsState;
+    recoveryAttempts: number;
+    recoveredFrom: {reason: MultifactorAuthenticationReason; step: string} | undefined;
+    startState: MFARegistrationStateSnapshot;
+    endState: MFARegistrationStateSnapshot;
 };
 
-function trackMFAFlowOutcome(context: MFAFlowOutcomeContext): void {
+function trackMFAFlowOutcome(rawContext: MFAFlowOutcomeContext): void {
+    // The scenario response `body` carries scenario secrets - the reveal scenarios put the card PIN and
+    // the PAN/expiration/CVV there. Reduce it to the reportable fields before anything else in this
+    // function can see the context, including the catch-all below that logs the whole thing verbatim.
+    const context = {
+        ...rawContext,
+        scenarioResponse: {
+            httpStatusCode: rawContext.scenarioResponse?.httpStatusCode,
+            reason: rawContext.scenarioResponse?.reason,
+            message: rawContext.scenarioResponse?.message,
+        },
+    };
+
     try {
         const failureClassification = context.isSuccessful ? undefined : classifyFailure(context.error?.reason);
 
@@ -56,6 +67,7 @@ function trackMFAFlowOutcome(context: MFAFlowOutcomeContext): void {
         if (!context.isSuccessful && context.error?.reason) {
             tags[CONST.TELEMETRY.TAGS.MFA_ERROR_REASON] = context.error.reason;
         }
+        tags[CONST.TELEMETRY.TAGS.MFA_RECOVERY_ATTEMPTS] = String(context.recoveryAttempts);
 
         const eventMessage = context.isSuccessful ? 'MFA Flow Success' : `MFA Flow Error: ${context.error?.reason ?? ''}`;
         const level = context.isSuccessful || failureClassification === 'routine' || failureClassification === 'alternative_outcome' ? 'info' : 'error';
@@ -63,11 +75,7 @@ function trackMFAFlowOutcome(context: MFAFlowOutcomeContext): void {
         const extra = {
             isSuccessful: context.isSuccessful,
             scenario: context.scenario,
-            scenarioResponse: {
-                reason: context.scenarioResponse?.reason,
-                httpStatusCode: context.scenarioResponse?.httpStatusCode,
-                message: context.scenarioResponse?.message,
-            },
+            scenarioResponse: context.scenarioResponse,
             error: {
                 reason: context.error?.reason,
                 httpStatusCode: context.error?.httpStatusCode,
@@ -78,6 +86,8 @@ function trackMFAFlowOutcome(context: MFAFlowOutcomeContext): void {
             isRegistrationComplete: context.isRegistrationComplete,
             isAuthorizationComplete: context.isAuthorizationComplete,
             softPromptApproved: context.softPromptApproved,
+            recoveryAttempts: context.recoveryAttempts,
+            recoveredFrom: context.recoveredFrom,
             startState: context.startState,
             endState: context.endState,
         };
@@ -87,7 +97,7 @@ function trackMFAFlowOutcome(context: MFAFlowOutcomeContext): void {
                 level,
                 tags,
                 extra,
-                fingerprint: ['mfa-flow-outcome', 'error', context.error?.reason ?? context.scenarioResponse?.reason ?? 'unknown'],
+                fingerprint: ['mfa-flow-outcome', 'error', context.error?.reason ?? context.scenarioResponse.reason ?? 'unknown'],
             });
             Log.warn(`[MFA] ${eventMessage}`, {mfa: extra});
         } else {
@@ -99,4 +109,3 @@ function trackMFAFlowOutcome(context: MFAFlowOutcomeContext): void {
 }
 
 export default trackMFAFlowOutcome;
-export type {CredentialsState};

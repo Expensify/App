@@ -2652,6 +2652,8 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidateWithDelay: '延迟失效',
             leftHandNavCache: '左侧导航缓存',
             clearleftHandNavCache: '清除',
+            xstateInspector: 'XState 检查器',
+            openXstateInspector: '打开',
             softKillTheApp: '软关闭应用程序',
             testBusinessBankAccount: '测试美元企业银行账户',
             testPersonalBankAccount: '测试美元个人银行账户',

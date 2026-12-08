@@ -2744,6 +2744,8 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidateWithDelay: 'Invalidar com atraso',
             leftHandNavCache: 'Cache da navegação à esquerda',
             clearleftHandNavCache: 'Limpar',
+            xstateInspector: 'Inspetor XState',
+            openXstateInspector: 'Abrir',
             softKillTheApp: 'Encerrar o app suavemente',
             testBusinessBankAccount: 'Testar conta bancária empresarial em USD',
             testPersonalBankAccount: 'Testar conta bancária pessoal em USD',

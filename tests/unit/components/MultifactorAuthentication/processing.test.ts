@@ -1,5 +1,7 @@
+import type {MultifactorAuthenticationScenarioConfigFor} from '@components/MultifactorAuthentication/config';
+
 import {registerAuthenticationKey} from '@userActions/MultifactorAuthentication';
-import {processRegistration, processScenarioAction} from '@userActions/MultifactorAuthentication/processing';
+import {createScenarioActionRunner, processRegistration, processScenarioAction} from '@userActions/MultifactorAuthentication/processing';
 
 import CONST from '@src/CONST';
 
@@ -9,6 +11,7 @@ jest.mock('@userActions/MultifactorAuthentication');
 
 const mockRegisterAuthenticationKey = jest.mocked(registerAuthenticationKey);
 type RegisterAuthenticationKeyResponse = Awaited<ReturnType<typeof registerAuthenticationKey>>;
+type AuthorizeTransactionAction = MultifactorAuthenticationScenarioConfigFor<typeof CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.AUTHORIZE_TRANSACTION>['action'];
 
 describe('MultifactorAuthentication processing', () => {
     beforeEach(() => {
@@ -122,42 +125,53 @@ describe('MultifactorAuthentication processing', () => {
             response: {authenticatorData: 'ad', clientDataJSON: 'cdj', signature: 'sig'},
         } as const;
 
-        // Given a scenario action call without a signedChallenge
-        // When processScenarioAction is called with an empty signedChallenge
-        // Then it should return failure because the signature is required to prove authenticity
-        it('should return failure when signedChallenge is missing', async () => {
-            const result = await processScenarioAction(mockAction, {
-                // @ts-expect-error -- deliberately empty runtime input exercises the missing-signature branch.
-                signedChallenge: '',
-                authenticationMethod: 'BIOMETRIC_FACE',
-            });
-
-            expect(result.success).toBe(false);
-            expect(mockAction).not.toHaveBeenCalled();
-        });
-
         // Given valid parameters with a signedChallenge
         // When processScenarioAction is called
         // Then it should forward all params to the action function
-        it('should call the action function with provided params', async () => {
-            const params = {
+        it('should call the pre-bound action with its payload and the provided authentication params', async () => {
+            const scenarioName = CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.AUTHORIZE_TRANSACTION;
+            const action = jest
+                .fn<ReturnType<AuthorizeTransactionAction>, Parameters<AuthorizeTransactionAction>>()
+                .mockResolvedValue({httpStatusCode: 200, reason: undefined, message: undefined});
+            const runner = createScenarioActionRunner(scenarioName, action, {transactionID: 'transaction-123'});
+            const authentication = {
                 signedChallenge: validSignedChallenge,
                 authenticationMethod: 'BIOMETRIC_FACE' as const,
             };
 
-            await processScenarioAction(mockAction, params);
+            const context = {signal: new AbortController().signal};
 
-            expect(mockAction).toHaveBeenCalledWith(params);
+            await runner(authentication, context);
+
+            expect(action).toHaveBeenCalledWith({transactionID: 'transaction-123', ...authentication}, context);
+        });
+
+        it('should let ceremony authentication data override caller-supplied authentication fields', async () => {
+            const scenarioName = CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.AUTHORIZE_TRANSACTION;
+            const action = jest
+                .fn<ReturnType<AuthorizeTransactionAction>, Parameters<AuthorizeTransactionAction>>()
+                .mockResolvedValue({httpStatusCode: 200, reason: undefined, message: undefined});
+            const runner = createScenarioActionRunner(scenarioName, action, {
+                transactionID: 'transaction-123',
+                signedChallenge: {rawId: 'caller-value', type: 'public-key', response: {authenticatorData: '', clientDataJSON: '', signature: ''}},
+            });
+            const authentication = {
+                signedChallenge: validSignedChallenge,
+                authenticationMethod: 'BIOMETRIC_FACE' as const,
+            };
+
+            const context = {signal: new AbortController().signal};
+
+            await runner(authentication, context);
+
+            expect(action).toHaveBeenCalledWith({transactionID: 'transaction-123', ...authentication}, context);
         });
 
         // Given the action returns a 2xx HTTP status
         // When processScenarioAction receives the response
         // Then it should return success
         it('should return success when action returns 2xx', async () => {
-            const result = await processScenarioAction(mockAction, {
-                signedChallenge: validSignedChallenge,
-                authenticationMethod: 'BIOMETRIC_FACE',
-            });
+            const result = await processScenarioAction(mockAction);
 
             expect(result.success).toBe(true);
         });
@@ -171,10 +185,7 @@ describe('MultifactorAuthentication processing', () => {
                 reason: CONST.MULTIFACTOR_AUTHENTICATION.REASON.CLIENT_ERRORS.UNRECOGNIZED,
             });
 
-            const result = await processScenarioAction(mockAction, {
-                signedChallenge: validSignedChallenge,
-                authenticationMethod: 'BIOMETRIC_FACE',
-            });
+            const result = await processScenarioAction(mockAction);
 
             expect(result.success).toBe(false);
         });
@@ -189,10 +200,7 @@ describe('MultifactorAuthentication processing', () => {
                 body: {pin: 1234},
             });
 
-            const result = await processScenarioAction(mockAction, {
-                signedChallenge: validSignedChallenge,
-                authenticationMethod: 'BIOMETRIC_FACE',
-            });
+            const result = await processScenarioAction(mockAction);
 
             expect(result.success).toBe(true);
             if (result.success) {

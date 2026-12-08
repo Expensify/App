@@ -2811,6 +2811,8 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidateWithDelay: 'Ακύρωση με καθυστέρηση',
             leftHandNavCache: 'μνήμη προσωρινής αποθήκευσης αριστερού πλαϊνού μενού',
             clearleftHandNavCache: 'Εκκαθάριση',
+            xstateInspector: 'Επιθεωρητής XState',
+            openXstateInspector: 'Άνοιγμα',
             softKillTheApp: 'Κλείσιμο της εφαρμογής (soft kill)',
             testBusinessBankAccount: 'Δοκιμαστικός επαγγελματικός τραπεζικός λογαριασμός USD',
             testPersonalBankAccount: 'Δοκιμαστικός προσωπικός τραπεζικός λογαριασμός σε USD',

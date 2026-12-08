@@ -81,18 +81,24 @@ function isPublicKeyCredential(credential: Credential): credential is PublicKeyC
     return credential instanceof PublicKeyCredential;
 }
 
-/** Prompts the user to create a new passkey credential via the platform authenticator. */
-async function createPasskeyCredential(options: PublicKeyCredentialCreationOptions): Promise<PublicKeyCredential> {
-    const result = await navigator.credentials.create({publicKey: options});
+/**
+ * Prompts the user to create a new passkey credential via the platform authenticator. `signal` lets
+ * a caller close the dialog early (e.g. flow cancelled) — the promise rejects with an `AbortError`.
+ */
+async function createPasskeyCredential(options: PublicKeyCredentialCreationOptions, signal?: AbortSignal): Promise<PublicKeyCredential> {
+    const result = await navigator.credentials.create({publicKey: options, signal});
     if (!result || !isPublicKeyCredential(result)) {
         throw new Error('navigator.credentials.create did not return a PublicKeyCredential');
     }
     return result;
 }
 
-/** Prompts the user to authenticate with an existing passkey via the platform authenticator. */
-async function authenticateWithPasskey(options: PublicKeyCredentialRequestOptions): Promise<PublicKeyCredential> {
-    const result = await navigator.credentials.get({publicKey: options});
+/**
+ * Prompts the user to authenticate with an existing passkey via the platform authenticator. `signal`
+ * lets a caller close the dialog early (e.g. flow cancelled) — the promise rejects with an `AbortError`.
+ */
+async function authenticateWithPasskey(options: PublicKeyCredentialRequestOptions, signal?: AbortSignal): Promise<PublicKeyCredential> {
+    const result = await navigator.credentials.get({publicKey: options, signal});
     if (!result || !isPublicKeyCredential(result)) {
         throw new Error('navigator.credentials.get did not return a PublicKeyCredential');
     }

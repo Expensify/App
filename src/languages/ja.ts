@@ -2723,6 +2723,8 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidateWithDelay: '遅延して無効化',
             leftHandNavCache: '左側ナビキャッシュ',
             clearleftHandNavCache: 'クリア',
+            xstateInspector: 'XStateインスペクター',
+            openXstateInspector: '開く',
             softKillTheApp: 'アプリをソフトキルする',
             testBusinessBankAccount: 'USD ビジネス銀行口座をテスト',
             testPersonalBankAccount: 'テスト用 USD 個人口座',
