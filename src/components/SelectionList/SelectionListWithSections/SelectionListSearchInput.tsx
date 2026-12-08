@@ -1,5 +1,5 @@
 /** Sends submit and keypress events to the viewport that has actually committed. */
-import {SelectionListTextField} from '@components/SelectionList/components/TextInput';
+import SelectionListTextField from '@components/SelectionList/components/SelectionListTextField';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import type {Ref} from 'react';

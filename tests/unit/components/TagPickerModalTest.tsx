@@ -2,8 +2,8 @@ import {fireEvent, render, renderHook, screen} from '@testing-library/react-nati
 
 import type PopoverWithMeasuredContentProps from '@components/PopoverWithMeasuredContent/types';
 import {SELECTION_LIST_POPOVER_HEADER_HEIGHT} from '@components/SelectionListPopoverHeader';
-import type * as TagPicker from '@components/TagPicker';
 import TagPickerModal from '@components/TagPicker/TagPickerModal';
+import type {TagPickerSearchProps} from '@components/TagPicker/TagPickerSearch';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -50,14 +50,11 @@ jest.mock('@hooks/useLocalize', () => () => ({
 }));
 
 // The list itself is covered elsewhere; here only what the modal hands it matters.
-let mockTagPickerProps: TagPicker.TagPickerSearchProps | undefined;
-jest.mock('@components/TagPicker', () => ({
-    ...jest.requireActual<typeof TagPicker>('@components/TagPicker'),
-    TagPickerSearch: (props: TagPicker.TagPickerSearchProps) => {
-        mockTagPickerProps = props;
-        return null;
-    },
-}));
+let mockTagPickerProps: TagPickerSearchProps | undefined;
+jest.mock('@components/TagPicker/TagPickerSearch', () => (props: TagPickerSearchProps) => {
+    mockTagPickerProps = props;
+    return null;
+});
 
 let mockPopoverProps: PopoverWithMeasuredContentProps | undefined;
 jest.mock('@components/PopoverWithMeasuredContent', () => (props: PopoverWithMeasuredContentProps) => {

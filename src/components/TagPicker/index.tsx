@@ -1,12 +1,6 @@
-import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
-import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
-
-import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLoadPolicyTags from '@hooks/useLoadPolicyTags';
-import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 
-import canFocusInputOnScreenFocus from '@libs/canFocusInputOnScreenFocus';
 import {getTagList, matchesParentTagPath} from '@libs/PolicyUtils';
 import type {OptionData} from '@libs/ReportUtils';
 import type {SelectedTagOption} from '@libs/TagsOptionsListUtils';
@@ -16,11 +10,11 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PolicyTag, PolicyTags} from '@src/types/onyx';
 
-import React, {startTransition, useDeferredValue, useState} from 'react';
+import React, {useDeferredValue} from 'react';
 
-import type {TagPickerModel, TagPickerSections} from './TagPickerResults';
+import type {TagPickerModel} from './TagPickerResults';
 
-import TagPickerResults from './TagPickerResults';
+import TagPickerSearch from './TagPickerSearch';
 
 type TagPickerProps = {
     /** The policyID we are getting tags for */
@@ -80,72 +74,6 @@ const getSelectedOptions = (selectedTag: string): SelectedTagOption[] => {
         },
     ];
 };
-
-type TagPickerSearchFieldProps = {
-    canSearch: boolean;
-    isLoading: boolean;
-    shouldAutoFocusSearchInput: boolean;
-    onQueryChange: (query: string) => void;
-};
-
-function TagPickerSearchField({canSearch, isLoading, shouldAutoFocusSearchInput, onQueryChange}: TagPickerSearchFieldProps) {
-    const {inputCallbackRef} = useAutoFocusInput();
-    const {translate} = useLocalize();
-    const [query, setQuery] = useState('');
-
-    if (!canSearch) {
-        return null;
-    }
-
-    const updateQuery = (value: string) => {
-        setQuery(value);
-        // An urgent input update must not render the parent that builds the results.
-        startTransition(() => onQueryChange(value));
-    };
-
-    return (
-        <SelectionListWithSections.SearchInput
-            ref={inputCallbackRef as (ref: BaseTextInputRef | null) => void}
-            label={translate('common.search')}
-            value={query}
-            onChangeText={updateQuery}
-            autoFocus={shouldAutoFocusSearchInput && canFocusInputOnScreenFocus()}
-            isLoading={isLoading}
-        />
-    );
-}
-
-type TagPickerSearchProps = Pick<TagPickerProps, 'onSubmit' | 'shouldAutoFocusSearchInput' | 'addBottomSafeAreaPadding'> & {
-    model: TagPickerModel;
-    unfilteredSections?: TagPickerSections;
-    setRowCountFrozen?: (shouldFreeze: boolean) => void;
-};
-
-function TagPickerSearch({model, shouldAutoFocusSearchInput = false, onSubmit, addBottomSafeAreaPadding = false, unfilteredSections, setRowCountFrozen}: TagPickerSearchProps) {
-    const [searchQuery, setSearchQuery] = useState('');
-    const updateResultsQuery = (query: string) => {
-        setSearchQuery(query);
-        setRowCountFrozen?.(!!query);
-    };
-
-    return (
-        <SelectionListWithSections.Root>
-            <TagPickerSearchField
-                canSearch={model.canSearch}
-                isLoading={model.isLoading}
-                shouldAutoFocusSearchInput={shouldAutoFocusSearchInput}
-                onQueryChange={updateResultsQuery}
-            />
-            <TagPickerResults
-                model={model}
-                searchQuery={searchQuery}
-                onSelectTag={onSubmit}
-                unfilteredSections={unfilteredSections}
-                addBottomSafeAreaPadding={addBottomSafeAreaPadding}
-            />
-        </SelectionListWithSections.Root>
-    );
-}
 
 type TagPickerDataProps = Pick<TagPickerProps, 'policyID' | 'tagListIndex'> & Partial<Pick<TagPickerProps, 'tagListName' | 'additionalTagsToInclude'>> & {shouldLoadTags?: boolean};
 
@@ -275,5 +203,5 @@ function TagPicker({policyID, tagListName, onSubmit, shouldAutoFocusSearchInput,
 }
 
 export default TagPicker;
-export {getTagPickerModel, TagPickerSearch, useTagPickerData};
-export type {TagPickerProps, TagPickerSearchProps};
+export {getTagPickerModel, useTagPickerData};
+export type {TagPickerProps};

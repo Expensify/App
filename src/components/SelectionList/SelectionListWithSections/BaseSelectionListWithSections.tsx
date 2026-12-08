@@ -446,8 +446,7 @@ function BaseSelectionListWithSectionsImpl({
     return interactionRefs ? <SelectionListViewportContext.Provider value={null}>{content}</SelectionListViewportContext.Provider> : content;
 }
 
-function BaseSelectionListWithSections<TItem extends ListItem>(props: SelectionListWithSectionsProps<TItem>) {
-    return <BaseSelectionListWithSectionsImpl {...(props as unknown as SelectionListWithSectionsProps<ListItem>)} />;
-}
+// Expose the caller's row type while keeping the implementation non-generic for React Compiler.
+const BaseSelectionListWithSections = BaseSelectionListWithSectionsImpl as <TItem extends ListItem>(props: SelectionListWithSectionsProps<TItem>) => React.JSX.Element;
 
 export default BaseSelectionListWithSections;

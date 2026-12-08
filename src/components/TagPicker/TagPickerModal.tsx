@@ -11,8 +11,9 @@ import CONST from '@src/CONST';
 
 import React from 'react';
 
-import {getTagPickerModel, TagPickerSearch, useTagPickerData} from '.';
+import {getTagPickerModel, useTagPickerData} from '.';
 import {buildTagPickerSections} from './TagPickerResults';
+import TagPickerSearch from './TagPickerSearch';
 
 type TagPickerModalProps = {
     /** The policy whose tags should be shown */
