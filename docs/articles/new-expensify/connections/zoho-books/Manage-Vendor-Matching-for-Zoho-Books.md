@@ -64,7 +64,7 @@ No. You can leave the **Vendor** field blank. If it’s still blank when a compa
 
 ## What if a vendor is missing from the list?
 
-Vendors come from your connected Zoho Books organization. If a vendor is missing, add or update it in Zoho Books, then sync the connection again. 
+Vendors come from your connected Zoho Books organization. If a vendor is missing, add or update it in Zoho Books, then sync the connection again.
 
 ## Who can see or edit the Vendor field on an expense?
 
