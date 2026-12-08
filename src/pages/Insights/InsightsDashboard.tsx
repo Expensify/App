@@ -70,7 +70,7 @@ import INSIGHTS_DASHBOARD_SPECS, {
     shouldUpsellControlPlan,
 } from './dashboardSpecs';
 import {getExclusionsByGraph} from './insightsExclusions';
-import {getQueryGroupBy} from './insightsGroupByUtils';
+import {getQueryGroupBy, getShownGroupBy} from './insightsGroupByUtils';
 import buildInsightsJsonQuery from './insightsQueries';
 import InsightsTabSelector from './InsightsTabSelector';
 import {isTagLevelFallbackPending} from './insightsTagLevels';
@@ -579,7 +579,10 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
 
     // A selection that leaves the dashboard as it is renders nothing new, so a span started for it would have no load to end on.
     const startContentLoadSpan = (nextFilters: InsightsFilters, nextViolationStages: InsightsViolationStages) => {
-        if (getInsightsLoadKey(dashboardID, nextFilters, nextViolationStages, exclusions) === loadKey) {
+        // The shown grouping can differ from the stored one
+        const shownLoadKey = getInsightsLoadKey(dashboardID, {...filters, groupBy: getShownGroupBy(filters)}, violationStages, exclusions);
+        const nextShownLoadKey = getInsightsLoadKey(dashboardID, {...nextFilters, groupBy: getShownGroupBy(nextFilters)}, nextViolationStages, exclusions);
+        if (nextShownLoadKey === shownLoadKey) {
             return;
         }
         // Without a request, a selection made before the charts show is part of the load still running, and a new span would cancel the span of that load

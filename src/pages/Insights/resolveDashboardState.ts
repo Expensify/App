@@ -59,6 +59,17 @@ function isSnapshotLoaded(snapshot: OnyxEntry<SearchResults>, queryJSON: Insight
     return isSearchDataLoaded(snapshot, queryJSON) && isEmptyObject(snapshot?.errors);
 }
 
+/** Checks whether any of the chart's rows holds expenses, since a chart without them shows its empty state. */
+function hasSnapshotExpenses(snapshot: OnyxEntry<SearchResults>): boolean {
+    const data = snapshot?.data;
+    const groups = data
+        ? Object.keys(data)
+              .filter(isGroupEntry)
+              .map((key) => data[key])
+        : [];
+    return hasGroupWithExpenses(groups);
+}
+
 /** Checks whether the data the compare mode adds to the chart arrived, since the chart shows its loading state until then. */
 function isChartComparisonLoaded(
     {chart, snapshot, previousPeriodQueryJSON, previousPeriodSnapshot, averageQueryJSON, averageSnapshot, isAverageLoaded}: InsightsDashboardChart,
@@ -87,7 +98,9 @@ function isDashboardContentVisible(state: InsightsDashboardState, charts: Insigh
     }
     return (
         state === INSIGHTS_DASHBOARD_STATE.READY &&
-        charts.every((chart) => isSnapshotLoaded(chart.snapshot, chart.queryJSON) && isChartComparisonLoaded(chart, filters) && !chart.isAwaitingData)
+        charts.every(
+            (chart) => isSnapshotLoaded(chart.snapshot, chart.queryJSON) && !chart.isAwaitingData && (isChartComparisonLoaded(chart, filters) || !hasSnapshotExpenses(chart.snapshot)),
+        )
     );
 }
 
@@ -106,13 +119,7 @@ function getDashboardState(
 
     const chartStates = charts.map((chart) => {
         const isLoaded = isSnapshotLoaded(chart.snapshot, chart.queryJSON);
-        const data = chart.snapshot?.data;
-        const groups = data
-            ? Object.keys(data)
-                  .filter(isGroupEntry)
-                  .map((key) => data[key])
-            : [];
-        return {isLoaded, hasRows: isLoaded && hasGroupWithExpenses(groups)};
+        return {isLoaded, hasRows: isLoaded && hasSnapshotExpenses(chart.snapshot)};
     });
     const hasLoadedChart = chartStates.some(({isLoaded}) => isLoaded);
     const hasChartWithRows = chartStates.some(({hasRows}) => hasRows);
