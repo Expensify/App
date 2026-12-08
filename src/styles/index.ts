@@ -2210,6 +2210,10 @@ const staticStyles = (theme: ThemeColors) =>
             borderRadius: variables.componentBorderRadiusXLarge,
         },
 
+        moreMenuCardPadding: {
+            padding: variables.moreMenuCardPadding,
+        },
+
         // The More menu card grows out of the More item, which ends the bar, and shrinks back into it.
         moreMenuCardTransformOrigin: {
             transformOrigin: 'bottom right',
@@ -7472,6 +7476,12 @@ const dynamicStyles = (theme: ThemeColors) =>
                 borderRadius: variables.componentBorderRadiusCard,
                 backgroundColor: theme.componentBG,
                 boxShadow: theme.shadow,
+            }) satisfies ViewStyle,
+
+        // A row's corners sit inside the card's at the card's padding, so they share the card's curve.
+        moreMenuRow: (isGlass: boolean) =>
+            ({
+                borderRadius: (isGlass ? variables.componentBorderRadiusXLarge : variables.componentBorderRadiusCard) - variables.moreMenuCardPadding,
             }) satisfies ViewStyle,
 
         statusIndicatorColor: (backgroundColor: string = theme.danger) =>

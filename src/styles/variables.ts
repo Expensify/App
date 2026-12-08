@@ -150,12 +150,14 @@ export default {
     nativeTabIconPillEdgeAccessoryInset: 6,
     /** Space between the More menu card and the top of the native tab bar. */
     moreMenuCardGap: 8,
+    /** The space between the More menu card's edge and its rows, which also sets how much rounder the card's corners are than the rows'. */
+    moreMenuCardPadding: 8,
     /** The stiffness of the spring the More menu card comes in on, which settles it with a slight overshoot, as iOS menus do. */
-    moreMenuCardSpringStiffness: 380,
+    moreMenuCardSpringStiffness: 900,
     /** The damping of the spring the More menu card comes in on. */
-    moreMenuCardSpringDamping: 28,
+    moreMenuCardSpringDamping: 43,
     /** How long the More menu card takes to animate out once the menu closes. */
-    moreMenuCardOutDuration: 280,
+    moreMenuCardOutDuration: 180,
     /** How far below its place the hidden More menu card sits, which it comes in from and goes back to. */
     moreMenuCardHiddenOffset: 24,
     /** The scale of the hidden More menu card, which it grows from and shrinks back to. */

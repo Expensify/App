@@ -1,4 +1,4 @@
-import {fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import FocusableMenuItem from '@components/FocusableMenuItem';
 import type {MenuItemProps} from '@components/MenuItem';
@@ -151,6 +151,28 @@ describe('MoreMenuPopover', () => {
         // And a screen reader hears why the dot is there, since it carries no text of its own
         expect(getMenuItem(MORE_MENU.ITEM.WORKSPACES).accessibilityLabel).toBe('common.workspacesTabTitle. common.yourReviewIsRequired');
         expect(getMenuItem(MORE_MENU.ITEM.INSIGHTS).accessibilityLabel).toBe(getMenuItem(MORE_MENU.ITEM.INSIGHTS).title);
+    });
+
+    it('draws a pressed entry like a hovered row of the wide layout until the press ends', () => {
+        // Given the menu open on Home, so no entry is the active one
+        renderMenu(true, SCREENS.HOME);
+        const restingInsights = getMenuItem(MORE_MENU.ITEM.INSIGHTS);
+
+        // When the user puts a finger on Insights
+        act(() => getMenuItem(MORE_MENU.ITEM.INSIGHTS).onPressIn?.());
+
+        // Then Insights takes the hover background and its title loses the supporting color, while the other rows stay as they were
+        const pressedInsights = getMenuItem(MORE_MENU.ITEM.INSIGHTS);
+        expect(pressedInsights.wrapperStyle).not.toEqual(restingInsights.wrapperStyle);
+        expect(pressedInsights.titleStyle).not.toEqual(restingInsights.titleStyle);
+        expect(getMenuItem(MORE_MENU.ITEM.SAVED).titleStyle).toEqual(restingInsights.titleStyle);
+
+        // When the finger lifts
+        act(() => getMenuItem(MORE_MENU.ITEM.INSIGHTS).onPressOut?.());
+
+        // Then Insights rests again
+        expect(getMenuItem(MORE_MENU.ITEM.INSIGHTS).wrapperStyle).toEqual(restingInsights.wrapperStyle);
+        expect(getMenuItem(MORE_MENU.ITEM.INSIGHTS).titleStyle).toEqual(restingInsights.titleStyle);
     });
 
     it.each([true, false])('reads the sections only while it is open: open %s', (isVisible) => {

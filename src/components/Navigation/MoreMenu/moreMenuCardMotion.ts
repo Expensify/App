@@ -27,7 +27,9 @@ function startMoreMenuCardEntry(visibility: NativeDrivenAnimated.Value) {
     }).start();
 }
 
-function startMoreMenuCardExit(visibility: NativeDrivenAnimated.Value, onEnd: NativeDrivenAnimated.EndCallback) {
+type MoreMenuCardExitEndCallback = Parameters<NativeDrivenAnimated.CompositeAnimation['start']>[0];
+
+function startMoreMenuCardExit(visibility: NativeDrivenAnimated.Value, onEnd: MoreMenuCardExitEndCallback) {
     // The native driver reports where the entry stopped, which is short of 1 when the menu closes as it opens.
     visibility.stopAnimation((value) => {
         visibility.setValue(-Math.abs(value));

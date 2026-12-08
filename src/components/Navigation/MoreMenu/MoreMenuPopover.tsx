@@ -37,6 +37,7 @@ import getMoreMenuItems from '@libs/Navigation/MoreMenu/getMoreMenuItems';
 import type {MoreMenuItem} from '@libs/Navigation/MoreMenu/getMoreMenuItems';
 import MORE_MENU from '@libs/Navigation/MoreMenu/MORE_MENU';
 
+import type {ThemeColors} from '@styles/theme/types';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
@@ -46,7 +47,7 @@ import SCREENS from '@src/SCREENS';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import {authTokenTypeSelector} from '@selectors/Session';
-import React, {useEffect} from 'react';
+import React, {useEffect, useState} from 'react';
 // Animated comes from 'react-native' for its native driver. A Reanimated shared value updates the view through a commit
 // per frame, which Reanimated pauses while React commits, so the exit stalled while the tab a bar press opens rendered.
 // eslint-disable-next-line no-restricted-imports
@@ -71,6 +72,14 @@ const SENTRY_LABELS: Record<MoreMenuItem['id'], SentryLabel> = {
     [MORE_MENU.ITEM.INSIGHTS]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.MORE_MENU.INSIGHTS,
     [MORE_MENU.ITEM.WORKSPACES]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.MORE_MENU.WORKSPACES,
 };
+
+/** The row's background, which the dot on its icon is cut out of */
+function getMoreMenuRowBackgroundColor(isActive: boolean, isPressed: boolean, theme: ThemeColors) {
+    if (isActive) {
+        return theme.activeComponentBG;
+    }
+    return isPressed ? theme.highlightBG : theme.componentBG;
+}
 
 function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName}: MoreMenuPopoverProps) {
     const {translate} = useLocalize();
@@ -117,6 +126,8 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName}: 
     };
 
     const [focusedIndex, setFocusedIndex] = useArrowKeyFocusManager({initialFocusedIndex: -1, maxIndex: items.length - 1, isActive: isVisible});
+    // A pressed entry looks like a hovered row of the wide layout until the press ends.
+    const [pressedItemID, setPressedItemID] = useState<MoreMenuItem['id']>();
 
     const selectItem = (item: MoreMenuItem) => {
         onClose();
@@ -183,7 +194,7 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName}: 
                         styles.moreMenuCard(hasVerticalBar ? bottomInset : 0, cardLeftInset, cardRightInset, areaSideInsets.left, areaSideInsets.right),
                         styles.moreMenuCardTransformOrigin,
                         isFloatingButtonGlassAvailable && styles.moreMenuCardGlass,
-                        styles.p2,
+                        styles.moreMenuCardPadding,
                         cardStyle,
                     ]}
                 >
@@ -199,6 +210,7 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName}: 
                             const indicatorColor = 'indicatorColor' in item ? item.indicatorColor : undefined;
                             const text = translate(item.translationPath);
                             const isFocused = focusedIndex === index;
+                            const isPressed = !item.isActive && pressedItemID === item.id;
                             return (
                                 <FocusableMenuItem
                                     key={item.id}
@@ -213,25 +225,30 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName}: 
                                     leftComponent={
                                         <IconWithStatusIndicator
                                             src={icons[item.iconName]}
-                                            fill={getTabIconFill(item.isActive, false, theme)}
+                                            fill={getTabIconFill(item.isActive, isPressed, theme)}
                                             size={variables.iconSizeNormal}
                                         >
                                             {!!indicatorColor && (
                                                 <StatusIndicator
                                                     color={indicatorColor}
-                                                    borderColor={item.isActive ? theme.activeComponentBG : theme.componentBG}
+                                                    borderColor={getMoreMenuRowBackgroundColor(item.isActive, isPressed, theme)}
                                                     testID={`MoreMenuItemStatusIndicator-${item.id}`}
                                                 />
                                             )}
                                         </IconWithStatusIndicator>
                                     }
                                     innerContainerStyle={styles.alignItemsCenter}
-                                    wrapperStyle={[styles.br3, StyleUtils.getItemBackgroundColorStyle(item.isActive, isFocused, false, theme.activeComponentBG, theme.hoverComponentBG)]}
+                                    wrapperStyle={[
+                                        styles.moreMenuRow(isFloatingButtonGlassAvailable),
+                                        isPressed
+                                            ? styles.highlightBG
+                                            : StyleUtils.getItemBackgroundColorStyle(item.isActive, isFocused, false, theme.activeComponentBG, theme.hoverComponentBG),
+                                    ]}
                                     shouldRemoveHoverBackground={item.isActive}
-                                    // The default pressed background is darker than the active entry's, so a pressed row read as a second active one.
-                                    pressedStyle={styles.hoveredComponentBG}
+                                    onPressIn={() => setPressedItemID(item.id)}
+                                    onPressOut={() => setPressedItemID((previousItemID) => (previousItemID === item.id ? undefined : previousItemID))}
                                     shouldShowBasicTitle={!item.isActive}
-                                    titleStyle={[styles.flex1, !item.isActive && styles.textSupporting]}
+                                    titleStyle={[styles.flex1, !item.isActive && !isPressed && styles.textSupporting]}
                                     badgeText={'badgeText' in item ? item.badgeText : undefined}
                                     // The badge is a todo count, which is green everywhere else it is shown.
                                     isBadgeSuccess

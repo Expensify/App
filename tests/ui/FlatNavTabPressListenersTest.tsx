@@ -142,7 +142,7 @@ function getMoreMenuProps() {
 
 /** Holds the end callback of each fade of the card, so a test decides when a fade ends and whether it finished. */
 function holdMoreMenuFades() {
-    const fadeEndCallbacks: Array<Animated.EndCallback | undefined> = [];
+    const fadeEndCallbacks: Array<Parameters<Animated.CompositeAnimation['start']>[0]> = [];
     jest.spyOn(Animated, 'timing').mockImplementation(() =>
         createMock<Animated.CompositeAnimation>({
             start: (callback) => {

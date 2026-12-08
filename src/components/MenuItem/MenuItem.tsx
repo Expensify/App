@@ -275,8 +275,11 @@ type MenuItemBaseProps = ForwardedFSClassProps &
         /** Background of the hovered item in place of the default hover background */
         hoveredStyle?: StyleProp<ViewStyle>;
 
-        /** Background of the pressed item in place of the default pressed background. The icon and title keep their pressed colors */
-        pressedStyle?: StyleProp<ViewStyle>;
+        /** Called when a press on the item starts */
+        onPressIn?: () => void;
+
+        /** Called when a press on the item ends, whether or not it became a press */
+        onPressOut?: () => void;
 
         /** Added to the title's style while the item is hovered. Applies to plain text titles, not HTML ones. */
         hoveredTitleStyle?: StyleProp<TextStyle>;
@@ -477,7 +480,8 @@ function MenuItem({
     shouldRemoveBackground = false,
     shouldRemoveHoverBackground = false,
     hoveredStyle,
-    pressedStyle,
+    onPressIn,
+    onPressOut,
     hoveredTitleStyle,
     shouldUseDefaultCursorWhenDisabled = false,
     shouldShowLoadingSpinnerIcon = false,
@@ -754,13 +758,17 @@ function MenuItem({
                                 }}
                                 shouldAllowTextSelection={isTitleSelectable}
                                 preventDefaultContextMenu={(event) => deviceHasHoverSupport || !isTitleSelectable || !isPressStartOnCopyableText(event)}
-                                onPressIn={() =>
+                                onPressIn={() => {
                                     handleCopyableTextRowPressIn({
                                         shouldEnableTextSelection,
                                         shouldBlockSelection: shouldBlockSelection && shouldUseNarrowLayout && canUseTouchScreen(),
-                                    })
-                                }
-                                onPressOut={ControlSelection.unblock}
+                                    });
+                                    onPressIn?.();
+                                }}
+                                onPressOut={() => {
+                                    ControlSelection.unblock();
+                                    onPressOut?.();
+                                }}
                                 // Keep the native selection menu available through press-out; reset on the next pointer start.
                                 onSecondaryInteraction={shouldEnableTextSelection && didTouchStartOnCopyableText ? undefined : secondaryInteractionHandler}
                                 wrapperStyle={outerWrapperStyle}
@@ -775,18 +783,10 @@ function MenuItem({
                                         isCompact && styles.optionRowCompact,
                                         isCompactPopoverItem && (description ? styles.compactPopoverMenuItemBase : styles.compactPopoverMenuItem),
                                         !shouldRemoveBackground &&
-                                            (pressed && pressedStyle
-                                                ? pressedStyle
-                                                : StyleUtils.getButtonBackgroundColorStyle(
-                                                      getButtonState({
-                                                          isActive: focused || isHovered,
-                                                          isPressed: pressed,
-                                                          isComplete: success,
-                                                          isDisabled: disabled,
-                                                          isInteractive: interactive,
-                                                      }),
-                                                      true,
-                                                  )),
+                                            StyleUtils.getButtonBackgroundColorStyle(
+                                                getButtonState({isActive: focused || isHovered, isPressed: pressed, isComplete: success, isDisabled: disabled, isInteractive: interactive}),
+                                                true,
+                                            ),
                                         ...[wrapperStyle].flat(),
                                         shouldGreyOutWhenDisabled && disabled && styles.buttonOpacityDisabled,
                                         isHovered &&
