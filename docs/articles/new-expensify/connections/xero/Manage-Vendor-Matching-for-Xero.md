@@ -7,7 +7,7 @@ internalScope: Audience is members viewing or editing expenses and workspace adm
 
 # Manage Vendor Matching for Xero
 
-Vendor matching helps you get the right vendor on your non-reimbursable expenses before they export to Xero as bank transactions. Expensify imports eligible contacts from Xero and matches them to your expenses when it can. You can review or change a match in the **Vendor** field, or pick a vendor if the field is blank.
+Vendor matching helps you get the right vendor on your non-reimbursable expenses before they export to Xero as bank transactions. Expensify imports eligible contacts from Xero and matches them to your expenses when it can. You can review or change a match in the **Vendor** field, or select a vendor if the field is blank.
 
 Workspace admins can set a default vendor to use when an expense exports with the **Vendor** field blank.
 
