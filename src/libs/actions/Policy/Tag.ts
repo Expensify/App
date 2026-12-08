@@ -338,10 +338,6 @@ async function importPolicyTags(policyID: string, tags: PolicyTag[]): Promise<Im
 function buildTagUpdates<T>(keys: readonly string[], getUpdate: (key: string) => T): Record<string, T> {
     const updates: Record<string, T> = {};
     for (const key of keys) {
-        // Assigning __proto__ would change the object's prototype instead of adding an update.
-        if (key === '__proto__') {
-            continue;
-        }
         updates[key] = getUpdate(key);
     }
     return updates;
