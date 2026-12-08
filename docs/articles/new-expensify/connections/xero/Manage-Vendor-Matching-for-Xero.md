@@ -2,16 +2,16 @@
 title: Manage Vendor Matching for Xero
 description: Learn how Xero vendor matching assigns contacts to non-reimbursable company card expenses before they export as bank transactions, including automatic matching and manual selection.
 keywords: [Xero, vendor matching, vendor, contacts, suppliers, company card expenses, bank transactions]
-internalScope: Audience is members of workspaces using the Xero connection. Covers imported Xero contacts, automatic and manual vendor assignment, and how vendors are assigned when company card expenses export as bank transactions. Does not cover Xero connection setup or other export types.
+internalScope: Audience is workspace admins using the Xero connection. Covers imported Xero contacts, automatic and manual vendor assignment, and how vendors are assigned when company card expenses export as bank transactions. Does not cover Xero connection setup or other export types.
 ---
 
 # Manage Vendor Matching for Xero
 
-Xero vendor matching lets members review and update the vendor assigned to non-reimbursable expenses before they export to Xero as bank transactions. Expensify imports eligible contacts from Xero, automatically matches vendors where possible, and lets members set or update the **Vendor** field on expenses. This helps ensure expenses export with the correct vendor instead of requiring manual corrections in Xero.
+Xero vendor matching lets workspace admins review and update the vendor assigned to non-reimbursable expenses before they export to Xero as bank transactions. Expensify imports eligible contacts from Xero, automatically matches vendors where possible, and lets admins set or update the **Vendor** field before export. This helps ensure expenses export with the correct vendor instead of requiring manual corrections in Xero.
 
 ## Who can use Xero vendor matching
 
-This feature is available to all members of workspaces connected to Xero.
+This feature is available to workspace admins whose workspace is connected to Xero.
 
 If your workspace isn't connected to Xero yet, [learn how to connect to Xero](/articles/new-expensify/connections/xero/Connect-to-Xero).
 
@@ -33,11 +33,11 @@ Expensify assigns vendors automatically in the following order:
 
  - If a workspace merchant rule specifies a vendor, that vendor is assigned.
  - Otherwise, Expensify automatically matches the merchant name against your Xero vendor list. For example, **STARBUCKS #456 DOWNTOWN** matches **Starbucks**.
- - If no match is found, the **Vendor** field remains empty until a member selects one.
+ - If no match is found, the **Vendor** field remains empty until a workspace admin selects one.
 
 Whenever a vendor is assigned automatically, Concierge posts a system message on the expense indicating whether the vendor was set by a merchant rule or by vendor matching.
 
-Members can manually select a vendor from the searchable **Vendor** field on an expense at any time. Once a vendor is selected manually, Expensify preserves that selection and won't overwrite it with automatic matching.
+Workspace admins can manually select a vendor from the searchable **Vendor** field on an expense at any time. Once a vendor is selected manually, Expensify preserves that selection and won't overwrite it with automatic matching.
 
 ---
 
@@ -67,10 +67,10 @@ Expensify imports Xero contacts and excludes contacts that are marked as Custome
 
 A contact marked only as a Customer won't appear in the **Vendor** field. A contact marked as both a Customer and a Supplier can appear.
 
-## Who can see or edit the Vendor field on an expense?
+## Who can see the Vendor field on an expense?
 
-If you can view an expense, you can see its **Vendor** field. If you can edit the expense, you can also change its **Vendor** field.
+Only workspace admins can view and edit the **Vendor** field. Members and submitters don't see it.
 
 ## Does manually assigning a vendor stop automatic matching?
 
-Yes. Once a member manually assigns a vendor to an expense, Expensify preserves that selection and won't replace it with automatic matching.
+Yes. Once a workspace admin manually assigns a vendor to an expense, Expensify preserves that selection and won't replace it with automatic matching.
