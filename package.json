@@ -335,7 +335,7 @@
     "dotenv": "^16.0.3",
     "esbuild": "^0.28.1",
     "eslint": "^9.36.0",
-    "eslint-config-expensify": "github:Expensify/eslint-config-expensify#6392b3a4bb14fef2b150dea8d368443b47346287",
+    "eslint-config-expensify": "github:Expensify/eslint-config-expensify#4a869c8c146742d05962d3e900f15570f3b2e76d",
     "eslint-plugin-lodash": "^7.4.0",
     "eslint-plugin-react-native-a11y": "^3.3.0",
     "eslint-plugin-storybook": "10.6.2",
