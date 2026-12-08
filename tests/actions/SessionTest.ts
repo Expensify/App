@@ -2235,6 +2235,25 @@ describe('Session', () => {
         });
     });
 
+    describe('authenticatePusher', () => {
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        it('gives Pusher an empty auth string when a successful reply has no auth field', async () => {
+            // Given a successful AuthenticatePusher reply without an auth field
+            jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue({jsonCode: CONST.JSON_CODE.SUCCESS});
+            const callback = jest.fn();
+
+            // When the web Pusher client asks to authorize a channel
+            SessionUtil.authenticatePusher('socketID', 'private-encrypted-channel', callback);
+            await waitForBatchedUpdates();
+
+            // Then Pusher gets the reply with an empty auth string, the same value the error paths send
+            expect(callback).toHaveBeenCalledWith(null, {jsonCode: CONST.JSON_CODE.SUCCESS, auth: ''});
+        });
+    });
+
     describe('requestUnlinkValidationLink', () => {
         test('sends the login argument as the email param, independent of the CREDENTIALS Onyx cache', async () => {
             const writeSpy = jest.spyOn(API, 'write').mockResolvedValue(undefined);
