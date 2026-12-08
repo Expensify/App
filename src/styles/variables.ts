@@ -318,6 +318,8 @@ export default {
     lineHeightNormal: getValueUsingPixelRatio(16, 21),
     lineHeightLarge: getValueUsingPixelRatio(18, 24),
     lineHeightXLarge: getValueUsingPixelRatio(20, 24),
+    // Chat text uses a 1.4 ratio on fontSizeNormal
+    lineHeightChat: getValueUsingPixelRatio(21, 29),
     lineHeightXXLarge: getValueUsingPixelRatio(27, 32),
     lineHeightXXXLarge: getValueUsingPixelRatio(32, 37),
     lineHeightSizeH1: getValueUsingPixelRatio(28, 32),

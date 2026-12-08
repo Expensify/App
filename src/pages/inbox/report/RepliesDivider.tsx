@@ -25,7 +25,7 @@ function RepliesDivider({shouldHideThreadDividerLine}: RepliesDividerProps) {
 
     return (
         <View
-            style={[styles.flexRow, styles.alignItemsCenter, styles.ml5, styles.mt3, styles.mb1, styles.userSelectNone]}
+            style={[styles.flexRow, styles.alignItemsCenter, styles.ml5, styles.mv4, styles.userSelectNone]}
             dataSet={{[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true}}
         >
             <Icon

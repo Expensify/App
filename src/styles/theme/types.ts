@@ -62,6 +62,7 @@ type ThemeColors = {
     shadow: Color;
     componentBG: Color;
     hoverComponentBG: Color;
+    reportActionHoverBG: Color;
     activeComponentBG: Color;
     signInSidebar: Color;
     sidebar: Color;
