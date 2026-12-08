@@ -970,12 +970,13 @@ function validateBankAccount(bankAccountID: number, validateCode: string, policy
     API.write(WRITE_COMMANDS.VALIDATE_BANK_ACCOUNT_WITH_TRANSACTIONS, parameters, onyxData);
 }
 
-function getCorpayBankAccountFields(country: string, currency: string) {
+function getCorpayBankAccountFields(country: string, currency: string, accountHolderCountry = '') {
     const parameters = {
         countryISO: country,
         currency,
         isWithdrawal: true,
         isBusinessBankAccount: true,
+        accountHolderCountry,
     };
 
     const onyxData: OnyxData<typeof ONYXKEYS.CORPAY_FIELDS> = {
