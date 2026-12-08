@@ -31,7 +31,6 @@
 "../../jest/setup.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../jest/setup.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../jest/setupAfterEnv.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
-"../../jest/setupAfterEnv.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../modules/ExpensifyNitroUtils/src/index.ts"	"no-restricted-syntax"	1
 "../../scripts/aggregateGitHubDataFromUpwork.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../scripts/bumpVersion.ts"	"@typescript-eslint/no-unsafe-type-assertion"	2
@@ -690,7 +689,6 @@
 "../../src/libs/Clipboard/index.ts"	"@typescript-eslint/no-deprecated/document.execCommand"	1
 "../../src/libs/Clipboard/index.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/Clipboard/index.ts"	"no-restricted-syntax"	1
-"../../src/libs/ComposerFocusManager.ts"	"@typescript-eslint/no-deprecated/TextInput.State.currentlyFocusedField"	1
 "../../src/libs/ComposerFocusManager.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/ComposerUtils/index.ts"	"no-restricted-syntax"	1
 "../../src/libs/computeReportName.ts"	"@typescript-eslint/no-unsafe-type-assertion"	2
