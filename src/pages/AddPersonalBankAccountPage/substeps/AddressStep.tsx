@@ -7,13 +7,12 @@ import useOnyx from '@hooks/useOnyx';
 import type {SubPageProps} from '@hooks/useSubPage/types';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {normalizeCountryCode} from '@libs/CountryUtils';
+import {getCountryCode, normalizeCountryCode} from '@libs/CountryUtils';
 import {getCurrentAddress} from '@libs/PersonalDetailsUtils';
 
 import {setDraftValues} from '@userActions/FormActions';
 
 import CONST from '@src/CONST';
-import type {Country} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/HomeAddressForm';
 import type {Address} from '@src/types/onyx/PrivatePersonalDetails';
@@ -36,7 +35,6 @@ function AddressStep({onNext, isEditing, shouldSaveDraft = false, shouldHideCoun
     const styles = useThemeStyles();
 
     const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
-    const [defaultCountry] = useOnyx(ONYXKEYS.COUNTRY);
     const [bankAccountPersonalDetails] = useOnyx(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT);
     const [homeAddressFormDraft] = useOnyx(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT);
 
@@ -46,7 +44,7 @@ function AddressStep({onNext, isEditing, shouldSaveDraft = false, shouldHideCoun
         city: bankAccountPersonalDetails?.addressCity ?? normalizedAddress?.city ?? '',
         state: bankAccountPersonalDetails?.addressState ?? normalizedAddress?.state ?? '',
         zip: bankAccountPersonalDetails?.addressZipCode ?? normalizedAddress?.zip ?? '',
-        country: (bankAccountPersonalDetails?.country ?? normalizedAddress?.country ?? '') as Country | '',
+        country: getCountryCode(bankAccountPersonalDetails?.country ?? normalizedAddress?.country) ?? '',
     };
 
     const draftCountry = shouldSaveDraft ? homeAddressFormDraft?.country : undefined;
@@ -58,31 +56,28 @@ function AddressStep({onNext, isEditing, shouldSaveDraft = false, shouldHideCoun
     const [street1, street2] = street ? street.split('\n') : [undefined, undefined];
     // Store only user edits. Untouched fields are derived from the latest saved address and draft.
     const [addressEdits, setAddressEdits] = useState<Partial<Pick<Address, 'country' | 'state' | 'city' | 'zip'>>>({});
-    const currentCountry = addressEdits.country ?? draftCountry ?? address.country ?? defaultCountry ?? CONST.COUNTRY.US;
+    const currentCountry = addressEdits.country ?? draftCountry ?? address.country;
     const state = addressEdits.state ?? draftState ?? address.state;
     const city = addressEdits.city ?? address.city;
     const zipcode = addressEdits.zip ?? address.zip;
 
     const handleAddressChange = (value: unknown, key: unknown) => {
-        const addressPart = value as string;
-        const addressPartKey = key as keyof Address;
-
-        if (addressPartKey !== INPUT_IDS.COUNTRY && addressPartKey !== INPUT_IDS.STATE && addressPartKey !== INPUT_IDS.CITY && addressPartKey !== INPUT_IDS.ZIP_POST_CODE) {
+        if (typeof value !== 'string' || (key !== INPUT_IDS.COUNTRY && key !== INPUT_IDS.STATE && key !== INPUT_IDS.CITY && key !== INPUT_IDS.ZIP_POST_CODE)) {
             return;
         }
-        if (addressPartKey === INPUT_IDS.COUNTRY && addressPart !== currentCountry) {
-            setAddressEdits((previousEdits) => ({...previousEdits, country: addressPart as Country | '', state: '', city: '', zip: ''}));
+        if (key === INPUT_IDS.COUNTRY && value !== currentCountry) {
+            setAddressEdits((previousEdits) => ({...previousEdits, country: getCountryCode(value) ?? '', state: '', city: '', zip: ''}));
             return;
         }
-        if (addressPartKey === INPUT_IDS.STATE) {
-            setAddressEdits((previousEdits) => ({...previousEdits, state: addressPart, city: '', zip: ''}));
+        if (key === INPUT_IDS.STATE) {
+            setAddressEdits((previousEdits) => ({...previousEdits, state: value, city: '', zip: ''}));
             return;
         }
-        if (addressPartKey === INPUT_IDS.CITY) {
-            setAddressEdits((previousEdits) => ({...previousEdits, city: addressPart, zip: ''}));
+        if (key === INPUT_IDS.CITY) {
+            setAddressEdits((previousEdits) => ({...previousEdits, city: value, zip: ''}));
             return;
         }
-        setAddressEdits((previousEdits) => ({...previousEdits, zip: addressPart}));
+        setAddressEdits((previousEdits) => ({...previousEdits, zip: value}));
     };
 
     const updateAddress = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.HOME_ADDRESS_FORM>) => {
@@ -110,7 +105,7 @@ function AddressStep({onNext, isEditing, shouldSaveDraft = false, shouldHideCoun
                 onSubmit={updateAddress}
                 submitButtonText={translate(isEditing ? 'common.confirm' : 'common.next')}
                 city={city}
-                country={currentCountry as unknown as Country}
+                country={currentCountry}
                 onAddressChanged={handleAddressChange}
                 state={state}
                 street1={street1}

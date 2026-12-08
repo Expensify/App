@@ -62,7 +62,7 @@ import {isAnonymousUser, signOutAndRedirectToSignIn} from '@userActions/Session'
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {OriginalMessageIOU, ReportAction} from '@src/types/onyx';
+import type {ReportAction} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {ComponentRef, RefObject} from 'react';
@@ -240,7 +240,7 @@ function BaseReportActionContextMenu({
     const isChildReportArchived = useReportIsArchived(childReport?.reportID);
     const isParentReportArchived = useReportIsArchived(childReport?.parentReportID);
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${childReport?.parentReportID}`);
-    const iouTransactionID = (getOriginalMessage(moneyRequestAction ?? reportAction) as OriginalMessageIOU | undefined)?.IOUTransactionID;
+    const iouTransactionID = getLinkedTransactionID(moneyRequestAction ?? reportAction);
     const [iouTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(iouTransactionID)}`);
     const [iouTransactionViolations] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${getNonEmptyStringOnyxID(iouTransactionID)}`);
     const [iouTransactionReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(iouTransaction?.reportID)}`);
@@ -400,8 +400,7 @@ function BaseReportActionContextMenu({
         });
     };
 
-    // eslint-disable-next-line @typescript-eslint/non-nullable-type-assertion-style
-    const card = useGetExpensifyCardFromReportAction({reportAction: (reportAction ?? null) as ReportAction, policyID});
+    const card = useGetExpensifyCardFromReportAction({reportAction, policyID});
 
     const bottomSafeAreaPaddingStyle = useBottomSafeSafeAreaPaddingStyle({addBottomSafeAreaPadding: enableEdgeToEdgeBottomSafeAreaPadding, style: wrapperStyle});
 
@@ -425,7 +424,8 @@ function BaseReportActionContextMenu({
                                 originalReportActions,
                                 reportIDToName,
                                 accountIDToName,
-                                // eslint-disable-next-line @typescript-eslint/non-nullable-type-assertion-style
+                                // ContextMenuActionPayload.reportAction is typed ReportAction, but the menu can open without an action
+                                // eslint-disable-next-line @typescript-eslint/non-nullable-type-assertion-style, @typescript-eslint/no-unsafe-type-assertion
                                 reportAction: (reportAction ?? null) as ReportAction,
                                 reportID,
                                 originalReportID,

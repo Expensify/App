@@ -67,31 +67,28 @@ function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo
     }, [address?.state, address?.country, address?.city, address?.zip]);
 
     const handleAddressChange = (value: unknown, key: unknown) => {
-        const addressPart = value as string;
-        const addressPartKey = key as keyof Address;
-
-        if (addressPartKey !== INPUT_IDS.COUNTRY && addressPartKey !== INPUT_IDS.STATE && addressPartKey !== INPUT_IDS.CITY && addressPartKey !== INPUT_IDS.ZIP_POST_CODE) {
+        if (typeof value !== 'string' || (key !== INPUT_IDS.COUNTRY && key !== INPUT_IDS.STATE && key !== INPUT_IDS.CITY && key !== INPUT_IDS.ZIP_POST_CODE)) {
             return;
         }
-        if (addressPartKey === INPUT_IDS.COUNTRY && addressPart !== currentCountry) {
-            setCurrentCountry(getCountryCode(addressPart) ?? '');
+        if (key === INPUT_IDS.COUNTRY && value !== currentCountry) {
+            setCurrentCountry(getCountryCode(value) ?? '');
             setState('');
             setCity('');
             setZipcode('');
             return;
         }
-        if (addressPartKey === INPUT_IDS.STATE) {
-            setState(addressPart);
+        if (key === INPUT_IDS.STATE) {
+            setState(value);
             setCity('');
             setZipcode('');
             return;
         }
-        if (addressPartKey === INPUT_IDS.CITY) {
-            setCity(addressPart);
+        if (key === INPUT_IDS.CITY) {
+            setCity(value);
             setZipcode('');
             return;
         }
-        setZipcode(addressPart);
+        setZipcode(value);
     };
 
     return (

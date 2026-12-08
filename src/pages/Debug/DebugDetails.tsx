@@ -32,6 +32,9 @@ import {DETAILS_CONSTANT_FIELDS, DETAILS_DATETIME_FIELDS, DETAILS_DISABLED_KEYS}
 import ConstantSelector from './ConstantSelector';
 import DateTimeSelector from './DateTimeSelector';
 
+/** The types stringToOnyxData converts to; Onyx data never holds the other `typeof` results */
+const ONYX_DATA_TYPES: OnyxDataType[] = ['number', 'object', 'string', 'boolean', 'undefined'];
+
 type DebugDetailsProps = {
     /** Type of debug form - required to access constant field options for a specific form */
     formType: ValueOf<typeof CONST.DEBUG.FORMS>;
@@ -60,9 +63,12 @@ function DebugDetails({formType, data, policyHasEnabledTags, policyID, children,
     const {translate, localeCompare} = useLocalize();
     const styles = useThemeStyles();
     const [formDraftData] = useOnyx(ONYXKEYS.FORMS.DEBUG_DETAILS_FORM_DRAFT);
+    // Fields are read by the form's input IDs, which are plain strings
+    const dataByKey: Record<string, unknown> | undefined = data;
+    const draftByKey: Record<string, unknown> | undefined = formDraftData;
     const booleanFields = Object.entries(data ?? {})
-        .filter(([, value]) => typeof value === 'boolean')
-        .sort((a, b) => localeCompare(a[0], b[0])) as Array<[string, boolean]>;
+        .filter((entry): entry is [string, boolean] => typeof entry[1] === 'boolean')
+        .sort((a, b) => localeCompare(a[0], b[0]));
     const constantFields = Object.entries(data ?? {})
         .filter((entry): entry is [string, string] => {
             // Tag picker needs to be hidden when the policy has no tags available to pick
@@ -98,6 +104,8 @@ function DebugDetails({formType, data, policyHasEnabledTags, policyID, children,
                 }
 
                 const {message, cause} = e;
+                // DebugUtils throws SyntaxErrors whose message is a translation key and whose cause holds that key's parameters; nothing types them at runtime
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
                 newErrors[key] = cause || message === 'debug.missingValue' ? translate(message as TranslationPaths, cause as never) : message;
             }
         }
@@ -113,7 +121,11 @@ function DebugDetails({formType, data, policyHasEnabledTags, policyID, children,
             if (typeof value === 'boolean') {
                 acc[key] = value;
             } else {
-                acc[key] = DebugUtils.stringToOnyxData(value, typeof data?.[key as keyof typeof data] as OnyxDataType);
+                const valueType = typeof dataByKey?.[key];
+                acc[key] = DebugUtils.stringToOnyxData(
+                    value,
+                    ONYX_DATA_TYPES.find((type) => type === valueType),
+                );
             }
             return acc;
         }, {});
@@ -122,7 +134,7 @@ function DebugDetails({formType, data, policyHasEnabledTags, policyID, children,
     };
 
     const isSubmitDisabled = !Object.entries(formDraftData ?? {}).some(([key, value]) => {
-        const onyxData = data?.[key as keyof typeof data];
+        const onyxData = dataByKey?.[key];
         if (typeof value === 'string') {
             return !DebugUtils.compareStringWithOnyxData(value, onyxData);
         }
@@ -147,7 +159,8 @@ function DebugDetails({formType, data, policyHasEnabledTags, policyID, children,
                 <Text style={[styles.headerText, styles.ph5, styles.mb3]}>{translate('debug.textFields')}</Text>
                 <View style={[styles.mb5, styles.ph5, styles.gap5]}>
                     {textFields.map(([key, value]) => {
-                        const numberOfLines = DebugUtils.getNumberOfLinesFromString((formDraftData?.[key as keyof typeof formDraftData] as string) ?? value);
+                        const draftValue = draftByKey?.[key];
+                        const numberOfLines = DebugUtils.getNumberOfLinesFromString(typeof draftValue === 'string' ? draftValue : value);
                         return (
                             <InputWrapper
                                 key={key}
