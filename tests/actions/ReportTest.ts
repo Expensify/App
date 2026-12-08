@@ -8063,8 +8063,7 @@ describe('actions/Report', () => {
             // Then the $3.00 difference goes to the reimbursable subtotal, so the reimbursement amount matches the total
             const expenseReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
             expect(expenseReport?.reimbursableTotal).toBe(-800);
-            // The negated IOU subtotal is -0, which toBe(0) would reject
-            expect(expenseReport?.nonReimbursableTotal).toBeCloseTo(0);
+            expect(expenseReport?.nonReimbursableTotal).toBe(0);
         });
 
         it('totals the report in the workspace currency when the new price is in it', async () => {
