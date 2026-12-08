@@ -37,6 +37,12 @@ import type {
     TransactionYearGroupListItemType,
 } from './SearchList/ListItem/types';
 
+/** A header check that covers a selected transaction through a group other than the one it is stored under */
+type OtherGroupCheck = {
+    /** The group-by count at the header check, lowered if that count falls. A rise past it means a new expense joined. */
+    claimedGroupCount?: number;
+};
+
 /** Model of the selected transaction */
 type SelectedTransactionInfo = {
     /** The transaction itself */
@@ -108,6 +114,12 @@ type SelectedTransactionInfo = {
 
     /** Whether the transaction was selected through its group header */
     isSelectedViaGroup?: boolean;
+
+    /**
+     * Other groups whose header check also covers the transaction, each with the group-by count it was checked at, when one expense can sit in several
+     * groups (as with violations). `groupKey` stays the group the row is stored under, so loading or unchecking another group changes only that group's check.
+     */
+    otherGroupChecks?: Record<string, OtherGroupCheck>;
 
     /** Whether every transaction in the group is selected. Only a fully loaded group earns it, and a partly loaded one can only keep it. */
     isEntireGroupSelected?: boolean;
@@ -560,6 +572,7 @@ type SearchFilterCommonProps<T> = {
 };
 
 export type {
+    OtherGroupCheck,
     SelectedTransactionInfo,
     SelectedTransactions,
     SearchColumnType,

@@ -690,12 +690,13 @@ describe('useAdvancedSearchFilters', () => {
             // When the expense filters are listed
             const {result} = renderHook(() => useAdvancedSearchFilters(CONST.SEARCH.DATA_TYPES.EXPENSE), {wrapper});
 
-            // Then Keyword closes the core section, the empty card section is dropped instead of leaving a stray divider, and report actions keep their order
+            // Then Keyword closes the core section, travel filters get their own section, the empty card section is dropped instead of leaving a stray divider, and report actions keep their order
             await waitFor(() => {
                 expect(result.current.at(0)?.at(-1)).toBe(CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD);
-                expect(result.current).toHaveLength(6);
+                expect(result.current).toHaveLength(7);
                 expect(result.current.flat()).not.toContain(CONST.SEARCH.SYNTAX_FILTER_KEYS.POSTED);
-                expect(result.current.at(3)).toEqual([
+                expect(result.current.at(2)).toEqual([CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE, CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM]);
+                expect(result.current.at(4)).toEqual([
                     CONST.SEARCH.SYNTAX_FILTER_KEYS.SUBMITTED,
                     CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_SUBMISSION,
                     CONST.SEARCH.SYNTAX_FILTER_KEYS.DECLINED,
