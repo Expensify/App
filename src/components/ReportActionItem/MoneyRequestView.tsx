@@ -454,6 +454,8 @@ function MoneyRequestView({
             rules,
             iouReportOwnerLogin,
             policy,
+            undefined,
+            parentReportActions,
         );
 
     const canEditTaxFields = canEdit && !isDistanceRequest;
