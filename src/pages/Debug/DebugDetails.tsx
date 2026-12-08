@@ -126,7 +126,10 @@ function DebugDetails({formType, data, policyHasEnabledTags, policyID, children,
                 acc[key] = value;
             } else {
                 const valueType = typeof dataByKey?.[key];
-                acc[key] = DebugUtils.stringToOnyxData(value, ONYX_DATA_TYPES.find((type) => type === valueType));
+                acc[key] = DebugUtils.stringToOnyxData(
+                    value,
+                    ONYX_DATA_TYPES.find((type) => type === valueType),
+                );
             }
             return acc;
         }, {});
