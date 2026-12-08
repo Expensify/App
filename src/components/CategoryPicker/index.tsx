@@ -363,7 +363,6 @@ function useCategoryPickerListProps({
         sections: isLoadingNewOptions ? getEmptyArray<never>() : visibleSections,
         onSelectRow: selectCategory,
         ListItem: SingleSelectListItem,
-        shouldUseOptionRole: true,
         shouldShowTextInput: options.shouldShowTextInput,
         textInputOptions,
         shouldShowLoadingPlaceholder: isLoadingNewOptions,

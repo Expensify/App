@@ -135,7 +135,6 @@ function MoneyRequestAccountantSelector({onFinish, onAccountantSelected, iouType
 
     return (
         <SelectionListWithSections
-            shouldUseOptionRole
             sections={areOptionsInitialized ? sections : []}
             ListItem={InviteMemberListItem}
             shouldPreventDefaultFocusOnSelectRow={!canUseTouchScreen()}

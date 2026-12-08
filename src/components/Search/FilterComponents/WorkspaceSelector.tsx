@@ -222,7 +222,6 @@ function WorkspaceSelector({value = [], selectionListTextInputStyle, selectionLi
                 </View>
             ) : (
                 <SelectionListWithSections<WorkspaceFilterItem>
-                    shouldUseOptionRole
                     sections={sections}
                     ListItem={MultiSelectListItem}
                     titleNumberOfLines={2}

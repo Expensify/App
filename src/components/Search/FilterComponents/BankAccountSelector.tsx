@@ -162,7 +162,6 @@ function BankAccountSelector({value = [], selectionListTextInputStyle, selection
             extraHeight={28 * sectionHeaderCount}
         >
             <SelectionListWithSections<BankAccountFilterItem>
-                shouldUseOptionRole
                 sections={sections}
                 ListItem={MultiSelectListItem}
                 titleNumberOfLines={2}

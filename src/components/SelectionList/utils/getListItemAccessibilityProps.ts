@@ -16,26 +16,6 @@ type CalculatedAccessibilityProps = Pick<PressableWithFeedbackProps, 'role' | 't
     ariaCurrent: boolean | undefined;
 };
 
-type RowAccessibilityStateParams = {
-    role: PressableWithFeedbackProps['role'];
-    isSelected: boolean;
-    isFocused: boolean;
-    isChoice: boolean;
-};
-
-function getRowAccessibilityState({role, isSelected, isFocused, isChoice}: RowAccessibilityStateParams): PressableWithFeedbackProps['accessibilityState'] {
-    if (role === CONST.ROLE.CHECKBOX || role === CONST.ROLE.RADIO) {
-        return {checked: isSelected, selected: isFocused};
-    }
-
-    // Android announces a deselection only on an explicit selected: false, and web allows aria-selected only on an option, so only a choice reports it unselected
-    if (!isChoice && !isSelected) {
-        return undefined;
-    }
-
-    return getSelectableState(isSelected);
-}
-
 /** Computes the pressable's role, tab index, accessibility state/label and aria-current for a list item row. */
 function getListItemAccessibilityProps({
     role,
@@ -66,7 +46,11 @@ function getListItemAccessibilityProps({
     const isChoice = shouldUseOptionRole !== false || !!canSelectMultiple;
 
     const isCheckableRole = effectiveRole === CONST.ROLE.CHECKBOX || effectiveRole === CONST.ROLE.RADIO;
-    const accessibilityState = getRowAccessibilityState({role: effectiveRole, isSelected: !!isSelected, isFocused: !!isFocused, isChoice});
+    let accessibilityState: PressableWithFeedbackProps['accessibilityState'] = isCheckableRole ? {checked: !!isSelected, selected: !!isFocused} : getSelectableState(!!isSelected);
+    // A row that isn't a choice drops only the unselected state, since Android announces an explicit selected: false. A selected one keeps selected: true so iOS keeps the selected trait
+    if (!isCheckableRole && !isChoice && !isSelected) {
+        accessibilityState = undefined;
+    }
     const ariaCurrent = !isCheckableRole && isSelected && getBrowser() === CONST.BROWSER.CHROME && !isMobile() ? true : undefined;
 
     if (accessible === false) {

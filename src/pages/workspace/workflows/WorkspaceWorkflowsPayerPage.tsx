@@ -372,7 +372,6 @@ function WorkspaceWorkflowsPayerPage({route, policy, isLoadingReportData = true}
                         <WorkspaceWorkflowsPayerSuccessPage />
                     ) : (
                         <SelectionListWithSections
-                            shouldUseOptionRole
                             sections={sections}
                             ListItem={UserListItem}
                             onSelectRow={setPolicyAuthorizedPayer}

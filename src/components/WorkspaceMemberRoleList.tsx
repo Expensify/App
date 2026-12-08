@@ -250,7 +250,6 @@ function WorkspaceMemberRoleList({
             />
             <View style={[styles.containerWithSpaceBetween, styles.pointerEventsBoxNone]}>
                 <SelectionListWithSections
-                    shouldUseOptionRole
                     sections={sections}
                     ListItem={SingleSelectListItem}
                     onSelectRow={onSelectRole}

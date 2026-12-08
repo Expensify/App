@@ -50,7 +50,6 @@ function DynamicDebugDetailsConstantPickerPage({
                         })
                     }
                     searchInputLabel={translate('common.search')}
-                    addBottomSafeAreaPadding={false}
                 />
             );
         }

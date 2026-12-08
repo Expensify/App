@@ -148,7 +148,6 @@ function SearchSingleSelectionPicker({
 
     return (
         <SelectionListWithSections
-            shouldUseOptionRole
             sections={sections}
             onSelectRow={onSelectItem}
             ListItem={SingleSelectListItem}

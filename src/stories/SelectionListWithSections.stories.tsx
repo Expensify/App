@@ -107,7 +107,6 @@ Default.args = {
     sections: SECTIONS,
     onSelectRow: () => {},
     initiallyFocusedItemKey: 'option-2',
-    shouldUseOptionRole: true,
 };
 
 function WithTextInput(props: SelectionListWithSectionsProps<ListItem>) {
@@ -154,7 +153,6 @@ WithTextInput.args = {
     sections: SECTIONS,
     initiallyFocusedItemKey: 'option-2',
     onSelectRow: () => {},
-    shouldUseOptionRole: true,
 };
 
 function WithAlternateText(props: SelectionListWithSectionsProps<ListItem>) {

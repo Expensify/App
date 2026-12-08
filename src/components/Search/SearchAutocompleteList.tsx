@@ -913,7 +913,6 @@ function SearchAutocompleteList({
 
     return (
         <SelectionListWithSections<AutocompleteListItem>
-            shouldUseOptionRole
             shouldShowLoadingPlaceholder
             sections={sections}
             onSelectRow={onListItemPress}

@@ -254,7 +254,6 @@ function MoneyRequestAttendeeSelector({
 
     return (
         <SelectionListWithSections
-            shouldUseOptionRole
             sections={areOptionsInitialized ? sections : getEmptyArray<Section<OptionData>>()}
             ListItem={InviteMemberListItem}
             onSelectRow={toggleSelection}

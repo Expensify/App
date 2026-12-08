@@ -137,7 +137,6 @@ function AddDelegatePage() {
                 <HeaderWithBackButtonAndTitle title={translate('delegate.addCopilot')} />
                 <View style={[styles.flex1, styles.w100, styles.pRelative]}>
                     <SelectionListWithSections
-                        shouldUseOptionRole
                         sections={areOptionsInitialized ? sections : []}
                         ListItem={UserListItem}
                         onSelectRow={handleSelectRow}

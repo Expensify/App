@@ -58,7 +58,6 @@ function PaymentCurrencyPage() {
                         }}
                         initiallySelectedCurrencyCode={paymentCurrency}
                         didScreenTransitionEnd={didScreenTransitionEnd}
-                        addBottomSafeAreaPadding={false}
                     />
                 </>
             )}

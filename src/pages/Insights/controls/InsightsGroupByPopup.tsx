@@ -73,7 +73,6 @@ function InsightsGroupByPopup<T extends string>({
                     hasHeader
                 >
                     <SelectionListWithSections
-                        shouldUseOptionRole
                         sections={sections}
                         shouldSingleExecuteRowSelect
                         ListItem={SingleSelectListItem}

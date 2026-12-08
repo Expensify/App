@@ -40,7 +40,6 @@ function CurrencyInlineListAdapter({value, onInputChange = () => {}, errorText =
                 searchInputLabel={translate('common.currency')}
                 initiallySelectedCurrencyCode={value === '' ? undefined : value}
                 onSelect={(item) => onInputChange(item.currencyCode)}
-                addBottomSafeAreaPadding={false}
             />
             {!!errorText && (
                 <View style={styles.ph5}>

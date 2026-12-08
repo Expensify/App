@@ -85,7 +85,6 @@ function DestinationPicker({selectedDestination, policyID, onSubmit, ref}: Desti
 
     return (
         <SelectionListWithSections
-            shouldUseOptionRole
             ref={ref}
             sections={sections}
             shouldShowTextInput={shouldShowTextInput}

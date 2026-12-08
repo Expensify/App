@@ -52,7 +52,6 @@ function DynamicWorkspaceCurrencySelectionPage() {
                     onSelect={onSelect}
                     searchInputLabel={translate('common.search')}
                     initiallySelectedCurrencyCode={value}
-                    addBottomSafeAreaPadding={false}
                 />
             </View>
         </ScreenWrapper>

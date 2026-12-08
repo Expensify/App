@@ -242,7 +242,6 @@ function DynamicRoomInvitePage({report, policy, didScreenTransitionEnd}: Dynamic
                     onBackButtonPress={() => Navigation.goBack(backRoute)}
                 />
                 <SelectionListWithSections
-                    shouldUseOptionRole
                     sections={sections}
                     ListItem={InviteMemberListItem}
                     textInputOptions={textInputOptions}

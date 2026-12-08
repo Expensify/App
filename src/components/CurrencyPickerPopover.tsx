@@ -54,7 +54,6 @@ function CurrencyPickerPopover({selectedCurrencyCode, onSelected, forwardedFSCla
                     }}
                     // A bottom sheet opening with the keyboard up would have most of its options covered
                     shouldAutoFocusSearchInput={canFocusInputOnScreenFocus()}
-                    addBottomSafeAreaPadding={false}
                 />
             </FSClassView>
         </AnchoredSelectionListPopover>

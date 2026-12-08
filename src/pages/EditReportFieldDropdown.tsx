@@ -104,7 +104,6 @@ function EditReportFieldDropdown({
 
     return (
         <SelectionListWithSections
-            shouldUseOptionRole
             sections={sections ?? []}
             ListItem={SingleSelectListItem}
             titleNumberOfLines={shouldUseCompactRows ? 2 : undefined}

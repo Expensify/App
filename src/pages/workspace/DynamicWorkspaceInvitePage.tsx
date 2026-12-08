@@ -262,7 +262,6 @@ function DynamicWorkspaceInvitePage({route}: WorkspaceInvitePageProps) {
                     }}
                 />
                 <SelectionListWithSections
-                    shouldUseOptionRole
                     canSelectMultiple
                     sections={sections}
                     ListItem={InviteMemberListItem}

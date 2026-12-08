@@ -106,7 +106,7 @@ function BaseSelectionListWithSectionsImpl({
     selectionButtonPosition,
     shouldFooterBeInsideList = false,
     setShouldDisableHoverStyle = () => {},
-    shouldUseOptionRole,
+    shouldUseOptionRole = true,
 }: SelectionListWithSectionsProps<ListItem>) {
     const styles = useThemeStyles();
     const isScreenFocused = useIsFocused();
@@ -318,7 +318,7 @@ function BaseSelectionListWithSectionsImpl({
                 const isItemVisuallyFocused = isItemFocused && (shouldHighlightInitiallyFocusedItem || isKeyboardNavigating);
                 const isDisabled = !!item.isDisabled && !item.isSelected;
 
-                // The role wraps each row, not the whole list, so a list opened from the header or footer, such as a field's dropdown, keeps its own
+                // The provider wraps each row rather than the whole list, so a list rendered in the header or footer, such as a field's dropdown, keeps its own row roles
                 return (
                     <ListItemOptionRoleContext.Provider value={shouldUseOptionRole}>
                         <ListItemRenderer

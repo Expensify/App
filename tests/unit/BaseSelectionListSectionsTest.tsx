@@ -148,7 +148,6 @@ describe('BaseSelectionList', () => {
                     shouldShowTextInput={!!setSearchText}
                     canSelectMultiple={canSelectMultiple}
                     initiallyFocusedItemKey={focusedKey}
-                    shouldUseOptionRole
                 />
             </OnyxListItemProvider>
         );
@@ -390,7 +389,7 @@ describe('BaseSelectionList', () => {
     });
 
     describe('option role', () => {
-        function renderList(shouldUseOptionRole: boolean, listFooterContent?: React.JSX.Element) {
+        function renderList(shouldUseOptionRole?: boolean, listFooterContent?: React.JSX.Element) {
             return render(
                 <OnyxListItemProvider>
                     <BaseSelectionListWithSections
@@ -412,10 +411,10 @@ describe('BaseSelectionList', () => {
             return mockSections.map((item) => screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}${item.keyForList}`).props.role as unknown);
         }
 
-        it('makes the list a listbox of options when its rows are choices', () => {
-            // Given a single-select list whose rows are choices
+        it('makes the list a listbox of options by default', () => {
+            // Given a single-select list that does not set shouldUseOptionRole, like every picker
             // When it renders
-            renderList(true);
+            renderList();
 
             // Then the list is a listbox and every row is one of its options, so screen readers announce each row's position and selection
             expect(getListboxes()).toHaveLength(1);

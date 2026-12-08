@@ -570,7 +570,6 @@ function ParticipantSearchResults({
 
     return (
         <SelectionListWithSections
-            shouldUseOptionRole
             confirmButtonOptions={{
                 onConfirm: confirmSelection,
                 onConfirmFocusedOption: confirmFocusedOption,

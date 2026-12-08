@@ -27,8 +27,7 @@ function CurrencySelectionList({
     excludedCurrencies = [],
     shouldAllowEmptySelection = false,
     shouldAutoFocusSearchInput = true,
-    canSelectMultiple,
-    addBottomSafeAreaPadding,
+    ...restProps
 }: CurrencySelectionListProps) {
     const {currencyList} = useCurrencyListState();
     const {getCurrencySymbol} = useCurrencyListActions();
@@ -128,9 +127,7 @@ function CurrencySelectionList({
 
     return (
         <SelectionListWithSections
-            shouldUseOptionRole
-            canSelectMultiple={canSelectMultiple}
-            addBottomSafeAreaPadding={addBottomSafeAreaPadding}
+            {...restProps}
             sections={sections}
             ListItem={SingleSelectListItem}
             onSelectRow={onSelect}

@@ -87,7 +87,6 @@ function GroupByPopup({value, defaultValue, sections, shouldShowResetButton, onB
                 hasHeader
             >
                 <SelectionListWithSections
-                    shouldUseOptionRole
                     sections={listSections}
                     shouldSingleExecuteRowSelect
                     ListItem={SingleSelectListItem}

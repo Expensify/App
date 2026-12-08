@@ -63,7 +63,6 @@ There are two main components:
         { title: 'All Contacts', data: allContacts, sectionIndex: 1 },
     ]}
     ListItem={UserListItem}
-    shouldUseOptionRole
     onSelectRow={handleSelectContact}
     shouldShowTextInput
     textInputOptions={{
@@ -74,8 +73,6 @@ There are two main components:
     }}
 />
 ```
-
-`shouldUseOptionRole` is required. Pass `true` when pressing a row picks it: single-select rows are then announced as options with their selected state, and on web the list becomes their listbox, while multi-select rows keep their own role, like a checkbox with its checked state. Pass `false` when the rows are fields that open an editor, like the recipient row on the expense confirmation, so they stay buttons.
 
 ## Pinning the pre-selected item
 
