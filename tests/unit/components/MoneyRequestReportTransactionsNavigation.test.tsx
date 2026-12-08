@@ -12,6 +12,8 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 
+import type {ValueOf} from 'type-fest';
+
 import React from 'react';
 
 /**
@@ -182,10 +184,13 @@ jest.mock('@libs/TransactionThreadNavigationUtils', () => ({
     getReportIDToOpenForExpense: jest.fn(() => 'resolved-descriptor-report'),
 }));
 
-const makeIOUAction = (transactionID: string, {childReportID, reportID}: {childReportID?: string; reportID: string}) => ({
+const makeIOUAction = (
+    transactionID: string,
+    {childReportID, reportID, type = CONST.IOU.REPORT_ACTION_TYPE.CREATE}: {childReportID?: string; reportID: string; type?: ValueOf<typeof CONST.IOU.REPORT_ACTION_TYPE>},
+) => ({
     reportActionID: `action_${transactionID}`,
     actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
-    originalMessage: {IOUTransactionID: transactionID, type: 'create'},
+    originalMessage: {IOUTransactionID: transactionID, type},
     childReportID,
     reportID,
 });
@@ -366,6 +371,26 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
                 // Then the sibling's report actions are fetched first, instead of opening the sibling's report
                 expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rNext'}));
                 expect(Navigation.setParams).not.toHaveBeenCalled();
+            });
+
+            it("opens a sent-money sibling's report once its report actions load", () => {
+                // Given an expense opened as its thread, and a sent-money sibling whose report actions haven't loaded, so
+                // the press waits for them
+                mockRouteReportID.value = 'threadCur';
+                mockState.reportActionsCollection = {};
+                jest.mocked(getReportIDToOpenForExpense).mockReturnValue('rNext');
+                const {rerender} = renderNavigation();
+                press('next-button');
+                expect(Navigation.setParams).not.toHaveBeenCalled();
+
+                // When the fetch returns the sibling's only money request action, a pay action, which isn't a creation action
+                mockState.reportActionsCollection = {
+                    [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}rNext`]: {actionNext: makeIOUAction(NEXT_ID, {reportID: 'rNext', type: CONST.IOU.REPORT_ACTION_TYPE.PAY})},
+                };
+                rerender(<MoneyRequestReportTransactionsNavigation currentTransactionID={CURRENT_ID} />);
+
+                // Then the first press still goes through, instead of waiting for a creation action that will never come
+                expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rNext', anchorTransactionID: NEXT_ID}));
             });
         });
     });

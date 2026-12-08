@@ -437,8 +437,10 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
     const onPrevious = (e: GestureResponderEvent | KeyboardEvent | undefined) =>
         navigateToSibling(e, prevTransactionID, prevTransaction, prevParentReportAction, prevTransactionParentReport, prevThreadReport, hasPrevParentReportActions);
 
-    // Replays a staged press once its parent action arrives, but only if the user is still where they pressed -
+    // Replays a staged press once its parent report's actions arrive, but only if the user is still where they pressed -
     // this screen stays mounted under a pushed RHP, and resuming from there would yank them out with a stale backTo.
+    // The press replays even when no creation action came with them. A sent-money expense only has a pay action, so
+    // waiting for a creation action would leave the press parked, and the resolver falls back to the sibling's report.
     useEffect(() => {
         const pending = pendingSiblingRef.current;
         if (!pending) {
@@ -448,17 +450,17 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
             pendingSiblingRef.current = null;
             return;
         }
-        if (pending.transactionID === nextTransactionID && nextParentReportAction) {
+        if (pending.transactionID === nextTransactionID && (nextParentReportAction || hasNextParentReportActions)) {
             pendingSiblingRef.current = null;
             onNext(undefined);
             return;
         }
-        if (pending.transactionID === prevTransactionID && prevParentReportAction) {
+        if (pending.transactionID === prevTransactionID && (prevParentReportAction || hasPrevParentReportActions)) {
             pendingSiblingRef.current = null;
             onPrevious(undefined);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps -- onNext/onPrevious are rebuilt every render, so listing them would defeat the dependency list
-    }, [isFocused, nextTransactionID, nextParentReportAction, prevTransactionID, prevParentReportAction]);
+    }, [isFocused, nextTransactionID, nextParentReportAction, hasNextParentReportActions, prevTransactionID, prevParentReportAction, hasPrevParentReportActions]);
 
     const canNavigateToPrevious = canResolveSibling(prevTransactionID, prevTransaction, prevParentReportAction);
     const canNavigateToNext = canResolveSibling(nextTransactionID, nextTransaction, nextParentReportAction);
