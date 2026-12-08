@@ -62,8 +62,9 @@ function LinkedActionNotFoundGate({reportActionIDFromRoute}: LinkedActionNotFoun
         selector: isLoadingInitialReportActionsSelector,
     });
     const reportLinkedAction = useReportAction(reportIDFromRoute, reportActionIDFromRoute);
-    // A one-expense report shows its transaction thread's comments inline, so the linked comment can live in that thread
-    const oneTransactionThreadLinkedAction = useOneTransactionThreadLinkedAction(reportIDFromRoute, reportActionIDFromRoute);
+    // A one-expense report shows its transaction thread's comments inline, so the linked comment can live in that thread.
+    // The thread is only searched when the comment isn't one of the report's own actions.
+    const oneTransactionThreadLinkedAction = useOneTransactionThreadLinkedAction(reportIDFromRoute, reportLinkedAction ? undefined : reportActionIDFromRoute);
     const linkedAction = reportLinkedAction ?? oneTransactionThreadLinkedAction;
     const [visibleReportActionsData] = useOnyx(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
 
