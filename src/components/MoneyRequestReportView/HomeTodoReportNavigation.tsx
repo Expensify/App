@@ -1,14 +1,12 @@
 import PrevNextButtons from '@components/PrevNextButtons';
 
 import useAvailableHomeTodoReportIDs from '@hooks/useAvailableHomeTodoReportIDs';
+import usePlayHomeTodoContentSwap from '@hooks/usePlayHomeTodoContentSwap';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import Accessibility from '@libs/Accessibility';
-import {playHomeTodoContentSwap} from '@libs/HomeTodoReportContentSwap';
 import {isHomeTodoPanelMoving, subscribeToHomeTodoPanelMoving} from '@libs/HomeTodoReportTransition';
 import openReportInPlace from '@libs/Navigation/helpers/openReportInPlace';
 
-import {useNavigation, useRoute} from '@react-navigation/native';
 import React, {useSyncExternalStore} from 'react';
 import {View} from 'react-native';
 
@@ -35,9 +33,7 @@ type HomeTodoReportNavigationProps = {
 
 function HomeTodoReportNavigation({reportID, reportIDs, shouldShowCounter}: HomeTodoReportNavigationProps) {
     const styles = useThemeStyles();
-    const route = useRoute();
-    const navigation = useNavigation();
-    const isReduceMotionEnabled = Accessibility.useReducedMotion();
+    const playContentSwap = usePlayHomeTodoContentSwap();
     const availableReportIDs = useAvailableHomeTodoReportIDs(reportID, reportIDs);
     const currentIndex = availableReportIDs.indexOf(reportID);
     // The automatic advance after an action already picked the next report, so paging now would be undone by it.
@@ -47,9 +43,7 @@ function HomeTodoReportNavigation({reportID, reportIDs, shouldShowCounter}: Home
         if (!nextReportID || isHomeTodoPanelMoving()) {
             return;
         }
-        // The report is targeted directly because another screen may be focused by the time the exit ends.
-        const navigatorKey = navigation.getState()?.key;
-        playHomeTodoContentSwap(route.key, direction, () => openReportInPlace(nextReportID, route.key, navigatorKey), isReduceMotionEnabled);
+        playContentSwap(direction, (routeKey, navigatorKey) => openReportInPlace(nextReportID, routeKey, navigatorKey));
     };
 
     if (currentIndex === -1 || availableReportIDs.length < 2) {

@@ -6,9 +6,9 @@ import {makeMutable, withTiming} from 'react-native-reanimated';
 import {scheduleOnRN} from 'react-native-worklets';
 
 /**
- * Plays the light swap when the prev/next arrows of a Home to-do review page to another report. The RHP panel stays in
- * place, and everything inside it fades and shifts a little in the direction of the arrow, so the user can tell the
- * report changed even when it shows without a loading state.
+ * Plays the light swap when the prev/next arrows of a Home to-do review page to another report, or to another expense
+ * in the Home "Review expenses" flow. The RHP panel stays in place, and everything inside it fades and shifts a little
+ * in the direction of the arrow, so the user can tell the report changed even when it shows without a loading state.
  */
 
 const {CONTENT_OFFSET, CONTENT_EXIT_DURATION, CONTENT_ENTER_DURATION, ENTER_FALLBACK_DELAY} = CONST.HOME_TODO_REVIEW_ANIMATION;
@@ -28,9 +28,9 @@ let enterFallbackTimeout: ReturnType<typeof setTimeout> | undefined;
 
 const contentMovingListeners = new Set<() => void>();
 
-/** Whether a swap is moving the content, so the report view applies the content values only then */
-function isHomeTodoContentMoving() {
-    return activeRouteKey !== undefined;
+/** The report screen whose content a swap is moving, so only that screen applies the content values */
+function getHomeTodoContentRouteKey() {
+    return activeRouteKey;
 }
 
 function subscribeToHomeTodoContentMoving(listener: () => void) {
@@ -41,11 +41,10 @@ function subscribeToHomeTodoContentMoving(listener: () => void) {
 }
 
 function setActiveRouteKey(routeKey: string | undefined) {
-    const wasMoving = isHomeTodoContentMoving();
-    activeRouteKey = routeKey;
-    if (wasMoving === isHomeTodoContentMoving()) {
+    if (activeRouteKey === routeKey) {
         return;
     }
+    activeRouteKey = routeKey;
     for (const listener of contentMovingListeners) {
         listener();
     }
@@ -58,9 +57,12 @@ function finishContentSwap(finishedSwapID: number) {
     setActiveRouteKey(undefined);
 }
 
-/** Moves the next report in, once the report view renders it */
-function playHomeTodoContentEnter() {
-    if (!isEnterPending) {
+/**
+ * Moves the next report in, once the report screen with `routeKey` renders it. Without `routeKey` it moves in whatever
+ * screen is swapping, so the content cannot stay hidden.
+ */
+function playHomeTodoContentEnter(routeKey?: string) {
+    if (!isEnterPending || (routeKey !== undefined && routeKey !== activeRouteKey)) {
         return;
     }
     isEnterPending = false;
@@ -87,7 +89,7 @@ function showNextReportAfterExit(exitingSwapID: number, routeKey: string, enterO
     isEnterPending = true;
     clearTimeout(enterFallbackTimeout);
     // Shows the content again even if the report view never renders a new report, so it cannot stay hidden.
-    enterFallbackTimeout = setTimeout(playHomeTodoContentEnter, ENTER_FALLBACK_DELAY);
+    enterFallbackTimeout = setTimeout(() => playHomeTodoContentEnter(), ENTER_FALLBACK_DELAY);
     showNextReport();
 }
 
@@ -126,11 +128,38 @@ function resetHomeTodoContentSwap(routeKey: string) {
     homeTodoContentTranslateX.set(0);
 }
 
+/** How many mounted views show the content of each report screen */
+const mountedContentCounts = new Map<string, number>();
+
+/**
+ * Registers a view that shows the content of the report screen with `routeKey`, and returns the cleanup that puts the
+ * content back in view once no view of that screen is left. Some screens remount for every report the arrows open,
+ * so the check waits until the replacement view had the chance to mount.
+ */
+function registerHomeTodoContentView(routeKey: string) {
+    mountedContentCounts.set(routeKey, (mountedContentCounts.get(routeKey) ?? 0) + 1);
+    return () => {
+        const count = (mountedContentCounts.get(routeKey) ?? 1) - 1;
+        if (count > 0) {
+            mountedContentCounts.set(routeKey, count);
+            return;
+        }
+        mountedContentCounts.delete(routeKey);
+        setTimeout(() => {
+            if (mountedContentCounts.has(routeKey)) {
+                return;
+            }
+            resetHomeTodoContentSwap(routeKey);
+        }, 0);
+    };
+}
+
 export {
     playHomeTodoContentSwap,
     playHomeTodoContentEnter,
     resetHomeTodoContentSwap,
-    isHomeTodoContentMoving,
+    registerHomeTodoContentView,
+    getHomeTodoContentRouteKey,
     subscribeToHomeTodoContentMoving,
     homeTodoContentOpacity,
     homeTodoContentTranslateX,

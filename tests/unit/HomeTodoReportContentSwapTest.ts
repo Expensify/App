@@ -1,4 +1,4 @@
-import {homeTodoContentOpacity, isHomeTodoContentMoving, playHomeTodoContentEnter, playHomeTodoContentSwap, resetHomeTodoContentSwap} from '@libs/HomeTodoReportContentSwap';
+import {getHomeTodoContentRouteKey, homeTodoContentOpacity, playHomeTodoContentEnter, playHomeTodoContentSwap, resetHomeTodoContentSwap} from '@libs/HomeTodoReportContentSwap';
 
 type TimingCallback = (finished: boolean) => void;
 
@@ -71,7 +71,7 @@ describe('HomeTodoReportContentSwap', () => {
         mockTimingCallbacks.at(2)?.(true);
 
         // Then the stale completion does not take ownership away, so the latest press still opens its report
-        expect(isHomeTodoContentMoving()).toBe(true);
+        expect(getHomeTodoContentRouteKey()).toBe(ROUTE_KEY);
         expect(latestShowNextReport).toHaveBeenCalledTimes(1);
     });
 
@@ -86,7 +86,26 @@ describe('HomeTodoReportContentSwap', () => {
 
         // Then nothing navigates, because another screen may be on top by now, and the content is visible for the next screen
         expect(showNextReport).not.toHaveBeenCalled();
-        expect(isHomeTodoContentMoving()).toBe(false);
+        expect(getHomeTodoContentRouteKey()).toBeUndefined();
         expect(homeTodoContentOpacity.get()).toBe(1);
+    });
+
+    it('moves the next report in only on the screen that started the swap', () => {
+        // Given an arrow press on one report screen whose exit ended, so its next report waits to move in
+        playHomeTodoContentSwap(ROUTE_KEY, 1, jest.fn(), false);
+        mockTimingCallbacks.at(0)?.(true);
+
+        // When another report screen, such as one under the RHP, renders a new report first
+        playHomeTodoContentEnter('other-route');
+
+        // Then the content stays hidden for the swapping screen, because its next report has not rendered yet
+        expect(homeTodoContentOpacity.get()).toBe(0);
+
+        // When the swapping screen renders its next report
+        playHomeTodoContentEnter(ROUTE_KEY);
+
+        // Then its content moves in, and only that screen applies the content values
+        expect(homeTodoContentOpacity.get()).toBe(1);
+        expect(getHomeTodoContentRouteKey()).toBe(ROUTE_KEY);
     });
 });
