@@ -92,7 +92,7 @@ Use `useOnyx` (from `@hooks/useOnyx`) to read a single key. Use `useOnyxState` (
 
 `useOnyxState` runs one selector over a read-only view of the store, records which keys it read, and re-renders only when the output changes. An output the selector returns exactly as it read it from `state`, such as a record or a collection, is compared by reference only. An object the selector builds is compared by reference first and then with deep equality. Pass `selectorEquality` to compare it another way. Reading `report_1` subscribes to that member only, while reading the `report_` root subscribes to every member.
 
-Inside a `SearchScopeProvider`, a read of a key in `CONST.SEARCH.SNAPSHOT_ONYX_KEYS` comes from the current Search snapshot instead, so the selector depends on the whole snapshot and re-runs on every write to it, whichever member it read. A value that must be the same on every screen, such as one that replaces an Onyx derived value, passes `shouldUseLiveData: true` to read every key live inside Search too.
+Inside a `SearchScopeProvider`, the selector depends on the whole Search snapshot and re-runs on every write to it, whichever member it read. See [`useOnyxState` MUST be imported from `@hooks/useOnyxState`](#--useonyxstate-must-be-imported-from-hooksuseonyxstate) for snapshot reads and `shouldUseLiveData`.
 
 ### - Single-key reads MUST use `useOnyx`
 A selector over one key is what `useOnyx` already does, and its `selector` option narrows the value the same way. `useOnyxState` adds a dependency recorder and a store proxy for no gain, and drops the loading status `useOnyx` returns.
