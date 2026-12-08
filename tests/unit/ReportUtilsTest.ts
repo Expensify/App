@@ -6706,19 +6706,6 @@ describe('ReportUtils', () => {
         });
     });
 
-    describe('parseReportRouteParams', () => {
-        it('returns no reportID when the route repeats reportID in its query', () => {
-            // Given a report link with an unknown sub-path, so its reportID comes from the query, where it is repeated
-            const route = 'r/123/unknown/path?reportID=123&reportID=456';
-
-            // When the route params are parsed
-            const params = parseReportRouteParams(route);
-
-            // Then the repeated reportID, which parses to a list instead of one ID, is not used as a reportID
-            expect(params.reportID).toBe('');
-        });
-    });
-
     describe('getMostRecentlyVisitedReport', () => {
         it('should filter out report without reportID & lastReadTime and return the most recently visited report', () => {
             const reports: Array<OnyxEntry<Report>> = [
@@ -14509,6 +14496,17 @@ describe('ReportUtils', () => {
 
     describe('parseReportRouteParams', () => {
         const testReportID = '123456789';
+
+        it('returns no reportID when the route repeats reportID in its query', () => {
+            // Given a report link with an unknown sub-path, so its reportID comes from the query, where it is repeated
+            const route = 'r/123/unknown/path?reportID=123&reportID=456';
+
+            // When the route params are parsed
+            const params = parseReportRouteParams(route);
+
+            // Then the repeated reportID, which parses to a list instead of one ID, is not used as a reportID
+            expect(params.reportID).toBe('');
+        });
 
         it('should return empty reportID and isSubReportPageRoute as false if the route is not a report route', () => {
             const result = parseReportRouteParams('/concierge');
