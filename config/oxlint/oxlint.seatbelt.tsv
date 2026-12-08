@@ -135,7 +135,6 @@
 "../../src/components/FocusableMenuItem.tsx"	"@typescript-eslint/no-deprecated/MenuItem"	1
 "../../src/components/FocusTrap/FocusTrapContainerElement/index.web.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/components/FocusTrap/FocusTrapForScreen/index.web.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../src/components/FocusTrap/FocusTrapForScreen/index.web.tsx"	"unicorn/prefer-array-some"	1
 "../../src/components/Form/FormProvider.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/components/Form/FormProvider.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	2
 "../../src/components/Form/FormProvider.tsx"	"react-hooks/immutability"	2
@@ -273,7 +272,6 @@
 "../../src/components/Rule/RuleTextBase.tsx"	"no-restricted-imports"	1
 "../../src/components/Rule/TextBase.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	2
 "../../src/components/SAMLLoadingIndicator.tsx"	"@typescript-eslint/no-deprecated/fontSize"	1
-"../../src/components/ScreenWrapper/ScreenVisibilityProvider.tsx"	"unicorn/no-useless-spread"	1
 "../../src/components/Search/FilterComponents/AdvancedFilters/DateFilterContent.tsx"	"no-restricted-imports"	1
 "../../src/components/Search/FilterComponents/AmountFilterInput.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolForm"	1
 "../../src/components/Search/FilterComponents/AmountFilterInput.tsx"	"no-restricted-imports"	1
@@ -538,7 +536,6 @@
 "../../src/libs/actions/Help.ts"	"no-restricted-syntax"	1
 "../../src/libs/actions/HybridApp/index.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/actions/ImportTransactions.ts"	"no-restricted-syntax"	1
-"../../src/libs/actions/Insights.ts"	"unicorn/no-useless-spread"	1
 "../../src/libs/actions/IOU/BulkEdit.ts"	"@typescript-eslint/no-unsafe-type-assertion"	2
 "../../src/libs/actions/IOU/BulkEdit.ts"	"no-restricted-syntax"	2
 "../../src/libs/actions/IOU/BulkEdit.ts"	"oxc/no-accumulating-spread"	1
@@ -683,7 +680,6 @@
 "../../src/libs/actions/Welcome/OnboardingFlow.ts"	"@typescript-eslint/no-unsafe-type-assertion"	2
 "../../src/libs/API/index.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/API/makeRequest.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../src/libs/API/writeWhenReady.ts"	"unicorn/no-useless-spread"	1
 "../../src/libs/AttendeeUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	3
 "../../src/libs/BankAccountUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/BankAccountUtils.ts"	"unicorn/prefer-array-some"	2
@@ -1321,7 +1317,6 @@
 "../../src/pages/workspace/accounting/intacct/import/SageIntacctAddUserDimensionPage.tsx"	"no-restricted-syntax"	1
 "../../src/pages/workspace/accounting/intacct/import/SageIntacctAddUserDimensionPage.tsx"	"rulesdir/no-default-id-values"	1
 "../../src/pages/workspace/accounting/intacct/import/SageIntacctMappingsTypePage.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../src/pages/workspace/accounting/intacct/import/SageIntacctMappingsTypePage.tsx"	"unicorn/no-useless-spread"	1
 "../../src/pages/workspace/accounting/intacct/import/SageIntacctToggleMappingsPage.tsx"	"react-hooks/set-state-in-effect"	1
 "../../src/pages/workspace/accounting/netsuite/advanced/DynamicNetSuiteAccountingMethodPage.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/pages/workspace/accounting/netsuite/advanced/NetSuiteAdvancedPage.tsx"	"react/jsx-key"	1
@@ -1418,10 +1413,8 @@
 "../../src/pages/workspace/companyCards/WorkspaceVerifyWorkAccountPage.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	2
 "../../src/pages/workspace/companyCards/WorkspaceVerifyWorkAccountPage.tsx"	"react-hooks/set-state-in-effect"	1
 "../../src/pages/workspace/connections/ConnectionCard.tsx"	"@typescript-eslint/no-deprecated/MenuItem"	1
-"../../src/pages/workspace/connections/ConnectionsHRPage.tsx"	"unicorn/no-useless-spread"	1
 "../../src/pages/workspace/connections/ConnectionsMergeProviderCard.tsx"	"@typescript-eslint/no-deprecated/MenuItemWithTopDescription"	1
 "../../src/pages/workspace/connections/ConnectionsMergeProviderCard.tsx"	"@typescript-eslint/no-deprecated/RowMenuItem"	1
-"../../src/pages/workspace/connections/ConnectionsRecruitingPage.tsx"	"unicorn/no-useless-spread"	1
 "../../src/pages/workspace/distanceRates/PolicyDistanceRatesPage.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/pages/workspace/duplicate/utils.ts"	"unicorn/prefer-array-some"	1
 "../../src/pages/workspace/DynamicWorkspaceConfirmationPage.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
@@ -1500,7 +1493,6 @@
 "../../src/stories/TextInput.stories.tsx"	"react-hooks/set-state-in-effect"	1
 "../../src/styles/index.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/styles/index.ts"	"rulesdir/no-raw-typography"	27
-"../../src/styles/index.ts"	"unicorn/no-useless-spread"	1
 "../../src/styles/theme/utils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/styles/utils/autoCompleteSuggestion/index.web.ts"	"no-restricted-syntax"	1
 "../../src/styles/utils/generators/TooltipStyleUtils/isOverlappingAtTop/index.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
@@ -1691,7 +1683,6 @@
 "../../tests/unit/AccountSwitcherSkeletonViewTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/activeSpansSweepOrderTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/AddExistingExpenseTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
-"../../tests/unit/AgentActionTest.ts"	"oxc/no-accumulating-spread"	1
 "../../tests/unit/ApiUtilsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	4
 "../../tests/unit/APIWriteWhenReadyTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	3
 "../../tests/unit/backgroundLocationTrackingTaskTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
@@ -1709,7 +1700,6 @@
 "../../tests/unit/components/HTMLEngineProvider/VictoryChartAttributesParsers.test.ts"	"rulesdir/no-raw-typography"	1
 "../../tests/unit/components/MoneyReportTransactionThreadContext.test.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../tests/unit/ComposerLocalTimeTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
-"../../tests/unit/ConciergeResponseIndicatorTest.ts"	"unicorn/no-useless-spread"	1
 "../../tests/unit/CopyPolicySettingsConfirmTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/CopyPolicySettingsNavigationTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../tests/unit/CopyPolicySettingsUpgradeTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
@@ -1768,7 +1758,6 @@
 "../../tests/unit/IOUAmountSubmissionTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/IOUUtilsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	5
 "../../tests/unit/IOUUtilsTest.ts"	"no-restricted-imports"	1
-"../../tests/unit/keyboard/WebKeyboardUtilsTest.ts"	"unicorn/no-useless-spread"	1
 "../../tests/unit/LastVisitedPathOnBackgroundTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../tests/unit/LHNAvatarPipelineTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	7
 "../../tests/unit/LhnSearchPreviewParityTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
@@ -1830,7 +1819,6 @@
 "../../tests/unit/SearchAutocompleteListTest.tsx"	"import/no-duplicates"	1
 "../../tests/unit/SearchAutocompleteListTest.tsx"	"no-restricted-imports"	1
 "../../tests/unit/searchRouterQuerySpansTest.ts"	"unicorn/no-useless-spread"	1
-"../../tests/unit/SequentialQueueReadGateTest.ts"	"unicorn/no-useless-spread"	1
 "../../tests/unit/SequentialQueueTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../tests/unit/showReportActionNotificationTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	3
 "../../tests/unit/SidebarLinksTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
