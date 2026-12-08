@@ -5,10 +5,10 @@ import useStyleUtils from '@hooks/useStyleUtils';
 
 import FontUtils from '@styles/utils/FontUtils';
 
-import type {CustomRendererProps, TPhrasing, TText} from 'react-native-render-html';
+import type {CustomRendererProps, TPhrasing, TText} from '@native-html/render';
 
+import {splitBoxModelStyle} from '@native-html/render';
 import React from 'react';
-import {splitBoxModelStyle} from 'react-native-render-html';
 
 type CodeRendererProps = CustomRendererProps<TText | TPhrasing> & {
     key?: string;

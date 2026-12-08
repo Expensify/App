@@ -14,6 +14,8 @@ import ROUTES from '@src/ROUTES';
 
 import type {ValueOf} from 'type-fest';
 
+import {de} from 'date-fns/locale/de';
+import {enUS} from 'date-fns/locale/en-US';
 import {Str} from 'expensify-common';
 import Onyx from 'react-native-onyx';
 
@@ -2641,6 +2643,48 @@ describe('ReportActionsUtils', () => {
 
             // Then the employee sees it in the report
             expect(isVisible).toBe(true);
+        });
+
+        it('should write the delivery estimate the way the language does', async () => {
+            // cspell:ignore Zahlung freigegeben werden voraussichtlich eingehen
+            // Given a Wise release action with a delivery estimate, read by a German user
+            await IntlStore.load(CONST.LOCALES.DE);
+            const action: Parameters<typeof ReportActionsUtils.getMessageOfOldDotReportAction>[1] = {
+                reportActionID: '1',
+                created: '2026-08-10 00:00:00.000',
+                actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_RELEASED,
+                originalMessage: {expectedDate: '2026-08-20'},
+            };
+
+            // When the message is built
+            const message = ReportActionsUtils.getMessageOfOldDotReportAction(translateLocal, action);
+
+            // Then the date puts the day first and names the month in German, instead of the English "August 20, 2026"
+            expect(message).toBe('Zahlung freigegeben, die Gelder werden voraussichtlich bis zum 20. August 2026 eingehen.');
+        });
+    });
+
+    describe('getActionableCardFraudAlertMessage', () => {
+        const fraudAlertAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_ALERT> = {
+            reportActionID: '1',
+            created: '2026-10-05 15:45:00.000',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_ALERT,
+            originalMessage: {cardID: 1, maskedCardNumber: 'XXXXXXXXXXXX1234', triggerAmount: 4200, triggerMerchant: 'Coffee Shop', currency: CONST.CURRENCY.USD},
+        };
+
+        // The tests run in UTC, so reading `created` as UTC keeps the shown time the same as the stored one
+        const getLocalDateFromDatetime = (datetime?: string) => new Date(`${datetime ?? ''}Z`);
+
+        it.each([
+            ['English', enUS, 'Oct 5, 2026, 3:45 PM'],
+            ['German', de, '5. Okt. 2026 15:45'],
+        ])('should write the charge date and time the way %s does', (_, dateFnsLocale, expectedDate) => {
+            // Given a card fraud alert for a charge made on October 5, 2026 at 15:45
+            // When the alert message is built with the language's date-fns locale
+            const message = ReportActionsUtils.getActionableCardFraudAlertMessage(translateLocal, dateFnsLocale, fraudAlertAction, getLocalDateFromDatetime, convertToDisplayString);
+
+            // Then the date and time follow the language's own order and clock, instead of the US order and 12-hour clock for everyone
+            expect(message).toContain(`Coffee Shop - ${expectedDate}`);
         });
     });
 
@@ -9330,16 +9374,6 @@ describe('ReportActionsUtils', () => {
             ).toEqual(['newest', 0]);
         });
 
-        it('skips the concierge greeting action during a forward scan', () => {
-            const visibleReportActions = [makeAction({reportActionID: CONST.CONCIERGE_GREETING_ACTION_ID}), makeAction({reportActionID: 'real-unread'})];
-            expect(
-                getUnreadMarkerReportAction({
-                    ...baseScanParams,
-                    visibleReportActions,
-                }),
-            ).toEqual(['real-unread', 1]);
-        });
-
         it('starts the forward scan at earliestReceivedOfflineMessageIndex', () => {
             const visibleReportActions = [makeAction({reportActionID: 'before-offline'}), makeAction({reportActionID: 'offline-anchor'})];
             expect(
@@ -10174,23 +10208,6 @@ describe('ReportActionsUtils', () => {
             const older = conciergeComment('100', '2026-09-01 00:00:00.000');
             const newer = conciergeComment('200', '2026-09-02 00:00:00.000');
             expect(ReportActionsUtils.getLatestConciergeFeedbackActionID([newer, older], persisted([newer, older]))).toBe('200');
-        });
-
-        it('shows nothing when the newest Concierge comment is the client-built greeting', () => {
-            const greeting = conciergeComment(String(CONST.CONCIERGE_GREETING_ACTION_ID), '2026-09-03 00:00:00.000');
-            const real = conciergeComment('200', '2026-09-02 00:00:00.000');
-            expect(ReportActionsUtils.getLatestConciergeFeedbackActionID([greeting, real], persisted([real]))).toBeUndefined();
-        });
-
-        it('uses the real comment when the greeting sits below it, as the session list orders them', () => {
-            const real = conciergeComment('200', '2026-09-04 00:00:00.000');
-            const greeting = conciergeComment(String(CONST.CONCIERGE_GREETING_ACTION_ID), '2026-09-03 00:00:00.000');
-            expect(ReportActionsUtils.getLatestConciergeFeedbackActionID([real, greeting], persisted([real]))).toBe('200');
-        });
-
-        it('returns undefined when the greeting is the only Concierge comment', () => {
-            const greeting = conciergeComment(String(CONST.CONCIERGE_GREETING_ACTION_ID), '2026-09-03 00:00:00.000');
-            expect(ReportActionsUtils.getLatestConciergeFeedbackActionID([greeting], persisted([]))).toBeUndefined();
         });
 
         it('shows nothing while a Concierge draft streams, then moves to it once it lands in Onyx', () => {
