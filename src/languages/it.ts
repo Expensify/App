@@ -529,8 +529,6 @@ const translations: TranslationDeepObject<typeof en> = {
         vacationDelegate: 'Delega ferie',
         expensifyLogo: 'Logo Expensify',
         concierge: {
-            greeting: 'Ciao, come posso aiutarti?',
-            showHistory: 'Mostra cronologia',
             subtitle: 'Il tuo assistente AI personale',
             welcomeDescription: 'Concierge può rispondere a domande, aggiornare spese e altro ancora.',
             viewChatHistory: 'Mostra cronologia chat',
@@ -596,6 +594,8 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Importo',
         submitter: 'Mittente',
         clearField: (fieldName: string) => `Cancella ${fieldName}`,
+        merchants: 'Esercenti',
+        spenders: 'Utenti che spendono',
         previousExpense: 'Spesa precedente',
         nextExpense: 'Spesa successiva',
         previousReport: 'Report precedente',
@@ -1200,6 +1200,8 @@ const translations: TranslationDeepObject<typeof en> = {
             allReportsApproved: 'Hai completato tutte le tue attività di approvazione. Ottimo lavoro.',
             allReportsPaid: 'Hai completato tutte le tue attività di pagamento. Ottimo lavoro.',
             allReportsExported: 'Hai completato tutte le tue attività di esportazione. Ottimo lavoro.',
+            reportMarkedAsDone: 'Report contrassegnato come completato',
+            allReportsMarkedAsDone: 'Hai contrassegnato tutti i tuoi report come completati, bel lavoro.',
         },
         upcomingTravel: 'Prossimi viaggi',
         upcomingTravelSection: {
@@ -1289,7 +1291,7 @@ const translations: TranslationDeepObject<typeof en> = {
     },
     insightsPage: {
         headline: {
-            averageExpense: (amount) => `${amount} in media`,
+            averageExpense: (amount: string) => `${amount} per spesa`,
             flaggedExpenses: ({formattedCount}) => ({one: `Su ${formattedCount} spesa`, other: `Su ${formattedCount} spese`}),
             violationCount: ({formattedCount}) => ({one: `${formattedCount} violazione`, other: `${formattedCount} violazioni`}),
             timeToSubmit: (time) => `${time} per inviare`,
@@ -1331,6 +1333,11 @@ const translations: TranslationDeepObject<typeof en> = {
             allApproverAverage: 'Media di tutti gli approvatori',
             allPayerAverage: 'Media di tutti i pagatori',
             allStageAverage: 'Media di tutte le fasi',
+            dailyAverageValue: (amount: string) => `Media giornaliera di ${amount}`,
+            weeklyAverageValue: (amount: string) => `${amount} media settimanale`,
+            monthlyAverageValue: (amount: string) => `${amount} media mensile`,
+            quarterlyAverageValue: (amount: string) => `media trimestrale di ${amount}`,
+            yearlyAverageValue: (amount: string) => `media annua di ${amount}`,
         },
         compliance: 'Conformità',
         runningTotal: 'Totale progressivo',
@@ -1363,7 +1370,6 @@ const translations: TranslationDeepObject<typeof en> = {
             over: (percentage: string) => `${percentage} in più`,
             under: (percentage: string) => `${percentage} in meno`,
             versusMerchantAverage: (amount: string) => `${amount} rispetto alla media di questo esercente`,
-            versusMemberAverage: (amount: string) => `${amount} rispetto alla media di questo membro`,
             versusCategoryAverage: (amount: string) => `${amount} rispetto alla media di questa categoria`,
             versusAverageDay: (amount: string) => `${amount} vs giorno medio`,
             versusAverageWeek: (amount: string) => `${amount} rispetto a una settimana media`,
@@ -1380,6 +1386,7 @@ const translations: TranslationDeepObject<typeof en> = {
             monthAverage: (count: number) => `media di ${count} mesi`,
             quarterAverage: (count: number) => `Media di ${count} trimestri`,
             shareOfTotal: 'Quota del totale',
+            versusSpenderAverage: (amount: string) => `${amount} rispetto alla media di questo utente`,
         },
         generatingAIInsights: 'Generazione di approfondimenti IA in corso...',
         generatingAIInsightsSubtitle: 'Non dovrebbe volerci più di un minuto',
@@ -1404,6 +1411,8 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Spese contrassegnate',
         noFlaggedExpensesInRange: 'Nessuna spesa contrassegnata in questo intervallo',
+        biggestChanges: 'Cambiamenti principali',
+        noSpenderData: 'Nessun dato sugli utenti che spendono per questo periodo.',
         chartEmptyState: {
             noExpenses: 'Nessuna spesa',
             noTaggedExpenses: 'Nessuna spesa con tag',
@@ -1623,6 +1632,7 @@ const translations: TranslationDeepObject<typeof en> = {
             alreadyInLanguage: 'Questa ricevuta è già nella tua lingua.',
             generic: 'Non siamo riusciti a tradurre questa ricevuta. Riprova.',
         },
+        translationCurrency: ({currency}: {currency: string}) => `Valuta: ${currency}`,
     },
     quickAction: {
         scanReceipt: 'Scansiona ricevuta',
@@ -4643,6 +4653,10 @@ ${amount} per ${merchant} - ${date}`,
         subtitle: `Non siamo riusciti a caricare tutti i tuoi dati. Siamo stati informati e stiamo esaminando il problema. Se persiste, contatta`,
         refreshAndTryAgain: 'Aggiorna e riprova',
     },
+    cloudflareChallengeModal: {
+        title: 'Controllo di sicurezza',
+        body: 'Completa il controllo per continuare',
+    },
     smsDeliveryFailurePage: {
         smsDeliveryFailureMessage: (login: string) =>
             `Non siamo riusciti a recapitare i messaggi SMS a ${login}, quindi lo abbiamo sospeso temporaneamente. Prova a convalidare il tuo numero:`,
@@ -7118,6 +7132,19 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
             },
             syncExpensifyCardSettlements: 'Sincronizza le liquidazioni della Carta Expensify',
             settlementAccount: {label: 'Conto di regolamento Carta Expensify', description: 'Scegli il tuo conto di regolamento e creeremo il pagamento in DualEntry.'},
+            settlementStream: {
+                sync: (currency: string) => `Sincronizza le liquidazioni della Carta Expensify in ${currency}`,
+                description: (currency: string) => `Creeremo ogni liquidazione in ${currency} in DualEntry come trasferimento tra i due conti qui sotto.`,
+                selectAccountsFirst: 'Seleziona entrambi i conti per attivare questa opzione.',
+                bankAccount: {
+                    label: (currency: string) => `Conto di regolamento in ${currency}`,
+                    description: (currency: string) => `Scegli il conto bancario in ${currency} da cui vengono pagate le liquidazioni della tua Carta Expensify.`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `Conto della Carta Expensify in ${currency}`,
+                    description: (currency: string) => `Scegli il conto in ${currency} che tiene traccia del saldo della tua Carta Expensify in DualEntry.`,
+                },
+            },
             syncTravelBillingSettlements: 'Sincronizza le liquidazioni della fatturazione di viaggio consolidata',
             travelBillingSettlementAccount: {
                 label: 'Conto di regolamento per la fatturazione di viaggio consolidata',
@@ -8011,7 +8038,7 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
                 deleteFailureMessage: 'Si è verificato un errore durante l’eliminazione dell’aliquota fiscale. Riprova oppure chiedi aiuto a Concierge.',
                 updateFailureMessage: 'Si è verificato un errore durante l’aggiornamento dell’aliquota fiscale. Riprova oppure chiedi aiuto a Concierge.',
                 createFailureMessage: 'Si è verificato un errore durante la creazione dell’aliquota fiscale. Riprova oppure chiedi aiuto a Concierge.',
-                updateTaxClaimableFailureMessage: 'La parte recuperabile deve essere inferiore all’importo della tariffa chilometrica',
+                updateTaxClaimableFailureMessage: 'La parte rimborsabile non può essere superiore all’importo della tariffa chilometrica',
             },
             deleteTaxConfirmation: 'Sei sicuro di voler eliminare questa imposta?',
             deleteMultipleTaxConfirmation: (taxAmount: number) => `Sei sicuro di voler eliminare ${taxAmount} imposte?`,
@@ -8835,6 +8862,8 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                 nameRequired: 'Il nome è obbligatorio.',
                 startDateMustBeBeforeEndDate: 'La data di inizio deve essere precedente alla data di fine',
                 amountRequired: "L'importo è obbligatorio.",
+                taxReclaimableRequired: 'È obbligatorio indicare l’importo su cui l’imposta è recuperabile.',
+                taxReclaimableMoreThanRate: (rate: string) => `L’imposta recuperabile non può essere superiore alla tariffa (${rate}).`,
             },
             amountPerUnit: (unit: string) => `Importo per ${unit}`,
             startDate: 'Data di inizio',
@@ -8916,6 +8945,16 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                 },
                 governmentRateIndexedQuarterly: (date: string) => `Indicizzato ogni trimestre. Questo è il tasso dal ${date}`,
                 governmentRatePerSwedishMil: (amount: string) => `Skatteverket pubblica per miglio svedese (10 km): ${amount} per miglio per un’auto`,
+                tax: 'Imposta',
+                reclaimVATOnFuel: 'Recupera l’IVA sul carburante',
+                fuelType: 'Tipo di carburante',
+                taxOnlyReclaimableOnFuel: 'L’imposta è rimborsabile solo sul carburante',
+                savingTurnsOnTaxes: 'Il salvataggio attiva le imposte per questo workspace e aggiunge un’aliquota IVA standard (20%).',
+                savingTurnsOffTrackTax: 'Il salvataggio disattiva Tieni traccia delle tasse per tutte le tariffe distanza in questo spazio di lavoro.',
+                addTaxRateInIntegration: (integrationName: string) =>
+                    `Aggiungi un’aliquota fiscale del 20% in ${integrationName} per recuperare l’IVA. La collegheremo automaticamente a queste tariffe.`,
+                savingTurnsOnTaxesOnly: 'Salvando, attivi le imposte per questo spazio di lavoro.',
+                savingAddsUKFuelVATTaxRate: 'Il salvataggio aggiunge un’aliquota IVA standard (20%).',
             },
         },
         editor: {
@@ -9844,6 +9883,8 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                 createRule: 'Crea regola',
                 saveAnyway: 'Salva comunque',
                 checkingRule: 'Verifica della tua regola in corso...',
+                standardRuleExplanation: 'Una regola standard può farlo senza un agente e puoi controllarla prima di salvarla.',
+                useStandardRule: 'Usa regola standard',
                 fallbackBanner:
                     'Questa non è una regola standard, quindi abbiamo creato una regola agente. Le regole agente vengono eseguite quando una spesa o un report viene creato o aggiornato.',
                 fallbackBannerWithExplanation: (explanation: string) =>
@@ -9939,9 +9980,9 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                     historyLimit: 'Le regole non possono risalire così indietro.',
                     useSuggestion: 'Usa il suggerimento',
                     explanationWithSuggestion: (explanation: string) => `${explanation} Prova invece il suggerimento qui sotto:`,
-                    quotedSuggestion: (suggestedPrompt: string) => `"${suggestedPrompt}"`,
-                    createAnyway: 'Crea comunque',
                 },
+                quotedText: (text: string) => `"${text}"`,
+                createAnyway: 'Crea comunque',
             },
             expenseDefaultsTable: {
                 tableColumnType: 'Tipo',
@@ -10365,6 +10406,35 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             },
             travelBillingPayableAccount: {label: 'Conto passivo per fatturazione di viaggio consolidata'},
             missingSettlementAccount: (accountName: string) => `Le regolazioni non verranno sincronizzate finché non scegli ${accountName}.`,
+            exportToMultipleAccounts: "Configura l'esportazione su più conti",
+            cardProgramAccount: {
+                label: 'Conto del programma carte',
+                description: 'Sostituisci il conto della workspace per questi programmi carta.',
+                descriptionLevel2: 'Sostituisci il conto dell’area di lavoro per questo programma di carte.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Tutti i programmi usano il conto predefinito';
+                    }
+                    return {
+                        one: `${count} programma con conto personalizzato`,
+                        other: `${count} programmi con conti personalizzati`,
+                    };
+                },
+            },
+            cardAccount: {
+                label: 'Conto per carta',
+                description: 'Sostituisci il conto del programma per le singole carte.',
+                descriptionLevel2: 'Sostituisci il conto del programma per queste carte.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Tutte le carte usano conti del programma';
+                    }
+                    return {
+                        one: `${count} carta con conto personalizzato`,
+                        other: `${count} carte con conti personalizzati`,
+                    };
+                },
+            },
         },
         odoo: {
             odooSetup: 'Configurazione Odoo',
@@ -11547,6 +11617,13 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             }),
             editMultipleDescription: 'Le modifiche verranno applicate a tutte le spese selezionate e sovrascriveranno qualsiasi valore impostato in precedenza.',
             approve: 'Approva',
+            unapprove: 'Revoca approvazione',
+            unapproveExportedReportsWarning: ({count}: {count: number}) => ({
+                one: '1 di questi report è già stato esportato in un’integrazione contabile. Modificarlo potrebbe causare discrepanze nei dati. Sei sicuro di volerne revocare l’approvazione?',
+                other: `${count} di questi report sono già stati esportati in un’integrazione contabile. Modificarli potrebbe causare discrepanze nei dati. Sei sicuro di volerne revocare l’approvazione?`,
+            }),
+            unapproveMayIncludeExportedReportsWarning:
+                'Alcuni di questi report potrebbero essere già stati esportati in un’integrazione contabile. Modificarli potrebbe causare discrepanze nei dati. Sei sicuro di volerne revocare l’approvazione?',
             pay: 'Paga',
             delete: 'Elimina',
             hold: 'Metti in attesa',
@@ -11704,6 +11781,28 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             searchFilters: 'Filtri di ricerca',
             noFiltersSelected: 'Nessun filtro selezionato',
             anySubmission: 'Qualsiasi invio',
+            travelType: {
+                label: 'Tipo di viaggio',
+                [CONST.SEARCH.TRAVEL_TYPE.FLIGHT]: 'Volo',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL]: 'Hotel',
+                [CONST.SEARCH.TRAVEL_TYPE.CAR]: 'Noleggio auto',
+                [CONST.SEARCH.TRAVEL_TYPE.TRAIN]: 'Binario',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL_BLOCK]: 'Blocco hotel',
+            },
+            travelPlatform: {
+                label: 'Piattaforma di viaggio',
+                [CONST.SEARCH.TRAVEL_PLATFORM.EXPENSIFY_TRAVEL]: 'Expensify Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.AMEX_GBT]: 'Amex GBT/Egencia',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CONCUR]: 'SAP Concur',
+                [CONST.SEARCH.TRAVEL_PLATFORM.NAVAN]: 'Navan',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FCM]: 'FCM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FLIGHT_CENTRE]: 'Flight Centre',
+                [CONST.SEARCH.TRAVEL_PLATFORM.SERKO]: 'Serko',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CTM]: 'CTM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.BCD_TRAVEL]: 'BCD Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
+                [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Altro',
+            },
         },
         display: {
             label: 'Visualizza',
@@ -11783,6 +11882,10 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
         exportedTo: 'Esportato in',
         exportIntegrationAccessibilityLabel: (name: string) => `${name}, integrazione`,
         exportTemplateAccessibilityLabel: (name: string) => `${name}, modello di esportazione`,
+        groupsSelected: () => ({
+            one: '1 gruppo selezionato',
+            other: (count: number) => `${count} gruppi selezionati`,
+        }),
         exportAll: {
             selectAllMatchingItems: 'Seleziona tutti gli elementi corrispondenti',
             allMatchingItemsSelected: 'Tutti gli elementi corrispondenti selezionati',
@@ -11825,6 +11928,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             violationsBySubmitter: 'Violazioni da parte dell’autore dell’invio',
             travel: 'Viaggi',
             trips: 'Viaggi',
+            monthEndClose: 'Chiusura di fine mese',
         },
         mergeReports: {
             title: 'Unisci report',
@@ -13655,6 +13759,7 @@ Ecco una *ricevuta di prova* per mostrarti come funziona:`,
     },
     bulkAction: {
         approvingTitle: 'Approvazione dei report in corso...',
+        unapprovingTitle: 'Revoca dell’approvazione dei report in corso...',
         submittingTitle: 'Invio dei report in corso...',
         payingTitle: 'Contrassegno dei report come pagati in corso...',
         payingWithBankTitle: 'Pagamento delle note spese in corso...',
@@ -13672,6 +13777,10 @@ Ecco una *ricevuta di prova* per mostrarti come funziona:`,
         approvedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Approvati ${doneCount} su ${count} report`,
             other: `Approvati ${doneCount} su ${count} report`,
+        }),
+        unapprovedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `Approvazione revocata per ${doneCount} su ${count} report`,
+            other: `Approvazione revocata per ${doneCount} su ${count} report`,
         }),
         submittedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Inviati ${doneCount} su ${count} report`,
@@ -13718,6 +13827,10 @@ Ecco una *ricevuta di prova* per mostrarti come funziona:`,
         notApprovedBody: ({count}: {count: number}) => ({
             one: '1 report non può essere approvato.',
             other: `${count} report non hanno potuto essere approvati.`,
+        }),
+        notUnapprovedBody: ({count}: {count: number}) => ({
+            one: 'Non è stato possibile revocare l’approvazione di 1 report.',
+            other: `Non è stato possibile revocare l’approvazione di ${count} report.`,
         }),
         notSubmittedBody: ({count}: {count: number}) => ({
             one: '1 report non può essere inviato.',
