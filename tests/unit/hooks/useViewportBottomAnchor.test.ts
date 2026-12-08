@@ -348,4 +348,43 @@ describe('useViewportBottomAnchor on web', () => {
         // Then reopening the keyboard keeps the new end above the composer.
         expect(scrollToOffset).toHaveBeenCalledWith({offset: 2400, animated: false});
     });
+
+    it('keeps a sent message at the end when the composer grows before the scroll to it is reported', () => {
+        // Given a chat at the end with the keyboard open.
+        jest.mocked(ReactNavigation.useIsFocused).mockReturnValue(true);
+        const state = {scroll: 2300, scrollLength: 180, contentLength: 2480};
+        const scrollToOffset = jest.fn();
+        const legendListRef = {current: createMock<LegendListRef>({getState: () => createMock<ReturnType<LegendListRef['getState']>>(state), scrollToOffset})};
+        const {result} = renderHook(() => useWebViewportBottomAnchor({legendListRef, listData: [], listID: 'chat', shouldBeAlignedToTop: false}));
+        act(() => result.current.startViewportAnchor());
+
+        // When LegendList scrolls to the sent message, and the composer shows its two-line placeholder again in the
+        // same frame, before a scroll event reports the new offset.
+        Object.assign(state, {scroll: 2396, scrollLength: 160, contentLength: 2576});
+        act(() => {
+            result.current.preserveViewportBottom(state.scrollLength, jest.fn());
+        });
+
+        // Then the list stays at the new end instead of returning to the end it had before the message.
+        expect(scrollToOffset).toHaveBeenCalledWith({offset: 2416, animated: false});
+    });
+
+    it('keeps the content at the bottom edge for a reader above the end when the offset moved before the resize', () => {
+        // Given a reader 100 pixels above the end with the keyboard open.
+        jest.mocked(ReactNavigation.useIsFocused).mockReturnValue(true);
+        const state = {scroll: 2200, scrollLength: 180, contentLength: 2480};
+        const scrollToOffset = jest.fn();
+        const legendListRef = {current: createMock<LegendListRef>({getState: () => createMock<ReturnType<LegendListRef['getState']>>(state), scrollToOffset})};
+        const {result} = renderHook(() => useWebViewportBottomAnchor({legendListRef, listData: [], listID: 'chat', shouldBeAlignedToTop: false}));
+        act(() => result.current.startViewportAnchor());
+
+        // When the keyboard closes, and the browser has already clamped the offset into the taller viewport's range.
+        Object.assign(state, {scroll: 1980, scrollLength: 500});
+        act(() => {
+            result.current.preserveViewportBottom(state.scrollLength, jest.fn());
+        });
+
+        // Then the message that was at the bottom edge stays there, because the reader was not following the end.
+        expect(scrollToOffset).toHaveBeenCalledWith({offset: 1880, animated: false});
+    });
 });

@@ -119,7 +119,10 @@ function useViewportBottomScrollCorrection({legendListRef, listData, listID}: Us
         }
 
         const maxOffset = Math.max(0, state.contentLength - height);
-        const offset = Math.max(0, Math.min(getAnchoredViewportBottom(viewport) - height, maxOffset));
+        // LegendList can follow the end, for example to a sent message, before its scroll event reaches this hook. The
+        // composer growing back to its two-line placeholder resizes the list in that frame, so keep the new end in view.
+        const isListAtEnd = Math.abs(state.contentLength - state.scroll - viewport.height) <= 1;
+        const offset = isListAtEnd ? maxOffset : Math.max(0, Math.min(getAnchoredViewportBottom(viewport) - height, maxOffset));
         const shouldCorrectOffset = offset !== state.scroll;
         // Consecutive keyboard frames can arrive before native scrolling reports the previous correction.
         recordViewportBottom(height, offset + height, shouldCorrectOffset || !!viewport.awaitingScroll);
