@@ -5800,7 +5800,9 @@ function getUpdatedMemberTravelAccessMessage(translate: LocalizedTranslate, repo
         return getReportActionText(reportAction);
     }
     const {name, email, newValue} = getOriginalMessage(reportAction) ?? {};
-    const displayName = name ?? (email ? formatPhoneNumber(email) : '');
+    const formattedEmail = email ? formatPhoneNumber(email) : '';
+    // An empty name falls back to the member's email so the log still says who changed.
+    const displayName = name?.trim() ? name : formattedEmail;
     if (typeof newValue !== 'boolean' || !displayName) {
         return getReportActionText(reportAction);
     }
