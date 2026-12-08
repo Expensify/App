@@ -159,11 +159,10 @@ function SearchPageNarrow({
     useAndroidBackButtonHandler(handleBackButtonPress);
 
     // The page stays mounted while it swaps one search for another, and the incoming list opens at its top without a
-    // scroll event, so the header is brought back here and the scroll direction starts again from the top.
+    // scroll event, so the header is brought back here.
     useEffect(() => {
         topBarOffset.set(withTiming(StyleUtils.searchHeaderDefaultOffset, {duration: ANIMATION_DURATION_IN_MS}));
-        scrollOffset.set(0);
-    }, [contentQueryJSON?.hash, topBarOffset, scrollOffset, StyleUtils.searchHeaderDefaultOffset]);
+    }, [contentQueryJSON?.hash, topBarOffset, StyleUtils.searchHeaderDefaultOffset]);
 
     const topBarAnimatedStyle = useAnimatedStyle(() => ({
         top: topBarOffset.get(),
