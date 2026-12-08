@@ -25,8 +25,6 @@ const DOMAIN_OR_WORKSPACE_ACCOUNT_ID = 11111111;
 const FEED_NAME = `${CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE}#${DOMAIN_OR_WORKSPACE_ACCOUNT_ID}` as CompanyCardFeedWithDomainID;
 const BANK_NAME = CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE as CompanyCardFeedWithNumber;
 
-const LOADED_METADATA = {status: 'loaded'} as const;
-
 type NoResultsProps = {title?: string; buttons?: Array<{buttonText?: string; buttonAction?: () => void}>};
 const mockNoResultsState = jest.fn<void, [NoResultsProps]>();
 
@@ -136,15 +134,9 @@ function buildCompanyCards({
         companyCardEntries: [],
         workspaceCardFeedsStatus,
         selectedFeed,
-        isInitiallyLoadingFeeds: false,
         isNoFeed,
         isFeedPending: false,
         isFeedAdded: !isNoFeed,
-        onyxMetadata: {
-            cardListMetadata: LOADED_METADATA,
-            allCardFeedsMetadata: LOADED_METADATA,
-            lastSelectedFeedMetadata: LOADED_METADATA,
-        },
     };
 }
 
@@ -337,18 +329,14 @@ describe('WorkspaceCompanyCardsTable unresolved workspace account ID', () => {
     });
 
     it('shows a terminal page error despite unresolved account and initial loading guards and keeps failed retries actionable', async () => {
-        // Given a failed page request without an account ID or hydrated feed/card metadata
+        // Given a failed page request without an account ID or a loaded policy
         const pageKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_PAGE_LOADING_STATE}${POLICY_ID}` as const;
         await Onyx.merge(pageKey, {isLoadingPage: false, hasLoadingError: true});
-        renderTable(
-            {
-                ...buildCompanyCards({workspaceCardFeedsStatus: {}}),
-                isInitiallyLoadingFeeds: true,
-                onyxMetadata: {cardListMetadata: {status: 'loading'}, allCardFeedsMetadata: {status: 'loading'}, lastSelectedFeedMetadata: {status: 'loading'}},
-            },
-            false,
-            {isPolicyLoaded: false, isPageFetchPending: true, domainOrWorkspaceAccountID: CONST.DEFAULT_NUMBER_ID},
-        );
+        renderTable(buildCompanyCards({workspaceCardFeedsStatus: {}}), false, {
+            isPolicyLoaded: false,
+            isPageFetchPending: true,
+            domainOrWorkspaceAccountID: CONST.DEFAULT_NUMBER_ID,
+        });
         await waitForBatchedUpdates();
 
         // When the failed request settles, its retry UI is not hidden by any initial loader

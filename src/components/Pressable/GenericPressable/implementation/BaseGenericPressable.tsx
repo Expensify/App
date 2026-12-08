@@ -13,6 +13,7 @@ import mergeRefs from '@libs/mergeRefs';
 import getRoutePath from '@libs/Navigation/helpers/getRoutePath';
 import {isNewTabOrWindowMousePress} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
 import {notifyPressedTrigger, registerPressable} from '@libs/NavigationFocusReturn';
+import {recordPress} from '@libs/telemetry/frameDrops/frameDropTimeline';
 
 import CONST from '@src/CONST';
 import type {ViewKeyDownEvent} from '@src/types/utils/ReactNativeCompat';
@@ -62,6 +63,7 @@ function GenericPressable({
     forwardedFSClass,
     accessibilityState,
     linkRoute,
+    sentryLabel,
     ...rest
 }: BaseGenericPressableProps) {
     const styles = useThemeStyles();
@@ -134,6 +136,7 @@ function GenericPressable({
             Accessibility.moveAccessibilityFocus(nextFocusRef);
         }
         notifyPressedTrigger(internalRef, focusIdentifier);
+        recordPress(sentryLabel);
         onLongPress(event);
     };
 
@@ -152,6 +155,7 @@ function GenericPressable({
             Accessibility.moveAccessibilityFocus(nextFocusRef);
         }
         notifyPressedTrigger(internalRef, focusIdentifier);
+        recordPress(sentryLabel);
         return onPress(event);
     };
 
@@ -209,7 +213,10 @@ function GenericPressable({
 
         if (isRoleLink && !hasHref && event.nativeEvent.key === CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey) {
             event.preventDefault();
-            onPressHandler(event.nativeEvent);
+
+            // On web the native event is the DOM keyboard event. React Native's own key events are not DOM events, so those press without one.
+            const keyboardEvent = typeof KeyboardEvent !== 'undefined' && event.nativeEvent instanceof KeyboardEvent ? event.nativeEvent : undefined;
+            onPressHandler(keyboardEvent);
         }
     };
 
@@ -252,6 +259,8 @@ function GenericPressable({
             fsClass={forwardedFSClass}
             href={hasHref && linkRoute ? getRoutePath(linkRoute) : undefined}
             {...rest}
+            // Not a typed Pressable prop. Sentry reads it from the props for touch tracking.
+            {...{sentryLabel}}
             onHoverOut={(event) => {
                 if (event?.type === 'pointerenter' || event?.type === 'mouseenter') {
                     return;

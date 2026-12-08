@@ -48,22 +48,20 @@ function SageIntacctMappingsTypePage({route}: SageIntacctMappingsTypePageProps) 
         });
     }
     mappingOptions.push(
-        ...[
-            {
-                value: CONST.SAGE_INTACCT_MAPPING_VALUE.TAG,
-                text: translate('workspace.common.tags'),
-                alternateText: translate('workspace.common.lineItemLevel'),
-                keyForList: CONST.SAGE_INTACCT_MAPPING_VALUE.TAG,
-                isSelected: mappings?.[mappingName] === CONST.SAGE_INTACCT_MAPPING_VALUE.TAG,
-            },
-            {
-                value: CONST.SAGE_INTACCT_MAPPING_VALUE.REPORT_FIELD,
-                text: translate('workspace.common.reportFields'),
-                alternateText: translate('workspace.common.reportLevel'),
-                keyForList: CONST.SAGE_INTACCT_MAPPING_VALUE.REPORT_FIELD,
-                isSelected: mappings?.[mappingName] === CONST.SAGE_INTACCT_MAPPING_VALUE.REPORT_FIELD,
-            },
-        ],
+        {
+            value: CONST.SAGE_INTACCT_MAPPING_VALUE.TAG,
+            text: translate('workspace.common.tags'),
+            alternateText: translate('workspace.common.lineItemLevel'),
+            keyForList: CONST.SAGE_INTACCT_MAPPING_VALUE.TAG,
+            isSelected: mappings?.[mappingName] === CONST.SAGE_INTACCT_MAPPING_VALUE.TAG,
+        },
+        {
+            value: CONST.SAGE_INTACCT_MAPPING_VALUE.REPORT_FIELD,
+            text: translate('workspace.common.reportFields'),
+            alternateText: translate('workspace.common.reportLevel'),
+            keyForList: CONST.SAGE_INTACCT_MAPPING_VALUE.REPORT_FIELD,
+            isSelected: mappings?.[mappingName] === CONST.SAGE_INTACCT_MAPPING_VALUE.REPORT_FIELD,
+        },
     );
     const selectionOptions: SelectorType[] = mappingOptions;
 

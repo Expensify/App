@@ -18,6 +18,7 @@ import Onyx from 'react-native-onyx';
 
 import type {Option} from './searchOptions';
 
+import {isSelectableTaxRate} from './CategoryTaxRulesUtils';
 import {convertAmountToDisplayString} from './CurrencyUtils';
 import DateUtils from './DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from './ErrorUtils';
@@ -26,7 +27,7 @@ import {getGovernmentRateSeries, isFuelBandGovernmentRate} from './GovernmentRat
 import Log from './Log';
 import {replaceAllDigits} from './MoneyRequestUtils';
 import {generateHexadecimalValue, parseFloatAnyLocale} from './NumberUtils';
-import {getDistanceRateCustomUnit, getRateValueWithDecimals, isTaxTrackingEnabled} from './PolicyUtils';
+import {getDistanceRateCustomUnit, getRateValueWithDecimals, isPolicyTaxEnabled, isPolicyTaxImported, isTaxTrackingEnabled} from './PolicyUtils';
 import StringUtils from './StringUtils';
 import {containsHtmlTag, isRequiredFulfilled} from './ValidationUtils';
 
@@ -90,7 +91,7 @@ function getDistanceRateNameErrorMessage(translate: LocalizedTranslate, error: D
 }
 
 /**
- * Validates a distance rate amount against the same rules as the RHP edit form (format and > 0).
+ * Validates a distance rate amount against the same rules as the RHP edit form (format and >= 0).
  * Returns an error code, or undefined when the value is valid.
  */
 function getDistanceRateValueError(rate: string, toLocaleDigit: (arg: string) => string): DistanceRateValueError | undefined {
@@ -98,11 +99,12 @@ function getDistanceRateValueError(rate: string, toLocaleDigit: (arg: string) =>
     const decimalSeparator = toLocaleDigit('.');
     // Allow one more decimal place for accuracy
     const rateValueRegex = RegExp(String.raw`^-?\d{0,${CONST.IOU.AMOUNT_MAX_LENGTH}}([${getPermittedDecimalSeparator(decimalSeparator)}]\d{0,${CONST.MAX_TAX_RATE_DECIMAL_PLACES}})?$`, 'i');
+    const rateValue = parseFloatAnyLocale(parsedRate);
 
-    if (!rateValueRegex.test(parsedRate) || parsedRate === '') {
+    if (!rateValueRegex.test(parsedRate) || parsedRate === '' || Number.isNaN(rateValue)) {
         return CONST.INPUT_VALIDATION_ERRORS.INVALID;
     }
-    if (parseFloatAnyLocale(parsedRate) <= 0) {
+    if (rateValue < 0) {
         return CONST.INPUT_VALIDATION_ERRORS.TOO_LOW;
     }
 
@@ -134,7 +136,8 @@ function validateRateValue(values: FormOnyxValues<RateValueForm>, toLocaleDigit:
 function validateTaxClaimableValue(values: FormOnyxValues<TaxReclaimableForm>, rate: Rate | undefined, translate: LocalizedTranslate): FormInputErrors<TaxReclaimableForm> {
     const errors: FormInputErrors<TaxReclaimableForm> = {};
 
-    if (rate?.rate && Number(values.taxClaimableValue) >= rate.rate / 100) {
+    // A $0 rate is a real rate with nothing to reclaim, so any value has to be rejected rather than silently dropped on save
+    if (rate?.rate !== undefined && (rate.rate === 0 || Number(values.taxClaimableValue) > rate.rate / 100)) {
         errors.taxClaimableValue = translate('workspace.taxes.error.updateTaxClaimableFailureMessage');
     }
     return errors;
@@ -145,6 +148,8 @@ function validateCreateDistanceRateForm(
     toLocaleDigit: (arg: string) => string,
     translate: LocalizedTranslate,
     existingRateNames: string[],
+    currency?: string,
+    shouldValidateTaxClaimableValue = false,
 ): FormInputErrors<typeof ONYXKEYS.FORMS.POLICY_CREATE_DISTANCE_RATE_FORM> {
     const errors: FormInputErrors<typeof ONYXKEYS.FORMS.POLICY_CREATE_DISTANCE_RATE_FORM> = {};
     const nameError = getDistanceRateNameError(existingRateNames, values.name ?? '');
@@ -164,6 +169,19 @@ function validateCreateDistanceRateForm(
 
     if (values.startDate && values.endDate && values.startDate > values.endDate) {
         errors.startDate = translate('workspace.distanceRates.errors.startDateMustBeBeforeEndDate');
+    }
+
+    if (shouldValidateTaxClaimableValue) {
+        const taxClaimableValue = parseFloat(values.taxClaimableValue ?? '');
+        const rate = parseFloat(values.rate ?? '');
+        if (!taxClaimableValue) {
+            errors.taxClaimableValue = translate('workspace.distanceRates.errors.taxReclaimableRequired');
+        } else if (!errors.rate && taxClaimableValue > rate) {
+            errors.taxClaimableValue = translate(
+                'workspace.distanceRates.errors.taxReclaimableMoreThanRate',
+                convertAmountToDisplayString(rate * CONST.POLICY.CUSTOM_UNIT_RATE_BASE_OFFSET, currency),
+            );
+        }
     }
 
     return errors;
@@ -524,6 +542,40 @@ function getCurrentGovernmentMileageRate(
     return currentRate;
 }
 
+/** The UK fuel-band rates in effect today, one per band, in the order the government data lists the bands. */
+function getCurrentFuelBandGovernmentRates(
+    governmentMileageRates: OnyxEntry<GovernmentMileageRate[]>,
+    currency: string | undefined,
+    today = format(new Date(), CONST.DATE.FNS_FORMAT_STRING),
+): GovernmentMileageRate[] {
+    const currentRates = new Map<string, GovernmentMileageRate>();
+    for (const governmentMileageRate of governmentMileageRates ?? []) {
+        const {sourceRateID, startDate} = governmentMileageRate;
+        if (governmentMileageRate.currency !== currency || !isFuelBandGovernmentRate(sourceRateID) || startDate > today) {
+            continue;
+        }
+        const series = getGovernmentRateSeries(sourceRateID);
+        const currentRate = currentRates.get(series);
+        if (!currentRate || startDate > currentRate.startDate) {
+            currentRates.set(series, governmentMileageRate);
+        }
+    }
+    return [...currentRates.values()];
+}
+
+/** The tax rate VAT on fuel is linked to by default, which is the first enabled 20% rate whatever its name. */
+function getUKFuelVATTaxRateCode(policy: OnyxEntry<Policy>): string | undefined {
+    return Object.entries(policy?.taxRates?.taxes ?? {}).find(([, taxRate]) => isSelectableTaxRate(taxRate) && parseFloat(taxRate.value) === CONST.CUSTOM_UNITS.UK_FUEL_VAT_PERCENTAGE)?.[0];
+}
+
+/**
+ * Whether reclaiming VAT on fuel adds a Standard VAT (20%) tax rate. An integration's next sync deletes tax rates it didn't import, so a workspace that imports them never gets one added.
+ * The fuel bands need a 20% rate, so a government rate adds one even when taxes are already on.
+ */
+function shouldAddUKFuelVATTaxRate(policy: OnyxEntry<Policy>, isReclaimVATOn: boolean, isGovernmentRate: boolean): boolean {
+    return isReclaimVATOn && (!isPolicyTaxEnabled(policy) || isGovernmentRate) && !isPolicyTaxImported(policy) && !getUKFuelVATTaxRateCode(policy);
+}
+
 /** Explains why the Add rate page offers no government rate for this country. An undefined country means "Other country". */
 function getNoGovernmentRateNote(translate: LocalizedTranslate, country: Country | undefined): string {
     if (!country) {
@@ -566,10 +618,7 @@ function getGovernmentRateNote(
     }
 
     if (country === CONST.COUNTRY.BE) {
-        return translate(
-            'workspace.distanceRates.addRatePage.governmentRateIndexedQuarterly',
-            DateUtils.formatWithUTCTimeZone(governmentRate.startDate, CONST.DATE.MONTH_DAY_YEAR_FORMAT, dateFnsLocale),
-        );
+        return translate('workspace.distanceRates.addRatePage.governmentRateIndexedQuarterly', DateUtils.formatToLongDateInUTC(governmentRate.startDate, dateFnsLocale));
     }
 
     if (country === CONST.COUNTRY.SE) {
@@ -877,6 +926,9 @@ export {
     getDefaultEuroDistanceRateCountry,
     getEuroDistanceRateCountryOptions,
     getCurrentGovernmentMileageRate,
+    getCurrentFuelBandGovernmentRates,
+    getUKFuelVATTaxRateCode,
+    shouldAddUKFuelVATTaxRate,
     getNoGovernmentRateNote,
     hasGovernmentRateNote,
     getGovernmentRateNote,
