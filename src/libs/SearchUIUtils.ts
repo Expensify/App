@@ -43,6 +43,8 @@ import type {
     ReportFieldTextKey,
     SearchAmountFilterKeys,
     SearchColumnType,
+    SearchTableColumn,
+    SearchTableRowSlot,
     SearchCustomColumnIds,
     SearchDateFilterKeys,
     SearchDatePreset,
@@ -264,6 +266,7 @@ import {
     VIOLATION_FILTER_VALUES,
 } from './SearchQueryUtils';
 import {expenseStatusActionMapping, getSuggestedSearches, isEligibleForStatus, SEARCH_TYPE_MENU_ICON_NAMES} from './SearchSuggestionUtils';
+import {getTravelPlatformDisplayName, getTravelTypeDisplayName} from './SearchTravelUtils';
 import StringUtils from './StringUtils';
 import tokenizedSearch from './tokenizedSearch';
 import {
@@ -286,7 +289,6 @@ import {
     getMerchant as getTransactionMerchant,
     getTransactionViolations,
     hasDisplayableMCC,
-    hasAppliedCommuterExclusion,
     isDeletedTransaction,
     isManualDistanceRequest,
     isOdometerDistanceRequest,
@@ -358,6 +360,7 @@ type GetReportSectionsParams = {
     reportActions?: Record<string, OnyxTypes.ReportAction[]>;
     queryJSON?: SearchQueryJSON;
     onyxPersonalDetailsList?: OnyxTypes.PersonalDetailsList;
+    accountIDToName?: Record<string, string>;
 };
 
 type GetTransactionSectionsParams = {
@@ -784,6 +787,7 @@ type GetSectionsParams = {
     reportAttributesDerivedValue: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined;
     /** Whether a trip search returns trip rooms, which it only does with the TravelApproval beta */
     shouldReturnTripRooms?: boolean;
+    accountIDToName?: Record<string, string>;
 };
 
 /**
@@ -2001,6 +2005,17 @@ function getLiveOrSnapshotReportActions(
 }
 
 /**
+ * Merges the global personal details list with the search snapshot's one (snapshot entries win).
+ * Memoized by input references: both lists are referentially stable across the getSections recomputes
+ * of a single user action (e.g. PAY), so the expensive spread of two large objects runs once per
+ * actual data change instead of once per recompute.
+ */
+const mergePersonalDetailsLists = memoize(
+    (onyxList: OnyxTypes.PersonalDetailsList | undefined, dataList: OnyxTypes.PersonalDetailsList | undefined): OnyxTypes.PersonalDetailsList => ({...onyxList, ...dataList}),
+    {maxSize: 1, equality: 'shallow', monitoringName: 'SearchUIUtils.mergePersonalDetailsLists'},
+);
+
+/**
  * @private
  * Organizes data into List Sections for display, for the TransactionListItemType of Search Results.
  *
@@ -2044,6 +2059,7 @@ function getTransactionsSections({
     } = classifyAndPreprocess(data);
 
     const personalDetailsMap = new Map(Object.entries(data.personalDetailsList ?? {}));
+    const mergedPersonalDetails = mergePersonalDetailsLists(onyxPersonalDetailsList, data.personalDetailsList);
 
     const transactionsSections: TransactionListItemType[] = [];
 
@@ -2153,6 +2169,7 @@ function getTransactionsSections({
                 holdReportAction: holdReportActionsByTransactionID.get(transactionItem.transactionID),
                 from,
                 to,
+                reportManagerLogin: getLoginByAccountID(report?.managerID, mergedPersonalDetails),
                 formattedFrom,
                 formattedTo: shouldShowBlankTo ? '' : formattedTo,
                 formattedTotal,
@@ -2649,6 +2666,7 @@ function getTaskSections(
     reportNameValuePairs?: OnyxCollection<OnyxTypes.ReportNameValuePairs>,
     reportAttributesDerivedValue?: OnyxTypes.ReportAttributesDerivedValue['reports'],
     queryJSON?: SearchQueryJSON,
+    accountIDToName?: Record<string, string>,
 ): [TaskListItemType[], number] {
     const {shouldShowYearCreated} = shouldShowYear(data);
     const currentQueryJSON = queryJSON ?? getCurrentSearchQueryJSON();
@@ -2669,8 +2687,8 @@ function getTaskSections(
             const report = getReportOrDraftReport({reportID: taskItem.reportID}) ?? taskItem;
             const parentReport = getSearchRowReport(data, taskItem.parentReportID);
 
-            const reportName = StringUtils.lineBreaksToSpaces(Parser.htmlToText(taskItem.reportName));
-            const description = StringUtils.lineBreaksToSpaces(Parser.htmlToText(taskItem.description));
+            const reportName = StringUtils.lineBreaksToSpaces(Parser.htmlToText(taskItem.reportName, {accountIDToName}));
+            const description = StringUtils.lineBreaksToSpaces(Parser.htmlToText(taskItem.description, {accountIDToName}));
 
             const result: TaskListItemType = {
                 ...taskItem,
@@ -3099,17 +3117,6 @@ function getSubmittedDate(reportItem: OnyxTypes.Report, actions: OnyxTypes.Repor
 }
 
 /**
- * Merges the global personal details list with the search snapshot's one (snapshot entries win).
- * Memoized by input references: both lists are referentially stable across the getSections recomputes
- * of a single user action (e.g. PAY), so the expensive spread of two large objects runs once per
- * actual data change instead of once per recompute.
- */
-const mergePersonalDetailsLists = memoize(
-    (onyxList: OnyxTypes.PersonalDetailsList | undefined, dataList: OnyxTypes.PersonalDetailsList | undefined): OnyxTypes.PersonalDetailsList => ({...onyxList, ...dataList}),
-    {maxSize: 1, equality: 'shallow', monitoringName: 'SearchUIUtils.mergePersonalDetailsLists'},
-);
-
-/**
  * @private
  * Organizes data into List Sections grouped by report for display, for the TransactionGroupListItemType of Search Results.
  *
@@ -3131,6 +3138,7 @@ function getReportSections({
     queryJSON,
     onyxPersonalDetailsList,
     convertToDisplayString,
+    accountIDToName,
 }: GetReportSectionsParams): [TransactionGroupListItemType[], number, boolean] {
     const {
         transactionKeys,
@@ -3299,7 +3307,7 @@ function getReportSections({
                     reportIDToTransactions[reportKey].reportName = getIOUReportName(formatPhoneNumber, translate, convertToDisplayString, data, reportIDToTransactions[reportKey]);
                 }
 
-                reportIDToTransactions[reportKey].reportName = StringUtils.lineBreaksToSpaces(Parser.htmlToText(reportIDToTransactions[reportKey].reportName ?? ''));
+                reportIDToTransactions[reportKey].reportName = StringUtils.lineBreaksToSpaces(Parser.htmlToText(reportIDToTransactions[reportKey].reportName ?? '', {accountIDToName}));
             }
         } else if (isTransactionEntry(key)) {
             const transactionItem = {...data[key]};
@@ -3358,6 +3366,7 @@ function getReportSections({
                 policy,
                 from,
                 to,
+                reportManagerLogin: getLoginByAccountID(report?.managerID, mergedPersonalDetails),
                 formattedFrom,
                 formattedTo: shouldShowBlankTo ? '' : formattedTo,
                 formattedTotal,
@@ -4317,6 +4326,7 @@ function getSections({
     optimisticTransactionID,
     reportAttributesDerivedValue,
     shouldReturnTripRooms = false,
+    accountIDToName,
 }: GetSectionsParams): GetSectionsResult {
     if (type === CONST.SEARCH.DATA_TYPES.CHAT) {
         // The count keeps the omitted bill pay actions, because paging compares it with the server offset, which counts them.
@@ -4324,7 +4334,7 @@ function getSections({
         return [omitBillPayReportActionRows(reportActionRows, data), reportActionCount, false];
     }
     if (type === CONST.SEARCH.DATA_TYPES.TASK) {
-        return [...getTaskSections(data, formatPhoneNumber, translate, conciergeReportID, reportNameValuePairs, reportAttributesDerivedValue, queryJSON), false];
+        return [...getTaskSections(data, formatPhoneNumber, translate, conciergeReportID, reportNameValuePairs, reportAttributesDerivedValue, queryJSON, accountIDToName), false];
     }
     if (type === CONST.SEARCH.DATA_TYPES.TRIP && shouldReturnTripRooms) {
         return [...getTripSections(data, formatPhoneNumber, translate), false];
@@ -4347,6 +4357,7 @@ function getSections({
             queryJSON,
             onyxPersonalDetailsList,
             convertToDisplayString,
+            accountIDToName,
         });
     }
 
@@ -5875,6 +5886,11 @@ function isSearchDataLoaded(searchResults: SearchResults | undefined, queryJSON:
     return hasResolved && searchResults?.search?.type === queryJSON?.type && hasMatchingHash;
 }
 
+/** Whether one expense can sit in several groups of this grouping, as an expense with two violations sits in both violation groups. */
+function canGroupsShareExpenses(groupBy: string | undefined): boolean {
+    return groupBy === CONST.SEARCH.GROUP_BY.VIOLATION;
+}
+
 function getStatusOptions(translate: LocalizedTranslate, type: SearchDataTypes, shouldReturnTripRooms = false) {
     switch (type) {
         case CONST.SEARCH.DATA_TYPES.INVOICE:
@@ -6547,6 +6563,20 @@ const FILTER_VIEW_MAP = {
         advancedFilterSentryLabel: CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTER.VIOLATION,
         applySentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.VIOLATION,
     },
+    [CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE]: {
+        labelKey: 'search.filters.travelType.label',
+        icon: 'Plane',
+        filterSentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER.TRAVEL_TYPE,
+        advancedFilterSentryLabel: CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTER.TRAVEL_TYPE,
+        applySentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.TRAVEL_TYPE,
+    },
+    [CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM]: {
+        labelKey: 'search.filters.travelPlatform.label',
+        icon: 'Monitor',
+        filterSentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER.TRAVEL_PLATFORM,
+        advancedFilterSentryLabel: CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTER.TRAVEL_PLATFORM,
+        applySentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.TRAVEL_PLATFORM,
+    },
     [CONST.SEARCH.SYNTAX_FILTER_KEYS.TRANSACTION_STATUS]: {
         labelKey: 'search.filters.transactionStatus.label',
         icon: 'CreditCardHourglass',
@@ -7141,6 +7171,14 @@ function getDisplayValue(
         return form[key]?.map((violationName) => getViolationDisplayName(violationName, translate)).join(', ');
     }
 
+    if (key === FILTER_KEYS.TRAVEL_TYPE || key === FILTER_KEYS.TRAVEL_TYPE_NOT) {
+        return form[key]?.map((travelType) => getTravelTypeDisplayName(travelType, translate)).join(', ');
+    }
+
+    if (key === FILTER_KEYS.TRAVEL_PLATFORM || key === FILTER_KEYS.TRAVEL_PLATFORM_NOT) {
+        return form[key]?.map((travelPlatform) => getTravelPlatformDisplayName(travelPlatform, translate)).join(', ');
+    }
+
     if (key === FILTER_KEYS.MERCHANT) {
         const merchant = form[key];
         if (!merchant) {
@@ -7441,6 +7479,14 @@ function getMultiSelectFilterOptions(
 
     if (filterKey === FILTER_KEYS.IS) {
         return Object.values(CONST.SEARCH.IS_VALUES).map((value) => ({text: translate(`common.${value}`), value}));
+    }
+
+    if (filterKey === FILTER_KEYS.TRAVEL_TYPE) {
+        return Object.values(CONST.SEARCH.TRAVEL_TYPE).map((travelType) => ({text: getTravelTypeDisplayName(travelType, translate), value: travelType}));
+    }
+
+    if (filterKey === FILTER_KEYS.TRAVEL_PLATFORM) {
+        return Object.values(CONST.SEARCH.TRAVEL_PLATFORM).map((travelPlatform) => ({text: getTravelPlatformDisplayName(travelPlatform, translate), value: travelPlatform}));
     }
 
     if (filterKey === FILTER_KEYS.EXPENSE_TYPE) {
@@ -8163,48 +8209,62 @@ function getSettlementStatusBadgeProps(
 }
 
 /**
- * Width of the arrow ending each row. The arrow is a row child rather than a column, so it is counted separately: leave
- * it out and it gets pushed past the edge instead of the table scrolling to reach it.
+ * Widths of the row children that are not data columns: the leading checkbox and the trailing arrow. They take part in
+ * the row's sizing like any column: leave one out and it gets pushed past the edge instead of the table scrolling to
+ * reach it.
  */
-const SEARCH_TABLE_ROW_ARROW_WIDTH = variables.iconSizeNormal;
+const SEARCH_TABLE_ROW_SLOT_WIDTHS: Record<SearchTableRowSlot, number> = {
+    [CONST.SEARCH.TABLE_ROW_SLOTS.SELECTION]: variables.tableCheckboxColumnWidth,
+    [CONST.SEARCH.TABLE_ROW_SLOTS.ARROW]: variables.iconSizeNormal,
+};
+
+/** Whether a table entry is the checkbox or the arrow rather than a data column. */
+function isSearchTableRowSlot(column: SearchTableColumn): column is SearchTableRowSlot {
+    return column in SEARCH_TABLE_ROW_SLOT_WIDTHS;
+}
+
+/** The data columns of a row, without its checkbox and arrow. */
+function getSearchTableDataColumns(columns: SearchTableColumn[]): SearchColumnType[] {
+    return columns.filter((column): column is SearchColumnType => !isSearchTableRowSlot(column));
+}
 
 /**
- * Everything a row spends on something that is not a column: its margin and padding, the leading checkbox, the trailing
- * arrow, and a gap between every adjacent pair of children.
+ * What a row spends around its columns: its margin, and a gap between every adjacent pair of them. The checkbox and the
+ * arrow are columns of their own, so they are counted with the rest instead of here.
  *
  * The column sizing and the horizontal scroller both subtract this from the table, so they share one expression rather
  * than each keeping a copy: the two disagreeing is what makes a table scroll while it still has room, or reserve a band
  * of width at the end of the row that no column ever fills.
  */
 function getSearchTableRowInsetWidth(columnCount: number): number {
-    const {selectionColumnWidth, totalGapWidth, rowMarginWidth, rowPaddingWidth} = getSearchTableRowChromeWidths(columnCount);
+    const {totalGapWidth, rowMarginWidth} = getSearchTableRowChromeWidths(columnCount);
 
-    return selectionColumnWidth + totalGapWidth + rowMarginWidth + rowPaddingWidth;
+    return totalGapWidth + rowMarginWidth;
 }
 
 /**
- * Search row inset in the shape column resizing reads, so resizing works against the same room as the scroller.
- * The checkbox and the trailing arrow count as the selection width, since resizing only sums the row chrome.
+ * Search row inset in the shape column resizing reads, so resizing works against the same room as the scroller. The
+ * checkbox and the arrow are sized as columns of their own, so no selection width is reserved here.
  */
 function getSearchTableRowChromeWidths(columnCount: number): RowChromeWidths {
     return {
-        selectionColumnWidth: variables.tableCheckboxColumnWidth + SEARCH_TABLE_ROW_ARROW_WIDTH,
-        totalGapWidth: (columnCount + 1) * variables.searchTableColumnGap,
+        selectionColumnWidth: 0,
+        totalGapWidth: Math.max(columnCount - 1, 0) * variables.searchTableColumnGap,
         rowMarginWidth: variables.searchTableRowChromeWidth,
         rowPaddingWidth: 0,
     };
 }
 
 function getTableMinWidth(
-    columns: SearchColumnType[],
+    columns: SearchTableColumn[],
     type?: SearchDataTypes,
     isActionColumnWide?: boolean,
-    columnMinWidths?: Partial<Record<SearchColumnType, number>>,
+    columnMinWidths?: Partial<Record<SearchTableColumn, number>>,
     shouldIncludeRowChrome = false,
 ) {
-    // The row lays out the checkbox, then every column, then the trailing arrow, as flex children of one gapped row, so
-    // it spends a gap between each adjacent pair: one more than there are columns. Those gaps, the arrow, the checkbox,
-    // and the row's own margin and padding are all width the table needs on top of the columns themselves.
+    // The row lays out every entry of `columns`, its checkbox and arrow included, as flex children of one gapped row, so
+    // it spends a gap between each adjacent pair: one fewer than there are entries. Those gaps and the row's own margin
+    // are the width the table needs on top of the entries themselves.
     //
     // Off unless a caller asks for it, because it is worth well over 200px on a wide table and so decides whether the
     // table scrolls at all. Only a caller that also passes real column widths has the rest of the arithmetic right;
@@ -8213,6 +8273,12 @@ function getTableMinWidth(
     let minWidth = shouldIncludeRowChrome ? getSearchTableRowInsetWidth(columns.length) : variables.tableCheckboxColumnWidth;
 
     for (const column of columns) {
+        // The estimates below already allow for the checkbox and the arrow, so they only count once the row chrome does.
+        if (isSearchTableRowSlot(column)) {
+            minWidth += shouldIncludeRowChrome ? SEARCH_TABLE_ROW_SLOT_WIDTHS[column] : 0;
+            continue;
+        }
+
         // A caller that knows a column's real minimum passes it in, so use that over the estimate below. The estimates
         // are a second copy of widths that live in the column styles, and several of them are off by 70px or more, so
         // the table scrolls well before it has actually run out of room.
@@ -8507,7 +8573,7 @@ function canChangeWorkspaceOfSearchReport({
     currentUserLogin,
     personalDetails,
 }: CanChangeWorkspaceOfSearchReportParams): boolean {
-    if (!report || !isExpenseReportUtil(report) || reportTransactions?.some(hasAppliedCommuterExclusion)) {
+    if (!report || !isExpenseReportUtil(report)) {
         return false;
     }
     const reportToCheck = liveReport?.isExportedToIntegration === undefined ? report : {...report, isExportedToIntegration: liveReport.isExportedToIntegration};
@@ -8562,18 +8628,19 @@ function canDeleteSearchReport(
     // The delete check needs the report's whole history to see a forward since the last submit, which the snapshot alone may not carry
     const reportActionsArray = Object.values(getReportActionsFromSearchSnapshot(reportID, currentSearchResults, allReportActions, true) ?? {});
     const reportPolicy = currentSearchResults?.[`${ONYXKEYS.COLLECTION.POLICY}${fullReport.policyID}`];
-    return canDeleteMoneyRequestReport(
-        fullReport,
+    return canDeleteMoneyRequestReport({
+        report: fullReport,
         reportTransactions,
-        reportActionsArray,
+        reportActions: reportActionsArray,
         currentUserAccountID,
         rules,
-        getLoginByAccountID(fullReport.ownerAccountID, personalDetails),
-        reportPolicy,
+        reportOwnerLogin: getLoginByAccountID(fullReport.ownerAccountID, personalDetails),
+        reportManagerLogin: getLoginByAccountID(fullReport.managerID, personalDetails),
+        policy: reportPolicy,
         cardList,
-        true,
-        isArchivedReport(currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${fullReport.reportID}`]),
-    );
+        isReportLevelDelete: true,
+        isReportArchived: isArchivedReport(currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${fullReport.reportID}`]),
+    });
 }
 
 function canDeleteSearchTransaction(
@@ -8595,18 +8662,19 @@ function canDeleteSearchTransaction(
     });
 
     const parentReportPolicy = currentSearchResults?.[`${ONYXKEYS.COLLECTION.POLICY}${parentReport?.policyID}`];
-    return canDeleteMoneyRequestReport(
-        parentReport,
-        [transaction],
-        parentReportActions,
+    return canDeleteMoneyRequestReport({
+        report: parentReport,
+        reportTransactions: [transaction],
+        reportActions: parentReportActions,
         currentUserAccountID,
         rules,
-        getLoginByAccountID(parentReport?.ownerAccountID, personalDetails),
-        parentReportPolicy,
+        reportOwnerLogin: getLoginByAccountID(parentReport?.ownerAccountID, personalDetails),
+        reportManagerLogin: getLoginByAccountID(parentReport?.managerID, personalDetails),
+        policy: parentReportPolicy,
         cardList,
-        false,
-        isArchivedReport(currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReportID}`]),
-    );
+        isReportLevelDelete: false,
+        isReportArchived: isArchivedReport(currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReportID}`]),
+    });
 }
 
 function shouldShowDeleteOption(
@@ -8743,6 +8811,7 @@ function isTransactionMatchWithGroupItem(transaction: OnyxTypes.Transaction, gro
 }
 
 export {
+    canGroupsShareExpenses,
     canPolicyAdminChangeApprover,
     getAllMatchingExpenseActionQuery,
     getAllMatchingExportQueryAndExclusions,
@@ -8844,6 +8913,9 @@ export {
     getSearchColumnTranslationKey,
     getSearchTableRowInsetWidth,
     getSearchTableRowChromeWidths,
+    getSearchTableDataColumns,
+    isSearchTableRowSlot,
+    SEARCH_TABLE_ROW_SLOT_WIDTHS,
     getTableMinWidth,
     getGroupColumnWidthFlags,
     getGroupTableScrollLayout,
