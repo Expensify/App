@@ -13,7 +13,7 @@ import {buildDateFormValues} from '@pages/Insights/insightsQueries';
 
 import CONST from '@src/CONST';
 
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 
 import type {InsightsFilterControlsProps} from './insightsControls';
 
@@ -40,6 +40,11 @@ function InsightsFiltersPopup({filters, defaultFilters, onChange, isPolicyAvaila
     const [openRow, setOpenRow] = useState<InsightsFilterRow>();
     const workspaceNames = useFilterWorkspaceValue(filters.policyIDs);
     const {selectedItem: compareItem} = useCompareItems(filters.compare);
+
+    // The popup remounts on every open and close, but the width the date range calendar set lives in the parent and survives a dismissal, so start from the list width.
+    useEffect(() => {
+        setPopoverWidth?.(undefined);
+    }, [setPopoverWidth]);
 
     const goBackToList = () => {
         setPopoverWidth?.(undefined);
