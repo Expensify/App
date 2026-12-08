@@ -1,3 +1,4 @@
+import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import type {OpenReportParams, UpdateCommentParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import type {ApiRequestCommandParameters} from '@libs/API/types';
@@ -264,6 +265,8 @@ function resolveCommentDeletionConflicts<TKey extends OnyxKey>(persistedRequests
             },
         ];
         Onyx.update(rollbackData);
+        // The queued send is dropped before reaching the server, so clear any local Concierge turn waiting for it.
+        AgentZeroOptimisticStore.completeTurn(reportActionID);
     }
 
     return {

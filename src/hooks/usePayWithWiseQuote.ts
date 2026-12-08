@@ -1,7 +1,7 @@
 import {payMoneyRequest} from '@libs/actions/IOU/PayMoneyRequest';
 import type {PayMoneyRequestFunctionParams} from '@libs/actions/IOU/PayMoneyRequest';
 import {getWiseQuote} from '@libs/actions/Wise';
-import {shouldConfirmWiseQuoteBeforePaying} from '@libs/BankAccountUtils';
+import {getBankAccountIDForPayment, shouldConfirmWiseQuoteBeforePaying} from '@libs/BankAccountUtils';
 
 import useWiseQuoteConfirmModal from './useWiseQuoteConfirmModal';
 
@@ -14,30 +14,45 @@ type PayWithWiseQuoteParams = PayMoneyRequestFunctionParams & {
 function usePayWithWiseQuote() {
     const {showWiseQuoteConfirmModal} = useWiseQuoteConfirmModal();
 
-    const payWithWiseQuote = ({onPaymentSent, ...params}: PayWithWiseQuoteParams) => {
+    const payWithoutQuote = ({onPaymentSent, ...params}: PayWithWiseQuoteParams) => {
+        payMoneyRequest(params);
+        onPaymentSent?.();
+    };
+
+    /** Shows the Wise quote for the admin to confirm and pays once they do, also when the backend asked for a quote App didn't expect */
+    const confirmWiseQuoteAndPay = (paymentParams: PayWithWiseQuoteParams) => {
+        const {onPaymentSent, ...params} = paymentParams;
         const iouReport = params.iouReport;
         const reportID = iouReport?.reportID;
-        if (!iouReport || !reportID || !shouldConfirmWiseQuoteBeforePaying(params)) {
-            payMoneyRequest(params);
-            onPaymentSent?.();
+        const bankAccountID = getBankAccountIDForPayment(params);
+        if (!iouReport || !reportID || !bankAccountID) {
+            payWithoutQuote(paymentParams);
             return;
         }
 
         const isPayingUnheldOnly = params.full === false;
-        const getQuote = () => getWiseQuote(iouReport, !isPayingUnheldOnly, params.policy?.globalReimbursementFXPreferCompany);
+        const getQuote = () => getWiseQuote(iouReport, !isPayingUnheldOnly, bankAccountID, params.policy?.globalReimbursementFXPreferCompany);
         getQuote();
         showWiseQuoteConfirmModal({
             reportID,
             isPayingUnheldOnly,
             getNewQuotes: getQuote,
             onConfirm: (wiseQuoteID) => {
-                payMoneyRequest({...params, wiseQuoteID});
+                payMoneyRequest({...params, wiseQuoteID, isPaidFromWiseQuote: true});
                 onPaymentSent?.();
             },
         });
     };
 
-    return {payWithWiseQuote};
+    const payWithWiseQuote = (paymentParams: PayWithWiseQuoteParams) => {
+        if (shouldConfirmWiseQuoteBeforePaying(paymentParams)) {
+            confirmWiseQuoteAndPay(paymentParams);
+            return;
+        }
+        payWithoutQuote(paymentParams);
+    };
+
+    return {payWithWiseQuote, confirmWiseQuoteAndPay};
 }
 
 export default usePayWithWiseQuote;

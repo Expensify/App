@@ -1851,6 +1851,9 @@ type RilletExport = {
 
     /** Accounting method used during export. */
     accountingMethod: ValueOf<typeof COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD>;
+
+    /** Whether missing submitter vendors are automatically created in Rillet during export. */
+    autoCreateVendor: boolean;
 };
 
 /** Offline feedback key for card program account */
@@ -2152,6 +2155,9 @@ type DualEntryExport = {
 
     /** Accounting method used during export. */
     accountingMethod: ValueOf<typeof COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD>;
+
+    /** Whether missing submitter vendors are automatically created in DualEntry during export. */
+    autoCreateVendor: boolean;
 };
 
 /** Offline feedback key for card program account */
@@ -2171,6 +2177,29 @@ type DualEntryAutoSync = {
 
     /** Unique identifier of the automatic synchronization job. */
     jobID?: string | null;
+};
+
+/** Key the backend stores a UK/EU settlement stream under, made of the card program and the currency. */
+type DualEntrySettlementStreamKey = ValueOf<typeof CONST.DUALENTRY_SETTLEMENT_STREAM>;
+
+/** Currency a UK/EU settlement stream settles in. */
+type DualEntrySettlementStreamCurrency = keyof typeof CONST.DUALENTRY_SETTLEMENT_STREAM;
+
+/** The two account settings of a settlement stream that an admin picks from the DualEntry accounts. */
+type DualEntrySettlementStreamAccountSetting = typeof CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID | typeof CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID;
+
+/**
+ * Settings of one UK/EU Expensify Card settlement stream in DualEntry.
+ */
+type DualEntrySettlementStream = {
+    /** Whether the stream's settlements are synced. The backend only accepts true once both accounts are selected. */
+    enabled?: boolean;
+
+    /** Bank account the stream's settlements are paid from. It must be in the stream's currency. */
+    bankAccountID?: string;
+
+    /** Account that tracks the Expensify Card balance the stream's settlements clear. It must be in the stream's currency. */
+    cardAccountID?: string;
 };
 
 /**
@@ -2197,7 +2226,13 @@ type DualEntrySync = {
 
     /** Bank account used for travel billing settlements. */
     travelInvoicingSettlementsBankAccountID: string;
+
+    /** UK/EU Expensify Card settlement streams. US settlements use syncExpensifyCardSettlements and settlementsBankAccountID. */
+    settlementStreams?: Partial<Record<DualEntrySettlementStreamKey, DualEntrySettlementStream>>;
 };
+
+/** Offline feedback key for one setting of a settlement stream */
+type DualEntrySettlementStreamOfflineFeedbackKey = `${typeof CONST.DUALENTRY_CONFIG.SETTLEMENT_STREAM_PREFIX}${DualEntrySettlementStreamKey}_${keyof DualEntrySettlementStream}`;
 
 /**
  * Connection config for DualEntry.
@@ -2230,7 +2265,11 @@ type DualEntryConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Collection of form field errors  */
         errorFields?: OnyxCommon.ErrorFields;
     },
-    DualEntryCodingOfflineFeedbackKeys | DualEntryExportOfflineFeedbackKeys | keyof DualEntryAutoSync | keyof DualEntrySync
+    | DualEntryCodingOfflineFeedbackKeys
+    | DualEntryExportOfflineFeedbackKeys
+    | keyof DualEntryAutoSync
+    | keyof Omit<DualEntrySync, 'settlementStreams'>
+    | DualEntrySettlementStreamOfflineFeedbackKey
 >;
 
 /**
@@ -3617,6 +3656,204 @@ type QBDConnectionConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
     keyof QBDExportConfig
 >;
 
+/**
+ * A company in the connected Odoo database that the connection can sync with.
+ */
+type OdooSubsidiary = {
+    /** Unique identifier of the company. Company IDs repeat across Odoo databases, so it's only unique within one. */
+    id: string;
+
+    name: string;
+
+    /** ISO 4217 code of the currency the company operates in. */
+    currency: string;
+};
+
+/**
+ * Analytic plan retrieved from Odoo. Each plan can import into Expensify as a tag list.
+ */
+type OdooAnalyticPlan = {
+    id: string;
+
+    /** Name of the plan in Odoo, such as Department or Project */
+    name: string;
+};
+
+/**
+ * Purchase tax retrieved from Odoo, which can import into Expensify as a tax rate.
+ */
+type OdooTaxRate = {
+    id: string;
+
+    name: string;
+};
+
+/**
+ * Connection data retrieved from Odoo.
+ */
+type OdooConnectionData = {
+    /** Companies in the connected Odoo database. */
+    subsidiaries?: OdooSubsidiary[];
+
+    /** Analytic plans of the selected company */
+    analyticPlans?: OdooAnalyticPlan[];
+
+    /** Purchase taxes of the selected company. Odoo can return none, in which case the Import page hides the Taxes row. */
+    taxRates?: OdooTaxRate[];
+};
+
+/**
+ * Coding settings for what Odoo imports beyond the chart of accounts.
+ */
+type OdooCoding = {
+    /** Whether each analytic plan, keyed by plan ID, imports as tags. A plan without an entry isn't imported. */
+    fieldMappings?: Record<string, ValueOf<typeof CONST.ODOO_MAPPING_VALUE>>;
+
+    /** Whether Odoo taxes import as tax rates. Off by default. */
+    syncTaxRates: boolean;
+};
+
+/** Offline feedback key for an analytic plan's mapping */
+type OdooCodingFieldMappingsOfflineFeedbackKey = `${typeof CONST.ODOO_CONFIG.FIELD_MAPPING_PREFIX}${string}`;
+
+/**
+ * Automatic synchronization settings for Odoo.
+ */
+type OdooAutoSync = {
+    enabled: boolean;
+
+    jobID?: string | null;
+};
+
+/**
+ * Connection config for Odoo.
+ */
+type OdooConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
+    {
+        /** URL of the connected Odoo database, for example https://acme.odoo.com */
+        url: string;
+
+        /** The ID of the selected company in Odoo */
+        subsidiaryID: string;
+
+        isConfigured: boolean;
+
+        /** Whether accounts that Odoo adds after the first sync import as enabled categories. Missing until the admin first changes it, which means off. */
+        enableNewCategories?: boolean;
+
+        coding?: OdooCoding;
+
+        /** Auto-sync settings, which the Advanced page adds in a later release */
+        autoSync?: OdooAutoSync;
+
+        /** Collection of errors coming from BE */
+        errors?: OnyxCommon.Errors;
+
+        errorFields?: OnyxCommon.ErrorFields;
+    },
+    typeof CONST.ODOO_CONFIG.SUBSIDIARY_ID | typeof CONST.ODOO_CONFIG.ENABLE_NEW_CATEGORIES | typeof CONST.ODOO_CONFIG.SYNC_TAX_RATES | OdooCodingFieldMappingsOfflineFeedbackKey
+>;
+
+/**
+ * The COUNT workspace the connection is authorized for. A COUNT sign-in covers exactly one COUNT workspace.
+ */
+type CountWorkspace = {
+    id: string;
+
+    name: string;
+
+    /** ISO 4217 code of the currency the COUNT workspace operates in. */
+    currency: string;
+
+    country: string;
+};
+
+/**
+ * Chart of accounts entry retrieved from COUNT.
+ */
+type CountAccount = {
+    id: string;
+
+    name: string;
+};
+
+/**
+ * Vendor retrieved from COUNT.
+ */
+type CountVendor = {
+    id: string;
+
+    name: string;
+};
+
+/**
+ * A COUNT tag group, which admins can import as an Expensify tag list.
+ */
+type CountTagGroup = {
+    id: string;
+
+    name: string;
+};
+
+/**
+ * Connection data retrieved from COUNT.
+ */
+type CountConnectionData = {
+    workspace?: CountWorkspace;
+
+    accounts?: CountAccount[];
+
+    vendors?: CountVendor[];
+
+    tagGroups?: CountTagGroup[];
+};
+
+/**
+ * How a COUNT tag group imports into Expensify.
+ */
+type CountMappingValue = ValueOf<typeof CONST.COUNT_MAPPING_VALUE>;
+
+/**
+ * Coding configuration used when importing data from COUNT.
+ */
+type CountCoding = {
+    /** How each COUNT tag group imports into Expensify, keyed by tag group ID. */
+    fieldMappings?: Record<string, CountMappingValue>;
+};
+
+/** Offline feedback key for a tag group's field mapping */
+type CountCodingFieldMappingsOfflineFeedbackKey = `${typeof CONST.COUNT_CONFIG.FIELD_MAPPING_PREFIX}${string}`;
+
+/**
+ * Automatic synchronization settings for COUNT.
+ */
+type CountAutoSync = {
+    enabled: boolean;
+};
+
+/**
+ * Connection config for COUNT. Credentials stay on the server.
+ */
+type CountConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
+    {
+        isConfigured: boolean;
+
+        /** Whether accounts newly created in COUNT are enabled as categories when they're imported */
+        enableNewCategories: boolean;
+
+        coding?: CountCoding;
+
+        /** Auto-sync settings, which the Advanced page adds in a later release */
+        autoSync?: CountAutoSync;
+
+        /** Collection of errors coming from BE */
+        errors?: OnyxCommon.Errors;
+
+        errorFields?: OnyxCommon.ErrorFields;
+    },
+    CountCodingFieldMappingsOfflineFeedbackKey
+>;
+
 /** State of integration connection */
 type Connection<ConnectionData, ConnectionConfig, TLastSync extends ConnectionLastSync = ConnectionLastSync> = {
     lastSync?: TLastSync;
@@ -3664,6 +3901,11 @@ type Connections = {
 
     /** Business Central integration connection */
     [CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: Connection<BusinessCentralConnectionData, BusinessCentralConnectionsConfig>;
+
+    [CONST.POLICY.CONNECTIONS.NAME.ODOO]: Connection<OdooConnectionData, OdooConnectionsConfig>;
+
+    /** COUNT integration connection */
+    [CONST.POLICY.CONNECTIONS.NAME.COUNT]: Connection<CountConnectionData, CountConnectionsConfig>;
 
     /** Gusto integration connection */
     [CONST.POLICY.CONNECTIONS.NAME.GUSTO]: Connection<GustoConnectionData, GustoConnectionConfig>;
@@ -4376,6 +4618,9 @@ type Policy = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Indicates if the Policy ownership change is failed */
         isChangeOwnerFailed?: boolean;
 
+        /** How many workspaces the ownership change took over billing for, when it took over more than this one */
+        changeOwnerPolicyCount?: number;
+
         /** Object containing all policy information necessary to connect with Spotnana */
         travelSettings?: WorkspaceTravelSettings;
 
@@ -4572,6 +4817,12 @@ export type {
     DualEntryExportDate,
     DualEntryVendor,
     DualEntryAccount,
+    DualEntryConnectionData,
+    DualEntrySettlementStream,
+    DualEntrySettlementStreamAccountSetting,
+    DualEntrySettlementStreamCurrency,
+    DualEntrySettlementStreamKey,
+    DualEntrySettlementStreamOfflineFeedbackKey,
     DualEntryExport,
     DualEntryAutoSync,
     DualEntrySync,
@@ -4600,6 +4851,8 @@ export type {
     BusinessCentralSync,
     BusinessCentralBankAccountSettingName,
     BusinessCentralCodingOfflineFeedbackKeys,
+    CountConnectionsConfig,
+    CountMappingValue,
 };
 
 /**
@@ -4615,3 +4868,5 @@ export type {ZohoBooksAutoSync, ZohoBooksCoding, ZohoBooksConnectionsConfig, Zoh
  * @public
  */
 export type {DigitsAutoSync, DigitsCoding, DigitsConnectionsConfig, DigitsExport, DigitsSync};
+
+export type {OdooCoding, OdooConnectionData, OdooConnectionsConfig, OdooSubsidiary};
