@@ -8817,6 +8817,77 @@ function addTransactionAmountToReportTotals(totals: ReportTotals, transaction: T
 }
 
 /**
+ * Calculates the totals Auth gives a report after its expenses move to a workspace in another currency or get repriced.
+ * The original and updated transactions must be in the same order and use expense report amounts.
+ */
+function getPolicyChangeReportTotals({
+    report,
+    originalTransactions,
+    updatedTransactions,
+    sourceCurrency,
+    destinationCurrency,
+}: {
+    report: ReportTotals;
+    originalTransactions: Transaction[];
+    updatedTransactions: Transaction[];
+    sourceCurrency: string | undefined;
+    destinationCurrency: string;
+}): ReportTotals {
+    const isReportCurrencyUnchanged = sourceCurrency === destinationCurrency;
+    const getReportCurrencyAmount = (transaction: Transaction, canUseConversion: boolean): number | undefined => {
+        if (getCurrency(transaction) === destinationCurrency) {
+            if (transaction.amount == null && !hasValidModifiedAmount(transaction)) {
+                return undefined;
+            }
+            return getAmount(transaction, true);
+        }
+        return canUseConversion && transaction.convertedAmount != null ? getConvertedAmount(transaction, true) : undefined;
+    };
+    const hasUnvaluedTransaction = updatedTransactions.some((transaction, index) => {
+        const originalTransaction = originalTransactions[index];
+        const isPriceUnchanged = getAmount(transaction, true) === getAmount(originalTransaction, true) && getCurrency(transaction) === getCurrency(originalTransaction);
+        return getReportCurrencyAmount(transaction, isReportCurrencyUnchanged && isPriceUnchanged) === undefined;
+    });
+    // Unknown FX may already be included in cached totals, or excluded for an expense added offline.
+    // Apply only known differences to that baseline and leave absent subtotals unknown.
+    const shouldAdjustCachedTotals = isReportCurrencyUnchanged && hasUnvaluedTransaction;
+    let newTotals: ReportTotals = shouldAdjustCachedTotals
+        ? {
+              total: report.total,
+              unheldTotal: report.unheldTotal,
+              nonReimbursableTotal: report.nonReimbursableTotal,
+              unheldNonReimbursableTotal: report.unheldNonReimbursableTotal,
+              reimbursableTotal: report.reimbursableTotal,
+              unheldReimbursableTotal: report.unheldReimbursableTotal,
+          }
+        : {total: 0, unheldTotal: 0, nonReimbursableTotal: 0, unheldNonReimbursableTotal: 0, reimbursableTotal: 0, unheldReimbursableTotal: 0};
+
+    for (const [index, transaction] of updatedTransactions.entries()) {
+        const originalTransaction = originalTransactions[index];
+        const isPriceUnchanged = getAmount(transaction, true) === getAmount(originalTransaction, true) && getCurrency(transaction) === getCurrency(originalTransaction);
+        const updatedAmount = getReportCurrencyAmount(transaction, isReportCurrencyUnchanged && isPriceUnchanged);
+        let transactionAmount = updatedAmount;
+        if (shouldAdjustCachedTotals) {
+            if (isPriceUnchanged) {
+                continue;
+            }
+            const originalAmount = getReportCurrencyAmount(originalTransaction, true);
+            if (originalAmount === undefined || updatedAmount === undefined) {
+                continue;
+            }
+            transactionAmount = updatedAmount - originalAmount;
+        }
+        if (transactionAmount === undefined) {
+            continue;
+        }
+
+        // Keep the signed hold and reimbursement subtotals in step with the same contribution or delta.
+        newTotals = addTransactionAmountToReportTotals(newTotals, transaction, -transactionAmount);
+    }
+    return newTotals;
+}
+
+/**
  * Builds the distance rate, violation and Concierge updates that Auth makes when a report's expenses move to another workspace.
  * The transactions must already use expense report amounts.
  */
@@ -9520,57 +9591,13 @@ function buildOptimisticChangePolicyData({
 
     // 7. Repricing can change totals even when the report's output currency stays the same.
     if (destinationCurrency && ((sourceCurrency && sourceCurrency !== destinationCurrency) || hasRepricedTransaction)) {
-        const isReportCurrencyUnchanged = sourceCurrency === destinationCurrency;
-        const getReportCurrencyAmount = (transaction: Transaction, canUseConversion: boolean): number | undefined => {
-            if (getCurrency(transaction) === destinationCurrency) {
-                if (transaction.amount == null && !hasValidModifiedAmount(transaction)) {
-                    return undefined;
-                }
-                return getAmount(transaction, true);
-            }
-            return canUseConversion && transaction.convertedAmount != null ? getConvertedAmount(transaction, true) : undefined;
-        };
-        const hasUnvaluedTransaction = updatedReportTransactions.some((transaction, index) => {
-            const originalTransaction = activeReportTransactions[index];
-            const isPriceUnchanged = getAmount(transaction, true) === getAmount(originalTransaction, true) && getCurrency(transaction) === getCurrency(originalTransaction);
-            return getReportCurrencyAmount(transaction, isReportCurrencyUnchanged && isPriceUnchanged) === undefined;
+        const newTotals = getPolicyChangeReportTotals({
+            report,
+            originalTransactions: activeReportTransactions,
+            updatedTransactions: updatedReportTransactions,
+            sourceCurrency,
+            destinationCurrency,
         });
-        // Unknown FX may already be included in cached totals, or excluded for an expense added offline.
-        // Apply only known differences to that baseline and leave absent subtotals unknown.
-        const shouldAdjustCachedTotals = isReportCurrencyUnchanged && hasUnvaluedTransaction;
-        let newTotals: ReportTotals = shouldAdjustCachedTotals
-            ? {
-                  total: report.total,
-                  unheldTotal: report.unheldTotal,
-                  nonReimbursableTotal: report.nonReimbursableTotal,
-                  unheldNonReimbursableTotal: report.unheldNonReimbursableTotal,
-                  reimbursableTotal: report.reimbursableTotal,
-                  unheldReimbursableTotal: report.unheldReimbursableTotal,
-              }
-            : {total: 0, unheldTotal: 0, nonReimbursableTotal: 0, unheldNonReimbursableTotal: 0, reimbursableTotal: 0, unheldReimbursableTotal: 0};
-
-        for (const [index, transaction] of updatedReportTransactions.entries()) {
-            const originalTransaction = activeReportTransactions[index];
-            const isPriceUnchanged = getAmount(transaction, true) === getAmount(originalTransaction, true) && getCurrency(transaction) === getCurrency(originalTransaction);
-            const updatedAmount = getReportCurrencyAmount(transaction, isReportCurrencyUnchanged && isPriceUnchanged);
-            let transactionAmount = updatedAmount;
-            if (shouldAdjustCachedTotals) {
-                if (isPriceUnchanged) {
-                    continue;
-                }
-                const originalAmount = getReportCurrencyAmount(originalTransaction, true);
-                if (originalAmount === undefined || updatedAmount === undefined) {
-                    continue;
-                }
-                transactionAmount = updatedAmount - originalAmount;
-            }
-            if (transactionAmount === undefined) {
-                continue;
-            }
-
-            // Keep the signed hold and reimbursement subtotals in step with the same contribution or delta.
-            newTotals = addTransactionAmountToReportTotals(newTotals, transaction, -transactionAmount);
-        }
         const {
             total: newTotal,
             unheldTotal: newUnheldTotal,
