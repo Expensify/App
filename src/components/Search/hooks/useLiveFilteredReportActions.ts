@@ -13,7 +13,7 @@ import {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
  * group renders, so the selected output and its equality check stay small.
  */
 function useLiveFilteredReportActions(reportIDs?: Set<string>): Record<string, ReportAction[]> | undefined {
-    const reportActionsKeys = [...(reportIDs ?? [])].map((reportID) => `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
+    const reportActionsKeys = Array.from(reportIDs ?? [], (reportID) => `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
     const selector = (reportActions: Parameters<typeof selectFilteredReportActions>[0]) =>
         reportIDs ? selectFilteredReportActionsForReports(reportActions, reportActionsKeys) : selectFilteredReportActions(reportActions);
     const [liveReportActions] = useOnyxWithoutSnapshots<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS, Record<string, ReportAction[]> | undefined>(ONYXKEYS.COLLECTION.REPORT_ACTIONS, {

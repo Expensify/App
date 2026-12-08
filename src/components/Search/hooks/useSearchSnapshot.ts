@@ -167,6 +167,10 @@ function getReportIDsFromSearchData(data: Partial<SearchResults['data']> | undef
 
 /** Linear check for ID sets; fast-equals deepEqual matches Set members pairwise, which is quadratic. */
 function areReportIDSetsEqual(previous: Set<string>, next: Set<string>): boolean {
+    if (previous === next) {
+        return true;
+    }
+
     if (previous.size !== next.size) {
         return false;
     }
