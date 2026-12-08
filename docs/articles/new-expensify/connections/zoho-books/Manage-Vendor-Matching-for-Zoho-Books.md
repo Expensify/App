@@ -1,6 +1,6 @@
 ---
 title: Manage Vendor Matching for Zoho Books
-description: Learn how Zoho Books vendor matching assigns vendors on non-reimbursable expenses and configure the default company card vendor for Zoho Books exports.
+description: Learn how Zoho Books vendor matching assigns vendors on non-reimbursable expenses and how to configure the default company card vendor for Zoho Books exports.
 keywords: [Zoho Books, vendor matching, expense vendor, non-reimbursable expenses, default vendor for all company cards, employee vendor]
 internalScope: Audience is members and admins of workspaces connected to Zoho Books. Covers vendor selection on expenses, automatic matching, and the default company card vendor used at export.
 order: 4
