@@ -13,12 +13,12 @@ import {navigateToConciergeChat as navigateToConciergeChatAction} from '@userAct
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
+import type {CustomRendererProps, RenderersProps, TPhrasing, TText} from '@native-html/render';
 import type {StyleProp, TextStyle} from 'react-native';
-import type {CustomRendererProps, RenderersProps, TPhrasing, TText} from 'react-native-render-html';
 
+import {TNodeChildrenRenderer, useRendererProps} from '@native-html/render';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import React from 'react';
-import {TNodeChildrenRenderer, useRendererProps} from 'react-native-render-html';
 
 type ConciergeLinkRendererProps = CustomRendererProps<TText | TPhrasing>;
 
@@ -27,7 +27,7 @@ type ConciergeLinkRendererConfig = {
 };
 
 type ConciergeLinkRenderersProps = RenderersProps & {
-    // Custom HTML renderer keys must use hyphenated tag names per react-native-render-html API
+    // Custom HTML renderer keys must use hyphenated tag names per @native-html/render API
     /* eslint-disable @typescript-eslint/naming-convention */
     'concierge-link': ConciergeLinkRendererConfig;
 };
@@ -78,8 +78,9 @@ function ConciergeLinkRenderer({tnode, style}: ConciergeLinkRendererProps) {
 
     return (
         <Text
-            style={[style as TextStyle, linkStyle]}
+            style={[style, linkStyle]}
             onPress={navigateToConciergeChat}
+            sentryLabel={CONST.SENTRY_LABEL.HTML_RENDERER.CONCIERGE_LINK}
             onKeyDown={handleKeyDown}
             suppressHighlighting
             accessible

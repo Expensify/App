@@ -28,6 +28,9 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const MOCK_REPORT: Report = {
     ...createRandomReport(0, undefined),
+
+    // A random report never holds a Wise refusal, so the validator's wiseQuoteError case only runs with one set here
+    wiseQuoteError: {code: CONST.WISE.QUOTE_ERROR_CODE.MAX_AMOUNT, limit: 100000000, limitCurrency: CONST.CURRENCY.GBP, paymentCurrency: CONST.CURRENCY.GBP},
 };
 
 const MOCK_REPORT_ACTION: ReportAction = {
@@ -719,6 +722,28 @@ describe('DebugUtils', () => {
     });
 
     describe('validateTransactionDraftProperty', () => {
+        it.each([true, false, null, undefined])('accepts a saved company card restriction of %s', (forceReimbursable) => {
+            // Given the boolean or absent restriction supplied on an imported expense
+            const comment = DebugUtils.onyxDataToString({forceReimbursable});
+
+            // When the transaction comment is validated in Debug mode
+            const validate = () => DebugUtils.validateTransactionDraftProperty('comment', comment);
+
+            // Then Debug mode accepts the same representation as the backend
+            expect(validate).not.toThrow();
+        });
+
+        it('rejects a feed setting string as a transaction restriction', () => {
+            // Given a feed setting, which is not the representation saved on a transaction
+            const comment = DebugUtils.onyxDataToString({forceReimbursable: CONST.COMPANY_CARDS.FEED_REIMBURSABLE.DEFAULT_YES});
+
+            // When the transaction comment is validated in Debug mode
+            const validate = () => DebugUtils.validateTransactionDraftProperty('comment', comment);
+
+            // Then the invalid transaction metadata is rejected
+            expect(validate).toThrow();
+        });
+
         describe.each(getObjectKeys(MOCK_TRANSACTION))('%s', (key) => {
             it(`${DebugUtils.TRANSACTION_REQUIRED_PROPERTIES.includes(key) ? "throws SyntaxError when 'undefined'" : 'does not throw SyntaxError when "undefined"'}`, () => {
                 if (DebugUtils.TRANSACTION_REQUIRED_PROPERTIES.includes(key)) {
@@ -780,7 +805,7 @@ describe('DebugUtils', () => {
                 new SyntaxError('debug.invalidProperty', {
                     cause: {
                         propertyName: 'accountID',
-                        expectedType: 'number | undefined',
+                        expectedType: 'number | undefined | ""',
                     },
                 }),
             );
@@ -865,6 +890,7 @@ describe('DebugUtils', () => {
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
             });
             expect(reason).toBeNull();
         });
@@ -879,6 +905,7 @@ describe('DebugUtils', () => {
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.hasDraftComment');
         });
@@ -896,6 +923,7 @@ describe('DebugUtils', () => {
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.hasGBR');
         });
@@ -912,6 +940,7 @@ describe('DebugUtils', () => {
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.pinnedByUser');
         });
@@ -932,6 +961,7 @@ describe('DebugUtils', () => {
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.hasAddWorkspaceRoomErrors');
         });
@@ -960,6 +990,7 @@ describe('DebugUtils', () => {
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.isUnread');
         });
@@ -981,6 +1012,7 @@ describe('DebugUtils', () => {
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.isArchived');
         });
@@ -997,6 +1029,7 @@ describe('DebugUtils', () => {
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.isSelfDM');
         });
@@ -1010,6 +1043,7 @@ describe('DebugUtils', () => {
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.isFocused');
         });
@@ -1072,6 +1106,7 @@ describe('DebugUtils', () => {
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.hasRBR');
         });
@@ -1134,6 +1169,7 @@ describe('DebugUtils', () => {
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.hasRBR');
         });
@@ -1148,6 +1184,7 @@ describe('DebugUtils', () => {
                 hasGuidesEmails: false,
                 conciergeReportID: undefined,
                 derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
             });
             expect(reason).toBe('debug.reasonVisibleInLHN.hasRBR');
         });
@@ -1167,6 +1204,7 @@ describe('DebugUtils', () => {
                 conciergeReportID: undefined,
                 hasGuidesEmails: false,
                 derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
                 transactionViolations,
             });
 

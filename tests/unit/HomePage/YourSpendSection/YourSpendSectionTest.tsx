@@ -12,9 +12,8 @@ import ROUTES from '@src/ROUTES';
 import type {CardFeedWithNumber} from '@src/types/onyx/CardFeeds';
 
 import type * as NativeNavigation from '@react-navigation/native';
-import type {ReactNode} from 'react';
 // eslint-disable-next-line no-restricted-imports
-import type {Pressable as RNPressable, Text as RNText, View as RNView} from 'react-native';
+import type {View as RNView} from 'react-native';
 
 import React from 'react';
 
@@ -93,39 +92,6 @@ jest.mock('@pages/home/YourSpendSection/RemainingLimitCircle', () => {
     return MockRemainingLimitCircle;
 });
 
-// `MenuItemWithTopDescription` requires a ScreenWrapper transition context which isn't set up in this
-// unit test. Replace it with a Pressable passthrough that still mounts left/right/title/description
-// content and forwards `onPress` so row-level navigation can be exercised.
-jest.mock('@components/MenuItemWithTopDescription', () => {
-    const {Pressable, Text} = jest.requireActual<{Pressable: typeof RNPressable; Text: typeof RNText}>('react-native');
-    function MockMenuItemWithTopDescription({
-        title,
-        description,
-        rightComponent,
-        leftComponent,
-        onPress,
-    }: {
-        title?: string;
-        description?: string;
-        rightComponent?: ReactNode;
-        leftComponent?: ReactNode;
-        onPress?: () => void;
-    }) {
-        return (
-            <Pressable
-                accessibilityRole="button"
-                onPress={onPress}
-            >
-                {leftComponent}
-                {description ? <Text>{description}</Text> : null}
-                {title ? <Text>{title}</Text> : null}
-                {rightComponent}
-            </Pressable>
-        );
-    }
-    return MockMenuItemWithTopDescription;
-});
-
 jest.mock('@pages/home/YourSpendSection/useYourSpendData', () => {
     const actual: typeof UseYourSpendDataModule = jest.requireActual('@pages/home/YourSpendSection/useYourSpendData');
     return {
@@ -199,16 +165,17 @@ describe('YourSpendSection', () => {
     });
 
     it('navigates to SEARCH_ROOT when the approval row is tapped', () => {
+        // Given a ready approval row with its search query.
         const approvalQuery = 'type:expense status:outstanding from:12345 reimbursable:yes';
         mockHook({
             approvalRowState: YOUR_SPEND_ROW_STATE.READY,
             awaitingApprovalQuery: approvalQuery,
         });
         render(<YourSpendSection />);
-        // Press the row description (translation key surfaces as the text in tests because
-        // useLocalize is mocked to (key) => key).
+        // When the composed row is pressed with a native event.
         const description = screen.getByText('homePage.yourSpend.awaitingApproval');
-        fireEvent.press(description);
+        fireEvent.press(description, {nativeEvent: {}});
+        // Then it navigates to the approval search without an authentication gate.
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: approvalQuery, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}));
     });
 
@@ -297,10 +264,9 @@ describe('YourSpendSection — third-party rows', () => {
         mockHook({cardRows: [thirdPartyRow()]});
         render(<YourSpendSection />);
         const row = screen.getByTestId(`your-spend-card-row-${THIRD_PARTY_CARD_ID}`);
-        // The mock MenuItem renders as a Pressable wrapping a description Text. fireEvent.press
-        // requires a Pressable target, so we press the description text (the card's last four) inside the row.
+        // The composed row requires a native event before forwarding the press to navigation.
         const description = within(row).getByText('9876');
-        fireEvent.press(description);
+        fireEvent.press(description, {nativeEvent: {}});
         expect(Navigation.navigate).toHaveBeenLastCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: THIRD_PARTY_QUERY, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}));
     });
 

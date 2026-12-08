@@ -7,7 +7,7 @@ internalScope: Audience is all Expensify members. Covers how to navigate Expensi
 
 # Navigating New Expensify 
 
-New Expensify uses a consistent navigation layout across web and mobile so you can quickly move between Home, Inbox, Spend, Insights, Workspaces, and Account settings.
+New Expensify uses a consistent navigation layout across web and mobile so you can quickly move between **Home**, **Inbox**, **Spend**, **Insights**, **Workspaces**, and **Account** settings.
 
 This guide explains where to find each tab and what it’s used for.
 
@@ -47,9 +47,9 @@ On mobile, **Account** isn't in the navigation tabs. Select your profile icon to
 
 The **Home** tab is the first screen you see when you sign in.
 
-Use Home to get oriented and see whether anything needs attention. From the Home tab, you can navigate to Inbox, Spend, or Workspaces as needed.
+Use **Home** to get oriented and see whether anything needs attention. From the **Home** tab, you can navigate to **Inbox**, **Spend**, or **Workspaces** as needed.
 
-For a full breakdown of what appears on Home, see the [Expensify Home overview](/articles/new-expensify/getting-started/Expensify-Home-Overview).
+For a full breakdown of what appears on **Home**, see the [Expensify Home overview](/articles/new-expensify/getting-started/Expensify-Home-Overview).
 
 ---
 
@@ -57,7 +57,7 @@ For a full breakdown of what appears on Home, see the [Expensify Home overview](
 
 The **Inbox** tab is where conversations and action-related items are managed.
 
-Use Inbox to:
+Use **Inbox** to:
 
 - Respond to approval requests
 - Comment on reports
@@ -76,7 +76,7 @@ At the top of the **Inbox**, three tabs let you filter your chats:
 
 The **Unread** and **To-dos** tabs show a count badge with the number of chats in each. The badge is hidden when the count is zero.
 
-Your selected tab is remembered, so the Inbox reopens to the same tab the next time you return.
+Your selected tab is remembered, so the **Inbox** reopens to the same tab the next time you return.
 
 ---
 
@@ -89,6 +89,8 @@ From **Spend**, you can:
 - Open **Explore** and choose **Reports** (expense reports), **Expenses**, or **Chats**
 - Use shortcuts such as **Drafts**, **Needs approval**, and **Ready to pay** under **Expense reports**, and **Awaiting export** under **Accounting**
 - Apply filters and narrow results using the **Workspace filter** inside **Filters**
+- Use **To-do** shortcuts such as **Submit**, **Approve**, **Pay**, and **Export**
+- Apply filters and narrow results using **Filters > Workspace**
 
 **Note:** If you chose **Track expenses for my business** or **Organize my personal spending** during onboarding and **Workflows** is disabled on all of your workspaces, the **Drafts**, **Needs approval**, **Ready to pay**, and **Awaiting export** shortcuts don't appear.
 
@@ -98,7 +100,7 @@ From **Spend**, you can:
 
 **Insights** shows charts of your spending, such as **Spend over time**, **Top categories**, **Top merchants**, and **Top spenders**.
 
-Use Insights to see spending trends and what changed at a glance. From any chart, select **More (⋮)** to open matching expenses in **Spend**.
+Use **Insights** to see spending trends and what changed at a glance. From any chart, select **More (⋮)** to open matching expenses in **Spend**.
 
 Learn more about [Insights](/articles/new-expensify/insights/Learn-About-Insights).
 
@@ -106,18 +108,18 @@ Learn more about [Insights](/articles/new-expensify/insights/Learn-About-Insight
 
 ## What the Workspaces tab is used for
 
-The **Workspaces** tab displays all workspaces you are a member of. 
+The **Workspaces** tab displays all active workspaces you are a member of. Billing owners, workspace admins, and auditors can also find archived workspaces by selecting **Workspace status**, then choosing **Archived**.
 
 Workspace admins can open a workspace to manage workspace-level settings.
 
 From **Workspaces**, workspace admins can:
 
 - Create a new workspace
-- Manage members under **Members**
-- Enable features under **More features**
-- Configure workflows
-- Connect accounting integrations under **Connections**
-- Manage categories and tags
+- Manage members under **Workspaces > [workspace name] > Members**
+- Enable features under **Workspaces > [workspace name] > More features**
+- Configure workflows under **Workspaces > [workspace name] > Workflows**
+- Connect accounting integrations under **Workspaces > [workspace name] > Connections**
+- Manage categories and tags under **Workspaces > [workspace name] > Categories** or **Workspaces > [workspace name] > Tags**
 
 Learn how to [create and set up a company workspace](/articles/new-expensify/getting-started/Create-a-company-workspace). 
 
@@ -140,11 +142,11 @@ You can also access:
  - **Help** to access help and support resources, including support contacts
  - **What's new** to view product updates
  - **About** to see app details
- - **Troubleshoot** to run diagnostics or switch to Expensify Classic
+ - **Troubleshoot** to run diagnostics or select **Switch to Expensify Classic** if you're eligible. [Learn who can switch to Expensify Classic](/articles/new-expensify/settings/Switch-between-New-Expensify-and-Expensify-Classic#who-can-switch-between-new-expensify-and-expensify-classic).
  - **Save the world** to explore Expensify.org campaigns
  - **Sign out** to log out of your account
 
-Use Account for personal settings and billing. 
+Use **Account** for personal settings and billing.
 
 ---
 
@@ -152,10 +154,11 @@ Use Account for personal settings and billing.
 
 Workspace admins on a paid plan may have dedicated support contacts assigned to their account, such as an account manager, partner manager, or account executive. These contacts appear directly on the **Help** page so you can quickly start a conversation with them.
 
-1. On web, select **Account** in the navigation tabs. On mobile, select your profile icon.
-2. Select **Help**.
-3. Below **Concierge**, look for your assigned support contacts.
-4. Select a contact to open a direct message with them.
+On web, select **Account > Help** in the navigation tabs on the left.
+
+On mobile, select your profile icon, then select **Help**.
+
+Below **Concierge**, select an assigned support contact to open a direct message with them.
 
 If a support contact has a scheduling link set up, a **Book a call** button also appears next to them here. This works for your account manager, partner manager, and guide. Learn [how to book a call with your support contact](#how-to-book-a-call-with-your-support-contact) below.
 
@@ -178,8 +181,8 @@ The **Book a call** button only appears if the support contact has a scheduling 
 
 In addition to the navigation tabs, you’ll see two primary action buttons:
 
-- The green **Scan** button to scan or manually add an expense.
-- The grey **➕ Create** button to start actions like creating a report, sending money, requesting money, or tracking distance.
+- The **Scan** button to scan or manually add an expense.
+- The **Create** button to start actions like creating a report, sending money, requesting money, or tracking distance.
 
 The **Scan** and **Create** buttons are available from all screens so you can quickly take action.
 
@@ -215,13 +218,13 @@ You can also use keyboard shortcuts on web to jump directly to specific items:
 
 ## How to start an action using Search
 
-You can start common actions from **Search** instead of using the **➕ Create** button.
+You can start common actions from **Search** instead of using the **Create** button.
 
 1. Select the **Search** icon.
 2. Type the name of the action you want to start, such as **Create expense**, **Create report**, **Track distance**, **Start chat**, or **Book travel**. You can also type **go** or **go to** before the name, such as **go to book travel**.
 3. Select the action to start it.
 
-Only the actions available to you appear. **Book travel** appears only when Expensify Travel is enabled on your active workspace, and it opens the same booking tool as the **Book travel** option in the **➕ Create** button.
+Only the actions available to you appear. **Book travel** appears when any of your accessible workspaces has Expensify Travel enabled and set up, just like the **Book travel** option in the **Create** button. If your default workspace has Expensify Travel disabled, either option explains why you can't book travel yet.
 
 Learn how to [enable Expensify Travel on a workspace](/articles/travel/company-setup/Enable-Travel-on-a-Workspace).
 
@@ -261,11 +264,11 @@ Yes. Select the **Search** icon, then type the name of a top-level destination: 
 
 ## Can I book travel from Search?
 
-Yes. Select the **Search** icon, type **Book travel**, then select the **Book travel** result. This opens the same booking tool as the **Book travel** option in the **➕ Create** button.
+Yes. Select the **Search** icon, type **Book travel**, then select the **Book travel** result. This opens the same booking tool as the **Book travel** option in the **Create** button.
 
 ## Why don’t I see Book travel in Search?
 
-**Book travel** appears only when Expensify Travel is enabled on your active workspace. If a different workspace has Expensify Travel enabled, make that workspace active and search again. If no workspace has it enabled, ask a workspace admin to [enable Expensify Travel on a workspace](/articles/travel/company-setup/Enable-Travel-on-a-Workspace).
+**Book travel** appears when any of your accessible workspaces has Expensify Travel enabled and set up. If none do, ask a workspace admin to [enable Expensify Travel on a workspace](/articles/travel/company-setup/Enable-Travel-on-a-Workspace). If your default workspace has Expensify Travel disabled, selecting **Book travel** explains why you can't book travel yet.
 
 ## Where do I manage workspace settings?
 
@@ -273,21 +276,25 @@ In the navigation tabs (on the left on web, on the bottom on mobile), select **W
 
 ## Where do I update my personal profile or billing information?
 
-Personal information is managed under **Account**. On web, select **Account** in the navigation tabs. On mobile, select your profile icon.
+On web, select **Account > Profile** to update your personal information, or **Account > Subscription** to manage billing.
 
-Then select **Profile** to update your personal information, or **Subscription** to manage billing.
+On mobile, select your profile icon, then select **Profile** to update your personal information, or **Subscription** to manage billing.
 
 ## Where did Account go on mobile?
 
 On mobile, **Account** is no longer in the navigation tabs. Select your profile icon to open it.
 
-## What does the green Scan button do?
+<a id="what-does-the-green-scan-button-do"></a>
 
-The green **Scan** button lets you scan or manually add an expense.
+## What does the Scan button do?
 
-## What does the ➕ Create button do?
+The **Scan** button lets you scan or manually add an expense.
 
-The **➕ Create** button starts actions such as creating a report, sending money, requesting money, or tracking distance.
+<a id="what-does-the--create-button-do"></a>
+
+## What does the Create button do?
+
+The **Create** button starts actions such as creating a report, sending money, requesting money, or tracking distance.
 
 ## Why don't I see assigned support contacts on the Help page?
 

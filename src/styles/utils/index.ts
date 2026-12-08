@@ -4,6 +4,7 @@ import {LETTER_AVATAR_COLOR_OPTIONS} from '@libs/Avatars/letterAvatarPalette';
 import {isMobile, isMobileChrome} from '@libs/Browser';
 import getPlatform from '@libs/getPlatform';
 import {hashText} from '@libs/UserUtils';
+import {toDimensionValue, toViewStyle} from '@libs/WebOnlyStyleUtils';
 
 import colors from '@styles/theme/colors';
 import type {ThemeColors} from '@styles/theme/types';
@@ -15,7 +16,7 @@ import type {Dimensions} from '@src/types/utils/Layout';
 import type Nullable from '@src/types/utils/Nullable';
 
 // eslint-disable-next-line no-restricted-imports
-import type {AnimatableNumericValue, Animated, ColorValue, DimensionValue, ImageStyle, PressableStateCallbackType, StyleProp, TextStyle, ViewStyle} from 'react-native';
+import type {Animated, ColorValue, ImageStyle, PressableStateCallbackType, StyleProp, TextStyle, ViewStyle} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 import type {EdgeInsets} from 'react-native-safe-area-context';
 import type {ValueOf} from 'type-fest';
@@ -430,13 +431,21 @@ type SafeAreaPadding = {
     paddingRight: number;
 };
 
+type PlatformSafeAreaPaddingOptions = {
+    /** The share of the bottom and side insets to keep, from 0 to 1. Defaults to the platform's share. */
+    insetsPercentage?: number;
+
+    /** Whether the side inset is a foldable iPhone's vertical bar, read with useHasVerticalBar. The whole side inset is kept then. */
+    hasVerticalBar?: boolean;
+};
+
 /**
  * Takes safe area insets and returns platform specific padding to use for a View
  */
-function getPlatformSafeAreaPadding(insets?: EdgeInsets, insetsPercentageProp?: number): SafeAreaPadding {
+function getPlatformSafeAreaPadding(insets?: EdgeInsets, {insetsPercentage: insetsPercentageOption, hasVerticalBar = false}: PlatformSafeAreaPaddingOptions = {}): SafeAreaPadding {
     const platform = getPlatform();
 
-    let insetsPercentage = insetsPercentageProp;
+    let insetsPercentage = insetsPercentageOption;
     if (insetsPercentage == null) {
         switch (platform) {
             case CONST.PLATFORM.IOS:
@@ -450,11 +459,15 @@ function getPlatformSafeAreaPadding(insets?: EdgeInsets, insetsPercentageProp?: 
         }
     }
 
+    // The trimmed side insets suit an iPhone's notch, which leaves room beside it. On a foldable iPhone the side inset is the
+    // vertical bar, which the status bar and bar items fill, so anything less than the whole inset puts content under them.
+    const sideInsetsPercentage = hasVerticalBar ? 1 : insetsPercentage;
+
     return {
         paddingTop: insets?.top ?? 0,
         paddingBottom: (insets?.bottom ?? 0) * insetsPercentage,
-        paddingLeft: (insets?.left ?? 0) * insetsPercentage,
-        paddingRight: (insets?.right ?? 0) * insetsPercentage,
+        paddingLeft: (insets?.left ?? 0) * sideInsetsPercentage,
+        paddingRight: (insets?.right ?? 0) * sideInsetsPercentage,
     };
 }
 
@@ -487,41 +500,41 @@ function getZoomSizingStyle({imageSize, containerSize, zoomScale, isZoomed, isLo
     if (isZoomed) {
         // When both width and height are smaller than container(modal) size, set the height by multiplying zoomScale if it is zoomed in.
         if (zoomScale >= 1) {
-            return {
+            return toViewStyle({
                 height: `${imageSize.height * zoomScale}px`,
                 width: `${imageSize.width * zoomScale}px`,
-            };
+            });
         }
 
         // If image height and width are bigger than container size, display image with original size because original size is bigger and position absolute.
-        return {
+        return toViewStyle({
             height: `${imageSize.height}px`,
             width: `${imageSize.width}px`,
             top,
             left,
-        };
+        });
     }
 
     // If image is not zoomed in and image size is smaller than container size, display with original size based on offset and position absolute.
     if (zoomScale > 1) {
-        return {
+        return toViewStyle({
             height: `${imageSize.height}px`,
             width: `${imageSize.width}px`,
             top,
             left,
-        };
+        });
     }
 
     // If image is bigger than container size, display full image in the screen with scaled size (fit by container size) and position absolute.
     // top, left offset should be different when displaying long or wide image.
     const scaledTop = `${Math.max((containerSize.height - imageSize.height * zoomScale) / 2, 0)}px`;
     const scaledLeft = `${Math.max((containerSize.width - imageSize.width * zoomScale) / 2, 0)}px`;
-    return {
+    return toViewStyle({
         height: `${imageSize.height * zoomScale}px`,
         width: `${imageSize.width * zoomScale}px`,
         top: scaledTop,
         left: scaledLeft,
-    };
+    });
 }
 
 /**
@@ -529,8 +542,7 @@ function getZoomSizingStyle({imageSize, containerSize, zoomScale, isZoomed, isLo
  */
 function getWidthStyle(width: number | string): ViewStyle & ImageStyle {
     return {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- `DimensionValue` can't type CSS expressions like `calc()`, which react-native-web passes through
-        width: width as DimensionValue,
+        width: toDimensionValue(width),
     };
 }
 
@@ -634,7 +646,7 @@ function getPDFViewStyle(width: number, height: number): Pick<ViewStyle, 'height
     };
 }
 
-function getWidthAndHeightStyle(width: number, height?: number): Pick<ViewStyle, 'height' | 'width'> {
+function getWidthAndHeightStyle(width: number, height?: number): Dimensions {
     return {
         width,
         height: height ?? width,
@@ -734,6 +746,9 @@ type ModalPaddingStylesParams = {
     shouldAddTopSafeAreaPadding: boolean;
     modalContainerStyle: ViewStyle;
     insets: EdgeInsets;
+
+    /** Whether the side inset is a foldable iPhone's vertical bar, read with useHasVerticalBar. The whole side inset is kept then. */
+    hasVerticalBar: boolean;
 };
 
 function getModalPaddingStyles({
@@ -743,8 +758,14 @@ function getModalPaddingStyles({
     shouldAddTopSafeAreaPadding,
     modalContainerStyle,
     insets,
+    hasVerticalBar,
 }: ModalPaddingStylesParams): ViewStyle {
-    const {paddingTop: safeAreaPaddingTop, paddingBottom: safeAreaPaddingBottom, paddingLeft: safeAreaPaddingLeft, paddingRight: safeAreaPaddingRight} = getPlatformSafeAreaPadding(insets);
+    const {
+        paddingTop: safeAreaPaddingTop,
+        paddingBottom: safeAreaPaddingBottom,
+        paddingLeft: safeAreaPaddingLeft,
+        paddingRight: safeAreaPaddingRight,
+    } = getPlatformSafeAreaPadding(insets, {hasVerticalBar});
 
     // use fallback value for safeAreaPaddingBottom to keep padding bottom consistent with padding top.
     // More info: issue #17376
@@ -787,6 +808,15 @@ function getEmojiPickerStyle(isSmallScreenWidth: boolean): ViewStyle {
     };
 }
 
+/**
+ * Sticks a list's header box at minus the height above its column header, so exactly that much scrolls off and leaves
+ * the column header flush against the scroller. `zIndex` lifts it above the rows, which paint later in tree order.
+ * Only for platforms where `canUseCssPositionSticky()` is true.
+ */
+function getStickyListHeaderStyle(scrolledOffHeight: number): ViewStyle {
+    return toViewStyle({position: 'sticky', top: -scrolledOffHeight, zIndex: 1});
+}
+
 function getPaymentMethodMenuWidth(isSmallScreenWidth: boolean): ViewStyle {
     const margin = 20;
     return {
@@ -822,7 +852,7 @@ function combineStyles<T extends AllStyles>(...allStyles: Array<T | T[]>): T[] {
 /**
  * Get variable padding-left as style
  */
-function getPaddingLeft(paddingLeft: number): ViewStyle {
+function getPaddingLeft(paddingLeft: number): Pick<ViewStyle, 'paddingLeft'> {
     return {
         paddingLeft,
     };
@@ -875,9 +905,23 @@ function getVerticalPaddingDiffFromStyle(textInputContainerStyles: ViewStyle): n
         return typeof paddingValue === 'number' ? paddingValue : 0;
     };
 
-    const paddingTop = getNumericPadding(flatStyle?.paddingTop ?? flatStyle.padding);
-    const paddingBottom = getNumericPadding(flatStyle?.paddingBottom ?? flatStyle.padding);
+    const paddingTop = getNumericPadding(flatStyle?.paddingTop ?? flatStyle?.padding);
+    const paddingBottom = getNumericPadding(flatStyle?.paddingBottom ?? flatStyle?.padding);
     return paddingTop - paddingBottom;
+}
+
+/**
+ * Get the padding and border a style puts on each side of its content horizontally
+ */
+function getHorizontalInsetsFromStyle(style: StyleProp<ViewStyle>): {left: number; right: number} {
+    const {padding, paddingHorizontal, paddingLeft, paddingRight, paddingStart, paddingEnd, borderWidth, borderLeftWidth, borderRightWidth, borderStartWidth, borderEndWidth} =
+        StyleSheet.flatten(style) ?? {};
+    const getNumericValue = (value: string | number | Animated.AnimatedNode | null | undefined): number => (typeof value === 'number' ? value : 0);
+
+    return {
+        left: getNumericValue(paddingLeft ?? paddingStart ?? paddingHorizontal ?? padding) + getNumericValue(borderLeftWidth ?? borderStartWidth ?? borderWidth),
+        right: getNumericValue(paddingRight ?? paddingEnd ?? paddingHorizontal ?? padding) + getNumericValue(borderRightWidth ?? borderEndWidth ?? borderWidth),
+    };
 }
 
 /**
@@ -929,8 +973,7 @@ function getMinimumHeight(minHeight: number): ViewStyle {
  */
 function getMinimumWidth(minWidth: number | string): ViewStyle & ImageStyle {
     return {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- `DimensionValue` can't type CSS expressions like `calc()`, which react-native-web passes through
-        minWidth: minWidth as DimensionValue,
+        minWidth: toDimensionValue(minWidth),
     };
 }
 
@@ -1120,7 +1163,7 @@ function getEmojiReactionBubbleTextStyle(isContextMenu = false): TextStyle {
     };
 }
 
-function getTransformScaleStyle(scaleValue: AnimatableNumericValue): ViewStyle {
+function getTransformScaleStyle(scaleValue: number): ViewStyle {
     return {
         transform: [{scale: scaleValue}],
     };
@@ -1494,6 +1537,7 @@ const staticStyleUtils = {
     getPaddingRight,
     getPaddingBottom,
     getVerticalPaddingDiffFromStyle,
+    getHorizontalInsetsFromStyle,
     getAutoGrowHeightInputVerticalInset,
     hasSafeAreas,
     getHeight,
@@ -1518,6 +1562,7 @@ const staticStyleUtils = {
     getDropDownButtonHeight,
     getEmojiPickerListHeight,
     getEmojiPickerStyle,
+    getStickyListHeaderStyle,
     getEmojiReactionBubbleTextStyle,
     getTransformScaleStyle,
     getTopLeftTransformScaleStyle,
@@ -1662,6 +1707,7 @@ function getReportTableColumnLayout(styles: ThemeStyles, columnName: string, opt
             columnWidth = {...getWidthStyle(variables.w36), ...styles.flex1};
             break;
         case CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS:
+        case CONST.SEARCH.TABLE_COLUMNS.GROUP_VIOLATION:
             // Wider than category/tag so short violation labels are less likely to truncate.
             columnWidth = {...getWidthStyle(variables.w130), ...styles.flex1};
             break;
@@ -1684,6 +1730,7 @@ function getReportTableColumnLayout(styles: ThemeStyles, columnName: string, opt
         case CONST.SEARCH.TABLE_COLUMNS.REIMBURSABLE_TOTAL:
         case CONST.SEARCH.TABLE_COLUMNS.NON_REIMBURSABLE_TOTAL:
         case CONST.SEARCH.TABLE_COLUMNS.ORIGINAL_AMOUNT:
+        case CONST.SEARCH.TABLE_COLUMNS.CONVERTED_AMOUNT:
         case CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT:
         case CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL:
         case CONST.SEARCH.TABLE_COLUMNS.TOTAL_PER_ATTENDEE:
@@ -1742,6 +1789,7 @@ function getReportTableColumnLayout(styles: ThemeStyles, columnName: string, opt
         case CONST.SEARCH.TABLE_COLUMNS.CARD:
         case CONST.SEARCH.TABLE_COLUMNS.REPORT_ID:
         case CONST.SEARCH.TABLE_COLUMNS.BASE_62_REPORT_ID:
+        case CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID:
         case CONST.SEARCH.TABLE_COLUMNS.MERCHANT:
         case CONST.SEARCH.TABLE_COLUMNS.VENDOR:
         case CONST.SEARCH.TABLE_COLUMNS.FROM:
@@ -1936,6 +1984,19 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
         return theme.icon;
     },
 
+    getEnvironmentBadgeStyle: (isSuccess: boolean, isError: boolean, isAdhoc: boolean): ViewStyle => {
+        if (isAdhoc) {
+            return styles.badgeAdHocSuccess;
+        }
+        if (isSuccess) {
+            return styles.badgeEnvironmentSuccess;
+        }
+        if (isError) {
+            return styles.badgeEnvironmentDanger;
+        }
+        return {};
+    },
+
     /**
      * Generate a style for the background color of the button, based on its current state.
      *
@@ -2109,8 +2170,11 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
      */
     getMentionTextColor: (isOurMention: boolean): string => (isOurMention ? theme.ourMentionText : theme.mentionText),
 
-    /** Returns the color of a change in spend, red when it went up and green when it went down */
-    getSpendChangeColor: (isIncrease: boolean): string => (isIncrease ? theme.danger : theme.successHover),
+    /** Returns the arrow color of a change in spend, red when it went up and green when it went down */
+    getSpendChangeIconColor: (isIncrease: boolean): string => (isIncrease ? theme.danger : theme.success),
+
+    /** Returns the text color of a change in spend, red when it went up and green when it went down */
+    getSpendChangeTextColor: (isIncrease: boolean): string => (isIncrease ? theme.textError : theme.textSuccess),
 
     /**
      * Generate the wrapper styles for the mini ReportActionContextMenu.
@@ -2364,9 +2428,9 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
         // Forces scroll on modal when keyboard is open and the modal larger than remaining screen height.
         return {
             style: isMobileChrome()
-                ? {
+                ? toViewStyle({
                       maxHeight: '100dvh',
-                  }
+                  })
                 : {},
             containerStyle: {paddingBottom},
         };
@@ -2567,11 +2631,12 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
         paddingBottom: variables.floatingTabBarBottomInset + safeAreaPaddingBottom,
     }),
 
-    getStyleWithEnvSafeAreaPadding: (style: ViewStyle): ViewStyle => ({
-        ...style,
-        paddingLeft: 'env(safe-area-inset-left)',
-        paddingRight: 'env(safe-area-inset-right)',
-    }),
+    getStyleWithEnvSafeAreaPadding: (style: ViewStyle): ViewStyle =>
+        toViewStyle({
+            ...style,
+            paddingLeft: 'env(safe-area-inset-left)',
+            paddingRight: 'env(safe-area-inset-right)',
+        }),
 });
 
 type StyleUtilsType = ReturnType<typeof createStyleUtils>;

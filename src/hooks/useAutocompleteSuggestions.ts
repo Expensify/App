@@ -2,6 +2,7 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import type {SubstitutionMap} from '@components/Search/SearchRouter/getQueryWithSubstitutions';
 import type {SearchFilterKey, UserFriendlyKey} from '@components/Search/types';
 
+import {EXPORT_TEMPLATE_SEARCH_PREFIX, getExportedToDisplayName, getExportedToPickerValue} from '@libs/AccountingUtils';
 import {getBankAccountSearchLabel, isFilterableBankAccount} from '@libs/BankAccountUtils';
 import {getCardFeedsForDisplay} from '@libs/CardFeedUtils';
 import {getCardDescription, isCard, isCardHiddenFromSearch} from '@libs/CardUtils';
@@ -19,8 +20,9 @@ import {
     getAutocompleteTaxList,
     parseForAutocomplete,
 } from '@libs/SearchAutocompleteUtils';
-import {getUserFriendlyKey, getUserFriendlyValue, isFilterSupported, isGroupBySupportedBySearch} from '@libs/SearchQueryUtils';
-import {getDatePresets, getHasOptions} from '@libs/SearchUIUtils';
+import {getUserFriendlyKey, getUserFriendlyValue, getViolationDisplayName, isFilterSupported, VIOLATION_FILTER_VALUES, isGroupBySupportedBySearch} from '@libs/SearchQueryUtils';
+import {getTravelPlatformDisplayName, getTravelTypeDisplayName} from '@libs/SearchTravelUtils';
+import {getDatePresets, getHasOptionAvailability, getHasOptions} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -79,10 +81,11 @@ type UseAutocompleteSuggestionsParams = {
 
 // Static autocomplete lists derived from CONST values, computed once at module load
 const DATA_TYPE_VALUES = Object.values(CONST.SEARCH.DATA_TYPES);
-// Insights-only group-bys aren't suggested because Search can't group by them (see https://github.com/Expensify/App/issues/105303)
+// Insights-only group-bys aren't suggested because Search can't group by them
 const GROUP_BY_FRIENDLY_VALUES = Object.values(CONST.SEARCH.GROUP_BY)
     .filter(isGroupBySupportedBySearch)
     .map((value) => getUserFriendlyValue(value));
+const VIOLATION_GROUP_BY_FRIENDLY_VALUE = getUserFriendlyValue(CONST.SEARCH.GROUP_BY.VIOLATION);
 const VIEW_FRIENDLY_VALUES = Object.values(CONST.SEARCH.VIEW).map((value) => getUserFriendlyValue(value));
 const EXPENSE_TYPE_FRIENDLY_VALUES = Object.values(CONST.SEARCH.TRANSACTION_TYPE).map((value) => getUserFriendlyValue(value));
 const RECEIPT_TYPE_FRIENDLY_VALUES = CONST.SEARCH.SELECTABLE_RECEIPT_TYPES.map((value) => getUserFriendlyValue(value));
@@ -105,6 +108,33 @@ const DEFAULT_STATUS_VALUES = Object.values({
     ...CONST.SEARCH.STATUS.TRIP,
     ...CONST.SEARCH.STATUS.TASK,
 });
+const TRAVEL_TYPE_VALUES = Object.values(CONST.SEARCH.TRAVEL_TYPE);
+const TRAVEL_PLATFORM_VALUES = Object.values(CONST.SEARCH.TRAVEL_PLATFORM);
+
+/**
+ * Suggests values from a fixed list by their display names, matching what the user typed against either the name or the stored value.
+ * Values already in the query are skipped, and each suggestion carries its stored value so the query searches on it rather than on the name.
+ */
+function getNamedValueSuggestions(
+    values: readonly string[],
+    getDisplayName: (value: string) => string,
+    filterKey: UserFriendlyKey,
+    mapKey: SearchFilterKey,
+    autocompleteValue: string,
+    alreadyAutocompletedKeys: Set<string>,
+): AutocompleteItemData[] {
+    const searchValue = autocompleteValue.toLowerCase();
+
+    return values
+        .map((value) => ({value, displayName: getDisplayName(value)}))
+        .filter(
+            ({value, displayName}) =>
+                (displayName.toLowerCase().includes(searchValue) || value.toLowerCase().includes(searchValue)) &&
+                !alreadyAutocompletedKeys.has(displayName.toLowerCase()) &&
+                !alreadyAutocompletedKeys.has(value.toLowerCase()),
+        )
+        .map(({value, displayName}) => ({filterKey, text: displayName, autocompleteID: value, mapKey}));
+}
 
 /**
  * Computes autocomplete suggestions for the search router.
@@ -303,6 +333,7 @@ function useAutocompleteSuggestions({
                 translate,
                 getReportByID,
                 rules,
+                bankAccountList,
             }).options.personalDetails.filter((participant) => participant.text && !alreadyAutocompletedKeys.has(participant.text.toLowerCase()));
 
             return participants.map((participant) => ({
@@ -359,6 +390,7 @@ function useAutocompleteSuggestions({
                 translate,
                 getReportByID,
                 rules,
+                bankAccountList,
             }).options.recentReports.filter((chat) => {
                 if (!chat.text) {
                     return false;
@@ -397,8 +429,12 @@ function useAutocompleteSuggestions({
                         return [];
                 }
             })();
+            const shouldShowViolationGroupBy = getHasOptionAvailability(policies).shouldShowViolations;
             const filteredGroupBy = groupByAutocompleteList.filter(
-                (groupByValue) => groupByValue.toLowerCase().includes(autocompleteValue.toLowerCase()) && !alreadyAutocompletedKeys.has(groupByValue.toLowerCase()),
+                (groupByValue) =>
+                    (groupByValue !== VIOLATION_GROUP_BY_FRIENDLY_VALUE || shouldShowViolationGroupBy) &&
+                    groupByValue.toLowerCase().includes(autocompleteValue.toLowerCase()) &&
+                    !alreadyAutocompletedKeys.has(groupByValue.toLowerCase()),
             );
             return filteredGroupBy.map((groupByValue) => ({filterKey: CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.GROUP_BY, text: groupByValue}));
         }
@@ -458,6 +494,42 @@ function useAutocompleteSuggestions({
                 filterKey: CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.RECEIPT_TYPE,
                 text: receiptType,
             }));
+        }
+        case CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION: {
+            if (!getHasOptionAvailability(policies).shouldShowViolations) {
+                return getEmptyArray<AutocompleteItemData>();
+            }
+
+            const getViolationName = (violationName: string) => getViolationDisplayName(violationName, translate);
+            const violationNamesInOrder = [...VIOLATION_FILTER_VALUES].sort((first, second) => localeCompare(getViolationName(first), getViolationName(second)));
+            return getNamedValueSuggestions(
+                violationNamesInOrder,
+                getViolationName,
+                CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.VIOLATION,
+                CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION,
+                autocompleteValue,
+                alreadyAutocompletedKeys,
+            );
+        }
+        case CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE: {
+            return getNamedValueSuggestions(
+                TRAVEL_TYPE_VALUES,
+                (travelType) => getTravelTypeDisplayName(travelType, translate),
+                CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.TRAVEL_TYPE,
+                CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE,
+                autocompleteValue,
+                alreadyAutocompletedKeys,
+            );
+        }
+        case CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM: {
+            return getNamedValueSuggestions(
+                TRAVEL_PLATFORM_VALUES,
+                (travelPlatform) => getTravelPlatformDisplayName(travelPlatform, translate),
+                CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.TRAVEL_PLATFORM,
+                CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM,
+                autocompleteValue,
+                alreadyAutocompletedKeys,
+            );
         }
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.TRANSACTION_STATUS: {
             const filteredTransactionStatuses = TRANSACTION_STATUS_FRIENDLY_VALUES.filter(
@@ -616,7 +688,6 @@ function useAutocompleteSuggestions({
             // Use {} while policies load so every has: option does not flash before the collection arrives.
             const hasAutocompleteList = getHasOptions(translate, currentType, {
                 policies: policies ?? {},
-                policyCategories: allPolicyCategories,
             });
             const filteredHasValues = hasAutocompleteList.filter((hasValue) => {
                 return hasValue.value.toLowerCase().includes(autocompleteValue.toLowerCase()) && !alreadyAutocompletedKeys.has(hasValue.value.toLowerCase());
@@ -642,23 +713,32 @@ function useAutocompleteSuggestions({
 
             return filteredIsValues.map((isValue) => ({filterKey: CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.IS, text: isValue}));
         }
+        case CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO_TEMPLATE:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO: {
+            const isTemplateFilter = autocompleteKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO_TEMPLATE;
+            const selectedExports = new Set(
+                ranges
+                    .filter((range) => range.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO || range.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO_TEMPLATE)
+                    .map((range) => getExportedToPickerValue(range.value, range.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO_TEMPLATE).toLowerCase()),
+            );
             const filteredExportedTo = exportedToFilterOptions
+                .filter((value) => !isTemplateFilter || value.startsWith(EXPORT_TEMPLATE_SEARCH_PREFIX))
                 .filter((value) => {
                     const lowerValue = value.toLowerCase();
-                    return lowerValue.includes(autocompleteValue.toLowerCase()) && !alreadyAutocompletedKeys.has(lowerValue);
+                    return getExportedToDisplayName(value).toLowerCase().includes(autocompleteValue.toLowerCase()) && !selectedExports.has(lowerValue);
                 })
                 .sort()
                 .slice(0, 10);
             return filteredExportedTo.map((value) => ({
-                filterKey: CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.EXPORTED_TO,
-                text: value,
-                mapKey: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO,
+                filterKey: isTemplateFilter ? CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.EXPORTED_TO_TEMPLATE : CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.EXPORTED_TO,
+                text: isTemplateFilter ? getExportedToDisplayName(value) : value,
+                mapKey: isTemplateFilter ? CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO_TEMPLATE : CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO,
             }));
         }
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_APPROVAL:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.SUBMITTED:
+        case CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_SUBMISSION:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVED:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED:

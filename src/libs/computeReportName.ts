@@ -18,6 +18,7 @@ import {format} from 'date-fns';
 import {Str} from 'expensify-common';
 
 import {getAddAgentRuleMessage, getDeleteAgentRuleMessage, getUpdateAgentRuleMessage} from './AgentRuleChangeLogUtils';
+import {isBillReport} from './BillUtils';
 import {getForReportAction, getMovedReportID} from './ModifiedExpenseMessage';
 import createDynamicRoute from './Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import {getCurrentUserEmail} from './Network/NetworkStore';
@@ -43,6 +44,7 @@ import {
     getChangedApproverActionMessage,
     getCompanyAddressUpdateMessage,
     getCompanyCardConnectionBroken30DaysMessage,
+    getCompanyCardConsentExpiringMessage,
     getCompanyCardConnectionBrokenMessage,
     getConciergeAutoSelectDistanceRateMessage,
     getCreatedReportForUnapprovedTransactionsMessage,
@@ -68,7 +70,7 @@ import {
     getLinkedTransactionID,
     getMarkedReimbursedMessage,
     getMccGroupCategoryMessage,
-    getMessageOfOldDotReportAction,
+    getMessageTextOfOldDotReportAction,
     getOriginalMessage,
     getOverLimitForwardsToUpdateMessage,
     getPlaidBalanceFailureMessage,
@@ -142,6 +144,7 @@ import {
     isUnapprovedAction,
     wasActionTakenByCurrentUser,
 } from './ReportActionsUtils';
+import {buildReportIDToNameMap, getMentionedReportIDsInReportActions} from './ReportIDToNameMapUtils';
 import {buildReportNameFromParticipantNames, getGroupChatName, getInvoiceReportName, getInvoicesChatName, getMoneyRequestReportName, getPolicyExpenseChatName} from './ReportNameUtils';
 import {
     formatReportLastMessageText,
@@ -162,7 +165,7 @@ import {
     isChatThread,
     isClosedExpenseReportWithNoExpenses,
     isConciergeChatReport,
-    isExpenseReport,
+    isExpenseOrBillReport,
     isGroupChat,
     isInvoiceReport,
     isInvoiceRoom,
@@ -663,6 +666,10 @@ function computeReportNameBasedOnReportAction({
         return Parser.htmlToText(getCompanyCardConnectionBroken30DaysMessage(translate, parentReportAction));
     }
 
+    if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONSENT_EXPIRING)) {
+        return Parser.htmlToText(getCompanyCardConsentExpiringMessage(translate, parentReportAction));
+    }
+
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.PERSONAL_CARD_CONNECTION_BROKEN)) {
         return Parser.htmlToText(getCardConnectionBrokenMessage(undefined, getOriginalMessage(parentReportAction)?.cardName, translate, false));
     }
@@ -704,11 +711,11 @@ function computeReportNameBasedOnReportAction({
     }
 
     if (isOldDotReportAction(parentReportAction)) {
-        return getMessageOfOldDotReportAction(translate, parentReportAction);
+        return getMessageTextOfOldDotReportAction(translate, parentReportAction);
     }
 
     if (isRenamedAction(parentReportAction)) {
-        return getRenamedAction(translate, parentReportAction, isExpenseReport(parentReport));
+        return getRenamedAction(translate, parentReportAction, isExpenseOrBillReport(parentReport));
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.RESOLVED_DUPLICATES)) {
@@ -856,7 +863,8 @@ function computeChatThreadReportName({
         return translate('parentReportAction.deletedMessage');
     }
 
-    const parentReportActionText = getReportActionText(parentReportAction);
+    // Look up only the rooms the parent message mentions, so a thread without mentions costs nothing on each recompute
+    const parentReportActionText = getReportActionText(parentReportAction, buildReportIDToNameMap(reports, getMentionedReportIDsInReportActions([parentReportAction])));
 
     // Concierge titles each of its threads with a summary of the question, so prefer that over the question itself.
     // A thread opened by hand is named after the parent message, and that copy isn't localized (an attachment is stored
@@ -972,7 +980,8 @@ function computeReportName({
         return parentReportActionBasedName;
     }
 
-    if (report?.reportName && report.type === CONST.REPORT.TYPE.EXPENSE) {
+    // A bill keeps its stored name, which Auth sets from the vendor's invoice and the user can rename.
+    if (report?.reportName && (report.type === CONST.REPORT.TYPE.EXPENSE || isBillReport(report))) {
         return report?.reportName;
     }
 

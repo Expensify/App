@@ -4,9 +4,10 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import WideRHPOverlayWrapper from '@components/WideRHPOverlayWrapper';
 
 import useConciergeAskState from '@hooks/useConciergeAskState';
-import {useCurrentReportIDState} from '@hooks/useCurrentReportID';
+import useHomeTodoReportTransition from '@hooks/useHomeTodoReportTransition';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useRootNavigationState from '@hooks/useRootNavigationState';
 import useSubmitToDestinationVisible from '@hooks/useSubmitToDestinationVisible';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useViewportOffsetTop from '@hooks/useViewportOffsetTop';
@@ -35,6 +36,7 @@ import DeleteTransactionNavigateBackHandler from './DeleteTransactionNavigateBac
 import LinkedActionNotFoundGuard from './LinkedActionNotFoundGuard';
 import OneTransactionThreadRedirectHandler from './OneTransactionThreadRedirectHandler';
 import ReactionListWrapper from './ReactionListWrapper';
+import CollapsibleReportHeader from './report/CollapsibleReportHeader';
 import ReportActionCompose from './report/ReportActionCompose/ReportActionCompose';
 import {ReportActionEditMessageContextProvider, ReportScreenEditMessageProviderWithTransactionThread} from './report/ReportActionEditMessageContext';
 import ReportFooter from './report/ReportFooter';
@@ -76,11 +78,11 @@ function ReportScreenEditMessageProvider({reportID, children}: ReportScreenEditM
 function ReportScreen({route, navigation, shouldDeferReportActions = false}: ReportScreenProps) {
     const styles = useThemeStyles();
     const reportIDFromRoute = getNonEmptyStringOnyxID(route.params?.reportID);
+    useHomeTodoReportTransition(route.key, reportIDFromRoute);
     const {shouldCenterWelcomeWithComposer} = useConciergeAskState(reportIDFromRoute);
     const {isInNarrowPaneModal} = useResponsiveLayout();
-    const {currentReportID: currentReportIDValue} = useCurrentReportIDState();
+    const isTopMostReportId = useRootNavigationState((state) => !!state && Navigation.getTopmostReportId(state) === reportIDFromRoute);
     const viewportOffsetTop = useViewportOffsetTop();
-    const isTopMostReportId = currentReportIDValue === reportIDFromRoute;
     const screenWrapperStyle: ViewStyle[] = [styles.appContent, styles.flex1, {marginTop: viewportOffsetTop}];
 
     useSubmitToDestinationVisible(
@@ -123,7 +125,7 @@ function ReportScreen({route, navigation, shouldDeferReportActions = false}: Rep
                             testID={`report-screen-${reportIDFromRoute}`}
                         >
                             <ReportNonEssentialsDeferredMount reportID={reportIDFromRoute}>
-                                <DeleteTransactionNavigateBackHandler />
+                                <DeleteTransactionNavigateBackHandler reportID={reportIDFromRoute} />
                                 <ReportRouteParamHandler />
                                 <OneTransactionThreadRedirectHandler />
                                 <ReportFetchHandler />
@@ -135,9 +137,11 @@ function ReportScreen({route, navigation, shouldDeferReportActions = false}: Rep
                                         <ReportNonEssentialsDeferredMount reportID={reportIDFromRoute}>
                                             <ReportLifecycleHandler reportID={reportIDFromRoute} />
                                         </ReportNonEssentialsDeferredMount>
-                                        <CollapsibleHeaderOnKeyboard>
-                                            <ReportHeader />
-                                        </CollapsibleHeaderOnKeyboard>
+                                        <CollapsibleReportHeader>
+                                            <CollapsibleHeaderOnKeyboard>
+                                                <ReportHeader />
+                                            </CollapsibleHeaderOnKeyboard>
+                                        </CollapsibleReportHeader>
                                         <OfflineWithFeedback
                                             pendingAction={reportPendingAction}
                                             errors={reportErrors}

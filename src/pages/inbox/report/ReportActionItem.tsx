@@ -15,11 +15,13 @@ import UnreadActionIndicator from '@components/UnreadActionIndicator';
 import useConfirmModal from '@hooks/useConfirmModal';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useOriginalReportID from '@hooks/useOriginalReportID';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
+import useReportTransactions from '@hooks/useReportTransactions';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -40,14 +42,12 @@ import {isReportMessageAttachment} from '@libs/isReportMessageAttachment';
 import {shouldDisplayReportTableView} from '@libs/MoneyRequestReportUtils';
 import type {PlatformStackNavigationProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {ReportsSplitNavigatorParamList} from '@libs/Navigation/types';
-import Permissions from '@libs/Permissions';
 import {
-    extractLinksFromMessageHtml,
     getAgentPromptUpdatedMessage,
     getIOUReportIDFromReportActionPreview,
     getOriginalMessage,
     getPaymentMessageWithExpectedDate,
-    getReportActionMessage,
+    getModerationFlagState,
     getReportActionText,
     getWhisperedTo,
     isActionOfType,
@@ -56,7 +56,6 @@ import {
     getVisibleReportActionErrors,
     isMessageDeleted,
     isMoneyRequestAction,
-    isPendingRemove,
     isTripPreview,
     isWhisperActionTargetedToOthers,
     shouldHidePayAction,
@@ -79,7 +78,6 @@ import AttachmentModalContext from '@pages/media/AttachmentModalScreen/Attachmen
 import {clearAllRelatedReportActionErrors} from '@userActions/ClearReportActionErrors';
 import type {ReportHierarchyInfo} from '@userActions/ClearReportActionErrors';
 import {hideEmojiPicker, isActive} from '@userActions/EmojiPickerAction';
-import {expandURLPreview} from '@userActions/Report';
 import {clearErrorWithOriginalTransactionError} from '@userActions/Transaction';
 
 import CONST from '@src/CONST';
@@ -100,16 +98,15 @@ import {useNavigation} from '@react-navigation/native';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {displayNameOrDefaultSelector} from '@selectors/PersonalDetails';
 import {agentZeroProcessingAgentIDsSelector, isLinkedToBillSelector} from '@selectors/ReportNameValuePairs';
-import {deepEqual} from 'fast-equals';
 import mapValues from 'lodash/mapValues';
-import React, {useContext, useEffect, useRef} from 'react';
+import React, {useContext, useEffect, useRef, useState} from 'react';
 import {Keyboard, View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import ActionContentRouter from './actionContents/ActionContentRouter';
 import {RestrictedReadOnlyContextMenuActions} from './ContextMenu/ContextMenuActions';
 import MiniReportActionContextMenu from './ContextMenu/MiniReportActionContextMenu';
 import {hideContextMenu, hideDeleteModal, isActiveReportAction, showContextMenu} from './ContextMenu/ReportActionContextMenu';
-import LinkPreviewer from './LinkPreviewer';
 import {useReportActionActiveEdit} from './ReportActionEditMessageContext';
 import {useReportActionItemState} from './ReportActionIndexContext';
 import ReportActionItemContentCreated from './ReportActionItemContentCreated';
@@ -142,6 +139,9 @@ type ReportActionItemProps = {
     shouldDisplayNewMarker: boolean;
 
     shouldHideThreadDividerLine?: boolean;
+
+    /** Whether the report shows anything below its created action, such as a comment or a system message */
+    hasActionsAfterCreated?: boolean;
 
     /** Report action ID that was referenced in the deeplink to report  */
     linkedReportActionID?: string;
@@ -191,6 +191,7 @@ function ReportActionItem({
     parentReportAction,
     shouldDisplayNewMarker,
     shouldHideThreadDividerLine = false,
+    hasActionsAfterCreated = true,
     onPress = undefined,
     isFirstVisibleReportAction = false,
     isThreadReportParentAction = false,
@@ -210,16 +211,17 @@ function ReportActionItem({
     const originalReportID = useOriginalReportID(report?.reportID, action);
     const {isOffline} = useNetwork();
     const [iouReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getIOUReportIDFromReportActionPreview(action)}`, {selector: getStableReportSelector});
-    const [iouPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${iouReport?.policyID}`);
 
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const transactionsOnIOUReport = useReportTransactionsCollection(iouReport?.reportID);
-    const transactionsOnReportCollection = useReportTransactionsCollection(report?.reportID);
-    const transactionsOnReport = Object.values(transactionsOnReportCollection);
+    const whisperedTo = getWhisperedTo(action);
+    const iouReportID = isMoneyRequestAction(action) && whisperedTo.length > 0 ? action?.reportID : undefined;
+    const transactionsOnActionReport = useReportTransactions(iouReportID);
     const [isInvoiceLinkedToBill = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(isInvoiceReport(report) ? reportID : undefined)}`, {
         selector: isLinkedToBillSelector,
     });
     const isBillPayCreatedAction = action.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED && isBillPayHistoryAction(action, report, isInvoiceLinkedToBill);
+    const transactionsOnBillPayReport = useReportTransactions(isBillPayCreatedAction ? report?.reportID : undefined);
     const IOUOriginalMessage = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.IOU) ? getOriginalMessage(action) : undefined;
     const transactionID = isMoneyRequestAction(action) && IOUOriginalMessage?.IOUTransactionID;
     const isACHPaymentAction = IOUOriginalMessage?.type === CONST.IOU.REPORT_ACTION_TYPE.PAY && IOUOriginalMessage.paymentType === CONST.IOU.PAYMENT_TYPE.VBBA;
@@ -246,8 +248,6 @@ function ReportActionItem({
 
     const {editingMessage, editingReportAction} = useReportActionActiveEdit();
 
-    const isConciergeGreeting = action.reportActionID === CONST.CONCIERGE_GREETING_ACTION_ID;
-    const shouldDisplayContextMenuValue = shouldDisplayContextMenu && !isConciergeGreeting;
     const {transitionActionSheetState} = ActionSheetAwareScrollView.useActionSheetAwareScrollViewActions();
     const {translate, datetimeToCalendarTime, formatPhoneNumber, dateFnsLocale} = useLocalize();
     const {getCurrencyDecimals} = useCurrencyListActions();
@@ -257,17 +257,33 @@ function ReportActionItem({
     const shouldEditInComposer = useShouldEditInComposer();
     const theme = useTheme();
     const styles = useThemeStyles();
+    const isInSidePanel = useIsInSidePanel();
     const StyleUtils = useStyleUtils();
     const [isContextMenuActive, setIsContextMenuActive] = useReportActionItemState(() => isActiveReportAction(action.reportActionID));
     const [isEmojiPickerActive, setIsEmojiPickerActive] = useReportActionItemState<boolean | undefined>(undefined);
     const [isPaymentMethodPopoverActive, setIsPaymentMethodPopoverActive] = useReportActionItemState<boolean | undefined>(undefined);
-    const [isHidden, setIsHidden] = useReportActionItemState(false);
+    const {latestDecision, hasBeenFlagged} = getModerationFlagState(action);
+    // A reveal belongs to this action and its current decision. A reaction replaces the action
+    // object without changing that decision, so the reveal has to survive the new object. A new
+    // decision, or a recycled row for another action, starts hidden again.
+    const [moderationReveal, setModerationReveal] = useState(() => ({
+        reportActionID: action.reportActionID,
+        decision: latestDecision,
+        isRevealed: false,
+    }));
+    if (moderationReveal.reportActionID !== action.reportActionID || moderationReveal.decision !== latestDecision) {
+        setModerationReveal({
+            reportActionID: action.reportActionID,
+            decision: latestDecision,
+            isRevealed: false,
+        });
+    }
+    const isHidden = hasBeenFlagged && !moderationReveal.isRevealed;
     const {isActiveReportAction: isActiveReactionListReportAction, hideReactionList} = useContext(ReactionListContext);
     const {updateHiddenAttachments} = useContext(AttachmentModalContext);
     const popoverAnchorRef = useRef<ComponentRef<typeof View>>(null);
 
     useExpandedSystemMessageFocus(action.reportActionID, popoverAnchorRef, onExpandedSystemMessageReady);
-    const downloadedPreviews = useRef<{reportActionID: string; urls: string[]}>({reportActionID: action.reportActionID, urls: []});
     const isReportActionLinked = linkedReportActionID && action.reportActionID && linkedReportActionID === action.reportActionID;
     const [isReportActionActive, setIsReportActionActive] = useReportActionItemState(!!isReportActionLinked);
 
@@ -288,9 +304,16 @@ function ReportActionItem({
     // Only send money rows need the chat's actions. A comment on an expense report updates the report preview in that chat,
     // so subscribing on every row would re-render the whole list on each send.
     const [sendMoneyChatReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(isSendingMoney ? report?.chatReportID : undefined)}`);
+    // Only the send money cleanup reads this policy, so report preview rows don't re-render on every policy write
+    const [iouPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(isSendingMoney ? iouReport?.policyID : undefined)}`);
 
     const updateHiddenState = (isHiddenValue: boolean) => {
-        setIsHidden(isHiddenValue);
+        setModerationReveal({
+            reportActionID: action.reportActionID,
+            decision: latestDecision,
+            isRevealed: !isHiddenValue,
+        });
+
         const message = Array.isArray(action.message) ? action.message?.at(-1) : action.message;
         const isAttachment = (message?.html ?? '').search(CONST.REGEX.ATTACHMENT.ATTACHMENT_REGEX) !== -1 || isReportMessageAttachment(message);
         if (!isAttachment) {
@@ -302,7 +325,10 @@ function ReportActionItem({
     const isOnSearch = useIsOnSearch();
 
     const navigation = useNavigation<PlatformStackNavigationProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
-    const dismissError = () => {
+    const dismissError = async () => {
+        // Each row would otherwise subscribe to every report's actions just for this dismissal walk, so read them once on press
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces ClearReportActionErrors' module-level Onyx.connect fallback, which never read a Search snapshot
+        const [allReportActions, reportTransactionsAndViolations] = await Onyx.multiGet([ONYXKEYS.COLLECTION.REPORT_ACTIONS, ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS]);
         const transactionIDToDismiss = isMoneyRequestAction(action) ? getOriginalMessage(action)?.IOUTransactionID : undefined;
         if (isSendingMoney && transactionIDToDismiss && reportID) {
             cleanUpMoneyRequest({
@@ -312,7 +338,7 @@ function ReportActionItem({
                 reportID,
                 transactionThreadReport,
                 iouReport: report,
-                iouReportTransactions: transactionsOnReport,
+                iouReportTransactions: Object.values(reportTransactionsAndViolations?.[reportID]?.transactions ?? {}),
                 chatReport,
                 isChatIOUReportArchived: undefined,
                 originalReportID,
@@ -321,6 +347,7 @@ function ReportActionItem({
                 isSingleTransactionView: true,
                 policy: iouPolicy,
                 parentHierarchicalReports: reportsParentHierarchy,
+                relatedReportActions: allReportActions,
                 chatReportActions: sendMoneyChatReportActions,
             });
             return;
@@ -331,7 +358,7 @@ function ReportActionItem({
         if (transactionIDToDismiss) {
             clearErrorWithOriginalTransactionError(transactionIDToDismiss, originalTransactionID, isOriginalTransactionSplitContainer);
         }
-        clearAllRelatedReportActionErrors({reportID, reportAction: action, originalReportID, isOffline, reports: reportsParentHierarchy});
+        clearAllRelatedReportActionErrors({reportID, reportAction: action, originalReportID, isOffline, reports: reportsParentHierarchy, reportActions: allReportActions});
     };
 
     const showDismissReceiptErrorModal = async () => {
@@ -388,44 +415,6 @@ function ReportActionItem({
         hideEmojiPicker(true);
     }, [isDeletedParentAction, action.reportActionID]);
 
-    useEffect(() => {
-        if (!Permissions.canUseLinkPreviews()) {
-            return;
-        }
-
-        const urls = extractLinksFromMessageHtml(action);
-        if (
-            (downloadedPreviews.current.reportActionID === action.reportActionID && deepEqual(downloadedPreviews.current.urls, urls)) ||
-            action.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE
-        ) {
-            return;
-        }
-
-        downloadedPreviews.current = {reportActionID: action.reportActionID, urls};
-        expandURLPreview(reportID, action.reportActionID);
-    }, [action, reportID]);
-
-    // Hide the message if it is being moderated for a higher offense, or is hidden by a moderator
-    // Removed messages should not be shown anyway and should not need this flow
-    const latestDecision = getReportActionMessage(action)?.moderationDecision?.decision ?? '';
-    useEffect(() => {
-        if (action.actionName !== CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT) {
-            return;
-        }
-
-        // Hide reveal message button and show the message if latestDecision is changed to empty
-        if (!latestDecision) {
-            setIsHidden(false);
-            return;
-        }
-
-        if (![CONST.MODERATION.MODERATOR_DECISION_APPROVED, CONST.MODERATION.MODERATOR_DECISION_PENDING].some((item) => item === latestDecision) && !isPendingRemove(action)) {
-            setIsHidden(true);
-            return;
-        }
-        setIsHidden(false);
-    }, [latestDecision, action, setIsHidden]);
-
     const toggleContextMenuFromActiveReportAction = () => {
         setIsContextMenuActive(isActiveReportAction(action.reportActionID));
     };
@@ -459,7 +448,7 @@ function ReportActionItem({
     // Receipt upload errors should still allow the context menu so the user can access "Delete expense"
     const hasOnlyReceiptErrors = hasActionErrors && Object.values(visibleActionErrors ?? {}).every((error) => error === null || isReceiptError(error));
 
-    const isContextMenuDisabled = hasDraft || (hasActionErrors && !hasOnlyReceiptErrors) || !shouldDisplayContextMenuValue;
+    const isContextMenuDisabled = hasDraft || (hasActionErrors && !hasOnlyReceiptErrors) || !shouldDisplayContextMenu;
 
     /**
      * Show the ReportActionContextMenu modal popover.
@@ -494,6 +483,7 @@ function ReportActionItem({
                     setIsEmojiPickerActive: setIsEmojiPickerActive as () => void,
                 },
                 disabledOptions: disabledActions,
+                isInSidePanel,
             });
         });
     };
@@ -504,8 +494,9 @@ function ReportActionItem({
         action,
         transactionThreadReport,
         isDisabled: false,
-        shouldDisplayContextMenu: shouldDisplayContextMenuValue,
+        shouldDisplayContextMenu,
         originalReportID,
+        isInSidePanel,
     };
 
     const contextMenuActionsValue: ShowContextMenuActionsContextType = {
@@ -524,6 +515,7 @@ function ReportActionItem({
                         transactionID={createdTransactionID}
                         draftMessage={draftMessage}
                         shouldHideThreadDividerLine={shouldHideThreadDividerLine}
+                        hasActionsAfterCreated={hasActionsAfterCreated}
                     />
                 </ShowContextMenuActionsContext.Provider>
             </ShowContextMenuStateContext.Provider>
@@ -532,7 +524,7 @@ function ReportActionItem({
 
     // The table view renders its own report header. Other views still need the header above the creation history row.
     const shouldShowBillPayReportHeader =
-        isBillPayCreatedAction && !((isMoneyRequestReport(report) || isInvoiceReport(report)) && shouldDisplayReportTableView(report, transactionsOnReport));
+        isBillPayCreatedAction && !((isMoneyRequestReport(report) || isInvoiceReport(report)) && shouldDisplayReportTableView(report, transactionsOnBillPayReport));
     const shouldShowCreatedAction =
         shouldShowBillPayReportHeader || (action.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED && !!isHarvestCreatedExpenseReport && !!parentReportActionForTransactionThread);
 
@@ -562,10 +554,7 @@ function ReportActionItem({
         return null;
     }
 
-    const whisperedTo = getWhisperedTo(action);
-
-    const iouReportID = isMoneyRequestAction(action) ? action?.reportID : undefined;
-    const isWhisper = whisperedTo.length > 0 && getTransactionsWithReceipts(iouReportID).length === 0;
+    const isWhisper = whisperedTo.length > 0 && getTransactionsWithReceipts(transactionsOnActionReport).length === 0;
 
     const isClosedExpenseReportWithNoExpenses = isClosedExpenseReportWithNoExpensesUtils(iouReport, !isEmptyObject(transactionsOnIOUReport));
     const isEmpty = !shouldRenderViewBasedOnAction && !isClosedExpenseReportWithNoExpenses;
@@ -587,6 +576,7 @@ function ReportActionItem({
                             transactionID={createdTransactionID}
                             draftMessage={draftMessage}
                             shouldHideThreadDividerLine={shouldHideThreadDividerLine}
+                            hasActionsAfterCreated={hasActionsAfterCreated}
                         />
                     )}
                     <PressableWithSecondaryInteraction
@@ -632,7 +622,7 @@ function ReportActionItem({
                                         {shouldDisplayNewMarker && (!shouldUseThreadDividerLine || !isFirstVisibleReportAction) && (
                                             <UnreadActionIndicator reportActionID={action.reportActionID} />
                                         )}
-                                        {shouldDisplayContextMenuValue && (hovered || !!isEmojiPickerActive || isContextMenuActive) && !hasDraft && !hasActionErrors && (
+                                        {shouldDisplayContextMenu && (hovered || !!isEmojiPickerActive || isContextMenuActive) && !hasDraft && !hasActionErrors && (
                                             <MiniReportActionContextMenu
                                                 reportID={reportID}
                                                 reportActionID={action.reportActionID}
@@ -642,6 +632,7 @@ function ReportActionItem({
                                                 disabledActions={disabledActions}
                                                 isVisible={hovered}
                                                 isThreadReportParentAction={isThreadReportParentAction}
+                                                isInSidePanel={isInSidePanel}
                                                 checkIfContextMenuActive={toggleContextMenuFromActiveReportAction}
                                                 setIsEmojiPickerActive={setIsEmojiPickerActive}
                                             />
@@ -659,7 +650,6 @@ function ReportActionItem({
                                         >
                                             <OfflineWithFeedback
                                                 onClose={onClose}
-                                                dismissError={dismissError}
                                                 pendingAction={
                                                     hasDraft ? undefined : (action.pendingAction ?? (action.isOptimisticAction ? CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD : undefined))
                                                 }
@@ -713,11 +703,6 @@ function ReportActionItem({
                                                                 isLatestConciergeFeedbackAction={isLatestConciergeFeedbackAction}
                                                                 isThreadReportParentAction={isThreadReportParentAction}
                                                             />
-                                                            {Permissions.canUseLinkPreviews() && !isHidden && (action.linkMetadata?.length ?? 0) > 0 && (
-                                                                <View style={hasDraft ? styles.chatItemReactionsDraftRight : {}}>
-                                                                    <LinkPreviewer linkMetadata={action.linkMetadata?.filter((item) => !isEmptyObject(item))} />
-                                                                </View>
-                                                            )}
                                                             {!isOnSearch && !isMessageDeleted(action) && action.actionName !== CONST.REPORT.ACTIONS.TYPE.SUPPORT_SURVEY && (
                                                                 <ReportActionItemEmojiReactions
                                                                     reportAction={action}

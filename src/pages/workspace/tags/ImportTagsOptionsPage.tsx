@@ -1,5 +1,5 @@
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItemNavigation from '@components/MenuItem/presets/MenuItemNavigation';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -82,6 +82,7 @@ function ImportTagsOptionsPage({route}: ImportTagsOptionsPageProps) {
             <>
                 {translate('workspace.tags.overrideMultiTagWarning.prompt2')}
                 <TextLink
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.TAGS.IMPORT_OVERRIDE_WARNING_DOWNLOAD_LINK}
                     onPress={() => {
                         if (isMultiLevelTags) {
                             downloadMultiLevelTagsCSV(policyID, showDownloadErrorModalAfterClose, hasDependentTags, translate);
@@ -102,6 +103,7 @@ function ImportTagsOptionsPage({route}: ImportTagsOptionsPageProps) {
             {translate('workspace.tags.switchSingleToMultiLevelTagWarning.prompt1')}
             {translate('workspace.tags.switchSingleToMultiLevelTagWarning.prompt2')}
             <TextLink
+                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.TAGS.IMPORT_SWITCH_TO_MULTI_LEVEL_WARNING_DOWNLOAD_LINK}
                 onPress={() => {
                     if (isMultiLevelTags) {
                         downloadMultiLevelTagsCSV(policyID, showDownloadErrorModalAfterClose, hasDependentTags, translate);
@@ -113,7 +115,12 @@ function ImportTagsOptionsPage({route}: ImportTagsOptionsPageProps) {
                 {translate('workspace.tags.switchSingleToMultiLevelTagWarning.prompt3')}
             </TextLink>
             {translate('workspace.tags.switchSingleToMultiLevelTagWarning.prompt4')}
-            <TextLink href={CONST.IMPORT_SPREADSHEET.TAGS_ARTICLE_LINK}>{translate('workspace.tags.switchSingleToMultiLevelTagWarning.prompt5')}</TextLink>
+            <TextLink
+                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.TAGS.IMPORT_SWITCH_TO_MULTI_LEVEL_WARNING_LEARN_MORE_LINK}
+                href={CONST.IMPORT_SPREADSHEET.TAGS_ARTICLE_LINK}
+            >
+                {translate('workspace.tags.switchSingleToMultiLevelTagWarning.prompt5')}
+            </TextLink>
             {translate('workspace.tags.switchSingleToMultiLevelTagWarning.prompt6')}
         </Text>
     );
@@ -186,7 +193,7 @@ function ImportTagsOptionsPage({route}: ImportTagsOptionsPageProps) {
                 shouldEnableMaxHeight={canUseTouchScreen()}
                 enableEdgeToEdgeBottomSafeAreaPadding
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('workspace.tags.importTags')}
                     onBackButtonPress={() => Navigation.goBack(backTo)}
                 />

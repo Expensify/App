@@ -5,6 +5,7 @@ import {
     getSecondaryTransactionThreadActions,
     isChangeWorkspaceAction,
     isMergeActionForSelectedTransactions,
+    isSplitAction,
 } from '@libs/ReportSecondaryActionUtils';
 
 import CONST from '@src/CONST';
@@ -13,9 +14,10 @@ import * as ReportActionsUtils from '@src/libs/ReportActionsUtils';
 import * as ReportUtils from '@src/libs/ReportUtils';
 import * as TransactionUtils from '@src/libs/TransactionUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {BankAccountList, Policy, Report, ReportAction, ReportNameValuePairs, Transaction, TransactionViolation} from '@src/types/onyx';
+import type {BankAccountList, Policy, Report, ReportAction, ReportNameValuePairs, Rule, Transaction, TransactionViolation} from '@src/types/onyx';
 import type {Connections} from '@src/types/onyx/Policy';
 
+import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import Onyx from 'react-native-onyx';
@@ -131,6 +133,38 @@ jest.mock('@libs/PolicyUtils', () => ({
 }));
 
 describe('getSecondaryAction', () => {
+    it.each([
+        {beta: true, count: 1, type: CONST.REPORT.TYPE.EXPENSE, expected: true},
+        {beta: false, count: 1, type: CONST.REPORT.TYPE.EXPENSE, expected: false},
+        {beta: true, count: 2, type: CONST.REPORT.TYPE.EXPENSE, expected: false},
+        {beta: true, count: 1, type: CONST.REPORT.TYPE.INVOICE, expected: false},
+    ])('single-expense view toggle: $beta beta, $count expenses, $type report', ({beta, count, type, expected}) => {
+        // Given the report type, expense count and rollout access
+        const report = createMock<Report>({reportID: REPORT_ID, type});
+        const reportTransactions = Array.from({length: count}, () => createMock<Transaction>({reportID: REPORT_ID}));
+
+        // When the More menu actions are computed
+        const actions = getSecondaryReportActions({
+            currentUserLogin: MANAGER_EMAIL,
+            currentUserAccountID: MANAGER_ACCOUNT_ID,
+            submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
+            report,
+            chatReport,
+            reportTransactions,
+            originalTransaction: undefined,
+            violations: {},
+            bankAccountList: {},
+            rules: undefined,
+            cardList: undefined,
+            isSingleExpenseTableViewEnabled: beta,
+            policyApprovalRules: undefined,
+        });
+
+        // Then the toggle appears only for an eligible single-expense report with beta access
+        expect(actions.includes(CONST.REPORT.SECONDARY_ACTIONS.TOGGLE_SINGLE_EXPENSE_VIEW)).toBe(expected);
+    });
+
     beforeAll(() => {
         Onyx.init({
             keys: ONYXKEYS,
@@ -149,6 +183,93 @@ describe('getSecondaryAction', () => {
         Onyx.clear();
     });
 
+    it.each([
+        [false, false, MANAGER_ACCOUNT_ID, true],
+        [false, true, MANAGER_ACCOUNT_ID, false],
+        [false, false, APPROVER_ACCOUNT_ID, false],
+        [true, true, APPROVER_ACCOUNT_ID, true],
+    ])('change approver visibility: admin=%s, enforcement=%s, manager=%s', (isAdmin, areStrictPolicyRulesEnabled, managerID, expected) => {
+        // Given an outstanding report and the caller's workspace enforcement setting.
+        jest.mocked(jest.requireMock<typeof PolicyUtils>('@libs/PolicyUtils').isPolicyAdmin).mockReturnValue(isAdmin);
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            managerID,
+        });
+        const policy = createMock<Policy>({
+            approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+        });
+
+        // When the caller opens the report menu.
+        const actions = getSecondaryReportActions({
+            currentUserLogin: MANAGER_EMAIL,
+            currentUserAccountID: MANAGER_ACCOUNT_ID,
+            submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
+            report,
+            chatReport,
+            reportTransactions: [],
+            originalTransaction: undefined,
+            violations: {},
+            bankAccountList: {},
+            policy,
+            rules: undefined,
+            policyApprovalRules: undefined,
+            cardList: undefined,
+            areStrictPolicyRulesEnabled,
+        });
+
+        // Then only admins and eligible current approvers can change the approver.
+        expect(actions.includes(CONST.REPORT.SECONDARY_ACTIONS.CHANGE_APPROVER)).toBe(expected);
+        jest.mocked(jest.requireMock<typeof PolicyUtils>('@libs/PolicyUtils').isPolicyAdmin).mockReturnValue(true);
+    });
+
+    it.each([
+        [true, false, true],
+        [false, false, false],
+        [true, true, false],
+    ])('change approver visibility on a dynamic external workflow: admin=%s, own report with self-approval prevented=%s', (isAdmin, isOwnReportWithSelfApprovalPrevented, expected) => {
+        // Given an outstanding report on a dynamic external workflow, where the caller is the current approver and may also be the submitter
+        jest.mocked(jest.requireMock<typeof PolicyUtils>('@libs/PolicyUtils').isPolicyAdmin).mockReturnValue(isAdmin);
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            managerID: MANAGER_ACCOUNT_ID,
+            ownerAccountID: isOwnReportWithSelfApprovalPrevented ? MANAGER_ACCOUNT_ID : EMPLOYEE_ACCOUNT_ID,
+        });
+        const policy = createMock<Policy>({
+            approvalMode: CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL,
+            preventSelfApproval: isOwnReportWithSelfApprovalPrevented,
+        });
+
+        // When the caller opens the report menu
+        const actions = getSecondaryReportActions({
+            currentUserLogin: MANAGER_EMAIL,
+            currentUserAccountID: MANAGER_ACCOUNT_ID,
+            submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
+            report,
+            chatReport,
+            reportTransactions: [],
+            originalTransaction: undefined,
+            violations: {},
+            bankAccountList: {},
+            policy,
+            rules: undefined,
+            policyApprovalRules: undefined,
+            cardList: undefined,
+            areStrictPolicyRulesEnabled: false,
+        });
+
+        // Then only admins who may approve the report keep the action, because the workflow picks the approver and bypassing is the only change left
+        expect(actions.includes(CONST.REPORT.SECONDARY_ACTIONS.CHANGE_APPROVER)).toBe(expected);
+        jest.mocked(jest.requireMock<typeof PolicyUtils>('@libs/PolicyUtils').isPolicyAdmin).mockReturnValue(true);
+    });
+
     it('should always return default options', () => {
         const report = createMock<Report>({});
         const policy = createMock<Policy>({});
@@ -165,6 +286,7 @@ describe('getSecondaryAction', () => {
                 currentUserLogin: EMPLOYEE_EMAIL,
                 currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
                 submitterLogin: '',
+                managerLogin: undefined,
                 report,
                 chatReport,
                 reportTransactions: [],
@@ -173,6 +295,7 @@ describe('getSecondaryAction', () => {
                 bankAccountList: {},
                 policy,
                 rules: undefined,
+                policyApprovalRules: undefined,
                 cardList: undefined,
             }),
         ).toEqual(result);
@@ -190,6 +313,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transactionWithoutReceipt, transactionWithReceipt],
@@ -198,6 +322,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -212,6 +337,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [createMock<Transaction>({})],
@@ -220,6 +346,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -234,6 +361,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -242,6 +370,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -285,6 +414,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: ADMIN_EMAIL,
             currentUserAccountID: ADMIN_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -294,10 +424,62 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.PAY)).toBe(true);
+    });
+
+    it('does not run the pay check when no expense is held and the export did not fail', () => {
+        // Given a payable report for an admin with no held expense and no failed export, where Pay can only be a primary action
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            policyID: POLICY_ID,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            total: -10000,
+            isWaitingOnBankAccount: false,
+        });
+        const policy = createMock<Policy>({
+            id: POLICY_ID,
+            type: CONST.POLICY.TYPE.CORPORATE,
+            role: CONST.POLICY.ROLE.ADMIN,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL,
+            reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL,
+            outputCurrency: CONST.CURRENCY.USD,
+        });
+        const transaction = createMock<Transaction>({
+            reportID: REPORT_ID,
+            amount: 10000,
+        });
+        const isPrimaryPayActionSpy = jest.spyOn(require('@libs/ReportPrimaryActionUtils'), 'isPrimaryPayAction');
+
+        // When the admin opens the report menu
+        const result = getSecondaryReportActions({
+            currentUserLogin: ADMIN_EMAIL,
+            currentUserAccountID: ADMIN_ACCOUNT_ID,
+            submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
+            report,
+            chatReport,
+            reportTransactions: [transaction],
+            originalTransaction: createMock<Transaction>({}),
+            violations: {},
+            bankAccountList: {},
+            policy,
+            reportActions: [],
+            rules: undefined,
+            policyApprovalRules: undefined,
+            cardList: undefined,
+        });
+
+        // Then Pay is left out without running the full pay check, because its result could not add Pay to the menu
+        expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.PAY)).toBe(false);
+        expect(isPrimaryPayActionSpy).not.toHaveBeenCalled();
+        isPrimaryPayActionSpy.mockRestore();
     });
 
     it('includes CANCEL_PAYMENT for a non-reimburser admin who could pay on a manual-reimbursement workspace', async () => {
@@ -343,6 +525,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: ADMIN_EMAIL,
             currentUserAccountID: ADMIN_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -352,6 +535,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -404,6 +588,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: paymentsAdminEmail,
             currentUserAccountID: paymentsAdminAccountID,
             submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -413,6 +598,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -458,6 +644,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: memberEmail,
             currentUserAccountID: memberAccountID,
             submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [createMock<Transaction>({reportID: REPORT_ID, amount: 10000})],
@@ -467,6 +654,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -513,6 +701,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: managerEmail,
             currentUserAccountID: managerAccountID,
             submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [createMock<Transaction>({reportID: REPORT_ID, amount: 10000})],
@@ -522,6 +711,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -588,6 +778,7 @@ describe('getSecondaryAction', () => {
                 currentUserLogin: ADMIN_EMAIL,
                 currentUserAccountID: ADMIN_ACCOUNT_ID,
                 submitterLogin: EMPLOYEE_EMAIL,
+                managerLogin: undefined,
                 report: viewerReport,
                 chatReport,
                 reportTransactions: [transaction],
@@ -597,6 +788,7 @@ describe('getSecondaryAction', () => {
                 policy,
                 reportActions: [payAction],
                 rules: undefined,
+                policyApprovalRules: undefined,
                 cardList: undefined,
             });
         }
@@ -707,6 +899,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -715,6 +908,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -735,6 +929,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -743,6 +938,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -769,6 +965,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: APPROVER_EMAIL,
             currentUserAccountID: APPROVER_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -777,6 +974,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -797,6 +995,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: APPROVER_EMAIL,
             currentUserAccountID: APPROVER_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -805,6 +1004,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -825,6 +1025,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -833,6 +1034,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -866,6 +1068,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -874,6 +1077,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.ADD_EXPENSE)).toBe(true);
@@ -902,6 +1106,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -910,10 +1115,182 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(true);
     });
+
+    it('excludes SUBMIT option when prevent self-approval is on and the report submits to its owner', async () => {
+        // Given an open expense report whose owner submits to themselves on a policy that prevents self-approval
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            total: 10,
+        });
+        const policy = createMock<Policy>({
+            role: CONST.POLICY.ROLE.USER,
+            autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+            harvesting: {
+                enabled: true,
+            },
+            type: CONST.POLICY.TYPE.CORPORATE,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+            preventSelfApproval: true,
+            employeeList: {
+                [EMPLOYEE_EMAIL]: {email: EMPLOYEE_EMAIL, submitsTo: EMPLOYEE_EMAIL},
+            },
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+
+        // When the secondary actions are resolved
+        const result = getSecondaryReportActions({
+            currentUserLogin: EMPLOYEE_EMAIL,
+            currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+            submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
+            report,
+            chatReport,
+            reportTransactions: [],
+            originalTransaction: createMock<Transaction>({}),
+            violations: {},
+            bankAccountList: {},
+            policy,
+            rules: undefined,
+            policyApprovalRules: undefined,
+            cardList: undefined,
+        });
+
+        // Then SUBMIT is excluded, because submitting would make the owner approve their own report
+        expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(false);
+    });
+
+    it('includes SUBMIT option when prevent self-approval is on and the report submits to another approver', async () => {
+        // Given an open expense report whose owner submits to the manager on a policy that prevents self-approval
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            total: 10,
+        });
+        const policy = createMock<Policy>({
+            role: CONST.POLICY.ROLE.USER,
+            autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+            harvesting: {
+                enabled: true,
+            },
+            type: CONST.POLICY.TYPE.CORPORATE,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+            preventSelfApproval: true,
+            employeeList: {
+                [EMPLOYEE_EMAIL]: {email: EMPLOYEE_EMAIL, submitsTo: MANAGER_EMAIL},
+                [MANAGER_EMAIL]: {email: MANAGER_EMAIL, submitsTo: ''},
+            },
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+
+        // When the secondary actions are resolved
+        const result = getSecondaryReportActions({
+            currentUserLogin: EMPLOYEE_EMAIL,
+            currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+            submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
+            report,
+            chatReport,
+            reportTransactions: [],
+            originalTransaction: createMock<Transaction>({}),
+            violations: {},
+            bankAccountList: {},
+            policy,
+            rules: undefined,
+            policyApprovalRules: undefined,
+            cardList: undefined,
+        });
+
+        // Then SUBMIT is included, because the report goes to someone other than its owner
+        expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(true);
+    });
+
+    it.each([
+        {
+            description: 'an admin who does not own the report',
+            ownerAccountID: MANAGER_ACCOUNT_ID,
+            ownerLogin: MANAGER_EMAIL,
+            currentUserAccountID: ADMIN_ACCOUNT_ID,
+            currentUserLogin: ADMIN_EMAIL,
+            role: CONST.POLICY.ROLE.ADMIN,
+        },
+        {
+            description: 'the submitter',
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            ownerLogin: EMPLOYEE_EMAIL,
+            currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+            currentUserLogin: EMPLOYEE_EMAIL,
+            role: CONST.POLICY.ROLE.USER,
+        },
+    ])(
+        'includes SUBMIT option for $description without scanning approval rules when self-approval is allowed',
+        async ({ownerAccountID, ownerLogin, currentUserAccountID, currentUserLogin, role}) => {
+            // Given an open report that submits to its owner on a workspace that allows self-approval, so neither the approver nor the self-approval check can hide SUBMIT
+            const report = createMock<Report>({
+                reportID: REPORT_ID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                total: 10,
+            });
+            const policy = createMock<Policy>({
+                id: POLICY_ID,
+                role,
+                autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+                harvesting: {
+                    enabled: true,
+                },
+                type: CONST.POLICY.TYPE.CORPORATE,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                preventSelfApproval: false,
+                employeeList: {
+                    [ownerLogin]: {email: ownerLogin, submitsTo: ownerLogin},
+                },
+            });
+            const rules = new Proxy<NonNullable<OnyxCollection<Rule>>>(
+                {},
+                {
+                    ownKeys: () => {
+                        throw new Error('Approval rules should not be scanned');
+                    },
+                },
+            );
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+
+            // When the secondary actions are resolved, enumerating the approval rules would fail the test
+            const result = getSecondaryReportActions({
+                currentUserLogin,
+                currentUserAccountID,
+                submitterLogin: ownerLogin,
+                managerLogin: undefined,
+                report,
+                chatReport,
+                reportTransactions: [],
+                originalTransaction: createMock<Transaction>({}),
+                violations: {},
+                bankAccountList: {},
+                policy,
+                rules,
+                policyApprovalRules: rules,
+                cardList: undefined,
+            });
+
+            // Then SUBMIT is included without scanning the approval rules, because neither the admin nor the submitter needs the approver check, and self-approval is allowed
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(true);
+        },
+    );
 
     it('excludes SUBMIT option for an approve-only member', async () => {
         // Given an open expense report owned by the current user, who has the approve-only role on the policy
@@ -940,6 +1317,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -948,6 +1326,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -980,6 +1359,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -988,6 +1368,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -1018,6 +1399,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -1026,6 +1408,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(false);
@@ -1059,6 +1442,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -1067,6 +1451,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(true);
@@ -1104,6 +1489,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [heldTransaction, unheldTransaction],
@@ -1112,6 +1498,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(true);
@@ -1123,7 +1510,6 @@ describe('getSecondaryAction', () => {
         const OWNER_EMAIL = 'owner@mail.com';
         // beforeEach's Onyx.clear isn't awaited; explicit clear + reset guarantees state.
         await Onyx.clear();
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[EMPLOYEE_ACCOUNT_ID]: PERSONAL_DETAILS});
         const report = createMock<Report>({
             reportID: REPORT_ID,
             type: CONST.REPORT.TYPE.EXPENSE,
@@ -1150,6 +1536,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: SUBMITTER_EMAIL,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -1158,6 +1545,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(true);
@@ -1167,7 +1555,6 @@ describe('getSecondaryAction', () => {
         const SUBMITTER_ACCOUNT_ID = 5;
         const SUBMITTER_EMAIL = 'submitter@mail.com';
         await Onyx.clear();
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[EMPLOYEE_ACCOUNT_ID]: PERSONAL_DETAILS});
         const report = createMock<Report>({
             reportID: REPORT_ID,
             type: CONST.REPORT.TYPE.EXPENSE,
@@ -1194,6 +1581,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: SUBMITTER_EMAIL,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -1202,6 +1590,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(false);
@@ -1212,7 +1601,6 @@ describe('getSecondaryAction', () => {
         const SUBMITTER_EMAIL = 'submitter@mail.com';
         const OTHER_WORKFLOW_APPROVER_EMAIL = 'other-approver@mail.com';
         await Onyx.clear();
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[EMPLOYEE_ACCOUNT_ID]: PERSONAL_DETAILS});
         const report = createMock<Report>({
             reportID: REPORT_ID,
             type: CONST.REPORT.TYPE.EXPENSE,
@@ -1248,6 +1636,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: SUBMITTER_EMAIL,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [createMock<Transaction>({reportID: REPORT_ID, category: 'Travel'})],
@@ -1256,6 +1645,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(false);
@@ -1290,6 +1680,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [pendingCardTransaction],
@@ -1298,6 +1689,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(false);
@@ -1329,6 +1721,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -1337,6 +1730,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(true);
@@ -1368,6 +1762,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -1376,6 +1771,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(true);
@@ -1403,6 +1799,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -1411,6 +1808,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(true);
@@ -1446,6 +1844,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -1454,6 +1853,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(true);
@@ -1496,6 +1896,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction1, transaction2],
@@ -1504,6 +1905,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(true);
@@ -1530,6 +1932,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -1538,6 +1941,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(false);
@@ -1580,6 +1984,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -1588,6 +1993,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(true);
@@ -1617,6 +2023,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -1625,6 +2032,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(false);
@@ -1659,6 +2067,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -1667,6 +2076,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(false);
@@ -1707,6 +2117,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -1715,6 +2126,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(false);
@@ -1750,6 +2162,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -1758,6 +2171,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(false);
@@ -1792,6 +2206,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -1800,6 +2215,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.APPROVE)).toBe(true);
@@ -1847,6 +2263,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions,
@@ -1855,6 +2272,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -1890,6 +2308,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -1898,6 +2317,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.APPROVE)).toBe(false);
@@ -1935,6 +2355,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -1943,6 +2364,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -1982,6 +2404,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -1991,6 +2414,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportMetadata: {pendingExpenseAction: CONST.EXPENSE_PENDING_ACTION.APPROVE},
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -2029,6 +2453,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -2037,6 +2462,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -2077,6 +2503,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: APPROVER_EMAIL,
             currentUserAccountID: APPROVER_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -2085,6 +2512,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -2122,6 +2550,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -2130,6 +2559,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.APPROVE)).toBe(true);
@@ -2165,6 +2595,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -2173,6 +2604,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.APPROVE)).toBe(false);
@@ -2205,6 +2637,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -2213,6 +2646,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.APPROVE)).toBe(true);
@@ -2245,6 +2679,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -2253,6 +2688,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.APPROVE)).toBe(false);
@@ -2282,6 +2718,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -2290,6 +2727,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.APPROVE)).toBe(false);
@@ -2310,6 +2748,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -2318,6 +2757,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE)).toBe(true);
@@ -2341,6 +2781,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -2349,6 +2790,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE)).toBe(true);
@@ -2371,6 +2813,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -2379,6 +2822,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE)).toBe(true);
@@ -2401,6 +2845,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -2409,6 +2854,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE)).toBe(false);
@@ -2432,6 +2878,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -2440,6 +2887,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE)).toBe(false);
@@ -2463,6 +2911,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -2471,6 +2920,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE)).toBe(false);
@@ -2495,6 +2945,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -2503,6 +2954,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE)).toBe(false);
@@ -2529,6 +2981,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -2537,6 +2990,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -2564,6 +3018,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -2572,6 +3027,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -2600,6 +3056,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -2608,6 +3065,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -2634,6 +3092,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -2642,6 +3101,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(true);
@@ -2709,6 +3169,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: hasDuplicateViolation ? [transaction] : [],
@@ -2721,6 +3182,7 @@ describe('getSecondaryAction', () => {
             ...baseArgs,
             policy: createMock<Policy>(policyData),
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(resultWithoutArchive.includes(action)).toBe(true);
@@ -2729,6 +3191,7 @@ describe('getSecondaryAction', () => {
             ...baseArgs,
             policy: createMock<Policy>({...policyData, archivedDate: '2026-08-01 00:00:00'}),
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(resultWithArchive.includes(action)).toBe(false);
@@ -2768,6 +3231,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -2780,6 +3244,7 @@ describe('getSecondaryAction', () => {
             },
             isChatReportArchived: true,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(action)).toBe(true);
@@ -2823,6 +3288,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [
@@ -2835,6 +3301,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(true);
@@ -2878,6 +3345,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [
@@ -2890,6 +3358,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(true);
@@ -2932,6 +3401,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [
@@ -2944,6 +3414,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
@@ -2986,6 +3457,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [
@@ -2998,6 +3470,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
@@ -3033,6 +3506,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -3041,6 +3515,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
@@ -3083,6 +3558,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [
@@ -3095,6 +3571,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(true);
@@ -3137,6 +3614,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [
@@ -3149,6 +3627,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(true);
@@ -3189,6 +3668,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [
@@ -3201,6 +3681,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
@@ -3233,6 +3714,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: SENDER_EMAIL,
             currentUserAccountID: SENDER_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -3241,6 +3723,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy: undefined,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(true);
@@ -3273,6 +3756,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: RECEIVER_EMAIL,
             currentUserAccountID: RECEIVER_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -3281,6 +3765,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy: undefined,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
@@ -3313,6 +3798,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: SENDER_EMAIL,
             currentUserAccountID: SENDER_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -3321,6 +3807,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy: undefined,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
@@ -3353,6 +3840,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: SENDER_EMAIL,
             currentUserAccountID: SENDER_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -3361,6 +3849,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy: undefined,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
@@ -3384,6 +3873,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: undefined,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -3393,6 +3883,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(true);
@@ -3416,6 +3907,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: undefined,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -3425,6 +3917,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(true);
@@ -3448,6 +3941,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: undefined,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -3457,6 +3951,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(false);
@@ -3481,6 +3976,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: undefined,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -3490,6 +3986,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(true);
@@ -3520,6 +4017,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: undefined,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -3529,6 +4027,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [reportAction],
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(false);
@@ -3557,6 +4056,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: undefined,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [heldTransaction],
@@ -3566,6 +4066,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(false);
@@ -3596,6 +4097,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: undefined,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -3605,6 +4107,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [reportAction],
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(true);
@@ -3629,6 +4132,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -3638,6 +4142,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(true);
@@ -3662,6 +4167,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -3671,6 +4177,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(false);
@@ -3696,6 +4203,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -3705,6 +4213,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(false);
@@ -3733,6 +4242,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [heldTransaction],
@@ -3742,6 +4252,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(false);
@@ -3766,6 +4277,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -3775,9 +4287,223 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(false);
+    });
+
+    describe('CANCEL_PAYMENT for undoing a Received payment confirmation on a Submit workspace', () => {
+        const PAY_ACTION_ID = 'received_payment_action_id';
+
+        // Submit workspaces are created with payments turned off, so nobody passes the payer checks there.
+        const policy = createMock<Policy>({
+            id: POLICY_ID,
+            type: CONST.POLICY.TYPE.SUBMIT,
+            role: CONST.POLICY.ROLE.EDITOR,
+            reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO,
+        });
+        const paidReport = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            policyID: POLICY_ID,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            managerID: MANAGER_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+        });
+
+        function buildPayAction(isSubmitterMarkedPaymentReceived: boolean): ReportAction {
+            return createMock<ReportAction>({
+                reportActionID: PAY_ACTION_ID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                actorAccountID: EMPLOYEE_ACCOUNT_ID,
+                message: {type: CONST.IOU.REPORT_ACTION_TYPE.PAY, paymentType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE, isSubmitterMarkedPaymentReceived},
+                created: '2026-01-01 00:00:00.000',
+            });
+        }
+
+        // Another member paying the report elsewhere, an hour before the submitter's confirmation
+        const otherMemberPayAction = createMock<ReportAction>({
+            reportActionID: 'other_member_pay_action_id',
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            actorAccountID: MANAGER_ACCOUNT_ID,
+            message: {type: CONST.IOU.REPORT_ACTION_TYPE.PAY, paymentType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE},
+            created: '2025-12-31 22:00:00.000',
+        });
+
+        async function getActions(report: Report, payAction: ReportAction, viewerPolicy: Policy = policy, earlierActions: ReportAction[] = []) {
+            // beforeEach's Onyx.clear isn't awaited, so clear again before seeding the actions read from Onyx.
+            await Onyx.clear();
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+                ...Object.fromEntries(earlierActions.map((action) => [action.reportActionID, action])),
+                [PAY_ACTION_ID]: payAction,
+            });
+            await waitForBatchedUpdates();
+
+            return getSecondaryReportActions({
+                currentUserLogin: EMPLOYEE_EMAIL,
+                currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+                submitterLogin: EMPLOYEE_EMAIL,
+                report,
+                chatReport,
+                reportTransactions: [],
+                originalTransaction: createMock<Transaction>({}),
+                violations: {},
+                bankAccountList: {},
+                policy: viewerPolicy,
+                reportActions: [...earlierActions, payAction],
+                rules: undefined,
+                cardList: undefined,
+                policyApprovalRules: undefined,
+            });
+        }
+
+        it('includes CANCEL_PAYMENT for the submitter whose own confirmation paid the report', async () => {
+            // Given a Submit workspace report the submitter marked paid with Received payment
+            // When the submitter opens the More menu
+            const result = await getActions(paidReport, buildPayAction(true));
+
+            // Then they can undo the confirmation, since nobody else can cancel a payment on a Submit workspace
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(true);
+        });
+
+        it('does not include CANCEL_PAYMENT when the latest payment is not a Received payment confirmation', async () => {
+            // Given a Submit workspace report whose latest payment was not the submitter's confirmation
+            // When the submitter opens the More menu
+            const result = await getActions(paidReport, buildPayAction(false));
+
+            // Then Cancel is hidden, because Auth only lets the submitter undo their own confirmation
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
+        });
+
+        it('does not include CANCEL_PAYMENT when someone else paid the report before the submitter confirmed it', async () => {
+            // Given a report another member paid, which the submitter then also confirmed with Received payment
+            // When the submitter opens the More menu
+            const result = await getActions(paidReport, buildPayAction(true), policy, [otherMemberPayAction]);
+
+            // Then Cancel is hidden, because undoing the report would leave the other member's payment in place
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
+        });
+
+        it('includes CANCEL_PAYMENT when the other payment was canceled before the submitter confirmed', async () => {
+            // Given a report whose earlier payment by another member was canceled before the submitter's confirmation
+            const cancellationAction = createMock<ReportAction>({
+                reportActionID: 'cancellation_action_id',
+                actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED,
+                created: '2025-12-31 23:00:00.000',
+            });
+
+            // When the submitter opens the More menu
+            const result = await getActions(paidReport, buildPayAction(true), policy, [otherMemberPayAction, cancellationAction]);
+
+            // Then they can undo the confirmation, because the canceled payment no longer counts
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(true);
+        });
+
+        it('does not include CANCEL_PAYMENT when another member marked the report reimbursed without a pay action', async () => {
+            // Given a report an admin marked reimbursed in Expensify Classic, which writes no pay action, before the submitter confirmed it
+            const markedReimbursedAction = createMock<ReportAction>({
+                reportActionID: 'marked_reimbursed_action_id',
+                actionName: CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED,
+                actorAccountID: MANAGER_ACCOUNT_ID,
+                created: '2025-12-31 22:00:00.000',
+            });
+
+            // When the submitter opens the More menu
+            const result = await getActions(paidReport, buildPayAction(true), policy, [markedReimbursedAction]);
+
+            // Then Cancel is hidden, because Auth counts that as another member's payment
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
+        });
+
+        it('keeps CANCEL_PAYMENT after an undo that failed', async () => {
+            // Given a report whose undo failed, leaving the failed cancellation in the history after the confirmation
+            const failedCancellationAction = createMock<ReportAction>({
+                reportActionID: 'failed_cancellation_action_id',
+                actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED,
+                created: '2026-01-01 01:00:00.000',
+                errors: {cancelFailed: 'Cancel failed'},
+            });
+
+            // When the submitter opens the More menu
+            const result = await getActions(paidReport, buildPayAction(true), policy, [failedCancellationAction]);
+
+            // Then they can try again, because Auth never saved the failed cancellation
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(true);
+        });
+
+        it('does not include CANCEL_PAYMENT for someone other than the submitter', async () => {
+            // Given a Submit workspace report that another member submitted and confirmed as paid
+            // When the current user, who isn't the submitter, opens the More menu
+            const result = await getActions({...paidReport, ownerAccountID: MANAGER_ACCOUNT_ID}, buildPayAction(true));
+
+            // Then Cancel is hidden, because only the submitter can undo their confirmation
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
+        });
+
+        it('does not include CANCEL_PAYMENT for the approver the report was submitted to', async () => {
+            // Given a Submit workspace report another member submitted to the current user and then confirmed as paid
+            const reportSubmittedToViewer = {...paidReport, ownerAccountID: MANAGER_ACCOUNT_ID, managerID: EMPLOYEE_ACCOUNT_ID};
+
+            // When the approver opens the More menu
+            const result = await getActions(reportSubmittedToViewer, {...buildPayAction(true), actorAccountID: MANAGER_ACCOUNT_ID});
+
+            // Then Cancel is hidden, because Submit workspaces have payments turned off and Auth rejects anyone but the submitter
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
+        });
+
+        it('does not include RECEIVED_PAYMENT once the submitter confirmed it', async () => {
+            // Given a Submit workspace report the submitter already marked paid with Received payment
+            // When the submitter opens the More menu
+            const result = await getActions(paidReport, buildPayAction(true));
+
+            // Then Received payment is hidden, because the report doesn't need confirming again
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(false);
+        });
+
+        it('includes RECEIVED_PAYMENT when another member marked the report paid', async () => {
+            // Given a report another member paid elsewhere, which the submitter hasn't confirmed
+            // When the submitter opens the More menu
+            const result = await getActions(paidReport, otherMemberPayAction);
+
+            // Then they can still confirm they received the payment
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(true);
+        });
+
+        it('includes RECEIVED_PAYMENT again once the confirmation was undone', async () => {
+            // Given a report approved on another workspace whose confirmation was undone, returning it to Approved
+            const cancellationAction = createMock<ReportAction>({
+                reportActionID: 'cancellation_action_id',
+                actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED,
+                created: '2026-01-01 01:00:00.000',
+            });
+            const approvedReport = {...paidReport, statusNum: CONST.REPORT.STATUS_NUM.APPROVED};
+
+            // When the submitter opens the More menu
+            const result = await getActions(approvedReport, buildPayAction(true), policy, [cancellationAction]);
+
+            // Then they can confirm it again, because the undo canceled the earlier confirmation
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(true);
+        });
+
+        it('does not include CANCEL_PAYMENT once the confirmation has been undone', async () => {
+            // Given a Submit workspace report that is Outstanding again after its confirmation was undone
+            // When the submitter opens the More menu
+            const result = await getActions({...paidReport, stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED}, buildPayAction(true));
+
+            // Then Cancel is hidden, because the old pay action stays in the history after the cancellation
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
+        });
+
+        it('does not include CANCEL_PAYMENT for a submitter on an archived Submit workspace', async () => {
+            // Given a Submit workspace that has been deleted
+            // When the submitter opens the More menu on a report they confirmed as paid
+            const result = await getActions(paidReport, buildPayAction(true), {...policy, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
+
+            // Then Cancel is hidden, because Auth rejects the undo on archived workspaces
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
+        });
     });
 
     it('does not include RECEIVED_PAYMENT when report has only non-reimbursable expenses and policy prevents paying non reimbursable reports ', () => {
@@ -3805,6 +4531,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -3814,6 +4541,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(false);
@@ -3841,6 +4569,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -3850,9 +4579,48 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [actionR14932],
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.HOLD)).toBe(true);
+    });
+
+    it('passes the report actions to the hold check, so it reads the forward since the last submit from them', () => {
+        // Given a submitted expense report with one expense, and the report actions the caller already holds
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        });
+        const transaction = createMock<Transaction>({transactionID: 'TRANSACTION_ID_R14932', comment: {}});
+        const policy = createMock<Policy>({});
+        const reportActions = [actionR14932];
+        const canHoldSpy = jest.spyOn(ReportUtils, 'canHoldUnholdReportAction').mockReturnValueOnce({canHoldRequest: true, canUnholdRequest: true});
+        jest.spyOn(ReportActionsUtils, 'getOneTransactionThreadReportID').mockReturnValueOnce(originalMessageR14932.IOUTransactionID);
+
+        // When the secondary actions are built
+        getSecondaryReportActions({
+            currentUserLogin: EMPLOYEE_EMAIL,
+            currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+            submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: MANAGER_EMAIL,
+            report,
+            chatReport,
+            reportTransactions: [transaction],
+            originalTransaction: createMock<Transaction>({}),
+            violations: {},
+            bankAccountList: {},
+            policy,
+            reportActions,
+            rules: undefined,
+            policyApprovalRules: undefined,
+            cardList: undefined,
+        });
+
+        // Then the hold check gets those same actions instead of reading the report's actions from Onyx
+        expect(canHoldSpy).toHaveBeenCalledWith(report, actionR14932, undefined, transaction, policy, EMPLOYEE_ACCOUNT_ID, undefined, EMPLOYEE_EMAIL, MANAGER_EMAIL, reportActions);
     });
 
     it('does not include HOLD option for submitter after first approval', () => {
@@ -3876,6 +4644,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -3885,9 +4654,76 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [actionR14932],
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.HOLD)).toBe(false);
+    });
+
+    it('includes HOLD option for a non-admin expense creator while the report awaits its first approver', async () => {
+        // Given a submitted expense report whose first approver is its manager, a member whose personal details aren't stored
+        const TRANSACTION_ID = 'TRANSACTION_ID';
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            managerID: MANAGER_ACCOUNT_ID,
+            policyID: POLICY_ID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        });
+        const policy = createMock<Policy>({
+            id: POLICY_ID,
+            type: CONST.POLICY.TYPE.TEAM,
+            role: CONST.POLICY.ROLE.USER,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+            approver: MANAGER_EMAIL,
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
+
+        // And a single expense the current user created, without admin rights on the workspace
+        const transaction = createMock<Transaction>({transactionID: TRANSACTION_ID, reportID: REPORT_ID, comment: {}});
+        const iouAction = createMock<ReportAction>({
+            reportActionID: 'IOU_ACTION_ID',
+            reportID: REPORT_ID,
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            actorAccountID: EMPLOYEE_ACCOUNT_ID,
+            childReportID: 'TRANSACTION_THREAD_REPORT_ID',
+            childType: CONST.REPORT.TYPE.CHAT,
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: '$1.00 expense', text: '$1.00 expense'}],
+            originalMessage: {
+                type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                IOUTransactionID: TRANSACTION_ID,
+                amount: 100,
+                currency: CONST.CURRENCY.USD,
+            },
+        });
+        const isPolicyAdminMock = jest.mocked(jest.requireMock<typeof PolicyUtils>('@libs/PolicyUtils').isPolicyAdmin);
+        isPolicyAdminMock.mockReturnValue(false);
+
+        // When building the report's secondary actions with the manager login
+        const result = getSecondaryReportActions({
+            currentUserLogin: EMPLOYEE_EMAIL,
+            currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+            submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: MANAGER_EMAIL,
+            report,
+            chatReport,
+            reportTransactions: [transaction],
+            originalTransaction: createMock<Transaction>({}),
+            violations: {},
+            bankAccountList: {},
+            policy,
+            reportActions: [iouAction],
+            rules: undefined,
+            policyApprovalRules: undefined,
+            cardList: undefined,
+        });
+        isPolicyAdminMock.mockReturnValue(true);
+
+        // Then Hold is offered, because the passed manager login matches the first approver
+        expect(result).toContain(CONST.REPORT.SECONDARY_ACTIONS.HOLD);
     });
 
     it('does not include HOLD option for action owner on open expense report when expense is already on hold', () => {
@@ -3914,6 +4750,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: undefined,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -3923,6 +4760,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [actionR14932],
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.HOLD)).toBe(false);
@@ -3960,6 +4798,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -3969,6 +4808,7 @@ describe('getSecondaryAction', () => {
             policy,
             policies,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CHANGE_WORKSPACE)).toBe(false);
@@ -4007,6 +4847,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -4016,6 +4857,7 @@ describe('getSecondaryAction', () => {
             policy,
             policies,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CHANGE_WORKSPACE)).toBe(true);
@@ -4069,6 +4911,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -4078,6 +4921,7 @@ describe('getSecondaryAction', () => {
             policy: oldPolicy,
             policies,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CHANGE_WORKSPACE)).toBe(true);
@@ -4131,6 +4975,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -4140,6 +4985,7 @@ describe('getSecondaryAction', () => {
             policy,
             policies,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CHANGE_WORKSPACE)).toBe(true);
@@ -4193,6 +5039,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -4202,6 +5049,7 @@ describe('getSecondaryAction', () => {
             policy,
             policies,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CHANGE_WORKSPACE)).toBe(true);
@@ -4222,6 +5070,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [createMock<Transaction>({})],
@@ -4230,6 +5079,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DELETE)).toBe(true);
@@ -4285,6 +5135,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: undefined,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -4293,6 +5144,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -4352,6 +5204,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: ADMIN_EMAIL,
             currentUserAccountID: ADMIN_ACCOUNT_ID,
             submitterLogin: EMPLOYEE_EMAIL,
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -4360,6 +5213,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -4387,6 +5241,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportManagerLogin: undefined,
             parentReportActions: undefined,
             reportTransaction: createMock<Transaction>({}),
             reportAction: undefined,
@@ -4433,6 +5288,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -4442,6 +5298,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DELETE)).toBe(true);
@@ -4481,6 +5338,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -4490,6 +5348,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DELETE)).toBe(true);
@@ -4544,6 +5403,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction1, transaction2],
@@ -4553,6 +5413,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DELETE)).toBe(false);
@@ -4592,6 +5453,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: APPROVER_EMAIL,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -4600,6 +5462,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DELETE)).toBe(true);
@@ -4645,6 +5508,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: APPROVER_EMAIL,
             report,
             chatReport,
             reportTransactions: [transaction1, transaction2],
@@ -4653,6 +5517,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DELETE)).toBe(true);
@@ -4689,6 +5554,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: MANAGER_EMAIL,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -4697,6 +5563,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DELETE)).toBe(false);
@@ -4729,6 +5596,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -4737,6 +5605,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DELETE)).toBe(false);
@@ -4784,6 +5653,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -4793,6 +5663,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DELETE)).toBe(false);
@@ -4830,6 +5701,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -4838,6 +5710,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DELETE)).toBe(true);
@@ -4863,6 +5736,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions,
@@ -4871,6 +5745,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result).toContain(CONST.REPORT.SECONDARY_ACTIONS.REMOVE_HOLD);
@@ -4900,6 +5775,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions,
@@ -4908,6 +5784,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result).not.toContain(CONST.REPORT.SECONDARY_ACTIONS.REMOVE_HOLD);
@@ -4947,6 +5824,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction1],
@@ -4956,6 +5834,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_EXPENSE)).toBe(true);
@@ -4981,6 +5860,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -4989,6 +5869,7 @@ describe('getSecondaryAction', () => {
             originalTransaction: createMock<Transaction>({}),
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_EXPENSE)).toBe(false);
@@ -5043,6 +5924,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction1, transaction2],
@@ -5052,6 +5934,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_EXPENSE)).toBe(false);
@@ -5087,6 +5970,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -5095,6 +5979,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_EXPENSE)).toBe(false);
@@ -5134,6 +6019,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction1],
@@ -5143,6 +6029,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_EXPENSE)).toBe(false);
@@ -5173,6 +6060,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -5183,6 +6071,7 @@ describe('getSecondaryAction', () => {
             reportActions,
             moveExpenseReportNameValuePairs,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result).toContain(CONST.REPORT.SECONDARY_ACTIONS.MOVE_EXPENSE);
@@ -5214,6 +6103,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -5223,6 +6113,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result).not.toContain(CONST.REPORT.SECONDARY_ACTIONS.MOVE_EXPENSE);
@@ -5248,6 +6139,7 @@ describe('getSecondaryAction', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [transaction],
@@ -5257,6 +6149,7 @@ describe('getSecondaryAction', () => {
             policy: createMock<Policy>({}),
             reportActions,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -5681,6 +6574,7 @@ describe('getReportAccountingExportActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions,
@@ -5689,6 +6583,7 @@ describe('getReportAccountingExportActions', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result).toContain(CONST.REPORT.SECONDARY_ACTIONS.REMOVE_HOLD);
@@ -5712,6 +6607,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportManagerLogin: undefined,
             parentReportActions,
             reportTransaction: createMock<Transaction>({transactionID: originalMessageR14932.IOUTransactionID}),
             reportAction: actionR14932,
@@ -5724,7 +6620,7 @@ describe('getSecondaryTransactionThreadActions', () => {
 
         // Then the delete check receives the parent's full action list, so the check for a forward since the last submit inside
         // isAwaitingFirstLevelApproval reads the parent report's own history rather than the module-level Onyx cache
-        expect(canDeleteMoneyRequestReportSpy.mock.calls.at(0)?.[2]).toEqual([actionR14932]);
+        expect(canDeleteMoneyRequestReportSpy.mock.calls.at(0)?.[0].reportActions).toEqual([actionR14932]);
         expect(result).toContain(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.DELETE);
         canDeleteMoneyRequestReportSpy.mockRestore();
     });
@@ -5753,6 +6649,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                 currentUserLogin: EMPLOYEE_EMAIL,
                 currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
                 parentReport: report,
+                parentReportManagerLogin: undefined,
                 parentReportActions: undefined,
                 reportTransaction: createMock<Transaction>({}),
                 reportAction: undefined,
@@ -5786,6 +6683,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
             reportAction: actionR14932,
@@ -5796,6 +6694,105 @@ describe('getSecondaryTransactionThreadActions', () => {
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.HOLD)).toBe(true);
+    });
+
+    it('passes the parent report actions to the hold check', () => {
+        // Given an expense on a submitted report, and the parent report's actions the transaction thread already holds
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        });
+        const transaction = createMock<Transaction>({comment: {}});
+        const policy = createMock<Policy>({});
+        const parentReportActions = {[actionR14932.reportActionID]: actionR14932};
+        const canHoldSpy = jest.spyOn(ReportUtils, 'canHoldUnholdReportAction').mockReturnValueOnce({canHoldRequest: true, canUnholdRequest: true});
+
+        // When the transaction thread's secondary actions are built
+        getSecondaryTransactionThreadActions({
+            currentUserLogin: EMPLOYEE_EMAIL,
+            currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+            parentReport: report,
+            parentReportOwnerLogin: EMPLOYEE_EMAIL,
+            parentReportManagerLogin: MANAGER_EMAIL,
+            parentReportActions,
+            reportTransaction: transaction,
+            reportAction: actionR14932,
+            originalTransaction: createMock<Transaction>({}),
+            policy,
+            isChatReportArchived: false,
+            rules: undefined,
+            cardList: undefined,
+        });
+
+        // Then the hold check judges the parent report's forward from those actions
+        expect(canHoldSpy).toHaveBeenCalledWith(report, actionR14932, undefined, transaction, policy, EMPLOYEE_ACCOUNT_ID, undefined, EMPLOYEE_EMAIL, MANAGER_EMAIL, parentReportActions);
+    });
+
+    it('includes HOLD option for a non-admin expense creator while the parent report awaits its first approver', async () => {
+        // Given a submitted expense report whose first approver is its manager, a member whose personal details aren't stored
+        const TRANSACTION_ID = 'TRANSACTION_ID';
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            managerID: MANAGER_ACCOUNT_ID,
+            policyID: POLICY_ID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        });
+        const policy = createMock<Policy>({
+            id: POLICY_ID,
+            type: CONST.POLICY.TYPE.TEAM,
+            role: CONST.POLICY.ROLE.USER,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+            approver: MANAGER_EMAIL,
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
+
+        // And an expense the current user created, without admin rights on the workspace
+        const transaction = createMock<Transaction>({transactionID: TRANSACTION_ID, reportID: REPORT_ID, comment: {}});
+        const iouAction = createMock<ReportAction>({
+            reportActionID: 'IOU_ACTION_ID',
+            reportID: REPORT_ID,
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            actorAccountID: EMPLOYEE_ACCOUNT_ID,
+            childReportID: 'TRANSACTION_THREAD_REPORT_ID',
+            childType: CONST.REPORT.TYPE.CHAT,
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: '$1.00 expense', text: '$1.00 expense'}],
+            originalMessage: {
+                type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                IOUTransactionID: TRANSACTION_ID,
+                amount: 100,
+                currency: CONST.CURRENCY.USD,
+            },
+        });
+        const isPolicyAdminMock = jest.mocked(jest.requireMock<typeof PolicyUtils>('@libs/PolicyUtils').isPolicyAdmin);
+        isPolicyAdminMock.mockReturnValue(false);
+
+        // When building the expense's secondary actions with the parent report's manager login
+        const result = getSecondaryTransactionThreadActions({
+            currentUserLogin: EMPLOYEE_EMAIL,
+            currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+            parentReport: report,
+            parentReportOwnerLogin: EMPLOYEE_EMAIL,
+            parentReportManagerLogin: MANAGER_EMAIL,
+            parentReportActions: {[iouAction.reportActionID]: iouAction},
+            reportTransaction: transaction,
+            reportAction: iouAction,
+            originalTransaction: createMock<Transaction>({}),
+            policy,
+            isChatReportArchived: false,
+            rules: undefined,
+            cardList: undefined,
+        });
+        isPolicyAdminMock.mockReturnValue(true);
+
+        // Then Hold is offered, because the passed manager login matches the first approver
+        expect(result).toContain(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.HOLD);
     });
 
     it('includes REMOVE HOLD option for transaction thread report admin if he is not the holder', () => {
@@ -5815,6 +6812,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportManagerLogin: undefined,
             parentReportActions: undefined,
             reportTransaction: transaction,
             reportAction: undefined,
@@ -5833,6 +6831,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportManagerLogin: undefined,
             parentReportActions: undefined,
             reportTransaction: transaction,
             reportAction: undefined,
@@ -5863,6 +6862,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportManagerLogin: undefined,
             parentReportActions: undefined,
             reportTransaction: createMock<Transaction>({}),
             reportAction: undefined,
@@ -5925,6 +6925,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportManagerLogin: undefined,
             parentReportActions: undefined,
             reportTransaction: transaction,
             reportAction: undefined,
@@ -6006,6 +7007,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
             parentReportOwnerLogin: EMPLOYEE_EMAIL,
+            parentReportManagerLogin: undefined,
             parentReportActions: {
                 [iouAction.reportActionID]: iouAction,
                 [submittedAction.reportActionID]: submittedAction,
@@ -6063,6 +7065,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: '',
+            managerLogin: undefined,
             report,
             chatReport,
             reportTransactions: [],
@@ -6073,6 +7076,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             policies,
             reportActions,
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CHANGE_WORKSPACE)).toBe(false);
@@ -6114,6 +7118,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
             reportAction: actionR14932,
@@ -6178,6 +7183,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: survivingSplit,
             reportAction: actionR14932,
@@ -6227,6 +7233,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
             reportAction: actionR14932,
@@ -6277,6 +7284,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
             reportAction: actionR14932,
@@ -6331,6 +7339,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: report,
+            parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
             reportAction: actionR14932,
@@ -6363,6 +7372,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: selfDMReport,
+            parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
             reportAction: actionR14932,
@@ -6396,6 +7406,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                 currentUserLogin: EMPLOYEE_EMAIL,
                 currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
                 parentReport: createMock<Report>({chatType: CONST.REPORT.CHAT_TYPE.SELF_DM}),
+                parentReportManagerLogin: undefined,
                 parentReportActions: {[actionR14932.reportActionID]: actionR14932},
                 reportTransaction: createMock<Transaction>({}),
                 reportAction: actionR14932,
@@ -6467,6 +7478,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: transactionThreadReport,
+            parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
             reportAction: actionR14932,
@@ -6500,6 +7512,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport: nonExpenseReport,
+            parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
             reportAction: actionR14932,
@@ -6534,6 +7547,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport,
+            parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
             reportAction: actionR14932,
@@ -6573,6 +7587,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             parentReport,
+            parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
             reportTransaction: transaction,
             reportAction: actionR14932,
@@ -6583,6 +7598,143 @@ describe('getSecondaryTransactionThreadActions', () => {
             cardList: undefined,
         });
         expect(result).not.toContain(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.MOVE_EXPENSE);
+    });
+
+    describe('isSplitAction', () => {
+        const submittedReport = createMock<Report>({
+            reportID: REPORT_ID,
+            policyID: POLICY_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            managerID: MANAGER_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        });
+        const submittedTransaction = createMock<Transaction>({
+            transactionID: 'TRANSACTION_ID',
+            reportID: REPORT_ID,
+            status: CONST.TRANSACTION.STATUS.POSTED,
+            amount: 10,
+            merchant: 'Merchant',
+            created: '2025-01-01',
+        });
+        const adminPolicy = createMock<Policy>({
+            id: POLICY_ID,
+            type: CONST.POLICY.TYPE.TEAM,
+            role: CONST.POLICY.ROLE.ADMIN,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+            employeeList: {
+                [EMPLOYEE_EMAIL]: {email: EMPLOYEE_EMAIL, role: CONST.POLICY.ROLE.ADMIN, submitsTo: MANAGER_EMAIL},
+            },
+        });
+
+        beforeEach(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, adminPolicy);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, submittedReport);
+            await waitForBatchedUpdates();
+        });
+
+        it('allows the split for an admin who submitted the report without scanning the approval rules', () => {
+            // Given a submitted report that the current user owns on a workspace where they are an admin, so the admin role alone allows the split
+            const rules = new Proxy<NonNullable<OnyxCollection<Rule>>>(
+                {},
+                {
+                    ownKeys: () => {
+                        throw new Error('Approval rules should not be scanned');
+                    },
+                },
+            );
+
+            // When the split action is checked, listing the approval rules would fail the test
+            const result = isSplitAction(submittedReport, [submittedTransaction], createMock<Transaction>({}), EMPLOYEE_EMAIL, EMPLOYEE_ACCOUNT_ID, rules, EMPLOYEE_EMAIL, adminPolicy);
+
+            // Then the split is allowed without checking whether the report was forwarded, which only hides the split from submitters who are not admins
+            expect(result).toBe(true);
+        });
+
+        it('does not loop over the expenses for the non-reimbursable check outside Submit & Close workspaces', () => {
+            // Given a workspace that uses approvals, where the check for reports with only non-reimbursable expenses never applies
+            const hasOnlyNonReimbursableTransactionsSpy = jest.spyOn(ReportUtils, 'hasOnlyNonReimbursableTransactions');
+
+            // When the split action is checked
+            isSplitAction(submittedReport, [submittedTransaction], createMock<Transaction>({}), EMPLOYEE_EMAIL, EMPLOYEE_ACCOUNT_ID, {}, EMPLOYEE_EMAIL, adminPolicy);
+
+            // Then the report's expenses are not read, because that check only matters on Submit & Close workspaces with instant submit
+            expect(hasOnlyNonReimbursableTransactionsSpy).not.toHaveBeenCalled();
+            hasOnlyNonReimbursableTransactionsSpy.mockRestore();
+        });
+
+        describe('reportActions threading', () => {
+            // A submitter who is not an admin can split only while the report awaits its first approver, which the forward check decides
+            const memberPolicy = createMock<Policy>({
+                ...adminPolicy,
+                role: CONST.POLICY.ROLE.USER,
+                employeeList: {[EMPLOYEE_EMAIL]: {email: EMPLOYEE_EMAIL, role: CONST.POLICY.ROLE.USER, submitsTo: MANAGER_EMAIL}},
+            });
+            const submittedAction = createMock<ReportAction>({reportActionID: 'SUBMITTED_ACTION_ID', actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED, created: '2025-01-02 10:00:00'});
+            const forwardedAction = createMock<ReportAction>({reportActionID: 'FORWARDED_ACTION_ID', actionName: CONST.REPORT.ACTIONS.TYPE.FORWARDED, created: '2025-01-02 11:00:00'});
+
+            beforeEach(async () => {
+                // The forward check compares the login the report submits to with the manager's, which it reads from the personal details store
+                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[MANAGER_ACCOUNT_ID]: {accountID: MANAGER_ACCOUNT_ID, login: MANAGER_EMAIL}});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, memberPolicy);
+            });
+
+            it('lets the submitter split when the passed report actions show no forward, even though the cached ones do', async () => {
+                // Given cached actions that already hold a forward after the submit, while the caller's list stops at the submit
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+                    [submittedAction.reportActionID]: submittedAction,
+                    [forwardedAction.reportActionID]: forwardedAction,
+                });
+                const checkSplit = (reportActions?: ReportAction[]) =>
+                    isSplitAction(
+                        submittedReport,
+                        [submittedTransaction],
+                        createMock<Transaction>({}),
+                        EMPLOYEE_EMAIL,
+                        EMPLOYEE_ACCOUNT_ID,
+                        {},
+                        EMPLOYEE_EMAIL,
+                        memberPolicy,
+                        undefined,
+                        reportActions,
+                    );
+
+                // When the split check gets the caller's list, Then the submitter can split, because the report still awaits its first approver there
+                expect(checkSplit([submittedAction])).toBe(true);
+
+                // And a caller that leaves the list out still reads the cache, where the forward hides the split
+                expect(checkSplit()).toBe(false);
+            });
+
+            it('hides Split in the transaction thread when the parent report actions show a forward that the cache does not have yet', async () => {
+                // Given cached actions that stop at the submit, while the parent report actions the thread holds include the forward after it
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[submittedAction.reportActionID]: submittedAction});
+
+                const getThreadActions = (parentReportActions: ReportAction[]) =>
+                    getSecondaryTransactionThreadActions({
+                        currentUserLogin: EMPLOYEE_EMAIL,
+                        currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+                        parentReport: submittedReport,
+                        parentReportOwnerLogin: EMPLOYEE_EMAIL,
+                        parentReportManagerLogin: undefined,
+                        parentReportActions: Object.fromEntries(parentReportActions.map((action) => [action.reportActionID, action])),
+                        reportTransaction: submittedTransaction,
+                        reportAction: undefined,
+                        originalTransaction: createMock<Transaction>({}),
+                        policy: memberPolicy,
+                        isChatReportArchived: false,
+                        rules: {},
+                        cardList: undefined,
+                    });
+
+                // When the thread's secondary actions are built from the parent history the thread holds,
+                // Then Split is offered while that history stops at the submit, and hidden once it holds the forward the cache lacks,
+                // because the split check reads the same parent history as the delete check
+                expect(getThreadActions([submittedAction])).toContain(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.SPLIT);
+                expect(getThreadActions([submittedAction, forwardedAction])).not.toContain(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.SPLIT);
+            });
+        });
     });
 
     describe('isMergeAction', () => {
@@ -6633,6 +7785,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                 currentUserLogin: EMPLOYEE_EMAIL,
                 currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
                 submitterLogin: '',
+                managerLogin: undefined,
                 report,
                 chatReport: undefined,
                 reportTransactions: [transaction],
@@ -6641,6 +7794,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                 bankAccountList: {},
                 policy,
                 rules: undefined,
+                policyApprovalRules: undefined,
                 cardList: undefined,
             });
 
@@ -6690,6 +7844,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                 currentUserLogin: EMPLOYEE_EMAIL,
                 currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
                 submitterLogin: '',
+                managerLogin: undefined,
                 report,
                 chatReport: undefined,
                 reportTransactions: [transaction],
@@ -6698,16 +7853,71 @@ describe('getSecondaryTransactionThreadActions', () => {
                 bankAccountList: {},
                 policy,
                 rules: undefined,
+                policyApprovalRules: undefined,
                 cardList: undefined,
             });
 
             expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.MERGE)).toBe(true);
+        });
+
+        it('does not loop over the expenses for the non-reimbursable check outside Submit & Close workspaces', () => {
+            // Given a report on a workspace without Submit & Close, where the check for reports with only non-reimbursable expenses never applies.
+            // The expense has an error, so the split check returns before its own non-reimbursable check and only the merge check is measured.
+            const report = createMock<Report>({
+                reportID: REPORT_ID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            });
+            const transactions = [createMock<Transaction>({transactionID: 'TRANSACTION_ID', amount: 100, errors: {error: 'Error'}})];
+            const policy = createMock<Policy>({role: CONST.POLICY.ROLE.ADMIN, approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC});
+            const hasOnlyNonReimbursableTransactionsSpy = jest.spyOn(ReportUtils, 'hasOnlyNonReimbursableTransactions');
+
+            // When the secondary actions are resolved
+            getSecondaryReportActions({
+                currentUserLogin: EMPLOYEE_EMAIL,
+                currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+                submitterLogin: '',
+                managerLogin: undefined,
+                report,
+                chatReport: undefined,
+                reportTransactions: transactions,
+                originalTransaction: createMock<Transaction>({}),
+                violations: {},
+                bankAccountList: {},
+                policy,
+                rules: undefined,
+                policyApprovalRules: undefined,
+                cardList: undefined,
+            });
+
+            // Then the merge check does not read the report's expenses, because that check only matters on Submit & Close workspaces with instant submit
+            expect(hasOnlyNonReimbursableTransactionsSpy).not.toHaveBeenCalled();
+            hasOnlyNonReimbursableTransactionsSpy.mockRestore();
         });
     });
 
     describe('isMergeActionForSelectedTransactions', () => {
         beforeEach(() => {
             jest.clearAllMocks();
+        });
+
+        it('does not loop over the expenses for the non-reimbursable check outside Submit & Close workspaces', () => {
+            // Given a selected expense on a workspace without Submit & Close, where the check for reports with only non-reimbursable expenses never applies
+            const transactions = [createMock<Transaction>({transactionID: '1', amount: 100})];
+            const reports = [createMock<Report>({reportID: '1', type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1'})];
+            const policies = createMock<Policy[]>([{id: 'policy1', role: CONST.POLICY.ROLE.ADMIN, approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC}]);
+            const isMoneyRequestReportEligibleForMergeSpy = jest.spyOn(ReportUtils, 'isMoneyRequestReportEligibleForMerge').mockReturnValue(true);
+            const hasOnlyNonReimbursableTransactionsSpy = jest.spyOn(ReportUtils, 'hasOnlyNonReimbursableTransactions');
+
+            // When the merge action is checked for the selection
+            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined);
+
+            // Then the merge is allowed without reading the report's expenses, because that check only matters on Submit & Close workspaces with instant submit
+            expect(result).toBe(true);
+            expect(hasOnlyNonReimbursableTransactionsSpy).not.toHaveBeenCalled();
+            hasOnlyNonReimbursableTransactionsSpy.mockRestore();
+            isMoneyRequestReportEligibleForMergeSpy.mockRestore();
         });
 
         it('should return false when there are more than 2 transactions', () => {

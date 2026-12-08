@@ -2,6 +2,8 @@
  * Distance and per diem custom units, rate display, and the units copied when a workspace is duplicated.
  * Extracted from PolicyUtils/index.ts to keep that file smaller.
  */
+import buildDuplicateSettingSnapshot from '@libs/buildDuplicateSettingSnapshot';
+
 import CONST from '@src/CONST';
 import type {Policy, Transaction} from '@src/types/onyx';
 import type {CustomUnit, Rate} from '@src/types/onyx/Policy';
@@ -87,51 +89,17 @@ function getPolicyForDistanceRateID(customUnitRateID: string | undefined, polici
     });
 }
 
-/**
- * Pick the rate that the expense flow will treat as default for a distance custom unit's rates
- * dictionary: filter enabled rates, sort by `index` (treating missing index as CONST.DEFAULT_NUMBER_ID),
- * and take the first. Mirrors `getDefaultMileageRate`'s selection so optimistic state stays aligned
- * with the rate the expense flow later picks.
- */
-function getDefaultDistanceRate(rates: Record<string, Rate> | undefined): Rate | undefined {
-    if (!rates) {
-        return undefined;
-    }
-    return Object.values(rates)
-        .filter((rate) => rate.enabled !== false)
-        .sort((a, b) => (a.index ?? CONST.DEFAULT_NUMBER_ID) - (b.index ?? CONST.DEFAULT_NUMBER_ID))
-        .at(0);
-}
-
-function cloneCustomUnitWithNewIDs(unit: CustomUnit, newCustomUnitID: string, newDefaultRateID?: string): CustomUnit {
-    if (newDefaultRateID) {
-        // Mirror DUPLICATE_POLICY: rebind the source default to newDefaultRateID, keep other rates
-        // under their source IDs (the server preserves them). Preserve source iteration order so
-        // getDefaultMileageRate's stable sort still picks the original default when rates tie on
-        // index (e.g. a rate with no index falls back to CONST.DEFAULT_NUMBER_ID).
-        const defaultRate = getDefaultDistanceRate(unit.rates);
-        const rates: Record<string, Rate> = {};
-        for (const rate of Object.values(unit.rates)) {
-            if (rate.customUnitRateID === defaultRate?.customUnitRateID) {
-                rates[newDefaultRateID] = {
-                    ...rate,
-                    customUnitRateID: newDefaultRateID,
-                };
-            } else {
-                rates[rate.customUnitRateID] = rate;
-            }
+/** Only mapped rates can be shown before Auth returns their new IDs. */
+function cloneCustomUnitWithNewIDs(unit: CustomUnit, newCustomUnitID: string, newRateIDsBySourceRateID: Record<string, string>): CustomUnit {
+    const rates: Record<string, Rate> = {};
+    for (const rate of Object.values(unit.rates)) {
+        const newRateID = newRateIDsBySourceRateID[rate.customUnitRateID];
+        if (!newRateID) {
+            continue;
         }
-        return {
-            ...unit,
-            customUnitID: newCustomUnitID,
-            rates,
-        };
+        rates[newRateID] = {...buildDuplicateSettingSnapshot(rate), customUnitRateID: newRateID};
     }
-
-    return {
-        ...unit,
-        customUnitID: newCustomUnitID,
-    };
+    return {...buildDuplicateSettingSnapshot(unit), customUnitID: newCustomUnitID, rates};
 }
 
 function getCustomUnitsForDuplication(
@@ -141,24 +109,25 @@ function getCustomUnitsForDuplication(
     customUnitIDs: {
         distanceCustomUnitID: string;
         perDiemCustomUnitID: string;
-        customUnitRateID?: string;
+        rateIDsBySourceRateID: Record<string, string>;
     },
 ): Record<string, CustomUnit> | undefined {
     const customUnits = policy?.customUnits;
-    const {distanceCustomUnitID, perDiemCustomUnitID, customUnitRateID} = customUnitIDs ?? {};
+    const {distanceCustomUnitID, perDiemCustomUnitID, rateIDsBySourceRateID} = customUnitIDs ?? {};
 
     if ((!isDistanceRatesOptionSelected && !isPerDiemOptionSelected) || !customUnits || Object.keys(customUnits).length === 0) {
         return undefined;
     }
 
     const getUnitWithoutPendingDeleteRates = (customUnit: CustomUnit | undefined, customUnitID: string) => {
-        if (!customUnit) {
+        if (!customUnit || customUnit.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
             return undefined;
         }
+        const snapshot = buildDuplicateSettingSnapshot(customUnit);
         return {
-            ...customUnit,
+            ...snapshot,
             customUnitID,
-            rates: Object.fromEntries(Object.entries(customUnit.rates).filter(([, rate]) => rate.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)),
+            rates: Object.fromEntries(Object.entries(snapshot.rates ?? {}).filter(([, rate]) => !!rate && rate.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)),
         };
     };
 
@@ -171,32 +140,14 @@ function getCustomUnitsForDuplication(
         perDiemCustomUnitID,
     );
 
-    if (isDistanceRatesOptionSelected && isPerDiemOptionSelected) {
-        if (!perDiemUnit || !distanceCustomUnit || !perDiemCustomUnitID || !distanceCustomUnitID) {
-            return undefined;
-        }
-
-        return {
-            [distanceCustomUnitID]: cloneCustomUnitWithNewIDs(distanceCustomUnit, distanceCustomUnitID, customUnitRateID),
-            [perDiemCustomUnitID]: cloneCustomUnitWithNewIDs(perDiemUnit, perDiemCustomUnitID),
-        };
+    const copiedUnits: Record<string, CustomUnit> = {};
+    if (isDistanceRatesOptionSelected && distanceCustomUnit && distanceCustomUnitID) {
+        copiedUnits[distanceCustomUnitID] = cloneCustomUnitWithNewIDs(distanceCustomUnit, distanceCustomUnitID, rateIDsBySourceRateID);
     }
-
-    if (isDistanceRatesOptionSelected && distanceCustomUnitID) {
-        if (!distanceCustomUnit) {
-            return undefined;
-        }
-        return {
-            [distanceCustomUnitID]: cloneCustomUnitWithNewIDs(distanceCustomUnit, distanceCustomUnitID, customUnitRateID),
-        };
+    if (isPerDiemOptionSelected && perDiemUnit && perDiemCustomUnitID) {
+        copiedUnits[perDiemCustomUnitID] = cloneCustomUnitWithNewIDs(perDiemUnit, perDiemCustomUnitID, rateIDsBySourceRateID);
     }
-
-    if (!perDiemUnit || !perDiemCustomUnitID) {
-        return undefined;
-    }
-    return {
-        [perDiemCustomUnitID]: cloneCustomUnitWithNewIDs(perDiemUnit, perDiemCustomUnitID),
-    };
+    return Object.keys(copiedUnits).length > 0 ? copiedUnits : undefined;
 }
 
 /**
@@ -207,6 +158,19 @@ function getPerDiemRateCustomUnitRate(policy: OnyxEntry<Policy>, customUnitRateI
     return perDiemUnit?.rates[customUnitRateID];
 }
 
+/** Keeps the Classic rate precision without a locale separator, so amount inputs can localize it themselves. */
+function getRateValueWithDecimals(value: number): string {
+    const numValue = parseFloat(value.toFixed(CONST.MAX_TAX_RATE_DECIMAL_PLACES));
+    const decimalPart = numValue.toString().split('.').at(1) ?? '';
+    const fractionDigits = Math.min(Math.max(decimalPart.length, CONST.MIN_TAX_RATE_DECIMAL_PLACES), CONST.MAX_TAX_RATE_DECIMAL_PLACES);
+    return numValue.toFixed(fractionDigits);
+}
+
+/** Ignores display padding and floating-point noise when detecting unchanged rate amounts. */
+function areRateAmountsEqual(firstAmount: string | number, secondAmount: string | number): boolean {
+    return Number(firstAmount).toFixed(CONST.MAX_TAX_RATE_DECIMAL_PLACES) === Number(secondAmount).toFixed(CONST.MAX_TAX_RATE_DECIMAL_PLACES);
+}
+
 function getRateDisplayValue(value: number, toLocaleDigit: (arg: string) => string, withDecimals?: boolean): string {
     const numValue = getNumericValue(value, toLocaleDigit);
     if (Number.isNaN(numValue)) {
@@ -214,10 +178,7 @@ function getRateDisplayValue(value: number, toLocaleDigit: (arg: string) => stri
     }
 
     if (withDecimals) {
-        const decimalPart = numValue.toString().split('.').at(1) ?? '';
-        // Set the fraction digits to be between 2 and 4 (OD Behavior)
-        const fractionDigits = Math.min(Math.max(decimalPart.length, CONST.MIN_TAX_RATE_DECIMAL_PLACES), CONST.MAX_TAX_RATE_DECIMAL_PLACES);
-        return Number(numValue).toFixed(fractionDigits).toString().replace('.', toLocaleDigit('.'));
+        return getRateValueWithDecimals(Number(numValue)).replace('.', toLocaleDigit('.'));
     }
 
     return numValue.toString().replace('.', toLocaleDigit('.')).substring(0, value.toString().length);
@@ -250,6 +211,8 @@ export {
     getCustomUnitsForDuplication,
     getPerDiemRateCustomUnitRate,
     getRateDisplayValue,
+    getRateValueWithDecimals,
+    areRateAmountsEqual,
     getUnitRateValue,
     removePendingFieldsFromCustomUnit,
 };

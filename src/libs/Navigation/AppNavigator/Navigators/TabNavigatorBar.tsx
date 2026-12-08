@@ -1,12 +1,14 @@
 import {useFullScreenBlockingViewState} from '@components/FullScreenBlockingViewContextProvider';
 import FlatNavigationBar from '@components/Navigation/FlatNavigationBar';
-import {getNavigationBarWidth} from '@components/Navigation/FlatNavigationBar/useNavigationBarWidth';
+import useNavigationBarWidth from '@components/Navigation/FlatNavigationBar/useNavigationBarWidth';
 import useShouldUseFlatNavigationBar from '@components/Navigation/FlatNavigationBar/useShouldUseFlatNavigationBar';
 import NavigationTabBar from '@components/Navigation/NavigationTabBar';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
 import ROUTE_TO_NAVIGATION_TAB from '@components/Navigation/NavigationTabBar/ROUTE_TO_NAVIGATION_TAB';
+import {COLLAPSE_SURFACE, layoutTransitionStyle, useSearchSidebarCollapse} from '@components/Navigation/SearchSidebarCollapseStore';
 import {SetNavigatorTabBarVisibleContext} from '@components/Navigation/TabBarBottomContent/NavigatorTabBarVisibilityProvider';
 
+import useIsLandscapeKeyboardOpen from '@hooks/useIsLandscapeKeyboardOpen';
 import usePrevious from '@hooks/usePrevious';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
@@ -19,10 +21,11 @@ import cancelTabNavigationSpans, {NAVIGATION_TAB_TO_SPANS} from '@libs/telemetry
 import variables from '@styles/variables';
 
 import SCREENS from '@src/SCREENS';
+import KeyboardUtils from '@src/utils/keyboard';
 
 import type {BottomTabBarProps} from '@react-navigation/bottom-tabs';
 
-import React, {useContext, useEffect, useLayoutEffect, useState} from 'react';
+import React, {useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore} from 'react';
 import {View} from 'react-native';
 
 /**
@@ -37,7 +40,8 @@ function TabNavigatorBar({state}: Pick<BottomTabBarProps, 'state'>) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const shouldUseFlatNavigationBar = useShouldUseFlatNavigationBar();
-    const navigationBarWidth = getNavigationBarWidth(shouldUseFlatNavigationBar);
+    const navigationBarWidth = useNavigationBarWidth();
+    const {isPeeking: isNavigationBarPeeking} = useSearchSidebarCollapse(COLLAPSE_SURFACE.NAVIGATION_BAR);
     const activeRoute = state.routes[state.index];
     const selectedTab = ROUTE_TO_NAVIGATION_TAB[activeRoute?.name ?? SCREENS.HOME] ?? NAVIGATION_TABS.HOME;
     const isAtRoot = isTabRouteAtRoot(activeRoute);
@@ -78,16 +82,25 @@ function TabNavigatorBar({state}: Pick<BottomTabBarProps, 'state'>) {
         setIsNavigatorTabBarVisible(!isHidden);
     }, [isHidden, setIsNavigatorTabBarVisible]);
 
+    // On browsers that resize the page for the keyboard, the bar docks above it and covers the focused input in
+    // landscape. The keyboard check brings the bar back when the keyboard closes while the input keeps focus. A plain
+    // height check can't tell the keyboard from the browser toolbar showing. The context isn't updated, so the tab
+    // root's copy stays hidden too.
+    const isLandscapeInputFocused = useIsLandscapeKeyboardOpen();
+    const isKeyboardVisible = useSyncExternalStore(KeyboardUtils.subscribeKeyboardVisibilityChange, KeyboardUtils.isKeyboardVisible);
+    const shouldHideNarrowBar = isHidden || (isLandscapeInputFocused && isKeyboardVisible);
+
     if (shouldUseNarrowLayout) {
         // Negative marginTop overlays the tab bar on content (zero flex space) to prevent layout shifts.
+        // box-none lets taps beside the bar, such as next to the shorter landscape bar, reach the content under it.
         return (
             <View
-                style={[StyleUtils.getTabBarNarrowStyle(safeAreaPaddingBottom, isInLandscapeMode), isHidden && styles.opacity0]}
-                pointerEvents={isHidden ? 'none' : 'auto'}
+                style={[StyleUtils.getTabBarNarrowStyle(safeAreaPaddingBottom, isInLandscapeMode), shouldHideNarrowBar && styles.opacity0]}
+                pointerEvents={shouldHideNarrowBar ? 'none' : 'box-none'}
             >
                 <NavigationTabBar
                     selectedTab={selectedTab}
-                    shouldShowFloatingButtons={!isHidden}
+                    shouldShowFloatingButtons={!shouldHideNarrowBar}
                 />
             </View>
         );
@@ -96,9 +109,16 @@ function TabNavigatorBar({state}: Pick<BottomTabBarProps, 'state'>) {
     // When the screen is not blocking the view, we need to raise the tab bar above the screen content so the DebugTabView is visible.
     // The container also spans the sidebar next to the bar, so floating content such as the debug view is not clipped.
     // tabNavigatorBarContainer's negative margin gives that width back, leaving only the bar's width as layout space.
+    // The width is what holds the central pane off the left edge, so it eases with the bar instead of snapping to the new width.
+    // A peeking bar is raised even over a blocking view, since it is drawn over the content.
     return (
         <View
-            style={[styles.tabNavigatorBarContainer, StyleUtils.getWidthStyle(navigationBarWidth + variables.sideBarWithLHBWidth), !isBlockingViewVisible && styles.zIndex1]}
+            style={[
+                styles.tabNavigatorBarContainer,
+                shouldUseFlatNavigationBar && layoutTransitionStyle,
+                StyleUtils.getWidthStyle(navigationBarWidth + variables.sideBarWithLHBWidth),
+                (!isBlockingViewVisible || isNavigationBarPeeking) && styles.zIndex1,
+            ]}
             pointerEvents="box-none"
         >
             {shouldUseFlatNavigationBar ? <FlatNavigationBar selectedTab={selectedTab} /> : <NavigationTabBar selectedTab={selectedTab} />}

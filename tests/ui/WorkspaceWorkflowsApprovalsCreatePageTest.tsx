@@ -4,12 +4,14 @@ import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import Navigation from '@libs/Navigation/Navigation';
 import {convertPolicyEmployeesToApprovalWorkflows, INITIAL_APPROVAL_WORKFLOW} from '@libs/WorkflowUtils';
 
 import WorkspaceWorkflowsApprovalsCreatePage from '@pages/workspace/workflows/approvals/WorkspaceWorkflowsApprovalsCreatePage';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Policy} from '@src/types/onyx';
 
@@ -45,8 +47,10 @@ jest.mock('@react-navigation/native', () => {
 jest.mock('@libs/Navigation/Navigation', () => ({
     goBack: jest.fn(),
     getActiveRouteWithoutParams: jest.fn(() => ''),
+    getActiveRoute: jest.fn(() => ''),
     isNavigationReady: jest.fn(() => Promise.resolve()),
     dismissModal: jest.fn(),
+    navigate: jest.fn(),
 }));
 
 /** A workspace where everyone submits to Alice, the default approver. */
@@ -80,7 +84,11 @@ async function renderCreatePageWithMembers(memberEmails: string[]) {
             members: memberEmails.map((email) => ({email, displayName: email})),
         });
     });
-    render(
+    return renderCreatePage();
+}
+
+async function renderCreatePage() {
+    const result = render(
         <NavigationContainer>
             <Stack.Navigator>
                 <Stack.Screen name={SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_NEW}>
@@ -97,6 +105,7 @@ async function renderCreatePageWithMembers(memberEmails: string[]) {
         </NavigationContainer>,
     );
     await waitForBatchedUpdatesWithAct();
+    return result;
 }
 
 async function getApprovalWorkflows() {
@@ -110,6 +119,7 @@ describe('WorkspaceWorkflowsApprovalsCreatePage', () => {
     });
 
     beforeEach(async () => {
+        jest.clearAllMocks();
         await act(async () => {
             await Onyx.clear();
             await Onyx.set(ONYXKEYS.HAS_LOADED_APP, true);
@@ -130,6 +140,111 @@ describe('WorkspaceWorkflowsApprovalsCreatePage', () => {
             await Onyx.clear();
             await waitForBatchedUpdatesWithAct();
         });
+    });
+
+    it.each([CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL, CONST.POLICY.APPROVAL_MODE.ADVANCED])('initializes a missing draft on direct entry with %s approvals', async (approvalMode) => {
+        // Given a workspace that allows approval creation, with no saved draft
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {approvalMode, dynamicExternalWorkflowHidePeople: false});
+        });
+
+        // When the create route is opened without going through the wizard
+        const page = await renderCreatePage();
+
+        // Then the form is ready with a complete draft that supports editing its members and approvers
+        expect(await screen.findByText(translateLocal('workflowsCreateApprovalsPage.submitButton'))).toBeTruthy();
+        const draft = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
+        expect(draft).toEqual({
+            ...INITIAL_APPROVAL_WORKFLOW,
+            isInitialFlow: false,
+            availableMembers: expect.arrayContaining(EVERYONE.map((email) => expect.objectContaining({email}))),
+            usedApproverEmails: [ALICE_EMAIL],
+        });
+
+        // When the page is reloaded without a persisted draft
+        page.unmount();
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, null);
+        });
+        await renderCreatePage();
+
+        // Then the form recovers rather than remaining on the loading indicator
+        expect(await screen.findByText(translateLocal('workflowsCreateApprovalsPage.submitButton'))).toBeTruthy();
+        expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toEqual(draft);
+    });
+
+    it('preserves an existing draft and its selections across reloads', async () => {
+        // Given a wizard draft with selected members and an approver
+        const page = await renderCreatePageWithMembers([CAROL_EMAIL]);
+        const draft = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
+
+        // When the confirmation page is reloaded with that persisted draft
+        page.unmount();
+        await renderCreatePage();
+
+        // Then initialization does not replace the in-progress selections
+        expect(screen.getByText(translateLocal('workflowsCreateApprovalsPage.submitButton'))).toBeTruthy();
+        expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toEqual(draft);
+    });
+
+    it.each([
+        [CONST.POLICY.TYPE.TEAM, false],
+        [CONST.POLICY.TYPE.TEAM, true],
+        [CONST.POLICY.TYPE.SUBMIT, false],
+        [CONST.POLICY.TYPE.SUBMIT, true],
+    ] as const)('redirects a %s workspace to upgrade with an existing draft: %s', async (type, hasDraft) => {
+        // Given a non-Control workspace with permission to write workflows
+        const draft = hasDraft ? {...INITIAL_APPROVAL_WORKFLOW, members: [{email: CAROL_EMAIL, displayName: 'carol'}]} : undefined;
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {type});
+            if (draft) {
+                await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, draft);
+            }
+        });
+
+        // When the confirmation route is opened directly, bypassing the plan check on the Workflows page
+        await renderCreatePage();
+
+        // Then the appropriate upgrade replaces the route without exposing the form or changing the draft
+        const isSubmit = type === CONST.POLICY.TYPE.SUBMIT;
+        expect(Navigation.navigate).toHaveBeenCalledWith(
+            ROUTES.WORKSPACE_UPGRADE.getRoute(
+                POLICY_ID,
+                isSubmit ? CONST.UPGRADE_FEATURE_INTRO_MAPPING.approvalSubmit.alias : CONST.UPGRADE_FEATURE_INTRO_MAPPING.approvals.alias,
+                isSubmit ? ROUTES.WORKSPACE_WORKFLOWS.getRoute(POLICY_ID) : ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_NEW.getRoute(POLICY_ID),
+            ),
+            {forceReplace: true},
+        );
+        expect(screen.queryByText(translateLocal('workflowsCreateApprovalsPage.submitButton'))).toBeNull();
+        expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toEqual(draft);
+    });
+
+    it('does not initialize a draft when DEW hides people', async () => {
+        // Given a DEW workspace whose people must not be shown
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+                approvalMode: CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL,
+                dynamicExternalWorkflowHidePeople: true,
+            });
+        });
+
+        // When the create route is opened directly
+        await renderCreatePage();
+
+        // Then access remains blocked without creating a draft
+        expect(screen.getByText(translateLocal('workspace.common.notAuthorized'))).toBeTruthy();
+        expect(screen.queryByText(translateLocal('workflowsCreateApprovalsPage.submitButton'))).toBeNull();
+        expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toBeUndefined();
+    });
+
+    it('names a lone approver without a position', async () => {
+        // Given a new workflow approved only by Bob
+        // When the confirm page renders
+        await renderCreatePageWithMembers(EVERYONE);
+
+        // Then there's no first or final approver to tell apart, so Bob is just the approver
+        expect(screen.getByText(translateLocal('workflowsPage.approver'))).toBeTruthy();
+        expect(screen.queryByText(/^first approver$/i)).toBeNull();
     });
 
     it('makes a new workflow with everyone in it the default one', async () => {
@@ -160,5 +275,27 @@ describe('WorkspaceWorkflowsApprovalsCreatePage', () => {
         const approvalWorkflows = await getApprovalWorkflows();
         expect(approvalWorkflows).toHaveLength(2);
         expect(approvalWorkflows.find((workflow) => workflow.isDefault)?.approvers.map((approver) => approver.email)).toEqual([ALICE_EMAIL]);
+    });
+
+    it('moves a member out of their current workflow when the new workflow takes them, with Multiple Approvers on', async () => {
+        // Given Multiple Approvers is on and a rule already sends Alice's and Carol's reports to Alice
+        const aliceWorkflowRuleKey = `${ONYXKEYS.COLLECTION.RULE}aliceWorkflowRule` as const;
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MULTIPLE_APPROVERS]);
+            await Onyx.set(aliceWorkflowRuleKey, {
+                scope: CONST.RULES.SCOPE.POLICY,
+                scopeID: POLICY_ID,
+                triggers: Object.fromEntries([['1', CONST.RULES.TRIGGERS.REPORT_SUBMIT]]),
+                filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, right: [ALICE_EMAIL, CAROL_EMAIL]},
+                actions: Object.fromEntries([['1', {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: ALICE_EMAIL}]]),
+            });
+        });
+        await renderCreatePageWithMembers([CAROL_EMAIL]);
+
+        // When the admin adds a workflow approved by Bob with Carol in it
+        fireEvent.press(screen.getByText(translateLocal('workflowsCreateApprovalsPage.submitButton')));
+
+        // Then Carol leaves Alice's rule, since a member can only belong to one workflow, and Alice stays in it
+        await waitFor(async () => expect((await getOnyxValue(aliceWorkflowRuleKey))?.filters).toEqual(expect.objectContaining({right: [ALICE_EMAIL]})));
     });
 });
