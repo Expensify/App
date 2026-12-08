@@ -47,6 +47,9 @@ type UseInsightsDashboardSpansParams = {
 type TrackedLoad = {
     loadKey: string;
 
+    /** Dashboard the load belongs to, since a span only carries over to another load of the same dashboard */
+    dashboardID: InsightsDashboardID;
+
     /** Content load span that measures this load, undefined when no selection started one */
     span: Span | undefined;
 
@@ -85,12 +88,20 @@ function useInsightsDashboardSpans({dashboardID, loadKey, state, charts, filters
             return;
         }
         const tabSpan = getSpan(CONST.TELEMETRY.SPAN_NAVIGATE_TO_INSIGHTS_TAB);
-        const contentLoadSpan = getSpan(CONST.TELEMETRY.SPAN_INSIGHTS_DASHBOARD_CONTENT_LOAD);
+        const activeContentLoadSpan = getSpan(CONST.TELEMETRY.SPAN_INSIGHTS_DASHBOARD_CONTENT_LOAD);
+
+        const previousLoad = loadRef.current;
+        const isSpanOfPreviousLoad = !!activeContentLoadSpan && activeContentLoadSpan === previousLoad?.span;
+        // Another dashboard opened without a selection, such as from a link, so the span would end on a load it did not measure
+        const isSelectionAbandoned = isSpanOfPreviousLoad && previousLoad.dashboardID !== dashboardID;
+        if (isSelectionAbandoned) {
+            cancelInsightsDashboardContentLoadSpan();
+        }
+        const contentLoadSpan = isSelectionAbandoned ? undefined : activeContentLoadSpan;
 
         // The span is tied to its load when the new key first renders
-        const previousLoad = loadRef.current;
-        const isSameSelection = !!contentLoadSpan && contentLoadSpan === previousLoad?.span;
-        const load = previousLoad?.loadKey === loadKey ? previousLoad : {loadKey, span: contentLoadSpan, isCached: isSameSelection ? previousLoad.isCached : isContentVisible};
+        const isSameSelection = isSpanOfPreviousLoad && !isSelectionAbandoned;
+        const load = previousLoad?.loadKey === loadKey ? previousLoad : {loadKey, dashboardID, span: contentLoadSpan, isCached: isSameSelection ? previousLoad.isCached : isContentVisible};
         loadRef.current = load;
         const isContentLoadSpanForThisLoad = !!contentLoadSpan && contentLoadSpan === load.span;
 
