@@ -2228,7 +2228,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-quick-base64 (3.0.2):
+  - react-native-quick-base64 (3.0.3):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -4221,7 +4221,7 @@ SPEC CHECKSUMS:
   react-native-pager-view: faf53d79edd117d1638167d5188f17faa2f2fd8c
   react-native-pdf: e7b3c8433e34d6aedbe6bb768801cf0082463007
   react-native-plaid-link-sdk: 267e3ac3419b4a6be3ebf3e647ea01e905914e40
-  react-native-quick-base64: 6b3b0b10f0cd416e8be53a5885d587aa4b6a031a
+  react-native-quick-base64: 1bbfcdb9cbb818193c39087d6d0767acb08abc87
   react-native-safe-area-context: f54c903d3a8c8ddd602e85d4e5bcfe9944de85bc
   react-native-skia: 8357184e313e2445a9eecc6c66e93a336ff4776b
   react-native-view-shot: f83971d76a9246e84c5a3b0d0d59ff608c13e2b5
