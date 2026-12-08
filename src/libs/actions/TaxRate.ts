@@ -574,23 +574,15 @@ function setPolicyTaxCode(
         return {...rule, tax: {field_id_TAX: {...rule.tax.field_id_TAX, externalID: newTaxCode}}};
     });
 
-    const optimisticDistanceRateCustomUnit = distanceRateCustomUnit && {
-        ...distanceRateCustomUnit,
-        rates: Object.keys(distanceRateCustomUnit.rates).reduce(
-            (rates, rateID) => {
-                if (distanceRateCustomUnit.rates[rateID].attributes?.taxRateExternalID === oldTaxCode) {
-                    // eslint-disable-next-line no-param-reassign -- Only the fresh accumulator is mutated.
-                    rates[rateID] = {
-                        attributes: {
-                            taxRateExternalID: newTaxCode,
-                        },
-                    };
-                }
-                return rates;
-            },
-            {} as Record<string, NullishDeep<Rate>>,
-        ),
-    };
+    const distanceRates = distanceRateCustomUnit?.rates ?? {};
+    const optimisticRates: Record<string, NullishDeep<Rate>> = {};
+    for (const rateID of Object.keys(distanceRates)) {
+        if (distanceRates[rateID].attributes?.taxRateExternalID !== oldTaxCode) {
+            continue;
+        }
+        optimisticRates[rateID] = {attributes: {taxRateExternalID: newTaxCode}};
+    }
+    const optimisticDistanceRateCustomUnit = distanceRateCustomUnit && {...distanceRateCustomUnit, rates: optimisticRates};
 
     // Mirror the rename history the back-end persists so that expenses referencing any older code keep resolving to
     // this rate while the rename is still optimistic or was made offline.
