@@ -2844,14 +2844,12 @@ function getDisplayQueryFiltersForKey(
 ) {
     if (key === CONST.SEARCH.SYNTAX_FILTER_KEYS.TAX_RATE) {
         const taxRateIDs = queryFilter.map((filter) => filter.value.toString());
-        const taxRateNames = taxRateIDs
-            .map((id) => {
-                const taxRate = Object.entries(taxRates)
-                    .filter(([, IDs]) => IDs.includes(id))
-                    .map(([name]) => name);
-                return taxRate.length > 0 ? taxRate : id;
-            })
-            .flat();
+        const taxRateNames = taxRateIDs.flatMap((id) => {
+            const taxRate = Object.entries(taxRates)
+                .filter(([, IDs]) => IDs.includes(id))
+                .map(([name]) => name);
+            return taxRate.length > 0 ? taxRate : id;
+        });
 
         const uniqueTaxRateNames = [...new Set(taxRateNames)];
 
