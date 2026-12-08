@@ -30,6 +30,7 @@ import OnboardingWorkEmailValidation from '@pages/OnboardingWorkEmailValidation'
 import * as PolicyActions from '@userActions/Policy/Policy';
 import {completeOnboarding} from '@userActions/Report';
 import * as WelcomeActions from '@userActions/Welcome';
+import {isAccountMergeHandlingOnboardingExitPending} from '@userActions/Welcome/OnboardingFlow';
 
 import CONST from '@src/CONST';
 import {MergeIntoAccountAndLogin} from '@src/libs/actions/Session';
@@ -1600,6 +1601,55 @@ describe('OnboardingWorkEmailValidation Page', () => {
         dismissModal.mockRestore();
         unmount();
         await waitForBatchedUpdatesWithAct();
+    });
+
+    it.each([
+        ['the merge does not go through', false],
+        ['the screen closes', true],
+    ] as const)('lets the global onboarding router close onboarding again once %s', async (_, shouldUnmount) => {
+        // Given a merge into an existing work account, which can arrive already onboarded while this screen still has work to do.
+        type MergeResult = Awaited<ReturnType<typeof SessionActions.MergeIntoAccountAndLogin>>;
+        let resolveMerge: (result: MergeResult) => void = () => {};
+        const pendingMerge = new Promise<MergeResult>((resolve) => {
+            resolveMerge = resolve;
+        });
+        const merge = jest.spyOn(SessionActions, 'MergeIntoAccountAndLogin').mockReturnValueOnce(pendingMerge);
+        await TestHelper.signInWithTestUser(1, 'test@gmail.com');
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+            await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {onboardingWorkEmail: workEmail});
+        });
+        const {unmount} = renderOnboardingWorkEmailValidationPage(SCREENS.ONBOARDING.WORK_EMAIL_VALIDATION);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the code is submitted.
+        await act(async () => {
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-call -- The rendered form exposes the submit callback through test renderer props.
+            screen.UNSAFE_getByType(ValidateCodeForm).props.handleSubmitForm('123456');
+        });
+
+        // Then the global router must not close onboarding while the merge is pending.
+        expect(isAccountMergeHandlingOnboardingExitPending()).toBe(true);
+
+        // When the merge ends without merging, or the screen closes.
+        if (shouldUnmount) {
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+        } else {
+            await act(async () => {
+                resolveMerge({didMerge: false, shouldRedirectToClassicAfterMerge: false, conciergeReportID: undefined});
+                await pendingMerge;
+                await waitForBatchedUpdates();
+            });
+        }
+
+        // Then the router can close onboarding again when completion arrives from another device.
+        expect(isAccountMergeHandlingOnboardingExitPending()).toBe(false);
+        merge.mockRestore();
+        if (!shouldUnmount) {
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+        }
     });
 
     it('retries a failed work account load without resubmitting the consumed validation code', async () => {

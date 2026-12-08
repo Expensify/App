@@ -38,6 +38,7 @@ import {getAccessiblePolicies} from '@userActions/Policy/Policy';
 import {MergeIntoAccountAndLogin} from '@userActions/Session';
 import {completeTask, completeTaskAfterSuccessfulSideEffect, editTask} from '@userActions/Task';
 import {resendValidateCode} from '@userActions/User';
+import {setAccountMergeHandlingOnboardingExit} from '@userActions/Welcome/OnboardingFlow';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -136,6 +137,7 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
     useEffect(() => {
         return () => {
             shouldContinueAfterAccountMerge.current = false;
+            setAccountMergeHandlingOnboardingExit(false);
         };
     }, []);
 
@@ -275,6 +277,8 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
             return;
         }
         const appDataRefreshIDBeforeMerge = appDataRefreshID;
+        // The work account can arrive already onboarded, and this screen still has to finish the merge, such as the Classic handoff.
+        setAccountMergeHandlingOnboardingExit(true);
         completeMergeNavigation.current = async (result, destinationOnboarding, shouldSkip) => {
             const {didMerge, shouldRedirectToClassicAfterMerge, conciergeReportID: mergedConciergeReportID} = result;
             if (!didMerge) {
@@ -335,6 +339,7 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
                 }
                 if (!result.didMerge) {
                     shouldContinueAfterAccountMerge.current = false;
+                    setAccountMergeHandlingOnboardingExit(false);
                     setIsSubmittingAccountMerge(false);
                     return;
                 }
@@ -345,6 +350,7 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
                     return;
                 }
                 shouldContinueAfterAccountMerge.current = false;
+                setAccountMergeHandlingOnboardingExit(false);
                 setIsSubmittingAccountMerge(false);
                 setOnboardingErrorMessage('common.genericErrorMessage');
             });
