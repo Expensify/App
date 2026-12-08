@@ -17,10 +17,13 @@ import {createContext, useContext} from 'react';
 import type {ComposerWithSuggestionsRef} from './ComposerWithSuggestions';
 import type useDebouncedCommentMaxLengthValidation from './useDebouncedCommentMaxLengthValidation';
 
+/** The parts of a key press the suggestion lists read. On web the composer builds it from React's key event, which the React Native event type does not describe. */
+type SuggestionHotkeyEvent = Pick<KeyboardEvent, 'key' | 'shiftKey' | 'preventDefault'>;
+
 type SuggestionsRef = {
     resetSuggestions: () => void;
     onSelectionChange?: (event: CustomSelectionChangeEvent) => void;
-    triggerHotkeyActions: (event: KeyboardEvent) => boolean | undefined;
+    triggerHotkeyActions: (event: SuggestionHotkeyEvent) => boolean | undefined;
     updateShouldShowSuggestionMenuToFalse: (shouldShowSuggestionMenu?: boolean) => void;
     setShouldBlockSuggestionCalc: (shouldBlock: boolean) => void;
     getSuggestions: () => Mention[] | Emoji[];
@@ -200,4 +203,4 @@ export {
     useComposerEditActions,
     useComposerMeta,
 };
-export type {SuggestionsRef, ComposerEditState, ComposerActions};
+export type {SuggestionsRef, SuggestionHotkeyEvent, ComposerEditState, ComposerActions};

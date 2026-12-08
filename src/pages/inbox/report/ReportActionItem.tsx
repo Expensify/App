@@ -1,6 +1,7 @@
 import * as ActionSheetAwareScrollView from '@components/ActionSheetAwareScrollView';
 import Hoverable from '@components/Hoverable';
 import InlineSystemMessage from '@components/InlineSystemMessage';
+import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import PressableWithSecondaryInteraction from '@components/PressableWithSecondaryInteraction';
@@ -34,8 +35,7 @@ import {isSafari} from '@libs/Browser';
 import {isChronosOOOListAction} from '@libs/ChronosUtils';
 import ControlSelection from '@libs/ControlSelection';
 import {canUseTouchScreen, hasHoverSupport} from '@libs/DeviceCapabilities';
-import type {OnyxDataWithErrors} from '@libs/ErrorUtils';
-import {getLatestErrorMessageField, isReceiptError} from '@libs/ErrorUtils';
+import {getLatestErrorMessageField, isReceiptError, isTranslationKeyError} from '@libs/ErrorUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {isReportMessageAttachment} from '@libs/isReportMessageAttachment';
 import {shouldDisplayReportTableView} from '@libs/MoneyRequestReportUtils';
@@ -86,7 +86,7 @@ import {getStableReportSelector} from '@src/selectors/Report';
 import {getReimbursedExpectedDateSelector} from '@src/selectors/ReportAction';
 import {isSplitContainerTransactionSelector, originalTransactionIDSelector} from '@src/selectors/Transaction';
 import type * as OnyxTypes from '@src/types/onyx';
-import type {Errors} from '@src/types/onyx/OnyxCommon';
+import type {Errors, TranslationKeyError} from '@src/types/onyx/OnyxCommon';
 import {isEmptyObject, isEmptyValueObject} from '@src/types/utils/EmptyObject';
 
 import type {ComponentRef} from 'react';
@@ -179,6 +179,34 @@ type ReportActionItemProps = {
     /** Consumes an explicit expansion's focus request after this message has laid out. */
     onExpandedSystemMessageReady?: (target: ComponentRef<typeof View> | null) => void;
 };
+
+/**
+ * Report action errors can also hold receipt errors, which the receipt view shows, and per-field error maps, which are not messages.
+ * Keep only the newest message error. A translation-key error becomes its text, the same way the error row shows it, and only the newest one is translated.
+ */
+function getLatestMessageError(errors: OnyxTypes.ReportAction['errors'], translate: LocalizedTranslate): Errors {
+    let latestKey: string | undefined;
+    let latestError: string | null | TranslationKeyError = null;
+    for (const [key, error] of Object.entries<unknown>(errors ?? {})) {
+        if (typeof error !== 'string' && error !== null && !isTranslationKeyError(error)) {
+            continue;
+        }
+        // Error keys are timestamps, so the largest key is the newest error
+        if (latestKey === undefined || key > latestKey) {
+            latestKey = key;
+            latestError = error;
+        }
+    }
+    if (latestKey === undefined) {
+        return {};
+    }
+    if (!isTranslationKeyError(latestError)) {
+        return {[latestKey]: latestError};
+    }
+    // A stored error can hold a translation key that is not a string. Show the generic message, so the row still shows and offers Dismiss.
+    const translationKey = typeof latestError.translationKey === 'string' ? latestError.translationKey : 'common.genericErrorMessage';
+    return {[latestKey]: translate(translationKey)};
+}
 
 function ReportActionItem({
     action,
@@ -376,7 +404,7 @@ function ReportActionItem({
     };
 
     const onClose = () => {
-        const errors = linkedTransactionRouteError ?? getLatestErrorMessageField(action as OnyxDataWithErrors);
+        const errors = linkedTransactionRouteError ?? getLatestErrorMessageField({errors: getLatestMessageError(action.errors, translate)});
         const errorEntries = Object.entries(errors ?? {});
         const errorMessages = mapValues(Object.fromEntries(errorEntries), (error) => error);
         const hasReceiptError = Object.values(errorMessages).some((error) => isReceiptError(error));
@@ -480,7 +508,7 @@ function ReportActionItem({
                 callbacks: {
                     onShow: toggleContextMenuFromActiveReportAction,
                     onHide: toggleContextMenuFromActiveReportAction,
-                    setIsEmojiPickerActive: setIsEmojiPickerActive as () => void,
+                    setIsEmojiPickerActive,
                 },
                 disabledOptions: disabledActions,
             });
@@ -651,7 +679,11 @@ function ReportActionItem({
                                                     hasDraft ? undefined : (action.pendingAction ?? (action.isOptimisticAction ? CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD : undefined))
                                                 }
                                                 shouldHideOnDelete={!isDeletedParentAction}
-                                                errors={(linkedTransactionRouteError ?? !isOnSearch) ? getLatestErrorMessageField({errors: visibleActionErrors} as OnyxDataWithErrors) : {}}
+                                                errors={
+                                                    (linkedTransactionRouteError ?? !isOnSearch)
+                                                        ? getLatestErrorMessageField({errors: getLatestMessageError(visibleActionErrors, translate)})
+                                                        : {}
+                                                }
                                                 errorRowStyles={styles.ml10}
                                                 needsOffscreenAlphaCompositing={isMoneyRequestAction(action)}
                                                 shouldDisableStrikeThrough

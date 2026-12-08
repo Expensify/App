@@ -9,9 +9,5 @@ type CustomSubPageProps = SubPageProps & {
     shouldCollectPIN: boolean;
 };
 
-type CountryZipRegex = {
-    regex?: RegExp;
-    samples?: string;
-};
-
-export type {CustomSubPageProps, CountryZipRegex};
+// eslint-disable-next-line import/prefer-default-export
+export type {CustomSubPageProps};

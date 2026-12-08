@@ -1,6 +1,8 @@
 import {isAttendeeTrackingEnabled} from '@libs/PolicyUtils';
 import {getIOUActionForTransactionID} from '@libs/ReportActionsUtils';
 import {isInvoiceReport, isIOUReport, shouldEnableNegative} from '@libs/ReportUtils';
+import {isReportEntry} from '@libs/SearchKeyUtils';
+import {isReportActionEntry, isTransactionEntry} from '@libs/SearchUIUtils';
 import {getUpdatedTransactionTag} from '@libs/TagsOptionsListUtils';
 import {getTagArrayFromName, isDistanceRequest, isPerDiemRequest} from '@libs/TransactionUtils';
 
@@ -138,12 +140,11 @@ function withSnapshotTransactions(onyxTransactions: OnyxCollection<Transaction> 
     }
     const merged = {...onyxTransactions};
     for (const key of Object.keys(snapshotData)) {
-        if (!key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION)) {
+        if (!isTransactionEntry(key)) {
             continue;
         }
-        const typedKey = key as `${typeof ONYXKEYS.COLLECTION.TRANSACTION}${string}`;
-        if (!merged[typedKey]) {
-            merged[typedKey] = snapshotData[typedKey] ?? null;
+        if (!merged[key]) {
+            merged[key] = snapshotData[key] ?? null;
         }
     }
     return merged;
@@ -155,11 +156,10 @@ function withSnapshotReportActions(onyxReportActions: OnyxCollection<ReportActio
     }
     const merged = {...onyxReportActions};
     for (const key of Object.keys(snapshotData)) {
-        if (!key.startsWith(ONYXKEYS.COLLECTION.REPORT_ACTIONS)) {
+        if (!isReportActionEntry(key)) {
             continue;
         }
-        const typedKey = key as `${typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS}${string}`;
-        merged[typedKey] = {...(snapshotData[typedKey] ?? {}), ...(merged[typedKey] ?? {})};
+        merged[key] = {...(snapshotData[key] ?? {}), ...(merged[key] ?? {})};
     }
     return merged;
 }
@@ -170,12 +170,11 @@ function withSnapshotReports(onyxReports: OnyxCollection<Report> | undefined, sn
     }
     const merged = {...onyxReports};
     for (const key of Object.keys(snapshotData)) {
-        if (!key.startsWith(ONYXKEYS.COLLECTION.REPORT) || key.startsWith(ONYXKEYS.COLLECTION.REPORT_ACTIONS)) {
+        if (!isReportEntry(key) || key.startsWith(ONYXKEYS.COLLECTION.REPORT_ACTIONS)) {
             continue;
         }
-        const typedKey = key as `${typeof ONYXKEYS.COLLECTION.REPORT}${string}`;
-        if (!merged[typedKey]) {
-            merged[typedKey] = snapshotData[typedKey] ?? null;
+        if (!merged[key]) {
+            merged[key] = snapshotData[key] ?? null;
         }
     }
     return merged;

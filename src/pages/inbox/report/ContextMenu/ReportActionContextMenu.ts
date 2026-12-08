@@ -19,7 +19,7 @@ type OnCancel = () => void;
 
 type ContextMenuType = ValueOf<typeof CONST.CONTEXT_MENU_TYPES>;
 
-type ContextMenuAnchor = ComponentRef<typeof View> | ComponentRef<typeof RNText> | ComponentRef<typeof TextInput> | HTMLDivElement | null | undefined;
+type ContextMenuAnchor = ComponentRef<typeof View> | ComponentRef<typeof RNText> | ComponentRef<typeof TextInput> | Element | null | undefined;
 
 type ShowContextMenuParams = {
     type: ContextMenuType;

@@ -15,6 +15,7 @@ import type CustomSubPageProps from '@pages/settings/Wallet/InternationalDeposit
 import Text from '@src/components/Text';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {CorpayFormField} from '@src/types/onyx/CorpayFields';
 
 import React, {useRef} from 'react';
 import {View} from 'react-native';
@@ -24,7 +25,7 @@ function AccountType({isEditing, onNext, fieldsMap}: CustomSubPageProps) {
     const styles = useThemeStyles();
     const formRef = useRef<FormRef>(null);
 
-    const fieldData = fieldsMap[CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_TYPE]?.[CONST.CORPAY_FIELDS.ACCOUNT_TYPE_KEY] ?? {};
+    const fieldData: Partial<CorpayFormField> = fieldsMap[CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_TYPE]?.[CONST.CORPAY_FIELDS.ACCOUNT_TYPE_KEY] ?? {};
 
     const handleSubmit = useInternationalBankAccountFormSubmit({
         fieldIds: Object.keys(fieldsMap[CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_TYPE] ?? {}),
@@ -65,7 +66,7 @@ function AccountType({isEditing, onNext, fieldsMap}: CustomSubPageProps) {
             </CollapsibleHeaderOnKeyboardGroupMember>
             <InputWrapper
                 InputComponent={ValuePicker}
-                inputID={fieldData.id}
+                inputID={CONST.CORPAY_FIELDS.ACCOUNT_TYPE_KEY}
                 label={fieldData.label}
                 items={options}
                 shouldSaveDraft={!isEditing}

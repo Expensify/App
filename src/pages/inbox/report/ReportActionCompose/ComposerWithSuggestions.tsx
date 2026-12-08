@@ -67,6 +67,7 @@ import {DeviceEventEmitter, StyleSheet, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 import {useAnimatedRef} from 'react-native-reanimated';
 
+import type {SuggestionHotkeyEvent} from './ComposerContext';
 import type {SuggestionsRef} from './ReportActionCompose';
 
 import {useComposerActions, useComposerEditState, useComposerText} from './ComposerContext';
@@ -571,10 +572,18 @@ function ComposerWithSuggestions({
     };
 
     const handleKeyPress = (event: TextInputKeyPressEvent) => {
-        const webEvent = event as unknown as KeyboardEvent;
-        if (!webEvent || canSkipTriggerHotkeys(shouldUseNarrowLayout, isKeyboardShownRef.current)) {
+        // On web the composer passes React's key event, which has `key` and `shiftKey`. The native event has neither, so native skips these shortcuts.
+        if (
+            !('key' in event) ||
+            typeof event.key !== 'string' ||
+            !('shiftKey' in event) ||
+            typeof event.shiftKey !== 'boolean' ||
+            canSkipTriggerHotkeys(shouldUseNarrowLayout, isKeyboardShownRef.current)
+        ) {
             return;
         }
+        // preventDefault must act on the original event, because the input checks it after this handler returns.
+        const webEvent: SuggestionHotkeyEvent = {key: event.key, shiftKey: event.shiftKey, preventDefault: () => event.preventDefault()};
 
         if (suggestionsRef.current?.triggerHotkeyActions(webEvent)) {
             return;
@@ -782,7 +791,8 @@ function ComposerWithSuggestions({
         }
 
         // if we're typing on another input/text area, do not focus
-        if (([CONST.ELEMENT_NAME.INPUT, CONST.ELEMENT_NAME.TEXTAREA] as string[]).includes((e.target as Element | null)?.nodeName ?? '')) {
+        const targetNodeName = e.target instanceof Element ? e.target.nodeName : '';
+        if (targetNodeName === CONST.ELEMENT_NAME.INPUT || targetNodeName === CONST.ELEMENT_NAME.TEXTAREA) {
             return;
         }
 

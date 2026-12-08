@@ -1,5 +1,6 @@
 import CheckboxWithLabel from '@components/CheckboxWithLabel';
 import CollapsibleHeaderOnKeyboardGroupMember from '@components/CollapsibleHeaderOnKeyboard/GroupMember';
+import isCountryCode from '@components/DynamicForm/utils/isCountryCode';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
@@ -22,7 +23,6 @@ import type CustomSubPageProps from '@pages/settings/Wallet/InternationalDeposit
 import {clearReimbursementAccountBankCreation, createCorpayBankAccountForWalletFlow, hideBankAccountErrors} from '@userActions/BankAccounts';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {CorpayFormField} from '@src/types/onyx';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
@@ -60,6 +60,8 @@ function Confirmation({onNext, onMove, formValues, fieldsMap}: CustomSubPageProp
         return formValues[fieldName];
     };
 
+    const bankCountryName = isCountryCode(formValues.bankCountry) ? translate(`allCountries.${formValues.bankCountry}`) : formValues.bankCountry;
+
     const getDataAndGoToNextStep = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM>) => {
         createCorpayBankAccountForWalletFlow({...formValues, ...values}, corpayFields?.classification ?? '', corpayFields?.destinationCountry ?? '', corpayFields?.preferredMethod ?? '');
     };
@@ -91,7 +93,7 @@ function Confirmation({onNext, onMove, formValues, fieldsMap}: CustomSubPageProp
             id: 'bankCountry',
             sentryLabel: CONST.SENTRY_LABEL.SETTINGS_WALLET.INTERNATIONAL_CONFIRMATION_EDIT.COUNTRY,
             description: translate('common.country'),
-            title: translate(`allCountries.${formValues.bankCountry}` as TranslationPaths),
+            title: bankCountryName,
             onPress: () => {
                 onMove(STEP_INDEXES.COUNTRY_SELECTOR);
             },
@@ -154,7 +156,7 @@ function Confirmation({onNext, onMove, formValues, fieldsMap}: CustomSubPageProp
             id: `${CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_HOLDER_DETAILS}-${fieldName}`,
             sentryLabel: CONST.SENTRY_LABEL.SETTINGS_WALLET.INTERNATIONAL_CONFIRMATION_EDIT.ACCOUNT_HOLDER_INFORMATION,
             description: field.label + (field.isRequired ? '' : ` (${translate('common.optional')})`),
-            title: fieldName === CONST.CORPAY_FIELDS.ACCOUNT_HOLDER_COUNTRY_KEY ? translate(`allCountries.${formValues.bankCountry}` as TranslationPaths) : getTitle(field, fieldName),
+            title: fieldName === CONST.CORPAY_FIELDS.ACCOUNT_HOLDER_COUNTRY_KEY ? bankCountryName : getTitle(field, fieldName),
             onPress: () => {
                 onMove(STEP_INDEXES.ACCOUNT_HOLDER_INFORMATION);
             },
