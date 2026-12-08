@@ -49,7 +49,7 @@ import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
 import {domainNameSelector, domainValidatedSelector, memberAccountIDsSelector, memberPendingActionSelector, selectSecurityGroupForAccount} from '@selectors/Domain';
-import React, {useMemo, useState} from 'react';
+import React, {useState} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
@@ -93,18 +93,23 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
     const mergeRequestsToReview = canUseMergeDomainAccounts ? mergeRequestsToReviewFromOnyx : undefined;
 
     // Merge-request source and target accounts can live outside this domain, so pull their personal details in alongside the members'
-    const personalDetailsAccountIDs = useMemo(
-        () => [
-            ...(memberIDs ?? []),
-            ...Object.values(mergeRequestsToReview ?? {})
-                .filter((request): request is NonNullable<typeof request> => !!request)
-                .flatMap((request) => [request.sourceAccountID, request.targetAccountID]),
-        ],
-        [memberIDs, mergeRequestsToReview],
-    );
+    const personalDetailsAccountIDs = [
+        ...(memberIDs ?? []),
+        ...Object.values(mergeRequestsToReview ?? {})
+            .filter((request): request is NonNullable<typeof request> => !!request)
+            .flatMap((request) => [request.sourceAccountID, request.targetAccountID]),
+    ];
     const [personalDetails] = usePersonalDetailsByIDs(personalDetailsAccountIDs);
 
     const {filterConfig, isItemInFilter, shouldShowGroupFilter, shouldShowGroupColumn, groups} = useDomainGroupFilter(domainAccountID);
+
+    useClearSelectedDomainMembersOnMoveComplete(clearSelectedMembers);
+    useCleanupSelectedOptions(clearSelectedMembers);
+
+    useSearchBackPress({
+        onClearSelection: clearSelectedMembers,
+        onNavigationCallBack: () => Navigation.goBack(),
+    });
 
     const mergeRequests: DomainMembersMergeRequestRowData[] = Object.values(mergeRequestsToReview ?? {})
         .filter((request): request is NonNullable<typeof request> => !!request)
@@ -157,14 +162,6 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
     const memberKeys = new Set(members.map((member) => member.keyForList));
     const selectedMemberIDs = selectedMembers.filter((key) => memberKeys.has(key));
     const areAllSelectedRowsMembers = selectedMembers.length > 0 && selectedMemberIDs.length === selectedMembers.length;
-
-    useClearSelectedDomainMembersOnMoveComplete(clearSelectedMembers);
-    useCleanupSelectedOptions(clearSelectedMembers);
-
-    useSearchBackPress({
-        onClearSelection: clearSelectedMembers,
-        onNavigationCallBack: () => Navigation.goBack(),
-    });
 
     const showCloseAccountModal = async () => {
         const shouldForceCloseAccount = await showCloseDomainAccountModal(selectedMemberIDs.length);

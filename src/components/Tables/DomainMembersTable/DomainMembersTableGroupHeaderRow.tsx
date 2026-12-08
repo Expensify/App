@@ -29,7 +29,7 @@ type DomainMembersTableGroupHeaderRowProps = {
     isGroupIndeterminate?: boolean;
 
     /** Selects or clears every row in this group */
-    onToggleGroupSelection?: () => void;
+    onToggleGroupSelection: () => void;
 };
 
 export default function DomainMembersTableGroupHeaderRow({
