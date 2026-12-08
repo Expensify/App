@@ -237,7 +237,7 @@ describe('getDistanceTransactionForPolicyChange', () => {
     it('keeps the price when the fallback rate has the same value as the current rate outside its date range', () => {
         // Given a destination whose only rate equals the source rate but ended before the expense date
         const params = createParams(50);
-        params.policy.customUnits.distance.rates.destinationRate = {...params.policy.customUnits.distance.rates.destinationRate, endDate: '2026-03-14'};
+        Object.assign(params.policy.customUnits.distance.rates.destinationRate, {endDate: '2026-03-14'});
 
         // When selecting the destination rate
         const result = getDistanceTransactionForPolicyChange(params);
