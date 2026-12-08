@@ -2,7 +2,6 @@ import type CONST from '@src/CONST';
 
 /** A partial settlement an admin queued for the next billing run */
 type QueuedPartialExpensifyCardSettlement = {
-    /** A full settlement is the "true" string instead */
     type: typeof CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL;
 
     /** The rounded amount, in cents */

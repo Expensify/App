@@ -1,5 +1,3 @@
-import * as API from '@libs/API';
-
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import {previewExpensifyCardPartialSettlement, queueExpensifyCardForBilling} from '@src/libs/actions/Card';
@@ -107,7 +105,7 @@ describe('actions/Card', () => {
             await waitForBatchedUpdates();
 
             // Then the confirmation page can open with the rounded amount, and the form is no longer loading
-            expect(result).toEqual({isReady: true});
+            expect(result).toEqual(expect.objectContaining({jsonCode: CONST.JSON_CODE.SUCCESS, roundedAmount: 400}));
             await expect(getOnyxValue(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW)).resolves.toEqual({
                 settlementType: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL,
                 domainAccountID,
@@ -134,40 +132,26 @@ describe('actions/Card', () => {
             const result = await previewExpensifyCardPartialSettlement(domainAccountID, CONST.COUNTRY.US, 5000);
             await waitForBatchedUpdates();
 
-            // Then the flow stops with the maximum for the error under the input, and nothing is left to confirm
-            expect(result).toEqual({isReady: false, maximumAmount: 1700});
+            // Then the page gets the maximum for the error under the input, and nothing is left to confirm
+            expect(result).toEqual(expect.objectContaining({isAboveMaximum: true, maximumAmount: 1700}));
             const preview = await getOnyxValue(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW);
             expect(preview?.roundedAmount).toBeUndefined();
         });
 
-        it('explains a failed settlement when the backend refuses to preview', async () => {
-            // Given a domain with a failed settlement outstanding, which the backend answers with 402
-            mockFetch.mockAPICommand(SIDE_EFFECT_REQUEST_COMMANDS.CALCULATE_EXPENSIFY_CARD_PARTIAL_SETTLEMENT, () => ({jsonCode: CONST.JSON_CODE.PAYMENT_REQUIRED}));
+        it('stops loading and keeps nothing to confirm when the connection drops during the preview', async () => {
+            // Given a connection that drops while the preview is in flight
+            mockFetch.mockImplementationOnce(() => Promise.reject(new TypeError('Network request failed')));
 
             // When an amount is previewed
             const result = await previewExpensifyCardPartialSettlement(domainAccountID, CONST.COUNTRY.US, 350);
             await waitForBatchedUpdates();
 
-            // Then the flow stops, and the amount shows the failed settlement message rather than a generic error
-            expect(result).toEqual({isReady: false});
+            // Then the page gets an answer without a success code to explain, and the saved form is not left loading, which would keep Next spinning even after a reload
+            expect(result?.jsonCode).toBeUndefined();
             const form = await getOnyxValue(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM);
             expect(form?.isLoading).toBe(false);
-            expect(Object.values(form?.errorFields?.amount ?? {}).at(0)).toBe('You can’t settle a partial balance while a previous settlement has failed.');
-        });
-
-        it('stops loading and shows a generic error when the preview request itself fails', async () => {
-            // Given a connection that drops while the preview is in flight, so the request rejects instead of answering
-            jest.spyOn(API, 'makeRequestWithSideEffects').mockRejectedValueOnce(new Error('Network request failed'));
-
-            // When an amount is previewed
-            const result = await previewExpensifyCardPartialSettlement(domainAccountID, CONST.COUNTRY.US, 350);
-            await waitForBatchedUpdates();
-
-            // Then the flow stops, and the saved form is not left loading, which would keep Next spinning even after a reload
-            expect(result).toEqual({isReady: false});
-            const form = await getOnyxValue(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM);
-            expect(form?.isLoading).toBe(false);
-            expect(Object.values(form?.errorFields?.amount ?? {}).at(0)).toBe('Oops... something went wrong and your request could not be completed. Please try again later.');
+            const preview = await getOnyxValue(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW);
+            expect(preview?.roundedAmount).toBeUndefined();
         });
 
         it('drops a slower answer to a preview that a newer one replaced', async () => {
@@ -189,8 +173,8 @@ describe('actions/Card', () => {
             await waitForBatchedUpdates();
 
             // Then the first answer does not open the confirmation page, and the rounded amount shown is the one for the 700 asked for now
-            await expect(firstPreview).resolves.toEqual({isReady: false});
-            await expect(secondPreview).resolves.toEqual({isReady: true});
+            await expect(firstPreview).resolves.toBeUndefined();
+            await expect(secondPreview).resolves.toEqual(expect.objectContaining({roundedAmount: 750}));
             await expect(getOnyxValue(ONYXKEYS.RAM_ONLY_EXPENSIFY_CARD_SETTLEMENT_PREVIEW)).resolves.toEqual({
                 settlementType: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL,
                 domainAccountID,

@@ -62,13 +62,11 @@ function WorkspaceSettleBalancePage({route}: WorkspaceSettleBalancePageProps) {
     const [settlementType, setSettlementType] = useState<SettlementType>(CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.FULL);
     const isPartial = settlementType === CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL;
 
-    // The form is saved to disk, so an error or a request cut off on an earlier visit must not carry over to a new one
+    // The form is saved to disk and the preview outlives the page, so each visit starts clean
     useEffect(() => {
         clearErrors(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM);
         clearErrorFields(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM);
         setIsLoading(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM, false);
-
-        // Closing the flow drops its preview, so browser history cannot reopen the confirmation page on it and a preview still loading cannot navigate there
         return () => clearExpensifyCardSettlementPreview();
     }, []);
 
@@ -102,17 +100,25 @@ function WorkspaceSettleBalancePage({route}: WorkspaceSettleBalancePageProps) {
             return;
         }
 
-        previewExpensifyCardPartialSettlement(defaultFundID, programKey, convertToBackendAmount(Number(values[INPUT_IDS.AMOUNT]))).then(({isReady, maximumAmount}) => {
-            if (isReady) {
+        previewExpensifyCardPartialSettlement(defaultFundID, programKey, convertToBackendAmount(Number(values[INPUT_IDS.AMOUNT]))).then((response) => {
+            if (!response) {
+                return;
+            }
+            if (response.jsonCode === CONST.JSON_CODE.SUCCESS && !response.isAboveMaximum) {
                 Navigation.navigate(confirmationRoute);
                 return;
             }
-            if (maximumAmount === undefined) {
-                return;
+            let error = translate('common.genericErrorMessage');
+            if (response.isAboveMaximum) {
+                error = translate('workspace.expensifyCard.settleBalanceAmountAboveMaximum', convertToDisplayString(response.maximumAmount, currency));
+            } else if (response.jsonCode === CONST.JSON_CODE.PAYMENT_REQUIRED) {
+                error = translate('workspace.expensifyCard.settleBalanceFailedSettlementError');
+            } else if (response.jsonCode === CONST.JSON_CODE.CONFLICT) {
+                error = translate('workspace.expensifyCard.settleBalanceAlreadyQueuedError');
             }
-            setErrorFields(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM, {
-                [INPUT_IDS.AMOUNT]: getMicroSecondOnyxErrorWithMessage(translate('workspace.expensifyCard.settleBalanceAmountAboveMaximum', convertToDisplayString(maximumAmount, currency))),
-            });
+
+            // On the amount, since a form-level error would block Next until an input changes
+            setErrorFields(ONYXKEYS.FORMS.SETTLE_EXPENSIFY_CARD_BALANCE_FORM, {[INPUT_IDS.AMOUNT]: getMicroSecondOnyxErrorWithMessage(error)});
         });
     };
 
@@ -143,11 +149,10 @@ function WorkspaceSettleBalancePage({route}: WorkspaceSettleBalancePageProps) {
                     style={styles.flex1}
                     submitButtonStyles={[styles.mh5, styles.mt0]}
                     shouldHideFixErrorsAlert
-                    // The rounded amount comes from the backend, so only a full settlement can be queued offline
                     enabledWhenOffline={!isPartial}
                     footerContent={
                         <Text style={[styles.mutedNormalTextLabel, styles.mb3]}>
-                            {translate(isPartial ? 'workspace.expensifyCard.settlePartialBalanceExplanation' : 'workspace.expensifyCard.settleCurrentBalanceExplanation')}
+                            {translate(isPartial ? 'workspace.expensifyCard.settlePartialBalanceExplanation' : 'workspace.expensifyCard.settleBalanceConfirmationPrompt')}
                         </Text>
                     }
                     shouldRenderFooterAboveAlert

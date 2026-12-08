@@ -283,6 +283,29 @@ describe('WorkspaceSettleBalancePage', () => {
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_EXPENSIFY_CARD_SETTLE_BALANCE_CONFIRMATION.getRoute(POLICY_ID));
     });
 
+    it('shows a generic error under the amount when the connection drops during the preview', async () => {
+        // Given a workspace on monthly settlement and a partial amount entered
+        await act(async () => {
+            await Onyx.merge(cardSettingsKey, monthlyCardSettings);
+            await waitForBatchedUpdatesWithAct();
+        });
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByText('Settle partial balance'));
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.changeText(screen.getByLabelText('Amount'), '4');
+
+        // When Next is pressed and the connection drops before the backend answers
+        mockFetch.mockImplementationOnce(() => Promise.reject(new TypeError('Network request failed')));
+        fireEvent.press(screen.getByText('Next'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the admin stays on the page with a generic error under the amount, and Next is ready for another try
+        expect(screen.getByText('Oops... something went wrong and your request could not be completed. Please try again later.')).toBeTruthy();
+        expect(screen.getByRole('button', {name: 'Next'})).toBeEnabled();
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
+
     it('drops the preview when the page closes, even one still waiting for the backend', async () => {
         // Given a workspace on monthly settlement and a partial amount whose preview is still waiting for its answer
         await act(async () => {

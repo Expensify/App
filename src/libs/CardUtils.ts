@@ -2007,19 +2007,16 @@ type QueuedExpensifyCardSettlement = {
     /** Whether anything is queued */
     isQueued: boolean;
 
-    /** Whether the queued settlement is partial */
-    isPartial: boolean;
-
-    /** The partial amount, in cents */
-    amount?: number;
+    /** The rounded amount of a queued partial settlement, in cents, unset for a full settlement */
+    partialAmount?: number;
 };
 
 /** Reads what is queued for the next billing run: "true" for a full settlement or a partial settlement object. */
 function getQueuedExpensifyCardSettlement(manualBilling: OnyxEntry<ExpensifyCardManualBilling>): QueuedExpensifyCardSettlement {
     if (manualBilling && typeof manualBilling === 'object') {
-        return {isQueued: true, isPartial: manualBilling.type === CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL, amount: manualBilling.amount};
+        return {isQueued: true, partialAmount: manualBilling.amount};
     }
-    return {isQueued: manualBilling === 'true', isPartial: false};
+    return {isQueued: manualBilling === 'true'};
 }
 
 function getCardSettings(cardSettings: OnyxEntry<ExpensifyCardSettings>, programKey?: CardProgramKey): NestedExpensifyCardSettings | undefined {

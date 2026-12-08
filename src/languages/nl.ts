@@ -7328,7 +7328,10 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             limit: 'Limiet',
             currentBalance: 'Huidige saldo',
             currentBalanceDescription: 'Het huidige saldo is de som van alle geboekte Expensify Kaart-transacties die hebben plaatsgevonden sinds de laatste afwikkelingsdatum.',
+            balanceWillBeSettledOn: (settlementDate: string) => `Saldo wordt vereffend op ${settlementDate}`,
             settleBalance: 'Saldo vereffenen',
+            settleBalanceConfirmationPrompt:
+                'Hiermee wordt je huidige saldo op de volgende werkdag vereffend. Zodra dit is gelukt, wordt het bedrag weer aan je resterende limiet toegevoegd.',
             cardLimit: 'Kaartlimiet',
             remaining: 'Resterend',
             remainingLimit: 'Resterende limiet',
@@ -7400,7 +7403,6 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             csvColumnLimit: 'Limiet',
             noCardFeedsAvailable: 'Geen kaartfeeds beschikbaar',
             noCardFeedsAvailableDescription: 'Er zijn geen kaartfeeds beschikbaar voor deze workspace.',
-            fullBalanceWillBeSettledOn: (settlementDate: string) => `Volledig saldo wordt verrekend op ${settlementDate}`,
             partialBalanceWillBeSettledOn: (amount: string, settlementDate: string) => `${amount} wordt verrekend op ${settlementDate}`,
             settleBalanceDescription: 'Kies hoe je het saldo van je Expensify Kaart wilt vereffenen.',
             settleCurrentBalance: 'Huidig saldo vereffenen',
@@ -7422,8 +7424,6 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             settlePartialBalanceAmountHint: 'Een gedeeltelijk bedrag wordt naar boven afgerond op het dichtstbijzijnde bedrag dat overeenkomt met een geheel aantal vereffende transacties.',
             settlePartialBalanceAmountTooLow: (zeroAmount: string) => `Gedeeltelijk bedrag moet groter zijn dan ${zeroAmount}`,
             settlePartialBalanceAmountAboveBalance: 'Gedeeltelijk bedrag mag het huidige saldo niet overschrijden',
-            settleCurrentBalanceExplanation:
-                'Dit zorgt ervoor dat je huidige saldo op de volgende werkdag wordt vereffend. Zodra dit is gelukt, wordt het bedrag weer toegevoegd aan je resterende limiet.',
             settlePartialBalanceExplanation:
                 'Dit zal een deel van je huidige saldo op de volgende werkdag aflossen. Zodra dat is gelukt, wordt het bedrag weer toegevoegd aan je resterende limiet.',
         },

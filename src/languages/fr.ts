@@ -7396,7 +7396,10 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
             limit: 'Limite',
             currentBalance: 'Solde actuel',
             currentBalanceDescription: 'Le solde actuel est la somme de toutes les transactions Carte Expensify comptabilisées depuis la dernière date de règlement.',
+            balanceWillBeSettledOn: (settlementDate: string) => `Le solde sera réglé le ${settlementDate}`,
             settleBalance: 'Régler le solde',
+            settleBalanceConfirmationPrompt:
+                'Cela réglera votre solde actuel le prochain jour ouvrable. Une fois l’opération réussie, le montant sera de nouveau ajouté à votre limite restante.',
             cardLimit: 'Plafond de carte',
             remaining: 'Restant',
             remainingLimit: 'Plafond restant',
@@ -7470,7 +7473,6 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
             csvColumnLimit: 'Limite',
             noCardFeedsAvailable: 'Aucun flux de carte disponible',
             noCardFeedsAvailableDescription: 'Aucun flux de carte n’est disponible pour cet espace de travail.',
-            fullBalanceWillBeSettledOn: (settlementDate: string) => `Le solde total sera réglé le ${settlementDate}`,
             partialBalanceWillBeSettledOn: (amount: string, settlementDate: string) => `${amount} sera réglé le ${settlementDate}`,
             settleBalanceDescription: 'Choisissez comment vous souhaitez régler le solde de votre Carte Expensify.',
             settleCurrentBalance: 'Régler le solde actuel',
@@ -7492,7 +7494,6 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
             settlePartialBalanceAmountHint: 'Le montant partiel sera arrondi à la hausse jusqu’au montant le plus proche correspondant à un nombre entier de transactions réglées.',
             settlePartialBalanceAmountTooLow: (zeroAmount: string) => `Le montant partiel doit être supérieur à ${zeroAmount}`,
             settlePartialBalanceAmountAboveBalance: 'Le montant partiel ne peut pas dépasser le solde actuel',
-            settleCurrentBalanceExplanation: 'Cela réglera votre solde actuel le jour ouvrable suivant. Une fois l’opération réussie, le montant sera réintégré à votre plafond restant.',
             settlePartialBalanceExplanation:
                 'Cela réglera une partie de votre solde actuel le jour ouvrable suivant. Une fois l’opération réussie, le montant sera réintégré à votre limite restante.',
         },

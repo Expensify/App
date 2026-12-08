@@ -85,7 +85,9 @@ function WorkspaceSettlementFrequencyPage({route}: WorkspaceSettlementFrequencyP
 
     const confirmSettlementFrequency = () => {
         const isSwitchingToDailyWithQueuedPartialSettlement =
-            currentFrequency === CONST.EXPENSIFY_CARD.FREQUENCY_SETTING.DAILY && selectedFrequency === CONST.EXPENSIFY_CARD.FREQUENCY_SETTING.MONTHLY && queuedSettlement.isPartial;
+            currentFrequency === CONST.EXPENSIFY_CARD.FREQUENCY_SETTING.DAILY &&
+            selectedFrequency === CONST.EXPENSIFY_CARD.FREQUENCY_SETTING.MONTHLY &&
+            queuedSettlement.partialAmount !== undefined;
         if (!isSwitchingToDailyWithQueuedPartialSettlement) {
             saveSettlementFrequency();
             return;

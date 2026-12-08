@@ -173,9 +173,9 @@ function WorkspaceCardsListLabel({type, value, style}: WorkspaceCardsListLabelPr
 
     const settlementDate = isSettleDateTextDisplayed ? format(addDays(new Date(), 1), CONST.DATE.FNS_FORMAT_STRING) : '';
     const settlementDateMessage =
-        queuedSettlement.isPartial && queuedSettlement.amount !== undefined
-            ? translate('workspace.expensifyCard.partialBalanceWillBeSettledOn', convertToDisplayString(queuedSettlement.amount, settlementCurrency), settlementDate)
-            : translate('workspace.expensifyCard.fullBalanceWillBeSettledOn', settlementDate);
+        queuedSettlement.partialAmount !== undefined
+            ? translate('workspace.expensifyCard.partialBalanceWillBeSettledOn', convertToDisplayString(queuedSettlement.partialAmount, settlementCurrency), settlementDate)
+            : translate('workspace.expensifyCard.balanceWillBeSettledOn', settlementDate);
 
     const handleSettleBalanceButtonClick = () => {
         Navigation.navigate(ROUTES.WORKSPACE_EXPENSIFY_CARD_SETTLE_BALANCE.getRoute(policyID));

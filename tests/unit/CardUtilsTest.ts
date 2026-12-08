@@ -6012,22 +6012,22 @@ describe('getQueuedExpensifyCardSettlement', () => {
         // Given the manual billing value the backend sends for a full settlement
         // When it is read
         // Then it counts as a queued full settlement
-        expect(getQueuedExpensifyCardSettlement('true')).toEqual({isQueued: true, isPartial: false});
+        expect(getQueuedExpensifyCardSettlement('true')).toEqual({isQueued: true});
     });
 
     it('treats an empty or false value as nothing queued', () => {
         // Given the values present when nothing is queued, including a "false" string that a truthiness check would misread
         // When they are read
         // Then nothing is queued
-        expect(getQueuedExpensifyCardSettlement(undefined)).toEqual({isQueued: false, isPartial: false});
-        expect(getQueuedExpensifyCardSettlement('')).toEqual({isQueued: false, isPartial: false});
-        expect(getQueuedExpensifyCardSettlement('false')).toEqual({isQueued: false, isPartial: false});
+        expect(getQueuedExpensifyCardSettlement(undefined)).toEqual({isQueued: false});
+        expect(getQueuedExpensifyCardSettlement('')).toEqual({isQueued: false});
+        expect(getQueuedExpensifyCardSettlement('false')).toEqual({isQueued: false});
     });
 
     it('reads a queued partial settlement with its amount', () => {
         // Given the object the backend sends for a queued partial settlement
         // When it is read
         // Then it is queued, partial, and carries the amount that will be billed
-        expect(getQueuedExpensifyCardSettlement({type: 'partial', amount: 400})).toEqual({isQueued: true, isPartial: true, amount: 400});
+        expect(getQueuedExpensifyCardSettlement({type: 'partial', amount: 400})).toEqual({isQueued: true, partialAmount: 400});
     });
 });

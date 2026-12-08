@@ -112,7 +112,7 @@ function WorkspaceSettleBalanceConfirmationPage({route}: WorkspaceSettleBalanceC
                     <Text style={[styles.textSupporting, styles.ph5, styles.mv3]}>
                         {isPartial
                             ? translate('workspace.expensifyCard.settlePartialBalanceConfirmation', convertToDisplayString(roundedAmount, currency))
-                            : translate('workspace.expensifyCard.settleCurrentBalanceExplanation')}
+                            : translate('workspace.expensifyCard.settleBalanceConfirmationPrompt')}
                     </Text>
                     {!!roundingMessage && <Text style={[styles.textSupporting, styles.ph5, styles.mb3]}>{roundingMessage}</Text>}
                     <View style={[styles.mh5, styles.pb5, styles.mt3, styles.flexGrow1, styles.justifyContentEnd]}>

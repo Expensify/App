@@ -8111,9 +8111,10 @@ const translations = {
             limit: 'Limit',
             currentBalance: 'Current balance',
             currentBalanceDescription: 'Current balance is the sum of all posted Expensify Card transactions that have occurred since the last settlement date.',
-            fullBalanceWillBeSettledOn: (settlementDate: string) => `Full balance will be settled on ${settlementDate}`,
+            balanceWillBeSettledOn: (settlementDate: string) => `Balance will be settled on ${settlementDate}`,
             partialBalanceWillBeSettledOn: (amount: string, settlementDate: string) => `${amount} will be settled on ${settlementDate}`,
             settleBalance: 'Settle balance',
+            settleBalanceConfirmationPrompt: 'This will settle your current balance in the next business day. Once successful, the amount will be added back to your remaining limit.',
             settleBalanceDescription: 'Choose how you want to settle your Expensify Card balance.',
             settleCurrentBalance: 'Settle current balance',
             settlePartialBalance: 'Settle partial balance',
@@ -8122,7 +8123,6 @@ const translations = {
             settlePartialBalanceAmountTooLow: (zeroAmount: string) => `Partial amount must be greater than ${zeroAmount}`,
             settlePartialBalanceAmountAboveBalance: 'Partial amount cannot exceed current balance',
             settleBalanceAmountAboveMaximum: (maximum: string) => `Enter an amount up to ${maximum}`,
-            settleCurrentBalanceExplanation: 'This will settle your current balance in the next business day. Once successful, the amount will be added back to your remaining limit.',
             settlePartialBalanceExplanation:
                 'This will settle a portion of your current balance in the next business day. Once successful, the amount will be added back to your remaining limit.',
             settlePartialBalanceConfirmation: (amount: string) =>

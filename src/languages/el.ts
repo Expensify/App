@@ -7488,7 +7488,9 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             currentBalance: 'Τρέχον υπόλοιπο',
             currentBalanceDescription:
                 'Το τρέχον υπόλοιπο είναι το άθροισμα όλων των καταχωρημένων συναλλαγών της Κάρτας Expensify που έχουν πραγματοποιηθεί από την ημερομηνία της τελευταίας εκκαθάρισης.',
+            balanceWillBeSettledOn: (settlementDate: string) => `Το υπόλοιπο θα διακανονιστεί στις ${settlementDate}`,
             settleBalance: 'Εξόφληση υπολοίπου',
+            settleBalanceConfirmationPrompt: 'Αυτό θα εξοφλήσει το τρέχον υπόλοιπό σας την επόμενη εργάσιμη ημέρα. Μόλις ολοκληρωθεί, το ποσό θα προστεθεί ξανά στο υπόλοιπο όριό σας.',
             cardLimit: 'Όριο κάρτας',
             remainingLimit: 'Υπόλοιπο ορίου',
             requestLimitIncrease: 'Αίτημα αύξησης ορίου',
@@ -7563,7 +7565,6 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             remaining: 'Υπόλοιπο',
             noCardFeedsAvailable: 'Δεν υπάρχουν διαθέσιμες ροές καρτών',
             noCardFeedsAvailableDescription: 'Δεν υπάρχουν διαθέσιμες ροές καρτών για αυτόν τον χώρο εργασίας.',
-            fullBalanceWillBeSettledOn: (settlementDate: string) => `Το πλήρες υπόλοιπο θα εξοφληθεί στις ${settlementDate}`,
             partialBalanceWillBeSettledOn: (amount: string, settlementDate: string) => `${amount} θα εκκαθαριστεί στις ${settlementDate}`,
             settleBalanceDescription: 'Επιλέξτε πώς θέλετε να εξοφλείτε το υπόλοιπο της Κάρτας Expensify.',
             settleCurrentBalance: 'Εξοφλήστε το τρέχον υπόλοιπο',
@@ -7585,8 +7586,6 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             settlePartialBalanceAmountHint: 'Το μερικό ποσό θα στρογγυλοποιηθεί προς τα πάνω στο πλησιέστερο ποσό που αντιστοιχεί σε ακέραιο αριθμό εξοφλημένων συναλλαγών.',
             settlePartialBalanceAmountTooLow: (zeroAmount: string) => `Το μερικό ποσό πρέπει να είναι μεγαλύτερο από ${zeroAmount}`,
             settlePartialBalanceAmountAboveBalance: 'Το μερικό ποσό δεν μπορεί να υπερβαίνει το τρέχον υπόλοιπο',
-            settleCurrentBalanceExplanation:
-                'Αυτό θα εξοφλήσει το τρέχον υπόλοιπό σας την επόμενη εργάσιμη ημέρα. Μόλις ολοκληρωθεί με επιτυχία, το ποσό θα προστεθεί ξανά στο διαθέσιμο όριό σας.',
             settlePartialBalanceExplanation:
                 'Αυτό θα εξοφλήσει ένα μέρος του τρέχοντος υπολοίπου σας την επόμενη εργάσιμη ημέρα. Μόλις ολοκληρωθεί με επιτυχία, το ποσό θα προστεθεί ξανά στο εναπομείναν όριό σας.',
         },

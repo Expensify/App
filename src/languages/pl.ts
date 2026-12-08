@@ -7411,7 +7411,10 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             limit: 'Limit',
             currentBalance: 'Bieżące saldo',
             currentBalanceDescription: 'Bieżące saldo to suma wszystkich zaksięgowanych transakcji Kartą Expensify, które miały miejsce od ostatniej daty rozliczenia.',
+            balanceWillBeSettledOn: (settlementDate: string) => `Saldo zostanie rozliczone w dniu ${settlementDate}`,
             settleBalance: 'Ureguluj saldo',
+            settleBalanceConfirmationPrompt:
+                'Spowoduje to uregulowanie bieżącego salda w następnym dniu roboczym. Po pomyślnym zakończeniu kwota zostanie ponownie dodana do pozostałego limitu.',
             cardLimit: 'Limit karty',
             remaining: 'Pozostało',
             remainingLimit: 'Pozostały limit',
@@ -7482,7 +7485,6 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             csvColumnLimit: 'Limit',
             noCardFeedsAvailable: 'Brak dostępnych kanałów kart',
             noCardFeedsAvailableDescription: 'Dla tego obszaru roboczego nie ma dostępnych żadnych kanałów kart.',
-            fullBalanceWillBeSettledOn: (settlementDate: string) => `Całe saldo zostanie rozliczone w dniu ${settlementDate}`,
             partialBalanceWillBeSettledOn: (amount: string, settlementDate: string) => `${amount} zostanie rozliczona ${settlementDate}`,
             settleBalanceDescription: 'Wybierz, w jaki sposób chcesz spłacić saldo swojej Karty Expensify.',
             settleCurrentBalance: 'Spłać bieżące saldo',
@@ -7504,8 +7506,6 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             settlePartialBalanceAmountHint: 'Kwota częściowa zostanie zaokrąglona w górę do najbliższej kwoty odpowiadającej całkowitej liczbie rozliczonych transakcji.',
             settlePartialBalanceAmountTooLow: (zeroAmount: string) => `Częściowa kwota musi być większa niż ${zeroAmount}`,
             settlePartialBalanceAmountAboveBalance: 'Kwota częściowa nie może przekraczać bieżącego salda',
-            settleCurrentBalanceExplanation:
-                'To spłaci twoje bieżące saldo w następny dzień roboczy. Po pomyślnym przetworzeniu kwota zostanie dodana z powrotem do twojego pozostałego limitu.',
             settlePartialBalanceExplanation:
                 'To spłaci część twojego bieżącego salda w następny dzień roboczy. Gdy operacja się powiedzie, kwota zostanie dodana z powrotem do twojego pozostałego limitu.',
         },
