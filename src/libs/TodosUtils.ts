@@ -187,24 +187,26 @@ function reportMatchesTodoBucket(
         approvalRules,
     }: TodoBucketContext,
 ): boolean {
+    // The submit, approve, and pay buckets check the held expenses before their action check, because the context already holds those values, while the action checks loop over the expenses
     switch (searchKey) {
         case CONST.SEARCH.SEARCH_KEYS.SUBMIT:
             if (report.ownerAccountID !== currentUserAccountID || !canSubmitOwnReportOnPolicy(policy, login)) {
                 return false;
             }
 
-            // Empty drafts can't be submitted, but they still belong in the Drafts tab and to-do so users can find and clean them up.
+            // Empty drafts still belong in the Drafts tab so users can find and clean them up. Home excludes them from submission to-dos.
             // Gate on areTransactionsLoaded since unloaded transactions look identical to zero transactions.
             if (reportTransactions.length === 0) {
                 return areTransactionsLoaded && isOpenReport(report) && isGroupPolicy(policy) && !isArchivedReport(reportNameValuePair);
             }
 
             // isSubmitAction also allows workflow approvers to submit on the owner's behalf; the to-do only nudges the owner.
-            return isSubmitAction(report, reportTransactions, reportMetadata, ownerLogin, approvalRules, policy, undefined, login, currentUserAccountID) && !allExpensesHeld;
+            return !allExpensesHeld && isSubmitAction(report, reportTransactions, reportMetadata, ownerLogin, approvalRules, policy, undefined, login, currentUserAccountID);
         case CONST.SEARCH.SEARCH_KEYS.APPROVE:
-            return isApproveAction(report, reportTransactions, currentUserAccountID, reportMetadata, policy) && (!allExpensesHeld || currentUserPlacedHold);
+            return (!allExpensesHeld || currentUserPlacedHold) && isApproveAction(report, reportTransactions, currentUserAccountID, reportMetadata, policy);
         case CONST.SEARCH.SEARCH_KEYS.PAY:
             return (
+                (!allExpensesHeld || currentUserPlacedHold) &&
                 isPrimaryPayAction({
                     report,
                     reportTransactions,
@@ -217,8 +219,7 @@ function reportMatchesTodoBucket(
                     // payable, so keep it in the pay to-do to match the server's action:pay results.
                     isSecondaryAction: true,
                 }) &&
-                !isPayOptional(report, reportTransactions) &&
-                (!allExpensesHeld || currentUserPlacedHold)
+                !isPayOptional(report, reportTransactions)
             );
         case CONST.SEARCH.SEARCH_KEYS.EXPORT: {
             const reportActions = Object.values(allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`] ?? []);
@@ -323,6 +324,11 @@ function getTodoReportsForSearchKey(searchKey: SearchKey, params: CreateTodosRep
     return {reports, transactionsByReportID};
 }
 
+/** Home submission tasks require expenses, even though Spend keeps empty drafts discoverable. */
+function isEmptySubmitReport(searchKey: SearchKey, reportID: string, transactionsByReportID: Record<string, Transaction[]>): boolean {
+    return searchKey === CONST.SEARCH.SEARCH_KEYS.SUBMIT && (transactionsByReportID[reportID]?.length ?? 0) === 0;
+}
+
 /**
  * Keeps the reports from `reportIDs` that still belong in the `searchKey` to-do bucket, in the same order. Lets a
  * Home to-do review skip reports that left the row after it started, such as one another approver already approved.
@@ -332,6 +338,9 @@ function filterReportIDsNeedingTodoAction(searchKey: SearchKey, reportIDs: strin
     return reportIDs.filter((reportID) => {
         const report = params.allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
         if (!report?.reportID || report.type !== CONST.REPORT.TYPE.EXPENSE) {
+            return false;
+        }
+        if (isEmptySubmitReport(searchKey, reportID, transactionsByReportID)) {
             return false;
         }
         return reportMatchesTodoBucket(searchKey, report, buildTodoBucketContext(report, transactionsByReportID, params));
@@ -357,6 +366,7 @@ export {
     filterReportIDsNeedingTodoAction,
     getTodoReportsForSearchKey,
     getTodosReportsAndTransactions,
+    isEmptySubmitReport,
     peekTodosReportsAndTransactions,
     sortTodoReportsBySearchOrder,
 };
