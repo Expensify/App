@@ -184,6 +184,7 @@ import type {RejectModalAction} from './useHoldRejectEducationalModal';
 
 import useAllTransactions from './useAllTransactions';
 import useBulkPayOptions from './useBulkPayOptions';
+import useBulkUnapproveAction from './useBulkUnapproveAction';
 import useCanMoveSelectedTransactions from './useCanMoveSelectedTransactions';
 import useConfirmModal from './useConfirmModal';
 import {useCurrencyListActions} from './useCurrencyList';
@@ -261,7 +262,8 @@ function getRestrictedPolicyID(
 }
 
 function isGroupSelection(key: string, transaction: SelectedTransactions[string]): boolean {
-    return key.startsWith(CONST.SEARCH.GROUP_PREFIX) || (!!transaction.isSelectedViaGroup && !!transaction.groupKey);
+    // Where groups share expenses, a row can be checked through another group's header while stored under a group it was checked in on its own
+    return key.startsWith(CONST.SEARCH.GROUP_PREFIX) || (!!transaction.isSelectedViaGroup && !!transaction.groupKey) || !!transaction.otherGroupChecks;
 }
 
 /**
@@ -648,6 +650,20 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const searchResults = currentSearchResults?.data ? currentSearchResults : lastNonEmptySearchResultsRef.current;
 
     const {showConfirmModal} = useConfirmModal();
+    // Some matches haven't been loaded yet, so the client can't check whether they are movable or exported
+    const hasUnloadedMatchingExpenses = !!currentSearchResults?.search?.hasMoreResults;
+    const {canUnapproveSelectedReport, unapproveSelectedReports} = useBulkUnapproveAction({
+        queryJSON,
+        selectedReports,
+        areAllMatchingItemsSelected,
+        hasUnloadedMatchingReports: hasUnloadedMatchingExpenses,
+        excludedTransactions,
+        searchData: currentSearchResults?.data,
+        currentSearchKey,
+        allReports,
+        allReportActions,
+        policies,
+    });
     const {showWiseQuoteCarouselModal} = useWiseQuoteConfirmModal();
     const {showDecisionModal} = useDecisionModal();
 
@@ -708,6 +724,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         'Trashcan',
         'ThumbsUp',
         'ThumbsDown',
+        'CircularArrowBackwards',
         'ArrowRight',
         'ArrowCollapse',
         'Stopwatch',
@@ -2395,8 +2412,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         });
     }, [selectedReports, currentSearchResults?.data, isTrackIntentUser, policies, selectedTransactions, rules]);
 
-    // Some matches haven't been loaded yet, so the client can't check whether they are movable
-    const hasUnloadedMatchingExpenses = !!currentSearchResults?.search?.hasMoreResults;
     const isUnreportedOnlyQuery = useMemo(() => {
         const statusFilter = queryJSON ? getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS) : undefined;
         return !statusFilter?.isNegated && !!statusFilter?.value?.length && statusFilter.value.every((status) => status === CONST.SEARCH.STATUS.EXPENSE.UNREPORTED);
@@ -2894,6 +2909,17 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             },
         };
 
+        const unapproveButtonOption: DropdownOption<SearchHeaderOptionValue> = {
+            icon: expensifyIcons.CircularArrowBackwards,
+            text: translate('search.bulkActions.unapprove'),
+            value: CONST.SEARCH.BULK_ACTION_TYPES.UNAPPROVE,
+            sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_ACTIONS_UNAPPROVE,
+            shouldCloseModalOnSelect: true,
+            onSelected: () => {
+                unapproveSelectedReports();
+            },
+        };
+
         const submitButtonOption: DropdownOption<SearchHeaderOptionValue> = {
             icon: expensifyIcons.Send,
             text: allReportsShouldMarkAsDone ? translate('common.markAsDone') : translate('common.submit'),
@@ -3303,10 +3329,19 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             // The backend rejects the entire move if any matching expense is invalid
             const isAllMatchingSelectionMovable = isEmptyObject(excludedTransactions) && (!hasUnloadedMatchingExpenses || isUnreportedOnlyQuery);
 
+            // Unapprove is a report action too, so show it when any loaded report qualifies and let the backend skip the rest.
+            // The backend job needs a connection, so this option is hidden offline.
+            const shouldShowUnapproveOptionForAllMatchingItems = !isOffline && isExpenseReportType && selectedReports.some(canUnapproveSelectedReport);
+
             const allMatchingOptions: Array<DropdownOption<SearchHeaderOptionValue>> = [];
             if (shouldShowApproveOptionForAllMatchingItems) {
                 allMatchingOptions.push(approveButtonOption);
             }
+
+            if (shouldShowUnapproveOptionForAllMatchingItems) {
+                allMatchingOptions.push(unapproveButtonOption);
+            }
+
             if (shouldShowSubmitOptionForAllMatchingItems) {
                 allMatchingOptions.push(submitButtonOption);
             }
@@ -3448,6 +3483,14 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
         if (shouldShowApproveOption) {
             options.push(approveButtonOption);
+        }
+
+        // Unapprove only applies to whole reports, so every selected expense must belong to a selected report and every report must pass the More menu rule.
+        // Each report is unapproved with its own queued request, so this stays available offline like the report's More menu.
+        const shouldShowUnapproveOption = isExpenseReportType && areSelectedTransactionsIncludedInReports && selectedReports.length > 0 && selectedReports.every(canUnapproveSelectedReport);
+
+        if (shouldShowUnapproveOption) {
+            options.push(unapproveButtonOption);
         }
 
         const hasNoRejectedTransaction = selectedTransactionsKeys.every(
@@ -3829,6 +3872,8 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         handleExportCurrentView,
         beginExportWithTemplate,
         handleApproveWithDEWCheck,
+        canUnapproveSelectedReport,
+        unapproveSelectedReports,
         allTransactionViolations,
         isDelegateAccessRestricted,
         dismissedRejectUseExplanation,

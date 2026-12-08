@@ -49,7 +49,7 @@ function BookOrManageYourTrip({policyID}: BookOrManageYourTripProps) {
 
     // Travel admins only see who can book travel, so the workspace settings stay with the members who can read them
     const canReadMoreFeatures = canMemberRead(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.MORE_FEATURES);
-    const blockIfDefaultWorkspaceLacksTravel = useDefaultWorkspaceTravelGuard();
+    const blockIfTravelUnavailable = useDefaultWorkspaceTravelGuard();
     const isPreventSpotnanaTravelEnabled = isBetaEnabled(CONST.BETAS.PREVENT_SPOTNANA_TRAVEL);
     const isTravelMemberAccessBetaEnabled = isBetaEnabled(CONST.BETAS.TRAVEL_MEMBER_ACCESS);
 
@@ -90,7 +90,7 @@ function BookOrManageYourTrip({policyID}: BookOrManageYourTripProps) {
             return;
         }
 
-        if (blockIfDefaultWorkspaceLacksTravel()) {
+        if (blockIfTravelUnavailable()) {
             return;
         }
 

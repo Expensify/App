@@ -18,7 +18,7 @@ import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {canChangeMemberTravelAccess, canMemberUseTravel} from '@libs/PolicyUtils';
 import {getTravelMemberAccessOptions} from '@libs/TravelMemberOptionUtils';
 import type {TravelMemberOption} from '@libs/TravelMemberOptionUtils';
-import {getMemberLoginByAccountID} from '@libs/WorkArrangementUtils';
+import {getMemberLoginByAccountID, isAccountIDGeneratedFromLogin} from '@libs/WorkArrangementUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import withPolicyAndFullscreenLoading from '@pages/workspace/withPolicyAndFullscreenLoading';
@@ -45,7 +45,9 @@ function WorkspaceMemberTravelSettingPage({policy, route}: WorkspaceMemberTravel
     const [memberLoginFromDetails] = usePersonalDetail(accountID, loginSelector);
     const memberLogin = memberLoginFromDetails ?? getMemberLoginByAccountID(policy, accountID);
     const member = {email: memberLogin, accountID};
-    const canChangeTravelSetting = canChangeMemberTravelAccess(policy, policy?.employeeList?.[memberLogin], isBetaEnabled(CONST.BETAS.TRAVEL_MEMBER_ACCESS));
+    // The server doesn't know an accountID the app generated from the member's login, which a direct link can still hold after the invite syncs.
+    const canChangeTravelSetting =
+        canChangeMemberTravelAccess(policy, policy?.employeeList?.[memberLogin], isBetaEnabled(CONST.BETAS.TRAVEL_MEMBER_ACCESS)) && !isAccountIDGeneratedFromLogin(accountID, memberLogin);
     const canUseTravel = canMemberUseTravel(policy, memberLogin);
 
     const navigateBackToDetails = () => {
