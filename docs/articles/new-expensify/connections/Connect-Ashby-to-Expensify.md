@@ -5,7 +5,6 @@ keywords: [New Expensify, Ashby, Ashby integration, connect Ashby, Ashby API key
 internalScope: Audience is workspace admins on Control plans. Covers creating an Ashby API key, connecting Ashby through the Recruiting page, completing the initial setup, choosing which candidates to import, setting the candidate approval mode, managing Ashby syncs, troubleshooting Ashby sync errors, and disconnecting Ashby. Does not cover other ATS integrations such as Greenhouse, HR integrations, or accounting integrations.
 contentType: task
 platform: new
-order: 8
 ---
 
 # Connect Ashby to Expensify

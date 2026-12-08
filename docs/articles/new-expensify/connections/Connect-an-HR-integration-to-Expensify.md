@@ -3,7 +3,6 @@ title: Connect an HR integration to Expensify
 description: Learn how to connect a supported HR provider to your Expensify workspace to sync employees and approval workflows, and how to find your provider with the Find integration search.
 keywords: [New Expensify, HR integration, connect HR, HR provider, HRIS, sync employees, Find integration, approval workflow, setup guide, Generic SFTP]
 internalScope: Audience is Workspace Admins on Control plans. Covers the shared flow for connecting a supported HR provider to a workspace, finding a provider with the Find integration search, links to each provider's setup guide, and preparation steps for Darwinbox, Paycom, and Generic SFTP. Does not cover full provider-specific setup (see the dedicated BambooHR, HiBob, and Workday articles), the Gusto and TriNet integrations, or accounting integrations.
-order: 7
 ---
 
 # Connect an HR integration to Expensify
