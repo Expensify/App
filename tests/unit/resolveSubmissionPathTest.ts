@@ -13,7 +13,6 @@ const BASE_SNAPSHOT: SubmissionPathSnapshot = {
     isSelfDMDestination: false,
     isMovingTransactionFromTrackExpense: false,
     isUnreported: false,
-    isSubmittingExpenseToDraftWorkspace: false,
 };
 
 function snap(overrides: Partial<SubmissionPathSnapshot>): SubmissionPathSnapshot {
@@ -131,11 +130,13 @@ describe('resolveSubmissionPath', () => {
             expect(resolveSubmissionPath(snap({isSelfDMDestination: true}))).toBe(SUBMISSION_PATH.TRACK);
         });
 
-        it('routes submitting to a brand-new submit workspace through track', () => {
-            // Given "submit to my employer" with no existing workspace (a draft SUBMIT policy)
+        it('routes submitting to a newly created Submit workspace through requestMoney', () => {
+            // Given a tracked expense whose destination is a real workspace expense chat
             // When the dispatch destination is resolved
-            // Then track runs, so the workspace and the expense are created atomically
-            expect(resolveSubmissionPath(snap({isSubmittingExpenseToDraftWorkspace: true}))).toBe(SUBMISSION_PATH.TRACK);
+            // Then requestMoney moves the expense with AddTrackedExpenseToPolicy
+            expect(resolveSubmissionPath(snap({action: CONST.IOU.ACTION.SUBMIT, iouType: CONST.IOU.TYPE.SUBMIT, isMovingTransactionFromTrackExpense: true}))).toBe(
+                SUBMISSION_PATH.REQUEST_MONEY,
+            );
         });
     });
 

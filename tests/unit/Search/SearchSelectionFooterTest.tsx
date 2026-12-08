@@ -9,10 +9,11 @@ import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {SearchResults} from '@src/types/onyx';
+import type {SearchResults, Transaction} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
+import {buildTransactionRow} from '../../utils/collections/searchListItems';
 import createRandomTransaction from '../../utils/collections/transaction';
 import createMock from '../../utils/createMock';
 import {makeSettlementGroup} from '../../utils/ExpensifyCardStatementTestUtils';
@@ -88,6 +89,7 @@ type CapturedFooterProps = {
     total?: number;
     totalType?: SearchFooterTotal;
     isTotalLoading?: boolean;
+    selectedGroupCount?: number;
     shouldShowTotalSelector?: boolean;
     defaultCurrency?: string;
     currency?: string;
@@ -446,6 +448,248 @@ describe('SearchSelectionFooter', () => {
             // Then the row's conversion is requested, and the footer stays on the default currency until it arrives
             expect(getFooterConvertedAmounts).toHaveBeenCalledWith(expect.objectContaining({targetCurrency: CONST.CURRENCY.EUR, transactionIDList: 'transaction1'}));
             expect(mockCapturedFooterProps.current?.currency).toBe(CONST.CURRENCY.USD);
+        });
+    });
+
+    describe('violation groups that share an expense', () => {
+        const missingCategoryKey = `${CONST.SEARCH.GROUP_PREFIX}${CONST.VIOLATIONS.MISSING_CATEGORY}`;
+        const receiptRequiredKey = `${CONST.SEARCH.GROUP_PREFIX}${CONST.VIOLATIONS.RECEIPT_REQUIRED}`;
+
+        beforeEach(() => {
+            // Each group holds the same one expense, which has both violations
+            setSearchQuery(`type:expense group-by:${CONST.SEARCH.GROUP_BY.VIOLATION}`);
+            mockCurrentSearchResults.current = {
+                data: {
+                    [missingCategoryKey]: {violation: CONST.VIOLATIONS.MISSING_CATEGORY, count: 1, total: 300, currency: CONST.CURRENCY.USD},
+                    [receiptRequiredKey]: {violation: CONST.VIOLATIONS.RECEIPT_REQUIRED, count: 1, total: 300, currency: CONST.CURRENCY.USD},
+                },
+            };
+        });
+
+        /** The union request the footer sent, which the server answers under that query's own hash. */
+        function getUnionRequest() {
+            // A footer in another currency also converts the groups and rows one by one, so the union is the request for a search total
+            const request = jest
+                .mocked(getFooterConvertedAmounts)
+                .mock.calls.map(([params]) => params)
+                .findLast((params) => !!params.sources?.searchTotals);
+            if (!request) {
+                throw new Error('Expected the footer to ask for the union of the selected groups');
+            }
+            return request;
+        }
+
+        /** Answers the union request the way the read command does, stamped against the groups' totals it was sent with. */
+        async function answerUnionRequest(count: number, total: number) {
+            const {queryJSON, targetCurrency, sources} = getUnionRequest();
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {searchTotals: {[queryJSON.hash]: {[targetCurrency]: {count, total}}}, sources});
+            await waitForBatchedUpdates();
+        }
+
+        it('counts the shared expense once when both groups are checked while collapsed', async () => {
+            // Given both groups checked through their headers before either was expanded
+            mockSelectedTransactions.current = {
+                [missingCategoryKey]: buildSelectedTransaction(CONST.CURRENCY.USD),
+                [receiptRequiredKey]: buildSelectedTransaction(CONST.CURRENCY.USD),
+            };
+
+            // When the footer shows the selection
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 1, 300)} />);
+            await waitForBatchedUpdates();
+
+            // Then it asks for every expense in either group, which counts the shared one once, rather than adding up the groups
+            const {queryJSON, targetCurrency} = getUnionRequest();
+            expect(queryJSON.groupBy).toBeUndefined();
+            expect(queryJSON.flatFilters).toContainEqual({
+                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION,
+                filters: [
+                    {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: CONST.VIOLATIONS.MISSING_CATEGORY},
+                    {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: CONST.VIOLATIONS.RECEIPT_REQUIRED},
+                ],
+            });
+            expect(targetCurrency).toBe(CONST.CURRENCY.USD);
+            expect(mockCapturedFooterProps.current?.isTotalLoading).toBe(true);
+
+            // When the server answers
+            await answerUnionRequest(1, 300);
+
+            // Then the footer shows the one expense and its amount
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 1, total: 300, currency: CONST.CURRENCY.USD, isTotalLoading: false}));
+        });
+
+        it('asks for the union again when a group gains an expense, even while the groups total stays the same', async () => {
+            // Given both groups checked and their union asked for
+            mockSelectedTransactions.current = {
+                [missingCategoryKey]: buildSelectedTransaction(CONST.CURRENCY.USD),
+                [receiptRequiredKey]: buildSelectedTransaction(CONST.CURRENCY.USD),
+            };
+            const {rerender} = render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 1, 300)} />);
+            await waitForBatchedUpdates();
+            expect(getFooterConvertedAmounts).toHaveBeenCalledTimes(1);
+
+            // When a refresh brings Receipt required a second expense with no amount
+            mockCurrentSearchResults.current = {
+                data: {
+                    [missingCategoryKey]: {violation: CONST.VIOLATIONS.MISSING_CATEGORY, count: 1, total: 300, currency: CONST.CURRENCY.USD},
+                    [receiptRequiredKey]: {violation: CONST.VIOLATIONS.RECEIPT_REQUIRED, count: 2, total: 300, currency: CONST.CURRENCY.USD},
+                },
+            };
+            rerender(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 2, 300)} />);
+            await waitForBatchedUpdates();
+
+            // Then the footer asks again, since the union holds a new expense the groups' summed total can't show
+            expect(getFooterConvertedAmounts).toHaveBeenCalledTimes(2);
+        });
+
+        it('counts the shared expense once when both groups are expanded, and adds an expense checked on its own', async () => {
+            // Given the shared expense stored under Missing category and checked through both headers, next to an expense
+            // of another group checked on its own
+            mockSelectedTransactions.current = {
+                transaction1: {
+                    ...buildSelectedTransaction(CONST.CURRENCY.USD),
+                    groupKey: missingCategoryKey,
+                    isSelectedViaGroup: true,
+                    claimedGroupCount: 1,
+                    otherGroupChecks: {[receiptRequiredKey]: {claimedGroupCount: 1}},
+                },
+                transaction2: {...buildSelectedTransaction(CONST.CURRENCY.USD), groupKey: `${CONST.SEARCH.GROUP_PREFIX}${CONST.VIOLATIONS.OVER_LIMIT}`},
+            };
+
+            // When the footer shows the selection and the server answers the union of the two groups
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 3, 500)} />);
+            await waitForBatchedUpdates();
+            await answerUnionRequest(1, 300);
+
+            // Then the shared expense is counted once, and the expense checked on its own is added to it
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 2, total: 400, currency: CONST.CURRENCY.USD}));
+        });
+
+        it('adds nothing for an expense checked on its own that a checked group holds by its violation', async () => {
+            // Given Receipt required checked while collapsed, and an expense checked on its own under Missing category that also carries Receipt required's violation
+            mockSelectedTransactions.current = {
+                [missingCategoryKey]: buildSelectedTransaction(CONST.CURRENCY.USD),
+                [receiptRequiredKey]: buildSelectedTransaction(CONST.CURRENCY.USD),
+                transaction3: {
+                    ...buildSelectedTransaction(CONST.CURRENCY.USD),
+                    groupKey: missingCategoryKey,
+                    transaction: buildTransactionRow(3, 'transaction3', {violations: [{name: CONST.VIOLATIONS.RECEIPT_REQUIRED, type: CONST.VIOLATION_TYPES.VIOLATION}]}),
+                },
+            };
+
+            // When the footer shows the selection and the server answers the union
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 3, 500)} />);
+            await waitForBatchedUpdates();
+            await answerUnionRequest(1, 300);
+
+            // Then the expense isn't added on top, since the union already counts it
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 1, total: 300}));
+        });
+
+        it('asks the union for the breakdown on display', async () => {
+            // Given a query on the reimbursable breakdown and both groups checked
+            setSearchQuery(`type:expense group-by:${CONST.SEARCH.GROUP_BY.VIOLATION} footer-total:${CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE}`);
+            mockSelectedTransactions.current = {
+                [missingCategoryKey]: buildSelectedTransaction(CONST.CURRENCY.USD),
+                [receiptRequiredKey]: buildSelectedTransaction(CONST.CURRENCY.USD),
+            };
+
+            // When the footer asks for the union of both groups and the server answers it
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 1, 300)} />);
+            await waitForBatchedUpdates();
+            const footerTotalFilter = getUnionRequest().queryJSON.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_TOTAL);
+            await answerUnionRequest(1, 120);
+
+            // Then the request keeps the breakdown, so the server returns the reimbursable figure, which the footer names
+            expect(footerTotalFilter?.filters.at(0)?.value).toBe(CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE);
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({total: 120, totalType: CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE}));
+        });
+
+        it('shows a single group from its own figures without asking for a union', async () => {
+            // Given one group checked through its header, which can't count an expense twice
+            mockSelectedTransactions.current = {[missingCategoryKey]: buildSelectedTransaction(CONST.CURRENCY.USD)};
+
+            // When the footer shows the selection
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 1, 300)} />);
+            await waitForBatchedUpdates();
+
+            // Then it shows the group's figures right away, offline as well as online, with no round trip
+            expect(getFooterConvertedAmounts).not.toHaveBeenCalled();
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 1, isTotalLoading: false}));
+            expect(mockCapturedFooterProps.current?.total).toBeDefined();
+        });
+
+        it('adds an expense checked on its own to a converted union only once that expense is converted too', async () => {
+            // Given both groups checked in a footer showing EUR, next to an expense of another group checked on its own
+            setSearchQuery(`type:expense group-by:${CONST.SEARCH.GROUP_BY.VIOLATION} footerCurrency:${CONST.CURRENCY.EUR}`);
+            mockSelectedTransactions.current = {
+                [missingCategoryKey]: buildSelectedTransaction(CONST.CURRENCY.USD),
+                [receiptRequiredKey]: buildSelectedTransaction(CONST.CURRENCY.USD),
+                transaction3: {
+                    ...buildSelectedTransaction(CONST.CURRENCY.USD),
+                    groupKey: `${CONST.SEARCH.GROUP_PREFIX}${CONST.VIOLATIONS.OVER_LIMIT}`,
+                    transaction: createMock<Transaction>({transactionID: 'transaction3'}),
+                },
+            };
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 3, 500)} />);
+            await waitForBatchedUpdates();
+            await answerUnionRequest(1, 300);
+
+            // When the union has answered but the expense's own conversion hasn't
+            // Then the footer waits rather than adding a USD amount to a EUR union
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({isTotalLoading: true, total: undefined}));
+
+            // When the expense's conversion is cached
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {
+                transactions: {transaction3: {[CONST.CURRENCY.EUR]: -200}},
+                sources: {transactions: {transaction3: {[CONST.CURRENCY.EUR]: -100}}},
+            });
+            await waitForBatchedUpdates();
+
+            // Then the union and the expense are shown together in EUR
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 2, total: 500, currency: CONST.CURRENCY.EUR, isTotalLoading: false}));
+        });
+
+        it('says how many groups are selected offline, and asks for the union once back online', async () => {
+            // Given both groups checked while offline, with no union answer cached
+            mockIsOffline.current = true;
+            mockSelectedTransactions.current = {
+                [missingCategoryKey]: buildSelectedTransaction(CONST.CURRENCY.USD),
+                [receiptRequiredKey]: buildSelectedTransaction(CONST.CURRENCY.USD),
+            };
+
+            // When the footer shows the selection
+            const {rerender} = render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 1, 300)} />);
+            await waitForBatchedUpdates();
+
+            // Then it says how many groups are selected and shows no total, rather than a figure that could count the shared expense twice
+            expect(getFooterConvertedAmounts).not.toHaveBeenCalled();
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({selectedGroupCount: 2, total: undefined, isTotalLoading: false}));
+
+            // When the device reconnects
+            mockIsOffline.current = false;
+            rerender(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 1, 300)} />);
+            await waitForBatchedUpdates();
+            await answerUnionRequest(1, 300);
+
+            // Then it asks for the union and shows its figures
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({selectedGroupCount: undefined, count: 1, total: 300}));
+        });
+
+        it('says how many groups are selected once the union request has failed', async () => {
+            // Given both groups checked and their union asked for
+            mockSelectedTransactions.current = {
+                [missingCategoryKey]: buildSelectedTransaction(CONST.CURRENCY.USD),
+                [receiptRequiredKey]: buildSelectedTransaction(CONST.CURRENCY.USD),
+            };
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 1, 300)} />);
+            await waitForBatchedUpdates();
+
+            // When the request fails
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {failedCurrencies: {[CONST.CURRENCY.USD]: true}});
+            await waitForBatchedUpdates();
+
+            // Then the footer stops loading and says how many groups are selected, since no answer is coming
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({selectedGroupCount: 2, isTotalLoading: false}));
         });
     });
 
