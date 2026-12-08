@@ -3,6 +3,7 @@ import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import FormHelpMessage from '@components/FormHelpMessage';
 import MenuItem from '@components/MenuItem';
+import RadioButton from '@components/RadioButton';
 
 import Navigation from '@libs/Navigation/Navigation';
 import type * as WorkflowUtils from '@libs/WorkflowUtils';
@@ -29,7 +30,10 @@ type NativeText = React.ComponentType<React.PropsWithChildren>;
 
 jest.mock('@hooks/useOnyx', () => (key: string) => [key === mockApprovalWorkflowKey ? mockWorkflow : undefined]);
 jest.mock('@hooks/useLocalize', () => () => ({
-    translate: (key: string, params?: {member: string; approver?: string}) => {
+    translate: (key: string, params?: {member: string; approver?: string; amount?: string}) => {
+        if (key === 'workflowsPage.ifReportIsOver') {
+            return `If report is over ${params?.amount}`;
+        }
         if (key === 'workflowsEditApprovalsPage.chooseWorkflowDescription') {
             return `${params?.approver} is the first approver in more than one workflow. Choose the one ${params?.member} should join.`;
         }
@@ -134,6 +138,44 @@ beforeEach(() => {
 });
 
 describe('Approval workflow composed rows', () => {
+    it('renders workflow names, ordered conditional chains and radios as immediately selectable rows', () => {
+        // Given custom and default destinations, with unsorted submitters and a conditional approver
+        const workflow = {
+            members: [
+                {email: 'z@example.com', displayName: 'Zed'},
+                {email: 'a@example.com', displayName: 'Amy'},
+            ],
+            approvers: [
+                {email: 'first@example.com', displayName: 'First'},
+                {email: 'next@example.com', displayName: 'Next', overLimitAmount: 1000},
+            ],
+            isDefault: false,
+        };
+        const defaultWorkflow = {...workflow, isDefault: true};
+        const onSelect = jest.fn();
+
+        // When a custom workflow row is pressed
+        const view = render(
+            <ChooseMemberApprovalWorkflow
+                matches={[workflow, defaultWorkflow]}
+                approverName="First"
+                memberName="Moving Member"
+                onSelect={onSelect}
+                onBack={jest.fn()}
+            />,
+        );
+        fireEvent.press(screen.getByRole('button', {name: 'Amy, Zed, First › Next (If report is over $10.00)'}), pressEvent);
+
+        // Then the whole workflow is selected immediately, with no card or secondary confirmation
+        expect(onSelect).toHaveBeenCalledWith(workflow);
+        expect(screen.getByText('Amy, Zed')).toBeOnTheScreen();
+        expect(screen.getAllByText('First › Next (If report is over $10.00)')).toHaveLength(2);
+        expect(view.UNSAFE_getAllByType(RadioButton)).toHaveLength(2);
+        expect(workflow.members[0].displayName).toBe('Zed');
+        fireEvent.press(screen.getByRole('button', {name: 'workspace.common.everyone, First › Next (If report is over $10.00)'}), pressEvent);
+        expect(onSelect).toHaveBeenLastCalledWith(defaultWorkflow);
+    });
+
     it('explains which approver has multiple workflows and which member should join', () => {
         // Given a chooser opened for the moved member and their selected first approver
         const onSelect = jest.fn();
@@ -340,7 +382,7 @@ describe('Approval workflow composed rows', () => {
         fireEvent.press(screen.getByRole('button', {name: 'Additional Approver'}), pressEvent);
 
         // Then the new conditional title and approval-limit destination are retained
-        expect(screen.getByText('workflowsPage.ifReportIsOver')).toBeOnTheScreen();
+        expect(screen.getByText('If report is over $10.00')).toBeOnTheScreen();
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVAL_LIMIT.getRoute(policyID, 1));
     });
 

@@ -1,14 +1,17 @@
 /** Choose a shared destination when the rules engine has several workflows with the selected first approver. */
-import ApprovalWorkflowSection from '@components/ApprovalWorkflowSection';
 import Button from '@components/Button';
 import Header from '@components/Header';
+import MenuItem from '@components/MenuItem';
+import RadioButton from '@components/RadioButton';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 
+import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import sortAlphabetically from '@libs/sortAlphabetically';
 import {getApproverChainKey} from '@libs/WorkflowUtils';
 
 import CONST from '@src/CONST';
@@ -25,7 +28,61 @@ type ChooseMemberApprovalWorkflowProps = {
     onBack: () => void;
 };
 
-function ChooseMemberApprovalWorkflow({matches, currency, approverName, memberName, onSelect, onBack}: ChooseMemberApprovalWorkflowProps) {
+type MemberApprovalWorkflowRowProps = {
+    workflow: ApprovalWorkflow;
+    currency: string;
+    onSelect: (workflow: ApprovalWorkflow) => void;
+};
+
+function MemberApprovalWorkflowRow({workflow, currency, onSelect}: MemberApprovalWorkflowRowProps) {
+    const {translate, formatPhoneNumber, localeCompare} = useLocalize();
+    const {convertToDisplayString} = useCurrencyListActions();
+    const styles = useThemeStyles();
+    const members = workflow.isDefault
+        ? translate('workspace.common.everyone')
+        : sortAlphabetically([...workflow.members], 'displayName', localeCompare)
+              .map((member) => formatPhoneNumber(member.displayName))
+              .join(', ');
+    const chain = workflow.approvers
+        .map((approver) => {
+            const name = formatPhoneNumber(approver.displayName);
+            return approver.overLimitAmount === undefined
+                ? name
+                : `${name} (${translate('workflowsPage.ifReportIsOver', {amount: convertToDisplayString(approver.overLimitAmount, currency)})})`;
+        })
+        .join(' › ');
+    const label = `${members}, ${chain}`;
+    const selectWorkflow = () => onSelect(workflow);
+
+    return (
+        <MenuItem.Root
+            onPress={selectWorkflow}
+            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.MEMBER_WORKFLOW_SELECT}
+            style={styles.ph0}
+            accessibilityLabel={label}
+            accessibilityState={{checked: false}}
+        >
+            <MenuItem.Row>
+                <MenuItem.Content>
+                    <MenuItem.Title numberOfLines={0}>{members}</MenuItem.Title>
+                    <MenuItem.Description numberOfLines={0}>{chain}</MenuItem.Description>
+                </MenuItem.Content>
+                <MenuItem.Trailing>
+                    <RadioButton
+                        isChecked={false}
+                        onPress={selectWorkflow}
+                        accessibilityLabel={label}
+                        accessible={false}
+                        tabIndex={-1}
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.MEMBER_WORKFLOW_SELECT}
+                    />
+                </MenuItem.Trailing>
+            </MenuItem.Row>
+        </MenuItem.Root>
+    );
+}
+
+function ChooseMemberApprovalWorkflow({matches, currency = CONST.CURRENCY.USD, approverName, memberName, onSelect, onBack}: ChooseMemberApprovalWorkflowProps) {
     const {translate, formatPhoneNumber} = useLocalize();
     const styles = useThemeStyles();
     return (
@@ -42,11 +99,11 @@ function ChooseMemberApprovalWorkflow({matches, currency, approverName, memberNa
                     {translate('workflowsEditApprovalsPage.chooseWorkflowDescription', {approver: formatPhoneNumber(approverName), member: formatPhoneNumber(memberName)})}
                 </Text>
                 {matches.map((workflow) => (
-                    <ApprovalWorkflowSection
+                    <MemberApprovalWorkflowRow
                         key={`${getApproverChainKey(workflow.approvers)}-${workflow.isDefault}-${workflow.members.at(0)?.email}`}
-                        approvalWorkflow={workflow}
+                        workflow={workflow}
                         currency={currency}
-                        onPress={() => onSelect(workflow)}
+                        onSelect={onSelect}
                     />
                 ))}
                 <Button
