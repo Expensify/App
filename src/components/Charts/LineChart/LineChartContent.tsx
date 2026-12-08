@@ -348,6 +348,7 @@ function LineChartCanvas({
                         chartBounds={args.chartBounds}
                         canvasHeight={args.canvasSize.height}
                         formatValue={formatCompactValue}
+                        formatLabel={averageSeries?.formatAverageLabel}
                         fontSize={variables.iconSizeExtraSmall}
                         fontManager={fontManager}
                     />

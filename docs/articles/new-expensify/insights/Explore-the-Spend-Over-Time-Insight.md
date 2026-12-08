@@ -2,7 +2,7 @@
 title: Explore the Spend Over Time Insight
 description: Learn what the Spend over time insight shows, how spending trends are calculated, and how to group expenses by different time periods.
 keywords: [Spend over time, spending trends, spending over time, expense trends, spending chart, monthly spending, daily spending, weekly spending, quarterly spending, yearly spending, running total, cumulative spending, Group by, Insights, spending analysis]
-internalScope: Audience is members who can access Insights. Covers what Spend over time shows, who can see it, how expenses are grouped by time period, and how to explore the underlying expenses in Spend. Does not cover detailed shared filtering instructions, exporting expenses, or other insights.
+internalScope: Audience is members who can access Insights. Covers Spend over time calculations, time grouping, underlying expenses, and relevant AI insight cards and Explain. Does not cover detailed shared filtering instructions, expense exports, or other insights.
 contentType: topic
 platform: new-expensify
 order: 3
@@ -93,9 +93,25 @@ The **Date**, **Workspace**, and **Group currency** filters are shared across al
 
 To explore the underlying expenses, select **More (⋮)** on the visualization, then select **View on Spend**. This opens the related results in **Spend**, where you can review individual expenses and analyze spending in more detail.
 
+Select a data point to open **Details** for that period. Review its expenses, or select **View all** when available to open matching results in **Spend**.
+
 [Learn how to explore expenses from an insight](/articles/new-expensify/insights/How-to-Use-Insights#how-to-explore-expenses-from-an-insight).
 
 ---
+
+## What Spend AI insight cards show
+
+Spend AI insight cards can highlight spikes, trends, and unusual changes over time. Rules identify patterns in your expense data, and AI summarizes them. 
+
+Cards appear above the visualizations and may take longer to load. On mobile, swipe across the cards to see more. A card appears when there’s about a month of relevant expense history you can access and the data contains a qualifying spending pattern.
+
+## How to ask Concierge about Spend over time
+
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Insights > Spend**.
+2. Review the cards above the visualizations. On mobile, swipe across the row to see more cards.
+3. Select **Explain** on a card or the **Explain** icon on the **Spend over time** visualization to discuss it with Concierge.
+
+When you open **Explain** from a visualization, Concierge receives the selected insight, date range, workspace, and currency. Include the **Compare** or **Group by** selection in your question if it matters to what you’re asking. 
 
 ## Related articles
 
@@ -106,7 +122,7 @@ To explore the underlying expenses, select **More (⋮)** on the visualization, 
 
 ## Can you export Spend over time?
 
-In **Insights**, select **Export** to export the current dashboard, including **Spend over time**, as a PNG image. To export the underlying expenses instead, use **Spend**.
+In **Insights**, select **Export** to export the current set of visualizations, including **Spend over time**, as a PNG image. For a loaded visualization's data, select **More (⋮) > Download CSV**. To export the underlying expenses instead, use **Spend**.
 
 [Learn how to export expenses](/articles/new-expensify/reports-and-expenses/How-to-Export-Expenses).
 
