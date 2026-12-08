@@ -65,6 +65,18 @@ type ApprovalWorkflowSource = {
     settingsRoute: Route;
 };
 
+/**
+ * Upgrade page to send a workspace to when it can't create approval workflows on its current plan.
+ * Submit workspaces get the Submit-specific intro and return to Workflows; other non-Control workspaces return to `controlPlanBackTo` after upgrading.
+ */
+function getApprovalsUpgradeRoute(policy: OnyxEntry<Policy>, controlPlanBackTo: string): Route {
+    if (isSubmitPolicy(policy)) {
+        return ROUTES.WORKSPACE_UPGRADE.getRoute(policy?.id, CONST.UPGRADE_FEATURE_INTRO_MAPPING.approvalSubmit.alias, ROUTES.WORKSPACE_WORKFLOWS.getRoute(policy?.id));
+    }
+
+    return ROUTES.WORKSPACE_UPGRADE.getRoute(policy?.id, CONST.UPGRADE_FEATURE_INTRO_MAPPING.approvals.alias, controlPlanBackTo);
+}
+
 function getApprovalWorkflowSource(policy: OnyxEntry<Policy>, policyID: string | undefined): ApprovalWorkflowSource | undefined {
     if (isAnyHRConnected(policy)) {
         return {
@@ -2701,6 +2713,39 @@ function convertApprovalWorkflowRulesToWorkflows({
     return {approvalWorkflows: sortedApprovalWorkflows, usedApproverEmails: [...usedApproverEmails], availableMembers};
 }
 
+/**
+ * Every login the approval workflows can show, read straight from the policy and its rules without building the workflows.
+ * It can hold logins no workflow shows, but never misses one.
+ */
+function getApprovalWorkflowLogins(policy: OnyxEntry<Policy>, rules: Record<string, ApprovalWorkflowRule>): string[] {
+    const logins = new Set<string>();
+    const addLogin = (email: string | null | undefined) => {
+        if (!email) {
+            return;
+        }
+        logins.add(email);
+    };
+    addLogin(getHRFinalApprover(policy) ?? getDefaultApprover(policy));
+    addLogin(getHRAdvancedModeFinalApprover(policy));
+
+    for (const employee of Object.values(policy?.employeeList ?? {})) {
+        addLogin(employee?.email);
+        addLogin(employee?.submitsTo);
+        addLogin(employee?.forwardsTo);
+        addLogin(employee?.overLimitForwardsTo);
+    }
+
+    for (const rule of Object.values(rules)) {
+        for (const action of fromIndexMap(rule.actions)) {
+            if (action.name === CONST.RULES.ACTIONS.FORWARD_TO) {
+                addLogin(action.approver);
+            }
+        }
+    }
+
+    return [...logins];
+}
+
 type HasApprovalWorkflowWithNonMemberApproverParams = {
     /** Policy whose approval workflows are checked */
     policy: OnyxEntry<Policy>;
@@ -2772,7 +2817,8 @@ function getMembersApprovalWorkflowRuleEntries(members: Member[], rules: OnyxCol
  */
 function getApprovalWorkflowRulesOfflineFeedback(members: Member[], rules: OnyxCollection<Rule>): {pendingAction?: PendingAction; errors?: Errors} {
     let pendingAction: PendingAction | undefined;
-    let errors: Errors | undefined;
+    // Merge in rule order so later failures win on shared keys without copying earlier errors for each rule
+    const errorsByKey = new Map<string, Errors[string]>();
     for (const [, rule] of getMembersApprovalWorkflowRuleEntries(members, rules)) {
         const rulePendingAction = rule.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : (rule.pendingAction ?? undefined);
         if (isEmptyObject(rule.errors)) {
@@ -2780,10 +2826,14 @@ function getApprovalWorkflowRulesOfflineFeedback(members: Member[], rules: OnyxC
             continue;
         }
 
+        for (const [key, message] of Object.entries(rule.errors)) {
+            errorsByKey.set(key, message);
+        }
+
         // A failed rule decides how the workflow shows its error: a rule that failed to be added stays pending until it's dismissed
-        errors = {...errors, ...rule.errors};
         pendingAction = rulePendingAction ?? pendingAction;
     }
+    const errors = errorsByKey.size ? Object.fromEntries(errorsByKey) : undefined;
     return {pendingAction, errors};
 }
 
@@ -2810,6 +2860,7 @@ function getNonMemberApproverError(approver: Approver | undefined, isDefaultWork
 
 export {
     applyApprovalWorkflowRulesDiff,
+    getApprovalsUpgradeRoute,
     buildApproverChainFromRules,
     getApproverChainKey,
     buildApprovalWorkflowRules,
@@ -2832,6 +2883,7 @@ export {
     getFirstApproverByMemberEmail,
     getEnforcedApprovalWorkflows,
     getEnforcedApprovalWorkflowsForMembers,
+    getApprovalWorkflowLogins,
     getApprovalWorkflowRulesOfflineFeedback,
     getApprovalWorkflowSource,
     getNonMemberApproverError,

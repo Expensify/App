@@ -55,6 +55,7 @@ import * as SearchQueryUtils from '@src/libs/SearchQueryUtils';
 import * as SearchUIUtils from '@src/libs/SearchUIUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import type {SearchAdvancedFiltersForm, SearchAdvancedFiltersKey} from '@src/types/form/SearchAdvancedFiltersForm';
 import FILTER_KEYS from '@src/types/form/SearchAdvancedFiltersForm';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {CustomCardFeedData} from '@src/types/onyx/CardFeeds';
@@ -971,6 +972,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
         isAmountColumnWide: false,
         isTaxAmountColumnWide: false,
         tag: '',
+        reportManagerLogin: adminEmail,
         to: emptyPersonalDetails,
         transactionID: '1',
         receipt: undefined,
@@ -1037,6 +1039,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
         isAmountColumnWide: false,
         isTaxAmountColumnWide: false,
         tag: '',
+        reportManagerLogin: adminEmail,
         to: {
             accountID: 18439984,
             avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -1100,6 +1103,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
             displayName: 'Admin',
             login: 'admin@policy.com',
         },
+        reportManagerLogin: approverEmail,
         to: {
             accountID: 1111111,
             avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -1172,6 +1176,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
             displayName: 'Admin',
             login: 'admin@policy.com',
         },
+        reportManagerLogin: approverEmail,
         to: {
             accountID: 1111111,
             avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -1336,6 +1341,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                 isAmountColumnWide: false,
                 isTaxAmountColumnWide: false,
                 tag: '',
+                reportManagerLogin: adminEmail,
                 to: emptyPersonalDetails,
                 transactionID: '1',
                 receipt: undefined,
@@ -1483,6 +1489,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                 isAmountColumnWide: false,
                 isTaxAmountColumnWide: false,
                 tag: '',
+                reportManagerLogin: adminEmail,
                 to: {
                     accountID: 18439984,
                     avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -1621,6 +1628,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                     displayName: 'Admin',
                     login: 'admin@policy.com',
                 },
+                reportManagerLogin: approverEmail,
                 to: {
                     accountID: 1111111,
                     avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -1692,6 +1700,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                     displayName: 'Admin',
                     login: 'admin@policy.com',
                 },
+                reportManagerLogin: approverEmail,
                 to: {
                     accountID: 1111111,
                     avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/avatar_3.png',
@@ -3358,7 +3367,7 @@ describe('SearchUIUtils', () => {
             expect(distanceTransaction).toBeDefined();
             expect(distanceTransaction?.iouRequestType).toBe(CONST.IOU.REQUEST_TYPE.DISTANCE);
 
-            const expectedPropertyCount = 61;
+            const expectedPropertyCount = 62;
             expect(Object.keys(distanceTransaction ?? {}).length).toBe(expectedPropertyCount);
         });
 
@@ -3401,7 +3410,7 @@ describe('SearchUIUtils', () => {
             expect(distanceTransaction).toBeDefined();
             expect(distanceTransaction?.iouRequestType).toBe(CONST.IOU.REQUEST_TYPE.DISTANCE);
 
-            const expectedPropertyCount = 60;
+            const expectedPropertyCount = 61;
             expect(Object.keys(distanceTransaction ?? {}).length).toBe(expectedPropertyCount);
         });
 
@@ -8077,6 +8086,33 @@ describe('SearchUIUtils', () => {
                     expect(item?.formattedFrom).toBe('Outsider');
                 });
 
+                it.each([false, true])('should resolve the default cardholder attendee with snapshot details present: %s', (hasSnapshotDetails) => {
+                    // Given an unreported card expense whose holder is known in Onyx but may be missing from the snapshot
+                    const outsiderAccountID = 555555;
+                    const outsiderCardList = createMock<OnyxTypes.CardList>({
+                        [deletedCardID]: {cardID: deletedCardID, accountID: outsiderAccountID},
+                    });
+                    const liveDetails = {accountID: outsiderAccountID, displayName: 'Live Cardholder', login: 'live@test.com'};
+                    const snapshotDetails = {accountID: outsiderAccountID, displayName: 'Snapshot Cardholder', login: 'snapshot@test.com'};
+                    const data = makeFilterTestData(
+                        {},
+                        {reportID: CONST.REPORT.UNREPORTED_REPORT_ID, cardID: deletedCardID, comment: {attendees: []}},
+                        {personalDetailsList: {...searchResults.data.personalDetailsList, ...(hasSnapshotDetails ? {[outsiderAccountID]: snapshotDetails} : {})}},
+                    );
+
+                    // When attendee tracking is enabled and the admin views the expense with live personal details available
+                    const [sections] = callGetTransactionsSections(data, {
+                        cardList: outsiderCardList,
+                        onyxPersonalDetailsList: {[outsiderAccountID]: liveDetails},
+                        isAttendeesEnabledForMovingPolicy: true,
+                    });
+
+                    // Then the cardholder remains visible as the default attendee, with snapshot details taking precedence
+                    const item = sections.find((s) => s.transactionID === filterTestTxID);
+                    const expectedDetails = hasSnapshotDetails ? snapshotDetails : liveDetails;
+                    expect(item?.comment?.attendees).toEqual([{email: expectedDetails.login, displayName: expectedDetails.displayName, avatarUrl: ''}]);
+                });
+
                 it('should leave From empty when the deleted expense card is not in the card list', () => {
                     // Given a deleted card expense whose card the viewer hasn't loaded
                     const data = makeFilterTestData({}, {reportID: CONST.REPORT.TRASH_REPORT_ID, cardID: deletedCardID});
@@ -10751,9 +10787,7 @@ describe('SearchUIUtils', () => {
                 draftTransactionIDs: [],
                 isTrackIntentUser: false,
                 session: undefined,
-            })
-                .map((section) => section.menuItems)
-                .flat();
+            }).flatMap((section) => section.menuItems);
 
             expect(menuItems).toHaveLength(2);
             expect(menuItems).toStrictEqual(
@@ -12153,9 +12187,7 @@ describe('SearchUIUtils', () => {
                 draftTransactionIDs: [],
                 isTrackIntentUser: false,
                 session: undefined,
-            })
-                .map((section) => section.menuItems)
-                .flat();
+            }).flatMap((section) => section.menuItems);
 
             const expectedQueries = ['type:expense sortBy:date sortOrder:desc', 'type:expense-report sortBy:date sortOrder:desc'];
 
@@ -13820,7 +13852,7 @@ describe('SearchUIUtils', () => {
 
         test('Should only return default expense columns that the table header renders', () => {
             // Given the column headings the expense table renders
-            const headerColumns = new Set(getExpenseHeaders().map((header) => header.columnName));
+            const headerColumns = new Set(getExpenseHeaders({}).map((header) => header.columnName));
 
             // When the default expense columns are resolved, with no columns picked
             const columns = SearchUIUtils.getColumnsToShow({currentAccountID: 1, data: [createRandomTransaction(1)], type: CONST.SEARCH.DATA_TYPES.EXPENSE});
@@ -14410,7 +14442,7 @@ describe('SearchUIUtils', () => {
                 },
             ]);
 
-            const categoryGLCodeHeader = getExpenseHeaders().find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.CATEGORY_GL_CODE);
+            const categoryGLCodeHeader = getExpenseHeaders({}).find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.CATEGORY_GL_CODE);
             expect(categoryGLCodeHeader?.isColumnSortable).not.toBe(false);
             expect(categoryGLCodeHeader?.sortColumnName).toBe(CONST.SEARCH.SORT_BY_COLUMNS.CATEGORY_GL_CODE);
         });
@@ -14464,7 +14496,7 @@ describe('SearchUIUtils', () => {
                 {text: translateLocal('common.tagGLCode'), value: CONST.SEARCH.SORT_BY_COLUMNS.TAG_GL_CODE},
             ]);
 
-            const tagGLCodeHeader = getExpenseHeaders().find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE);
+            const tagGLCodeHeader = getExpenseHeaders({}).find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE);
             expect(tagGLCodeHeader?.sortColumnName).toBe(CONST.SEARCH.SORT_BY_COLUMNS.TAG_GL_CODE);
         });
 
@@ -14484,7 +14516,7 @@ describe('SearchUIUtils', () => {
 
         test('Should make the Violations header sortable', () => {
             // Given the expense table headers
-            const headers = getExpenseHeaders();
+            const headers = getExpenseHeaders({});
 
             // When the Violations header is looked up
             const violationsHeader = headers.find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS);
@@ -14522,7 +14554,7 @@ describe('SearchUIUtils', () => {
 
             // When the Sort by options and the expense table headers are built
             const sortByOptions = SearchUIUtils.getSortByOptions(columns, translateLocal);
-            const transactionIDHeader = getExpenseHeaders().find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID);
+            const transactionIDHeader = getExpenseHeaders({}).find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID);
 
             // Then both offer a Transaction ID sort, so the column sorts like the other ID columns
             expect(sortByOptions).toEqual([{text: translateLocal('common.transactionID'), value: CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID}]);
@@ -15721,17 +15753,37 @@ describe('SearchUIUtils', () => {
                 expect(createTransactionThreadReport).toHaveBeenCalledWith(expect.objectContaining({selfDMReportID, isOwnedByCurrentUser: true}));
             });
 
-            test("Should not open an expense on another member's managed card", () => {
-                // Given an expense on another member's managed card, which an admin sees on their card feed
+            test("Should reopen the thread already created for another member's legacy expense", () => {
+                // Given another member's legacy expense whose Search row already points at the thread opened for it
+                const existingThreadReportID = 'legacy-thread-123';
+                const item = {...buildLegacyUnreportedItem(true, currentUserAccountID + 1), transactionThreadReportID: existingThreadReportID};
+
+                // When the admin opens it again, before Search refreshes the row with the IOU action
+                const targetReportID = SearchUIUtils.createAndOpenSearchTransactionThread({...baseParams, item, shouldNavigate: false});
+
+                // Then that thread opens, so a second tap doesn't create another thread and send another OpenReport
+                expect(targetReportID).toBe(existingThreadReportID);
+                expect(createTransactionThreadReport).not.toHaveBeenCalled();
+            });
+
+            test("Should open an expense on another member's managed card outside the admin's self DM", () => {
+                // Given a legacy expense on another member's managed card, which an admin sees on their card feed
                 const item = buildLegacyUnreportedItem(true, currentUserAccountID + 1);
 
-                // When the admin opens it from Search
-                const targetReportID = SearchUIUtils.createAndOpenSearchTransactionThread({...baseParams, item});
+                // When the admin opens it from a Search snapshot
+                const snapshotHash = 67890;
+                const targetReportID = SearchUIUtils.createAndOpenSearchTransactionThread({...baseParams, item, shouldNavigate: false, snapshotHash});
 
-                // Then nothing is created, because without an action the member's self DM is unknown and the admin's own self DM is the wrong place
-                expect(targetReportID).toBeUndefined();
-                expect(createTransactionThreadReport).not.toHaveBeenCalled();
-                expect(Navigation.navigate).not.toHaveBeenCalled();
+                // Then the thread opens without a self DM, because the member's is unknown, and gets the snapshot so the row can be linked to the thread
+                expect(targetReportID).toBe(threadReportID);
+                expect(createTransactionThreadReport).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        selfDMReportID: undefined,
+                        isOwnedByCurrentUser: false,
+                        transaction: expect.objectContaining({reportID: CONST.REPORT.UNREPORTED_REPORT_ID}),
+                        snapshotHash,
+                    }),
+                );
             });
         });
 
@@ -17542,6 +17594,59 @@ describe('SearchUIUtils', () => {
                 `${translateLocal('violations.shortName.customRules')}, ${translateLocal('violations.shortName.missingCategory')}, ${translateLocal('violations.shortName.ruleViolation')}`,
             );
         });
+
+        test('gives the same violations when only the snapshot actions are passed', () => {
+            // Given a report whose violation snapshots sit between comments, for two expenses
+            const otherTransactionID = 'tx-has-violations-2';
+            const commentAction = {
+                reportActionID: 'comment-action-1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                created: '2025-01-01 00:00:00',
+            } as OnyxTypes.ReportAction;
+            const reportActions = [
+                commentAction,
+                createSubmittedAction({
+                    transactions: {
+                        [transactionIDForViolations]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY}],
+                        [otherTransactionID]: [{name: CONST.VIOLATIONS.MISSING_TAG}],
+                    },
+                }),
+                commentAction,
+                createApprovedAction({
+                    transactions: {
+                        [transactionIDForViolations]: [{name: CONST.VIOLATIONS.OVER_LIMIT}],
+                    },
+                }),
+            ];
+            const hasValues = [CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION, CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION];
+
+            // When the actions are filtered once, as the Search list does per report
+            const snapshotActions = SearchUIUtils.getViolationSnapshotActions(reportActions);
+
+            // Then only the snapshot actions are kept in order, and each expense reads the same violations as from the full list
+            expect(snapshotActions).toEqual([reportActions.at(1), reportActions.at(3)]);
+            for (const id of [transactionIDForViolations, otherTransactionID, 'tx-without-violations']) {
+                expect(SearchUIUtils.getViolationsForTransaction(snapshotActions, id, hasValues, translateLocal)).toBe(
+                    SearchUIUtils.getViolationsForTransaction(reportActions, id, hasValues, translateLocal),
+                );
+            }
+        });
+
+        test('keeps add-expense-on-submitted and forwarded actions, which also hold snapshots', () => {
+            // Given the other action types the collectors read violations from
+            const reportActions = [
+                {reportActionID: 'a', actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED, created: '2025-01-01 00:00:00'},
+                {reportActionID: 'b', actionName: CONST.REPORT.ACTIONS.TYPE.ADD_EXPENSE_ON_SUBMITTED, created: '2025-01-01 00:00:00'},
+                {reportActionID: 'c', actionName: CONST.REPORT.ACTIONS.TYPE.FORWARDED, created: '2025-01-01 00:00:00'},
+                {reportActionID: 'd', actionName: CONST.REPORT.ACTIONS.TYPE.IOU, created: '2025-01-01 00:00:00'},
+            ] as OnyxTypes.ReportAction[];
+
+            // When the actions are filtered
+            const snapshotActions = SearchUIUtils.getViolationSnapshotActions(reportActions);
+
+            // Then every snapshot type is kept and the money request action is dropped
+            expect(snapshotActions.map((action) => action.reportActionID)).toEqual(['a', 'b', 'c']);
+        });
     });
 
     describe('getGroupColumnWidthFlags', () => {
@@ -17686,6 +17791,41 @@ describe('SearchUIUtils', () => {
             );
 
             expect(result).toBe(`${translateLocal('common.receipt')}, ${translateLocal('search.filters.has.submittedViolation')}`);
+        });
+
+        test.each<[SearchAdvancedFiltersKey, Partial<SearchAdvancedFiltersForm>, string]>([
+            [FILTER_KEYS.TRAVEL_TYPE, {travelType: [CONST.SEARCH.TRAVEL_TYPE.FLIGHT, CONST.SEARCH.TRAVEL_TYPE.CAR]}, 'Flight, Car rental'],
+            [FILTER_KEYS.TRAVEL_TYPE_NOT, {travelTypeNot: [CONST.SEARCH.TRAVEL_TYPE.HOTEL]}, 'Hotel'],
+            [FILTER_KEYS.TRAVEL_PLATFORM, {travelPlatform: [CONST.SEARCH.TRAVEL_PLATFORM.AMEX_GBT, CONST.SEARCH.TRAVEL_PLATFORM.OTHER]}, 'Amex GBT/Egencia, Other'],
+            [FILTER_KEYS.TRAVEL_PLATFORM_NOT, {travelPlatformNot: [CONST.SEARCH.TRAVEL_PLATFORM.EXPENSIFY_TRAVEL]}, 'Expensify Travel'],
+        ])('shows %s values by their names', (filterKey, form, expected) => {
+            // Given a travel filter saved with stored values, including an "is not" filter
+            // When the advanced filters list builds the row's value
+            const result = SearchUIUtils.getDisplayValue(filterKey, form, CONST.SEARCH.DATA_TYPES.EXPENSE, translateLocal, localeCompare, convertToDisplayStringWithoutCurrency);
+
+            // Then the row shows the names people picked from the list, not the stored values
+            expect(result).toBe(expected);
+        });
+
+        test('lists every approved travel platform in order', () => {
+            // Given the travel platform filter on an expense search
+            // When its options are built for the filter list
+            const options = SearchUIUtils.getMultiSelectFilterOptions(FILTER_KEYS.TRAVEL_PLATFORM, CONST.SEARCH.DATA_TYPES.EXPENSE, translateLocal);
+
+            // Then the options follow the approved design, with Expensify Travel first and Other last
+            expect(options.map((option) => option.text)).toEqual([
+                'Expensify Travel',
+                'Amex GBT/Egencia',
+                'SAP Concur',
+                'Navan',
+                'FCM',
+                'Flight Centre',
+                'Serko',
+                'CTM',
+                'BCD Travel',
+                'Perk',
+                'Other',
+            ]);
         });
 
         test('continues to use common translations for is filter values', () => {

@@ -16,6 +16,7 @@ import type {OnboardingTaskLinks} from '@libs/actions/Welcome/OnboardingFlow';
 import computeReportNameOriginal from '@libs/computeReportName';
 import DateUtils from '@libs/DateUtils';
 import {getEnvironmentURL} from '@libs/Environment/Environment';
+import * as ExperienceCookie from '@libs/ExperienceCookie';
 import {compute} from '@libs/Formula';
 import type {FormulaContext} from '@libs/Formula';
 import getBase62ReportID from '@libs/getBase62ReportID';
@@ -92,6 +93,7 @@ import {
     canRequestMoney,
     canSeeDefaultRoom,
     canUserPerformWriteAction,
+    didCurrentUserPlaceHoldOnReportExpense,
     doesReportBelongToWorkspace,
     doReportsHaveMatchingReportFieldValues,
     excludeParticipantsForDisplay,
@@ -105,6 +107,10 @@ import {
     getBankAccountRoute,
     getBillableAndTaxTotal,
     getChatByParticipants,
+    getPolicyExpenseChatsByOwnerAccountID,
+    getParticipantsChatKey,
+    getChatsByParticipantsKey,
+    getApproverAccountIDsOfOutstandingPolicyReports,
     getChatListItemReportName,
     getChatReportFromMoneyRequestReport,
     getChatRoomSubtitle,
@@ -169,6 +175,7 @@ import {
     getReportPreviewReportActionMessage,
     getReportStatusTranslation,
     getReportSubtitlePrefix,
+    getRouteFromLink,
     getTaskAssigneeChatOnyxData,
     getTitleFieldWithFallback,
     getTransactionCommentObject,
@@ -184,6 +191,7 @@ import {
     getUserDetailTooltipText,
     getViolatingReportIDForRBRInLHN,
     getWhisperDisplayNames,
+    getWorkspaceChats,
     getWorkspaceIcon,
     getWorkspaceNameUpdatedMessage,
     hasActionWithErrorsForTransaction,
@@ -235,6 +243,7 @@ import {
     isSelfDMOrSelfDMThread,
     isSortableColumnName,
     isThreadMemberProtectedByParentReport,
+    isTripRoomTraveler,
     isUnread,
     isUnsupportedReportType,
     getUploadingAttachmentIDsRemovedFromDraft,
@@ -299,6 +308,7 @@ import type {
     ReportAttributesDerivedValue,
     ReportMetadata,
     ReportNameValuePairs,
+    Rule,
     Transaction,
     TransactionViolation,
 } from '@src/types/onyx';
@@ -321,6 +331,7 @@ import Onyx from 'react-native-onyx';
 import {chatReportR14932 as mockedChatReport, iouReportR14932 as mockIOUReport} from '../../__mocks__/reportData/reports';
 import {transactionR14932 as mockTransaction} from '../../__mocks__/reportData/transactions';
 import * as NumberUtils from '../../src/libs/NumberUtils';
+import * as ReportActionsUtils from '../../src/libs/ReportActionsUtils';
 import {createRandomCompanyCard, createRandomExpensifyCard} from '../utils/collections/card';
 import createRandomPolicy from '../utils/collections/policies';
 import createRandomPolicyCategories from '../utils/collections/policyCategory';
@@ -1992,6 +2003,55 @@ describe('ReportUtils', () => {
             // When checking a member whose accountID is unknown
             // Then they aren't protected, so an unknown member can't match a missing ownerAccountID or managerID
             expect(isThreadMemberProtectedByParentReport(iouReport, undefined)).toBe(false);
+        });
+    });
+
+    describe('isTripRoomTraveler', () => {
+        const travelerAccountID = 1;
+        const invitedAccountID = 2;
+        const workspaceChat: Report = {
+            ...createRandomReport(1, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT),
+            type: CONST.REPORT.TYPE.CHAT,
+            ownerAccountID: travelerAccountID,
+        };
+        const tripRoom: Report = {
+            ...createRandomReport(2, CONST.REPORT.CHAT_TYPE.TRIP_ROOM),
+            type: CONST.REPORT.TYPE.CHAT,
+            ownerAccountID: CONST.DEFAULT_NUMBER_ID,
+            parentReportID: workspaceChat.reportID,
+        };
+
+        it('should protect the owner of the workspace chat the trip room sits in', () => {
+            // Given a trip room with no owner, inside the traveler's workspace chat
+            // When checking whether the traveler can be removed from the trip room
+            // Then they are protected, because the backend keeps them in the room and removing them doesn't stick
+            expect(isTripRoomTraveler(tripRoom, workspaceChat, travelerAccountID)).toBe(true);
+        });
+
+        it('should not protect a member who was invited into the trip room', () => {
+            // Given the traveler's workspace chat
+            // When checking whether a member invited into the trip room can be removed
+            // Then they aren't protected, so removing invited members keeps working
+            expect(isTripRoomTraveler(tripRoom, workspaceChat, invitedAccountID)).toBe(false);
+        });
+
+        it('should not protect anyone outside a trip room', () => {
+            // Given a comment thread inside the same workspace chat
+            const thread: Report = {...createRandomReport(3, undefined), type: CONST.REPORT.TYPE.CHAT, parentReportID: workspaceChat.reportID};
+
+            // When checking whether the workspace chat owner can be removed from the thread
+            // Then they aren't protected, so threads keep their existing rules
+            expect(isTripRoomTraveler(thread, workspaceChat, travelerAccountID)).toBe(false);
+        });
+
+        it('should not protect anyone when the parent is not a workspace chat or is missing', () => {
+            // Given a parent report that isn't a workspace chat, and a parent that isn't loaded
+            const groupChat: Report = {...workspaceChat, chatType: CONST.REPORT.CHAT_TYPE.GROUP};
+
+            // When checking whether the parent's owner can be removed from the trip room
+            // Then nobody is protected, so the existing room member rules still apply
+            expect(isTripRoomTraveler(tripRoom, groupChat, travelerAccountID)).toBe(false);
+            expect(isTripRoomTraveler(tripRoom, undefined, travelerAccountID)).toBe(false);
         });
     });
 
@@ -4588,6 +4648,27 @@ describe('ReportUtils', () => {
             const result = getReimbursementDeQueuedOrCanceledActionMessage(translateWithAdminMarker, formatPhoneNumber, reportAction, 780020, convertToDisplayString);
             expect(result).toBe('AdminCanceledMarker');
         });
+
+        it('does not blame the submitter when the payment provider refused the payment', () => {
+            // Given a payment the backend canceled because Wise refused it, as seen on staging for an IDR LinkAja recipient
+            const reportAction = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED>>({
+                actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED,
+                reportActionID: '780041',
+                created: '2024-01-01 00:00:00',
+                originalMessage: {
+                    amount: 80000,
+                    currency: CONST.CURRENCY.USD,
+                    cancellationReason: CONST.REPORT.CANCEL_PAYMENT_REASONS.PAYMENT_FAILED,
+                },
+            });
+
+            // When the message for the canceled payment is built
+            const result = getReimbursementDeQueuedOrCanceledActionMessage(translateLocal, formatPhoneNumber, reportAction, 780020, convertToDisplayString);
+
+            // Then it says the payment was canceled, because the Expensify Wallet text would blame the submitter for something they did not do
+            expect(result).toBe(translateLocal('iou.adminCanceledRequest'));
+            expect(result).not.toContain('Expensify Wallet');
+        });
     });
 
     describe('requiresAttentionFromCurrentUser', () => {
@@ -6564,6 +6645,46 @@ describe('ReportUtils', () => {
             expect(getReportIDFromLink('https://new.expensify.com/r/75431276')).toBe('75431276');
         });
 
+        it('should get the reportID from a link to the shared product host only when the app runs on it', () => {
+            const realURL = window.location.href;
+
+            // Given a report link on the shared product host
+            const link = 'https://expensify.com.dev/r/75431276';
+
+            // When the app runs on another host
+            // Then the link isn't a deep link of this app
+            expect(getReportIDFromLink(link)).toBe('');
+
+            // When the app runs on that host
+            setDocumentURL('https://expensify.com.dev/');
+            const isSharedProductHostSpy = jest.spyOn(ExperienceCookie, 'isSharedProductHost').mockReturnValue(true);
+            const reportID = getReportIDFromLink(link);
+            isSharedProductHostSpy.mockRestore();
+            setDocumentURL(realURL);
+
+            // Then the link is a deep link of this app
+            expect(reportID).toBe('75431276');
+        });
+
+        it.each(['https://expensify.com.dev.au/r/75431276', 'https://expensify.com.development/r/75431276', 'https://expensify.com.dev:8443/r/75431276'])(
+            "shouldn't read a route from %s when the app runs on the shared product host",
+            (link) => {
+                const realURL = window.location.href;
+
+                // Given the app running on the shared product host and a link to an origin that only starts with the same characters
+                setDocumentURL('https://expensify.com.dev/');
+                const isSharedProductHostSpy = jest.spyOn(ExperienceCookie, 'isSharedProductHost').mockReturnValue(true);
+
+                // When the route is read from the link
+                const route = getRouteFromLink(link);
+                isSharedProductHostSpy.mockRestore();
+                setDocumentURL(realURL);
+
+                // Then the link is left whole, because it points to another site
+                expect(route).toBe(link);
+            },
+        );
+
         it("shouldn't get the correct reportID from a deep link", () => {
             expect(getReportIDFromLink('new-expensify-not-valid://r/75431276')).toBe('');
             expect(getReportIDFromLink('new-expensify://settings')).toBe('');
@@ -7098,7 +7219,7 @@ describe('ReportUtils', () => {
                 },
             ]);
 
-            expect(canHoldUnholdReportAction(expenseReport, expenseCreatedAction, undefined, expenseTransaction, undefined, currentUserAccountID, undefined, undefined)).toEqual({
+            expect(canHoldUnholdReportAction(expenseReport, expenseCreatedAction, undefined, expenseTransaction, undefined, currentUserAccountID, undefined, undefined, undefined)).toEqual({
                 canHoldRequest: true,
                 canUnholdRequest: false,
             });
@@ -7162,6 +7283,7 @@ describe('ReportUtils', () => {
                     currentUserAccountID,
                     undefined,
                     undefined,
+                    undefined,
                 ),
             ).toEqual({
                 canHoldRequest: false,
@@ -7201,10 +7323,12 @@ describe('ReportUtils', () => {
                 role: CONST.POLICY.ROLE.ADMIN,
             });
 
-            expect(canHoldUnholdReportAction(expenseReport, expenseCreatedAction, undefined, expenseTransaction, adminPolicy, currentUserAccountID, undefined, undefined)).toEqual({
-                canHoldRequest: false,
-                canUnholdRequest: false,
-            });
+            expect(canHoldUnholdReportAction(expenseReport, expenseCreatedAction, undefined, expenseTransaction, adminPolicy, currentUserAccountID, undefined, undefined, undefined)).toEqual(
+                {
+                    canHoldRequest: false,
+                    canUnholdRequest: false,
+                },
+            );
         });
 
         it('should return false for non-admin action owner when processing report is not awaiting first level approval', () => {
@@ -7233,8 +7357,58 @@ describe('ReportUtils', () => {
                 iouReportID: expenseReport.reportID,
             });
 
-            expect(canHoldUnholdReportAction(expenseReport, expenseCreatedAction, undefined, expenseTransaction, undefined, currentUserAccountID, undefined, undefined)).toEqual({
+            expect(
+                canHoldUnholdReportAction(expenseReport, expenseCreatedAction, undefined, expenseTransaction, undefined, currentUserAccountID, undefined, undefined, 'manager@test.com'),
+            ).toEqual({
                 canHoldRequest: false,
+                canUnholdRequest: false,
+            });
+        });
+
+        it('should return true for non-admin action owner when processing report is awaiting first level approval', async () => {
+            // Given a submitted expense report on a policy whose first approver is the report's manager
+            const managerLogin = 'manager@test.com';
+            const expenseReport = {
+                ...createExpenseReport(1007),
+                policyID: 'policy-7',
+                ownerAccountID: currentUserAccountID,
+                managerID: 99999,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            };
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${expenseReport.policyID}`, {
+                id: expenseReport.policyID,
+                type: CONST.POLICY.TYPE.CORPORATE,
+                role: CONST.POLICY.ROLE.USER,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                approver: managerLogin,
+            });
+            const expenseTransaction = buildOptimisticTransaction({
+                transactionParams: {
+                    amount: 100,
+                    currency: 'USD',
+                    reportID: expenseReport.reportID,
+                },
+            });
+            // And an expense the current user created, without admin rights on the policy
+            const expenseCreatedAction = buildOptimisticIOUReportAction({
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                amount: 100,
+                currency: 'USD',
+                comment: '',
+                participants: [],
+                transactionID: expenseTransaction.transactionID,
+                iouReportID: expenseReport.reportID,
+            });
+            expenseCreatedAction.actorAccountID = currentUserAccountID;
+
+            // When checking hold permissions with the manager login, which no stored personal detail could supply
+            const result = canHoldUnholdReportAction(expenseReport, expenseCreatedAction, undefined, expenseTransaction, undefined, currentUserAccountID, undefined, undefined, managerLogin);
+
+            // Then Hold is available, because the report still waits on its first approver
+            expect(result).toEqual({
+                canHoldRequest: true,
                 canUnholdRequest: false,
             });
         });
@@ -7266,7 +7440,7 @@ describe('ReportUtils', () => {
             });
             expenseCreatedAction.actorAccountID = 99996;
 
-            expect(canHoldUnholdReportAction(expenseReport, expenseCreatedAction, undefined, expenseTransaction, undefined, currentUserAccountID, undefined, undefined)).toEqual({
+            expect(canHoldUnholdReportAction(expenseReport, expenseCreatedAction, undefined, expenseTransaction, undefined, currentUserAccountID, undefined, undefined, undefined)).toEqual({
                 canHoldRequest: true,
                 canUnholdRequest: false,
             });
@@ -7291,7 +7465,7 @@ describe('ReportUtils', () => {
             });
 
             // When checking whether it can be held, Then Hold is available, because HoldRequest creates the missing IOU action and thread
-            expect(canHoldUnholdReportAction(expenseReport, undefined, undefined, expenseTransaction, undefined, currentUserAccountID, undefined, undefined)).toEqual({
+            expect(canHoldUnholdReportAction(expenseReport, undefined, undefined, expenseTransaction, undefined, currentUserAccountID, undefined, undefined, undefined)).toEqual({
                 canHoldRequest: true,
                 canUnholdRequest: false,
             });
@@ -7316,7 +7490,7 @@ describe('ReportUtils', () => {
             });
 
             // When checking whether it can be held, Then Hold is unavailable, because only the requester can hold on an open report
-            expect(canHoldUnholdReportAction(expenseReport, undefined, undefined, expenseTransaction, undefined, currentUserAccountID, undefined, undefined)).toEqual({
+            expect(canHoldUnholdReportAction(expenseReport, undefined, undefined, expenseTransaction, undefined, currentUserAccountID, undefined, undefined, undefined)).toEqual({
                 canHoldRequest: false,
                 canUnholdRequest: false,
             });
@@ -7346,9 +7520,110 @@ describe('ReportUtils', () => {
             });
 
             // When checking whether it can be unheld, Then Unhold is unavailable, because removing the hold needs the IOU action's transaction thread
-            expect(canHoldUnholdReportAction(expenseReport, undefined, undefined, heldTransaction, adminPolicy, currentUserAccountID, undefined, undefined)).toEqual({
+            expect(canHoldUnholdReportAction(expenseReport, undefined, undefined, heldTransaction, adminPolicy, currentUserAccountID, undefined, undefined, undefined)).toEqual({
                 canHoldRequest: false,
                 canUnholdRequest: false,
+            });
+        });
+
+        describe('reportActions threading', () => {
+            const HOLD_OWNER_EMAIL = 'hold.owner@vikings.net';
+            const HOLD_APPROVER_ACCOUNT_ID = 822;
+            const HOLD_APPROVER_EMAIL = 'hold.approver@vikings.net';
+            const HOLD_POLICY_ID = 'hold-threading-policy';
+            const submittedAction: ReportAction = {...createRandomReportAction(931), actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED, created: '2026-04-21 17:00:00'};
+            const forwardedAction: ReportAction = {...createRandomReportAction(932), actionName: CONST.REPORT.ACTIONS.TYPE.FORWARDED, created: '2026-04-21 17:10:00'};
+
+            /**
+             * Builds a processing expense report the current user submitted to its first approver, with the user's own expense on it.
+             * A submitter who is not an admin can hold only while the report awaits that first approver, which the forward check decides.
+             */
+            async function setUpSubmittedExpense(reportIndex: number, cachedReportActions: ReportAction[]) {
+                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[HOLD_APPROVER_ACCOUNT_ID]: {accountID: HOLD_APPROVER_ACCOUNT_ID, login: HOLD_APPROVER_EMAIL}});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${HOLD_POLICY_ID}`, {
+                    id: HOLD_POLICY_ID,
+                    type: CONST.POLICY.TYPE.TEAM,
+                    approver: HOLD_APPROVER_EMAIL,
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                    employeeList: {[HOLD_OWNER_EMAIL]: {email: HOLD_OWNER_EMAIL, submitsTo: HOLD_APPROVER_EMAIL}},
+                });
+                const report: Report = {
+                    ...createRandomReport(reportIndex, undefined),
+                    policyID: HOLD_POLICY_ID,
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                    statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                    ownerAccountID: currentUserAccountID,
+                    managerID: HOLD_APPROVER_ACCOUNT_ID,
+                };
+                const transaction = createMock<Transaction>({transactionID: `${reportIndex}-transaction`, reportID: report.reportID, comment: {}});
+                const iouAction: ReportAction = {
+                    reportActionID: `${reportIndex}-iou`,
+                    reportID: report.reportID,
+                    actorAccountID: currentUserAccountID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    created: '2026-04-21 16:50:00',
+                    message: [],
+                    originalMessage: {IOUTransactionID: transaction.transactionID, amount: 530, currency: CONST.CURRENCY.USD, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
+                };
+                await Onyx.set(
+                    `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`,
+                    Object.fromEntries([iouAction, ...cachedReportActions].map((action) => [action.reportActionID, action])),
+                );
+                return {report, transaction, iouAction};
+            }
+
+            it('should let the submitter hold when the passed report actions show no forward, even though the cached ones do', async () => {
+                // Given a report whose cached actions already hold a forward after the submit, while the caller's list stops at the submit
+                const {report, transaction, iouAction} = await setUpSubmittedExpense(933, [submittedAction, forwardedAction]);
+
+                // When the hold check gets the caller's list
+                const {canHoldRequest} = canHoldUnholdReportAction(
+                    report,
+                    iouAction,
+                    undefined,
+                    transaction,
+                    undefined,
+                    currentUserAccountID,
+                    undefined,
+                    HOLD_OWNER_EMAIL,
+                    HOLD_APPROVER_EMAIL,
+                    [iouAction, submittedAction],
+                );
+
+                // Then the submitter can hold, because the report still awaits its first approver in the list that was passed
+                expect(canHoldRequest).toBe(true);
+
+                // And a caller that leaves the list out still reads the cache, where the forward blocks the hold
+                expect(
+                    canHoldUnholdReportAction(report, iouAction, undefined, transaction, undefined, currentUserAccountID, undefined, HOLD_OWNER_EMAIL, HOLD_APPROVER_EMAIL).canHoldRequest,
+                ).toBe(false);
+            });
+
+            it('should stop the submitter from holding when the passed report actions show a forward that the cache does not have yet', async () => {
+                // Given a report whose cached actions stop at the submit, while the caller's list already holds the forward after it
+                const {report, transaction, iouAction} = await setUpSubmittedExpense(934, [submittedAction]);
+
+                // When the hold check gets the caller's list
+                const {canHoldRequest} = canHoldUnholdReportAction(
+                    report,
+                    iouAction,
+                    undefined,
+                    transaction,
+                    undefined,
+                    currentUserAccountID,
+                    undefined,
+                    HOLD_OWNER_EMAIL,
+                    HOLD_APPROVER_EMAIL,
+                    {
+                        [iouAction.reportActionID]: iouAction,
+                        [submittedAction.reportActionID]: submittedAction,
+                        [forwardedAction.reportActionID]: forwardedAction,
+                    },
+                );
+
+                // Then Hold is unavailable, because the report has moved past its first approver
+                expect(canHoldRequest).toBe(false);
             });
         });
     });
@@ -7547,7 +7822,19 @@ describe('ReportUtils', () => {
                     },
                 });
             });
-            expect(canDeleteMoneyRequestReport(invoiceReport, [transaction], [iouAction], currentUserAccountID, undefined, undefined, undefined, undefined)).toBe(true);
+            expect(
+                canDeleteMoneyRequestReport({
+                    report: invoiceReport,
+                    reportTransactions: [transaction],
+                    reportActions: [iouAction],
+                    currentUserAccountID,
+                    rules: undefined,
+                    reportOwnerLogin: undefined,
+                    reportManagerLogin: undefined,
+                    policy: undefined,
+                    cardList: undefined,
+                }),
+            ).toBe(true);
         });
 
         describe('archived reports', () => {
@@ -7571,7 +7858,17 @@ describe('ReportUtils', () => {
                 const iouAction = buildIOUActionForTransaction(archivedReport.reportID, transaction.transactionID, currentUserAccountID);
 
                 // When the delete check runs without any archived state
-                const result = canDeleteMoneyRequestReport(archivedReport, [transaction], [iouAction], currentUserAccountID, undefined, undefined, memberPolicy, undefined);
+                const result = canDeleteMoneyRequestReport({
+                    report: archivedReport,
+                    reportTransactions: [transaction],
+                    reportActions: [iouAction],
+                    currentUserAccountID,
+                    rules: undefined,
+                    reportOwnerLogin: undefined,
+                    reportManagerLogin: undefined,
+                    policy: memberPolicy,
+                    cardList: undefined,
+                });
 
                 // Then deletion is allowed, which proves the next tests fail only because of the archived state
                 expect(result).toBe(true);
@@ -7583,7 +7880,19 @@ describe('ReportUtils', () => {
                 const iouAction = buildIOUActionForTransaction(archivedReport.reportID, transaction.transactionID, currentUserAccountID);
 
                 // When the caller passes the report as archived
-                const result = canDeleteMoneyRequestReport(archivedReport, [transaction], [iouAction], currentUserAccountID, undefined, undefined, memberPolicy, undefined, false, true);
+                const result = canDeleteMoneyRequestReport({
+                    report: archivedReport,
+                    reportTransactions: [transaction],
+                    reportActions: [iouAction],
+                    currentUserAccountID,
+                    rules: undefined,
+                    reportOwnerLogin: undefined,
+                    reportManagerLogin: undefined,
+                    policy: memberPolicy,
+                    cardList: undefined,
+                    isReportLevelDelete: false,
+                    isReportArchived: true,
+                });
 
                 // Then Auth would reject the delete with "Report is archived", so the app must not offer it
                 expect(result).toBe(false);
@@ -7595,7 +7904,19 @@ describe('ReportUtils', () => {
                 const iouAction = buildIOUActionForTransaction(archivedReport.reportID, transaction.transactionID, currentUserAccountID);
 
                 // When the report-level delete check runs
-                const result = canDeleteMoneyRequestReport(archivedReport, [transaction], [iouAction], currentUserAccountID, undefined, undefined, memberPolicy, undefined, true, true);
+                const result = canDeleteMoneyRequestReport({
+                    report: archivedReport,
+                    reportTransactions: [transaction],
+                    reportActions: [iouAction],
+                    currentUserAccountID,
+                    rules: undefined,
+                    reportOwnerLogin: undefined,
+                    reportManagerLogin: undefined,
+                    policy: memberPolicy,
+                    cardList: undefined,
+                    isReportLevelDelete: true,
+                    isReportArchived: true,
+                });
 
                 // Then the delete is blocked
                 expect(result).toBe(false);
@@ -7618,14 +7939,39 @@ describe('ReportUtils', () => {
                 const transaction = {...createRandomTransaction(901), reportID: draftReport.reportID, managedCard: false};
                 const iouAction = buildIOUActionForTransaction(draftReport.reportID, transaction.transactionID, 777);
 
-                expect(canDeleteMoneyRequestReport(draftReport, [transaction], [iouAction], currentUserAccountID, undefined, undefined, adminPolicy, undefined, true)).toBe(true);
+                expect(
+                    canDeleteMoneyRequestReport({
+                        report: draftReport,
+                        reportTransactions: [transaction],
+                        reportActions: [iouAction],
+                        currentUserAccountID,
+                        rules: undefined,
+                        reportOwnerLogin: undefined,
+                        reportManagerLogin: undefined,
+                        policy: adminPolicy,
+                        cardList: undefined,
+                        isReportLevelDelete: true,
+                    }),
+                ).toBe(true);
             });
 
             it('should not allow an admin to delete a single expense on a draft report they do not own', () => {
                 const transaction = {...createRandomTransaction(901), reportID: draftReport.reportID, managedCard: false};
                 const iouAction = buildIOUActionForTransaction(draftReport.reportID, transaction.transactionID, 777);
 
-                expect(canDeleteMoneyRequestReport(draftReport, [transaction], [iouAction], currentUserAccountID, undefined, undefined, adminPolicy, undefined)).toBe(false);
+                expect(
+                    canDeleteMoneyRequestReport({
+                        report: draftReport,
+                        reportTransactions: [transaction],
+                        reportActions: [iouAction],
+                        currentUserAccountID,
+                        rules: undefined,
+                        reportOwnerLogin: undefined,
+                        reportManagerLogin: undefined,
+                        policy: adminPolicy,
+                        cardList: undefined,
+                    }),
+                ).toBe(false);
             });
 
             it('should allow the submitter to delete their own draft report', () => {
@@ -7633,14 +7979,38 @@ describe('ReportUtils', () => {
                 const transaction = {...createRandomTransaction(902), reportID: ownDraftReport.reportID, managedCard: false};
                 const iouAction = buildIOUActionForTransaction(ownDraftReport.reportID, transaction.transactionID, currentUserAccountID);
 
-                expect(canDeleteMoneyRequestReport(ownDraftReport, [transaction], [iouAction], currentUserAccountID, undefined, undefined, memberPolicy, undefined)).toBe(true);
+                expect(
+                    canDeleteMoneyRequestReport({
+                        report: ownDraftReport,
+                        reportTransactions: [transaction],
+                        reportActions: [iouAction],
+                        currentUserAccountID,
+                        rules: undefined,
+                        reportOwnerLogin: undefined,
+                        reportManagerLogin: undefined,
+                        policy: memberPolicy,
+                        cardList: undefined,
+                    }),
+                ).toBe(true);
             });
 
             it('should not allow a non-admin who does not own the transaction to delete a draft report', () => {
                 const transaction = {...createRandomTransaction(903), reportID: draftReport.reportID, managedCard: false};
                 const iouAction = buildIOUActionForTransaction(draftReport.reportID, transaction.transactionID, 777);
 
-                expect(canDeleteMoneyRequestReport(draftReport, [transaction], [iouAction], currentUserAccountID, undefined, undefined, memberPolicy, undefined)).toBe(false);
+                expect(
+                    canDeleteMoneyRequestReport({
+                        report: draftReport,
+                        reportTransactions: [transaction],
+                        reportActions: [iouAction],
+                        currentUserAccountID,
+                        rules: undefined,
+                        reportOwnerLogin: undefined,
+                        reportManagerLogin: undefined,
+                        policy: memberPolicy,
+                        cardList: undefined,
+                    }),
+                ).toBe(false);
             });
 
             it('should allow an admin to delete a draft report holding cash and third-party card expenses regardless of liability', () => {
@@ -7656,17 +8026,18 @@ describe('ReportUtils', () => {
                 const cardIOUAction = buildIOUActionForTransaction(draftReport.reportID, cardTransaction.transactionID, 777);
 
                 expect(
-                    canDeleteMoneyRequestReport(
-                        draftReport,
-                        [cashTransaction, cardTransaction],
-                        [cashIOUAction, cardIOUAction],
+                    canDeleteMoneyRequestReport({
+                        report: draftReport,
+                        reportTransactions: [cashTransaction, cardTransaction],
+                        reportActions: [cashIOUAction, cardIOUAction],
                         currentUserAccountID,
-                        undefined,
-                        undefined,
-                        adminPolicy,
-                        undefined,
-                        true,
-                    ),
+                        rules: undefined,
+                        reportOwnerLogin: undefined,
+                        reportManagerLogin: undefined,
+                        policy: adminPolicy,
+                        cardList: undefined,
+                        isReportLevelDelete: true,
+                    }),
                 ).toBe(true);
             });
 
@@ -7683,17 +8054,18 @@ describe('ReportUtils', () => {
                 const cardIOUAction = buildIOUActionForTransaction(draftReport.reportID, expensifyCardTransaction.transactionID, 777);
 
                 expect(
-                    canDeleteMoneyRequestReport(
-                        draftReport,
-                        [cashTransaction, expensifyCardTransaction],
-                        [cashIOUAction, cardIOUAction],
+                    canDeleteMoneyRequestReport({
+                        report: draftReport,
+                        reportTransactions: [cashTransaction, expensifyCardTransaction],
+                        reportActions: [cashIOUAction, cardIOUAction],
                         currentUserAccountID,
-                        undefined,
-                        undefined,
-                        adminPolicy,
-                        undefined,
-                        true,
-                    ),
+                        rules: undefined,
+                        reportOwnerLogin: undefined,
+                        reportManagerLogin: undefined,
+                        policy: adminPolicy,
+                        cardList: undefined,
+                        isReportLevelDelete: true,
+                    }),
                 ).toBe(false);
             });
 
@@ -7708,9 +8080,20 @@ describe('ReportUtils', () => {
                 };
                 const iouAction = buildIOUActionForTransaction(ownDraftReport.reportID, expensifyCardTransaction.transactionID, currentUserAccountID);
 
-                expect(canDeleteMoneyRequestReport(ownDraftReport, [expensifyCardTransaction], [iouAction], currentUserAccountID, undefined, undefined, memberPolicy, undefined, true)).toBe(
-                    false,
-                );
+                expect(
+                    canDeleteMoneyRequestReport({
+                        report: ownDraftReport,
+                        reportTransactions: [expensifyCardTransaction],
+                        reportActions: [iouAction],
+                        currentUserAccountID,
+                        rules: undefined,
+                        reportOwnerLogin: undefined,
+                        reportManagerLogin: undefined,
+                        policy: memberPolicy,
+                        cardList: undefined,
+                        isReportLevelDelete: true,
+                    }),
+                ).toBe(false);
             });
         });
 
@@ -7750,7 +8133,19 @@ describe('ReportUtils', () => {
                 });
             });
 
-            expect(canDeleteMoneyRequestReport(expenseReport, [], [], currentUserAccountID, undefined, undefined, undefined, undefined)).toBe(true);
+            expect(
+                canDeleteMoneyRequestReport({
+                    report: expenseReport,
+                    reportTransactions: [],
+                    reportActions: [],
+                    currentUserAccountID,
+                    rules: undefined,
+                    reportOwnerLogin: undefined,
+                    reportManagerLogin: undefined,
+                    policy: undefined,
+                    cardList: undefined,
+                }),
+            ).toBe(true);
         });
 
         it('should allow card expense deletion as the policy admin', async () => {
@@ -7797,7 +8192,20 @@ describe('ReportUtils', () => {
                 });
             });
 
-            expect(canDeleteMoneyRequestReport(expenseReport, [cardTransaction], [], currentUserAccountID, undefined, undefined, adminPolicy, undefined, false)).toBe(true);
+            expect(
+                canDeleteMoneyRequestReport({
+                    report: expenseReport,
+                    reportTransactions: [cardTransaction],
+                    reportActions: [],
+                    currentUserAccountID,
+                    rules: undefined,
+                    reportOwnerLogin: undefined,
+                    reportManagerLogin: undefined,
+                    policy: adminPolicy,
+                    cardList: undefined,
+                    isReportLevelDelete: false,
+                }),
+            ).toBe(true);
         });
 
         describe('reportOwnerLogin threading', () => {
@@ -7850,11 +8258,35 @@ describe('ReportUtils', () => {
                 const iouAction = buildIOUActionForTransaction(report.reportID, transaction.transactionID, currentUserAccountID);
 
                 // When the owner login reaches canDeleteMoneyRequestReport, the report is still awaiting its first level
-                expect(canDeleteMoneyRequestReport(report, [transaction], [iouAction], currentUserAccountID, undefined, THREADING_OWNER_EMAIL, undefined, undefined)).toBe(true);
+                expect(
+                    canDeleteMoneyRequestReport({
+                        report,
+                        reportTransactions: [transaction],
+                        reportActions: [iouAction],
+                        currentUserAccountID,
+                        rules: undefined,
+                        reportOwnerLogin: THREADING_OWNER_EMAIL,
+                        reportManagerLogin: undefined,
+                        policy: undefined,
+                        cardList: undefined,
+                    }),
+                ).toBe(true);
 
                 // Then passing a member who submits elsewhere flips the answer, which proves the login is carried
                 // through rather than resolved from the personal details store inside the call
-                expect(canDeleteMoneyRequestReport(report, [transaction], [iouAction], currentUserAccountID, undefined, THREADING_OTHER_MEMBER_EMAIL, undefined, undefined)).toBe(false);
+                expect(
+                    canDeleteMoneyRequestReport({
+                        report,
+                        reportTransactions: [transaction],
+                        reportActions: [iouAction],
+                        currentUserAccountID,
+                        rules: undefined,
+                        reportOwnerLogin: THREADING_OTHER_MEMBER_EMAIL,
+                        reportManagerLogin: undefined,
+                        policy: undefined,
+                        cardList: undefined,
+                    }),
+                ).toBe(false);
             });
 
             it('should decide from the passed report actions whether the report was forwarded since its last submit', async () => {
@@ -7867,22 +8299,33 @@ describe('ReportUtils', () => {
                 const forwardedAction: ReportAction = {...createRandomReportAction(913), actionName: CONST.REPORT.ACTIONS.TYPE.FORWARDED, created: '2026-04-21 17:10:00'};
 
                 // When the passed actions hold only that submit, the submitter can still delete because the report awaits its first level
-                expect(canDeleteMoneyRequestReport(report, [transaction], [iouAction, submittedAction], currentUserAccountID, undefined, THREADING_OWNER_EMAIL, undefined, undefined)).toBe(
-                    true,
-                );
+                expect(
+                    canDeleteMoneyRequestReport({
+                        report,
+                        reportTransactions: [transaction],
+                        reportActions: [iouAction, submittedAction],
+                        currentUserAccountID,
+                        rules: undefined,
+                        reportOwnerLogin: THREADING_OWNER_EMAIL,
+                        reportManagerLogin: undefined,
+                        policy: undefined,
+                        cardList: undefined,
+                    }),
+                ).toBe(true);
 
                 // Then a forward after that submit, read from the same passed actions, blocks the delete
                 expect(
-                    canDeleteMoneyRequestReport(
+                    canDeleteMoneyRequestReport({
                         report,
-                        [transaction],
-                        [iouAction, submittedAction, forwardedAction],
+                        reportTransactions: [transaction],
+                        reportActions: [iouAction, submittedAction, forwardedAction],
                         currentUserAccountID,
-                        undefined,
-                        THREADING_OWNER_EMAIL,
-                        undefined,
-                        undefined,
-                    ),
+                        rules: undefined,
+                        reportOwnerLogin: THREADING_OWNER_EMAIL,
+                        reportManagerLogin: undefined,
+                        policy: undefined,
+                        cardList: undefined,
+                    }),
                 ).toBe(false);
             });
 
@@ -7936,7 +8379,17 @@ describe('ReportUtils', () => {
                 const transaction = buildLegacyUnreportedTransaction(9302, false);
 
                 // When the delete option is checked with no IOU action for it
-                const canDelete = canDeleteMoneyRequestReport(undefined, [transaction], [], currentUserAccountID, undefined, undefined, undefined, {});
+                const canDelete = canDeleteMoneyRequestReport({
+                    report: undefined,
+                    reportTransactions: [transaction],
+                    reportActions: [],
+                    currentUserAccountID,
+                    rules: undefined,
+                    reportOwnerLogin: undefined,
+                    reportManagerLogin: undefined,
+                    policy: undefined,
+                    cardList: {},
+                });
 
                 // Then the current user can delete it, instead of the missing action hiding the option
                 expect(canDelete).toBe(true);
@@ -7948,7 +8401,17 @@ describe('ReportUtils', () => {
                 const cardList: CardList = {[LEGACY_CARD_ID]: createRandomCompanyCard(LEGACY_CARD_ID, {accountID: currentUserAccountID})};
 
                 // When the delete option is checked with no IOU action for it
-                const canDelete = canDeleteMoneyRequestReport(undefined, [transaction], [], currentUserAccountID, undefined, undefined, undefined, cardList);
+                const canDelete = canDeleteMoneyRequestReport({
+                    report: undefined,
+                    reportTransactions: [transaction],
+                    reportActions: [],
+                    currentUserAccountID,
+                    rules: undefined,
+                    reportOwnerLogin: undefined,
+                    reportManagerLogin: undefined,
+                    policy: undefined,
+                    cardList,
+                });
 
                 // Then the card holder can delete it
                 expect(canDelete).toBe(true);
@@ -7959,7 +8422,17 @@ describe('ReportUtils', () => {
                 const transaction = buildLegacyUnreportedTransaction(9304, true);
 
                 // When the delete option is checked with no IOU action for it
-                const canDelete = canDeleteMoneyRequestReport(undefined, [transaction], [], currentUserAccountID, undefined, undefined, undefined, {});
+                const canDelete = canDeleteMoneyRequestReport({
+                    report: undefined,
+                    reportTransactions: [transaction],
+                    reportActions: [],
+                    currentUserAccountID,
+                    rules: undefined,
+                    reportOwnerLogin: undefined,
+                    reportManagerLogin: undefined,
+                    policy: undefined,
+                    cardList: {},
+                });
 
                 // Then the current user can't delete it, because it belongs to the card holder
                 expect(canDelete).toBe(false);
@@ -7971,7 +8444,17 @@ describe('ReportUtils', () => {
                 const iouAction = buildIOUActionForTransaction(CONST.REPORT.UNREPORTED_REPORT_ID, transaction.transactionID, currentUserAccountID + 1);
 
                 // When the delete option is checked with that action
-                const canDelete = canDeleteMoneyRequestReport(undefined, [transaction], [iouAction], currentUserAccountID, undefined, undefined, undefined, {});
+                const canDelete = canDeleteMoneyRequestReport({
+                    report: undefined,
+                    reportTransactions: [transaction],
+                    reportActions: [iouAction],
+                    currentUserAccountID,
+                    rules: undefined,
+                    reportOwnerLogin: undefined,
+                    reportManagerLogin: undefined,
+                    policy: undefined,
+                    cardList: {},
+                });
 
                 // Then the action decides, so the fallback for expenses without an action doesn't let the current user delete it
                 expect(canDelete).toBe(false);
@@ -8002,6 +8485,84 @@ describe('ReportUtils', () => {
 
         it('should return false when pendingFields exists but preview is not DELETE', () => {
             expect(isReportPendingDelete({pendingFields: {preview: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}})).toBe(false);
+        });
+    });
+
+    describe('didCurrentUserPlaceHoldOnReportExpense', () => {
+        const otherAccountID = 999;
+        const buildHeldExpense = (index: number, holdActorAccountID: number) => {
+            const transactionID = `held${index}`;
+            const childReportID = `child${index}`;
+            const holdActionID = `hold${index}`;
+            const holdAction: ReportAction = {...createRandomReportAction(index), reportActionID: holdActionID, actorAccountID: holdActorAccountID};
+            const transaction: Transaction = {...createRandomTransaction(index), transactionID, comment: {hold: holdActionID}};
+            const iouAction: ReportAction = {
+                ...createRandomReportAction(index),
+                reportActionID: `iou_${transactionID}`,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                childReportID,
+                originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: transactionID, amount: 100, currency: CONST.CURRENCY.USD},
+            };
+            return {transaction, iouAction, holdActionsKey: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${childReportID}` as const, holdActions: {[holdActionID]: holdAction}};
+        };
+
+        it('checks the hold creator of each action against the matching expense', async () => {
+            // Given two held expenses where only the second hold was placed by the current user, because each IOU action must be matched to its own expense
+            const first = buildHeldExpense(1, otherAccountID);
+            const second = buildHeldExpense(2, currentUserAccountID);
+            await Onyx.set(first.holdActionsKey, first.holdActions);
+            await Onyx.set(second.holdActionsKey, second.holdActions);
+            await waitForBatchedUpdates();
+            const reportActions = {[first.iouAction.reportActionID]: first.iouAction, [second.iouAction.reportActionID]: second.iouAction};
+
+            // When checking with both expenses and with only the first one
+            const withBoth = didCurrentUserPlaceHoldOnReportExpense(reportActions, [first.transaction, second.transaction], currentUserAccountID);
+            const withFirstOnly = didCurrentUserPlaceHoldOnReportExpense(reportActions, [first.transaction], currentUserAccountID);
+
+            // Then only the expense held by the current user counts, and an action without a matching expense is ignored
+            expect(withBoth).toBe(true);
+            expect(withFirstOnly).toBe(false);
+        });
+
+        it('uses the first expense when the same transaction ID appears twice', async () => {
+            // Given a duplicate entry for an expense where only the second copy is on hold, because the old lookup used find
+            const held = buildHeldExpense(3, currentUserAccountID);
+            await Onyx.set(held.holdActionsKey, held.holdActions);
+            await waitForBatchedUpdates();
+            const copyWithoutHold: Transaction = {...held.transaction, comment: {}};
+
+            // When checking with the copy that is not on hold first
+            const result = didCurrentUserPlaceHoldOnReportExpense({[held.iouAction.reportActionID]: held.iouAction}, [copyWithoutHold, held.transaction], currentUserAccountID);
+
+            // Then the first copy wins, so the hold isn't counted
+            expect(result).toBe(false);
+        });
+    });
+
+    describe('getWorkspaceChats', () => {
+        it('returns the workspace chats owned by any of the given accounts', () => {
+            // Given workspace chats owned by different accounts, a chat in another workspace and a chat with no owner, because the accounts are matched with a Set
+            const workspaceID = 'workspaceChatsPolicy';
+            const buildWorkspaceChat = (reportID: string, ownerAccountID: number | undefined, policyID = workspaceID): Report => ({
+                reportID,
+                policyID,
+                ownerAccountID,
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+            });
+            const reports: OnyxCollection<Report> = {
+                [`${ONYXKEYS.COLLECTION.REPORT}1`]: buildWorkspaceChat('1', 1),
+                [`${ONYXKEYS.COLLECTION.REPORT}2`]: buildWorkspaceChat('2', 2),
+                [`${ONYXKEYS.COLLECTION.REPORT}3`]: buildWorkspaceChat('3', 3),
+                [`${ONYXKEYS.COLLECTION.REPORT}4`]: buildWorkspaceChat('4', 1, 'otherPolicy'),
+                [`${ONYXKEYS.COLLECTION.REPORT}5`]: buildWorkspaceChat('5', undefined),
+            };
+
+            // When getting the chats of accounts 1 and 3
+            const chats = getWorkspaceChats(workspaceID, [1, 3], reports);
+
+            // Then only the chats of those accounts in the workspace are returned
+            expect(chats.map((chat) => chat?.reportID)).toEqual(['1', '3']);
         });
     });
 
@@ -11712,6 +12273,45 @@ describe('ReportUtils', () => {
             ).toBeFalsy();
         });
 
+        it('should not look up the transaction thread of a muted report in focus mode', async () => {
+            // Given an unread chat the current user muted, which focus mode never shows as unread
+            const report: Report = {
+                ...LHNTestUtils.getFakeReport([1, 2], 0, true),
+                type: CONST.REPORT.TYPE.CHAT,
+                participants: {
+                    '1': {
+                        notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.MUTE,
+                    },
+                },
+                lastMessageText: 'fake',
+            };
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: 1});
+            const getOneTransactionThreadReportIDSpy = jest.spyOn(ReportActionsUtils, 'getOneTransactionThreadReportID');
+
+            // When the reason to show the report in focus mode is resolved, with requiresAttention passed in so only the unread check could look up the thread
+            const reason = reasonForReportToBeInOptionList({
+                report,
+                chatReport: mockedChatReport,
+                currentReportId: '',
+                isInFocusMode: true,
+                isDefaultRoomsBetaEnabled: true,
+                doesReportHaveViolations: false,
+                excludeEmptyChats: false,
+                hasDraftComment: false,
+                isReportArchived: undefined,
+                hasGuidesEmails: false,
+                conciergeReportID: undefined,
+                derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
+                requiresAttention: false,
+            });
+
+            // Then the report is hidden without the transaction thread lookup, because a muted report is never shown as unread
+            expect(reason).toBeNull();
+            expect(getOneTransactionThreadReportIDSpy).not.toHaveBeenCalled();
+            getOneTransactionThreadReportIDSpy.mockRestore();
+        });
+
         it('should return HAS_ADD_WORKSPACE_ROOM_ERRORS when the report has addWorkspaceRoom errors', () => {
             const report: Report = {
                 ...LHNTestUtils.getFakeReport(),
@@ -12571,42 +13171,26 @@ describe('ReportUtils', () => {
         };
 
         it('should return true when the current user is the report manager and strict rules are disabled', () => {
-            // Given the report manager matches the current user and security group loading is complete
+            // Given the report manager matches the current user
             // When strict policy rules are disabled
             // Then the user can reassign as approver
             expect(
                 canReassignAsApprover({
                     report,
                     currentUserAccountID,
-                    isLoadingSecurityGroup: false,
                     areStrictPolicyRulesEnabled: false,
                 }),
             ).toBe(true);
         });
 
-        it('should return false while security group information is loading', () => {
-            // Given the current user is the report manager and strict policy rules are disabled
-            // When security group information is still loading
-            // Then reassignment is denied until the permission state is known
-            expect(
-                canReassignAsApprover({
-                    report,
-                    currentUserAccountID,
-                    isLoadingSecurityGroup: true,
-                    areStrictPolicyRulesEnabled: false,
-                }),
-            ).toBe(false);
-        });
-
         it('should return false when strict policy rules are enabled', () => {
-            // Given the current user is the report manager and security group loading is complete
+            // Given the current user is the report manager
             // When strict policy rules are enabled
             // Then the user cannot reassign as approver
             expect(
                 canReassignAsApprover({
                     report,
                     currentUserAccountID,
-                    isLoadingSecurityGroup: false,
                     areStrictPolicyRulesEnabled: true,
                 }),
             ).toBe(false);
@@ -12620,7 +13204,6 @@ describe('ReportUtils', () => {
                 canReassignAsApprover({
                     report: {...report, managerID: currentUserAccountID + 1},
                     currentUserAccountID,
-                    isLoadingSecurityGroup: false,
                     areStrictPolicyRulesEnabled: false,
                 }),
             ).toBe(false);
@@ -12634,7 +13217,6 @@ describe('ReportUtils', () => {
                 canReassignAsApprover({
                     report: undefined,
                     currentUserAccountID,
-                    isLoadingSecurityGroup: false,
                     areStrictPolicyRulesEnabled: false,
                 }),
             ).toBe(false);
@@ -14868,6 +15450,114 @@ describe('ReportUtils', () => {
             expect(isApproverOfOutstandingPolicyReports(approverAccountID, undefined, noArchivedReports)).toBe(false);
             expect(isApproverOfOutstandingPolicyReports(approverAccountID, {}, noArchivedReports)).toBe(false);
             expect(isApproverOfOutstandingPolicyReports(undefined, outstandingReports, noArchivedReports)).toBe(false);
+        });
+    });
+
+    describe('getApproverAccountIDsOfOutstandingPolicyReports', () => {
+        it('gives the same answer as isApproverOfOutstandingPolicyReports for every member', () => {
+            // Given submitted, open, archived and unassigned reports, because the members page checks every selected member against this Set
+            const buildReport = (reportID: number, report: Partial<Report>): Report => ({
+                ...createRandomReport(reportID, undefined),
+                policyID: policy.id,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ...report,
+            });
+            const submitted = {stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED};
+            const outstandingReports: OnyxCollection<Report> = {
+                [`${ONYXKEYS.COLLECTION.REPORT}1`]: buildReport(1, {...submitted, managerID: 1}),
+                [`${ONYXKEYS.COLLECTION.REPORT}2`]: buildReport(2, {stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN, managerID: 2}),
+                [`${ONYXKEYS.COLLECTION.REPORT}3`]: buildReport(3, {...submitted, managerID: 3}),
+                [`${ONYXKEYS.COLLECTION.REPORT}4`]: buildReport(4, {...submitted, managerID: undefined}),
+                [`${ONYXKEYS.COLLECTION.REPORT}5`]: buildReport(5, {...submitted, managerID: 1}),
+            };
+            const archivedReports = {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}3`]: true};
+
+            // When building the Set once
+            const approverAccountIDs = getApproverAccountIDsOfOutstandingPolicyReports(outstandingReports, archivedReports);
+
+            // Then each member, including a missing account ID, gets the same answer as the per-member check
+            for (const accountID of [1, 2, 3, 4, 0, undefined]) {
+                expect(approverAccountIDs.has(accountID ?? CONST.DEFAULT_NUMBER_ID)).toBe(isApproverOfOutstandingPolicyReports(accountID, outstandingReports, archivedReports));
+            }
+            expect([...approverAccountIDs]).toEqual([1]);
+        });
+    });
+
+    describe('getChatsByParticipantsKey', () => {
+        it('returns the same chat as getChatByParticipants for every participant list', () => {
+            // Given DMs, a duplicated DM, a group chat, a system chat and a workspace chat, because split loops look up each participant in this index
+            const buildChat = (reportID: string, participantAccountIDs: number[], report: Partial<Report> = {}): Report => ({
+                reportID,
+                type: CONST.REPORT.TYPE.CHAT,
+                participants: Object.fromEntries(participantAccountIDs.map((accountID) => [accountID, {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}])),
+                ...report,
+            });
+            const reports: OnyxCollection<Report> = {
+                [`${ONYXKEYS.COLLECTION.REPORT}1`]: buildChat('1', [currentUserAccountID, 2]),
+                [`${ONYXKEYS.COLLECTION.REPORT}2`]: buildChat('2', [currentUserAccountID, 2]),
+                [`${ONYXKEYS.COLLECTION.REPORT}3`]: buildChat('3', [currentUserAccountID, 10]),
+                [`${ONYXKEYS.COLLECTION.REPORT}4`]: buildChat('4', [currentUserAccountID, 2, 10], {chatType: CONST.REPORT.CHAT_TYPE.GROUP}),
+                [`${ONYXKEYS.COLLECTION.REPORT}5`]: buildChat('5', [currentUserAccountID, 20], {chatType: CONST.REPORT.CHAT_TYPE.SYSTEM}),
+                [`${ONYXKEYS.COLLECTION.REPORT}6`]: buildChat('6', [currentUserAccountID, 30], {chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT, policyID: 'policy'}),
+                [`${ONYXKEYS.COLLECTION.REPORT}7`]: undefined,
+            };
+            const participantLists = [
+                [2, currentUserAccountID],
+                [currentUserAccountID, 10],
+                [10, currentUserAccountID, 2],
+                [20, currentUserAccountID],
+                [30, currentUserAccountID],
+                [99, currentUserAccountID],
+                [],
+            ];
+
+            for (const shouldIncludeGroupChats of [false, true]) {
+                // When indexing the chats once
+                const chatsByParticipantsKey = getChatsByParticipantsKey(reports, shouldIncludeGroupChats);
+
+                // Then every lookup, including the first of two duplicated DMs, matches the full scan
+                for (const participantList of participantLists) {
+                    expect(chatsByParticipantsKey.get(getParticipantsChatKey(participantList))?.reportID).toBe(
+                        getChatByParticipants([...participantList], reports, shouldIncludeGroupChats)?.reportID,
+                    );
+                }
+            }
+            expect(getChatsByParticipantsKey(reports).get(getParticipantsChatKey([2, currentUserAccountID]))?.reportID).toBe('1');
+            expect(getChatsByParticipantsKey(reports).get(getParticipantsChatKey([20, currentUserAccountID]))?.reportID).toBe('5');
+            expect(getChatsByParticipantsKey(reports, true).get(getParticipantsChatKey([2, 10, currentUserAccountID]))?.reportID).toBe('4');
+        });
+    });
+
+    describe('getPolicyExpenseChatsByOwnerAccountID', () => {
+        it('returns the same chat as getPolicyExpenseChat for every owner', () => {
+            // Given workspace chats with a duplicated owner, a thread, a chat in another workspace and a chat with no owner, because inviting members looks up each invitee in this index
+            const policyID = 'expenseChatsPolicy';
+            const buildWorkspaceChat = (reportID: string, ownerAccountID: number | undefined, report: Partial<Report> = {}): Report => ({
+                reportID,
+                policyID,
+                ownerAccountID,
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                ...report,
+            });
+            const reports: OnyxCollection<Report> = {
+                [`${ONYXKEYS.COLLECTION.REPORT}1`]: buildWorkspaceChat('1', 1, {parentReportID: '100', parentReportActionID: '200'}),
+                [`${ONYXKEYS.COLLECTION.REPORT}2`]: buildWorkspaceChat('2', 1),
+                [`${ONYXKEYS.COLLECTION.REPORT}3`]: buildWorkspaceChat('3', 1),
+                [`${ONYXKEYS.COLLECTION.REPORT}4`]: buildWorkspaceChat('4', 2, {policyID: 'otherPolicy'}),
+                [`${ONYXKEYS.COLLECTION.REPORT}5`]: buildWorkspaceChat('5', undefined),
+                [`${ONYXKEYS.COLLECTION.REPORT}6`]: buildWorkspaceChat('6', 3, {chatType: CONST.REPORT.CHAT_TYPE.POLICY_ROOM}),
+            };
+
+            // When indexing the chats of the workspace once
+            const chatsByOwnerAccountID = getPolicyExpenseChatsByOwnerAccountID(policyID, reports);
+
+            // Then every owner, including a missing one, gets the same chat as the full scan, and the first non-thread chat wins
+            for (const ownerAccountID of [1, 2, 3, 0, 99]) {
+                expect(chatsByOwnerAccountID.get(ownerAccountID)?.reportID).toBe(getPolicyExpenseChat(ownerAccountID, policyID, reports)?.reportID);
+            }
+            expect(chatsByOwnerAccountID.get(1)?.reportID).toBe('2');
+            expect(getPolicyExpenseChatsByOwnerAccountID(undefined, reports).size).toBe(0);
         });
     });
 
@@ -17833,12 +18523,10 @@ describe('ReportUtils', () => {
             const fakePolicyTagsToDelete = Object.entries(fakePolicyTagsLists?.[fakePolicyTagListName]?.tags ?? {}).slice(1, 2);
             const fakePolicyTagListsUpdate: Record<string, Record<string, Partial<OnyxValueWithOfflineFeedback<PolicyTag>>>> = {
                 [fakePolicyTagListName]: {
-                    tags: {
-                        ...fakePolicyTagsToDelete.reduce<Record<string, Partial<OnyxValueWithOfflineFeedback<PolicyTag>>>>((acc, [tagName]) => {
-                            acc[tagName] = {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, enabled: false};
-                            return acc;
-                        }, {}),
-                    },
+                    tags: fakePolicyTagsToDelete.reduce<Record<string, Partial<OnyxValueWithOfflineFeedback<PolicyTag>>>>((acc, [tagName]) => {
+                        acc[tagName] = {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, enabled: false};
+                        return acc;
+                    }, {}),
                 },
             };
 
@@ -17928,7 +18616,7 @@ describe('ReportUtils', () => {
                 [fakeCategoryName]: {enabled: true},
             };
 
-            // Enabling categories flips requiresCategory/areCategoriesEnabled on, matching enablePolicyCategories.
+            // Categories are turned on and required in the same update, so the recompute sees them as required.
             const fakePolicyUpdate = {requiresCategory: true, areCategoriesEnabled: true};
 
             const fakePolicyID = '0';
@@ -18834,6 +19522,27 @@ describe('ReportUtils', () => {
             expect(canJoinChat(publicReport, undefined, policyWithoutCurrentUser, undefined)).toBe(true);
             expect(canJoinChat(publicReport, undefined, policyWithGuestUser, undefined)).toBe(true);
             expect(canJoinChat(publicReport, undefined, policyWithApproveOnlyUser, undefined)).toBe(true);
+        });
+
+        it('does not offer Join to workspace admins in a trip room, like a workspace chat, but still offers it to auditors', async () => {
+            // Given a trip room the current user is a hidden member of, as workspace admins and auditors are
+            const tripRoom: Report = {
+                ...createRandomReport(1, CONST.REPORT.CHAT_TYPE.TRIP_ROOM),
+                type: CONST.REPORT.TYPE.CHAT,
+                parentReportID: '12345',
+                parentReportActionID: '67890',
+                participants: {[currentUserAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN}},
+            };
+            const workspace = createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE);
+            await Onyx.set(ONYXKEYS.SESSION, {email: currentUserEmail, accountID: currentUserAccountID});
+
+            // When an admin of the trip's workspace opens it
+            // Then there's no Join, because admins post in the room without joining
+            expect(canJoinChat(tripRoom, undefined, {...workspace, role: CONST.POLICY.ROLE.ADMIN}, undefined)).toBe(false);
+
+            // When an auditor of the workspace opens it
+            // Then Join shows, the same as on a workspace chat they're hidden in
+            expect(canJoinChat(tripRoom, undefined, {...workspace, role: CONST.POLICY.ROLE.AUDITOR}, undefined)).toBe(true);
         });
     });
 
@@ -21717,6 +22426,46 @@ describe('ReportUtils', () => {
             const result = shouldBlockSubmitDueToPreventSelfApproval(report, policyWithPreventOn, undefined, undefined);
 
             // Then Submit isn't blocked, because an unknown owner login is never treated as the login the report submits to
+            expect(result).toBe(false);
+        });
+
+        it('does not look up the next approver for an approved report', async () => {
+            // Given an approved report on a workspace that prevents self-approval, which can no longer be submitted, so its next approver never matters
+            const policyWithPreventOn: Policy = {
+                ...createRandomPolicy(1),
+                id: policyID,
+                preventSelfApproval: true,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                employeeList: {
+                    [currentUserEmail]: {email: currentUserEmail, role: CONST.POLICY.ROLE.USER, submitsTo: currentUserEmail},
+                },
+            };
+            const report: Report = {
+                ...createExpenseReport(1),
+                ownerAccountID: currentUserAccountID,
+                managerID: currentUserAccountID,
+                policyID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+            };
+            const approvalRules = new Proxy<NonNullable<OnyxCollection<Rule>>>(
+                {},
+                {
+                    ownKeys: () => {
+                        throw new Error('Approval rules should not be scanned');
+                    },
+                },
+            );
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policyWithPreventOn);
+            await Onyx.merge(ONYXKEYS.SESSION, {email: currentUserEmail, accountID: currentUserAccountID});
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[currentUserAccountID]: ownerPersonalDetails});
+            await waitForBatchedUpdates();
+
+            // When checking whether Submit is blocked, listing the approval rules would fail the test
+            const result = shouldBlockSubmitDueToPreventSelfApproval(report, policyWithPreventOn, approvalRules, ownerPersonalDetails);
+
+            // Then Submit isn't blocked, and the next approver lookup is skipped, because only open and processing reports use it
             expect(result).toBe(false);
         });
     });
@@ -25071,7 +25820,7 @@ describe('ReportUtils', () => {
             };
 
             // When we call getReportPreviewMessage passing the policy explicitly
-            const result = getReportPreviewMessage(translateLocal, convertToDisplayString, {reportOrID: expenseReport, policy: groupPolicy}, formatPhoneNumber);
+            const result = getReportPreviewMessage(translateLocal, convertToDisplayString, {reportOrID: expenseReport, policy: groupPolicy, bankAccountList: undefined}, formatPhoneNumber);
 
             // Then the group-policy "approved" branch is taken based on the passed policy alone
             expect(result).toContain('approved');
@@ -25102,7 +25851,7 @@ describe('ReportUtils', () => {
             };
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, staleTransaction);
             await waitForBatchedUpdates();
-            const params = {reportOrID: iouReport, iouReportAction: iouAction, shouldConsiderScanningReceiptOrPendingRoute: true, policy: undefined};
+            const params = {reportOrID: iouReport, iouReportAction: iouAction, shouldConsiderScanningReceiptOrPendingRoute: true, policy: undefined, bankAccountList: undefined};
 
             // When we pass a fresher transaction for the action
             const result = getReportPreviewMessage(
@@ -25195,6 +25944,7 @@ describe('ReportUtils', () => {
                 stateNum: CONST.REPORT.STATE_NUM.APPROVED,
                 statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
             };
+            const settledInvoiceReport: Report = {...settledReport, reportID: '445002', type: CONST.REPORT.TYPE.INVOICE};
             const payOriginalMessage = {
                 IOUReportID: settledReport.reportID,
                 type: CONST.IOU.REPORT_ACTION_TYPE.PAY,
@@ -25219,6 +25969,7 @@ describe('ReportUtils', () => {
 
             afterEach(async () => {
                 await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[reimburserAccountID]: null});
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${settledInvoiceReport.reportID}`, null);
             });
 
             it('shows the bank account from the action accountNumber instead of the policy default', () => {
@@ -25238,6 +25989,7 @@ describe('ReportUtils', () => {
                         iouReportAction: actionWithAccountNumber,
                         originalReportAction: actionWithAccountNumber,
                         policy: settledPolicy,
+                        bankAccountList: undefined,
                     },
                     formatPhoneNumber,
                 );
@@ -25259,6 +26011,7 @@ describe('ReportUtils', () => {
                         iouReportAction: payReportAction,
                         originalReportAction: payReportAction,
                         policy: settledPolicy,
+                        bankAccountList: undefined,
                     },
                     formatPhoneNumber,
                 );
@@ -25291,6 +26044,7 @@ describe('ReportUtils', () => {
                             iouReportAction: actionNamingAccount,
                             originalReportAction: actionNamingAccount,
                             policy: settledPolicy,
+                            bankAccountList: undefined,
                         },
                         formatPhoneNumber,
                     );
@@ -25312,6 +26066,28 @@ describe('ReportUtils', () => {
                 });
             });
 
+            it('names the invoice payment account from the passed bankAccountList', async () => {
+                // Given a settled invoice paid from a personal account that the action records only by ID
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${settledInvoiceReport.reportID}`, settledInvoiceReport);
+                const invoicePayAction: ReportAction = {
+                    ...payReportAction,
+                    originalMessage: {...payOriginalMessage, IOUReportID: settledInvoiceReport.reportID, paymentType: CONST.IOU.PAYMENT_TYPE.EXPENSIFY, bankAccountID: 7890001},
+                };
+                const bankAccountList = createMock<BankAccountList>({7890001: {accountData: {accountNumber: 'XXXXXX7890'}}});
+                const englishTranslate: LocalizedTranslate = (path, ...parameters) => translate(CONST.LOCALES.EN, path, ...parameters);
+
+                // When the preview is built with the caller's bankAccountList
+                const result = getReportPreviewMessage(
+                    englishTranslate,
+                    convertToDisplayString,
+                    {bankAccountList, reportOrID: settledInvoiceReport, iouReportAction: invoicePayAction, originalReportAction: invoicePayAction, policy: settledPolicy},
+                    formatPhoneNumber,
+                );
+
+                // Then the invoice wording shows the last 4 digits of that account
+                expect(result).toMatch(/with personal account 7890$/);
+            });
+
             it('matches the localized getReportPreviewMessage output when translated to English for a report preview action', () => {
                 // Given a settled report whose preview action message says it was paid with Expensify
                 const englishTranslate: LocalizedTranslate = (path, ...parameters) => translate(CONST.LOCALES.EN, path, ...parameters);
@@ -25321,7 +26097,13 @@ describe('ReportUtils', () => {
                     originalMessage: {linkedReportID: settledReport.reportID},
                     message: [{html: 'paid with Expensify', text: 'paid with Expensify', type: CONST.REPORT.MESSAGE.TYPE.COMMENT}],
                 });
-                const params = {reportOrID: settledReport, iouReportAction: reportPreviewAction, originalReportAction: reportPreviewAction, policy: settledPolicy};
+                const params = {
+                    reportOrID: settledReport,
+                    iouReportAction: reportPreviewAction,
+                    originalReportAction: reportPreviewAction,
+                    policy: settledPolicy,
+                    bankAccountList: undefined,
+                };
 
                 // When both variants build the message
                 const storedMessage = getReportPreviewReportActionMessage(params, getCurrencyDecimalsLocal);
@@ -25340,7 +26122,13 @@ describe('ReportUtils', () => {
                     originalMessage: {linkedReportID: settledReport.reportID},
                     message: [{html: '', text: '', type: CONST.REPORT.MESSAGE.TYPE.COMMENT}],
                 });
-                const params = {reportOrID: settledReport, iouReportAction: reportPreviewAction, originalReportAction: reportPreviewAction, policy: settledPolicy};
+                const params = {
+                    reportOrID: settledReport,
+                    iouReportAction: reportPreviewAction,
+                    originalReportAction: reportPreviewAction,
+                    policy: settledPolicy,
+                    bankAccountList: undefined,
+                };
 
                 // When both variants build the message
                 const storedMessage = getReportPreviewReportActionMessage(params, getCurrencyDecimalsLocal);
@@ -25356,7 +26144,13 @@ describe('ReportUtils', () => {
                     ...payReportAction,
                     originalMessage: {...payOriginalMessage, creditedAmount: 1340, creditedCurrency: 'GBP', creditBankAccountLast4: '3335'},
                 };
-                const crossBorderParams = {reportOrID: settledReport, iouReportAction: crossBorderAction, originalReportAction: crossBorderAction, policy: settledPolicy};
+                const crossBorderParams = {
+                    reportOrID: settledReport,
+                    iouReportAction: crossBorderAction,
+                    originalReportAction: crossBorderAction,
+                    policy: settledPolicy,
+                    bankAccountList: undefined,
+                };
 
                 it('names the credited amount, falling back to the policy default for the debited account', () => {
                     // Given a converted payment that recorded the employee's account but not the account it was paid from
@@ -25384,6 +26178,7 @@ describe('ReportUtils', () => {
                             originalReportAction: payReportAction,
                             policy: settledPolicy,
                             isPreviewMessageForParentChatReport: true,
+                            bankAccountList: undefined,
                         },
                         formatPhoneNumber,
                     );
@@ -25409,7 +26204,7 @@ describe('ReportUtils', () => {
             });
 
             it('uses the injected translate function (not translateLocal) so output follows the passed locale, while getReportPreviewReportActionMessage stays English', async () => {
-                const params = {reportOrID: expenseReport, policy: undefined};
+                const params = {reportOrID: expenseReport, policy: undefined, bankAccountList: undefined};
                 const englishTranslate: LocalizedTranslate = (path, ...parameters) => translate(CONST.LOCALES.EN, path, ...parameters);
                 const spanishTranslate: LocalizedTranslate = (path, ...parameters) => translate(CONST.LOCALES.ES, path, ...parameters);
 
@@ -25446,7 +26241,12 @@ describe('ReportUtils', () => {
                 const translateWithMarker: LocalizedTranslate = (path, ...parameters) =>
                     path === 'common.hidden' ? 'HiddenParticipantMarker' : translate(CONST.LOCALES.EN, path, ...parameters);
 
-                const result = getReportPreviewMessage(translateWithMarker, convertToDisplayString, {reportOrID: iouReport, policy: undefined}, formatPhoneNumber);
+                const result = getReportPreviewMessage(
+                    translateWithMarker,
+                    convertToDisplayString,
+                    {reportOrID: iouReport, policy: undefined, bankAccountList: undefined},
+                    formatPhoneNumber,
+                );
 
                 // The manager's name resolves to the marker, proving getDisplayNameForParticipant received the injected translate
                 expect(result).toContain('HiddenParticipantMarker');
@@ -25506,6 +26306,7 @@ describe('ReportUtils', () => {
                         iouReportAction: splitAction,
                         policy: undefined,
                         linkedTransaction: splitTransaction,
+                        bankAccountList: undefined,
                     },
                     formatPhoneNumber,
                 );
@@ -25529,6 +26330,7 @@ describe('ReportUtils', () => {
                         reportOrID: groupChat,
                         iouReportAction: splitAction,
                         policy: undefined,
+                        bankAccountList: undefined,
                     },
                     formatPhoneNumber,
                 );
@@ -25559,6 +26361,7 @@ describe('ReportUtils', () => {
                         iouReportAction: trackAction,
                         policy: undefined,
                         linkedTransaction: trackTransaction,
+                        bankAccountList: undefined,
                     },
                     formatPhoneNumber,
                 );
@@ -25595,6 +26398,7 @@ describe('ReportUtils', () => {
                         iouReportAction: iouAction,
                         shouldConsiderScanningReceiptOrPendingRoute: true,
                         policy: undefined,
+                        bankAccountList: undefined,
                     },
                     formatPhoneNumber,
                 );
@@ -25620,7 +26424,9 @@ describe('ReportUtils', () => {
                 const result = getReportPreviewReportActionMessage({reportOrID: report}, getCurrencyDecimalsLocal);
 
                 // The hardcoded English string must match the en.ts translation produced by the localized function
-                expect(result).toBe(getReportPreviewMessage(englishTranslate, convertToDisplayString, {reportOrID: report, policy: undefined}, formatPhoneNumber));
+                expect(result).toBe(
+                    getReportPreviewMessage(englishTranslate, convertToDisplayString, {reportOrID: report, policy: undefined, bankAccountList: undefined}, formatPhoneNumber),
+                );
                 expect(result).toContain('owes');
             });
 
@@ -25670,7 +26476,9 @@ describe('ReportUtils', () => {
                 const result = getReportPreviewReportActionMessage({reportOrID: report}, getCurrencyDecimalsLocal);
 
                 // The hardcoded English string must match the en.ts translation produced by the localized function
-                expect(result).toBe(getReportPreviewMessage(englishTranslate, convertToDisplayString, {reportOrID: report, policy: undefined}, formatPhoneNumber));
+                expect(result).toBe(
+                    getReportPreviewMessage(englishTranslate, convertToDisplayString, {reportOrID: report, policy: undefined, bankAccountList: undefined}, formatPhoneNumber),
+                );
                 expect(result).toContain('spent');
             });
         });
@@ -25716,7 +26524,7 @@ describe('ReportUtils', () => {
             const translateWithMarker: LocalizedTranslate = (path, ...parameters) => (path === 'common.hidden' ? 'HiddenPayeeMarker' : translate(CONST.LOCALES.EN, path, ...parameters));
 
             // The nameless payee resolves to the marker, proving getDisplayNameForParticipant received the injected translate
-            expect(getPayeeName(report, translateWithMarker, currentUserAccountID)).toBe('HiddenPayeeMarker');
+            expect(getPayeeName(report, translateWithMarker, currentUserAccountID, formatPhoneNumber)).toBe('HiddenPayeeMarker');
         });
 
         it('excludes the passed current user from the payee candidates', async () => {
@@ -25736,10 +26544,10 @@ describe('ReportUtils', () => {
             };
 
             // With the payer treated as the current user, the remaining participant is the payee
-            expect(getPayeeName(report, translateLocal, payerAccountID)).toBe('Payee');
+            expect(getPayeeName(report, translateLocal, payerAccountID, formatPhoneNumber)).toBe('Payee');
 
             // Swapping which account is the current user swaps the resolved payee
-            expect(getPayeeName(report, translateLocal, payeeAccountID)).toBe('Payer');
+            expect(getPayeeName(report, translateLocal, payeeAccountID, formatPhoneNumber)).toBe('Payer');
         });
 
         it('returns undefined when the only participant is the passed current user', () => {
@@ -25749,7 +26557,7 @@ describe('ReportUtils', () => {
                 participants: buildParticipantsFromAccountIDs([currentUserAccountID]),
             };
 
-            expect(getPayeeName(report, translateLocal, currentUserAccountID)).toBeUndefined();
+            expect(getPayeeName(report, translateLocal, currentUserAccountID, formatPhoneNumber)).toBeUndefined();
         });
     });
 
@@ -26339,10 +27147,10 @@ describe('ReportUtils', () => {
             };
 
             // When the owner login routes to the approver holding the report, it is still awaiting its first level, so hold is allowed
-            expect(canModifyHoldStatus(report, iouAction, currentUserAccountID, false, undefined, THREADING_SUBMITTER_TO_MANAGER)).toBe(true);
+            expect(canModifyHoldStatus(report, iouAction, currentUserAccountID, false, undefined, THREADING_SUBMITTER_TO_MANAGER, undefined)).toBe(true);
 
             // Then a login that submits elsewhere flips the answer, which proves canModifyHoldStatus reads the parameter
-            expect(canModifyHoldStatus(report, iouAction, currentUserAccountID, false, undefined, THREADING_SUBMITTER_ELSEWHERE)).toBe(false);
+            expect(canModifyHoldStatus(report, iouAction, currentUserAccountID, false, undefined, THREADING_SUBMITTER_ELSEWHERE, undefined)).toBe(false);
         });
 
         it('should carry the reportOwnerLogin through isReportFieldDisabledForUser', () => {
@@ -26598,6 +27406,20 @@ describe('ReportUtils', () => {
     });
 
     describe('shouldHideSingleReportField', () => {
+        it.each([
+            {values: ['A', 'B'], hidden: false},
+            {values: [], hidden: true},
+        ])('handles missing disabledOptions with values $values', ({values, hidden}) => {
+            // Given a list field whose payload omits disabled flags
+            const reportField = createMock<PolicyReportField>({type: CONST.REPORT_FIELD_TYPES.LIST, values});
+
+            // When checking visibility
+            const isHidden = shouldHideSingleReportField(reportField);
+
+            // Then missing flags enable existing values, but cannot create options for an empty list
+            expect(isHidden).toBe(hidden);
+        });
+
         it('should return true if report field has title type', () => {
             const reportField = createMock<PolicyReportField>({
                 fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
@@ -27957,6 +28779,49 @@ describe('ReportUtils', () => {
                 personalDetailsByLogins: participantsPersonalDetailsByLogins,
             });
             expect(optimisticReport.reportName).toBe(CONST.REPORT.DEFAULT_EXPENSE_REPORT_NAME);
+        });
+
+        it('sets reportName from the title field of the policy', () => {
+            // Given a group policy whose title field holds plain text
+            const policyWithTitleField: Policy = {
+                ...createRandomPolicy(202),
+                id: '202',
+                type: CONST.POLICY.TYPE.TEAM,
+                fieldList: {
+                    [CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: {
+                        fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
+                        name: 'Title',
+                        type: CONST.REPORT_FIELD_TYPES.FORMULA,
+                        defaultValue: 'Team expenses',
+                        deletable: false,
+                        target: CONST.POLICY.DEFAULT_FIELD_LIST_TARGET,
+                        values: [],
+                        keys: [],
+                        externalIDs: [],
+                        disabledOptions: [],
+                        orderWeight: 1,
+                        isTax: false,
+                    },
+                },
+            };
+
+            // When an empty expense report is built for that policy
+            const optimisticReport = buildOptimisticEmptyReport({
+                reportID: 'test-report-id-202',
+                accountID: currentUserAccountID,
+                login: currentUserEmail,
+                parentReport: {...createPolicyExpenseChat(currentUserAccountID), policyID: policyWithTitleField.id},
+                parentReportActionID: 'parent-report-action-id-202',
+                policy: policyWithTitleField,
+                timeOfCreation: DateUtils.getDBTime(),
+                isASAPSubmitBetaEnabled: true,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                rules: undefined,
+                personalDetailsByLogins: participantsPersonalDetailsByLogins,
+            });
+
+            // Then the report is named by the policy's title field
+            expect(optimisticReport.reportName).toBe('Team expenses');
         });
 
         describe('asapSubmit state and status', () => {
@@ -32281,32 +33146,6 @@ describe('ReportUtils', () => {
             const testPolicy = createMock<Policy>({id: 'policyA'});
             expect(getReportFieldsByPolicyID(testPolicy)).toEqual({});
         });
-
-        it('prefers policy over policyDraft when both exist', async () => {
-            const testPolicyID = 'bothExist';
-            const draftFieldList = createMock<NonNullable<Policy['fieldList']>>({
-                expensify_draft_field: {
-                    fieldID: 'draft_field',
-                    name: 'draft field',
-                    type: 'text',
-                    defaultValue: 'draft',
-                },
-            });
-
-            await Onyx.merge(
-                `${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${testPolicyID}`,
-                createMock<Policy>({
-                    id: testPolicyID,
-                    fieldList: draftFieldList,
-                }),
-            );
-            await waitForBatchedUpdates();
-
-            const testPolicy = createMock<Policy>({id: testPolicyID, fieldList: mockFieldList});
-            expect(getReportFieldsByPolicyID(testPolicy)).toEqual(mockFieldList);
-
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${testPolicyID}`, null);
-        });
     });
 
     describe('canModifyHoldStatus', () => {
@@ -32328,25 +33167,25 @@ describe('ReportUtils', () => {
 
         it('returns false for non-money-request reports', () => {
             const chatReport = makeReport({type: CONST.REPORT.TYPE.CHAT});
-            expect(canModifyHoldStatus(chatReport, makeReportAction(), currentUserAccountID, true, undefined, undefined)).toBe(false);
+            expect(canModifyHoldStatus(chatReport, makeReportAction(), currentUserAccountID, true, undefined, undefined, undefined)).toBe(false);
         });
 
         it('returns true for IOU report when user is action owner', () => {
             const iouReport = makeReport({type: CONST.REPORT.TYPE.IOU});
             const reportAction = makeReportAction({actorAccountID: currentUserAccountID});
-            expect(canModifyHoldStatus(iouReport, reportAction, currentUserAccountID, false, undefined, undefined)).toBe(true);
+            expect(canModifyHoldStatus(iouReport, reportAction, currentUserAccountID, false, undefined, undefined, undefined)).toBe(true);
         });
 
         it('returns true for IOU report when user is manager', () => {
             const iouReport = makeReport({type: CONST.REPORT.TYPE.IOU, managerID: currentUserAccountID});
             const reportAction = makeReportAction({actorAccountID: 999});
-            expect(canModifyHoldStatus(iouReport, reportAction, currentUserAccountID, false, undefined, undefined)).toBe(true);
+            expect(canModifyHoldStatus(iouReport, reportAction, currentUserAccountID, false, undefined, undefined, undefined)).toBe(true);
         });
 
         it('returns false for IOU report when user is neither owner nor manager', () => {
             const iouReport = makeReport({type: CONST.REPORT.TYPE.IOU, managerID: 888});
             const reportAction = makeReportAction({actorAccountID: 999});
-            expect(canModifyHoldStatus(iouReport, reportAction, currentUserAccountID, false, undefined, undefined)).toBe(false);
+            expect(canModifyHoldStatus(iouReport, reportAction, currentUserAccountID, false, undefined, undefined, undefined)).toBe(false);
         });
 
         it('returns true for open expense report when user is action owner', () => {
@@ -32356,7 +33195,7 @@ describe('ReportUtils', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
             });
             const reportAction = makeReportAction({actorAccountID: currentUserAccountID});
-            expect(canModifyHoldStatus(openExpenseReport, reportAction, currentUserAccountID, false, undefined, undefined)).toBe(true);
+            expect(canModifyHoldStatus(openExpenseReport, reportAction, currentUserAccountID, false, undefined, undefined, undefined)).toBe(true);
         });
 
         it('returns false for open expense report when user is not action owner', () => {
@@ -32366,7 +33205,7 @@ describe('ReportUtils', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
             });
             const reportAction = makeReportAction({actorAccountID: 999});
-            expect(canModifyHoldStatus(openExpenseReport, reportAction, currentUserAccountID, false, undefined, undefined)).toBe(false);
+            expect(canModifyHoldStatus(openExpenseReport, reportAction, currentUserAccountID, false, undefined, undefined, undefined)).toBe(false);
         });
 
         it('returns true for admin on processing expense report', () => {
@@ -32376,7 +33215,7 @@ describe('ReportUtils', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
             });
             const reportAction = makeReportAction({actorAccountID: 999});
-            expect(canModifyHoldStatus(processingReport, reportAction, currentUserAccountID, true, undefined, undefined)).toBe(true);
+            expect(canModifyHoldStatus(processingReport, reportAction, currentUserAccountID, true, undefined, undefined, undefined)).toBe(true);
         });
 
         it('returns true for manager on processing expense report', () => {
@@ -32387,7 +33226,7 @@ describe('ReportUtils', () => {
                 managerID: currentUserAccountID,
             });
             const reportAction = makeReportAction({actorAccountID: 999});
-            expect(canModifyHoldStatus(processingReport, reportAction, currentUserAccountID, false, undefined, undefined)).toBe(true);
+            expect(canModifyHoldStatus(processingReport, reportAction, currentUserAccountID, false, undefined, undefined, undefined)).toBe(true);
         });
 
         it('returns false for admin on non-processing expense report', () => {
@@ -32397,7 +33236,7 @@ describe('ReportUtils', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
             });
             const reportAction = makeReportAction({actorAccountID: 999});
-            expect(canModifyHoldStatus(approvedReport, reportAction, currentUserAccountID, true, undefined, undefined)).toBe(false);
+            expect(canModifyHoldStatus(approvedReport, reportAction, currentUserAccountID, true, undefined, undefined, undefined)).toBe(false);
         });
     });
 

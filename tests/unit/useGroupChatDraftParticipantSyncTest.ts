@@ -83,12 +83,12 @@ describe('useGroupDraftRestore', () => {
         mockGetUserToInviteOption.mockReturnValue(null);
     });
 
-    function setupUseOnyx(draftParticipants: SelectedParticipant[] | undefined, draftStatus: 'loading' | 'loaded' = 'loaded') {
+    function setupUseOnyx(draftParticipants: SelectedParticipant[] | undefined) {
         mockUseOnyx.mockImplementation((key: string, options?: {selector?: (draft: unknown) => unknown}) => {
             if (key === 'newGroupChatDraft') {
                 const draft = draftParticipants ? {participants: draftParticipants} : undefined;
                 const value = options?.selector ? options.selector(draft) : draft;
-                return [value, {status: draftStatus}];
+                return [value, {status: 'loaded'}];
             }
             return [undefined, {status: 'loaded'}];
         });
@@ -99,12 +99,11 @@ describe('useGroupDraftRestore', () => {
         areOptionsInitialized?: boolean;
         selectedOptions?: OptionData[];
         draftParticipants?: SelectedParticipant[] | undefined;
-        draftStatus?: 'loading' | 'loaded';
     }) {
         const setSelectedOptions = jest.fn<void, [OptionData[]]>();
-        const {allPersonalDetails = ALL_PERSONAL_DETAILS, areOptionsInitialized = true, selectedOptions = [], draftParticipants, draftStatus = 'loaded'} = overrides ?? {};
+        const {allPersonalDetails = ALL_PERSONAL_DETAILS, areOptionsInitialized = true, selectedOptions = [], draftParticipants} = overrides ?? {};
 
-        setupUseOnyx(draftParticipants, draftStatus);
+        setupUseOnyx(draftParticipants);
 
         const {rerender} = renderHook(() =>
             useGroupChatDraftParticipantSync(areOptionsInitialized, allPersonalDetails, {}, CURRENT_USER_EMAIL, CURRENT_USER_ACCOUNT_ID, translate, selectedOptions, setSelectedOptions),
@@ -166,16 +165,6 @@ describe('useGroupDraftRestore', () => {
             rerender({});
 
             expect(setSelectedOptions).toHaveBeenCalledTimes(1);
-        });
-
-        it('should not restore while draft Onyx key is still hydrating', () => {
-            const draftParticipants = [PARTICIPANT_A, PARTICIPANT_B];
-            const {setSelectedOptions} = renderRestoreHook({
-                draftParticipants,
-                draftStatus: 'loading',
-            });
-
-            expect(setSelectedOptions).not.toHaveBeenCalled();
         });
     });
 

@@ -1,4 +1,4 @@
-import {act, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import VerticalBarActionItems from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/VerticalBarActionItems/index.ios';
 import {addVerticalBarBackButton} from '@libs/Navigation/verticalBarHost';
@@ -19,23 +19,28 @@ const mockSetOptions = jest.fn<void, [BarOptions]>();
 // The navigation of the screen that holds the tabs. Its bar is shared with the back button, which finds it by this object.
 const mockNavigation = {setOptions: mockSetOptions, getParent: () => undefined, isFocused: () => true, addListener: () => () => {}};
 let mockWindow = {windowWidth: 951, windowHeight: 669};
+let mockIsKeyboardActive = false;
+const createButtonRef = {current: null};
+const BACK_BUTTON_APPEARANCE = {accessibilityLabel: 'Back', arrowImageName: 'VerticalBarBackArrowDark', tintColor: '#224F41'};
 
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<typeof ReactNavigationNative>('@react-navigation/native'),
     useNavigation: () => mockNavigation,
+    useIsFocused: () => true,
 }));
 jest.mock('@hooks/useWindowDimensions', () => () => mockWindow);
-jest.mock('@components/VerticalBarBackButton', () => () => null);
+jest.mock('@hooks/useKeyboardState', () => () => ({isKeyboardActive: mockIsKeyboardActive}));
 // The buttons stand in for the floating ones, which need Onyx and a navigator. The items only have to hold them.
 jest.mock('@components/FloatingCameraButton', () => {
     const MockReact = jest.requireActual<typeof React>('react');
     const {View} = jest.requireActual<typeof ReactNative>('react-native');
     return () => MockReact.createElement(View, {testID: mockScanButtonTestID});
 });
-jest.mock('@pages/inbox/sidebar/NavigationTabBarFloatingActionButton', () => {
+jest.mock('@pages/inbox/sidebar/FABPopoverContent/FABButtons', () => {
     const MockReact = jest.requireActual<typeof React>('react');
-    const {View} = jest.requireActual<typeof ReactNative>('react-native');
-    return () => MockReact.createElement(View, {testID: mockCreateButtonTestID});
+    const {Pressable} = jest.requireActual<typeof ReactNative>('react-native');
+    return ({onPress, isActive}: {onPress: () => void; isActive: boolean}) =>
+        MockReact.createElement(Pressable, {testID: mockCreateButtonTestID, onPress, accessibilityState: {expanded: isActive}});
 });
 
 /** The options the screen has after every call so far, merged as React Navigation merges them. */
@@ -61,10 +66,21 @@ function getBarItemButtons() {
     });
 }
 
+/** The create button of the bar, rendered as UIKit would hold it. */
+function renderCreateButton() {
+    const createItem = getOptions().unstable_headerRightItems?.({canGoBack: false}).at(-1);
+    if (createItem?.type !== 'custom') {
+        throw new Error('The bar has no create button');
+    }
+    render(createItem.element);
+    return screen.getByTestId(mockCreateButtonTestID);
+}
+
 describe('VerticalBarActionItems', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockWindow = {windowWidth: 951, windowHeight: 669};
+        mockIsKeyboardActive = false;
     });
 
     it.each([
@@ -75,7 +91,12 @@ describe('VerticalBarActionItems', () => {
         mockWindow = window;
 
         // When the items are set, and then the tab bar leaves the vertical bar
-        const {unmount} = render(<VerticalBarActionItems />);
+        const {unmount} = render(
+            <VerticalBarActionItems
+                createButtonRef={createButtonRef}
+                onCreateButtonPress={() => {}}
+            />,
+        );
         const buttons = getBarItemButtons();
         const wasHeaderShown = getOptions().headerShown;
         unmount();
@@ -93,7 +114,12 @@ describe('VerticalBarActionItems', () => {
         mockWindow = {windowWidth: 678, windowHeight: 466};
 
         // When the items are set
-        render(<VerticalBarActionItems />);
+        render(
+            <VerticalBarActionItems
+                createButtonRef={createButtonRef}
+                onCreateButtonPress={() => {}}
+            />,
+        );
 
         // Then the create button is the only item, because UIKit would draw a second one over the tab column
         expect(getBarItemButtons()).toEqual([mockCreateButtonTestID]);
@@ -101,14 +127,19 @@ describe('VerticalBarActionItems', () => {
 
     it('takes the buttons out while a tab screen has a back button in the bar, which stays shown for either', () => {
         // Given the create and scan buttons in the vertical bar of a phone that is open
-        render(<VerticalBarActionItems />);
+        render(
+            <VerticalBarActionItems
+                createButtonRef={createButtonRef}
+                onCreateButtonPress={() => {}}
+            />,
+        );
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The bar is only given options here.
         const barNavigation = mockNavigation as unknown as NavigationProp<ParamListBase>;
 
         // When a header of a tab screen puts its back button in the bar, and then takes it away again
         let removeBackButton = () => {};
         act(() => {
-            removeBackButton = addVerticalBarBackButton(barNavigation, () => {});
+            removeBackButton = addVerticalBarBackButton(barNavigation, () => {}, BACK_BUTTON_APPEARANCE);
         });
         const buttonsBesideBackButton = getBarItemButtons();
         act(() => removeBackButton());
@@ -117,5 +148,82 @@ describe('VerticalBarActionItems', () => {
         expect(buttonsBesideBackButton).toEqual([]);
         expect(getBarItemButtons()).toEqual([mockScanButtonTestID, mockCreateButtonTestID]);
         expect(mockSetOptions).not.toHaveBeenCalledWith(expect.objectContaining({headerShown: false}));
+    });
+
+    it('leaves only the create button on a phone folded in portrait while a keyboard is open, and gives the scan button back once it closes', () => {
+        // Given the create and scan buttons in the vertical bar of the iPhone Duo's cover panel in portrait
+        mockWindow = {windowWidth: 466, windowHeight: 678};
+        const {rerender} = render(
+            <VerticalBarActionItems
+                createButtonRef={createButtonRef}
+                onCreateButtonPress={() => {}}
+            />,
+        );
+
+        // When a keyboard opens, and then closes again
+        mockIsKeyboardActive = true;
+        rerender(
+            <VerticalBarActionItems
+                createButtonRef={createButtonRef}
+                onCreateButtonPress={() => {}}
+            />,
+        );
+        const buttonsWithKeyboard = getBarItemButtons();
+        mockIsKeyboardActive = false;
+        rerender(
+            <VerticalBarActionItems
+                createButtonRef={createButtonRef}
+                onCreateButtonPress={() => {}}
+            />,
+        );
+
+        // Then the bar held only the create button while the keyboard was open, because UIKit would otherwise fold both
+        // into its own "more" button, which does nothing for custom views, and both buttons are back once it closed
+        expect(buttonsWithKeyboard).toEqual([mockCreateButtonTestID]);
+        expect(getBarItemButtons()).toEqual([mockScanButtonTestID, mockCreateButtonTestID]);
+    });
+
+    it('keeps both buttons on a phone open in landscape while a keyboard is open', () => {
+        // Given the iPhone Duo open in landscape, whose taller bar has room for both buttons beside any keyboard
+        mockWindow = {windowWidth: 951, windowHeight: 669};
+        mockIsKeyboardActive = true;
+
+        // When the items are set while a keyboard is open
+        render(
+            <VerticalBarActionItems
+                createButtonRef={createButtonRef}
+                onCreateButtonPress={() => {}}
+            />,
+        );
+
+        // Then both buttons stay, because UIKit never folds them there
+        expect(getBarItemButtons()).toEqual([mockScanButtonTestID, mockCreateButtonTestID]);
+    });
+
+    it('runs the latest press handler from the create button without setting the items again', () => {
+        // Given the buttons in the vertical bar, whose create button got its handler on the first render
+        const firstHandler = jest.fn();
+        const latestHandler = jest.fn();
+        const {rerender} = render(
+            <VerticalBarActionItems
+                createButtonRef={createButtonRef}
+                onCreateButtonPress={firstHandler}
+            />,
+        );
+        const optionsUpdates = mockSetOptions.mock.calls.length;
+
+        // When the handler changes, as it does on every render of the tab bar, and the button is pressed
+        rerender(
+            <VerticalBarActionItems
+                createButtonRef={createButtonRef}
+                onCreateButtonPress={latestHandler}
+            />,
+        );
+        fireEvent.press(renderCreateButton());
+
+        // Then the press runs the latest handler, and the items were not set again, which would make UIKit lay them out again
+        expect(latestHandler).toHaveBeenCalledTimes(1);
+        expect(firstHandler).not.toHaveBeenCalled();
+        expect(mockSetOptions).toHaveBeenCalledTimes(optionsUpdates);
     });
 });

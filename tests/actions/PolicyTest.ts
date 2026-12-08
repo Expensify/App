@@ -181,6 +181,41 @@ describe('actions/Policy', () => {
             expect(formEntries.userReportedIntegrationName).toBeUndefined();
         });
 
+        it('creates a new Control workspace with Rules on, since it requires categories', async () => {
+            mockFetch?.pause?.();
+            const policyID = Policy.generatePolicyID();
+
+            // When a Control (corporate) workspace is created
+            Policy.createWorkspace({
+                conciergeChat: undefined,
+                policyOwner: {email: ESH_EMAIL, accountID: ESH_ACCOUNT_ID},
+                makeMeAdmin: true,
+                policyName: WORKSPACE_NAME,
+                policyID,
+                type: CONST.POLICY.TYPE.CORPORATE,
+                engagementChoice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM,
+                introSelected: {choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM},
+                currentUserAccountIDParam: ESH_ACCOUNT_ID,
+                currentUserEmailParam: ESH_EMAIL,
+                currency: CONST.CURRENCY.USD,
+                isSelfTourViewed: false,
+                hasActiveAdminPolicies: false,
+                hasOwnedPaidPolicy: false,
+                activePolicy: undefined,
+                delegateAccountID: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then Control workspaces require categories, so Rules must be enabled
+            const policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(policy?.type).toBe(CONST.POLICY.TYPE.CORPORATE);
+            expect(policy?.requiresCategory).toBe(true);
+            expect(policy?.areRulesEnabled).toBe(true);
+
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+        });
+
         it('creates a new workspace', async () => {
             mockFetch?.pause?.();
             await Onyx.set(ONYXKEYS.SESSION, {email: ESH_EMAIL, accountID: ESH_ACCOUNT_ID});
@@ -248,7 +283,7 @@ describe('actions/Policy', () => {
             expect(policy?.areConnectionsEnabled).toBe(false);
             expect(policy?.areExpensifyCardsEnabled).toBe(false);
             expect(policy?.areInvoicesEnabled).toBe(false);
-            expect(policy?.areRulesEnabled).toBe(false);
+            expect(policy?.areRulesEnabled).toBe(true);
             expect(policy?.arePerDiemRatesEnabled).toBe(false);
             expect(policy?.approvalMode).toBe(CONST.POLICY.APPROVAL_MODE.BASIC);
             expect(policy?.approver).toBe(ESH_EMAIL);
@@ -1095,8 +1130,10 @@ describe('actions/Policy', () => {
             const duplicatedRules = Object.values((await getRulesCollection()) ?? {}).filter((rule) => rule?.scopeID === policyID);
             // Then the duplicate reflects the selected settings without changing its source.
             expect(duplicatedRules).toHaveLength(0);
+
+            // And the Rules feature is on, because a new Control workspace requires categories when they aren't copied, and required categories are a rule
             const policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
-            expect(policy?.areRulesEnabled).toBe(false);
+            expect(policy?.areRulesEnabled).toBe(true);
 
             await mockFetch?.resume?.();
             await waitForBatchedUpdates();
@@ -3845,6 +3882,30 @@ describe('actions/Policy', () => {
             expect(policy?.eReceipts).toBe(true);
         });
 
+        it('upgradeToCorporate should turn Rules on only when categories are required', async () => {
+            // Given one Collect workspace that requires categories and one that doesn't, both with Rules off
+            mockFetch.pause();
+            const requiredCategoriesPolicy: PolicyType = {...createRandomPolicy(0, CONST.POLICY.TYPE.TEAM), requiresCategory: true, areRulesEnabled: false};
+            const optionalCategoriesPolicy: PolicyType = {...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM), requiresCategory: false, areRulesEnabled: false};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${requiredCategoriesPolicy.id}`, requiredCategoriesPolicy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${optionalCategoriesPolicy.id}`, optionalCategoriesPolicy);
+
+            // When both are upgraded to Control
+            Policy.upgradeToCorporate(requiredCategoriesPolicy);
+            Policy.upgradeToCorporate(optionalCategoriesPolicy);
+            await waitForBatchedUpdates();
+
+            // Then Rules is turned on only for the one that requires categories, since required categories are a rule
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${requiredCategoriesPolicy.id}`))?.areRulesEnabled).toBe(true);
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${optionalCategoriesPolicy.id}`))?.areRulesEnabled).toBe(false);
+
+            // And when the upgrade fails, Rules goes back to off
+            mockFetch.fail();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${requiredCategoriesPolicy.id}`))?.areRulesEnabled).toBe(false);
+        });
+
         it("upgradeToCorporate shouldn't set eReceipts to true when outputCurrency is not USD", async () => {
             // Given a policy with non-USD currency
             const fakePolicy: PolicyType = {
@@ -4159,6 +4220,61 @@ describe('actions/Policy', () => {
 
             // Check if the pending action is cleared
             expect(policy?.pendingFields?.areRulesEnabled).toBeFalsy();
+        });
+
+        it('should stop requiring categories and clear missing category violations when the rule feature is turned off', async () => {
+            // Given a Control workspace with Rules on and categories required
+            mockFetch.pause();
+            const fakePolicy: PolicyType = {
+                ...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE),
+                areRulesEnabled: true,
+                requiresCategory: true,
+                areCategoriesEnabled: true,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+
+            // And expenses with no category and with the "Uncategorized" placeholder, both with a missing category violation
+            const expenseReport: Report = {...createRandomReport(1, undefined), type: CONST.REPORT.TYPE.EXPENSE, policyID: fakePolicy.id};
+            const transaction: Transaction = {...createRandomTransaction(1), reportID: expenseReport.reportID, category: ''};
+            const uncategorizedTransaction: Transaction = {...createRandomTransaction(2), reportID: expenseReport.reportID, category: CONST.SEARCH.CATEGORY_DEFAULT_VALUE};
+            const violationsKey = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}` as const;
+            const uncategorizedViolationsKey = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${uncategorizedTransaction.transactionID}` as const;
+            const missingCategoryViolations: TransactionViolations = [{name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true}];
+            await Onyx.set(violationsKey, missingCategoryViolations);
+            await Onyx.set(uncategorizedViolationsKey, missingCategoryViolations);
+            await waitForBatchedUpdates();
+
+            // When the rule feature is turned off
+            Policy.enablePolicyRules(fakePolicy, false, false, false, {
+                policy: fakePolicy,
+                categories: {},
+                tags: {},
+                reports: [expenseReport],
+                transactionsAndViolations: {
+                    [expenseReport.reportID]: {
+                        transactions: {[transaction.transactionID]: transaction, [uncategorizedTransaction.transactionID]: uncategorizedTransaction},
+                        violations: {[violationsKey]: missingCategoryViolations, [uncategorizedViolationsKey]: missingCategoryViolations},
+                    },
+                },
+            });
+            await waitForBatchedUpdates();
+
+            // Then categories are no longer required and the missing category violation is cleared right away
+            const policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`);
+            expect(policy?.areRulesEnabled).toBe(false);
+            expect(policy?.requiresCategory).toBe(false);
+            const violations = await getOnyxValue(violationsKey);
+            expect(violations?.some((violation) => violation.name === CONST.VIOLATIONS.MISSING_CATEGORY)).toBeFalsy();
+            const uncategorizedViolations = await getOnyxValue(uncategorizedViolationsKey);
+            expect(uncategorizedViolations?.some((violation) => violation.name === CONST.VIOLATIONS.MISSING_CATEGORY)).toBeFalsy();
+
+            // And when the request fails, categories are required again
+            mockFetch.fail();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+            const failedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`);
+            expect(failedPolicy?.areRulesEnabled).toBe(true);
+            expect(failedPolicy?.requiresCategory).toBe(true);
         });
     });
 
