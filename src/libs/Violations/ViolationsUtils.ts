@@ -509,18 +509,18 @@ function buildRuleViolationMessage(
 function extractErrorMessages(errors: Errors | ReceiptErrors, errorActions: ReportAction[], translate: LocaleContextProps['translate']): string[] {
     const uniqueMessages = new Set<string>();
 
-    const allErrors: Record<string, string | Errors | ReceiptError | null | undefined> = {...errors};
-    // Error keys are data, so assigning them must never call a setter on Object.prototype.
-    Object.setPrototypeOf(allErrors, null);
+    const errorsByKey = new Map<string, string | Errors | ReceiptError | null | undefined>(Object.entries(errors));
     for (const action of errorActions) {
         if (!action.errors) {
             continue;
         }
-        Object.assign(allErrors, action.errors);
+        for (const [key, error] of Object.entries<string | Errors | null | undefined>(action.errors)) {
+            errorsByKey.set(key, error);
+        }
     }
 
-    // Extract error messages
-    for (const errorValue of Object.values(allErrors)) {
+    // Use object key order so numeric index keys still appear in ascending order when actions add them later.
+    for (const errorValue of Object.values(Object.fromEntries(errorsByKey))) {
         if (!errorValue) {
             continue;
         }
