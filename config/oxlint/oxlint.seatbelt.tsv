@@ -135,7 +135,6 @@
 "../../src/components/FocusableMenuItem.tsx"	"@typescript-eslint/no-deprecated/MenuItem"	1
 "../../src/components/FocusTrap/FocusTrapContainerElement/index.web.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/components/FocusTrap/FocusTrapForScreen/index.web.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../src/components/FocusTrap/FocusTrapForScreen/index.web.tsx"	"unicorn/prefer-array-some"	1
 "../../src/components/Form/FormProvider.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/components/Form/FormProvider.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	2
 "../../src/components/Form/FormProvider.tsx"	"react-hooks/immutability"	2
@@ -273,7 +272,6 @@
 "../../src/components/Rule/RuleTextBase.tsx"	"no-restricted-imports"	1
 "../../src/components/Rule/TextBase.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	2
 "../../src/components/SAMLLoadingIndicator.tsx"	"@typescript-eslint/no-deprecated/fontSize"	1
-"../../src/components/ScreenWrapper/ScreenVisibilityProvider.tsx"	"unicorn/no-useless-spread"	1
 "../../src/components/Search/FilterComponents/AdvancedFilters/DateFilterContent.tsx"	"no-restricted-imports"	1
 "../../src/components/Search/FilterComponents/AmountFilterInput.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolForm"	1
 "../../src/components/Search/FilterComponents/AmountFilterInput.tsx"	"no-restricted-imports"	1
@@ -1495,7 +1493,6 @@
 "../../src/stories/TextInput.stories.tsx"	"react-hooks/set-state-in-effect"	1
 "../../src/styles/index.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/styles/index.ts"	"rulesdir/no-raw-typography"	27
-"../../src/styles/index.ts"	"unicorn/no-useless-spread"	1
 "../../src/styles/theme/utils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/styles/utils/autoCompleteSuggestion/index.web.ts"	"no-restricted-syntax"	1
 "../../src/styles/utils/generators/TooltipStyleUtils/isOverlappingAtTop/index.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
@@ -1761,7 +1758,6 @@
 "../../tests/unit/IOUAmountSubmissionTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/IOUUtilsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	5
 "../../tests/unit/IOUUtilsTest.ts"	"no-restricted-imports"	1
-"../../tests/unit/keyboard/WebKeyboardUtilsTest.ts"	"unicorn/no-useless-spread"	1
 "../../tests/unit/LastVisitedPathOnBackgroundTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../tests/unit/LHNAvatarPipelineTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	7
 "../../tests/unit/LhnSearchPreviewParityTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
