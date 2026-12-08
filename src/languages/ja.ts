@@ -5549,9 +5549,9 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             error: {required: '法的事業体の納税者番号を入力してください。'},
         },
         travelMembers: {
-            headline: '出張を予約できるのは誰ですか？',
-            subtitle: 'このワークスペースで出張を予約できるメンバーを選択してください。メンバーページからいつでも変更できます。',
-            everyone: 'このワークスペースの全員',
+            headline: '誰が出張手配をできますか？',
+            subtitle: 'このワークスペースで旅行を予約できるメンバーを選択してください。メンバーのページからいつでも変更できます。',
+            everyone: 'このワークスペース内の全員',
         },
         nudge: {
             airfareManual:
@@ -11248,10 +11248,10 @@ ${reportName}`,
             `${member} さんの承認ワークフローを、${limit} を超えるレポートを転送するように変更しました（以前は ${previousLimit}）。`,
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `${displayName} さん向けの出張予約を有効にしました` : `${displayName} さんの出張予約をオフにしました`,
-        setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `${memberNames}の出張予約をオフにしました`,
+        setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `${memberNames} さんの出張予約をオフにしました`,
         travelSetupOtherMembers: ({count}: {count: number}) => ({
-            one: `他${count}人`,
-            other: `他${count}人`,
+            one: 'その他1件',
+            other: `その他${count}人`,
         }),
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `${displayName}さんの勤務形態を${newArrangement}（以前は${oldArrangement}）に変更しました`,

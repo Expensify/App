@@ -5596,8 +5596,8 @@ ${amount} per ${merchant} - ${date}`,
             error: {required: 'Inserisci il codice fiscale/partita IVA della tua entità legale.'},
         },
         travelMembers: {
-            headline: 'Chi può prenotare viaggi?',
-            subtitle: 'Scegli chi in questo spazio di lavoro può prenotare viaggi. Puoi cambiarlo in qualsiasi momento dalla pagina Membri.',
+            headline: 'Chi può prenotare i viaggi?',
+            subtitle: 'Scegli chi in questo spazio di lavoro può prenotare i viaggi. Puoi cambiarlo in qualsiasi momento dalla pagina Membri.',
             everyone: 'Tutti in questo spazio di lavoro',
         },
         nudge: {
@@ -11430,10 +11430,10 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             `ha modificato il flusso di approvazione per ${member} per inoltrare i report superiori a ${limit} (in precedenza ${previousLimit})`,
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `ha attivato la prenotazione viaggi per ${displayName}` : `ha disattivato la prenotazione viaggi per ${displayName}`,
-        setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `ha disattivato la prenotazione dei viaggi per ${memberNames}`,
+        setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `ha disattivato la prenotazione viaggi per ${memberNames}`,
         travelSetupOtherMembers: ({count}: {count: number}) => ({
-            one: '1 altra persona',
-            other: `altre ${count} persone`,
+            one: '1 altro',
+            other: `Altri ${count}`,
         }),
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `ha modificato l'accordo di lavoro di ${displayName} in ${newArrangement} (in precedenza ${oldArrangement})`,

@@ -5599,7 +5599,7 @@ ${amount} voor ${merchant} - ${date}`,
         },
         travelMembers: {
             headline: 'Wie kan reizen boeken?',
-            subtitle: 'Kies wie in deze workspace reizen kan boeken. Je kunt dit altijd wijzigen op de pagina Leden.',
+            subtitle: 'Kies wie in deze workspace reizen kan boeken. Je kunt dit op elk moment wijzigen op de pagina Leden.',
             everyone: 'Iedereen in deze workspace',
         },
         nudge: {
@@ -11403,10 +11403,10 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             `heeft de goedkeuringsworkflow voor ${member} gewijzigd om rapporten boven ${limit} door te sturen (voorheen ${previousLimit})`,
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `heeft reisboekingen ingeschakeld voor ${displayName}` : `heeft reisreserveringen uitgezet voor ${displayName}`,
-        setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `heeft reizen boeken uitgeschakeld voor ${memberNames}`,
+        setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `reizen boeken uitgezet voor ${memberNames}`,
         travelSetupOtherMembers: ({count}: {count: number}) => ({
-            one: '1 andere persoon',
-            other: `${count} andere personen`,
+            one: '1 ander',
+            other: `${count} anderen`,
         }),
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `heeft de werkregeling van ${displayName} gewijzigd naar ${newArrangement} (voorheen ${oldArrangement})`,

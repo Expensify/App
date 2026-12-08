@@ -5638,7 +5638,7 @@ ${amount} für ${merchant} – ${date}`,
         },
         travelMembers: {
             headline: 'Wer kann Reisen buchen?',
-            subtitle: 'Wähle aus, wer in diesem Workspace Reisen buchen kann. Du kannst das jederzeit auf der Seite „Mitglieder“ ändern.',
+            subtitle: 'Wählen Sie, wer in diesem Workspace Reisen buchen kann. Sie können dies jederzeit auf der Seite „Mitglieder“ ändern.',
             everyone: 'Alle in diesem Workspace',
         },
         nudge: {
@@ -11490,10 +11490,10 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             `hat den Genehmigungsworkflow für ${member} geändert, um Berichte über ${limit} weiterzuleiten (zuvor ${previousLimit})`,
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `hat Reisebuchung für ${displayName} aktiviert` : `hat Reisebuchung für ${displayName} deaktiviert`,
-        setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `hat Reisebuchungen für ${memberNames} deaktiviert`,
+        setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `Reisebuchungen für ${memberNames} deaktiviert`,
         travelSetupOtherMembers: ({count}: {count: number}) => ({
-            one: '1 weitere Person',
-            other: `${count} weitere Personen`,
+            one: '1 weiteres',
+            other: `${count} weitere`,
         }),
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `hat die Arbeitsregelung von ${displayName} auf ${newArrangement} geändert (zuvor ${oldArrangement})`,

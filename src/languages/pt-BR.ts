@@ -5602,8 +5602,8 @@ ${amount} para ${merchant} - ${date}`,
         },
         travelMembers: {
             headline: 'Quem pode reservar viagens?',
-            subtitle: 'Escolha quem neste espaço de trabalho pode reservar viagens. Você pode alterar isso a qualquer momento na página Membros.',
-            everyone: 'Todos neste espaço de trabalho',
+            subtitle: 'Escolha quem neste workspace pode reservar viagens. Você pode alterar isso a qualquer momento na página Membros.',
+            everyone: 'Todos neste workspace',
         },
         nudge: {
             airfareManual:
@@ -11410,10 +11410,10 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             `alterou o fluxo de aprovação de ${member} para encaminhar relatórios acima de ${limit} (antes ${previousLimit})`,
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `ativou a reserva de viagens para ${displayName}` : `desativou a reserva de viagens para ${displayName}`,
-        setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `desativou a reserva de viagens para ${memberNames}`,
+        setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `desativou a reserva de viagem para ${memberNames}`,
         travelSetupOtherMembers: ({count}: {count: number}) => ({
-            one: `mais ${count} pessoa`,
-            other: `mais ${count} pessoas`,
+            one: '1 outro',
+            other: `${count} outros`,
         }),
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `alterou o regime de trabalho de ${displayName} para ${newArrangement} (antes ${oldArrangement})`,
