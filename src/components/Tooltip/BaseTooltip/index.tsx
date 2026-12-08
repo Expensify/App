@@ -81,7 +81,8 @@ function Tooltip({children, shouldHandleScroll = false, shouldUseNativeHoverEven
 
     const updateTargetPositionOnMouseEnter = (e: React.MouseEvent<HTMLElement>) => {
         updateTargetAndMousePosition(e);
-        targetElement?.props.onMouseEnter?.(e);
+        const onMouseEnter = targetElement?.props.onMouseEnter;
+        onMouseEnter?.(e);
     };
 
     // Skip the tooltip and return the children if the device does not support hovering
