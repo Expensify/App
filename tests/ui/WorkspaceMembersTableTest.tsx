@@ -254,6 +254,7 @@ describe('WorkspaceMembersTable', () => {
             expect(tableRef.current?.getProcessedData().map((item) => item.name)).toEqual(['Zara', 'Adam', 'Mia', 'Ben']);
         });
     });
+
     describe('travel access column', () => {
         it('shows each member travel access in the travel column', async () => {
             // Given one member who can book and one who can't, as the members page builds them
@@ -268,8 +269,8 @@ describe('WorkspaceMembersTable', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then the column header shows, and each row reads out whether that member can book travel
-            expect(screen.getAllByLabelText(TestHelper.translateLocal('workspace.moreFeatures.travel.members.travelAccess')).length).toBeGreaterThan(0);
             const travelAccessLabel = TestHelper.translateLocal('workspace.moreFeatures.travel.members.travelAccess');
+            expect(screen.getAllByLabelText(travelAccessLabel).length).toBeGreaterThan(0);
             expect(screen.getByLabelText(new RegExp(`^Adam,.*${travelAccessLabel}: ${TestHelper.translateLocal('common.yes')}$`))).toBeTruthy();
             expect(screen.getByLabelText(new RegExp(`^Brian,.*${travelAccessLabel}: ${TestHelper.translateLocal('common.no')}$`))).toBeTruthy();
         });
