@@ -27,7 +27,7 @@ import useVerticalBarEdge from '@hooks/useVerticalBarEdge';
 import useWorkspacesTabIndicatorStatus from '@hooks/useWorkspacesTabIndicatorStatus';
 
 import isTabHostFullWidth from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/isTabHostFullWidth';
-import {getTabBarTop} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeTabBarOptions';
+import {getTabBarTop, TAB_BAR_HORIZONTAL_INSET} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeTabBarOptions';
 import useActiveFlatNavItem from '@libs/Navigation/FlatNav/useActiveFlatNavItem';
 import useFlatNavNavigation from '@libs/Navigation/FlatNav/useFlatNavNavigation';
 import useFlatNavSections from '@libs/Navigation/FlatNav/useFlatNavSections';
@@ -191,7 +191,7 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName}: 
             >
                 <NativeDrivenAnimated.View
                     style={[
-                        styles.moreMenuCard(hasVerticalBar ? bottomInset : 0, cardLeftInset, cardRightInset, areaSideInsets.left, areaSideInsets.right),
+                        styles.moreMenuCard(hasVerticalBar ? bottomInset : 0, TAB_BAR_HORIZONTAL_INSET, cardLeftInset, cardRightInset, areaSideInsets.left, areaSideInsets.right),
                         styles.moreMenuCardTransformOrigin,
                         isFloatingButtonGlassAvailable && styles.moreMenuCardGlass,
                         styles.moreMenuCardPadding,
@@ -232,6 +232,7 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName}: 
                                                 <StatusIndicator
                                                     color={indicatorColor}
                                                     borderColor={getMoreMenuRowBackgroundColor(item.isActive, isPressed, theme)}
+                                                    shouldHideStroke={isFloatingButtonGlassAvailable}
                                                     testID={`MoreMenuItemStatusIndicator-${item.id}`}
                                                 />
                                             )}

@@ -28,6 +28,9 @@ const getFloatingButtonsBottom = (bottomInset: number) => variables.iosNativeTab
 /** Distance from the bottom of the window to the top edge of the bar, which the floating buttons rest on. */
 const getTabBarTop = getFloatingButtonsBottom;
 
+/** Distance from each side of the window to the side of the bar. */
+const TAB_BAR_HORIZONTAL_INSET = variables.iosNativeTabBarEdgeInset;
+
 const TAB_ICON_LAYOUT: TabIconLayout = {
     glyphSize: variables.iconNativeTabBarIOS,
     iconBoxSize: variables.nativeTabIconBoxIOS,
@@ -121,4 +124,4 @@ function useNativeTabBarOptions({shouldShowNativeTabBar, isTabBarVertical, dotCo
 }
 
 export default useNativeTabBarOptions;
-export {getFloatingButtonsBottom, getTabBarTop};
+export {getFloatingButtonsBottom, getTabBarTop, TAB_BAR_HORIZONTAL_INSET};

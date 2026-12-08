@@ -19,4 +19,3 @@ function getMoreMenuAreaSideInsets(verticalBarEdge: VerticalBarEdge, leftInset: 
 }
 
 export default getMoreMenuAreaSideInsets;
-export type {MoreMenuAreaSideInsets};

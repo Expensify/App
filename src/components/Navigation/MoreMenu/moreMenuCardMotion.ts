@@ -10,7 +10,7 @@ import variables from '@styles/variables';
 import {Easing, Animated as NativeDrivenAnimated} from 'react-native';
 
 // The exit starts at full speed, so it answers the tap at once, and slows into the fade at its end.
-const EXIT_EASING = Easing.out(Easing.cubic);
+const EXIT_EASING = Easing.out((progress) => Easing.cubic(progress));
 
 // The pose the exit ends in sits just short of 0, so the exit and the entry each keep their own pose at 0.
 const EXIT_END = 0.001;

@@ -6977,6 +6977,14 @@ const staticStyles = (theme: ThemeColors) =>
             width: 12,
             zIndex: 10,
         },
+        // Keeps the dot where the fill of navigationTabBarStatusIndicator sits inside its stroke.
+        navigationTabBarStatusIndicatorWithoutStroke: {
+            borderWidth: 0,
+            right: 0,
+            top: -1,
+            height: 8,
+            width: 8,
+        },
         modalStackNavigatorContainer: toViewStyle({
             height: '100%',
             right: 0,
@@ -7467,11 +7475,12 @@ const dynamicStyles = (theme: ThemeColors) =>
                 justifyContent: 'flex-end',
             }) satisfies ViewStyle,
 
-        // The area the card sits in can already keep out of a side inset, so the card's margins count from the area's edges.
-        moreMenuCard: (bottomOffset: number, leftInset: number, rightInset: number, areaLeftInset: number, areaRightInset: number) =>
+        // The card is as wide as the bar under it. The area the card sits in can already keep out of a side inset, so the card's
+        // margins count from the area's edges.
+        moreMenuCard: (bottomOffset: number, tabBarInset: number, leftInset: number, rightInset: number, areaLeftInset: number, areaRightInset: number) =>
             ({
-                marginLeft: Math.max(variables.floatingTabBarHorizontalInset, leftInset) - areaLeftInset,
-                marginRight: Math.max(variables.floatingTabBarHorizontalInset, rightInset) - areaRightInset,
+                marginLeft: Math.max(tabBarInset, leftInset) - areaLeftInset,
+                marginRight: Math.max(tabBarInset, rightInset) - areaRightInset,
                 marginBottom: bottomOffset + variables.moreMenuCardGap,
                 borderRadius: variables.componentBorderRadiusCard,
                 backgroundColor: theme.componentBG,

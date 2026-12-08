@@ -184,6 +184,8 @@ export default {
     nativeTabIconTrailingInsetIOSLandscape: 8,
     /** Space between the screen edge and the first tab of the iOS 26 floating tab bar. */
     iosNativeTabBarHorizontalInset: 25,
+    /** Space between the screen edge and the edge of the iOS 26 floating tab bar, as UIKit draws it on an iPhone 17. */
+    iosNativeTabBarEdgeInset: 21,
     // UITabBar sizes its items to their icons and gives the selected pill a minimum width, so a label as wide as an even
     // share of the bar lets that pill reach over the label next to it.
     iosNativeTabBarLabelInset: 8,

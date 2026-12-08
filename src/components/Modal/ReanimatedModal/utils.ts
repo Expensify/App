@@ -114,4 +114,4 @@ function getModalOutAnimation(animationType: AnimationOut, fadeOpacity: number =
     }
 }
 
-export {getModalInAnimation, getModalOutAnimation, getModalInAnimationStyle, easing, cssEasing, EASING_CONTROL_POINTS};
+export {getModalInAnimation, getModalOutAnimation, getModalInAnimationStyle, easing, cssEasing};

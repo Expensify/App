@@ -19,6 +19,9 @@ const getFloatingButtonsBottom = (bottomInset: number) => variables.androidNativ
 /** Distance from the bottom of the window to the top edge of the bar. */
 const getTabBarTop = (bottomInset: number) => variables.androidNativeTabBarHeight + bottomInset;
 
+/** Material's bar spans the window. */
+const TAB_BAR_HORIZONTAL_INSET = 0;
+
 /**
  * Material draws each icon in its icon slot, with a label of its own. The status dot is drawn into the icon rather than
  * as a Material badge, because RNScreens paints every badge in the badge color of the selected tab. The More chevron
@@ -66,4 +69,4 @@ function useNativeTabBarOptions({shouldShowNativeTabBar, dotColors, tabLabels}: 
 }
 
 export default useNativeTabBarOptions;
-export {getFloatingButtonsBottom, getTabBarTop};
+export {getFloatingButtonsBottom, getTabBarTop, TAB_BAR_HORIZONTAL_INSET};
