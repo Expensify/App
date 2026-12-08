@@ -1,5 +1,5 @@
-import * as NativeLegacyHostHop from '@libs/LegacyHostHop/index.native';
-import type * as WebLegacyHostHop from '@libs/LegacyHostHop/index.ts';
+import * as NativeSharedProductHostRedirect from '@libs/SharedProductHostRedirect/index.native';
+import type * as WebSharedProductHostRedirect from '@libs/SharedProductHostRedirect/index.ts';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -12,7 +12,7 @@ import Onyx from 'react-native-onyx';
 import interceptWindowNavigation from '../utils/interceptWindowNavigation';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
-const LEGACY_ORIGIN = 'https://dev.new.expensify.com:8082';
+const OWN_HOST_ORIGIN = 'https://dev.new.expensify.com:8082';
 const SHARED_ORIGIN = 'https://expensify.com.dev';
 
 const mockGetShortLivedAuthToken = jest.fn<Promise<string | undefined>, []>();
@@ -38,7 +38,7 @@ jest.mock('@libs/NetworkState', () => ({getIsOffline: () => mockIsOffline}));
 jest.mock('@userActions/PersistedRequests', () => ({getAllIncludingOngoing: () => mockInMemoryRequests, waitForInitialization: () => mockWaitForPersistedRequests()}));
 jest.mock('@libs/Log', () => ({__esModule: true, default: {info: jest.fn(), hmmm: jest.fn()}}));
 
-const {shouldHopToSharedHost, hopToSharedHost} = jest.requireActual<typeof WebLegacyHostHop>('@libs/LegacyHostHop/index.ts');
+const {shouldRedirectToSharedProductHost, redirectToSharedProductHost} = jest.requireActual<typeof WebSharedProductHostRedirect>('@libs/SharedProductHostRedirect/index.ts');
 
 const SIGNED_IN_SESSION: Session = {authToken: 'authToken', email: 'user+beta@example.com', accountID: 1};
 const EXPERIENCE_VALUES = [CONST.EXPERIENCE_COOKIE.VALUES.NEW, CONST.EXPERIENCE_COOKIE.VALUES.CLASSIC];
@@ -78,7 +78,7 @@ beforeEach(async () => {
     mockWaitForPersistedRequests.mockResolvedValue(undefined);
     mockWaitForIdle.mockResolvedValue(undefined);
     mockGetShortLivedAuthToken.mockResolvedValue('short+lived/token');
-    arrangeLocation(`${LEGACY_ORIGIN}/r/123?foo=bar#hash`);
+    arrangeLocation(`${OWN_HOST_ORIGIN}/r/123?foo=bar#hash`);
     arrangeCookies('other=1; experience=new');
 });
 
@@ -90,17 +90,17 @@ afterEach(() => {
     setDocumentURL(realURL);
 });
 
-describe('LegacyHostHop', () => {
-    describe('shouldHopToSharedHost', () => {
-        it.each(EXPERIENCE_VALUES)('hops on the legacy host with experience=%s', (value) => {
-            // Given a page on the legacy host in a browser with either experience value
+describe('SharedProductHostRedirect', () => {
+    describe('shouldRedirectToSharedProductHost', () => {
+        it.each(EXPERIENCE_VALUES)('redirects on the New Expensify host with experience=%s', (value) => {
+            // Given a page on New Expensify's own host in a browser with either experience value
             arrangeCookies(`experience=${value}`);
 
-            // When startup asks whether to hop
-            const shouldHop = shouldHopToSharedHost();
+            // When startup asks whether to redirect
+            const shouldRedirect = shouldRedirectToSharedProductHost();
 
-            // Then it hops, since the cookie marks a browser that uses the shared host whichever product it prefers
-            expect(shouldHop).toBe(true);
+            // Then it redirects, since the cookie marks a browser that uses the shared host whichever product it prefers
+            expect(shouldRedirect).toBe(true);
         });
 
         it.each([
@@ -111,83 +111,83 @@ describe('LegacyHostHop', () => {
             // Given a browser without a valid experience cookie
             arrangeCookies(cookies);
 
-            // When startup asks whether to hop
-            const shouldHop = shouldHopToSharedHost();
+            // When startup asks whether to redirect
+            const shouldRedirect = shouldRedirectToSharedProductHost();
 
             // Then it stays, because only browsers with the cookie use the shared host
-            expect(shouldHop).toBe(false);
+            expect(shouldRedirect).toBe(false);
         });
 
         it.each([
             ['the shared host', `${SHARED_ORIGIN}/r/123`],
-            ['another port of the legacy host', 'https://dev.new.expensify.com:8083/r/123'],
+            ['another port of the New Expensify host', 'https://dev.new.expensify.com:8083/r/123'],
             ['an unrelated host', 'http://localhost/r/123'],
         ])('stays on %s', (_, href) => {
-            // Given a page on a host other than the legacy one
+            // Given a page on a host other than New Expensify's own host
             arrangeLocation(href);
 
-            // When startup asks whether to hop
-            const shouldHop = shouldHopToSharedHost();
+            // When startup asks whether to redirect
+            const shouldRedirect = shouldRedirectToSharedProductHost();
 
-            // Then it stays, because only the legacy host moves pages
-            expect(shouldHop).toBe(false);
+            // Then it stays, because only New Expensify's own host moves pages
+            expect(shouldRedirect).toBe(false);
         });
 
         it('stays while the router brake cookie is set', () => {
             // Given the router asked this browser to stay off the shared host
             arrangeCookies('experience=new; hybridWebClassicHost=www');
 
-            // When startup asks whether to hop
-            const shouldHop = shouldHopToSharedHost();
+            // When startup asks whether to redirect
+            const shouldRedirect = shouldRedirectToSharedProductHost();
 
             // Then it stays, so the router and the App don't send the browser back and forth
-            expect(shouldHop).toBe(false);
+            expect(shouldRedirect).toBe(false);
         });
 
         it('stays while the browser is offline', () => {
             // Given a browser that reports it has no network
             arrangeBrowserOffline();
 
-            // When startup asks whether to hop
-            const shouldHop = shouldHopToSharedHost();
+            // When startup asks whether to redirect
+            const shouldRedirect = shouldRedirectToSharedProductHost();
 
             // Then it stays, because the shared host can't load while the cached app on this host can
-            expect(shouldHop).toBe(false);
+            expect(shouldRedirect).toBe(false);
         });
 
-        it('stays when this tab hopped within the guard duration', () => {
+        it('stays when this tab redirected within the guard duration', () => {
             // Given this tab left for the shared host shortly before
-            sessionStorage.setItem(CONST.SESSION_STORAGE_KEYS.SHARED_HOST_HOP, String(Date.now() - CONST.LEGACY_HOST_HOP.TAB_GUARD_DURATION_MS + 1000));
+            sessionStorage.setItem(CONST.SESSION_STORAGE_KEYS.SHARED_PRODUCT_HOST_REDIRECT, String(Date.now() - CONST.SHARED_PRODUCT_HOST_REDIRECT.TAB_GUARD_DURATION_MS + 1000));
 
-            // When startup asks whether to hop
-            const shouldHop = shouldHopToSharedHost();
+            // When startup asks whether to redirect
+            const shouldRedirect = shouldRedirectToSharedProductHost();
 
-            // Then it stays, because the shared host sent the page back and hopping again would loop
-            expect(shouldHop).toBe(false);
+            // Then it stays, because the shared host sent the page back and redirecting again would loop
+            expect(shouldRedirect).toBe(false);
         });
 
-        it('hops again once the guard duration has passed', () => {
+        it('redirects again once the guard duration has passed', () => {
             // Given this tab left for the shared host long ago
-            sessionStorage.setItem(CONST.SESSION_STORAGE_KEYS.SHARED_HOST_HOP, String(Date.now() - CONST.LEGACY_HOST_HOP.TAB_GUARD_DURATION_MS - 1));
+            sessionStorage.setItem(CONST.SESSION_STORAGE_KEYS.SHARED_PRODUCT_HOST_REDIRECT, String(Date.now() - CONST.SHARED_PRODUCT_HOST_REDIRECT.TAB_GUARD_DURATION_MS - 1));
 
-            // When startup asks whether to hop
-            const shouldHop = shouldHopToSharedHost();
+            // When startup asks whether to redirect
+            const shouldRedirect = shouldRedirectToSharedProductHost();
 
-            // Then it hops, because an old mark doesn't mean a loop
-            expect(shouldHop).toBe(true);
+            // Then it redirects, because an old mark doesn't mean a loop
+            expect(shouldRedirect).toBe(true);
         });
 
-        it('hops when the tab mark is not a timestamp and replaces it', async () => {
+        it('redirects when the tab mark is not a timestamp and replaces it', async () => {
             // Given a tab mark that isn't a timestamp
-            sessionStorage.setItem(CONST.SESSION_STORAGE_KEYS.SHARED_HOST_HOP, 'abc');
+            sessionStorage.setItem(CONST.SESSION_STORAGE_KEYS.SHARED_PRODUCT_HOST_REDIRECT, 'abc');
 
-            // When a signed out page hops
-            const hop = hopToSharedHost(undefined);
+            // When a signed out page redirects
+            const redirect = redirectToSharedProductHost(undefined);
 
             // Then it moves and stores a timestamp, so a page sent back still stays
-            await expect(hop).resolves.toBe(true);
-            expect(sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.SHARED_HOST_HOP)).toMatch(/^\d+$/);
-            expect(shouldHopToSharedHost()).toBe(false);
+            await expect(redirect).resolves.toBe(true);
+            expect(sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.SHARED_PRODUCT_HOST_REDIRECT)).toMatch(/^\d+$/);
+            expect(shouldRedirectToSharedProductHost()).toBe(false);
         });
 
         it('stays when sessionStorage throws', () => {
@@ -196,63 +196,63 @@ describe('LegacyHostHop', () => {
                 throw new Error('blocked');
             });
 
-            // When startup asks whether to hop
-            const shouldHop = shouldHopToSharedHost();
+            // When startup asks whether to redirect
+            const shouldRedirect = shouldRedirectToSharedProductHost();
 
             // Then it stays, because without the tab mark a loop can't be ruled out
-            expect(shouldHop).toBe(false);
+            expect(shouldRedirect).toBe(false);
         });
 
-        it('never hops on native', async () => {
+        it('never redirects on native', async () => {
             // Given the native implementation
 
-            // When startup asks whether to hop and tries to hop
-            const shouldHop = NativeLegacyHostHop.shouldHopToSharedHost();
-            const hop = NativeLegacyHostHop.hopToSharedHost(SIGNED_IN_SESSION);
+            // When startup asks whether to redirect and tries to redirect
+            const shouldRedirect = NativeSharedProductHostRedirect.shouldRedirectToSharedProductHost();
+            const redirect = NativeSharedProductHostRedirect.redirectToSharedProductHost(SIGNED_IN_SESSION);
 
             // Then nothing moves, because native apps don't run on a web host
-            expect(shouldHop).toBe(false);
-            await expect(hop).resolves.toBe(false);
+            expect(shouldRedirect).toBe(false);
+            await expect(redirect).resolves.toBe(false);
         });
     });
 
-    describe('hopToSharedHost', () => {
+    describe('redirectToSharedProductHost', () => {
         it.each(EXPERIENCE_VALUES)('moves a signed out page to the same path on the shared host with experience=%s', async (value) => {
             // Given a signed out page in a browser with either experience value
             arrangeCookies(`experience=${value}`);
 
-            // When the page hops
-            const hop = hopToSharedHost(undefined);
+            // When the page redirects
+            const redirect = redirectToSharedProductHost(undefined);
 
             // Then it moves as it is, because there is no session to carry over
-            await expect(hop).resolves.toBe(true);
+            await expect(redirect).resolves.toBe(true);
             expect(mockReplace).toHaveBeenCalledWith(`${SHARED_ORIGIN}/r/123?foo=bar#hash`);
             expect(mockGetShortLivedAuthToken).not.toHaveBeenCalled();
-            expect(sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.SHARED_HOST_HOP)).not.toBeNull();
+            expect(sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.SHARED_PRODUCT_HOST_REDIRECT)).not.toBeNull();
         });
 
         it('moves an anonymous session without a token', async () => {
             // Given an anonymous session used to view a public room
             const session: Session = {authToken: 'anon', authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS};
 
-            // When the page hops
-            const hop = hopToSharedHost(session);
+            // When the page redirects
+            const redirect = redirectToSharedProductHost(session);
 
             // Then it moves as it is, because an anonymous session has no account to carry over
-            await expect(hop).resolves.toBe(true);
+            await expect(redirect).resolves.toBe(true);
             expect(mockReplace).toHaveBeenCalledWith(`${SHARED_ORIGIN}/r/123?foo=bar#hash`);
             expect(mockGetShortLivedAuthToken).not.toHaveBeenCalled();
         });
 
         it('forwards a /transition link as it is', async () => {
             // Given a /transition link that already carries its own token
-            arrangeLocation(`${LEGACY_ORIGIN}/transition?shortLivedAuthToken=abc&email=a%40b.com&exitTo=r%2F1`);
+            arrangeLocation(`${OWN_HOST_ORIGIN}/transition?shortLivedAuthToken=abc&email=a%40b.com&exitTo=r%2F1`);
 
-            // When a signed in page hops
-            const hop = hopToSharedHost(SIGNED_IN_SESSION);
+            // When a signed in page redirects
+            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
 
             // Then the link moves unchanged and no second token is fetched
-            await expect(hop).resolves.toBe(true);
+            await expect(redirect).resolves.toBe(true);
             expect(mockReplace).toHaveBeenCalledWith(`${SHARED_ORIGIN}/transition?shortLivedAuthToken=abc&email=a%40b.com&exitTo=r%2F1`);
             expect(mockGetShortLivedAuthToken).not.toHaveBeenCalled();
         });
@@ -261,11 +261,11 @@ describe('LegacyHostHop', () => {
             // Given a signed in page in a browser with either experience value
             arrangeCookies(`experience=${value}`);
 
-            // When the page hops
-            const hop = hopToSharedHost(SIGNED_IN_SESSION);
+            // When the page redirects
+            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
 
             // Then the token is fetched after the queue drains, and the page moves through /transition to the same path
-            await expect(hop).resolves.toBe(true);
+            await expect(redirect).resolves.toBe(true);
             expect(mockWaitForIdle.mock.invocationCallOrder.at(0)).toBeLessThan(mockGetShortLivedAuthToken.mock.invocationCallOrder.at(0) ?? 0);
             const url = getNavigatedURL();
             expect(url.origin + url.pathname).toBe(`${SHARED_ORIGIN}/transition`);
@@ -276,10 +276,10 @@ describe('LegacyHostHop', () => {
 
         it('leaves out exitTo for the root path', async () => {
             // Given a signed in page at the root path
-            arrangeLocation(`${LEGACY_ORIGIN}/`);
+            arrangeLocation(`${OWN_HOST_ORIGIN}/`);
 
-            // When the page hops
-            await hopToSharedHost(SIGNED_IN_SESSION);
+            // When the page redirects
+            await redirectToSharedProductHost(SIGNED_IN_SESSION);
 
             // Then the transition URL has no exitTo, so the shared host opens its default page
             expect(getNavigatedURL().searchParams.has('exitTo')).toBe(false);
@@ -292,24 +292,24 @@ describe('LegacyHostHop', () => {
             // Given the token request returns no usable token
             mockGetShortLivedAuthToken.mockResolvedValue(token);
 
-            // When a signed in page hops
-            const hop = hopToSharedHost(SIGNED_IN_SESSION);
+            // When a signed in page redirects
+            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
 
             // Then it stays, and the tab mark stops a retry on every reload
-            await expect(hop).resolves.toBe(false);
+            await expect(redirect).resolves.toBe(false);
             expect(mockReplace).not.toHaveBeenCalled();
-            expect(shouldHopToSharedHost()).toBe(false);
+            expect(shouldRedirectToSharedProductHost()).toBe(false);
         });
 
         it('stays when queued requests remain after waiting', async () => {
             // Given a write that is still queued after the queue went idle
             mockInMemoryRequests = [{command: 'AddComment'}];
 
-            // When a signed in page hops
-            const hop = hopToSharedHost(SIGNED_IN_SESSION);
+            // When a signed in page redirects
+            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
 
             // Then it stays without a token, because leaving would drop the write
-            await expect(hop).resolves.toBe(false);
+            await expect(redirect).resolves.toBe(false);
             expect(mockGetShortLivedAuthToken).not.toHaveBeenCalled();
             expect(mockReplace).not.toHaveBeenCalled();
         });
@@ -321,11 +321,11 @@ describe('LegacyHostHop', () => {
                 return Promise.resolve('short+lived/token');
             });
 
-            // When a signed in page hops
-            const hop = hopToSharedHost(SIGNED_IN_SESSION);
+            // When a signed in page redirects
+            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
 
             // Then it stays, because leaving would drop the write
-            await expect(hop).resolves.toBe(false);
+            await expect(redirect).resolves.toBe(false);
             expect(mockReplace).not.toHaveBeenCalled();
         });
 
@@ -336,11 +336,11 @@ describe('LegacyHostHop', () => {
                 return Promise.resolve('short+lived/token');
             });
 
-            // When a signed in page hops
-            const hop = hopToSharedHost(SIGNED_IN_SESSION);
+            // When a signed in page redirects
+            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
 
             // Then it stays, because the shared host may not open offline
-            await expect(hop).resolves.toBe(false);
+            await expect(redirect).resolves.toBe(false);
             expect(mockReplace).not.toHaveBeenCalled();
         });
 
@@ -353,8 +353,8 @@ describe('LegacyHostHop', () => {
                 }),
             );
 
-            // When a signed in page hops
-            const hop = hopToSharedHost(SIGNED_IN_SESSION);
+            // When a signed in page redirects
+            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
             await Promise.resolve();
 
             // Then it doesn't look at the queue yet
@@ -365,48 +365,48 @@ describe('LegacyHostHop', () => {
             finishLoading();
 
             // Then it stays, because the stored write hasn't been sent
-            await expect(hop).resolves.toBe(false);
+            await expect(redirect).resolves.toBe(false);
             expect(mockGetShortLivedAuthToken).not.toHaveBeenCalled();
         });
 
         it.each([
-            ['a signed out page', undefined, `${LEGACY_ORIGIN}/r/123`],
-            ['an anonymous session', {authToken: 'anon', authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS}, `${LEGACY_ORIGIN}/r/123`],
-            ['a /transition link', SIGNED_IN_SESSION, `${LEGACY_ORIGIN}/transition?shortLivedAuthToken=abc`],
-            ['a signed in page', SIGNED_IN_SESSION, `${LEGACY_ORIGIN}/r/123`],
+            ['a signed out page', undefined, `${OWN_HOST_ORIGIN}/r/123`],
+            ['an anonymous session', {authToken: 'anon', authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS}, `${OWN_HOST_ORIGIN}/r/123`],
+            ['a /transition link', SIGNED_IN_SESSION, `${OWN_HOST_ORIGIN}/transition?shortLivedAuthToken=abc`],
+            ['a signed in page', SIGNED_IN_SESSION, `${OWN_HOST_ORIGIN}/r/123`],
         ])('stays with %s while the App is offline', async (_, session: Session | undefined, href) => {
             // Given the App knows it is offline while the browser still reports a network
             arrangeLocation(href);
             mockIsOffline = true;
 
-            // When the page hops
-            const hop = hopToSharedHost(session);
+            // When the page redirects
+            const redirect = redirectToSharedProductHost(session);
 
-            // Then it stays without waiting for the queue or marking the tab, so the hop can happen once the App is back online
-            await expect(hop).resolves.toBe(false);
+            // Then it stays without waiting for the queue or marking the tab, so the redirect can happen once the App is back online
+            await expect(redirect).resolves.toBe(false);
             expect(mockWaitForIdle).not.toHaveBeenCalled();
             expect(mockGetShortLivedAuthToken).not.toHaveBeenCalled();
             expect(mockReplace).not.toHaveBeenCalled();
-            expect(sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.SHARED_HOST_HOP)).toBeNull();
+            expect(sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.SHARED_PRODUCT_HOST_REDIRECT)).toBeNull();
         });
 
         it.each([
-            ['a signed out page', undefined, `${LEGACY_ORIGIN}/r/123`],
-            ['an anonymous session', {authToken: 'anon', authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS}, `${LEGACY_ORIGIN}/r/123`],
-            ['a /transition link', SIGNED_IN_SESSION, `${LEGACY_ORIGIN}/transition?shortLivedAuthToken=abc`],
-            ['a signed in page', SIGNED_IN_SESSION, `${LEGACY_ORIGIN}/r/123`],
+            ['a signed out page', undefined, `${OWN_HOST_ORIGIN}/r/123`],
+            ['an anonymous session', {authToken: 'anon', authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS}, `${OWN_HOST_ORIGIN}/r/123`],
+            ['a /transition link', SIGNED_IN_SESSION, `${OWN_HOST_ORIGIN}/transition?shortLivedAuthToken=abc`],
+            ['a signed in page', SIGNED_IN_SESSION, `${OWN_HOST_ORIGIN}/r/123`],
         ])('stays with %s while the browser is offline', async (_, session: Session | undefined, href) => {
             // Given a browser that reports it has no network before the App knows its own network state
             arrangeLocation(href);
             arrangeBrowserOffline();
 
-            // When the page hops
-            const hop = hopToSharedHost(session);
+            // When the page redirects
+            const redirect = redirectToSharedProductHost(session);
 
-            // Then it stays on the cached app here without marking the tab, so the hop can happen once the browser is back online
-            await expect(hop).resolves.toBe(false);
+            // Then it stays on the cached app here without marking the tab, so the redirect can happen once the browser is back online
+            await expect(redirect).resolves.toBe(false);
             expect(mockReplace).not.toHaveBeenCalled();
-            expect(sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.SHARED_HOST_HOP)).toBeNull();
+            expect(sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.SHARED_PRODUCT_HOST_REDIRECT)).toBeNull();
         });
 
         it('moves a signed in page when the auth token is renewed for the same account while the token is fetched', async () => {
@@ -416,11 +416,11 @@ describe('LegacyHostHop', () => {
                 return 'short+lived/token';
             });
 
-            // When a signed in page hops
-            const hop = hopToSharedHost(SIGNED_IN_SESSION);
+            // When a signed in page redirects
+            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
 
             // Then it still moves, because a renewed token belongs to the account that passed the checks
-            await expect(hop).resolves.toBe(true);
+            await expect(redirect).resolves.toBe(true);
             expect(getNavigatedURL().searchParams.get('shortLivedAuthToken')).toBe('short+lived/token');
         });
 
@@ -432,8 +432,8 @@ describe('LegacyHostHop', () => {
                 return {unsubscribe: () => {}};
             });
 
-            // When a signed in page hops and the queue has drained
-            const hop = hopToSharedHost(SIGNED_IN_SESSION);
+            // When a signed in page redirects and the queue has drained
+            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
             await waitForBatchedUpdates();
 
             // Then the token is not requested yet, because the request could be sent with a session the watch never sees
@@ -443,19 +443,19 @@ describe('LegacyHostHop', () => {
             deliverSession(SIGNED_IN_SESSION);
 
             // Then the token is requested and the page moves
-            await expect(hop).resolves.toBe(true);
+            await expect(redirect).resolves.toBe(true);
             expect(mockGetShortLivedAuthToken).toHaveBeenCalledTimes(1);
         });
 
         it('does not request a token when the live session is already a Copilot session', async () => {
-            // Given the live session became a Copilot session before the hop started watching it
+            // Given the live session became a Copilot session before the redirect started watching it
             await Onyx.set(ONYXKEYS.SESSION, {...SIGNED_IN_SESSION, authToken: 'delegateAuthToken', authTokenType: CONST.AUTH_TOKEN_TYPES.DELEGATE});
 
-            // When a page hops with the session it captured earlier
-            const hop = hopToSharedHost(SIGNED_IN_SESSION);
+            // When a page redirects with the session it captured earlier
+            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
 
             // Then it stays without sending the request, since the server would answer with the Copilot session's long-lived token
-            await expect(hop).resolves.toBe(false);
+            await expect(redirect).resolves.toBe(false);
             expect(mockGetShortLivedAuthToken).not.toHaveBeenCalled();
         });
 
@@ -464,11 +464,11 @@ describe('LegacyHostHop', () => {
             const session: Session = {authToken: 'authToken', email: 'user+beta@example.com'};
             await Onyx.set(ONYXKEYS.SESSION, session);
 
-            // When the page hops
-            const hop = hopToSharedHost(session);
+            // When the page redirects
+            const redirect = redirectToSharedProductHost(session);
 
             // Then it stays, because the account behind the token can't be confirmed
-            await expect(hop).resolves.toBe(false);
+            await expect(redirect).resolves.toBe(false);
             expect(mockReplace).not.toHaveBeenCalled();
         });
 
@@ -480,11 +480,11 @@ describe('LegacyHostHop', () => {
                 return 'delegateLongLivedToken';
             });
 
-            // When a signed in page hops
-            const hop = hopToSharedHost(SIGNED_IN_SESSION);
+            // When a signed in page redirects
+            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
 
             // Then it stays, because the server answers a Copilot session with its long-lived token, which must never reach a URL
-            await expect(hop).resolves.toBe(false);
+            await expect(redirect).resolves.toBe(false);
             expect(mockReplace).not.toHaveBeenCalled();
         });
 
@@ -501,11 +501,11 @@ describe('LegacyHostHop', () => {
                 return 'short+lived/token';
             });
 
-            // When a signed in page hops
-            const hop = hopToSharedHost(SIGNED_IN_SESSION);
+            // When a signed in page redirects
+            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
 
             // Then it stays, because the token may belong to a session that never passed the checks
-            await expect(hop).resolves.toBe(false);
+            await expect(redirect).resolves.toBe(false);
             expect(mockReplace).not.toHaveBeenCalled();
         });
 
@@ -538,12 +538,12 @@ describe('LegacyHostHop', () => {
             jest.useFakeTimers();
             arrange();
 
-            // When a signed in page hops, and the timeout passes if it is still waiting
-            const hop = hopToSharedHost(SIGNED_IN_SESSION);
-            await jest.advanceTimersByTimeAsync(CONST.LEGACY_HOST_HOP.TIMEOUT_MS);
+            // When a signed in page redirects, and the timeout passes if it is still waiting
+            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
+            await jest.advanceTimersByTimeAsync(CONST.SHARED_PRODUCT_HOST_REDIRECT.TIMEOUT_MS);
 
-            // Then the watch is stopped on the way out, so the subscription never outlives the hop
-            await expect(hop).resolves.toBe(isLeaving);
+            // Then the watch is stopped on the way out, so the subscription never outlives the redirect
+            await expect(redirect).resolves.toBe(isLeaving);
             expect(unsubscribe).toHaveBeenCalledTimes(1);
         });
 
@@ -552,12 +552,12 @@ describe('LegacyHostHop', () => {
             jest.useFakeTimers();
             mockWaitForIdle.mockReturnValue(new Promise(() => {}));
 
-            // When a signed in page hops and the timeout passes
-            const hop = hopToSharedHost(SIGNED_IN_SESSION);
-            jest.advanceTimersByTime(CONST.LEGACY_HOST_HOP.TIMEOUT_MS);
+            // When a signed in page redirects and the timeout passes
+            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
+            jest.advanceTimersByTime(CONST.SHARED_PRODUCT_HOST_REDIRECT.TIMEOUT_MS);
 
             // Then it stays, so a slow queue never holds startup
-            await expect(hop).resolves.toBe(false);
+            await expect(redirect).resolves.toBe(false);
             expect(mockGetShortLivedAuthToken).not.toHaveBeenCalled();
             expect(mockReplace).not.toHaveBeenCalled();
         });
@@ -572,10 +572,10 @@ describe('LegacyHostHop', () => {
                 }),
             );
 
-            // When a signed in page hops and the timeout passes
-            const hop = hopToSharedHost(SIGNED_IN_SESSION);
-            await jest.advanceTimersByTimeAsync(CONST.LEGACY_HOST_HOP.TIMEOUT_MS);
-            await expect(hop).resolves.toBe(false);
+            // When a signed in page redirects and the timeout passes
+            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
+            await jest.advanceTimersByTimeAsync(CONST.SHARED_PRODUCT_HOST_REDIRECT.TIMEOUT_MS);
+            await expect(redirect).resolves.toBe(false);
             expect(mockGetShortLivedAuthToken).toHaveBeenCalledTimes(1);
 
             // When the token finally arrives
@@ -593,14 +593,14 @@ describe('LegacyHostHop', () => {
         ])('stays in a %s session without marking the tab', async (_, session: Session) => {
             // Given a session whose token request fails or returns a long-lived token
 
-            // When the page hops
-            const hop = hopToSharedHost(session);
+            // When the page redirects
+            const redirect = redirectToSharedProductHost(session);
 
-            // Then it stays without asking for a token, and leaves the tab free to hop in a later session
-            await expect(hop).resolves.toBe(false);
+            // Then it stays without asking for a token, and leaves the tab free to redirect in a later session
+            await expect(redirect).resolves.toBe(false);
             expect(mockReplace).not.toHaveBeenCalled();
             expect(mockGetShortLivedAuthToken).not.toHaveBeenCalled();
-            expect(sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.SHARED_HOST_HOP)).toBeNull();
+            expect(sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.SHARED_PRODUCT_HOST_REDIRECT)).toBeNull();
         });
 
         it.each([
@@ -608,28 +608,28 @@ describe('LegacyHostHop', () => {
             ['while the brake cookie is set', () => arrangeCookies('experience=new; hybridWebClassicHost=www')],
             ['on the shared host', () => arrangeLocation(`${SHARED_ORIGIN}/r/123`)],
         ])('does nothing %s', async (_, arrange) => {
-            // Given a page that shouldn't hop
+            // Given a page that shouldn't redirect
             arrange();
 
-            // When the page hops
-            const hop = hopToSharedHost(SIGNED_IN_SESSION);
+            // When the page redirects
+            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
 
             // Then nothing happens and the tab stays unmarked
-            await expect(hop).resolves.toBe(false);
+            await expect(redirect).resolves.toBe(false);
             expect(mockReplace).not.toHaveBeenCalled();
             expect(mockWaitForIdle).not.toHaveBeenCalled();
-            expect(sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.SHARED_HOST_HOP)).toBeNull();
+            expect(sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.SHARED_PRODUCT_HOST_REDIRECT)).toBeNull();
         });
 
-        it('hops only once per tab', async () => {
-            // Given a page that has already hopped
-            await hopToSharedHost(undefined);
+        it('redirects only once per tab', async () => {
+            // Given a page that has already redirected
+            await redirectToSharedProductHost(undefined);
 
-            // When it tries to hop again
-            const secondHop = hopToSharedHost(undefined);
+            // When it tries to redirect again
+            const secondRedirect = redirectToSharedProductHost(undefined);
 
             // Then the second attempt stays, so a page sent back by the shared host doesn't loop
-            await expect(secondHop).resolves.toBe(false);
+            await expect(secondRedirect).resolves.toBe(false);
             expect(mockReplace).toHaveBeenCalledTimes(1);
         });
 
@@ -639,11 +639,11 @@ describe('LegacyHostHop', () => {
                 throw new Error('quota');
             });
 
-            // When the page hops
-            const hop = hopToSharedHost(undefined);
+            // When the page redirects
+            const redirect = redirectToSharedProductHost(undefined);
 
             // Then it stays, because without the mark a page sent back could loop
-            await expect(hop).resolves.toBe(false);
+            await expect(redirect).resolves.toBe(false);
             expect(mockReplace).not.toHaveBeenCalled();
         });
     });

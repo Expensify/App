@@ -5,16 +5,16 @@
 import {useEffect, useRef} from 'react';
 
 import useOnyx from './hooks/useOnyx';
-import {hopToSharedHost} from './libs/LegacyHostHop';
 import Log from './libs/Log';
+import {redirectToSharedProductHost} from './libs/SharedProductHostRedirect';
 import ONYXKEYS from './ONYXKEYS';
 
-type SharedHostHopHandlerProps = {
+type SharedProductHostRedirectHandlerProps = {
     /** Called when the page stays on this host, so startup can continue */
     onStay: () => void;
 };
 
-function SharedHostHopHandler({onStay}: SharedHostHopHandlerProps) {
+function SharedProductHostRedirectHandler({onStay}: SharedProductHostRedirectHandlerProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const hasStarted = useRef(false);
 
@@ -26,7 +26,7 @@ function SharedHostHopHandler({onStay}: SharedHostHopHandlerProps) {
 
         // A later session change doesn't restart the move, because the move watches the live session itself until it navigates
         hasStarted.current = true;
-        hopToSharedHost(session)
+        redirectToSharedProductHost(session)
             .then((isLeaving) => {
                 if (isLeaving) {
                     return;
@@ -34,7 +34,7 @@ function SharedHostHopHandler({onStay}: SharedHostHopHandlerProps) {
                 onStay();
             })
             .catch((error: unknown) => {
-                Log.warn('[SharedHostHopHandler] Moving to the shared host failed', {error: String(error)});
+                Log.warn('[SharedProductHostRedirectHandler] Moving to the shared host failed', {error: String(error)});
                 onStay();
             });
     }, [session, onStay]);
@@ -42,4 +42,4 @@ function SharedHostHopHandler({onStay}: SharedHostHopHandlerProps) {
     return null;
 }
 
-export default SharedHostHopHandler;
+export default SharedProductHostRedirectHandler;

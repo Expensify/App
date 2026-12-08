@@ -107,8 +107,8 @@ const readExperienceCookie: ReadExperienceCookie = () => {
 /**
  * Whether the router has asked this browser to stay off the shared host for now.
  */
-function hasSharedHostBrake(): boolean {
+function hasSharedProductHostBrake(): boolean {
     return !!readCookie(CONST.EXPERIENCE_COOKIE.BRAKE_NAME);
 }
 
-export {writeExperienceCookie, clearExperienceCookie, readExperienceCookie, isSharedProductHost, hasSharedHostBrake, getSharedProductOrigin};
+export {writeExperienceCookie, clearExperienceCookie, readExperienceCookie, isSharedProductHost, hasSharedProductHostBrake, getSharedProductOrigin};

@@ -1,6 +1,6 @@
 import {render} from '@testing-library/react-native';
 
-import SharedHostHopHandler from '@src/SharedHostHopHandler';
+import SharedProductHostRedirectHandler from '@src/SharedProductHostRedirectHandler';
 import type {Session} from '@src/types/onyx';
 
 import React from 'react';
@@ -8,62 +8,62 @@ import React from 'react';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 let mockSession: Session | undefined;
-const mockHopToSharedHost = jest.fn<Promise<boolean>, [Session | undefined]>();
+const mockRedirectToSharedProductHost = jest.fn<Promise<boolean>, [Session | undefined]>();
 
 jest.mock('@hooks/useOnyx', () => ({__esModule: true, default: () => [mockSession]}));
-jest.mock('@libs/LegacyHostHop', () => ({hopToSharedHost: (session: Session | undefined) => mockHopToSharedHost(session)}));
+jest.mock('@libs/SharedProductHostRedirect', () => ({redirectToSharedProductHost: (session: Session | undefined) => mockRedirectToSharedProductHost(session)}));
 
 const SESSION: Session = {authToken: 'authToken', email: 'user@example.com'};
 
 beforeEach(() => {
     jest.clearAllMocks();
     mockSession = undefined;
-    mockHopToSharedHost.mockResolvedValue(false);
+    mockRedirectToSharedProductHost.mockResolvedValue(false);
 });
 
-describe('SharedHostHopHandler', () => {
-    it('waits for the session, then hops once', async () => {
+describe('SharedProductHostRedirectHandler', () => {
+    it('waits for the session, then redirects once', async () => {
         // Given the session hasn't loaded yet
         const onStay = jest.fn();
-        const {rerender} = render(<SharedHostHopHandler onStay={onStay} />);
+        const {rerender} = render(<SharedProductHostRedirectHandler onStay={onStay} />);
 
         // Then nothing happens
-        expect(mockHopToSharedHost).not.toHaveBeenCalled();
+        expect(mockRedirectToSharedProductHost).not.toHaveBeenCalled();
 
         // When the session loads and later changes
         mockSession = SESSION;
-        rerender(<SharedHostHopHandler onStay={onStay} />);
+        rerender(<SharedProductHostRedirectHandler onStay={onStay} />);
         await waitForBatchedUpdatesWithAct();
         mockSession = {...SESSION, email: 'other@example.com'};
-        rerender(<SharedHostHopHandler onStay={onStay} />);
+        rerender(<SharedProductHostRedirectHandler onStay={onStay} />);
         await waitForBatchedUpdatesWithAct();
 
-        // Then the hop starts once, with the loaded session
-        expect(mockHopToSharedHost).toHaveBeenCalledTimes(1);
-        expect(mockHopToSharedHost).toHaveBeenCalledWith(SESSION);
+        // Then the redirect starts once, with the loaded session
+        expect(mockRedirectToSharedProductHost).toHaveBeenCalledTimes(1);
+        expect(mockRedirectToSharedProductHost).toHaveBeenCalledWith(SESSION);
     });
 
     it('calls onStay when the page stays on this host', async () => {
-        // Given a loaded session and a hop that decides to stay
+        // Given a loaded session and a redirect that decides to stay
         mockSession = SESSION;
         const onStay = jest.fn();
 
         // When the handler mounts
-        render(<SharedHostHopHandler onStay={onStay} />);
+        render(<SharedProductHostRedirectHandler onStay={onStay} />);
         await waitForBatchedUpdatesWithAct();
 
         // Then startup is told to continue on this host
         expect(onStay).toHaveBeenCalledTimes(1);
     });
 
-    it('calls onStay when the hop fails', async () => {
-        // Given a loaded session and a hop that throws
+    it('calls onStay when the redirect fails', async () => {
+        // Given a loaded session and a redirect that throws
         mockSession = SESSION;
-        mockHopToSharedHost.mockRejectedValue(new Error('failed'));
+        mockRedirectToSharedProductHost.mockRejectedValue(new Error('failed'));
         const onStay = jest.fn();
 
         // When the handler mounts
-        render(<SharedHostHopHandler onStay={onStay} />);
+        render(<SharedProductHostRedirectHandler onStay={onStay} />);
         await waitForBatchedUpdatesWithAct();
 
         // Then startup still continues, so an error never leaves the app without navigation
@@ -71,13 +71,13 @@ describe('SharedHostHopHandler', () => {
     });
 
     it('does not call onStay while the page is leaving', async () => {
-        // Given a loaded session and a hop that is navigating away
+        // Given a loaded session and a redirect that is navigating away
         mockSession = SESSION;
-        mockHopToSharedHost.mockResolvedValue(true);
+        mockRedirectToSharedProductHost.mockResolvedValue(true);
         const onStay = jest.fn();
 
         // When the handler mounts
-        render(<SharedHostHopHandler onStay={onStay} />);
+        render(<SharedProductHostRedirectHandler onStay={onStay} />);
         await waitForBatchedUpdatesWithAct();
 
         // Then startup stays on hold, so the app doesn't show and then leave
