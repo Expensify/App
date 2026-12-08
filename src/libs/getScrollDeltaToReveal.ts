@@ -2,7 +2,7 @@
 const EXTRA_SCROLL_PADDING = 16;
 
 type VerticalSpan = {
-    /** Where the span starts, measured from the top of the window */
+    /** Where the span starts, measured from the same origin as the span it's compared with */
     top: number;
 
     /** How tall the span is */

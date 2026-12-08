@@ -530,8 +530,6 @@ const translations: TranslationDeepObject<typeof en> = {
         vacationDelegate: 'Urlaubsvertretung',
         expensifyLogo: 'Expensify-Logo',
         concierge: {
-            greeting: 'Hallo, wie kann ich helfen?',
-            showHistory: 'Verlauf anzeigen',
             subtitle: 'Dein persönlicher KI-Assistent',
             welcomeDescription: 'Concierge kann Fragen beantworten, Ausgaben aktualisieren und mehr.',
             viewChatHistory: 'Chatverlauf anzeigen',
@@ -1198,6 +1196,8 @@ const translations: TranslationDeepObject<typeof en> = {
             allReportsApproved: 'Sie haben alle Ihre Genehmigungsaufgaben erledigt. Gut gemacht.',
             allReportsPaid: 'Sie haben alle Ihre Zahlungsaufgaben erledigt. Gut gemacht.',
             allReportsExported: 'Sie haben alle Ihre Exportaufgaben erledigt. Gut gemacht.',
+            reportMarkedAsDone: 'Bericht als erledigt markiert',
+            allReportsMarkedAsDone: 'Sie haben alle Ihre Berichte als erledigt markiert, gute Arbeit.',
         },
         upcomingTravel: 'Bevorstehende Reisen',
         upcomingTravelSection: {
@@ -9923,6 +9923,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 createRule: 'Regel erstellen',
                 saveAnyway: 'Trotzdem speichern',
                 checkingRule: 'Ihre Regel wird geprüft...',
+                standardRuleExplanation: 'Eine Standardregel kann das ohne Agent erledigen, und Sie können sie vor dem Speichern prüfen.',
+                useStandardRule: 'Standardregel verwenden',
                 fallbackBanner:
                     'Dies ist keine Standardregel, daher haben wir eine Agentenregel erstellt. Agentenregeln werden ausgeführt, wenn eine Ausgabe oder ein Bericht erstellt oder aktualisiert wird.',
                 fallbackBannerWithExplanation: (explanation: string) =>
@@ -10018,9 +10020,9 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                     historyLimit: 'Regeln können nicht so weit zurückblicken.',
                     useSuggestion: 'Vorschlag verwenden',
                     explanationWithSuggestion: (explanation: string) => `${explanation} Probieren Sie stattdessen den Vorschlag unten aus:`,
-                    quotedSuggestion: (suggestedPrompt: string) => `„${suggestedPrompt}“`,
-                    createAnyway: 'Trotzdem erstellen',
                 },
+                quotedText: (text: string) => `„${text}“`,
+                createAnyway: 'Trotzdem erstellen',
             },
             expenseDefaultsTable: {
                 tableColumnType: 'Typ',
@@ -11816,6 +11818,28 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             searchFilters: 'Suchfilter',
             noFiltersSelected: 'Keine Filter ausgewählt',
             anySubmission: 'Beliebige Einreichung',
+            travelType: {
+                label: 'Reiseart',
+                [CONST.SEARCH.TRAVEL_TYPE.FLIGHT]: 'Flug',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL]: 'Hotel',
+                [CONST.SEARCH.TRAVEL_TYPE.CAR]: 'Mietwagen',
+                [CONST.SEARCH.TRAVEL_TYPE.TRAIN]: 'Schiene',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL_BLOCK]: 'Hotelkontingent',
+            },
+            travelPlatform: {
+                label: 'Reiseplattform',
+                [CONST.SEARCH.TRAVEL_PLATFORM.EXPENSIFY_TRAVEL]: 'Expensify Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.AMEX_GBT]: 'Amex GBT/Egencia',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CONCUR]: 'SAP Concur',
+                [CONST.SEARCH.TRAVEL_PLATFORM.NAVAN]: 'Navan',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FCM]: 'FCM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FLIGHT_CENTRE]: 'Flight Centre',
+                [CONST.SEARCH.TRAVEL_PLATFORM.SERKO]: 'Serko',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CTM]: 'CTM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.BCD_TRAVEL]: 'BCD Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
+                [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Sonstiges',
+            },
         },
         display: {
             label: 'Anzeige',
@@ -11895,6 +11919,10 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         exportedTo: 'Exportiert nach',
         exportIntegrationAccessibilityLabel: (name: string) => `${name}, Integration`,
         exportTemplateAccessibilityLabel: (name: string) => `${name}, Exportvorlage`,
+        groupsSelected: () => ({
+            one: '1 Gruppe ausgewählt',
+            other: (count: number) => `${count} Gruppen ausgewählt`,
+        }),
         exportAll: {
             selectAllMatchingItems: 'Alle passenden Einträge auswählen',
             allMatchingItemsSelected: 'Alle passenden Elemente ausgewählt',

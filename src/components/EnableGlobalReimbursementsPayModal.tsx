@@ -51,6 +51,7 @@ function EnableGlobalReimbursementsPayModal() {
             clearEnableGlobalReimbursementsModal();
             deferModalPresentationAfterPopoverDismiss(() => {
                 showConfirmModal({
+                    settleOnSessionChange: true,
                     title: translate('walletPage.wiseGlobalReimbursementsBulkPayModal.title', getLastFourDigits(accountNumber ?? '')),
                     subtitle: translate('walletPage.wiseGlobalReimbursementsBulkPayModal.description'),
                     prompt: nothingOwedReportNames?.length
@@ -87,6 +88,7 @@ function EnableGlobalReimbursementsPayModal() {
         isModalOpenRef.current = true;
         const result = await showConfirmModal({
             id: 'corpayPayModal',
+            settleOnSessionChange: true,
             title: translate('common.corpayPayModalTitle'),
             prompt: translate('common.corpayPayModalPrompt'),
             confirmText: translate('common.enableGlobalReimbursements'),
