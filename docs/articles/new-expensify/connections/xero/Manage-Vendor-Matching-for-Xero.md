@@ -43,7 +43,7 @@ Setting a default is optional. When an expense exports to Xero as a bank transac
 
 ## How vendors are matched to non-reimbursable expenses
 
-Expensify assigns vendors automatically in the following order:
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name]**.
 
  - If a workspace merchant rule specifies a vendor, that vendor is assigned.
  - Otherwise, Expensify automatically matches the merchant name against your Xero vendor list. For example, **STARBUCKS #456 DOWNTOWN** matches **Starbucks**.
