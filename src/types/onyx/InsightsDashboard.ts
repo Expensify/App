@@ -14,6 +14,12 @@ type InsightsSearchKey = ValueOf<typeof CONST.INSIGHTS.SEARCH_KEY>;
 /** Key identifying a graph within a dashboard response */
 type InsightsGraphKey = ValueOf<typeof CONST.INSIGHTS.GRAPH>;
 
+/** Saved filter key holding the items the user excluded from one graph */
+type InsightsExclusionsSearchKey = `${typeof CONST.INSIGHTS.EXCLUSIONS_SEARCH_KEY_PREFIX}${InsightsGraphKey}`;
+
+/** Keys of the items the user excluded, by the graph they are excluded from */
+type InsightsExclusions = Partial<Record<InsightsGraphKey, string[]>>;
+
 /** Spend in the selected group currency, and the number of expenses behind it. */
 type SpendHeadlineTotals = {
     /** Backend cents, including for zero-decimal currencies. */
@@ -193,6 +199,12 @@ type InsightsDashboard = {
     /** Cards drawn above the headline chart. Missing until they're written, and empty when there are none. */
     aiInsights?: AIInsight[];
 
+    /** Identifies the scope the request asked for, exclusions included */
+    aiInsightsScopeHash?: string;
+
+    /** Identifies the scope `aiInsights` were written for, which differs from `aiInsightsScopeHash` while cards for the requested scope aren't written yet */
+    aiInsightsResultScopeHash?: string;
+
     /** Tag levels of the workspaces in scope that have tags enabled, sent only when the Spend dashboard requests Top tags */
     tagLevels?: InsightsTagLevel[];
 
@@ -209,6 +221,8 @@ export type {
     AIInsight,
     AIInsightChip,
     InsightsDashboardID,
+    InsightsExclusions,
+    InsightsExclusionsSearchKey,
     InsightsExplanationContext,
     InsightsFutureExpenses,
     InsightsGraphKey,

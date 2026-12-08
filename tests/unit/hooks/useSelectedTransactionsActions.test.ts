@@ -1147,6 +1147,8 @@ describe('useSelectedTransactionsActions', () => {
             CURRENT_USER_ACCOUNT_ID,
             expect.anything(),
             undefined,
+            undefined,
+            [expect.objectContaining({reportActionID: 'action1'})],
         );
     });
 
@@ -1361,7 +1363,7 @@ describe('useSelectedTransactionsActions', () => {
         await waitFor(() => {
             expect(result.current.options.map((option) => option.value)).toContain(CONST.REPORT.SECONDARY_ACTIONS.DELETE);
         });
-        expect(canDeleteMoneyRequestReportSpy.mock.calls.at(-1)?.[2]).toEqual(
+        expect(canDeleteMoneyRequestReportSpy.mock.calls.at(-1)?.[0].reportActions).toEqual(
             expect.arrayContaining([expect.objectContaining({reportActionID: submittedAction.reportActionID}), expect.objectContaining({reportActionID: forwardedAction.reportActionID})]),
         );
     });
