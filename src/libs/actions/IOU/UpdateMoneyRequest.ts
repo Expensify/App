@@ -2491,11 +2491,27 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
     });
 
     if (iouReport) {
-        // Reset the iouReport to its original state
+        // Split edits must not roll back unrelated report updates received while the request was pending.
         failureData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`,
-            value: {...iouReport, ...(isTotalIndeterminate && {pendingFields: {total: iouReport.pendingFields?.total ?? null}})},
+            value: {
+                ...(isSplitTransaction
+                    ? {
+                          total: iouReport.total ?? null,
+                          unheldTotal: iouReport.unheldTotal ?? null,
+                          nonReimbursableTotal: iouReport.nonReimbursableTotal ?? null,
+                          unheldNonReimbursableTotal: iouReport.unheldNonReimbursableTotal ?? null,
+                          reimbursableTotal: iouReport.reimbursableTotal ?? null,
+                          unheldReimbursableTotal: iouReport.unheldReimbursableTotal ?? null,
+                          ownerAccountID: iouReport.ownerAccountID ?? null,
+                          managerID: iouReport.managerID ?? null,
+                          reportName: iouReport.reportName ?? null,
+                          lastReadTime: iouReport.lastReadTime ?? null,
+                      }
+                    : iouReport),
+                ...(isTotalIndeterminate && {pendingFields: {total: iouReport.pendingFields?.total ?? null}}),
+            },
         });
     }
 

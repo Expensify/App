@@ -2373,7 +2373,15 @@ function updateSplitTransactions({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
             value: {
-                ...(optimisticReportsByID.has(reportID) ? {...reportToRestore, ...accumulatedReportCleanup} : {}),
+                ...(optimisticReportsByID.has(reportID)
+                    ? {
+                          reportName: reportToRestore.reportName ?? null,
+                          ownerAccountID: reportToRestore.ownerAccountID ?? null,
+                          managerID: reportToRestore.managerID ?? null,
+                          lastReadTime: reportToRestore.lastReadTime ?? null,
+                          ...accumulatedReportCleanup,
+                      }
+                    : {}),
                 total: reportToRestore.total ?? null,
                 unheldTotal: reportToRestore.unheldTotal ?? null,
                 nonReimbursableTotal: reportToRestore.nonReimbursableTotal ?? null,

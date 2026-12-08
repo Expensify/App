@@ -8045,7 +8045,11 @@ describe('updateSplitTransactions', () => {
                 unheldReimbursableTotal: mixedSubtotals ? -unrelatedAmount : originalTotal,
             };
             const currency = foreignCurrency ? CONST.CURRENCY.EUR : CONST.CURRENCY.USD;
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, originalTotals);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, {
+                ...originalTotals,
+                isPinned: false,
+                pendingFields: {isPinned: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
+            });
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionID}`, {currency});
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID1}`, {
                 amount: -6000,
@@ -8127,6 +8131,12 @@ describe('updateSplitTransactions', () => {
             expect(getAmount(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID1}`), true)).toBe(firstAmount);
             expect(getAmount(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID2}`), true)).toBe(secondAmount);
 
+            // When an unrelated report update arrives while the split edit is pending, cleanup must preserve it
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, {
+                isPinned: true,
+                pendingFields: {isPinned: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            });
+
             // When the server settles the edit, no intermediate sibling state may survive cleanup or rollback
             if (shouldFail) {
                 mockFetch?.fail?.();
@@ -8138,6 +8148,8 @@ describe('updateSplitTransactions', () => {
             const settledReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
             expect(settledReport).toMatchObject(shouldFail || foreignCurrency ? originalTotals : expectedTotals);
             expect(settledReport?.pendingFields?.total).toBeFalsy();
+            expect(settledReport?.isPinned).toBe(true);
+            expect(settledReport?.pendingFields?.isPinned).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
             expect(getAmount(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID1}`), true)).toBe(shouldFail ? 6000 : firstAmount);
             expect(getAmount(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID2}`), true)).toBe(shouldFail ? 6000 : secondAmount);
         },
