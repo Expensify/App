@@ -5826,8 +5826,9 @@ const translations = {
             message: `Your admin has turned off Expensify Travel. Please follow your company's booking policy for travel arrangements.`,
         },
         memberAccessDisabledModal: {
-            title: "Travel isn't turned on for you yet",
-            message: "Your workspace admin hasn't turned on Expensify Travel for you. Reach out to your admin to get access.",
+            title: 'Travel is turned off for you',
+            message: 'Your workspace admin has turned off Expensify Travel for you. Reach out to your admin to get access.',
+            adminMessage: 'Expensify Travel is turned off for you in this workspace. You can turn it on in Members > Travel access.',
         },
         defaultWorkspaceTravelDisabled: {
             title: "You can't book travel yet",

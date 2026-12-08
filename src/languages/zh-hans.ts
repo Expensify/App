@@ -5419,7 +5419,11 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             hotelBlockCard:
                 '你知道吗？你可以直接在 Expensify 中预订和管理像这样的团队行程。下次就不用再费心了，试试我们的 <a href="https://help.expensify.com/travel/hubs/event-management/">Travel Events</a> 工具吧。',
         },
-        memberAccessDisabledModal: {title: '你当前尚未开通差旅功能', message: '您的工作区管理员尚未为您启用 Expensify Travel。请联系您的管理员以获得访问权限。'},
+        memberAccessDisabledModal: {
+            title: '你当前尚未开通差旅功能',
+            message: '您的工作区管理员尚未为您启用 Expensify Travel。请联系您的管理员以获得访问权限。',
+            adminMessage: '您在此工作区中的 Expensify Travel 已关闭。您可以在“成员 > 差旅权限”中开启。',
+        },
         defaultWorkspaceTravelDisabled: {
             title: '你目前还不能预订行程',
             message: '您是已启用差旅功能的工作区成员，但该工作区不是您的默认工作区。要预订，请在您的默认工作区启用差旅功能，或将默认工作区切换为已启用差旅功能的工作区。',

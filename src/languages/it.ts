@@ -5601,6 +5601,7 @@ ${amount} per ${merchant} - ${date}`,
         memberAccessDisabledModal: {
             title: 'La funzione Viaggi non è ancora attiva per te',
             message: 'L’amministratore del tuo workspace non ha attivato Expensify Travel per te. Contatta il tuo amministratore per ottenere l’accesso.',
+            adminMessage: 'Expensify Travel è disattivato per te in questo workspace. Puoi attivarlo in Membri > Accesso ai viaggi.',
         },
         defaultWorkspaceTravelDisabled: {
             title: 'Non puoi ancora prenotare viaggi',
