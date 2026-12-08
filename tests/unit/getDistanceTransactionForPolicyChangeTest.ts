@@ -279,6 +279,18 @@ describe('getDistanceTransactionForPolicyChange', () => {
         expect(result.repricedTransaction).toBeUndefined();
     });
 
+    it('keeps a credit a credit when repricing it on an expense report', () => {
+        // Given a distance credit, which an expense report stores as a positive amount
+        const params = createParams();
+        params.transaction.amount = 500;
+
+        // When applying the fallback rate
+        const result = getDistanceTransactionForPolicyChange(params);
+
+        // Then the new price and tax stay credits, like Auth reprices them
+        expect(result.updatedTransaction).toMatchObject({amount: 800, modifiedAmount: 800, taxAmount: 133});
+    });
+
     it('uses positive stored amounts and taxes outside an expense report', () => {
         // Given a personal money request rather than an expense-report transaction
         const params = createParams();
