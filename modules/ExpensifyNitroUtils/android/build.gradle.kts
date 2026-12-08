@@ -15,24 +15,16 @@ if (isNewArchitectureEnabled()) {
     apply(plugin = "com.facebook.react")
 }
 
-fun getExtOrDefault(name: String): Any? =
-    if (rootProject.extra.has(name)) rootProject.extra.get(name) else project.properties["ExpensifyNitroUtils_$name"]
-
-fun getExtOrIntegerDefault(name: String): Int =
-    if (rootProject.extra.has(name)) {
-        (rootProject.extra.get(name) as Number).toInt()
-    } else {
-        project.properties["ExpensifyNitroUtils_$name"].toString().toInt()
-    }
+fun getRootInt(name: String): Int = (rootProject.extra[name] as Number).toInt()
 
 configure<LibraryExtension> {
     namespace = "com.margelo.nitro.utils"
-    ndkVersion = getExtOrDefault("ndkVersion") as String
-    compileSdk = getExtOrIntegerDefault("compileSdkVersion")
+    ndkVersion = rootProject.extra["ndkVersion"] as String
+    compileSdk = getRootInt("compileSdkVersion")
 
     defaultConfig.apply {
-        minSdk = getExtOrIntegerDefault("minSdkVersion")
-        targetSdkVersion(getExtOrIntegerDefault("targetSdkVersion"))
+        minSdk = getRootInt("minSdkVersion")
+        targetSdkVersion(getRootInt("targetSdkVersion"))
         buildConfigField("boolean", "IS_NEW_ARCHITECTURE_ENABLED", isNewArchitectureEnabled().toString())
         consumerProguardFiles("proguard-rules.pro")
 
@@ -100,11 +92,6 @@ configure<LibraryExtension> {
             }
         }
     }
-}
-
-repositories {
-    mavenCentral()
-    google()
 }
 
 dependencies {

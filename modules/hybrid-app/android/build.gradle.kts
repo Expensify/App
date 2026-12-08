@@ -1,43 +1,20 @@
 import com.android.build.gradle.LibraryExtension
 import com.facebook.react.ReactExtension
 
-buildscript {
-    fun getExtOrDefault(name: String): Any? =
-        if (rootProject.extra.has(name)) rootProject.extra.get(name) else project.properties["ReactNativeHybridApp_$name"]
-
-    repositories {
-        google()
-        mavenCentral()
-    }
-
-    dependencies {
-        // noinspection DifferentKotlinGradleVersion
-        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:${getExtOrDefault("kotlinVersion")}")
-    }
-}
-
 apply(plugin = "com.android.library")
 apply(plugin = "kotlin-android")
 apply(plugin = "com.facebook.react")
 
-fun getExtOrDefault(name: String): Any? =
-    if (rootProject.extra.has(name)) rootProject.extra.get(name) else project.properties["ReactNativeHybridApp_$name"]
-
-fun getExtOrIntegerDefault(name: String): Int =
-    if (rootProject.extra.has(name)) {
-        (rootProject.extra.get(name) as Number).toInt()
-    } else {
-        project.properties["ReactNativeHybridApp_$name"].toString().toInt()
-    }
+fun getRootInt(name: String): Int = (rootProject.extra[name] as Number).toInt()
 
 configure<LibraryExtension> {
     namespace = "com.expensify.reactnativehybridapp"
 
-    compileSdk = getExtOrIntegerDefault("compileSdkVersion")
+    compileSdk = getRootInt("compileSdkVersion")
 
     defaultConfig.apply {
-        minSdk = getExtOrIntegerDefault("minSdkVersion")
-        targetSdkVersion(getExtOrIntegerDefault("targetSdkVersion"))
+        minSdk = getRootInt("minSdkVersion")
+        targetSdkVersion(getRootInt("targetSdkVersion"))
         buildConfigField("boolean", "IS_NEW_ARCHITECTURE_ENABLED", "true")
     }
 
@@ -67,16 +44,8 @@ configure<LibraryExtension> {
     }
 }
 
-repositories {
-    mavenCentral()
-    google()
-}
-
-val kotlinVersion = getExtOrDefault("kotlinVersion")
-
 dependencies {
     "implementation"("com.facebook.react:react-android")
-    "implementation"("org.jetbrains.kotlin:kotlin-stdlib:$kotlinVersion")
 }
 
 configure<ReactExtension> {

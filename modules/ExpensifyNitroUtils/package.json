@@ -10,7 +10,6 @@
         "react-native.config.js",
         "lib",
         "android/build.gradle.kts",
-        "android/gradle.properties",
         "android/CMakeLists.txt",
         "android/src",
         "ios/**/*.h",
