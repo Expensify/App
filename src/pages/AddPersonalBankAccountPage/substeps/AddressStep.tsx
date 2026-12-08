@@ -13,6 +13,7 @@ import {getCurrentAddress} from '@libs/PersonalDetailsUtils';
 import {setDraftValues} from '@userActions/FormActions';
 
 import CONST from '@src/CONST';
+import type {Country} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/HomeAddressForm';
 import type {Address} from '@src/types/onyx/PrivatePersonalDetails';
@@ -44,8 +45,10 @@ function AddressStep({onNext, isEditing, shouldSaveDraft = false, shouldHideCoun
         city: bankAccountPersonalDetails?.addressCity ?? normalizedAddress?.city ?? '',
         state: bankAccountPersonalDetails?.addressState ?? normalizedAddress?.state ?? '',
         zip: bankAccountPersonalDetails?.addressZipCode ?? normalizedAddress?.zip ?? '',
-        country: bankAccountPersonalDetails?.country ?? normalizedAddress?.country ?? '',
-    } satisfies Address;
+        // Legacy saved country names reach this field, so only a lookup could narrow it, and that would clear them
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+        country: (bankAccountPersonalDetails?.country ?? normalizedAddress?.country ?? '') as Country | '',
+    };
 
     const draftCountry = shouldSaveDraft ? homeAddressFormDraft?.country : undefined;
     const draftState = shouldSaveDraft ? homeAddressFormDraft?.state : undefined;

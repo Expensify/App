@@ -1,4 +1,3 @@
-import type {Country} from '@src/CONST';
 import type DeepValueOf from '@src/types/utils/DeepValueOf';
 
 import type Form from './Form';
@@ -41,7 +40,7 @@ type BankAccountStepProps = {
     [INPUT_IDS.BANK_INFO_STEP.CITY]: string;
     [INPUT_IDS.BANK_INFO_STEP.STATE]: string;
     [INPUT_IDS.BANK_INFO_STEP.ZIP_CODE]: string;
-    [INPUT_IDS.BANK_INFO_STEP.COUNTRY]: Country | '';
+    [INPUT_IDS.BANK_INFO_STEP.COUNTRY]: string;
     [INPUT_IDS.BANK_INFO_STEP.PHONE_NUMBER]: string;
 };
 
