@@ -440,7 +440,7 @@ describe('useCreateReport', () => {
 
             // When they press "Create report"
             await act(async () => {
-                await result.current.createReport();
+                await result.current();
             });
 
             // Then the anonymous-user guard gets the stored session and the billing check gets the stored billing data
