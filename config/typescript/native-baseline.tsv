@@ -120,7 +120,6 @@
 "src/hooks/useFilesValidation.tsx"	4
 "src/hooks/useIsPlatformMuted.ts"	1
 "src/hooks/useListKeyboardNav.ts"	12
-"src/hooks/useNestedWheelScroll/index.ts"	8
 "src/hooks/useOdometerReceiptStitcher/index.ts"	1
 "src/hooks/useReceiptScanDrop.tsx"	5
 "src/hooks/useRepairExperienceCookie.ts"	5

@@ -1,13 +1,13 @@
 import {act, renderHook} from '@testing-library/react-native';
 
-import type * as UseNestedWheelScrollModule from '@hooks/useNestedWheelScroll/index.ts';
+import type * as UseNestedWheelScrollModule from '@hooks/useNestedWheelScroll/index.web.ts';
 
 import CONST from '@src/CONST';
 
 import {DeviceEventEmitter} from 'react-native';
 
 // Jest resolves the native no-op, so the web implementation is loaded by its path.
-const {default: useNestedWheelScroll} = jest.requireActual<typeof UseNestedWheelScrollModule>('@hooks/useNestedWheelScroll/index.ts');
+const {default: useNestedWheelScroll} = jest.requireActual<typeof UseNestedWheelScrollModule>('@hooks/useNestedWheelScroll/index.web.ts');
 
 const VISIBLE_HEIGHT = 120;
 
