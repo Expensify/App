@@ -20,6 +20,7 @@ import type Transaction from '@src/types/onyx/Transaction';
 import type {RefObject} from 'react';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
+import {useIsFocused} from '@react-navigation/native';
 import {useEffect, useRef} from 'react';
 
 type UseSubmitDestinationPreMountParams = {
@@ -59,6 +60,8 @@ function useSubmitDestinationPreMount({
     isMovingTransactionFromTrackExpense,
     formHasBeenSubmitted,
 }: UseSubmitDestinationPreMountParams) {
+    const isFocused = useIsFocused();
+
     // PAY, SPLIT, and TRACK navigate to a specific destination report
     // (not Search) after submission. A self-DM CREATE is effectively a TRACK, so it is
     // excluded too. Pre-inserting the Search route would leave a stale entry in the navigation stack.
@@ -157,6 +160,8 @@ function useSubmitDestinationPreMount({
     }, [shouldPreMountDestinationDraft, preMountDestinationReportID, destinationReport, destinationReportDraft]);
 
     const {reveal: revealPreMountDestination, cleanupPreMount} = usePreMountDestination(preMountDestinationRoute, {
+        // Importing the first rates can mount this form underneath the workspace import modal.
+        destinationStrategy: isPerDiemRequest && !isFocused ? CONST.DESTINATION_STRATEGY.REVEAL : CONST.DESTINATION_STRATEGY.PRE_INSERT,
         shouldPreservePreInsertedRouteOnUnmount: () => formHasBeenSubmitted.current,
     });
 

@@ -21,6 +21,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import * as ReportUtils from '@libs/ReportUtils';
 
 import IOURequestStepConfirmationWithWritableReportOrNotFound, {IOURequestStepConfirmationContentWithWritableReportOrNotFound} from '@pages/iou/request/step/IOURequestStepConfirmation';
+import useSubmitDestinationPreMount from '@pages/iou/request/step/IOURequestStepConfirmation/useSubmitDestinationPreMount';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -33,6 +34,7 @@ import type {WaypointCollection} from '@src/types/onyx/Transaction';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
+import {useIsFocused} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 import OnyxUtils from 'react-native-onyx/dist/OnyxUtils';
@@ -183,7 +185,7 @@ jest.mock('@react-navigation/native', () => {
     return {
         ...jest.requireActual<Record<string, unknown>>('@react-navigation/native'),
         createNavigationContainerRef: jest.fn(() => mockRef),
-        useIsFocused: () => true,
+        useIsFocused: jest.fn(() => true),
         useNavigation: () => ({navigate: jest.fn(), addListener: jest.fn()}),
         useFocusEffect: jest.fn(),
         usePreventRemove: jest.fn(),
@@ -329,6 +331,7 @@ describe('IOURequestStepConfirmationPageTest', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+        jest.mocked(useIsFocused).mockReturnValue(true);
         resetScreenFocusListeners();
         Onyx.init({
             keys: ONYXKEYS,
@@ -340,6 +343,44 @@ describe('IOURequestStepConfirmationPageTest', () => {
         await act(async () => {
             await Onyx.clear();
         });
+    });
+
+    it('waits for the per diem form to regain focus before preloading Spend', async () => {
+        jest.useFakeTimers();
+        try {
+            // Given importing the first rates mounts the confirmation form underneath the workspace import modal
+            jest.mocked(useIsFocused).mockReturnValue(false);
+            const {rerender} = renderHook(() =>
+                useSubmitDestinationPreMount({
+                    transaction: {...DEFAULT_SPLIT_TRANSACTION, isFromGlobalCreate: true, iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM},
+                    report: undefined,
+                    reportDrafts: undefined,
+                    participants: [],
+                    iouType: CONST.IOU.TYPE.CREATE,
+                    backToReport: undefined,
+                    currentUserAccountID: ACCOUNT_ID,
+                    isPerDiemRequest: true,
+                    isFromGlobalCreate: true,
+                    isCreatingTrackExpense: false,
+                    isSelfDMDestination: false,
+                    isLookingAroundUser: false,
+                    isMovingTransactionFromTrackExpense: false,
+                    formHasBeenSubmitted: {current: false},
+                }),
+            );
+
+            // When the transition and idle callbacks have had time to run, the workspace tab still owns navigation
+            await act(() => jest.runAllTimersAsync());
+            expect(Navigation.preInsertFullscreenUnderRHP).not.toHaveBeenCalled();
+
+            // Then returning to the per diem form allows it to preload its submit destination
+            jest.mocked(useIsFocused).mockReturnValue(true);
+            rerender({});
+            await act(() => jest.runAllTimersAsync());
+            expect(Navigation.preInsertFullscreenUnderRHP).toHaveBeenCalledWith(expect.stringContaining(ROUTES.SEARCH_ROOT.route));
+        } finally {
+            jest.useRealTimers();
+        }
     });
 
     it('should not restart the money request creation flow when sending invoice from global FAB', async () => {
