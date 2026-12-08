@@ -9629,7 +9629,7 @@ Wymagaj szczegółów wydatków, takich jak paragony i opisy, ustawiaj limity i 
                 instructionsSteps:
                     '<ol><li>W QuickBooks Online przejdź do Księgowość > Reguły.</li><li>Wybierz strzałkę obok Nowa reguła, a następnie wybierz Eksportuj reguły.</li><li>Zapisz plik, a potem prześlij go tutaj.</li></ol>',
                 bankAccountNote: 'Reguła QuickBooks Online dla jednego konta bankowego ma zastosowanie do każdego wydatku w tym obszarze roboczym.',
-                invalidFile: 'Ten plik nie jest eksportem reguł z QuickBooks Online. Wyeksportuj swoje reguły z QuickBooks Online, a potem prześlij tamten plik.',
+                invalidFile: 'Ten plik nie jest eksportem reguł z QuickBooks Online. Wyeksportuj swoje reguły z QuickBooks Online, a potem prześlij ten plik.',
                 rulesFound: ({count}: {count: number}) => ({
                     one: 'Znaleźliśmy 1 regułę w twoim pliku.',
                     few: `Znaleźliśmy ${count} reguły w twoim pliku.`,

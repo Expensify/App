@@ -9200,20 +9200,21 @@ ${reportName}`,
             quickbooksOnlineRulesImport: {
                 title: '导入 QuickBooks Online 规则',
                 instructionsTitle: '从 QuickBooks Online 导出您的规则',
-                instructionsSteps: '<ol><li>在 QuickBooks Online 中，前往“会计”＞“规则”。</li><li>选择“新建规则”旁边的箭头，然后选择“导出规则”。</li><li>保存文件，然后在此上传。</li></ol>',
-                bankAccountNote: '针对一个银行账户创建的 QuickBooks Online 规则，将应用于此工作区中的每一笔报销。',
-                invalidFile: '此文件不是 QuickBooks Online 规则导出文件。请从 QuickBooks Online 导出规则，然后上传该文件。',
+                instructionsSteps:
+                    '<ol><li>在 QuickBooks Online 中，前往“Accounting（会计）”＞“Rules（规则）”。</li><li>选择“New rule（新规则）”旁边的箭头，然后选择“Export rules（导出规则）”。</li><li>保存文件，然后在此上传。</li></ol>',
+                bankAccountNote: '针对一个银行账户的 QuickBooks Online 规则适用于此工作区中的每一笔报销。',
+                invalidFile: '此文件不是 QuickBooks Online 规则导出文件。请从 QuickBooks Online 导出您的规则，然后上传该文件。',
                 rulesFound: ({count}: {count: number}) => ({
                     one: '我们在你的文件中找到 1 条规则。',
-                    other: `我们在您的文件中找到了 ${count} 条规则。`,
+                    other: `我们在您的文件中找到 ${count} 条规则。`,
                 }),
                 rulesToImport: ({count}: {count: number}) => ({
                     one: '将导入 1 条规则',
                     other: `将导入 ${count} 条规则`,
                 }),
                 rulesNotImportable: ({count}: {count: number}) => ({
-                    one: '无法导入 1 条规则',
-                    other: `无法导入 ${count} 条规则`,
+                    one: '1 条规则无法导入',
+                    other: `${count} 条规则无法导入`,
                 }),
                 rulesAlreadyInWorkspace: ({count}: {count: number}) => ({
                     one: '已存在 1 条规则',
@@ -9232,11 +9233,11 @@ ${reportName}`,
                 }),
                 rulesSkipped: ({count}: {count: number}) => ({
                     one: '已跳过 1 条规则。Expensify 规则不支持其条件或操作。',
-                    other: `已跳过 ${count} 条规则。Expensify 规则不支持其中的条件或操作。`,
+                    other: `已跳过 ${count} 条规则。Expensify 规则不支持其条件或操作。`,
                 }),
                 rulesSkippedForReportFields: ({count}: {count: number}) => ({
-                    one: '已跳过 1 条规则。它只设置此工作区中报表字段的值。',
-                    other: `已跳过 ${count} 条规则。它们只设置此工作区中报表字段的值。`,
+                    one: '已跳过 1 条规则。它只设置此工作区报表字段中的值。',
+                    other: `已跳过 ${count} 条规则。它们只设置了此工作区中报表字段的值。`,
                 }),
                 rulesImportedWithoutSomeSettings: ({count}: {count: number}) => ({
                     one: '已导入 1 条规则，但缺少部分设置。',
@@ -9247,16 +9248,16 @@ ${reportName}`,
                     other: `已存在 ${count} 条规则。`,
                 }),
                 classNotSetOnRules: ({count}: {count: number}) => ({
-                    one: '1 条规则未设置类别。类别是此工作区中的报告字段。',
+                    one: '1 条规则未设置类别。类别是此工作区中的报表字段。',
                     other: `${count} 条规则未设置类别。类别是此工作区中的报表字段。`,
                 }),
                 customerNotSetOnRules: ({count}: {count: number}) => ({
-                    one: '有 1 条规则未设置客户。客户是此工作区中的报表字段。',
-                    other: `${count} 条规则未设置客户。客户是此工作区中的报表字段。`,
+                    one: '1 条规则未设置客户。本工作区中，客户是报表字段。',
+                    other: `在 ${count} 条规则中未设置客户。本工作区中，客户是报表字段。`,
                 }),
                 locationNotSetOnRules: ({count}: {count: number}) => ({
-                    one: '1 条规则未设置地点。地点是此工作区中的报表字段。',
-                    other: `${count} 条规则未设置地点。地点是此工作区中的报表字段。`,
+                    one: '在 1 条规则中未设置地点。地点是此工作区中的报表字段。',
+                    other: `${count} 条规则未设置地点。本工作区中“地点”是报表字段。`,
                 }),
             },
             merchantRules: {

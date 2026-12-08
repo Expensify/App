@@ -9541,12 +9541,12 @@ Vereis onkostendetails zoals bonnen en beschrijvingen, stel limieten en standaar
                 cta: 'Probeer het uit',
             },
             quickbooksOnlineRulesImport: {
-                title: 'QuickBooks Online-regels importeren',
+                title: 'Regels uit QuickBooks Online importeren',
                 instructionsTitle: 'Exporteer je regels uit QuickBooks Online',
                 instructionsSteps:
-                    '<ol><li>Ga in QuickBooks Online naar Boekhouding > Regels.</li><li>Selecteer de pijl naast Nieuwe regel en selecteer vervolgens Regels exporteren.</li><li>Sla het bestand op en upload het daarna hier.</li></ol>',
+                    '<ol><li>Ga in QuickBooks Online naar Boekhouding > Regels.</li><li>Selecteer de pijl naast Nieuwe regel en selecteer vervolgens Regels exporteren.</li><li>Sla het bestand op en upload het dan hier.</li></ol>',
                 bankAccountNote: 'Een QuickBooks Online-regel voor één bankrekening is van toepassing op elke uitgave in deze workspace.',
-                invalidFile: 'Dit bestand is geen QuickBooks Online-regels export. Exporteer je regels vanuit QuickBooks Online en upload vervolgens dat bestand.',
+                invalidFile: 'Dit bestand is geen QuickBooks Online-regels export. Exporteer je regels vanuit QuickBooks Online en upload daarna dat bestand.',
                 rulesFound: ({count}: {count: number}) => ({
                     one: 'We hebben 1 regel in je bestand gevonden.',
                     other: `We hebben ${count} regels in je bestand gevonden.`,
@@ -9560,7 +9560,7 @@ Vereis onkostendetails zoals bonnen en beschrijvingen, stel limieten en standaar
                     other: `${count} regels kunnen niet worden geïmporteerd`,
                 }),
                 rulesAlreadyInWorkspace: ({count}: {count: number}) => ({
-                    one: 'Er bestaat al 1 regel',
+                    one: '1 regel bestaat al',
                     other: `Er bestaan al ${count} regels`,
                 }),
                 fieldMappingTitle: 'Hoe velden worden gekoppeld',
@@ -9575,28 +9575,28 @@ Vereis onkostendetails zoals bonnen en beschrijvingen, stel limieten en standaar
                     other: `${count} regels geïmporteerd.`,
                 }),
                 rulesSkipped: ({count}: {count: number}) => ({
-                    one: '1 regel overgeslagen. Expensify-regels ondersteunen de voorwaarden of acties ervan niet.',
+                    one: '1 regel overgeslagen. Expensify-regels ondersteunen de bijbehorende voorwaarden of acties niet.',
                     other: `${count} regels overgeslagen. Expensify-regels ondersteunen hun voorwaarden of acties niet.`,
                 }),
                 rulesSkippedForReportFields: ({count}: {count: number}) => ({
-                    one: '1 regel overgeslagen. Die stelt alleen waarden in die rapportvelden zijn in deze workspace.',
+                    one: '1 regel overgeslagen. Deze stelt alleen waarden in die rapportvelden zijn in deze workspace.',
                     other: `${count} regels overgeslagen. Ze stellen alleen waarden in die rapportvelden zijn in deze workspace.`,
                 }),
                 rulesImportedWithoutSomeSettings: ({count}: {count: number}) => ({
-                    one: '1 regel geïmporteerd zonder sommige instellingen.',
-                    other: `${count} regels geïmporteerd zonder sommige instellingen.`,
+                    one: '1 regel geïmporteerd, maar niet alle instellingen zijn meegenomen.',
+                    other: `${count} regels geïmporteerd zonder enkele instellingen.`,
                 }),
                 rulesAlreadyExist: ({count}: {count: number}) => ({
                     one: 'Er bestaat al 1 regel.',
                     other: `Er bestaan al ${count} regels.`,
                 }),
                 classNotSetOnRules: ({count}: {count: number}) => ({
-                    one: 'Klasse niet ingesteld bij 1 regel. Klassen zijn rapportvelden in deze werkruimte.',
+                    one: 'Klasse niet ingesteld bij 1 regel. Klassen zijn rapportvelden in deze workspace.',
                     other: `Klasse niet ingesteld bij ${count} regels. Klassen zijn rapportvelden in deze workspace.`,
                 }),
                 customerNotSetOnRules: ({count}: {count: number}) => ({
                     one: 'Klant niet ingesteld bij 1 regel. Klanten zijn rapportvelden in deze workspace.',
-                    other: `Klant niet ingesteld voor ${count} regels. Klanten zijn rapportvelden in deze werkruimte.`,
+                    other: `Klant niet ingesteld bij ${count} regels. Klanten zijn rapportvelden in deze workspace.`,
                 }),
                 locationNotSetOnRules: ({count}: {count: number}) => ({
                     one: 'Locatie niet ingesteld bij 1 regel. Locaties zijn rapportvelden in deze workspace.',

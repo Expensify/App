@@ -9572,17 +9572,17 @@ Richiedi dettagli sulle spese come ricevute e descrizioni, imposta limiti e valo
                 }),
                 rulesToImport: ({count}: {count: number}) => ({
                     one: '1 regola verrà importata',
-                    other: `Verranno importate ${count} regole`,
+                    other: `${count} regole verranno importate`,
                 }),
                 rulesNotImportable: ({count}: {count: number}) => ({
                     one: '1 regola non può essere importata',
                     other: `Impossibile importare ${count} regole`,
                 }),
                 rulesAlreadyInWorkspace: ({count}: {count: number}) => ({
-                    one: '1 regola esiste già',
+                    one: 'Esiste già 1 regola',
                     other: `Esistono già ${count} regole`,
                 }),
-                fieldMappingTitle: 'Come corrispondono i campi',
+                fieldMappingTitle: 'Come sono mappati i campi',
                 payee: 'Beneficiario',
                 memo: 'Promemoria',
                 class: 'Classe',
@@ -9595,11 +9595,11 @@ Richiedi dettagli sulle spese come ricevute e descrizioni, imposta limiti e valo
                 }),
                 rulesSkipped: ({count}: {count: number}) => ({
                     one: '1 regola ignorata. Le regole di Expensify non supportano le sue condizioni o azioni.',
-                    other: `${count} regole ignorate. Le regole di Expensify non supportano le loro condizioni o azioni.`,
+                    other: `${count} regole saltate. Le regole di Expensify non supportano le loro condizioni o azioni.`,
                 }),
                 rulesSkippedForReportFields: ({count}: {count: number}) => ({
-                    one: '1 regola ignorata. Imposta solo valori che sono campi di report in questo workspace.',
-                    other: `${count} regole ignorate. Impostano solo valori che sono campi del report in questo workspace.`,
+                    one: '1 regola ignorata. Imposta solo valori che sono campi del report in questo spazio di lavoro.',
+                    other: `${count} regole ignorate. Impostano solo valori che sono campi di report in questo spazio di lavoro.`,
                 }),
                 rulesImportedWithoutSomeSettings: ({count}: {count: number}) => ({
                     one: '1 regola importata senza alcune impostazioni.',
@@ -9614,7 +9614,7 @@ Richiedi dettagli sulle spese come ricevute e descrizioni, imposta limiti e valo
                     other: `Classe non impostata su ${count} regole. Le classi sono campi del report in questo spazio di lavoro.`,
                 }),
                 customerNotSetOnRules: ({count}: {count: number}) => ({
-                    one: 'Cliente non impostato in 1 regola. I clienti sono campi del resoconto in questo spazio di lavoro.',
+                    one: 'Cliente non impostato in 1 regola. I clienti sono campi del report in questo spazio di lavoro.',
                     other: `Cliente non impostato in ${count} regole. I clienti sono campi del report in questo spazio di lavoro.`,
                 }),
                 locationNotSetOnRules: ({count}: {count: number}) => ({
