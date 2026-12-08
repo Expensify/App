@@ -20,6 +20,7 @@ import {
     getDistanceInMeters,
     getDistanceRateTaxUpdates,
     getMerchant,
+    hasAppliedCommuterExclusion,
     isDistanceRequest,
     isFetchingWaypointsFromServer,
     isManualDistanceRequest,
@@ -114,6 +115,10 @@ function getDistanceTransactionForPolicyChange({transaction, policy, sourcePolic
         const distanceInMeters =
             typeof reimbursableDistance === 'number' ? DistanceRequestUtils.convertToDistanceInMeters(reimbursableDistance, unit) : getDistanceInMeters(updatedTransaction, unit);
         const calculatedAmount = DistanceRequestUtils.getDistanceRequestAmount(distanceInMeters, unit, rate ?? 0);
+        // Auth leaves the expense on its rate when the new price rounds to zero, unless a commuter exclusion covers the whole distance.
+        if (!calculatedAmount && !hasAppliedCommuterExclusion(updatedTransaction)) {
+            return {updatedTransaction: transaction, isFallback: false, isRepriced: false, repricedTransaction: undefined, commuterExclusionUpdate: {}};
+        }
         const updatedAmount = isExpenseReport ? -calculatedAmount : calculatedAmount;
         const updatedCurrency = selectedRate.currency ?? CONST.CURRENCY.USD;
         const updatedMerchant = DistanceRequestUtils.getDistanceMerchant(
