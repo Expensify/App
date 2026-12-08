@@ -23,14 +23,14 @@ const COLUMN_KEY = 'merchant';
 
 /** A controller whose handle and input props are plain markers, so the test sees where the handle puts each of them. */
 function createController(overrides?: Partial<ColumnResizeController>): ColumnResizeController {
-    const handleProps = {
+    const handleParts = {
         handleProps: {onPointerDown: jest.fn()},
         inputProps: {type: 'range', onKeyDown: jest.fn()},
     };
 
     return {
         setScopeElement: jest.fn(),
-        getHandleProps: () => handleProps,
+        getHandleProps: () => handleParts,
         hasHandle: () => true,
         resetColumnWidths: undefined,
         ...overrides,
@@ -54,19 +54,19 @@ describe('ColumnResizeHandle', () => {
     it('puts the pointer handling on the handle and the keyboard handling on a range input inside it, named after the column', () => {
         // Given a table whose Merchant column has a resizable edge
         const controller = createController();
-        const props = controller.getHandleProps(COLUMN_KEY);
+        const handleParts = controller.getHandleProps(COLUMN_KEY);
 
         // When the column's heading renders the edge
         const screen = renderHandle(controller);
 
         // Then the handle takes the pointer, since dragging relies on its pointer capture, and holds no focus of its own
         const handle = screen.UNSAFE_root.findAll((node) => node.type === 'div').at(0);
-        expect(handle?.props.onPointerDown).toBe(props?.handleProps.onPointerDown);
+        expect(handle?.props.onPointerDown).toBe(handleParts?.handleProps.onPointerDown);
         expect(handle?.props.tabIndex).toBeUndefined();
 
         // And the range input inside it takes the keyboard and is named after the column
         const input = handle?.findAll((node) => node.type === 'input').at(0);
-        expect(input?.props.onKeyDown).toBe(props?.inputProps.onKeyDown);
+        expect(input?.props.onKeyDown).toBe(handleParts?.inputProps.onKeyDown);
         expect(input?.props['aria-label']).toBe('Resize Merchant column');
     });
 
