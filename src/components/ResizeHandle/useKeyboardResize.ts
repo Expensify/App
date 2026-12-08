@@ -46,7 +46,10 @@ type UseKeyboardResizeParams<Target> = {
     /** The handle sits on its target's left edge, so the left arrow widens the target. */
     isLeftEdge?: boolean;
 
-    /** The same bounds a drag is held to. A left edge's input value is mirrored between them. */
+    /**
+     * The same bounds a drag is held to. A left edge's input value is mirrored between them, so `max` is required;
+     * a target with no widest size passes `Number.MAX_SAFE_INTEGER`.
+     */
     getBounds: (target: Target) => {min: number; max: number};
 
     /** Paints a size ahead of React. The size is stored once the key is released. */
@@ -120,7 +123,10 @@ function useKeyboardResize<Target>({
     /** The input fills its handle, which draws the line that shows where focus is. */
     const showFocus = (input: HTMLInputElement) => input.parentElement && onShowFocus(input.parentElement);
 
-    /** Size to input value and back. On a left edge the value is where the edge sits, so a lower value is a wider target. */
+    /**
+     * Size to input value and back. On a left edge the value is where the edge sits, so a lower value is a wider
+     * target, and a screen reader's left arrow, which lowers the value, widens the target like the left arrow key.
+     */
     const mirrorOnLeftEdge = (target: Target, sizeOrValue: number) => {
         if (!isLeftEdge) {
             return sizeOrValue;
@@ -164,18 +170,21 @@ function useKeyboardResize<Target>({
         const action = getKeyboardResizeAction(event);
 
         if (!action || isDragging()) {
-            // Otherwise the range input moves its own value past the handle's steps and bounds, e.g. End to a column's unbounded maximum.
+            // Otherwise the range input moves its own value off the handle's steps and bounds,
+            // e.g. End would jump a column to its unbounded maximum.
             if (isRangeInputKey(event)) {
                 event.preventDefault();
                 return;
             }
 
-            // A modified key keeps its browser shortcut, e.g. Alt+Left. Chrome still steps the input, which `resizeFromValue` ignores.
+            // A modified key keeps its browser shortcut, e.g. Alt+Left goes back. Chrome still steps the input
+            // on it, which `resizeFromValue` ignores while the key is held.
             isModifiedKeyHeldRef.current = hasKeyModifier(event);
             return;
         }
 
-        // Otherwise the arrows also move the input's value or scroll, Space scrolls the page, and Enter reaches global shortcuts.
+        // Otherwise the arrows also move the input's value or scroll sideways, Space scrolls the page, and Enter
+        // reaches global shortcuts.
         event.preventDefault();
         event.stopPropagation();
 
@@ -196,7 +205,10 @@ function useKeyboardResize<Target>({
         onActivate(target);
     };
 
-    /** A screen reader's slider command sets the value with no key event, so it moves one step and is stored right away. */
+    /**
+     * A screen reader's slider command sets the value with no key event. It moves one keyboard step and is stored right
+     * away, since no key release follows to store it.
+     */
     const resizeFromValue = (target: Target, renderedSize: number, event: React.ChangeEvent<HTMLInputElement>) => {
         if (isDragging() || isModifiedKeyHeldRef.current) {
             return;
@@ -204,7 +216,8 @@ function useKeyboardResize<Target>({
 
         const pendingResize = keyboardResizeRef.current?.target === target ? keyboardResizeRef.current : null;
 
-        // The value moved 1px from what the input showed: the rendered size or a held arrow's unrendered one, whichever is closer.
+        // The value moved 1px from what the input showed: the rendered size, or a held arrow's size not rendered yet,
+        // whichever is closer.
         const requestedSize = mirrorOnLeftEdge(target, Number(event.currentTarget.value));
         const shownSize = pendingResize && Math.abs(requestedSize - pendingResize.size) < Math.abs(requestedSize - renderedSize) ? pendingResize.size : renderedSize;
         const direction = Math.sign(requestedSize - shownSize);

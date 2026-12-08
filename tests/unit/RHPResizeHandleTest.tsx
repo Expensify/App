@@ -678,7 +678,8 @@ describe('RHPResizeHandle', () => {
         expect(readLiveWidth()).toBe('');
         expect(setPaneWidth).not.toHaveBeenCalled();
 
-        // When the key is released, or focus leaves first (e.g. on Alt+Tab, so no keyup comes), and a screen reader then changes the value
+        // When the key is released, or focus leaves first (e.g. on Alt+Tab, so no keyup comes), and a screen reader
+        // then changes the value
         if (release === 'blur') {
             fireBlur();
         } else {
@@ -686,7 +687,8 @@ describe('RHPResizeHandle', () => {
         }
         fireValueChange(Number(readInputProps().value) + 1);
 
-        // Then that change narrows the RHP a step, since only the browser's own step while the key is held is ignored
+        // Then that change narrows the RHP a step, since the browser's own step is ignored only until the key is
+        // released or focus leaves
         expect(jest.mocked(setPaneWidth).mock.calls).toEqual([[ONYXKEYS.SINGLE_RHP_WIDTH, 400 - CONST.RESIZE_HANDLE.KEYBOARD_STEP]]);
     });
 

@@ -13,7 +13,8 @@ describe('RangeInputUtils', () => {
         editable.contentEditable = 'true';
 
         // When they are checked
-        // Then only the text input and the textarea are text fields, since a slider takes no typing
+        // Then the text input and the textarea are text fields, but not the slider, which takes no typing,
+        // nor contenteditable
         expect(isTextFieldElement(createInput('text'))).toBe(true);
         expect(isTextFieldElement(document.createElement('textarea'))).toBe(true);
         expect(isTextFieldElement(createInput('range'))).toBe(false);

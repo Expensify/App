@@ -38,6 +38,7 @@ function isRangeInputKey(event: KeyPress): boolean {
     return !hasKeyModifier(event) && RANGE_INPUT_KEYS.has(event.key);
 }
 
+/** A textarea or any input but a range input, so checkboxes still count as text fields, as they did before. */
 function isTextFieldElement(target: EventTarget | null | undefined): boolean {
     if (!isHTMLElement(target)) {
         return false;
