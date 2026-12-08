@@ -1,8 +1,9 @@
+import FormFields from '@components/Form/FormFields';
+import FormHeader from '@components/Form/FormHeader';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxKeys, FormOnyxValues} from '@components/Form/types';
 import PatriotActLink from '@components/PatriotActLink';
-import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
 import useLocalize from '@hooks/useLocalize';
@@ -13,6 +14,8 @@ import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import {doesContainReservedWord, getFieldRequiredErrors, isRequiredFulfilled, isValidDisplayName} from '@libs/ValidationUtils';
 
 import HelpLinks from '@pages/ReimbursementAccount/USD/Requestor/PersonalInfo/HelpLinks';
+
+import {formSpacingStyles} from '@styles/formSpacing';
 
 import CONST from '@src/CONST';
 import type {OnyxFormValuesMapping} from '@src/ONYXKEYS';
@@ -128,38 +131,41 @@ function FullNameStepImpl({
             validate={customValidate ?? validate}
             onSubmit={onSubmit}
             style={[styles.mh5, styles.flexGrow1]}
+            submitButtonStyles={formSpacingStyles.submitButton}
             enabledWhenOffline={enabledWhenOfflineProp}
         >
             <View>
-                <Text style={[styles.textHeadlineLineHeightXXL, formSubtitle ? styles.mb3 : styles.mb6]}>{formTitle}</Text>
-                {!!formSubtitle && <Text style={[styles.mb5, styles.textSupporting]}>{formSubtitle}</Text>}
-                <InputWrapper
-                    InputComponent={TextInput}
-                    inputID={firstNameInputID}
-                    label={customFirstNameLabel ?? translate('personalInfoStep.legalFirstName')}
-                    aria-label={customFirstNameLabel ?? translate('personalInfoStep.legalFirstName')}
-                    role={CONST.ROLE.PRESENTATION}
-                    defaultValue={defaultValues.firstName}
-                    shouldSaveDraft={!isEditing}
-                    containerStyles={[styles.mb6]}
-                    forwardedFSClass={forwardedFSClass}
-                    autoComplete="given-name"
-                />
-                <InputWrapper
-                    InputComponent={TextInput}
-                    inputID={lastNameInputID}
-                    label={customLastNameLabel ?? translate('personalInfoStep.legalLastName')}
-                    aria-label={customLastNameLabel ?? translate('personalInfoStep.legalLastName')}
-                    role={CONST.ROLE.PRESENTATION}
-                    defaultValue={defaultValues.lastName}
-                    shouldSaveDraft={!isEditing}
-                    containerStyles={[styles.mb6]}
-                    forwardedFSClass={forwardedFSClass}
-                    autoComplete="family-name"
-                />
+                <FormHeader>
+                    <FormHeader.Title>{formTitle}</FormHeader.Title>
+                    {!!formSubtitle && <FormHeader.Description>{formSubtitle}</FormHeader.Description>}
+                </FormHeader>
+                <FormFields>
+                    <InputWrapper
+                        InputComponent={TextInput}
+                        inputID={firstNameInputID}
+                        label={customFirstNameLabel ?? translate('personalInfoStep.legalFirstName')}
+                        aria-label={customFirstNameLabel ?? translate('personalInfoStep.legalFirstName')}
+                        role={CONST.ROLE.PRESENTATION}
+                        defaultValue={defaultValues.firstName}
+                        shouldSaveDraft={!isEditing}
+                        forwardedFSClass={forwardedFSClass}
+                        autoComplete="given-name"
+                    />
+                    <InputWrapper
+                        InputComponent={TextInput}
+                        inputID={lastNameInputID}
+                        label={customLastNameLabel ?? translate('personalInfoStep.legalLastName')}
+                        aria-label={customLastNameLabel ?? translate('personalInfoStep.legalLastName')}
+                        role={CONST.ROLE.PRESENTATION}
+                        defaultValue={defaultValues.lastName}
+                        shouldSaveDraft={!isEditing}
+                        forwardedFSClass={forwardedFSClass}
+                        autoComplete="family-name"
+                    />
+                </FormFields>
                 {shouldShowHelpLinks && (
                     <>
-                        <HelpLinks />
+                        <HelpLinks containerStyles={[styles.mt6]} />
                         {shouldShowPatriotActLink && <PatriotActLink containerStyles={[styles.mt2]} />}
                     </>
                 )}
