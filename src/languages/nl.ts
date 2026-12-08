@@ -1196,6 +1196,8 @@ const translations: TranslationDeepObject<typeof en> = {
             allReportsApproved: "Je hebt al je goedkeurings-to-do's afgerond. Goed gedaan.",
             allReportsPaid: "Je hebt al je betalings-to-do's afgerond. Goed gedaan.",
             allReportsExported: "Je hebt al je export-to-do's afgerond. Goed gedaan.",
+            reportMarkedAsDone: 'Rapport als voltooid gemarkeerd',
+            allReportsMarkedAsDone: 'Je hebt al je rapporten als voltooid gemarkeerd, goed bezig.',
         },
         upcomingTravel: 'Aankomende reizen',
         upcomingTravelSection: {
@@ -1285,7 +1287,7 @@ const translations: TranslationDeepObject<typeof en> = {
     },
     insightsPage: {
         headline: {
-            averageExpense: (amount) => `Gemiddeld ${amount}`,
+            averageExpense: (amount: string) => `${amount} per onkostendeclaratie`,
             flaggedExpenses: ({formattedCount}) => ({one: `Bij ${formattedCount} uitgave`, other: `Bij ${formattedCount} uitgaven`}),
             violationCount: ({formattedCount}) => ({one: `${formattedCount} overtreding`, other: `${formattedCount} overtredingen`}),
             timeToSubmit: (time) => `${time} tot indiening`,
@@ -1327,6 +1329,11 @@ const translations: TranslationDeepObject<typeof en> = {
             allApproverAverage: 'Gemiddelde van alle fiatteurs',
             allPayerAverage: 'Gemiddelde voor alle betalers',
             allStageAverage: 'Gemiddelde over alle fasen',
+            dailyAverageValue: (amount: string) => `${amount} dagelijkse gem.`,
+            weeklyAverageValue: (amount: string) => `${amount} wekelijks gem.`,
+            monthlyAverageValue: (amount: string) => `${amount} maandelijks gem.`,
+            quarterlyAverageValue: (amount: string) => `${amount} kwartaalgemiddelde`,
+            yearlyAverageValue: (amount: string) => `${amount} gemiddeld per jaar`,
         },
         compliance: 'Naleving',
         runningTotal: 'Doorlopend totaal',
@@ -1622,6 +1629,7 @@ const translations: TranslationDeepObject<typeof en> = {
             alreadyInLanguage: 'Deze bon is al in jouw taal.',
             generic: 'We konden deze bon niet vertalen. Probeer het opnieuw.',
         },
+        translationCurrency: ({currency}: {currency: string}) => `Valuta: ${currency}`,
     },
     quickAction: {
         scanReceipt: 'Bon scannen',
@@ -4639,6 +4647,10 @@ ${amount} voor ${merchant} - ${date}`,
         title: 'Er is iets misgegaan...',
         subtitle: `We hebben niet alle gegevens kunnen laden. We zijn op de hoogte gebracht en onderzoeken het probleem. Neem als dit aanhoudt contact op met`,
         refreshAndTryAgain: 'Vernieuw en probeer het opnieuw',
+    },
+    cloudflareChallengeModal: {
+        title: 'Beveiligingscontrole',
+        body: 'Voltooi de controle om door te gaan',
     },
     smsDeliveryFailurePage: {
         smsDeliveryFailureMessage: (login: string) => `We kunnen geen sms-berichten afleveren naar ${login}, dus hebben we deze tijdelijk geblokkeerd. Probeer je nummer te valideren:`,
@@ -7993,7 +8005,7 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
                 deleteFailureMessage: 'Er is een fout opgetreden bij het verwijderen van het belastingtarief. Probeer het opnieuw of vraag Concierge om hulp.',
                 updateFailureMessage: 'Er is een fout opgetreden bij het bijwerken van het belastingtarief. Probeer het opnieuw of vraag Concierge om hulp.',
                 createFailureMessage: 'Er is een fout opgetreden bij het aanmaken van het belastingtarief. Probeer het opnieuw of vraag Concierge om hulp.',
-                updateTaxClaimableFailureMessage: 'Het terugvorderbare deel moet lager zijn dan het kilometertariefbedrag',
+                updateTaxClaimableFailureMessage: 'Het terugvorderbare deel mag niet hoger zijn dan het kilometervergoedingbedrag',
             },
             deleteTaxConfirmation: 'Weet je zeker dat je deze belasting wilt verwijderen?',
             deleteMultipleTaxConfirmation: (taxAmount: number) => `Weet je zeker dat je ${taxAmount} belastingen wilt verwijderen?`,
@@ -8812,6 +8824,8 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                 nameRequired: 'Naam is verplicht.',
                 startDateMustBeBeforeEndDate: 'Begindatum moet vóór de einddatum liggen',
                 amountRequired: 'Bedrag is verplicht.',
+                taxReclaimableRequired: 'Belastingteruggave over is verplicht.',
+                taxReclaimableMoreThanRate: (rate: string) => `Belasting die je kunt terugvorderen mag niet hoger zijn dan het tarief (${rate}).`,
             },
             amountPerUnit: (unit: string) => `Bedrag per ${unit}`,
             startDate: 'Startdatum',
@@ -8893,6 +8907,16 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                 },
                 governmentRateIndexedQuarterly: (date: string) => `Geïndexeerd elk kwartaal. Dit is de rente vanaf ${date}`,
                 governmentRatePerSwedishMil: (amount: string) => `Skatteverket publiceert per Zweedse mijl (10 km): ${amount} per mijl voor een auto`,
+                tax: 'Belasting',
+                reclaimVATOnFuel: 'BTW op brandstof terugvorderen',
+                fuelType: 'Brandstoftype',
+                taxOnlyReclaimableOnFuel: 'Btw is alleen terug te vorderen op brandstof',
+                savingTurnsOnTaxes: 'Opslaan schakelt belastingen in voor deze workspace en voegt een standaard-btw-tarief (20%) toe.',
+                savingTurnsOffTrackTax: 'Als je opslaat, wordt Track belasting uitgeschakeld voor alle afstandstarieven in deze workspace.',
+                addTaxRateInIntegration: (integrationName: string) =>
+                    `Voeg een btw-tarief van 20% toe in ${integrationName} om btw terug te vorderen. We koppelen het automatisch aan deze tarieven.`,
+                savingTurnsOnTaxesOnly: 'Opslaan schakelt belastingen in voor deze werkruimte.',
+                savingAddsUKFuelVATTaxRate: 'Opslaan voegt een standaard btw-tarief (20%) toe.',
             },
         },
         editor: {
@@ -10335,6 +10359,35 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             travelBillingSettlementAccount: {label: 'Verzamelafrekeningrekening voor zakelijke reizen', description: 'Kies je afwikkelingsrekening en wij maken de betaling aan in Digits.'},
             travelBillingPayableAccount: {label: 'Te betalen rekening voor geconsolideerde reiskosten'},
             missingSettlementAccount: (accountName: string) => `Afrekeningen worden niet gesynchroniseerd totdat je de ${accountName} kiest.`,
+            exportToMultipleAccounts: 'Instellen van exporteren naar meerdere rekeningen',
+            cardProgramAccount: {
+                label: 'Kaartprogramma-account',
+                description: "Overschrijf de werkruimte-account voor deze kaartprogramma's.",
+                descriptionLevel2: 'Overschrijf de werkruimte-account voor dit kaartprogramma.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Alle programma’s gebruiken de standaardrekening';
+                    }
+                    return {
+                        one: `${count} programma met aangepaste rekening`,
+                        other: `${count} programma’s met aangepaste rekeningen`,
+                    };
+                },
+            },
+            cardAccount: {
+                label: 'Account per kaart',
+                description: 'Overschrijf de programma-account voor individuele kaarten.',
+                descriptionLevel2: 'Negeer de programma-rekening voor deze kaarten.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Alle kaarten gebruiken programma-accounts';
+                    }
+                    return {
+                        one: `${count} kaart met aangepaste rekening`,
+                        other: `${count} kaarten met aangepaste rekeningen`,
+                    };
+                },
+            },
         },
         odoo: {
             odooSetup: 'Odoo-configuratie',
@@ -11513,6 +11566,13 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             }),
             editMultipleDescription: 'Wijzigingen worden toegepast op alle geselecteerde uitgaven en overschrijven eerder ingestelde waarden.',
             approve: 'Goedkeuren',
+            unapprove: 'Goedkeuring intrekken',
+            unapproveExportedReportsWarning: ({count}: {count: number}) => ({
+                one: '1 van deze rapporten is al geëxporteerd naar een boekhoudintegratie. Het wijzigen ervan kan leiden tot gegevensafwijkingen. Weet je zeker dat je de goedkeuring wilt intrekken?',
+                other: `${count} van deze rapporten zijn al geëxporteerd naar een boekhoudintegratie. Het wijzigen ervan kan leiden tot gegevensafwijkingen. Weet je zeker dat je de goedkeuring wilt intrekken?`,
+            }),
+            unapproveMayIncludeExportedReportsWarning:
+                'Sommige van deze rapporten zijn mogelijk al geëxporteerd naar een boekhoudintegratie. Het wijzigen ervan kan leiden tot gegevensafwijkingen. Weet je zeker dat je de goedkeuring wilt intrekken?',
             pay: 'Betalen',
             delete: 'Verwijderen',
             hold: 'Vasthouden',
@@ -11670,6 +11730,28 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             searchFilters: 'Zoekfilters',
             noFiltersSelected: 'Geen filters geselecteerd',
             anySubmission: 'Iedere inzending',
+            travelType: {
+                label: 'Reistype',
+                [CONST.SEARCH.TRAVEL_TYPE.FLIGHT]: 'Vlucht',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL]: 'Hotel',
+                [CONST.SEARCH.TRAVEL_TYPE.CAR]: 'Autoverhuur',
+                [CONST.SEARCH.TRAVEL_TYPE.TRAIN]: 'Trein',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL_BLOCK]: 'Hotelblok',
+            },
+            travelPlatform: {
+                label: 'Reisplatform',
+                [CONST.SEARCH.TRAVEL_PLATFORM.EXPENSIFY_TRAVEL]: 'Expensify Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.AMEX_GBT]: 'Amex GBT/Egencia',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CONCUR]: 'SAP Concur',
+                [CONST.SEARCH.TRAVEL_PLATFORM.NAVAN]: 'Navan',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FCM]: 'FCM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FLIGHT_CENTRE]: 'Flight Centre',
+                [CONST.SEARCH.TRAVEL_PLATFORM.SERKO]: 'Serko',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CTM]: 'CTM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.BCD_TRAVEL]: 'BCD Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
+                [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Overig',
+            },
         },
         display: {
             label: 'Weergave',
@@ -11727,6 +11809,10 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         exportedTo: 'Geëxporteerd naar',
         exportIntegrationAccessibilityLabel: (name: string) => `${name}, integratie`,
         exportTemplateAccessibilityLabel: (name: string) => `${name}, exportsjabloon`,
+        groupsSelected: () => ({
+            one: '1 groep geselecteerd',
+            other: (count: number) => `${count} groepen geselecteerd`,
+        }),
         exportAll: {
             selectAllMatchingItems: 'Selecteer alle overeenkomende items',
             allMatchingItemsSelected: 'Alle overeenkomende items geselecteerd',
@@ -13616,6 +13702,7 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
     },
     bulkAction: {
         approvingTitle: 'Rapporten goedkeuren...',
+        unapprovingTitle: 'Goedkeuring van rapporten intrekken...',
         submittingTitle: 'Rapporten worden ingediend...',
         payingTitle: 'Rapporten markeren als betaald...',
         payingWithBankTitle: 'Rapporten worden betaald...',
@@ -13633,6 +13720,10 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
         approvedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `${doneCount} van ${count} rapport goedgekeurd`,
             other: `${doneCount} van ${count} rapporten goedgekeurd`,
+        }),
+        unapprovedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `Goedkeuring ingetrokken voor ${doneCount} van ${count} rapport`,
+            other: `Goedkeuring ingetrokken voor ${doneCount} van ${count} rapporten`,
         }),
         submittedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `${doneCount} van ${count} rapport ingediend`,
@@ -13679,6 +13770,10 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
         notApprovedBody: ({count}: {count: number}) => ({
             one: '1 rapport kon niet worden goedgekeurd.',
             other: `${count} rapporten konden niet worden goedgekeurd.`,
+        }),
+        notUnapprovedBody: ({count}: {count: number}) => ({
+            one: 'De goedkeuring van 1 rapport kon niet worden ingetrokken.',
+            other: `De goedkeuring van ${count} rapporten kon niet worden ingetrokken.`,
         }),
         notSubmittedBody: ({count}: {count: number}) => ({
             one: '1 rapport kon niet worden ingediend.',
