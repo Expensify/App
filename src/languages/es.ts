@@ -1209,6 +1209,8 @@ const translations: TranslationDeepObject<typeof en> = {
             allReportsApproved: 'Completaste todas tus tareas pendientes de aprobación. Bien hecho.',
             allReportsPaid: 'Completaste todas tus tareas pendientes de pago. Bien hecho.',
             allReportsExported: 'Completaste todas tus tareas pendientes de exportación. Bien hecho.',
+            reportMarkedAsDone: 'Informe marcado como listo',
+            allReportsMarkedAsDone: 'Has marcado todos tus informes como listos, buen trabajo.',
         },
         gettingStartedSection: {
             title: 'Primeros pasos',
@@ -9986,6 +9988,8 @@ ${reportName}`,
                 createRule: 'Crear regla',
                 saveAnyway: 'Guardar de todos modos',
                 checkingRule: 'Comprobando tu regla...',
+                standardRuleExplanation: 'Una regla estándar puede hacer esto sin un agente, y puedes revisarla antes de guardarla.',
+                useStandardRule: 'Usar regla estándar',
                 fallbackBanner: 'Esta no es una regla estándar, así que redactamos una regla de agente. Las reglas de agente se ejecutan cuando se crea o actualiza un gasto o un informe.',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `Esta no es una regla estándar, así que redactamos una regla de agente. Las reglas de agente se ejecutan cuando se crea o actualiza un gasto o un informe. ${explanation}`,
@@ -10080,9 +10084,9 @@ ${reportName}`,
                     historyLimit: 'Las reglas no pueden mirar tan atrás.',
                     useSuggestion: 'Usar sugerencia',
                     explanationWithSuggestion: (explanation: string) => `${explanation} Prueba en su lugar la sugerencia de abajo:`,
-                    quotedSuggestion: (suggestedPrompt: string) => `"${suggestedPrompt}"`,
-                    createAnyway: 'Crear de todos modos',
                 },
+                quotedText: (text: string) => `"${text}"`,
+                createAnyway: 'Crear de todos modos',
             },
             expenseDefaultsTable: {
                 tableColumnType: 'Tipo',
@@ -10331,6 +10335,35 @@ ${reportName}`,
             },
             travelBillingPayableAccount: {label: 'Cuenta por pagar de facturación de viajes consolidada'},
             missingSettlementAccount: (accountName: string) => `Los pagos no se sincronizarán hasta que elijas ${accountName}.`,
+            exportToMultipleAccounts: 'Configura la exportación a varias cuentas',
+            cardProgramAccount: {
+                label: 'Cuenta del programa de tarjetas',
+                description: 'Sobrescribe la cuenta del espacio de trabajo para estos programas de tarjetas.',
+                descriptionLevel2: 'Anula la cuenta del espacio de trabajo para este programa de tarjetas.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Todos los programas usan la cuenta predeterminada';
+                    }
+                    return {
+                        one: `${count} programa con cuenta personalizada`,
+                        other: `${count} programas con cuentas personalizadas`,
+                    };
+                },
+            },
+            cardAccount: {
+                label: 'Cuenta por tarjeta',
+                description: 'Sobrescribe la cuenta del programa para tarjetas individuales.',
+                descriptionLevel2: 'Sobrescribe la cuenta del programa para estas tarjetas.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Todas las tarjetas usan cuentas de programa';
+                    }
+                    return {
+                        one: `${count} tarjeta con cuenta personalizada`,
+                        other: `${count} tarjetas con cuentas personalizadas`,
+                    };
+                },
+            },
         },
         odoo: {
             odooSetup: 'Configuración de Odoo',
@@ -11549,6 +11582,13 @@ ${reportName}`,
             }),
             editMultipleDescription: 'Los cambios se aplicarán a todos los gastos seleccionados y sustituirán cualquier valor establecido previamente.',
             approve: 'Aprobar',
+            unapprove: 'Desaprobar',
+            unapproveExportedReportsWarning: ({count}: {count: number}) => ({
+                one: '1 de estos informes ya se ha exportado a una integración contable. Modificarlo puede provocar discrepancias en los datos. ¿Estás seguro de que deseas cancelar su aprobación?',
+                other: `${count} de estos informes ya se han exportado a una integración contable. Modificarlos puede provocar discrepancias en los datos. ¿Estás seguro de que deseas cancelar su aprobación?`,
+            }),
+            unapproveMayIncludeExportedReportsWarning:
+                'Es posible que algunos de estos informes ya se hayan exportado a una integración contable. Modificarlos puede provocar discrepancias en los datos. ¿Estás seguro de que deseas cancelar su aprobación?',
             pay: 'Pagar',
             delete: 'Eliminar',
             hold: 'Retener',
@@ -11705,6 +11745,28 @@ ${reportName}`,
             searchFilters: 'Filtros de búsqueda',
             noFiltersSelected: 'No se han seleccionado filtros',
             anySubmission: 'Cualquier envío',
+            travelType: {
+                label: 'Tipo de viaje',
+                [CONST.SEARCH.TRAVEL_TYPE.FLIGHT]: 'Vuelo',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL]: 'Hotel',
+                [CONST.SEARCH.TRAVEL_TYPE.CAR]: 'Alquiler de coche',
+                [CONST.SEARCH.TRAVEL_TYPE.TRAIN]: 'Rail',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL_BLOCK]: 'Bloque de habitaciones',
+            },
+            travelPlatform: {
+                label: 'Plataforma de viajes',
+                [CONST.SEARCH.TRAVEL_PLATFORM.EXPENSIFY_TRAVEL]: 'Expensify Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.AMEX_GBT]: 'Amex GBT/Egencia',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CONCUR]: 'SAP Concur',
+                [CONST.SEARCH.TRAVEL_PLATFORM.NAVAN]: 'Navan',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FCM]: 'FCM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FLIGHT_CENTRE]: 'Flight Centre',
+                [CONST.SEARCH.TRAVEL_PLATFORM.SERKO]: 'Serko',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CTM]: 'CTM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.BCD_TRAVEL]: 'BCD Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
+                [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Otro',
+            },
         },
         chartTitles: {
             [CONST.SEARCH.GROUP_BY.FROM]: 'De',
@@ -11768,6 +11830,10 @@ ${reportName}`,
         exportedTo: 'Exported to',
         exportIntegrationAccessibilityLabel: (name: string) => `${name}, integración`,
         exportTemplateAccessibilityLabel: (name: string) => `${name}, plantilla de exportación`,
+        groupsSelected: () => ({
+            one: '1 grupo seleccionado',
+            other: (count: number) => `${count} grupos seleccionados`,
+        }),
         exportAll: {
             selectAllMatchingItems: 'Seleccionar todos los elementos coincidentes',
             allMatchingItemsSelected: 'Todos los elementos coincidentes seleccionados',
@@ -13729,6 +13795,10 @@ ${reportName}`,
         subtitle: `No hemos podido cargar todos sus datos. Hemos sido notificados y estamos investigando el problema. Si esto persiste, por favor comuníquese con`,
         refreshAndTryAgain: 'Actualizar e intentar de nuevo',
     },
+    cloudflareChallengeModal: {
+        title: 'Control de seguridad',
+        body: 'Complete el control para continuar',
+    },
     domain: {
         notVerified: 'No verificado',
         retry: 'Reintentar',
@@ -14057,6 +14127,7 @@ ${reportName}`,
     },
     bulkAction: {
         approvingTitle: 'Aprobando informes...',
+        unapprovingTitle: 'Desaprobando informes...',
         submittingTitle: 'Enviando informes...',
         payingTitle: 'Marcando informes como pagados...',
         payingWithBankTitle: 'Pagando informes...',
@@ -14074,6 +14145,10 @@ ${reportName}`,
         approvedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Aprobados ${doneCount} de ${count} informe`,
             other: `Aprobados ${doneCount} de ${count} informes`,
+        }),
+        unapprovedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `Desaprobados ${doneCount} de ${count} informe`,
+            other: `Desaprobados ${doneCount} de ${count} informes`,
         }),
         submittedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Enviados ${doneCount} de ${count} informe`,
@@ -14120,6 +14195,10 @@ ${reportName}`,
         notApprovedBody: ({count}: {count: number}) => ({
             one: 'No se pudo aprobar 1 informe.',
             other: `No se pudieron aprobar ${count} informes.`,
+        }),
+        notUnapprovedBody: ({count}: {count: number}) => ({
+            one: 'No se pudo desaprobar 1 informe.',
+            other: `No se pudieron desaprobar ${count} informes.`,
         }),
         notSubmittedBody: ({count}: {count: number}) => ({
             one: 'No se pudo enviar 1 informe.',

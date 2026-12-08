@@ -1199,6 +1199,8 @@ const translations: TranslationDeepObject<typeof en> = {
             allReportsApproved: 'Você concluiu todas as suas pendências de aprovação. Muito bem.',
             allReportsPaid: 'Você concluiu todas as suas pendências de pagamento. Muito bem.',
             allReportsExported: 'Você concluiu todas as suas pendências de exportação. Muito bem.',
+            reportMarkedAsDone: 'Relatório marcado como concluído',
+            allReportsMarkedAsDone: 'Você marcou todos os seus relatórios como concluídos, bom trabalho.',
         },
         upcomingTravel: 'Próximas viagens',
         upcomingTravelSection: {
@@ -4643,6 +4645,10 @@ ${amount} para ${merchant} - ${date}`,
         title: 'Algo deu errado...',
         subtitle: `Não conseguimos carregar todos os seus dados. Já fomos notificados e estamos analisando o problema. Se isso continuar, entre em contato com`,
         refreshAndTryAgain: 'Atualize e tente novamente',
+    },
+    cloudflareChallengeModal: {
+        title: 'Verificação de segurança',
+        body: 'Conclua a verificação para continuar',
     },
     smsDeliveryFailurePage: {
         smsDeliveryFailureMessage: (login: string) => `Não foi possível entregar mensagens SMS para ${login}, então ele foi suspenso temporariamente. Tente validar seu número:`,
@@ -9851,6 +9857,8 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                 createRule: 'Criar regra',
                 saveAnyway: 'Salvar mesmo assim',
                 checkingRule: 'Verificando sua regra...',
+                standardRuleExplanation: 'Uma regra padrão pode fazer isso sem um agente, e você pode revisá-la antes de salvar.',
+                useStandardRule: 'Usar regra padrão',
                 fallbackBanner:
                     'Esta não é uma regra padrão, então criamos uma regra de agente. As regras de agente são executadas quando uma despesa ou um relatório é criado ou atualizado.',
                 fallbackBannerWithExplanation: (explanation: string) =>
@@ -9946,9 +9954,9 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                     historyLimit: 'As regras não conseguem olhar tão para trás.',
                     useSuggestion: 'Usar sugestão',
                     explanationWithSuggestion: (explanation: string) => `${explanation} Experimente a sugestão abaixo:`,
-                    quotedSuggestion: (suggestedPrompt: string) => `"${suggestedPrompt}"`,
-                    createAnyway: 'Criar mesmo assim',
                 },
+                quotedText: (text: string) => `"${text}"`,
+                createAnyway: 'Criar mesmo assim',
             },
             expenseDefaultsTable: {
                 tableColumnType: 'Tipo',
@@ -10369,6 +10377,35 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             },
             travelBillingPayableAccount: {label: 'Conta a pagar de faturamento de viagens consolidado'},
             missingSettlementAccount: (accountName: string) => `As liquidações não serão sincronizadas até você escolher a ${accountName}.`,
+            exportToMultipleAccounts: 'Configurar exportação para várias contas',
+            cardProgramAccount: {
+                label: 'Conta do programa de cartão',
+                description: 'Substituir a conta do workspace para estes programas de cartão.',
+                descriptionLevel2: 'Substituir a conta do workspace para este programa de cartão.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Todos os programas usam a conta padrão';
+                    }
+                    return {
+                        one: `${count} programa com conta personalizada`,
+                        other: `${count} programas com contas personalizadas`,
+                    };
+                },
+            },
+            cardAccount: {
+                label: 'Conta por cartão',
+                description: 'Substitua a conta do programa para cartões individuais.',
+                descriptionLevel2: 'Substitua a conta do programa para estes cartões.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Todos os cartões usam contas de programa';
+                    }
+                    return {
+                        one: `${count} cartão com conta personalizada`,
+                        other: `${count} cartões com contas personalizadas`,
+                    };
+                },
+            },
         },
         odoo: {
             odooSetup: 'Configuração do Odoo',
@@ -11538,6 +11575,13 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             }),
             editMultipleDescription: 'As alterações serão aplicadas a todas as despesas selecionadas e substituirão quaisquer valores definidos anteriormente.',
             approve: 'Aprovar',
+            unapprove: 'Cancelar aprovação',
+            unapproveExportedReportsWarning: ({count}: {count: number}) => ({
+                one: '1 destes relatórios já foi exportado para uma integração contábil. Alterá-lo pode causar discrepâncias nos dados. Tem certeza de que deseja cancelar a aprovação dele?',
+                other: `${count} destes relatórios já foram exportados para uma integração contábil. Alterá-los pode causar discrepâncias nos dados. Tem certeza de que deseja cancelar a aprovação deles?`,
+            }),
+            unapproveMayIncludeExportedReportsWarning:
+                'Alguns destes relatórios podem já ter sido exportados para uma integração contábil. Alterá-los pode causar discrepâncias nos dados. Tem certeza de que deseja cancelar a aprovação deles?',
             pay: 'Pagar',
             delete: 'Excluir',
             hold: 'Reter',
@@ -11695,6 +11739,28 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             searchFilters: 'Filtros de busca',
             noFiltersSelected: 'Nenhum filtro selecionado',
             anySubmission: 'Qualquer envio',
+            travelType: {
+                label: 'Tipo de viagem',
+                [CONST.SEARCH.TRAVEL_TYPE.FLIGHT]: 'Voo',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL]: 'Hotel',
+                [CONST.SEARCH.TRAVEL_TYPE.CAR]: 'Aluguel de carro',
+                [CONST.SEARCH.TRAVEL_TYPE.TRAIN]: 'Trilho',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL_BLOCK]: 'Bloco de quartos de hotel',
+            },
+            travelPlatform: {
+                label: 'Plataforma de viagens',
+                [CONST.SEARCH.TRAVEL_PLATFORM.EXPENSIFY_TRAVEL]: 'Expensify Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.AMEX_GBT]: 'Amex GBT/Egencia',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CONCUR]: 'SAP Concur',
+                [CONST.SEARCH.TRAVEL_PLATFORM.NAVAN]: 'Navan',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FCM]: 'FCM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FLIGHT_CENTRE]: 'Flight Centre',
+                [CONST.SEARCH.TRAVEL_PLATFORM.SERKO]: 'Serko',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CTM]: 'CTM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.BCD_TRAVEL]: 'BCD Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
+                [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Outro',
+            },
         },
         display: {
             label: 'Exibir',
@@ -11751,6 +11817,10 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         exportedTo: 'Exportado para',
         exportIntegrationAccessibilityLabel: (name: string) => `${name}, integração`,
         exportTemplateAccessibilityLabel: (name: string) => `${name}, modelo de exportação`,
+        groupsSelected: () => ({
+            one: '1 grupo selecionado',
+            other: (count: number) => `${count} grupos selecionados`,
+        }),
         exportAll: {
             selectAllMatchingItems: 'Selecionar todos os itens correspondentes',
             allMatchingItemsSelected: 'Todos os itens correspondentes selecionados',
@@ -13634,6 +13704,7 @@ Aqui está um *comprovante de teste* para mostrar como funciona:`,
     },
     bulkAction: {
         approvingTitle: 'Aprovando relatórios...',
+        unapprovingTitle: 'Cancelando a aprovação dos relatórios...',
         submittingTitle: 'Enviando relatórios...',
         payingTitle: 'Marcando relatórios como pagos...',
         payingWithBankTitle: 'Pagando relatórios...',
@@ -13651,6 +13722,10 @@ Aqui está um *comprovante de teste* para mostrar como funciona:`,
         approvedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Aprovado(s) ${doneCount} de ${count} relatório`,
             other: `Aprovado(s) ${doneCount} de ${count} relatórios`,
+        }),
+        unapprovedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `Aprovação cancelada de ${doneCount} de ${count} relatório`,
+            other: `Aprovação cancelada de ${doneCount} de ${count} relatórios`,
         }),
         submittedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Enviado(s) ${doneCount} de ${count} relatório`,
@@ -13697,6 +13772,10 @@ Aqui está um *comprovante de teste* para mostrar como funciona:`,
         notApprovedBody: ({count}: {count: number}) => ({
             one: '1 relatório não pôde ser aprovado.',
             other: `${count} relatórios não puderam ser aprovados.`,
+        }),
+        notUnapprovedBody: ({count}: {count: number}) => ({
+            one: 'Não foi possível cancelar a aprovação de 1 relatório.',
+            other: `Não foi possível cancelar a aprovação de ${count} relatórios.`,
         }),
         notSubmittedBody: ({count}: {count: number}) => ({
             one: '1 relatório não pôde ser enviado.',
