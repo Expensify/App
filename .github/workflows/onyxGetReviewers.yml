@@ -1,8 +1,8 @@
 name: Onyx.get reviewers
 
 # Requests a review from the Onyx performance reviewers whenever a PR adds a new
-# `Onyx.get` or `Onyx.multiGet` call. CODEOWNERS can't express this because it triggers on file
-# paths, not on the content of a diff.
+# `Onyx.get` or `Onyx.multiGet` call, or a new key to an existing one. CODEOWNERS can't express
+# this because it triggers on file paths, not on the content of a diff.
 
 on:
   pull_request_target:
@@ -19,10 +19,30 @@ concurrency:
 
 jobs:
   requestReviewers:
-    name: Request reviewers for new Onyx.get and Onyx.multiGet calls
+    name: Request reviewers for new Onyx.get and Onyx.multiGet calls or keys
     if: ${{ github.event.pull_request.draft == false }}
     runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     steps:
+      # The PR's patch is a diff against the merge base, so the keys a call had before the PR are read there.
+      - name: Find the merge base
+        id: mergeBase
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v7
+        with:
+          result-encoding: string
+          script: |
+            const pr = context.payload.pull_request;
+            const {data} = await github.rest.repos.compareCommitsWithBasehead({...context.repo, basehead: `${pr.base.sha}...${pr.head.sha}`, per_page: 1});
+            return data.merge_base_commit.sha;
+
+      # Only `src/` at the merge base, which is already on the base branch. No PR code is checked out or run.
+      - name: Checkout src at the merge base
+        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+        with:
+          ref: ${{ steps.mergeBase.outputs.result }}
+          persist-credentials: false
+          filter: blob:none
+          sparse-checkout: src
+
       - name: Request reviewers and leave a comment
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v7
         with:
@@ -62,7 +82,77 @@ jobs:
               return added > removed;
             });
 
-            if (!addsNewCall) {
+            // Adding a key to an existing call adds a read without adding a call line, so also compare the
+            // keys of every call in each changed file before and after the PR. A call's keys are the elements
+            // of the `Onyx.multiGet([...])` array, or the argument of `Onyx.get(...)`, with whitespace and
+            // comments removed. Only a key the file didn't have before counts: removing a key, renaming a
+            // destructured variable or moving a call doesn't. A file with no call before the PR can only gain
+            // one through a new call line, which the check above catches, so its head copy isn't fetched.
+            const fs = require('fs');
+            const OPENING = '([{';
+            const CLOSING = ')]}';
+            const getCallKeys = (content) => {
+              const code = content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+              const keys = new Map();
+              for (const match of code.matchAll(new RegExp(CALL.source, 'g'))) {
+                const start = match.index + match[0].length;
+                let end = start;
+                for (let depth = 1; end < code.length && depth > 0; end++) {
+                  if (OPENING.includes(code[end])) {
+                    depth++;
+                  } else if (CLOSING.includes(code[end])) {
+                    depth--;
+                  }
+                }
+                let args = code.slice(start, end - 1).replace(/\s+/g, '');
+                if (match[0].includes('multiGet') && args.startsWith('[') && args.endsWith(']')) {
+                  args = args.slice(1, -1);
+                }
+                let depth = 0;
+                let key = '';
+                for (const char of `${args},`) {
+                  if (OPENING.includes(char)) {
+                    depth++;
+                  } else if (CLOSING.includes(char)) {
+                    depth--;
+                  }
+                  if (char === ',' && depth === 0) {
+                    if (key) {
+                      keys.set(key, (keys.get(key) ?? 0) + 1);
+                    }
+                    key = '';
+                  } else {
+                    key += char;
+                  }
+                }
+              }
+              return keys;
+            };
+            const addsNewKey = async () => {
+              for (const file of files) {
+                if (!file.patch || file.status === 'removed' || !SOURCE_FILE.test(file.filename) || MOCK_DIRECTORY.test(file.filename)) {
+                  continue;
+                }
+                const basePath = file.previous_filename ?? file.filename;
+                if (!fs.existsSync(basePath)) {
+                  continue;
+                }
+                const baseContent = fs.readFileSync(basePath, 'utf8');
+                if (!CALL.test(baseContent)) {
+                  continue;
+                }
+                const {data: headContent} = await github.rest.repos.getContent({owner, repo, path: file.filename, ref: pr.head.sha, mediaType: {format: 'raw'}});
+                const baseKeys = getCallKeys(baseContent);
+                for (const [key, count] of getCallKeys(String(headContent))) {
+                  if (count > (baseKeys.get(key) ?? 0)) {
+                    return true;
+                  }
+                }
+              }
+              return false;
+            };
+
+            if (!addsNewCall && !(await addsNewKey())) {
               return;
             }
 
@@ -85,5 +175,5 @@ jobs:
               owner,
               repo,
               issue_number: pr.number,
-              body: `This PR adds a new \`Onyx.get\` or \`Onyx.multiGet\` call, so I've requested a review from the Onyx performance reviewers (${mentions}). A review from any one of them is enough. Please check the call against the \`Onyx.get()\` rules in [ONYX-DATA-MANAGEMENT](https://github.com/Expensify/App/blob/main/contributingGuides/philosophies/ONYX-DATA-MANAGEMENT.md) and [ONYX-1](https://github.com/Expensify/App/blob/main/.claude/skills/app-coding-standards/rules/onyx-1-no-render-reachable-onyx-read.md).`,
+              body: `This PR adds a new \`Onyx.get\` or \`Onyx.multiGet\` call, or a new key to an existing one, so I've requested a review from the Onyx performance reviewers (${mentions}). A review from any one of them is enough. Please check the call against the \`Onyx.get()\` rules in [ONYX-DATA-MANAGEMENT](https://github.com/Expensify/App/blob/main/contributingGuides/philosophies/ONYX-DATA-MANAGEMENT.md) and [ONYX-1](https://github.com/Expensify/App/blob/main/.claude/skills/app-coding-standards/rules/onyx-1-no-render-reachable-onyx-read.md).`,
             });
