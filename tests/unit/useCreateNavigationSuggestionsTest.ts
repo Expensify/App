@@ -36,7 +36,7 @@ type MockOnyxOptions = {
 const APPROVER_EMAIL = 'approver@test.com';
 
 const mockCreateReport = jest.fn();
-const mockBlockIfDefaultWorkspaceLacksTravel = jest.fn(() => false);
+const mockBlockIfCannotBookTravel = jest.fn(() => false);
 let mockCreateReportIsVisible = true;
 const mockUseCreateReport = jest.fn<{createReport: typeof mockCreateReport; isVisible: boolean}, [MockUseCreateReportParams]>(() => ({
     createReport: mockCreateReport,
@@ -63,7 +63,7 @@ jest.mock('@hooks/useCreateReport', () => ({
 
 jest.mock('@hooks/useDefaultWorkspaceTravelGuard', () => ({
     __esModule: true,
-    default: () => mockBlockIfDefaultWorkspaceLacksTravel,
+    default: () => mockBlockIfCannotBookTravel,
 }));
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
