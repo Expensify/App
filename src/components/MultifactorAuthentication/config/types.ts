@@ -121,6 +121,9 @@ type MultifactorAuthenticationScenarioBase<T extends Record<string, unknown> = E
     /** Whether running the action twice is safe: again with a fresh challenge, or as a re-sent copy next to a first one that may still be running. */
     idempotent?: true;
 
+    /** The action waits on the user outside the modal, e.g. in a native wallet sheet, so a long wait doesn't mean a hung request. */
+    actionWaitsOnUser?: true;
+
     /**
      * Copy for the screen shown when the app can't tell whether the action went through. `retrySubtitle` shows next to
      * "Try again" and `checkSubtitle` when no retry is offered. Whatever is left out falls back to the generic copy.

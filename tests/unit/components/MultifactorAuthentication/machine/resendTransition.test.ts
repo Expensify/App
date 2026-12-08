@@ -153,6 +153,11 @@ function getSetPINOrderCardContext(): Partial<MfaContext> {
     return {scenarioName, scenario: getScenarioConfig(scenarioName)};
 }
 
+function getAddToDigitalWalletContext(): Partial<MfaContext> {
+    const scenarioName = CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.ADD_TO_DIGITAL_WALLET;
+    return {scenarioName, scenario: getScenarioConfig(scenarioName)};
+}
+
 describe('MFA resend of a scenario action whose answer was lost', () => {
     it('re-sends the same signed request once and lands on its outcome', async () => {
         // Given the scenario action is out
@@ -414,6 +419,30 @@ describe('MFA resend of a scenario action whose answer was lost', () => {
             expect(isAt(DECISION_UNCONFIRMED)).toBe(true);
             expect(scenarioActionCalls).toHaveLength(1);
             expect(actor.getSnapshot().context.resendReasons).toEqual([]);
+
+            actor.stop();
+        });
+
+        it('keeps waiting past the timeout for an action that waits on the user, and takes its late result', async () => {
+            // Given the wallet sheet is open
+            const {actor, clock, scenarioActionCalls, settleScenarioAction, isAt} = await startScenarioAction(getAddToDigitalWalletContext());
+
+            // When the user takes longer in it than a request may hang
+            clock.increment(REQUEST_TIMEOUT_MS * 3);
+            await waitForBatchedUpdates();
+
+            // Then the flow still waits for the same action, which was neither stopped nor run again
+            expect(isAt(AWAITING_RESULT)).toBe(true);
+            expect(scenarioActionCalls).toHaveLength(1);
+            expect(scenarioActionCalls.at(0)?.input.abortController.signal.aborted).toBe(false);
+            expect(actor.getSnapshot().context.resendReasons).toEqual([]);
+
+            // When the sheet finally reports success
+            await settleScenarioAction(SUCCEEDED);
+
+            // Then the flow takes that result
+            expect(actor.getSnapshot().context.scenarioResponse).toEqual(MFA_TEST_SCENARIO_RESPONSE);
+            expect(actor.getSnapshot().context.error).toBeUndefined();
 
             actor.stop();
         });

@@ -270,6 +270,7 @@ const MFAMachine = setup({
         // isn't refused and runs next to it. Only an action that is safe to run twice is re-sent.
         canResend: ({context}, {result}: {result: MFAResult}) =>
             !result.success && result.error.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE && hasResendLeft({context}) && isIdempotentScenario({context}),
+        actionWaitsOnUser: ({context}) => !!context.scenario && 'actionWaitsOnUser' in context.scenario,
         // A request that hangs may still be running on the server (see `REQUEST_TIMEOUT_MS`), so only an action that is
         // safe to run twice is re-sent after the timeout.
         canResendAfterTimeout: ({context}) => hasResendLeft({context}) && isIdempotentScenario({context}),
@@ -817,6 +818,8 @@ const MFAMachine = setup({
                                                 [MFA_STATE.AWAITING_RESULT]: {
                                                     after: {
                                                         requestTimeout: [
+                                                            // Not a hung request: the action is still waiting on the user, so the flow keeps waiting too.
+                                                            {guard: 'actionWaitsOnUser'},
                                                             {
                                                                 guard: 'canResendAfterTimeout',
                                                                 target: RESEND_PENDING_TARGET,
