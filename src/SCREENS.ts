@@ -804,6 +804,10 @@ const SCREENS = {
             DIGITS_VENDOR_BILL_DATE: 'Policy_Accounting_Digits_Vendor_Bill_Date',
             DIGITS_DEFAULT_COMPANY_CARD_VENDOR: 'Policy_Accounting_Digits_Default_Company_Card_Vendor',
             DIGITS_COMPANY_CARD_ACCOUNT: 'Policy_Accounting_Digits_Company_Card_Account',
+            DIGITS_CARD_PROGRAM_ACCOUNT: 'Policy_Accounting_Digits_Card_Program_Account',
+            DIGITS_CARD_PROGRAM_ACCOUNT_SELECTOR: 'Policy_Accounting_Digits_Card_Program_Account_Selector',
+            DIGITS_CARD_ACCOUNT: 'Policy_Accounting_Digits_Card_Account',
+            DIGITS_CARD_ACCOUNT_CARD_LIST: 'Policy_Accounting_Digits_Card_Account_Card_List',
             DIGITS_ADVANCED: 'Policy_Accounting_Digits_Advanced',
             DIGITS_EXPORT_METHOD: 'Policy_Accounting_Digits_Export_Method',
             DIGITS_BILL_PAYMENT_ACCOUNT: 'Policy_Accounting_Digits_Bill_Payment_Account',
@@ -1356,6 +1360,7 @@ const SCREENS = {
         PROMPT: 'Multifactor_Authentication_Prompt',
         REVOKE: 'Multifactor_Authentication_Revoke',
         AUTHORIZE_TRANSACTION: 'Multifactor_Authentication_Authorize_Transaction',
+        REVIEW_TRANSACTION: 'Multifactor_Authentication_Review_Transaction',
     },
 } as const;
 
