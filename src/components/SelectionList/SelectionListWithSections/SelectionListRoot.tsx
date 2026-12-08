@@ -5,7 +5,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
 
-import type {RefObject} from 'react';
+import type {ComponentRef, RefObject} from 'react';
 import type {TextInputKeyPressEvent} from 'react-native';
 
 import React, {createContext, useContext, useRef} from 'react';
@@ -18,7 +18,7 @@ type SelectionListViewportHandle = {
 };
 
 type SelectionListInteractionRefs = {
-    rootRef: RefObject<View | null>;
+    rootRef: RefObject<ComponentRef<typeof View> | null>;
     inputRef: RefObject<BaseTextInputRef | null>;
     isTextInputFocusedRef: RefObject<boolean>;
     viewportRef: RefObject<SelectionListViewportHandle | null>;
@@ -31,7 +31,7 @@ const SelectionListViewportContext = createContext<SelectionListInteractionRefs 
 
 function SelectionListRoot({children}: ChildrenProps) {
     const styles = useThemeStyles();
-    const rootRef = useRef<View>(null);
+    const rootRef = useRef<ComponentRef<typeof View>>(null);
     const inputRef = useRef<BaseTextInputRef>(null);
     const isTextInputFocusedRef = useRef(false);
     const viewportRef = useRef<SelectionListViewportHandle>(null);
