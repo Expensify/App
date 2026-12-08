@@ -356,15 +356,13 @@ function setWorkspaceTagEnabled(
         return;
     }
 
-    const [policyTagListKey, policyTag] = policyTagListEntry;
+    const [policyTagListKey] = policyTagListEntry;
     const policyID = policyData.policy?.id;
     const tagKeys = Object.keys(tagsToUpdate);
     const policyTagsOptimisticData = buildTagUpdates<PolicyTag>(tagKeys, (key) => ({
-        ...policyTag.tags[key],
         ...tagsToUpdate[key],
         errors: null,
         pendingFields: {
-            ...policyTag.tags[key]?.pendingFields,
             enabled: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
         },
         pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
@@ -388,11 +386,9 @@ function setWorkspaceTagEnabled(
                 value: {
                     [policyTagListKey]: {
                         tags: buildTagUpdates<PolicyTag>(tagKeys, (key) => ({
-                            ...policyTag.tags[key],
                             ...tagsToUpdate[key],
                             errors: null,
                             pendingFields: {
-                                ...policyTag.tags[key].pendingFields,
                                 enabled: null,
                             },
                             pendingAction: null,
@@ -408,11 +404,9 @@ function setWorkspaceTagEnabled(
                 value: {
                     [policyTagListKey]: {
                         tags: buildTagUpdates<PolicyTag>(tagKeys, (key) => ({
-                            ...policyTag.tags[key],
                             ...tagsToUpdate[key],
                             errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.tags.genericFailureMessage'),
                             pendingFields: {
-                                ...policyTag.tags[key].pendingFields,
                                 enabled: null,
                             },
                             pendingAction: null,
