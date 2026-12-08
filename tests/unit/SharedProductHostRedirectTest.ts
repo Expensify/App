@@ -308,10 +308,11 @@ describe('SharedProductHostRedirect', () => {
             // When a signed in page redirects
             const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
 
-            // Then it stays without a token, because leaving would drop the write
+            // Then it stays without a token, because leaving would drop the write, and the next load can try again
             await expect(redirect).resolves.toBe(false);
             expect(mockGetShortLivedAuthToken).not.toHaveBeenCalled();
             expect(mockReplace).not.toHaveBeenCalled();
+            expect(shouldRedirectToSharedProductHost()).toBe(true);
         });
 
         it('stays when a request is queued while the token is fetched', async () => {
@@ -504,9 +505,10 @@ describe('SharedProductHostRedirect', () => {
             // When a signed in page redirects
             const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
 
-            // Then it stays, because the token may belong to a session that never passed the checks
+            // Then it stays, because the token may belong to a session that never passed the checks, and the next load can try again
             await expect(redirect).resolves.toBe(false);
             expect(mockReplace).not.toHaveBeenCalled();
+            expect(sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.SHARED_PRODUCT_HOST_REDIRECT)).toBeNull();
         });
 
         it.each([
@@ -556,10 +558,51 @@ describe('SharedProductHostRedirect', () => {
             const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
             jest.advanceTimersByTime(CONST.SHARED_PRODUCT_HOST_REDIRECT.TIMEOUT_MS);
 
-            // Then it stays, so a slow queue never holds startup
+            // Then it stays, so a slow queue never holds startup, and the next load can try again with a shorter queue
             await expect(redirect).resolves.toBe(false);
             expect(mockGetShortLivedAuthToken).not.toHaveBeenCalled();
             expect(mockReplace).not.toHaveBeenCalled();
+            expect(shouldRedirectToSharedProductHost()).toBe(true);
+        });
+
+        it('stays and marks the tab when the token request does not answer before the timeout', async () => {
+            // Given a token request that never answers
+            jest.useFakeTimers();
+            mockGetShortLivedAuthToken.mockReturnValue(new Promise(() => {}));
+
+            // When a signed in page redirects and the timeout passes
+            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
+            await jest.advanceTimersByTimeAsync(CONST.SHARED_PRODUCT_HOST_REDIRECT.TIMEOUT_MS);
+
+            // Then it stays, and the tab mark stops every reload from waiting for the server again
+            await expect(redirect).resolves.toBe(false);
+            expect(mockReplace).not.toHaveBeenCalled();
+            expect(shouldRedirectToSharedProductHost()).toBe(false);
+        });
+
+        it.each([
+            ['the browser went offline', async () => arrangeBrowserOffline()],
+            [
+                'the App went offline',
+                async () => {
+                    mockIsOffline = true;
+                },
+            ],
+            ['the session signed out', () => Onyx.set(ONYXKEYS.SESSION, {})],
+        ])('stays without marking the tab when the token request fails because %s', async (_, arrange: () => Promise<void>) => {
+            // Given a token request that fails after the network or the session changed
+            mockGetShortLivedAuthToken.mockImplementation(async () => {
+                await arrange();
+                return undefined;
+            });
+
+            // When a signed in page redirects
+            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
+
+            // Then it stays, and the next load can try again
+            await expect(redirect).resolves.toBe(false);
+            expect(mockReplace).not.toHaveBeenCalled();
+            expect(sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.SHARED_PRODUCT_HOST_REDIRECT)).toBeNull();
         });
 
         it('ignores a token that arrives after the timeout', async () => {
@@ -631,6 +674,20 @@ describe('SharedProductHostRedirect', () => {
             // Then the second attempt stays, so a page sent back by the shared host doesn't loop
             await expect(secondRedirect).resolves.toBe(false);
             expect(mockReplace).toHaveBeenCalledTimes(1);
+        });
+
+        it('stays with a token when the tab mark cannot be stored', async () => {
+            // Given sessionStorage can't be written
+            jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+                throw new Error('quota');
+            });
+
+            // When a signed in page redirects
+            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
+
+            // Then it stays, because without the mark a page sent back could loop
+            await expect(redirect).resolves.toBe(false);
+            expect(mockReplace).not.toHaveBeenCalled();
         });
 
         it('stays when the tab mark cannot be stored', async () => {

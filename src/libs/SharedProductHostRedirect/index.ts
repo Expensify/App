@@ -28,8 +28,8 @@ function isNewExpensifyOwnHost(): boolean {
 }
 
 /**
- * Whether this tab left for the shared host recently. A page that comes back to this host soon after means the shared host sent it here,
- * and redirecting again would loop. Blocked storage counts as a recent mark, and a mark that isn't a timestamp is ignored.
+ * Whether this tab left for the shared host recently, or recently failed to get a token for it. A page that comes back to this host soon after leaving
+ * means the shared host sent it here, and redirecting again would loop. Blocked storage counts as a recent mark, and a mark that isn't a timestamp is ignored.
  */
 function hasRedirectedInThisTab(): boolean {
     try {
@@ -40,13 +40,13 @@ function hasRedirectedInThisTab(): boolean {
     }
 }
 
-/** Marks that this tab is leaving for the shared host. Returns false when the mark can't be stored. */
+/** Marks this tab so it doesn't try again within the guard duration. Returns false when the mark can't be stored. */
 function markRedirectInThisTab(): boolean {
     try {
         sessionStorage.setItem(CONST.SESSION_STORAGE_KEYS.SHARED_PRODUCT_HOST_REDIRECT, String(Date.now()));
         return true;
     } catch (error) {
-        Log.hmmm('[SharedProductHostRedirect] Not moving to the shared host because sessionStorage failed', {error: String(error)});
+        Log.hmmm('[SharedProductHostRedirect] Could not store the tab mark', {error: String(error)});
         return false;
     }
 }
@@ -124,30 +124,61 @@ function canLeaveWithToken(sessionWatch: SessionWatch): boolean {
 }
 
 /**
+ * A token request that failed or timed out while online and in the same session points at the server, which is likely to fail again,
+ * so the tab mark stops every reload from repeating it. Offline or after a session change, the next load can try again.
+ */
+function markTabAfterFailedTokenRequest(sessionWatch: SessionWatch) {
+    if (navigator.onLine === false || !canLeaveWithToken(sessionWatch)) {
+        return;
+    }
+    markRedirectInThisTab();
+}
+
+/**
  * The token is fetched only once the queue has drained, and only after the session watch has seen the live session the request is sent with.
  */
-async function getShortLivedAuthTokenAfterQueue(sessionWatch: SessionWatch, hasTimedOut: () => boolean): Promise<string | undefined> {
+async function getShortLivedAuthTokenAfterQueue(sessionWatch: SessionWatch, hasTimedOut: () => boolean, onTokenRequested: () => void): Promise<string | undefined> {
     await waitForPersistedRequests();
     await waitForIdle();
     await sessionWatch.waitUntilWatching();
     if (hasTimedOut() || !canLeaveWithToken(sessionWatch)) {
         return undefined;
     }
-    return getShortLivedAuthToken();
+    onTokenRequested();
+    const shortLivedAuthToken = await getShortLivedAuthToken();
+    if (!shortLivedAuthToken && !hasTimedOut()) {
+        markTabAfterFailedTokenRequest(sessionWatch);
+    }
+    return shortLivedAuthToken;
 }
 
 /** Resolves to undefined after the timeout, so a slow queue or token request never holds startup */
 function getShortLivedAuthTokenWithTimeout(sessionWatch: SessionWatch): Promise<string | undefined> {
     let timeoutID: ReturnType<typeof setTimeout> | undefined;
     let hasTimedOut = false;
+    let hasRequestedToken = false;
     const timeout = new Promise<undefined>((resolve) => {
         timeoutID = setTimeout(() => {
             hasTimedOut = true;
+
+            // A queue that is still draining is shorter on the next load, so only a slow token request marks the tab
+            if (hasRequestedToken) {
+                markTabAfterFailedTokenRequest(sessionWatch);
+            }
             Log.hmmm('[SharedProductHostRedirect] Staying on this host because the queue or the short-lived token took too long');
             resolve(undefined);
         }, CONST.SHARED_PRODUCT_HOST_REDIRECT.TIMEOUT_MS);
     });
-    return Promise.race([getShortLivedAuthTokenAfterQueue(sessionWatch, () => hasTimedOut), timeout]).finally(() => clearTimeout(timeoutID));
+    return Promise.race([
+        getShortLivedAuthTokenAfterQueue(
+            sessionWatch,
+            () => hasTimedOut,
+            () => {
+                hasRequestedToken = true;
+            },
+        ),
+        timeout,
+    ]).finally(() => clearTimeout(timeoutID));
 }
 
 const shouldRedirectToSharedProductHost: ShouldRedirectToSharedProductHost = () => {
@@ -166,7 +197,7 @@ const shouldRedirectToSharedProductHost: ShouldRedirectToSharedProductHost = () 
         return false;
     }
     if (hasRedirectedInThisTab()) {
-        Log.hmmm('[SharedProductHostRedirect] Staying on this host because this tab already left for the shared host');
+        Log.hmmm('[SharedProductHostRedirect] Staying on this host because this tab recently left for the shared host or failed to get a token');
         return false;
     }
     return !!getSharedProductOrigin();
@@ -189,15 +220,15 @@ const redirectToSharedProductHost: RedirectToSharedProductHost = async (session)
         Log.info('[SharedProductHostRedirect] Staying on this host while offline');
         return false;
     }
-    if (!markRedirectInThisTab()) {
-        return false;
-    }
-
     const {pathname, search, hash} = window.location;
 
     // A /transition link carries its own token, and a signed out page needs no session, so both move as they are
     const isTransitionLink = pathname === `/${ROUTES.TRANSITION_BETWEEN_APPS}`;
     if (!session?.authToken || isAnonymousSessionSelector(session) || isTransitionLink) {
+        // Marked right before leaving, so a tab stopped by a check above can try again on the next load
+        if (!markRedirectInThisTab()) {
+            return false;
+        }
         Log.info('[SharedProductHostRedirect] Moving to the shared host without a token', false, {isTransitionLink});
         window.location.replace(`${origin}${pathname}${search}${hash}`);
         return true;
@@ -211,7 +242,7 @@ const redirectToSharedProductHost: RedirectToSharedProductHost = async (session)
             Log.hmmm('[SharedProductHostRedirect] Staying on this host without a short-lived token');
             return false;
         }
-        if (!canLeaveWithToken(sessionWatch)) {
+        if (!canLeaveWithToken(sessionWatch) || !markRedirectInThisTab()) {
             return false;
         }
 
