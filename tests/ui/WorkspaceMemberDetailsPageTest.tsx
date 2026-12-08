@@ -154,6 +154,7 @@ describe('WorkspaceMemberDetailsPage', () => {
     });
 
     beforeEach(async () => {
+        jest.mocked(useNetwork).mockReturnValue({isOffline: false});
         await TestHelper.signInWithTestUser(selfAccountID, selfEmail, undefined, 'Self');
         await act(async () => {
             await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
