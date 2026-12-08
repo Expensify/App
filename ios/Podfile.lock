@@ -2228,7 +2228,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-quick-base64 (3.0.1):
+  - react-native-quick-base64 (3.0.3):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -3138,7 +3138,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - RNReanimated (4.7.0):
+  - RNReanimated (4.8.1):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -3161,37 +3161,12 @@ PODS:
     - ReactCodegen
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
-    - RNReanimated/apple (= 4.7.0)
-    - RNReanimated/common (= 4.7.0)
-    - RNReanimated/view (= 4.7.0)
+    - RNReanimated/apple (= 4.8.1)
+    - RNReanimated/common (= 4.8.1)
+    - RNReanimated/view (= 4.8.1)
     - RNWorklets
     - Yoga
-  - RNReanimated/apple (4.7.0):
-    - hermes-engine
-    - RCTRequired
-    - RCTTypeSafety
-    - React-bridging
-    - React-Core
-    - React-Core-prebuilt
-    - React-cxxstableapi
-    - React-debug
-    - React-Fabric
-    - React-featureflags
-    - React-graphics
-    - React-hermes
-    - React-ImageManager
-    - React-jsi
-    - React-NativeModulesApple
-    - React-RCTFabric
-    - React-renderercss
-    - React-rendererdebug
-    - React-utils
-    - ReactCodegen
-    - ReactCommon/turbomodule/core
-    - ReactNativeDependencies
-    - RNWorklets
-    - Yoga
-  - RNReanimated/common (4.7.0):
+  - RNReanimated/apple (4.8.1):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -3216,7 +3191,32 @@ PODS:
     - ReactNativeDependencies
     - RNWorklets
     - Yoga
-  - RNReanimated/view (4.7.0):
+  - RNReanimated/common (4.8.1):
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-bridging
+    - React-Core
+    - React-Core-prebuilt
+    - React-cxxstableapi
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-hermes
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - RNWorklets
+    - Yoga
+  - RNReanimated/view (4.8.1):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -3384,7 +3384,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - RNWorklets (0.13.0):
+  - RNWorklets (0.14.1):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -3407,10 +3407,10 @@ PODS:
     - ReactCodegen
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
-    - RNWorklets/apple (= 0.13.0)
-    - RNWorklets/common (= 0.13.0)
+    - RNWorklets/apple (= 0.14.1)
+    - RNWorklets/common (= 0.14.1)
     - Yoga
-  - RNWorklets/apple (0.13.0):
+  - RNWorklets/apple (0.14.1):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -3434,7 +3434,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - RNWorklets/common (0.13.0):
+  - RNWorklets/common (0.14.1):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -4221,7 +4221,7 @@ SPEC CHECKSUMS:
   react-native-pager-view: faf53d79edd117d1638167d5188f17faa2f2fd8c
   react-native-pdf: e7b3c8433e34d6aedbe6bb768801cf0082463007
   react-native-plaid-link-sdk: 267e3ac3419b4a6be3ebf3e647ea01e905914e40
-  react-native-quick-base64: f93ca829b2c94cc5b3a175533af49f934a4697e7
+  react-native-quick-base64: 1bbfcdb9cbb818193c39087d6d0767acb08abc87
   react-native-safe-area-context: f54c903d3a8c8ddd602e85d4e5bcfe9944de85bc
   react-native-skia: 8357184e313e2445a9eecc6c66e93a336ff4776b
   react-native-view-shot: f83971d76a9246e84c5a3b0d0d59ff608c13e2b5
@@ -4285,12 +4285,12 @@ SPEC CHECKSUMS:
   RNNitroSQLite: f895613421b40edf66a3fd1409bcfd06537160b3
   RNPermissions: 06b631418890451fb5564ac813a4a4053dde6f8f
   RNReactNativeHapticFeedback: 8304814aeaf457ff618b68e4a1af509e3a14dd92
-  RNReanimated: 7441a3e18948e714df88b0827bff442c9bba2882
+  RNReanimated: 231c1b7ed69598f621cdb02e869c9a00bcf23179
   RNScreens: 79f648b45411882349444a9dd7453ca23c62356e
   RNSentry: 0af7f5dcc58718822d0d23f4deffb9d5e4ebc9a9
   RNShare: fc6745e17f0e69f98f8fbd6d1f8951a5a740b914
   RNSVG: f932ffc3d95b003bd393551b133145d61e810ccd
-  RNWorklets: 488806637a21eb17812a48dadca7cb8c698c8cfd
+  RNWorklets: 663695ae0dae2677f11c213a80dc75c6e47d2f74
   SDWebImage: 16309af6d214ba3f77a7c6f6fdda888cb313a50a
   SDWebImageAVIFCoder: afe194a084e851f70228e4be35ef651df0fc5c57
   SDWebImageSVGCoder: 15a300a97ec1c8ac958f009c02220ac0402e936c

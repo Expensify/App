@@ -534,8 +534,6 @@ const translations: TranslationDeepObject<typeof en> = {
         vacationDelegate: 'Zastępca urlopowy',
         expensifyLogo: 'Logo Expensify',
         concierge: {
-            greeting: 'Cześć, w czym mogę pomóc?',
-            showHistory: 'Pokaż historię',
             subtitle: 'Twój osobisty asystent AI',
             welcomeDescription: 'Concierge może odpowiadać na pytania, aktualizować wydatki i nie tylko.',
             viewChatHistory: 'Pokaż historię czatu',
@@ -607,6 +605,8 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Kwota',
         submitter: 'Zgłaszający',
         clearField: (fieldName: string) => `Wyczyść pole ${fieldName}`,
+        merchants: 'Sprzedawcy',
+        spenders: 'Wydający',
         previousExpense: 'Poprzedni wydatek',
         nextExpense: 'Następny wydatek',
         previousReport: 'Poprzedni raport',
@@ -1408,7 +1408,6 @@ const translations: TranslationDeepObject<typeof en> = {
             over: (percentage: string) => `${percentage} powyżej`,
             under: (percentage: string) => `${percentage} poniżej`,
             versusMerchantAverage: (amount: string) => `${amount} vs średnia u tego sprzedawcy`,
-            versusMemberAverage: (amount: string) => `${amount} vs średnia tego członka`,
             versusCategoryAverage: (amount: string) => `${amount} vs średnia dla tej kategorii`,
             versusAverageDay: (amount: string) => `${amount} vs przeciętny dzień`,
             versusAverageWeek: (amount: string) => `${amount} vs przeciętny tydzień`,
@@ -1425,6 +1424,7 @@ const translations: TranslationDeepObject<typeof en> = {
             monthAverage: (count: number) => `średnia z ${count} miesięcy`,
             quarterAverage: (count: number) => `Średnia z ${count} kwartałów`,
             shareOfTotal: 'Udział w sumie',
+            versusSpenderAverage: (amount: string) => `${amount} vs średnia tego wydającego`,
         },
         generatingAIInsights: 'Generowanie podpowiedzi AI...',
         generatingAIInsightsSubtitle: 'To nie powinno zająć więcej niż minutę',
@@ -1449,6 +1449,8 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Oznaczone wydatki',
         noFlaggedExpensesInRange: 'Brak oznaczonych wydatków w tym zakresie',
+        biggestChanges: 'Największe zmiany',
+        noSpenderData: 'Brak danych o wydających w tym okresie.',
         chartEmptyState: {
             noExpenses: 'Brak wydatków',
             noTaggedExpenses: 'Brak oznaczonych wydatków',
@@ -7208,6 +7210,19 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             },
             syncExpensifyCardSettlements: 'Synchronizuj rozliczenia Karty Expensify',
             settlementAccount: {label: 'Rachunek rozliczeniowy Karty Expensify', description: 'Wybierz swoje konto rozliczeniowe, a my utworzymy płatność w DualEntry.'},
+            settlementStream: {
+                sync: (currency: string) => `Synchronizuj rozliczenia Karty Expensify w ${currency}`,
+                description: (currency: string) => `Każde rozliczenie w ${currency} utworzymy w DualEntry jako przelew między dwoma poniższymi kontami.`,
+                selectAccountsFirst: 'Wybierz oba konta, aby to włączyć.',
+                bankAccount: {
+                    label: (currency: string) => `Rachunek rozliczeniowy w ${currency}`,
+                    description: (currency: string) => `Wybierz rachunek bankowy w ${currency}, z którego opłacane są rozliczenia Twojej Karty Expensify.`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `Konto Karty Expensify w ${currency}`,
+                    description: (currency: string) => `Wybierz konto w ${currency}, które śledzi saldo Twojej Karty Expensify w DualEntry.`,
+                },
+            },
             syncTravelBillingSettlements: 'Synchronizuj rozliczenia Consolidated Travel Billing',
             travelBillingSettlementAccount: {
                 label: 'Konto rozliczeniowe skonsolidowanego rozliczania podróży',

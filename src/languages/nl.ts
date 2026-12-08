@@ -529,8 +529,6 @@ const translations: TranslationDeepObject<typeof en> = {
         vacationDelegate: 'Vertegenwoordiger tijdens vakantie',
         expensifyLogo: 'Expensify-logo',
         concierge: {
-            greeting: 'Hoi, waarmee kan ik je helpen?',
-            showHistory: 'Geschiedenis weergeven',
             subtitle: 'Je persoonlijke AI-assistent',
             welcomeDescription: 'Concierge kan vragen beantwoorden, uitgaven bijwerken en meer.',
             viewChatHistory: 'Chatgeschiedenis weergeven',
@@ -596,6 +594,8 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Bedrag',
         submitter: 'Indiener',
         clearField: (fieldName: string) => `Wis ${fieldName}`,
+        merchants: 'Handelaars',
+        spenders: 'Betalers',
         previousExpense: 'Vorige uitgave',
         nextExpense: 'Volgende uitgave',
         previousReport: 'Vorig rapport',
@@ -1366,7 +1366,6 @@ const translations: TranslationDeepObject<typeof en> = {
             over: (percentage: string) => `${percentage} over`,
             under: (percentage: string) => `${percentage} lager`,
             versusMerchantAverage: (amount: string) => `${amount} vs het gemiddelde van deze verkoper`,
-            versusMemberAverage: (amount: string) => `${amount} vs het gemiddelde van dit lid`,
             versusCategoryAverage: (amount: string) => `${amount} vs het gemiddelde van deze categorie`,
             versusAverageDay: (amount: string) => `${amount} vs gemiddelde dag`,
             versusAverageWeek: (amount: string) => `${amount} vs gemiddelde week`,
@@ -1383,6 +1382,7 @@ const translations: TranslationDeepObject<typeof en> = {
             monthAverage: (count: number) => `Gemiddelde over ${count} maanden`,
             quarterAverage: (count: number) => `gemiddelde over ${count} kwartalen`,
             shareOfTotal: 'Aandeel van totaal',
+            versusSpenderAverage: (amount: string) => `${amount} vs het gemiddelde van deze betaler`,
         },
         generatingAIInsights: 'AI-inzichten genereren...',
         generatingAIInsightsSubtitle: 'Dit duurt niet langer dan een minuut',
@@ -1407,6 +1407,8 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Gemarkeerde uitgaven',
         noFlaggedExpensesInRange: 'Geen gemarkeerde uitgaven in dit bereik',
+        biggestChanges: 'Grootste veranderingen',
+        noSpenderData: 'Geen gegevens over betalers voor deze periode.',
         chartEmptyState: {
             noExpenses: 'Geen uitgaven',
             noTaggedExpenses: 'Geen gelabelde uitgaven',
@@ -7124,6 +7126,19 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             },
             syncExpensifyCardSettlements: 'Expensify Kaart-afrekeningen synchroniseren',
             settlementAccount: {label: 'Rekening voor afwikkeling van Expensify Kaart', description: 'Kies je afwikkelingsrekening en wij maken de betaling aan in DualEntry.'},
+            settlementStream: {
+                sync: (currency: string) => `Expensify Kaart-afrekeningen in ${currency} synchroniseren`,
+                description: (currency: string) => `We maken elke afrekening in ${currency} in DualEntry aan als overboeking tussen de twee onderstaande rekeningen.`,
+                selectAccountsFirst: 'Selecteer beide rekeningen om dit in te schakelen.',
+                bankAccount: {
+                    label: (currency: string) => `Afwikkelingsrekening in ${currency}`,
+                    description: (currency: string) => `Kies de bankrekening in ${currency} waarvan je Expensify Kaart-afrekeningen worden betaald.`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `Rekening voor Expensify Kaart in ${currency}`,
+                    description: (currency: string) => `Kies de rekening in ${currency} die het saldo van je Expensify Kaart in DualEntry bijhoudt.`,
+                },
+            },
             syncTravelBillingSettlements: 'Geconsolideerde reisfactureringsafrekeningen synchroniseren',
             travelBillingSettlementAccount: {
                 label: 'Rekening voor afwikkeling van geconsolideerde reisfacturatie',

@@ -143,6 +143,12 @@ function isSplitAction(
     reportOwnerLogin: string | undefined,
     policy?: OnyxEntry<Policy>,
     parentReport?: OnyxEntry<Report>,
+    /**
+     * Actions of `report`, read to tell whether it was forwarded since its last submit. Optional while Search rows (mapTransactionItemToSelectedEntry)
+     * and useFrozenSplitTransactionIDs, which check splits on several reports at once, leave it out and fall back to the module cache,
+     * see https://github.com/Expensify/App/issues/66419.
+     */
+    reportActions?: OnyxEntry<ReportActions> | ReportAction[],
 ): boolean {
     if (Number(reportTransactions?.length) !== 1 || !report) {
         return false;
@@ -209,7 +215,7 @@ function isSplitAction(
 
     // Hide split option for the submitter if the report is forwarded. Admins and managers can always split, so they skip
     // isAwaitingFirstLevelApproval, which scans the approval rules and runs for each selected Search result.
-    return isAdmin || isManager || (isSubmitter && isAwaitingFirstLevelApproval(report, rules, reportOwnerLogin));
+    return isAdmin || isManager || (isSubmitter && isAwaitingFirstLevelApproval(report, rules, reportOwnerLogin, undefined, reportActions));
 }
 
 function isSubmitAction({
@@ -1206,7 +1212,7 @@ function getSecondaryReportActions({
     }
 
     if (
-        isSplitAction(report, reportTransactions, originalTransaction, currentUserLogin, currentUserAccountID, policyApprovalRules, submitterLogin, policy, parentReport) &&
+        isSplitAction(report, reportTransactions, originalTransaction, currentUserLogin, currentUserAccountID, policyApprovalRules, submitterLogin, policy, parentReport, reportActions) &&
         !shouldShowEditSplitInDeleteAction(
             report,
             reportTransactions,
@@ -1416,7 +1422,18 @@ function getSecondaryTransactionThreadActions({
     const parentReportActionsList = Object.values(parentReportActions ?? {});
 
     if (
-        isSplitAction(parentReport, [reportTransaction], originalTransaction, currentUserLogin, currentUserAccountID, rules, parentReportOwnerLogin, policy, grandParentReport) &&
+        isSplitAction(
+            parentReport,
+            [reportTransaction],
+            originalTransaction,
+            currentUserLogin,
+            currentUserAccountID,
+            rules,
+            parentReportOwnerLogin,
+            policy,
+            grandParentReport,
+            parentReportActionsList,
+        ) &&
         !shouldShowEditSplitInDeleteAction(
             parentReport,
             [reportTransaction],
