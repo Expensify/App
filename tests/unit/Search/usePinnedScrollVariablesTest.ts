@@ -15,7 +15,7 @@ import {TABLE_ROW_DATA_SET} from '@components/Table/columnResize/columnWidthExpr
 
 import CONST from '@src/CONST';
 
-import type {RefObject} from 'react';
+import type {ComponentRef, RefObject} from 'react';
 import type {View} from 'react-native';
 
 import React from 'react';
@@ -125,7 +125,7 @@ function buildTable() {
 
     // The hook reads the DOM node behind the ref, which is what react-native-web hands it on web.
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- a DOM node stands in for the react-native-web View
-    const containerRef = {current: container as unknown as View} as RefObject<View | null>;
+    const containerRef = {current: container as unknown as ComponentRef<typeof View>} as RefObject<ComponentRef<typeof View> | null>;
 
     return {container, scroller, headerRow, group, containerRef};
 }

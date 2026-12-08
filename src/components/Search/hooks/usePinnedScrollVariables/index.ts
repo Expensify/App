@@ -11,13 +11,13 @@ import getHTMLElement from '@components/Search/primitives/getHTMLElement';
 import getTableScroller from '@components/Search/primitives/getTableScroller';
 import {TABLE_ROW_SELECTOR} from '@components/Table/columnResize/columnWidthExpressions';
 
-import type {RefObject} from 'react';
+import type {ComponentRef, RefObject} from 'react';
 import type {View} from 'react-native';
 
 import {useLayoutEffect} from 'react';
 
 /** @param remeasureKey Finds and measures the header again whenever it changes (typically the list data), in case the header was replaced. */
-function usePinnedScrollVariables(containerRef: RefObject<View | null>, isListScrollingBothAxes: boolean, remeasureKey: unknown) {
+function usePinnedScrollVariables(containerRef: RefObject<ComponentRef<typeof View> | null>, isListScrollingBothAxes: boolean, remeasureKey: unknown) {
     const hasPins = useLeftPinnedColumns().length > 0;
 
     useLayoutEffect(() => {
