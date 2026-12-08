@@ -30,7 +30,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {primaryLoginSelector} from '@selectors/Account';
 import {Str} from 'expensify-common';
-import React, {useEffect} from 'react';
+import React, {useEffect, useRef} from 'react';
 
 type DynamicUseContactMethodForAlertsPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.PROFILE.DYNAMIC_USE_CONTACT_METHOD_FOR_ALERTS>;
 
@@ -48,21 +48,30 @@ function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodFo
     const {isAccountLocked} = useLockedAccountState();
 
     const loginData = loginList?.[contactMethod];
+    const hasLoginData = !!loginData;
+    const hasLoginDataRef = useRef(hasLoginData);
     const alertLoginError = getLatestErrorField(loginData, 'alertLogin');
     const alertContactMethod = getAlertContactMethod(loginList, defaultEmail);
     const isAlertContactMethod = !!alertContactMethod && Str.caseInsensitiveEquals(alertContactMethod, contactMethod);
 
+    useEffect(() => {
+        hasLoginDataRef.current = hasLoginData;
+    }, [hasLoginData]);
+
     // The alert contact method is only saved once the server accepts the magic code
     useEffect(() => {
-        if (!isAlertContactMethod || loginData?.pendingFields?.alertLogin) {
+        if (!hasLoginData || !isAlertContactMethod || loginData?.pendingFields?.alertLogin) {
             return;
         }
         Navigation.goBack(listPath);
-    }, [isAlertContactMethod, loginData?.pendingFields?.alertLogin, listPath]);
+    }, [hasLoginData, isAlertContactMethod, loginData?.pendingFields?.alertLogin, listPath]);
 
     // Leaving keeps a queued request pending, so its row stays greyed out until the server answers
     useEffect(() => {
         return () => {
+            if (!hasLoginDataRef.current) {
+                return;
+            }
             dismissContactMethodError(contactMethod, ['alertLogin']);
         };
     }, [contactMethod]);
