@@ -213,6 +213,9 @@ type ListItemPressableProps<TItem extends ListItem> = PropsWithChildren<{
     /** Overrides the row's screen-reader name. Defaults to the item's derived label when omitted. */
     accessibilityLabel?: string;
 
+    /** Native ID of the element that describes the row, read after its name on the web */
+    accessibilityDescribedBy?: string;
+
     /** Accessibility role for the list item (e.g. 'checkbox' for multi-select options so screen readers announce checked state) */
     accessibilityRole?: Role;
 

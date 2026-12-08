@@ -8,13 +8,14 @@ import React from 'react';
 
 import type TextWithTooltipProps from './types';
 
-function TextWithTooltip({testID, text, style, variant, numberOfLines = 1, forwardedFSClass}: TextWithTooltipProps) {
+function TextWithTooltip({testID, nativeID, text, style, variant, numberOfLines = 1, forwardedFSClass}: TextWithTooltipProps) {
     const styles = useThemeStyles();
     const processedTextArray = splitTextWithEmojis(text);
 
     return (
         <Text
             testID={testID}
+            nativeID={nativeID}
             style={style}
             variant={variant}
             numberOfLines={numberOfLines}

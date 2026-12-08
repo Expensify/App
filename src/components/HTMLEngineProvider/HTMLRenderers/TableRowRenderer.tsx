@@ -46,7 +46,7 @@ function getRowCellsText(rowTnode: TNode): string {
 }
 
 function TableRowRenderer({tnode}: CustomRendererProps<TBlock>) {
-    // The row's cells are message content, so in a masked chat the label falls back to the generic one
+    // The row's cells are message content, so in a masked chat the row is named from its (masked) cells instead of a label
     const isRowMasked = useIsFSMasked();
     const styles = useThemeStyles();
     const theme = useTheme();
@@ -91,7 +91,11 @@ function TableRowRenderer({tnode}: CustomRendererProps<TBlock>) {
         );
     }
 
-    const rowAccessibilityLabel = (isRowMasked ? '' : getRowCellsText(tnode)) || translate('iou.viewDetails');
+    const rowCellsText = getRowCellsText(tnode);
+    let rowAccessibilityLabel = rowCellsText || translate('iou.viewDetails');
+    if (isRowMasked && rowCellsText) {
+        rowAccessibilityLabel = '';
+    }
 
     return (
         <PressableWithoutFeedback

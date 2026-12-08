@@ -57,9 +57,24 @@ type PressableProps = {
 
     /** Whether to show the "Mark as Done" state for this row. */
     shouldShowMarkAsDoneCopy?: boolean;
+
+    /** Native ID of the last message preview, so the row can be described by it when the preview is masked */
+    previewNativeID?: string;
 };
 
-function Pressable({optionItem, isOptionFocused, selectedStyle, hoveredStyle, onSelectRow, onLayout, onHoverIn, onHoverOut, children, shouldShowMarkAsDoneCopy}: PressableProps) {
+function Pressable({
+    optionItem,
+    isOptionFocused,
+    selectedStyle,
+    hoveredStyle,
+    onSelectRow,
+    onLayout,
+    onHoverIn,
+    onHoverOut,
+    children,
+    shouldShowMarkAsDoneCopy,
+    previewNativeID,
+}: PressableProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
@@ -81,7 +96,8 @@ function Pressable({optionItem, isOptionFocused, selectedStyle, hoveredStyle, on
         accessibilityLabelForBadge = translate('common.pinned');
     }
 
-    // The preview is masked in FullStory for masked chats, but the row's label isn't, so the preview stays out of it there
+    // The preview is masked in FullStory for masked chats, but the row's label isn't, so the preview stays out of it there. On the
+    // web the row points at the (masked) preview instead, so screen readers still read it as the row's description
     const isPreviewMasked = FS.getChatFSClass(optionItem) === CONST.FULLSTORY.CLASS.MASK;
     const accessibilityLabel = [optionItem.text, optionItem.isUnread ? translate('common.unread') : '', isPreviewMasked ? '' : (optionItem.alternateText ?? ''), accessibilityLabelForBadge]
         .filter(Boolean)
@@ -174,6 +190,7 @@ function Pressable({optionItem, isOptionFocused, selectedStyle, hoveredStyle, on
                     ]}
                     role={CONST.ROLE.BUTTON}
                     accessibilityLabel={accessibilityLabelWithContextMenuHint}
+                    aria-describedby={isPreviewMasked && !!optionItem.alternateText ? previewNativeID : undefined}
                     accessibilityHint={accessibilityHint}
                     onLayout={onLayout}
                     needsOffscreenAlphaCompositing={(optionItem?.icons?.length ?? 0) >= 2}

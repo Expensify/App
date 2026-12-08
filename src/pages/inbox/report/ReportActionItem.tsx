@@ -1,4 +1,5 @@
 import * as ActionSheetAwareScrollView from '@components/ActionSheetAwareScrollView';
+import HiddenAccessibilityDescription from '@components/HiddenAccessibilityDescription';
 import Hoverable from '@components/Hoverable';
 import InlineSystemMessage from '@components/InlineSystemMessage';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
@@ -99,7 +100,7 @@ import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {displayNameOrDefaultSelector} from '@selectors/PersonalDetails';
 import {agentZeroProcessingAgentIDsSelector, isLinkedToBillSelector} from '@selectors/ReportNameValuePairs';
 import mapValues from 'lodash/mapValues';
-import React, {useContext, useEffect, useRef, useState} from 'react';
+import React, {useContext, useEffect, useId, useRef, useState} from 'react';
 import {Keyboard, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
@@ -261,6 +262,7 @@ function ReportActionItem({
     const styles = useThemeStyles();
     // The message label holds the whole message, so in a masked chat the message is named from its content instead
     const isMessageMasked = useIsFSMasked();
+    const senderSummaryID = useId();
     const StyleUtils = useStyleUtils();
     const [isContextMenuActive, setIsContextMenuActive] = useReportActionItemState(() => isActiveReportAction(action.reportActionID));
     const [isEmojiPickerActive, setIsEmojiPickerActive] = useReportActionItemState<boolean | undefined>(undefined);
@@ -566,6 +568,9 @@ function ReportActionItem({
         ? getAgentPromptUpdatedMessage(translate, action)
         : getPaymentMessageWithExpectedDate(translate, dateFnsLocale, getReportActionText(action), paymentExpectedDate);
     const accessibilityLabel = isMessageMasked ? '' : `${actorDisplayName ?? ''}, ${formattedTimestamp}, ${plainMessage}`;
+    // A grouped message has no header with its sender and time, so its masked content doesn't name them. On the web it's described
+    // by a hidden summary inside the masked chat instead, which keeps them out of a recorded attribute
+    const shouldDescribeWithSenderSummary = isMessageMasked && displayAsGroup;
 
     return (
         <ShowContextMenuStateContext.Provider value={contextMenuStateValue}>
@@ -578,6 +583,12 @@ function ReportActionItem({
                             draftMessage={draftMessage}
                             shouldHideThreadDividerLine={shouldHideThreadDividerLine}
                             hasActionsAfterCreated={hasActionsAfterCreated}
+                        />
+                    )}
+                    {shouldDescribeWithSenderSummary && (
+                        <HiddenAccessibilityDescription
+                            description={`${actorDisplayName ?? ''}, ${formattedTimestamp}`}
+                            nativeID={senderSummaryID}
                         />
                     )}
                     <PressableWithSecondaryInteraction
@@ -599,6 +610,7 @@ function ReportActionItem({
                         preventDefaultContextMenu={!isContextMenuDisabled}
                         withoutFocusOnSecondaryInteraction
                         accessibilityLabel={accessibilityLabel}
+                        aria-describedby={shouldDescribeWithSenderSummary ? senderSummaryID : undefined}
                         accessibilityHint={translate('accessibilityHints.chatMessage')}
                         accessibilityRole={isSafari() && hasHoverSupport() ? undefined : CONST.ROLE.BUTTON}
                         shouldAllowTextSelection={hasHoverSupport()}

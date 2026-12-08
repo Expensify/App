@@ -3,6 +3,7 @@ import {useListItemContext} from '@components/SelectionList/ListItemContext';
 import getAccessibilityLabel from '@components/SelectionList/utils/getAccessibilityLabel';
 import TextWithTooltip from '@components/TextWithTooltip';
 
+import useIsFSMasked from '@hooks/useIsFSMasked';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -26,6 +27,9 @@ const reportExistsSelector = (report: OnyxEntry<Report>) => !!report;
 type UserListItemContentProps<TItem extends ListItem> = {
     item: TItem;
     forwardedFSClass?: ForwardedFSClassProps['forwardedFSClass'];
+
+    /** Native ID of the subtitle, so the row can be described by it */
+    subtitleNativeID?: string;
 } & Pick<ListItemProps<TItem>, 'titleNumberOfLines'>;
 
 /**
@@ -34,10 +38,11 @@ type UserListItemContentProps<TItem extends ListItem> = {
  * The outer pressable wrapper (SelectableListItem or ListItemComposed) is the caller's responsibility
  * and provides the focus/hover/tooltip state through ListItemContext.
  */
-function UserListItemContent<TItem extends ListItem>({item, forwardedFSClass, titleNumberOfLines = 1}: UserListItemContentProps<TItem>) {
+function UserListItemContent<TItem extends ListItem>({item, forwardedFSClass, subtitleNativeID, titleNumberOfLines = 1}: UserListItemContentProps<TItem>) {
     const styles = useThemeStyles();
     const {translate, formatPhoneNumber} = useLocalize();
     const {shouldShowTooltip, shouldDisableAccessibleGrouping} = useListItemContext();
+    const isSubtitleMasked = useIsFSMasked(forwardedFSClass);
 
     // some utils that are used to get reportID return empty string "", which would make subscription to the whole collection with nullish coalescing operator, example of this could be found in NewChatPage.tsx where some hooks return reportID as empty strings
     const [isReportInOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${item.reportID || undefined}`, {
@@ -80,8 +85,8 @@ function UserListItemContent<TItem extends ListItem>({item, forwardedFSClass, ti
         );
     }
 
-    // A masked subtitle can be a chat preview, which mustn't end up in the label
-    const baseAccessibilityLabel = forwardedFSClass === CONST.FULLSTORY.CLASS.MASK ? (item.text ?? '') : getAccessibilityLabel(item);
+    // A masked subtitle can be a chat preview, which mustn't end up in the label. On the web the row points at it instead
+    const baseAccessibilityLabel = isSubtitleMasked ? (item.text ?? '') : getAccessibilityLabel(item);
     const accessibilityLabel =
         shouldDisableAccessibleGrouping && item.isSelected !== undefined
             ? `${translate(item.isSelected ? 'common.deselect' : 'common.select')}, ${baseAccessibilityLabel}`
@@ -91,6 +96,7 @@ function UserListItemContent<TItem extends ListItem>({item, forwardedFSClass, ti
         <View
             accessible={shouldDisableAccessibleGrouping || undefined}
             accessibilityLabel={shouldDisableAccessibleGrouping ? accessibilityLabel : undefined}
+            aria-describedby={shouldDisableAccessibleGrouping && isSubtitleMasked && !!item.alternateText ? subtitleNativeID : undefined}
             role={shouldDisableAccessibleGrouping ? CONST.ROLE.BUTTON : undefined}
             style={[styles.flex1, styles.flexRow, styles.alignItemsCenter]}
         >
@@ -112,6 +118,7 @@ function UserListItemContent<TItem extends ListItem>({item, forwardedFSClass, ti
                     <ListItemComposed.Subtitle
                         text={Str.isSMSLogin(item.alternateText ?? '') ? formatPhoneNumber(item.alternateText ?? '') : (item.alternateText ?? '')}
                         forwardedFSClass={forwardedFSClass}
+                        nativeID={subtitleNativeID}
                     />
                 )}
             </View>

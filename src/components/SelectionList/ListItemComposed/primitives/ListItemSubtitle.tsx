@@ -21,9 +21,12 @@ type ListItemSubtitleProps = {
 
     /** Additional styles merged onto the subtitle */
     style?: StyleProp<TextStyle>;
+
+    /** Lets the row point at the subtitle, for example to be described by it */
+    nativeID?: string;
 };
 
-function ListItemSubtitle({text, numberOfLines, forwardedFSClass, style}: ListItemSubtitleProps) {
+function ListItemSubtitle({text, numberOfLines, forwardedFSClass, style, nativeID}: ListItemSubtitleProps) {
     const styles = useThemeStyles();
     const {shouldShowTooltip} = useListItemContext();
 
@@ -34,6 +37,7 @@ function ListItemSubtitle({text, numberOfLines, forwardedFSClass, style}: ListIt
             numberOfLines={numberOfLines}
             style={[styles.textLabelSupporting, styles.lh16, styles.pre, style]}
             forwardedFSClass={forwardedFSClass}
+            nativeID={nativeID}
         />
     );
 }

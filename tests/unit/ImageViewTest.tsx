@@ -1,14 +1,18 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import AttachmentViewImage from '@components/Attachments/AttachmentView/AttachmentViewImage';
+import FSClassView from '@components/FSClassView';
 import ImageLoadEventContext from '@components/ImageLoadEventContext';
 import type ImageViewProps from '@components/ImageView/types';
+import {LocaleContextProvider} from '@components/LocaleContextProvider';
 
 import CONST from '@src/CONST';
 
 import type ReactNative from 'react-native';
 
 import React from 'react';
+
+import {translateLocal} from '../utils/TestHelper';
 
 // Load the web implementation explicitly, since Jest resolves the native one by default
 const ImageView = jest.requireActual<{default: React.ComponentType<ImageViewProps>}>('@components/ImageView/index.tsx').default;
@@ -241,5 +245,28 @@ describe('ImageView (web) load events and source changes', () => {
             jest.advanceTimersByTime(CONST.TIMING.IMAGE_LOAD_CEILING_TIMEOUT);
         });
         expect(screen.getByTestId('retry-button')).toBeTruthy();
+    });
+});
+
+describe('ImageView FullStory masking', () => {
+    it('names a masked image generically instead of after its file', () => {
+        // Given an image from a masked chat, whose file name can hold personal data
+        render(
+            <LocaleContextProvider>
+                <FSClassView forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
+                    <ImageView
+                        url={IMAGE_URL}
+                        fileName="passport-scan.jpg"
+                        onError={jest.fn()}
+                    />
+                </FSClassView>
+            </LocaleContextProvider>,
+        );
+
+        // When screen readers look at the image
+        const image = screen.getByRole(CONST.ROLE.IMG);
+
+        // Then it keeps a name, since it has no text inside to be named from, but the file name stays out of the label FullStory records
+        expect(image.props.accessibilityLabel).toBe(translateLocal('common.attachment'));
     });
 });

@@ -7,6 +7,7 @@ import type {LHNOptionsListProps} from '@components/LHNOptionsList/types';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import FS from '@libs/Fullstory';
 import {setHasRadio} from '@libs/NetworkState';
 
 import {showContextMenu} from '@pages/inbox/report/ContextMenu/ReportActionContextMenu';
@@ -731,6 +732,43 @@ describe('LHNOptionsList', () => {
                 expect(screen.queryByTestId('SingleAvatar')).toBeNull();
                 expect(screen.queryByTestId('Avatar-Subscript')).toBeNull();
             });
+        });
+    });
+
+    describe('FullStory masking of the last message preview', () => {
+        afterEach(() => {
+            jest.mocked(FS.getChatFSClass).mockReset();
+        });
+
+        it('describes a masked chat row by its preview instead of putting the preview in its label', async () => {
+            // Given a self DM, which is masked in FullStory (the library is mocked in tests, so its decision is set here), with a last
+            // message that shows as the row's preview
+            jest.mocked(FS.getChatFSClass).mockReturnValue(CONST.FULLSTORY.CLASS.MASK);
+            const reportID = 'maskedPreviewReport';
+            const lastMessage = 'Note to self about the plan';
+            const accountID = 1;
+            const report: Report = {
+                reportID,
+                reportName: 'Self DM',
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+                lastMessageText: lastMessage,
+                participants: {[accountID]: {notificationPreference: 'always'}},
+            };
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, report);
+            });
+
+            // When the row renders
+            render(getLHNOptionsListElement({data: [reportID]}));
+            const row = await getReportItem(reportID);
+            const preview = await screen.findByText(lastMessage);
+
+            // Then the row's label, which FullStory records as is, leaves the preview out, and the row points at the (masked) preview
+            // instead, so screen readers on the web still read it as the row's description
+            expect(row.props.accessibilityLabel).not.toContain(lastMessage);
+            expect(preview.props.nativeID).toBeTruthy();
+            expect(row.props['aria-describedby']).toBe(preview.props.nativeID);
         });
     });
 });

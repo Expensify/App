@@ -23,9 +23,12 @@ type SubtitleProps = {
 
     /** Display density mode. Compact rows render the subtitle with compact styles; the subtitle is hidden only when `optionItem.alternateText` is empty. */
     viewMode: OptionMode;
+
+    /** Native ID of the preview text, so the row can be described by it */
+    previewNativeID?: string;
 };
 
-function Subtitle({optionItem, viewMode}: SubtitleProps) {
+function Subtitle({optionItem, viewMode, previewNativeID}: SubtitleProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
 
@@ -49,15 +52,24 @@ function Subtitle({optionItem, viewMode}: SubtitleProps) {
             accessibilityLabel={translate('accessibilityHints.lastChatMessagePreview')}
             fsClass={alternateTextFSClass}
         >
-            {containsCustomEmojiWithText ? (
-                <TextWithEmojiFragment
-                    message={alternateText}
-                    style={[alternateTextStyle, styles.mh0]}
-                    alignCustomEmoji
-                />
-            ) : (
-                alternateText
-            )}
+            {/* The outer text carries a generic label, so the row is described by this inner one, which holds only the preview.
+                It takes only the text styles, since a nested text keeps its own margins on the web, and no label of its own, which
+                Text would otherwise set from the preview on Android */}
+            <Text
+                style={[styles.sidebarLinkText, styles.textLabelSupporting, styles.pre]}
+                nativeID={previewNativeID}
+                accessibilityLabel={undefined}
+            >
+                {containsCustomEmojiWithText ? (
+                    <TextWithEmojiFragment
+                        message={alternateText}
+                        style={[alternateTextStyle, styles.mh0]}
+                        alignCustomEmoji
+                    />
+                ) : (
+                    alternateText
+                )}
+            </Text>
         </Text>
     );
 }
