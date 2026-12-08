@@ -76,7 +76,7 @@ function AmountInput({title, value, name, baseFilterKey, onSave, onBackButtonPre
 function AmountPopup({baseFilterKey, label, value, closeOverlay, updateFilterForm}: AmountPopupProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    // Use isSmallScreenWidth to match the popover's bottom-docked layout; shouldUseNarrowLayout also includes RHPs on wide screens.
+    // `PopoverWithMeasuredContent` uses `isSmallScreenWidth` to decide whether this popup is bottom-docked, so we need to use the same.
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {isSmallScreenWidth, isInLandscapeMode} = useResponsiveLayout();
     const {windowHeight} = useWindowDimensions();
