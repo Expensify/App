@@ -87,9 +87,8 @@ describe('useReportWasDeleted', () => {
 
         it('should keep preexistingReportID after the replaced optimistic report is deleted', () => {
             // Given an optimistic report the server says already exists under another ID
-            const {result, rerender} = renderHook(({report}: {report?: Report}) => useReportWasDeleted('123', report, false, false), {
-                initialProps: {report: {...createReport('123', 'parent456'), preexistingReportID: '789'}},
-            });
+            const initialProps: {report?: Report} = {report: {...createReport('123', 'parent456'), preexistingReportID: '789'}};
+            const {result, rerender} = renderHook(({report}) => useReportWasDeleted('123', report, false, false), {initialProps});
 
             // When the optimistic report is deleted
             rerender({report: undefined});
