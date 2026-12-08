@@ -4,7 +4,7 @@
 # docs: contributingGuides/philosophies/CROSS-PLATFORM.md#native-typecheck-baseline
 
 "src/components/AddPlaidBankAccount.tsx"	1
-"src/components/AnchorForCommentsOnly/BaseAnchorForCommentsOnly.tsx"	2
+"src/components/AnchorForCommentsOnly/BaseAnchorForCommentsOnly.tsx"	1
 "src/components/AutoCompleteSuggestions/AutoCompleteSuggestionsPortal/TransparentOverlay/TransparentOverlay.tsx"	1
 "src/components/AutoCompleteSuggestions/BaseAutoCompleteSuggestions.tsx"	1
 "src/components/AutoCompleteSuggestions/index.tsx"	3
@@ -28,14 +28,6 @@
 "src/components/Header/primitives/HeaderDownloadButton.tsx"	2
 "src/components/HeaderWithBackButton/index.tsx"	2
 "src/components/HeaderWithBackButton/types.ts"	1
-"src/components/HTMLEngineProvider/HTMLRenderers/AccountManagerLinkRenderer.tsx"	1
-"src/components/HTMLEngineProvider/HTMLRenderers/CodeRenderer.tsx"	1
-"src/components/HTMLEngineProvider/HTMLRenderers/ConciergeLinkRenderer.tsx"	1
-"src/components/HTMLEngineProvider/HTMLRenderers/MentionHereRenderer.tsx"	1
-"src/components/HTMLEngineProvider/HTMLRenderers/MentionReportRenderer/index.tsx"	1
-"src/components/HTMLEngineProvider/HTMLRenderers/RBRRenderer.tsx"	1
-"src/components/HTMLEngineProvider/HTMLRenderers/ShortMentionRenderer.tsx"	1
-"src/components/HTMLEngineProvider/HTMLRenderers/TransactionHistoryLinkRenderer.tsx"	1
 "src/components/ImportSpreadsheet.tsx"	2
 "src/components/KeyboardDismissibleFlatList/index.tsx"	1
 "src/components/KeypadAmountEditor/KeypadAmountEditor.tsx"	1
@@ -67,7 +59,7 @@
 "src/components/PopoverMenu/v2/rows/useFocusableRow.ts"	1
 "src/components/PopoverMenu/v2/sub/SubBackButton.tsx"	1
 "src/components/PopoverMenu/v2/sub/SubTrigger.tsx"	1
-"src/components/Pressable/GenericPressable/implementation/BaseGenericPressable.tsx"	3
+"src/components/Pressable/GenericPressable/implementation/BaseGenericPressable.tsx"	4
 "src/components/ReportActionItem/MoneyRequestReceiptView.tsx"	3
 "src/components/ReportActionItem/MoneyRequestView.tsx"	1
 "src/components/ReportActionItem/MoneyRequestViewFields/useSavedAmountInput.ts"	1
@@ -76,7 +68,7 @@
 "src/components/ScreenWrapper/index.tsx"	1
 "src/components/ScreenWrapper/ScreenWrapperContainer.tsx"	2
 "src/components/Search/FilterComponents/AdvancedFilters/AmountFilterContent.tsx"	2
-"src/components/Search/FilterComponents/AdvancedFilters/FilterList.tsx"	1
+"src/components/Search/primitives/getHTMLElement.ts"	2
 "src/components/Search/primitives/HorizontalTableScroll.tsx"	2
 "src/components/Search/SearchAutocompleteInput.tsx"	1
 "src/components/Search/SearchList/ListItem/GroupHeader.tsx"	2
@@ -86,16 +78,15 @@
 "src/components/Search/SearchList/ListItem/TransactionListItem/TransactionListItemWide.tsx"	2
 "src/components/Search/SearchPageHeader/SearchAdvancedFiltersButton.tsx"	2
 "src/components/Search/SearchRouter/SearchRouterContext.tsx"	3
-"src/components/SelectionButton.tsx"	9
+"src/components/SelectionButton.tsx"	6
 "src/components/SelectionList/hooks/useSelectionListKeyboardFocus.ts"	1
 "src/components/SelectionList/hooks/useSelectionListTextInput.ts"	2
-"src/components/SelectionList/ListItemComposed/ListItemPressable.tsx"	9
+"src/components/SelectionList/ListItemComposed/ListItemPressable.tsx"	5
 "src/components/SettlementButton/AnimatedSettlementButton.tsx"	1
 "src/components/SidePanel/useSidePanelDockProgress.ts"	4
 "src/components/Table/TableFilterBar/TableSearchBar.tsx"	2
 "src/components/Table/TableRow.tsx"	4
 "src/components/TextInput/BaseTextInput/index.tsx"	2
-"src/components/TextInput/TextInputMeasurement/index.tsx"	1
 "src/components/ThemeProvider.tsx"	2
 "src/components/ThreeDotsMenu/index.tsx"	6
 "src/components/TimePicker/TimePicker.tsx"	6
@@ -176,7 +167,6 @@
 "src/pages/inbox/report/ReportActionCompose/useComposerFocus.ts"	2
 "src/pages/inbox/report/ReportActionCompose/useReceiptDrop.ts"	1
 "src/pages/inbox/report/ReportActionItemMessageEdit.tsx"	8
-"src/pages/inbox/report/ReportActionItemThread.tsx"	1
 "src/pages/inbox/report/useShouldShowEnableNotificationsBanner.ts"	3
 "src/pages/inbox/ReportScreen.tsx"	1
 "src/pages/inbox/sidebar/BaseSidebarScreen.tsx"	2
@@ -230,6 +220,5 @@
 "src/pages/workspace/taxes/WorkspaceCreateTaxValuePage.tsx"	1
 "src/pages/workspace/WorkspaceInitialPage.tsx"	1
 "src/setup/addUtilsToWindow.ts"	18
-"src/types/modules/react-native-web-augmentation.ts"	8
 "src/types/onyx/UserLocation.ts"	1
 "src/utils/retryDynamicImport.ts"	7

@@ -9,8 +9,4 @@ type GoogleSignInProps = {
     onPointerDown?: () => void;
 };
 
-type GoogleError = Error & {
-    code?: string;
-};
-
-export type {GoogleError, GoogleSignInProps};
+export default GoogleSignInProps;

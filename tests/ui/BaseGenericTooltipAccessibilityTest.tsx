@@ -15,6 +15,8 @@ import React from 'react';
 import {View} from 'react-native';
 import {useSharedValue} from 'react-native-reanimated';
 
+import {getViewPrototype} from '../utils/ReactNativeMockUtils';
+
 // The web tooltip portals into document.body, which the native test renderer can't host, so it renders in place instead.
 jest.mock('react-dom', () => ({
     ...jest.requireActual<typeof ReactDOMModule>('react-dom'),
@@ -68,10 +70,10 @@ function getTooltipWrappers() {
 
 // The web tooltip measures itself with the DOM API in a layout effect, which the mocked native View doesn't have.
 beforeAll(() => {
-    Reflect.defineProperty(View.prototype, 'getBoundingClientRect', {value: () => ({width: 100, height: 40}), configurable: true});
+    Reflect.defineProperty(getViewPrototype(), 'getBoundingClientRect', {value: () => ({width: 100, height: 40}), configurable: true});
 });
 afterAll(() => {
-    Reflect.deleteProperty(View.prototype, 'getBoundingClientRect');
+    Reflect.deleteProperty(getViewPrototype(), 'getBoundingClientRect');
 });
 
 describe('BaseGenericTooltip', () => {

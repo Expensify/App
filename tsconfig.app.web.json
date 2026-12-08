@@ -3,16 +3,15 @@
     "extends": "./tsconfig.base.json",
     "compilerOptions": {
         "tsBuildInfoFile": "./tsconfig.app.web.ts7.tsbuildinfo",
-        // "react-native" resolves to RN's own types (`react-native/types_DEPRECATED`),
-        // the same file that imports of `react-native` load.
+        // "react-native" resolves to RN's own types, the same file that imports of `react-native` load.
         "types": ["react-native", "react-native-web"],
         "lib": ["DOM", "ESNext"],
         "moduleSuffixes": [".web", ""],
-        // `tsconfig.base.json` adds the `react-native` condition, which the web bundler (Rsbuild) never uses.
-        // With it, packages whose `exports` map the `react-native` condition to raw sources
-        // (e.g. `react-native-nitro-sqlite`) get typechecked from those sources instead of their
-        // published typings. The legacy deep-imports condition stays, for React Native's legacy types.
-        "customConditions": ["react-native-legacy-deep-imports"]
+        // The base config inherits the `react-native` condition from `expo/tsconfig.base`, which the web
+        // bundler (Rsbuild) never uses. With it, packages whose `exports` map the `react-native` condition
+        // to raw sources (e.g. `react-native-nitro-sqlite`) get typechecked from those sources instead of
+        // their published typings.
+        "customConditions": []
     },
     "include": [
         "src",

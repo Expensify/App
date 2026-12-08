@@ -116,7 +116,7 @@ const restrictedHeaderImportPatterns = [
 ];
 
 // The nitro-utils entry creates Nitro hybrid objects when it loads, and those only exist on iOS and Android. The web
-// typecheck can't catch a runtime import of it from shared code, because the entry restates the native NitroModules type.
+// typecheck can't catch a runtime import of it from shared code, because react-native-nitro-modules declares the same types for every platform.
 const nitroUtilsRestrictedImportPath = {
     name: '@expensify/nitro-utils',
     message: 'Nitro modules only exist on iOS and Android. Import @expensify/nitro-utils from a .native, .ios or .android file. Type-only imports are still allowed.',

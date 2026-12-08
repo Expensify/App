@@ -94,7 +94,9 @@ export default function setupMockLegendList() {
                         scroll: offset,
                         scrollLength: visibleLength,
                     };
-                    onScroll?.(event);
+                    // The jest typecheck resolves LegendList's web typings, whose scroll event differs from the React Native event this mock receives.
+                    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the mismatch is only in the typings, so a type guard can't narrow it
+                    onScroll?.(event as Parameters<NonNullable<typeof onScroll>>[0]);
 
                     if (!isWithinEndThreshold) {
                         reachedEdgesRef.current.end = false;
