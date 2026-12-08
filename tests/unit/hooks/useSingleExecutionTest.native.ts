@@ -32,6 +32,9 @@ jest.mock('@libs/Navigation/navigationRef', () => ({
     default: mockNavigationRef,
 }));
 
+// The hook's guard is released by the real prediction, which jest/setupAfterEnv.ts mocks for every other test.
+jest.unmock('@libs/Navigation/runAfterPredictedTransition');
+
 const {default: useSingleExecution} = jest.requireActual<{default: UseSingleExecution}>('@hooks/useSingleExecution');
 
 describe('useSingleExecution (native)', () => {

@@ -77,6 +77,7 @@ function useMembersNeedCategoryModal(policyID: string | undefined) {
         }
 
         showConfirmModal({
+            settleOnSessionChange: true,
             title,
             prompt: (
                 <View>

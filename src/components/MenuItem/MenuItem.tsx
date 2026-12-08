@@ -787,7 +787,7 @@ function MenuItem({
                                                       }),
                                                       true,
                                                   )),
-                                        ...(Array.isArray(wrapperStyle) ? wrapperStyle : [wrapperStyle]),
+                                        ...[wrapperStyle].flat(),
                                         shouldGreyOutWhenDisabled && disabled && styles.buttonOpacityDisabled,
                                         isHovered &&
                                             interactive &&
