@@ -1,16 +1,16 @@
 ---
-title: Connect Cursor to Expensify using MCP
+title: Cursor
 description: Learn how to connect Cursor to Expensify using the Expensify MCP server.
 keywords: [Cursor Expensify MCP, connect Cursor to Expensify, Expensify MCP Cursor setup]
 internalScope: Audience is members using Cursor. Covers connecting Cursor to Expensify using MCP. Does not cover other AI clients or general MCP workflows.
 order: 4
 ---
 
-# Connect Cursor to Expensify using MCP
+# Cursor
 
 You can connect Cursor to Expensify using the Expensify MCP server. Once connected, Cursor can search and analyze your Expensify data using natural language.
 
-Learn more about supported AI clients, permissions, and security in [Use the Expensify MCP server with AI assistants](/articles/new-expensify/connections/connect-ai-assistants/Use-the-Expensify-MCP-Server-With-AI-Assistants).
+Learn more about supported AI clients, permissions, and security in [Use the Expensify MCP server with AI assistants](/articles/new-expensify/connections/ai-and-developers/Use-the-Expensify-MCP-Server-With-AI-Assistants).
 
 ---
 

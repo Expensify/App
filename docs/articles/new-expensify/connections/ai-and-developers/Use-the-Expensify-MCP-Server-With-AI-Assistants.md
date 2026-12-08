@@ -43,10 +43,10 @@ Supported AI clients include:
 
 If you use ChatGPT, Claude, Cursor, or Grok, follow the setup guide for your AI assistant. These integrations provide a built-in way to connect to Expensify without manually configuring the Expensify MCP server.
 
-- [Connect ChatGPT to Expensify](/articles/new-expensify/connections/connect-ai-assistants/Connect-ChatGPT-to-Expensify-Using-MCP)
-- [Connect Claude to Expensify](/articles/new-expensify/connections/connect-ai-assistants/Connect-Claude-to-Expensify-Using-MCP)
-- [Connect Cursor to Expensify](/articles/new-expensify/connections/connect-ai-assistants/Connect-Cursor-to-Expensify-Using-MCP)
-- [Connect Grok to Expensify](/articles/new-expensify/connections/connect-ai-assistants/Connect-Grok-to-Expensify)
+- [Connect ChatGPT to Expensify](/articles/new-expensify/connections/ai-and-developers/ChatGPT)
+- [Connect Claude to Expensify](/articles/new-expensify/connections/ai-and-developers/Claude)
+- [Connect Cursor to Expensify](/articles/new-expensify/connections/ai-and-developers/Cursor)
+- [Connect Grok to Expensify](/articles/new-expensify/connections/ai-and-developers/Grok)
 
 ## How to manually connect an AI assistant using Expensify’s MCP server
 
