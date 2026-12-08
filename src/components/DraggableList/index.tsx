@@ -13,7 +13,7 @@ import type {ComponentRef} from 'react';
 // eslint-disable-next-line no-restricted-imports
 import type {ScrollView as RNScrollView} from 'react-native';
 
-import {closestCenter, DndContext, KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors} from '@dnd-kit/core';
+import {closestCenter, DndContext, KeyboardSensor, PointerSensor, TouchSensor, useSensor, useSensors} from '@dnd-kit/core';
 import {restrictToParentElement, restrictToVerticalAxis} from '@dnd-kit/modifiers';
 import {arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy} from '@dnd-kit/sortable';
 import React, {useEffect, useId, useRef} from 'react';
@@ -30,6 +30,19 @@ const touchActivationDelayMs = 250;
 
 // A touch that moves more than this before the delay ends is a scroll, not a drag
 const touchScrollTolerance = 5;
+
+/**
+ * Drags rows with a mouse or pen. It listens to pointer events and not mouse events because list rows cancel
+ * mousedown to keep focus, and dnd-kit ignores a cancelled event. Touches are left to the TouchSensor.
+ */
+class NonTouchPointerSensor extends PointerSensor {
+    static activators: typeof PointerSensor.activators = [
+        {
+            eventName: 'onPointerDown',
+            handler: (event, options) => event.nativeEvent.pointerType !== 'touch' && PointerSensor.activators[0].handler(event, options),
+        },
+    ];
+}
 
 /**
  * Draggable (vertical) list using dnd-kit. Dragging is restricted to the vertical axis only.
@@ -161,7 +174,7 @@ function DraggableList<T>({
     });
 
     const sensors = useSensors(
-        useSensor(MouseSensor, {
+        useSensor(NonTouchPointerSensor, {
             activationConstraint: {
                 distance: minimumActivationDistance,
             },
