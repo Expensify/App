@@ -488,10 +488,16 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     const queryGroupBy = getQueryGroupBy(filters);
 
     const [lastRequest, setLastRequest] = useState<{hash: number; requestID: string}>();
+    const [dashboard] = useOnyx(`${ONYXKEYS.COLLECTION.INSIGHTS}${dashboardID}_${hash}`);
+    // Counts the requests sent while a failure was stored, so the spans can tell that earlier failure from the failure of the request itself
+    const failureRetryCountRef = useRef(0);
 
     const requestDashboard = () => {
         if (!query || hash === undefined || isOffline) {
             return;
+        }
+        if (!isEmptyObject(dashboard?.errors)) {
+            failureRetryCountRef.current += 1;
         }
         const requestID = rand64();
         setLastRequest({hash, requestID});
@@ -502,7 +508,6 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
         requestDashboard();
     });
 
-    const [dashboard] = useOnyx(`${ONYXKEYS.COLLECTION.INSIGHTS}${dashboardID}_${hash}`);
     const [responseTagLevels] = useOnyx(`${ONYXKEYS.COLLECTION.INSIGHTS_TAG_LEVELS}${dashboardID}_${hash}`);
     // A stored response can predate a workspace's new tag levels, so the selected level is only checked against the levels the response to the latest request for these filters listed.
     const hasLatestResponse = !!lastRequest && lastRequest.hash === hash && responseTagLevels?.requestID === lastRequest.requestID;
@@ -595,7 +600,8 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     }, [requestConditionsKey, shouldRefreshHeadline, isDashboardVisible, isFocused]);
 
     const state = getDashboardState(dashboard, isOffline, charts, shouldUpsell, hasLoadedBefore);
-    useInsightsDashboardSpans({dashboardID, loadKey, state, charts, filters, isDashboardVisible, isOffline});
+    // Kept below the request effect, so the effect in here sees a request sent in the same commit
+    useInsightsDashboardSpans({dashboardID, loadKey, state, charts, filters, isDashboardVisible, isOffline, failureRetryCountRef});
 
     const tabSelector =
         accessibleDashboards.length > 1 ? (

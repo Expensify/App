@@ -48,6 +48,8 @@ const {
 const FILTERS: InsightsFilters = {...DEFAULT_INSIGHTS_FILTERS[SPEND], groupCurrency: CONST.CURRENCY.USD};
 const WEEKLY_FILTERS: InsightsFilters = {...FILTERS, groupBy: CONST.SEARCH.GROUP_BY.WEEK};
 const MONTHLY_FILTERS: InsightsFilters = {...FILTERS, groupBy: CONST.SEARCH.GROUP_BY.MONTH};
+// One ref for every render, as in the dashboard, so the effect does not rerun only because the ref is new
+const FAILURE_RETRY_COUNT_REF: SpansParams['failureRetryCountRef'] = {current: 0};
 
 /** Builds the params of a visible dashboard that is still loading, with the load key of its dashboard and filters. */
 function buildParams({dashboardID = SPEND, filters = FILTERS, ...rest}: Partial<Omit<SpansParams, 'loadKey' | 'charts'>> = {}): SpansParams {
@@ -60,6 +62,7 @@ function buildParams({dashboardID = SPEND, filters = FILTERS, ...rest}: Partial<
         charts: [],
         isDashboardVisible: true,
         isOffline: false,
+        failureRetryCountRef: FAILURE_RETRY_COUNT_REF,
         ...rest,
     };
 }

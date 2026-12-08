@@ -12,6 +12,7 @@ import CONST from '@src/CONST';
 import type {InsightsDashboardID, InsightsExclusions} from '@src/types/onyx';
 
 import type {Span} from '@sentry/core';
+import type {RefObject} from 'react';
 
 import {useEffect, useRef} from 'react';
 
@@ -42,6 +43,9 @@ type UseInsightsDashboardSpansParams = {
     /** Whether the dashboard is on screen, since a load cannot finish in front of the user while it is hidden */
     isDashboardVisible: boolean;
     isOffline: boolean;
+
+    /** Counts the requests the dashboard sent while a failure was stored. */
+    failureRetryCountRef: RefObject<number>;
 };
 
 type TrackedLoad = {
@@ -76,16 +80,22 @@ function getTabStartType(isContentVisible: boolean, hasShownContent: boolean): I
     return hasShownContent ? CONST.TELEMETRY.NAVIGATE_TO_REPORTS_START_TYPE.WARM_SUBSEQUENT : CONST.TELEMETRY.NAVIGATE_TO_REPORTS_START_TYPE.WARM_FIRST;
 }
 
-function useInsightsDashboardSpans({dashboardID, loadKey, state, charts, filters, isDashboardVisible, isOffline}: UseInsightsDashboardSpansParams) {
+function useInsightsDashboardSpans({dashboardID, loadKey, state, charts, filters, isDashboardVisible, isOffline, failureRetryCountRef}: UseInsightsDashboardSpansParams) {
     const isContentVisible = isDashboardContentVisible(state, charts, filters);
     const isContentUnavailable = STATES_WITHOUT_CONTENT.has(state) || (isOffline && !isContentVisible);
+    const isRequestFailed = state === INSIGHTS_DASHBOARD_STATE.ERROR || state === INSIGHTS_DASHBOARD_STATE.STALE;
     const hasShownContentRef = useRef(false);
     const loadRef = useRef<TrackedLoad | undefined>(undefined);
     const tabVisitRef = useRef<TrackedTabVisit | undefined>(undefined);
+    const settledFailureRetryCountRef = useRef(0);
 
     useEffect(() => {
         if (!isDashboardVisible) {
             return;
+        }
+        // No failure is on screen, so one that shows up from here on comes from the latest request
+        if (!isRequestFailed) {
+            settledFailureRetryCountRef.current = failureRetryCountRef.current;
         }
         const tabSpan = getSpan(CONST.TELEMETRY.SPAN_NAVIGATE_TO_INSIGHTS_TAB);
         const activeContentLoadSpan = getSpan(CONST.TELEMETRY.SPAN_INSIGHTS_DASHBOARD_CONTENT_LOAD);
@@ -119,14 +129,16 @@ function useInsightsDashboardSpans({dashboardID, loadKey, state, charts, filters
             }
             return;
         }
-        if (!isContentUnavailable) {
+        // A failure from an earlier request is still on screen while the request that replaces it runs, so the spans wait for that request
+        const isWaitingForRetry = isRequestFailed && failureRetryCountRef.current !== settledFailureRetryCountRef.current;
+        if (!isContentUnavailable || isWaitingForRetry) {
             return;
         }
         cancelNavigateToInsightsTabSpan();
         if (isContentLoadSpanForThisLoad) {
             cancelInsightsDashboardContentLoadSpan();
         }
-    }, [dashboardID, loadKey, isContentVisible, isContentUnavailable, isDashboardVisible]);
+    }, [dashboardID, loadKey, isContentVisible, isContentUnavailable, isRequestFailed, isDashboardVisible, failureRetryCountRef]);
 
     // Hiding or unmounting the dashboard cancels its spans. A tab span from a new tap is kept.
     useEffect(() => {
