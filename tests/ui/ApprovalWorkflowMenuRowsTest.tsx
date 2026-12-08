@@ -38,6 +38,9 @@ jest.mock('@hooks/useLocalize', () => () => ({
         if (key === 'workflowsEditApprovalsPage.memberNewWorkflowDescription') {
             return `${params?.member} will move to this new workflow.`;
         }
+        if (key === 'workflowsEditApprovalsPage.memberJoinWorkflowDescription') {
+            return `${params?.member} will join this workflow.`;
+        }
         return key;
     },
     formatPhoneNumber: (name: string) => name,
@@ -127,6 +130,29 @@ beforeEach(() => {
 });
 
 describe('Approval workflow composed rows', () => {
+    it.each([false, true])('describes a confirmed join and keeps destination submitters read-only (default: %s)', (isDefault) => {
+        // Given a member joining an existing workflow whose submitters are not the moved member
+        mockWorkflow.isDefault = isDefault;
+        mockWorkflow.memberWorkflow = {
+            policyID,
+            member: {email: 'moving@example.com', displayName: 'Moving Member'},
+            isConfirmed: true,
+            destination: {members: mockWorkflow.members, approvers: [], isDefault},
+        };
+
+        // When the editor displays the confirmed destination
+        const view = renderEditor();
+
+        // Then the join helper names only the moved member, and Expenses from cannot be edited
+        expect(screen.getByText('Moving Member will join this workflow.')).toBeOnTheScreen();
+        expect(screen.queryByText('Moving Member will move to this new workflow.')).toBeNull();
+        expect(screen.queryByText(/Changing the first approver moves only/)).toBeNull();
+        const expensesFromRow = view.UNSAFE_getAllByType(MenuItem.Root).at(0);
+        expect(expensesFromRow?.props.onPress).toBeUndefined();
+        expect(expensesFromRow?.findAllByType(MenuItem.Chevron)).toHaveLength(0);
+        expect(screen.queryByRole('button', {name: isDefault ? 'workspace.common.everyone' : 'Member One'})).toBeNull();
+    });
+
     it.each(['new', 'existing', 'unconfirmed', 'ordinary'] as const)('shows new member workflow copy only for a confirmed new destination (%s)', (state) => {
         // Given a Members edit draft, or an ordinary workflow edit, without changing the EDIT action
         if (state !== 'ordinary') {

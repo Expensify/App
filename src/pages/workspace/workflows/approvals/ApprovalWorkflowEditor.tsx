@@ -64,6 +64,11 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
     const approverCount = approvalWorkflow.approvers.length;
     const currency = policy?.outputCurrency ?? CONST.CURRENCY.USD;
     const isNewMemberWorkflow = !!approvalWorkflow.memberWorkflow?.isConfirmed && !approvalWorkflow.memberWorkflow.destination;
+    const memberDescriptionKey = !approvalWorkflow.memberWorkflow?.isConfirmed
+        ? 'workflowsEditApprovalsPage.memberChangeDescription'
+        : isNewMemberWorkflow
+          ? 'workflowsEditApprovalsPage.memberNewWorkflowDescription'
+          : 'workflowsEditApprovalsPage.memberJoinWorkflowDescription';
 
     const approverDescriptions = getApproverTitles({
         approvers: approvalWorkflow.approvers,
@@ -226,9 +231,9 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
                     )}
                 </MenuItemSectionRoot>
 
-                {!!approvalWorkflow.memberWorkflow && (!approvalWorkflow.memberWorkflow.isConfirmed || isNewMemberWorkflow) && (
+                {!!approvalWorkflow.memberWorkflow && (
                     <Text style={[styles.textSupporting, styles.mb3]}>
-                        {translate(isNewMemberWorkflow ? 'workflowsEditApprovalsPage.memberNewWorkflowDescription' : 'workflowsEditApprovalsPage.memberChangeDescription', {
+                        {translate(memberDescriptionKey, {
                             member: Str.isSMSLogin(approvalWorkflow.memberWorkflow.member.displayName)
                                 ? formatPhoneNumber(approvalWorkflow.memberWorkflow.member.displayName)
                                 : approvalWorkflow.memberWorkflow.member.displayName,
