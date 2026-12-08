@@ -7140,45 +7140,45 @@ describe('actions/Policy', () => {
             Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, fakePolicy);
             await waitForBatchedUpdates();
 
-            // When enablePolicyTaxes is called to enable taxes
+            // When the user enables taxes before the server can supply the default rates
             mockFetch.pause();
-            Policy.enablePolicyTaxes(policyID, true, false, {});
-            await waitForBatchedUpdates();
+            try {
+                Policy.enablePolicyTaxes(policyID, true, false, {});
+                await waitForBatchedUpdates();
 
-            // Then the policy tax tracking should be updated optimistically
-            let updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
-            expect(updatedPolicy?.tax?.trackingEnabled).toBe(true);
-            expect(updatedPolicy?.pendingFields?.tax).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
-            // And taxRates should be updated with default taxes
-            expect(updatedPolicy?.taxRates?.taxes).toBeDefined();
-
-            // When the fetch resumes and succeeds
-            await mockFetch.resume();
-
-            // And the success data should clear the pending fields
-            updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
-            expect(updatedPolicy?.pendingFields?.tax).toBeUndefined();
-            for (const tax of Object.values(updatedPolicy?.taxRates?.taxes ?? {})) {
-                expect(tax.pendingAction).toBeUndefined();
+                // Then the default rates are available immediately and marked as pending until the request succeeds
+                const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+                expect(updatedPolicy?.tax?.trackingEnabled).toBe(true);
+                expect(updatedPolicy?.pendingFields?.tax).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                for (const [taxID, rate] of Object.entries(CONST.DEFAULT_TAX.taxes)) {
+                    expect(updatedPolicy?.taxRates?.taxes[taxID]).toEqual({...rate, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD});
+                }
+            } finally {
+                await mockFetch.resume();
             }
+
+            // Then the rates remain usable after confirmation, with their pending actions cleared
+            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(updatedPolicy?.pendingFields?.tax).toBeUndefined();
+            expect(updatedPolicy?.taxRates?.taxes).toEqual(CONST.DEFAULT_TAX.taxes);
         });
 
         it('should revert policy taxes when fail', async () => {
-            // Given a policy with taxes disabled
+            // Given a policy with taxes disabled and an empty tax rate record
             const policyID = '1';
-            const fakePolicy = {
+            const fakePolicy = createMock<PolicyType>({
                 id: policyID,
                 tax: {
                     trackingEnabled: false,
                 },
                 taxRates: {},
-            };
+            });
             Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, fakePolicy);
             await waitForBatchedUpdates();
 
             // When enablePolicyTaxes is called and fails
             mockFetch.fail();
-            Policy.enablePolicyTaxes(policyID, true, false, {});
+            Policy.enablePolicyTaxes(policyID, true, false, {policy: fakePolicy});
             await waitForBatchedUpdates();
 
             // Then the policy tax tracking should be reverted
@@ -7186,6 +7186,39 @@ describe('actions/Policy', () => {
             expect(updatedPolicy?.tax?.trackingEnabled).toBe(false);
             expect(updatedPolicy?.pendingFields?.tax).toBeUndefined();
             expect(updatedPolicy?.taxRates).toBeUndefined();
+        });
+
+        it('preserves custom tax rates when enabling tax tracking again', async () => {
+            // Given a workspace kept its custom rate after disabling tax tracking
+            const customTaxID = 'id_CUSTOM_TAX';
+            const taxRates = {
+                name: 'Custom tax',
+                defaultExternalID: customTaxID,
+                defaultValue: '12%',
+                foreignTaxDefault: customTaxID,
+                taxes: {[customTaxID]: {name: 'Custom tax', value: '12%'}},
+            };
+            const policy = {...createRandomPolicy(1), tax: {trackingEnabled: false}, taxRates};
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
+            await Onyx.set(policyKey, policy);
+            await waitForBatchedUpdates();
+
+            // When tax tracking is enabled before the server responds
+            mockFetch.pause();
+            try {
+                Policy.enablePolicyTaxes(policy.id, true, false, {policy});
+                await waitForBatchedUpdates();
+
+                // Then the workspace can keep using its own rates while the request is pending
+                const updatedPolicy = await getOnyxValue(policyKey);
+                expect(updatedPolicy?.tax?.trackingEnabled).toBe(true);
+                expect(updatedPolicy?.taxRates).toEqual(taxRates);
+            } finally {
+                await mockFetch.resume();
+            }
+
+            // Then confirmation also leaves the custom rates in place
+            expect((await getOnyxValue(policyKey))?.taxRates).toEqual(taxRates);
         });
     });
     describe('enablePolicyWorkflows', () => {
