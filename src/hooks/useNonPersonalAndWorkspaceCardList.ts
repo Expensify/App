@@ -38,7 +38,7 @@ function useNonPersonalAndWorkspaceCardList<TReturn>(selector?: CardListSelector
             const cardList = nonPersonalAndWorkspaceCardListSelector(state[ONYXKEYS.CARD_LIST], state[ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST]);
             return selector ? select(selector, cardList) : cardList;
         },
-        // The removed OnyxDerived key always read live data. Cards are not snapshot keys today, so this keeps that if they become one
+        // Cards are not Search snapshot keys today. Reading live data keeps Search showing current cards if they ever become one
         {shouldUseLiveData: true},
     );
 }

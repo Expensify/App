@@ -156,8 +156,8 @@ describe('useNonPersonalAndWorkspaceCardList', () => {
         const {result} = renderHook(() => useNonPersonalAndWorkspaceCardList(), {wrapper: SearchScreen});
         await waitForBatchedUpdatesWithAct();
 
-        // Then it returns the live cards, as the removed OnyxDerived key did. Cards are not snapshot keys today, so this
-        // guards the current behavior rather than the shouldUseLiveData option itself
+        // Then it returns the live cards, not the snapshot's. Cards are not snapshot keys today, so this guards the
+        // current behavior rather than the shouldUseLiveData option itself
         expect(Object.keys(result.current).sort()).toEqual(['1', '2']);
     });
 });
