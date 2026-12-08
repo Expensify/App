@@ -47,7 +47,7 @@ function getListItemAccessibilityProps({
 
     const isCheckableRole = effectiveRole === CONST.ROLE.CHECKBOX || effectiveRole === CONST.ROLE.RADIO;
     let accessibilityState: PressableWithFeedbackProps['accessibilityState'] = isCheckableRole ? {checked: !!isSelected, selected: !!isFocused} : getSelectableState(!!isSelected);
-    // A row that isn't a choice drops only the unselected state, since Android announces an explicit selected: false. A selected one keeps selected: true so iOS keeps the selected trait
+    // Web allows aria-selected only on an option, so a row that isn't a choice drops only the unselected state. A selected one keeps selected: true so iOS keeps the selected trait
     if (!isCheckableRole && !isChoice && !isSelected) {
         accessibilityState = undefined;
     }

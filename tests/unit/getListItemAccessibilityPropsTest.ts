@@ -54,7 +54,7 @@ describe('getListItemAccessibilityProps', () => {
         it.each([
             ['a button', {}],
             ['an inert row', {item: {...item, isInteractive: false}}],
-        ])('does not expose an unselected state on %s, since Android announces an explicit selected: false', (_name, params) => {
+        ])('does not expose an unselected state on %s, since web allows aria-selected only on an option', (_name, params) => {
             // Given a row that is not an option and is not selected, like the recipient row on the expense confirmation
             // When its accessibility props are computed
             const {accessibilityState} = getListItemAccessibilityProps({item, role: CONST.ROLE.BUTTON, shouldUseOptionRole: false, isSelected: false, ...params});

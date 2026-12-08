@@ -1,6 +1,7 @@
 import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import BaseSelectionList from '@components/SelectionList/BaseSelectionList';
 import MultiSelectListItem from '@components/SelectionList/ListItem/MultiSelectListItem';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
 import BaseSelectionListWithSections from '@components/SelectionList/SelectionListWithSections/BaseSelectionListWithSections';
@@ -431,21 +432,22 @@ describe('BaseSelectionList', () => {
             expect(getRowRoles()).toEqual(mockSections.map(() => CONST.ROLE.BUTTON));
         });
 
-        it("does not pass the list's role to rows rendered in its footer", () => {
-            // Given a list whose rows are not choices, with a footer row from another list, like the Report field dropdown on the expense confirmation
+        it("does not pass the list's role to a list rendered in its footer", () => {
+            // Given a list whose rows are not choices, with another list in its footer, like the Report field dropdown on the expense confirmation
             const footerRow = {text: 'Footer row', keyForList: 'footer-row'};
 
             // When it renders
             renderList(
                 false,
-                <SingleSelectListItem
-                    item={footerRow}
-                    showTooltip={false}
+                <BaseSelectionList
+                    data={[footerRow]}
+                    ListItem={SingleSelectListItem}
                     onSelectRow={onSelectRowMock}
                 />,
             );
 
-            // Then the footer row keeps the option role, because only the list's own rows take its value
+            // Then the footer list is still a listbox of options, because only the outer list's own rows take its value
+            expect(getListboxes()).toHaveLength(1);
             expect(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}${footerRow.keyForList}`).props.role).toBe(CONST.ROLE.OPTION);
             expect(getRowRoles()).toEqual(mockSections.map(() => CONST.ROLE.BUTTON));
         });
