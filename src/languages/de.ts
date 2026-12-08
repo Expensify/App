@@ -5638,8 +5638,8 @@ ${amount} für ${merchant} – ${date}`,
                 'Wussten Sie, dass Sie Gruppenreisen wie diese direkt in Expensify buchen und verwalten können? Sparen Sie sich beim nächsten Mal den Aufwand und probieren Sie unser Tool <a href="https://help.expensify.com/travel/hubs/event-management/">Reise-Events</a> aus.',
         },
         memberAccessDisabledModal: {
-            title: 'Reisen ist für Sie noch nicht aktiviert',
-            message: 'Ihre Workspace-Administration hat Expensify Travel für Sie noch nicht aktiviert. Wenden Sie sich an Ihre Administration, um Zugriff zu erhalten.',
+            title: 'Reisen ist für Sie deaktiviert',
+            message: 'Ihre Workspace-Admin hat Expensify Travel für Sie deaktiviert. Wenden Sie sich an Ihre Admin, um Zugriff zu erhalten.',
             adminMessage: 'Expensify Travel ist für Sie in diesem Workspace deaktiviert. Sie können es unter Mitglieder > Reisezugriff aktivieren.',
         },
         defaultWorkspaceTravelDisabled: {
@@ -11405,7 +11405,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `hat den Genehmigungsworkflow für ${member} geändert, um Berichte über ${limit} weiterzuleiten (zuvor ${previousLimit})`,
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
-            canUseTravel ? `Reisebuchung für ${displayName} aktiviert` : `Reisebuchung für ${displayName} deaktiviert`,
+            canUseTravel ? `hat Reisebuchung für ${displayName} aktiviert` : `hat Reisebuchung für ${displayName} deaktiviert`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `hat die Arbeitsregelung von ${displayName} auf ${newArrangement} geändert (zuvor ${oldArrangement})`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>

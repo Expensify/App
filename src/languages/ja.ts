@@ -5552,9 +5552,9 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
                 'Expensify では、このようなグループ旅行の予約と管理を直接行えることをご存じでしたか？次回は面倒を省くために、ぜひ <a href="https://help.expensify.com/travel/hubs/event-management/">Travel Events</a> ツールをお試しください。',
         },
         memberAccessDisabledModal: {
-            title: 'まだ「出張」機能が有効になっていません',
-            message: 'ご利用のワークスペース管理者が、まだお客様向けに Expensify Travel を有効にしていません。アクセス権を得るには、管理者に連絡してください。',
-            adminMessage: 'このワークスペースでは、Expensify Travel がオフになっています。メンバー > 出張アクセスでオンにできます。',
+            title: '旅行機能は無効になっています',
+            message: 'ワークスペース管理者があなたの Expensify Travel をオフにしました。アクセス権を得るには管理者に連絡してください。',
+            adminMessage: 'このワークスペースでは、お客様の Expensify Travel はオフになっています。メンバー > Travel アクセス からオンにできます。',
         },
         defaultWorkspaceTravelDisabled: {
             title: 'まだ旅行を予約できません',
@@ -11166,7 +11166,7 @@ ${reportName}`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `${member} さんの承認ワークフローを、${limit} を超えるレポートを転送するように変更しました（以前は ${previousLimit}）。`,
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
-            canUseTravel ? `${displayName} の出張予約を有効にしました` : `${displayName} の出張予約をオフにしました`,
+            canUseTravel ? `${displayName} さん向けの出張予約を有効にしました` : `${displayName} さんの出張予約をオフにしました`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `${displayName}さんの勤務形態を${newArrangement}（以前は${oldArrangement}）に変更しました`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>

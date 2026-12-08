@@ -5604,8 +5604,8 @@ ${amount} para ${merchant} - ${date}`,
                 'Você sabia que pode reservar e gerenciar viagens em grupo como esta direto no Expensify? Poupe-se do transtorno da próxima vez e experimente nossa ferramenta de <a href="https://help.expensify.com/travel/hubs/event-management/">Eventos de Viagem</a>.',
         },
         memberAccessDisabledModal: {
-            title: 'Viagem ainda não está ativado para você',
-            message: 'O administrador do seu workspace ainda não ativou o Expensify Travel para você. Entre em contato com o seu administrador para obter acesso.',
+            title: 'Viagens estão desativadas para você',
+            message: 'O administrador do seu workspace desativou o Expensify Travel para você. Entre em contato com ele para obter acesso.',
             adminMessage: 'O Expensify Travel está desativado para você neste workspace. Você pode ativá-lo em Membros > Acesso a viagens.',
         },
         defaultWorkspaceTravelDisabled: {
@@ -11327,7 +11327,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `alterou o fluxo de aprovação de ${member} para encaminhar relatórios acima de ${limit} (antes ${previousLimit})`,
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
-            canUseTravel ? `ativou a reserva de viagens para ${displayName}` : `desativou a reserva de viagem para ${displayName}`,
+            canUseTravel ? `ativou a reserva de viagens para ${displayName}` : `desativou a reserva de viagens para ${displayName}`,
         updatedMemberWorkArrangement: ({displayName, newArrangement, oldArrangement}: {displayName: string; newArrangement: string; oldArrangement: string}) =>
             `alterou o regime de trabalho de ${displayName} para ${newArrangement} (antes ${oldArrangement})`,
         updatedDefaultWorkArrangement: ({newArrangement, oldArrangement}: {newArrangement: string; oldArrangement: string}) =>
