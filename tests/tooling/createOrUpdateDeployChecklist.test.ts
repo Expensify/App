@@ -406,7 +406,7 @@ describe('createOrUpdateDeployChecklist', () => {
             [PATH_TO_PACKAGE_JSON]: JSON.stringify({}),
         });
 
-        // When the script runs
+        // When the deploy job reads the package version to choose the staging tag for its checklist
         const result = await run();
 
         // Then it fails the job with a clear message instead of building an `undefined-staging` checklist,
