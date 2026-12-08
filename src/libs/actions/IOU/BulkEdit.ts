@@ -295,13 +295,11 @@ function updateMultipleMoneyRequests({
 
             if (!currentDetails) {
                 const iouType = isInvoiceReportReportUtils(baseIouReport ?? undefined) ? CONST.IOU.TYPE.INVOICE : CONST.IOU.TYPE.SUBMIT;
-                const allowNegative = shouldEnableNegative(baseIouReport ?? undefined, transactionPolicy, iouType);
-                currentDetails = getTransactionDetails(transaction, transactionPolicy, allowNegative);
+                const shouldAllowNegative = shouldEnableNegative(baseIouReport ?? undefined, transactionPolicy, iouType);
+                currentDetails = getTransactionDetails(transaction, transactionPolicy, shouldAllowNegative);
             }
 
-            const currentValue = currentDetails?.[field];
-            const hasChanged = typeof value === 'object' && value !== null ? !deepEqual(value, currentValue) : value !== currentValue;
-            if (!currentDetails || hasChanged) {
+            if (!currentDetails || !deepEqual(value, currentDetails[field])) {
                 transactionChanges[field] = value;
             }
         };
@@ -370,6 +368,7 @@ function updateMultipleMoneyRequests({
             const taxValue = getTaxValue(transactionPolicy, transaction, changes.taxCode);
             addChangedField('taxValue', taxValue);
             const decimals = getCurrencyDecimals(getCurrency(transaction));
+            // Use the editable amount for tax even if it matched the current value and was omitted from the update.
             const effectiveAmount = Math.abs(editableAmount ?? getAmount(transaction));
             const taxAmount = calculateTaxAmount(taxValue, effectiveAmount, decimals);
             addChangedField('taxAmount', convertToBackendAmount(taxAmount));
