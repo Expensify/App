@@ -200,7 +200,7 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
                     iconHeight: variables.iconSizeLarge,
                     iconWidth: variables.iconSizeLarge,
                     numberOfLinesTitle: 2,
-                    titleStyle: {...styles.colorMuted, ...styles.fontWeightNormal, ...styles.textWrap},
+                    titleStyle: [styles.colorMuted, styles.fontWeightNormal, styles.textWrap],
                 },
             ];
         }
