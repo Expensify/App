@@ -19,6 +19,17 @@ jest.mock('@hooks/useSingleExecution', () => ({
     default: mockUseSingleExecution,
 }));
 
+// The real module subscribes to `navigationRef` as soon as it loads, which crashes every test that mocks
+// `navigationRef` without `addListener`, and it waits for navigation transitions that don't happen in unit
+// tests. Mocked globally so the callback runs right away; tests of the real one use `jest.unmock` or `jest.requireActual`.
+jest.mock('@libs/Navigation/runAfterPredictedTransition', () => ({
+    __esModule: true,
+    default: (callback: () => void) => {
+        callback();
+        return {cancel: () => {}};
+    },
+}));
+
 // Patch Keyboard.addListener to return a subscription object with .remove() so that
 // @react-navigation/bottom-tabs useIsKeyboardShown hook doesn't crash on cleanup.
 if (Keyboard && typeof Keyboard.addListener === 'function') {

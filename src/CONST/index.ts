@@ -707,6 +707,9 @@ const CONST = {
             EXPENSE_DEFAULTS: 'expenseDefaults',
             CATEGORY_TAX_RATE: 'categoryTaxRate',
         },
+        DRAFT_ERROR: {
+            CATEGORY_HAS_RULE: 'categoryHasRule',
+        },
     },
 
     EXPORT_DOWNLOAD: {
@@ -872,12 +875,9 @@ const CONST = {
         // heading, needs the nominative `styczeń` instead. Both uses of this constant are a month standing alone.
         MONTH_FORMAT: 'LLLL',
         WEEKDAY_TIME_FORMAT: 'eeee',
-        MONTH_DAY_ABBR_FORMAT: 'MMM d',
-        SHORT_DATE_FORMAT: 'MM-dd',
         // `PP` is date-fns' medium localized date. It matches `MMM d, yyyy` in en-US, so English output is unchanged,
         // while other languages stop being forced into the US component order.
         MONTH_DAY_YEAR_ABBR_FORMAT: 'PP',
-        MONTH_DAY_YEAR_FORMAT: 'MMMM d, yyyy',
         FNS_TIMEZONE_FORMAT_STRING: "yyyy-MM-dd'T'HH:mm:ssXXX",
         FNS_DB_FORMAT_STRING: 'yyyy-MM-dd HH:mm:ss.SSS',
         ORDINAL_DAY_OF_MONTH: 'do',
@@ -3603,6 +3603,8 @@ const CONST = {
     HTTP_STATUS: {
         // Cloudflare Access rejects an expired bearer token at the HTTP layer, before any jsonCode body
         UNAUTHORIZED: 401,
+        // When Cloudflare answers with a challenge page instead of the API
+        FORBIDDEN: 403,
         // When Cloudflare throttles
         TOO_MANY_REQUESTS: 429,
         INTERNAL_SERVER_ERROR: 500,
@@ -5293,6 +5295,21 @@ const CONST = {
         NATIVE_OAUTH_CALLBACK_PATH: '/oauth/native-callback',
     },
 
+    CLOUDFLARE_CHALLENGE: {
+        // Cloudflare attaches this header when a WAF rule answers the request with a challenge page instead of our API
+        MITIGATED_HEADER: 'cf-mitigated',
+        MITIGATED: {
+            CHALLENGE: 'challenge',
+        },
+        TURNSTILE: {
+            // Public sitekey of the widget with pre-clearance enabled. Passing the check makes Cloudflare set a cf_clearance
+            // cookie that satisfies the managed-challenge rules on further requests
+            // cspell:disable-next-line
+            SITEKEY: '0x4AAAAAAFnSe7JVSGF7kNTA',
+            SCRIPT_URL: 'https://challenges.cloudflare.com/turnstile/v0/api.js',
+        },
+    },
+
     ONFIDO: {
         CONTAINER_ID: 'onfido-mount',
         TYPE: {
@@ -6801,6 +6818,11 @@ const CONST = {
             NVP_CAMPFIRE_EXPORT_ACCOUNT: 'campfire_export_account',
 
             /**
+             * Name of Card NVP for Digits custom export accounts
+             */
+            NVP_DIGITS_EXPORT_ACCOUNT: 'digits_export_account',
+
+            /**
              * Name of Card NVP for Zoho Books custom export accounts
              */
             NVP_ZOHO_BOOKS_EXPORT_ACCOUNT: 'zohobooks_export_account',
@@ -6876,6 +6898,11 @@ const CONST = {
              * Name of Card NVP for Campfire custom export accounts
              */
             NVP_CAMPFIRE_EXPORT_ACCOUNT_POLICY_ID: 'campfire_export_account_policy_id',
+
+            /**
+             * Name of Card NVP for Digits custom export accounts
+             */
+            NVP_DIGITS_EXPORT_ACCOUNT_POLICY_ID: 'digits_export_account_policy_id',
 
             /**
              * Name of Card NVP for Zoho Books custom export accounts
@@ -8849,6 +8876,7 @@ const CONST = {
             DOWNLOAD_RECEIPTS: 'downloadReceipts',
             DOWNLOAD_STATEMENT_PDF: 'downloadStatementPDF',
             APPROVE: 'approve',
+            UNAPPROVE: 'unapprove',
             CHANGE_APPROVER: 'changeApprover',
             PAY: 'pay',
             SUBMIT: 'submit',
@@ -8877,6 +8905,27 @@ const CONST = {
             ERECEIPT: 'ereceipt',
             ITEMIZED: 'itemized',
             HOTEL: 'hotel',
+        },
+        // The bookingType stored on travel expenses, in the order the filter lists them
+        TRAVEL_TYPE: {
+            FLIGHT: RESERVATION_TYPE.FLIGHT,
+            HOTEL: RESERVATION_TYPE.HOTEL,
+            CAR: RESERVATION_TYPE.CAR,
+            TRAIN: RESERVATION_TYPE.TRAIN,
+            HOTEL_BLOCK: 'hotelBlock',
+        },
+        TRAVEL_PLATFORM: {
+            EXPENSIFY_TRAVEL: 'expensifyTravel',
+            AMEX_GBT: 'amexGBT',
+            CONCUR: 'concur',
+            NAVAN: 'navan',
+            FCM: 'fcm',
+            FLIGHT_CENTRE: 'flightCentre',
+            SERKO: 'serko',
+            CTM: 'ctm',
+            BCD_TRAVEL: 'bcdTravel',
+            PERK: 'perk',
+            OTHER: 'other',
         },
         TRANSACTION_STATUS: {
             PENDING: 'pending',
@@ -9601,6 +9650,8 @@ const CONST = {
             AMOUNT: 'amount',
             EXPENSE_TYPE: 'expenseType',
             RECEIPT_TYPE: 'receiptType',
+            TRAVEL_TYPE: 'travelType',
+            TRAVEL_PLATFORM: 'travelPlatform',
             VIOLATION: 'violationName',
             TRANSACTION_STATUS: 'transactionStatus',
             CURRENCY: 'currency',
@@ -9708,6 +9759,8 @@ const CONST = {
             AMOUNT_REIMBURSED: 'amount-reimbursed',
             EXPENSE_TYPE: 'expense-type',
             RECEIPT_TYPE: 'receipt-type',
+            TRAVEL_TYPE: 'travel-type',
+            TRAVEL_PLATFORM: 'travel-platform',
             VIOLATION: 'violation',
             TRANSACTION_STATUS: 'transaction-status',
             CURRENCY: 'currency',

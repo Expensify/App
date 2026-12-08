@@ -382,11 +382,17 @@ function setPolicyDistanceRatesEnabled(policyID: string, customUnit: CustomUnit,
     const optimisticRates: Record<string, NullishDeep<Rate>> = {};
     const successRates: Record<string, NullishDeep<Rate>> = {};
     const failureRates: Record<string, NullishDeep<Rate>> = {};
-    const rateIDs = new Set(customUnitRates.map((rate) => rate.customUnitRateID));
+    const ratesByID = new Map<string, Rate>();
+    for (const rate of customUnitRates) {
+        // Keep the first match, as the previous array lookup did for duplicate IDs.
+        if (!ratesByID.has(rate.customUnitRateID)) {
+            ratesByID.set(rate.customUnitRateID, rate);
+        }
+    }
 
     for (const rateID of Object.keys(currentRates)) {
-        if (rateIDs.has(rateID)) {
-            const foundRate = customUnitRates.find((rate) => rate.customUnitRateID === rateID);
+        const foundRate = ratesByID.get(rateID);
+        if (foundRate) {
             optimisticRates[rateID] = {...foundRate, pendingFields: {enabled: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}};
             successRates[rateID] = {...foundRate, pendingFields: {enabled: null}};
             failureRates[rateID] = {
