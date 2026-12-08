@@ -70,7 +70,7 @@ Vendors come from your connected Zoho Books organization. If a vendor is missing
 
 If you can view an expense, you can see its **Vendor** field. If you can edit the expense, you can also change its **Vendor** field.
 
-## Can a vendor be assigned on a reimbursable expense? 
+## Can a vendor be assigned on a reimbursable expense?
 
 No. The **Vendor** field only shows on non-reimbursable expenses.
 
