@@ -287,7 +287,7 @@ describe('actions/ReportField', () => {
             {value: '', disabledOptions: [false, true]},
             {value: 'B', disabledOptions: [false, true]},
         ])('preserves list option visibility after deletion with %j', async ({value, disabledOptions}) => {
-            // Given an unsettled report with an older list snapshot and a policy with different options
+            // Given an open report with an older list snapshot and a policy with different options
             mockFetch.pause();
             const policy = createRandomPolicy(0);
             const field: PolicyReportField = {
@@ -299,13 +299,13 @@ describe('actions/ReportField', () => {
                 disabledOptions,
                 orderWeight: 1,
                 deletable: false,
-                keys: [],
+                keys: ['key-a', 'key-b'],
                 externalIDs: ['id-a', 'id-b'],
                 isTax: false,
             };
             const fieldKey = ReportUtils.getReportFieldKey(field.fieldID);
             policy.fieldList = {[fieldKey]: field};
-            const snapshot = {...field, values: ['B', 'old'], disabledOptions: [], externalIDs: ['id-b', 'id-old'], value};
+            const snapshot = {...field, values: ['B', 'old'], keys: ['key-b', 'key-old'], disabledOptions: [], externalIDs: ['id-b', 'id-old'], value};
             const report: Report = {
                 reportID: '1',
                 policyID: policy.id,
@@ -316,21 +316,24 @@ describe('actions/ReportField', () => {
             const excludedReports: Report[] = [
                 {...report, reportID: '3', policyID: 'other'},
                 {...report, reportID: '4', type: CONST.REPORT.TYPE.CHAT},
-                {...report, reportID: '5', stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED},
+                {...report, reportID: '5', stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED},
                 {...report, reportID: '6', fieldList: {}},
                 {...report, reportID: '7', type: CONST.REPORT.TYPE.INVOICE},
             ];
             const reports = Object.fromEntries([report, legacyReport, ...excludedReports].map((entry) => [`${ONYXKEYS.COLLECTION.REPORT}${entry.reportID}`, entry]));
+            // A report whose ID was cleared (e.g. last expense deleted offline) must not produce a report_undefined key
+            const reportWithoutID = {...report, reportID: undefined} as unknown as Report;
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
             await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT, reports);
 
             // When deleting the policy field before the server has responded
-            ReportField.deleteReportFields({policy, reports, reportFieldsToUpdate: [fieldKey]});
+            ReportField.deleteReportFields({policy, reports: {...reports, missing: reportWithoutID}, reportFieldsToUpdate: [fieldKey]});
             await waitForBatchedUpdates();
 
             // Then option arrays stay aligned without losing the selected value or touching unrelated reports
             const optimisticReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`);
-            expect(optimisticReport?.fieldList?.[fieldKey]).toEqual({...snapshot, values: field.values, disabledOptions, externalIDs: field.externalIDs});
+            expect(optimisticReport?.fieldList?.[fieldKey]).toEqual({...snapshot, values: field.values, keys: field.keys, disabledOptions, externalIDs: field.externalIDs});
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}undefined`)).toBeUndefined();
             for (const excluded of excludedReports) {
                 expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${excluded.reportID}`)).toEqual(excluded);
             }
@@ -345,7 +348,7 @@ describe('actions/ReportField', () => {
             ]) {
                 const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
                 const reportField = updatedReport?.fieldList?.[key];
-                expect(reportField).toEqual({...snapshot, values: field.values, disabledOptions, externalIDs: field.externalIDs});
+                expect(reportField).toEqual({...snapshot, values: field.values, keys: field.keys, disabledOptions, externalIDs: field.externalIDs});
                 if (!reportField) {
                     throw new Error('Expected the report field snapshot to remain after deletion');
                 }

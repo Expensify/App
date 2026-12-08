@@ -360,10 +360,16 @@ function deleteReportFields({policy, reportFieldsToUpdate, reports, reviewWorksp
         .map((key) => allReportFields[key])
         .filter((field) => field.type === CONST.REPORT_FIELD_TYPES.LIST && WorkspaceReportFieldUtils.isReportFieldTargetValid(field, CONST.REPORT_FIELD_TARGETS.EXPENSE));
 
-    // Once the policy field disappears, unsettled reports fall back to their own list options.
-    // Keep option values, disabled flags, and external IDs aligned when the dropdown uses the snapshot.
+    // Once the policy field disappears, open and processing reports fall back to their own list options.
+    // Auth recomputes only reports below the approved state, so match that cutoff to keep the cache in sync.
     for (const report of Object.values(reports ?? {})) {
-        if (!report || report.policyID !== policy.id || !ReportUtils.isExpenseReport(report) || ReportUtils.isSettled(report)) {
+        if (
+            !report ||
+            !report.reportID ||
+            report.policyID !== policy.id ||
+            !ReportUtils.isExpenseReport(report) ||
+            (report.stateNum ?? CONST.REPORT.STATE_NUM.OPEN) >= CONST.REPORT.STATE_NUM.APPROVED
+        ) {
             continue;
         }
 
@@ -378,13 +384,20 @@ function deleteReportFields({policy, reportFieldsToUpdate, reports, reviewWorksp
             optimisticReportUpdates.push({
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`,
-                value: {fieldList: {[fieldKey]: {values: field.values, disabledOptions: field.disabledOptions ?? [], externalIDs: field.externalIDs ?? []}}},
+                value: {fieldList: {[fieldKey]: {values: field.values, keys: field.keys ?? [], disabledOptions: field.disabledOptions ?? [], externalIDs: field.externalIDs ?? []}}},
             });
             failureReportUpdates.push({
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`,
                 value: {
-                    fieldList: {[fieldKey]: {values: reportField.values, disabledOptions: reportField.disabledOptions ?? null, externalIDs: reportField.externalIDs ?? null}},
+                    fieldList: {
+                        [fieldKey]: {
+                            values: reportField.values,
+                            keys: reportField.keys ?? null,
+                            disabledOptions: reportField.disabledOptions ?? null,
+                            externalIDs: reportField.externalIDs ?? null,
+                        },
+                    },
                 },
             });
         }
