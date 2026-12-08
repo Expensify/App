@@ -50,7 +50,7 @@ import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 import type {TransactionChanges} from '@src/types/onyx/Transaction';
 
 import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
-import type {Entries, ValueOf} from 'type-fest';
+import type {ValueOf} from 'type-fest';
 
 import {deepEqual} from 'fast-equals';
 // lodashUnionBy de-dupes recent attendees by email/displayName in one pass; no lodash-free equivalent is used here
@@ -115,20 +115,18 @@ function removeUnchangedBulkEditFields(
     transaction: OnyxTypes.Transaction,
     baseIOUReport: OnyxEntry<OnyxTypes.Report> | null,
     policy: OnyxEntry<OnyxTypes.Policy>,
-): TransactionChanges {
+): void {
+    const changeKeys = Object.keys(transactionChanges) as Array<keyof TransactionChanges>;
+    if (changeKeys.length === 0) {
+        return;
+    }
+
     const iouType = isInvoiceReportReportUtils(baseIOUReport ?? undefined) ? CONST.IOU.TYPE.INVOICE : CONST.IOU.TYPE.SUBMIT;
     const allowNegative = shouldEnableNegative(baseIOUReport ?? undefined, policy, iouType);
     const currentDetails = getTransactionDetails(transaction, policy, allowNegative);
     if (!currentDetails) {
-        return transactionChanges;
+        return;
     }
-
-    const changeKeys = Object.keys(transactionChanges) as Array<keyof TransactionChanges>;
-    if (changeKeys.length === 0) {
-        return transactionChanges;
-    }
-
-    const filteredChanges: Entries<TransactionChanges> = [];
 
     for (const field of changeKeys) {
         const nextValue = transactionChanges[field];
@@ -140,12 +138,11 @@ function removeUnchangedBulkEditFields(
         // no-op bypass already used in IOUAmountSubmission.ts and TotalCell.tsx.
         const isFailedScanAmountEdit = field === 'amount' && isFailedScanAmountPlaceholder(transaction);
 
-        if (isFailedScanAmountEdit || hasChanged) {
-            filteredChanges.push([field, nextValue]);
+        if (!isFailedScanAmountEdit && !hasChanged) {
+            // eslint-disable-next-line no-param-reassign -- The caller creates this object for each transaction and owns it until filtering is complete.
+            delete transactionChanges[field];
         }
     }
-
-    return Object.fromEntries(filteredChanges);
 }
 
 type UpdateMultipleMoneyRequestsParams = {
@@ -322,7 +319,7 @@ function updateMultipleMoneyRequests({
             });
         };
 
-        let transactionChanges: TransactionChanges = {};
+        const transactionChanges: TransactionChanges = {};
 
         if (changes.merchant && canEditField(CONST.EDIT_REQUEST_FIELD.MERCHANT)) {
             transactionChanges.merchant = changes.merchant;
@@ -402,7 +399,7 @@ function updateMultipleMoneyRequests({
             transactionChanges.attendees = changes.attendees;
         }
 
-        transactionChanges = removeUnchangedBulkEditFields(transactionChanges, transaction, baseIouReport, transactionPolicy);
+        removeUnchangedBulkEditFields(transactionChanges, transaction, baseIouReport, transactionPolicy);
 
         const updates: Record<string, string | number | boolean> = {};
         if (transactionChanges.merchant) {
