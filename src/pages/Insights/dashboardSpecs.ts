@@ -648,7 +648,6 @@ export {
     applyHandledByStage,
     applyViolationStage,
     getHandledByStage,
-    getHandledByStageOptions,
     getAccessibleDashboards,
     getChartSpec,
     getControlPlanCoverage,
