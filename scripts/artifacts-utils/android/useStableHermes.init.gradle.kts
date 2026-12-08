@@ -11,26 +11,26 @@
 // but only changes the one that contains the hermes-engine project: the react-native build included from source.
 // Expects HERMES_VERSION, as printed by get-hermes-version.sh.
 
-def hermesEnginePath = ':packages:react-native:ReactAndroid:hermes-engine'
-def hermesVersion = System.getenv('HERMES_VERSION')
+val hermesEnginePath = ":packages:react-native:ReactAndroid:hermes-engine"
+val hermesVersion: String? = System.getenv("HERMES_VERSION")
 
-allprojects { currentProject ->
-    if (currentProject.rootProject.findProject(hermesEnginePath) == null) {
-        return
+allprojects {
+    if (rootProject.findProject(hermesEnginePath) == null) {
+        return@allprojects
     }
-    if (!hermesVersion) {
-        throw new GradleException('HERMES_VERSION is not set; run scripts/artifacts-utils/get-hermes-version.sh to get it.')
-    }
-
-    if (currentProject.path == hermesEnginePath) {
-        currentProject.tasks.configureEach { enabled = false }
+    if (hermesVersion.isNullOrEmpty()) {
+        throw GradleException("HERMES_VERSION is not set; run scripts/artifacts-utils/get-hermes-version.sh to get it.")
     }
 
-    currentProject.configurations.configureEach {
+    if (path == hermesEnginePath) {
+        tasks.configureEach { enabled = false }
+    }
+
+    configurations.configureEach {
         resolutionStrategy.dependencySubstitution {
             substitute(project(hermesEnginePath))
-                .using(module("com.facebook.hermes:hermes-android:${hermesVersion}"))
-                .because('react-android artifacts are built against the prebuilt Hermes the app links')
+                .using(module("com.facebook.hermes:hermes-android:$hermesVersion"))
+                .because("react-android artifacts are built against the prebuilt Hermes the app links")
         }
     }
 }

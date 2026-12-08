@@ -123,7 +123,7 @@ jobs:
 
           # Build against the prebuilt Hermes the app links (HERMES_VERSION) instead of compiling Hermes from source,
           # like upstream's release builds do. Both invocations need it, or the publish rebuilds against another Hermes.
-          USE_STABLE_HERMES=(--init-script "$GITHUB_WORKSPACE/scripts/artifacts-utils/android/useStableHermes.init.gradle")
+          USE_STABLE_HERMES=(--init-script "$GITHUB_WORKSPACE/scripts/artifacts-utils/android/useStableHermes.init.gradle.kts")
 
           ./gradlew buildReactNativeArtifacts -PpatchedArtifacts.forceBuildFromSource=true "${USE_STABLE_HERMES[@]}" -x lint -x test -x check "${EXCLUDE_TASKS[@]}"
           ./gradlew publishReactNativeArtifacts -PpatchedArtifacts.forceBuildFromSource=true "${USE_STABLE_HERMES[@]}"
