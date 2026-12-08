@@ -31,4 +31,25 @@ describe('cropOrRotateImage (native)', () => {
         // Then the original image comes back with isOriginalFallback, so callers can tell the edit did not happen
         expect(result).toMatchObject({uri: 'file:///receipt.jpg', isOriginalFallback: true});
     });
+
+    it('applies resizing after the edit and preserves PNG encoding', async () => {
+        // Given a receipt edit needs a smaller output rather than reduced JPEG quality
+        const saveAsync = jest.fn(() => Promise.resolve({uri: 'file:///resized.png', width: 3200, height: 2400}));
+        const context = {
+            rotate: jest.fn(),
+            resize: jest.fn(),
+            renderAsync: jest.fn(() => Promise.resolve({saveAsync})),
+        };
+        mockManipulate.mockReturnValue(context);
+
+        // When the size guard retries with a single-axis resize
+        const result = await cropOrRotateImage('file:///receipt.png', [{rotate: -90}, {resize: {width: 3200}}], {compress: 1, name: 'receipt.png', type: 'image/png'});
+
+        // Then the platform manipulator receives the edit before the aspect-ratio-preserving resize
+        expect(context.rotate).toHaveBeenCalledWith(-90);
+        expect(context.resize).toHaveBeenCalledWith({width: 3200});
+        expect(context.rotate.mock.invocationCallOrder.at(0)).toBeLessThan(context.resize.mock.invocationCallOrder.at(0) ?? 0);
+        expect(saveAsync).toHaveBeenCalledWith({compress: 1, format: 'png'});
+        expect(result).toMatchObject({size: 1234, type: 'image/png', name: 'receipt.png'});
+    });
 });

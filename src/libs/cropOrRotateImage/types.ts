@@ -17,7 +17,9 @@ type CropAction = {
 
 type RotateOption = {rotate: number};
 
-type Action = CropAction | RotateOption;
+type ResizeAction = {resize: {width: number}};
+
+type Action = CropAction | RotateOption | ResizeAction;
 
 type CustomRNImageManipulatorResult = ImageResult & {
     size: number;
@@ -30,4 +32,4 @@ type CustomRNImageManipulatorResult = ImageResult & {
 
 type CropOrRotateImage = (uri: string, actions: Action[], options: CropOrRotateImageOptions) => Promise<File | CustomRNImageManipulatorResult>;
 
-export type {CustomRNImageManipulatorResult, CropOrRotateImage};
+export type {Action, CropOrRotateImageOptions, CustomRNImageManipulatorResult, CropOrRotateImage};
