@@ -11,8 +11,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
 
+import type {CustomRendererProps, TBlock} from '@native-html/render';
 import type {GestureResponderEvent} from 'react-native';
-import type {CustomRendererProps, TBlock} from 'react-native-render-html';
 
 import React from 'react';
 import {View} from 'react-native';
