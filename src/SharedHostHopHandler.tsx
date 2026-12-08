@@ -6,6 +6,7 @@ import {useEffect, useRef} from 'react';
 
 import useOnyx from './hooks/useOnyx';
 import {hopToSharedHost} from './libs/LegacyHostHop';
+import Log from './libs/Log';
 import ONYXKEYS from './ONYXKEYS';
 
 type SharedHostHopHandlerProps = {
@@ -32,7 +33,10 @@ function SharedHostHopHandler({onStay}: SharedHostHopHandlerProps) {
                 }
                 onStay();
             })
-            .catch(onStay);
+            .catch((error: unknown) => {
+                Log.warn('[SharedHostHopHandler] Moving to the shared host failed', {error: String(error)});
+                onStay();
+            });
     }, [session, onStay]);
 
     return null;
