@@ -5660,56 +5660,7 @@ function enablePolicyTaxes(
     const currentTaxRates = policy?.taxRates;
     const governmentRateData = buildGovernmentRatesOnTaxEnable(policy, policy ? {...policy, tax: {...policy.tax, trackingEnabled: enabled}} : undefined, governmentMileageRates);
     const defaultTaxRates: TaxRatesWithDefault = CONST.DEFAULT_TAX;
-    const taxRatesData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY> = {
-        optimisticData: [
-            {
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
-                value: {
-                    taxRates: {
-                        ...defaultTaxRates,
-                        taxes: Object.keys(defaultTaxRates.taxes).reduce(
-                            (acc, taxKey) => {
-                                acc[taxKey] = {
-                                    ...defaultTaxRates.taxes[taxKey],
-                                    pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
-                                };
-                                return acc;
-                            },
-                            {} as Record<string, TaxRate & {pendingAction: typeof CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}>,
-                        ),
-                    },
-                },
-            },
-        ],
-        successData: [
-            {
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
-                value: {
-                    taxRates: {
-                        taxes: Object.keys(defaultTaxRates.taxes).reduce(
-                            (acc, taxKey) => {
-                                acc[taxKey] = {pendingAction: null};
-                                return acc;
-                            },
-                            {} as Record<string, {pendingAction: null}>,
-                        ),
-                    },
-                },
-            },
-        ],
-        failureData: [
-            {
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
-                value: {
-                    taxRates: null,
-                },
-            },
-        ],
-    };
-    const shouldAddDefaultTaxRatesData = (!currentTaxRates || isEmptyObject(currentTaxRates)) && enabled;
+    const shouldAddDefaultTaxRatesData = enabled && (!currentTaxRates || isEmptyObject(currentTaxRates));
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
         {
@@ -5725,8 +5676,6 @@ function enablePolicyTaxes(
             },
         },
     ];
-    optimisticData.push(...(shouldAddDefaultTaxRatesData ? (taxRatesData.optimisticData ?? []) : []));
-    optimisticData.push(...(governmentRateData?.onyxData.optimisticData ?? []));
 
     const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
         {
@@ -5739,8 +5688,6 @@ function enablePolicyTaxes(
             },
         },
     ];
-    successData.push(...(shouldAddDefaultTaxRatesData ? (taxRatesData.successData ?? []) : []));
-    successData.push(...(governmentRateData?.onyxData.successData ?? []));
 
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
         {
@@ -5756,7 +5703,48 @@ function enablePolicyTaxes(
             },
         },
     ];
-    failureData.push(...(shouldAddDefaultTaxRatesData ? (taxRatesData.failureData ?? []) : []));
+
+    if (shouldAddDefaultTaxRatesData) {
+        const optimisticTaxes: Record<string, TaxRate & {pendingAction: typeof CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}> = {};
+        const successTaxes: Record<string, {pendingAction: null}> = {};
+        for (const [taxKey, taxRate] of Object.entries(defaultTaxRates.taxes)) {
+            optimisticTaxes[taxKey] = {
+                ...taxRate,
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+            };
+            successTaxes[taxKey] = {pendingAction: null};
+        }
+
+        optimisticData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {
+                taxRates: {
+                    ...defaultTaxRates,
+                    taxes: optimisticTaxes,
+                },
+            },
+        });
+        successData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {
+                taxRates: {
+                    taxes: successTaxes,
+                },
+            },
+        });
+        failureData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {
+                taxRates: null,
+            },
+        });
+    }
+
+    optimisticData.push(...(governmentRateData?.onyxData.optimisticData ?? []));
+    successData.push(...(governmentRateData?.onyxData.successData ?? []));
     failureData.push(...(governmentRateData?.onyxData.failureData ?? []));
 
     const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY> = {
