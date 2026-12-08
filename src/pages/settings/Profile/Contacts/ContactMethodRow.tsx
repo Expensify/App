@@ -177,8 +177,10 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
         Object.assign(rowActionErrors, getLatestErrorField(loginList?.[partnerUserID], field));
     }
 
+    const isRestrictedPrimaryLogin = !!securityGroup?.enableRestrictedPrimaryLogin;
+
     const menuItems: PopoverMenuItem[] = [];
-    if (!isDefault && !securityGroup?.enableRestrictedPrimaryLogin) {
+    if (!isDefault && !isRestrictedPrimaryLogin) {
         menuItems.push({
             icon: icons.Star,
             text: translate('contacts.setAsDefault'),
@@ -239,6 +241,7 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
                         )}
                     </MenuItem.Trailing>
                 </MenuItem.Row>
+                {isDefault && isRestrictedPrimaryLogin && <MenuItem.HelpText message={translate('contacts.yourDefaultContactMethodRestrictedSwitch')} />}
             </MenuItem.Root>
         </OfflineWithFeedback>
     );
