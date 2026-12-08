@@ -13,7 +13,7 @@ order: 1
 
 Connect Dynamics 365 Business Central to your Expensify workspace to sync accounting data. Once connected, Expensify can import accounts, dimensions, vendors, and tax rates from Business Central and export approved reports back to it.
 
-This integration supports Business Central only. To export expenses to Dynamics 365 Finance and Operations or other Microsoft Dynamics products, use a flat-file export instead. Learn more about [indirect accounting integrations](/articles/new-expensify/connections/Indirect-Accounting-Integrations).
+This integration supports Business Central only. To export expenses to Dynamics 365 Finance and Operations or other Microsoft Dynamics products, use a flat-file export instead. Learn more about [indirect accounting integrations](/articles/new-expensify/connections/accounting/Indirect-Accounting-Integrations).
 
 ## Who can connect to Business Central
 
@@ -168,7 +168,7 @@ You must also install and configure the Expensify extension in Business Central 
 
 ## Can I connect other Microsoft Dynamics products to Expensify?
 
-The direct integration only supports Dynamics 365 Business Central. To export expenses to Dynamics 365 Finance and Operations or other Microsoft Dynamics products, use a flat-file export instead. Learn more about [indirect accounting integrations](/articles/new-expensify/connections/Indirect-Accounting-Integrations).
+The direct integration only supports Dynamics 365 Business Central. To export expenses to Dynamics 365 Finance and Operations or other Microsoft Dynamics products, use a flat-file export instead. Learn more about [indirect accounting integrations](/articles/new-expensify/connections/accounting/Indirect-Accounting-Integrations).
 
 ## Why don't I see tax settings after connecting?
 

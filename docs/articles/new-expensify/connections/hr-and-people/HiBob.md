@@ -1,11 +1,11 @@
 ---
-title: Connect HiBob to Expensify
+title: HiBob
 description: Learn how to connect HiBob to your Expensify workspace, complete the initial setup, and automatically sync employees and approval workflows.
 keywords: [New Expensify, HiBob, HiBob integration, connect HiBob, HR integration, employee sync, approval workflow]
 internalScope: Audience is Workspace Admins on Control plans. Covers connecting HiBob, completing the initial setup, configuring approval mode, and running the initial employee sync. Does not cover accounting integrations.
 ---
 
-# Connect HiBob to Expensify
+# HiBob
 
 Connect HiBob to your Expensify workspace to automatically sync employees and approval workflows. After the initial setup, Expensify keeps your workspace up to date with daily employee syncs.
 

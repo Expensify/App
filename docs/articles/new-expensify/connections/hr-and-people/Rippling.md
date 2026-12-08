@@ -6,7 +6,7 @@ keywords: [Rippling, Expensify integration, employee sync, expense reports, payr
 
 Expensify’s integration with Rippling allows you to sync employee and expense data effortlessly. This connection helps automate employee management, simplify access, and streamline expense reporting.
 
-# Benefits of the Rippling Integration
+# Rippling
 
 With the Expensify and Rippling integration, you can:
 
