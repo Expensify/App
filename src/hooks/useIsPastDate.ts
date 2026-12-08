@@ -4,11 +4,11 @@ import {isPast} from 'date-fns';
 import {useEffect, useState} from 'react';
 
 /**
- * Returns whether `date` has passed, and re-renders exactly once when it does.
+ * Returns whether `date` (a date string or epoch-ms time) has passed, and re-renders exactly once when it does.
  * A plain `isPast(date)` in render is memoized by React Compiler on `date`, so it would never flip while `date` stays the same.
  */
-function useIsPastDate(date: string | undefined): boolean {
-    const [passedDate, setPassedDate] = useState<string>();
+function useIsPastDate(date: string | number | undefined): boolean {
+    const [passedDate, setPassedDate] = useState<string | number>();
     const hasPassed = !!date && (passedDate === date || isPast(date));
 
     useEffect(() => {

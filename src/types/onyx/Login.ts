@@ -14,6 +14,9 @@ type Login = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Whether the user validation code was sent */
         validateCodeSent?: boolean;
 
+        /** Epoch-ms time until which the server rejects new validate code requests for this login because too many were sent */
+        validateCodeRetryAt?: number;
+
         /** Field-specific server side errors keyed by microtime */
         errorFields?: OnyxCommon.ErrorFields;
     },

@@ -251,6 +251,7 @@ function requestContactMethodValidateCode(contactMethod: string) {
             value: {
                 [loginKey]: {
                     validateCodeSent: true,
+                    validateCodeRetryAt: null,
                     pendingFields: {
                         validateCodeSent: null,
                     },
