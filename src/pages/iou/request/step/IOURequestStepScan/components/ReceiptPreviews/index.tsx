@@ -87,6 +87,7 @@ function ReceiptPreviewItem({item, isInLandscapeMode}: ReceiptPreviewItemProps) 
                 style={[placeholderStyle, styles.overflowHidden]}
                 loadingIconSize="small"
                 loadingIndicatorStyles={styles.bgTransparent}
+                enforceEarlyResizing
             />
         </PressableWithFeedback>
     );
