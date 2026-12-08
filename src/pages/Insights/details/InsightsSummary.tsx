@@ -55,7 +55,7 @@ type SummaryAverageComparisonProps = {
     comparison: InsightsAverageComparison;
 };
 
-/** Chip saying how the period's spend compares to the average, followed by short text */
+/** Chip comparing the period's spend to the average, and the text after it */
 function SummaryAverageComparison({comparison}: SummaryAverageComparisonProps) {
     const styles = useThemeStyles();
     const {translate, preferredLocale} = useLocalize();
