@@ -41,7 +41,7 @@ const readSnapshotKeyData = <TKey extends OnyxKey, TReturnValue>(snapshotData: u
 };
 
 // Helper function to get key data from snapshot
-const getKeyData = <TKey extends OnyxKey, TReturnValue>(snapshotData: SearchResults, key: TKey): TReturnValue => readSnapshotKeyData<TKey, TReturnValue>(snapshotData, key);
+const getKeyData: <TKey extends OnyxKey, TReturnValue>(snapshotData: SearchResults, key: TKey) => TReturnValue = readSnapshotKeyData;
 
 /**
  * Custom hook for accessing and subscribing to Onyx data with search snapshot support

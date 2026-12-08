@@ -9,7 +9,7 @@ import type IconAsset from '@src/types/utils/IconAsset';
 import type {ReactElement} from 'react';
 import type {SvgProps} from 'react-native-svg';
 
-import {cloneElement, isValidElement, useEffect, useRef, useState} from 'react';
+import {cloneElement, isValidElement, useEffect, useEffectEvent, useRef, useState} from 'react';
 
 /**
  * OXC can cache SVG assets as pre-rendered elements (including host `<svg>` nodes).
@@ -52,24 +52,6 @@ function getCachedExpensifyIcon(name: string): IconAsset | undefined {
     const chunk = getExpensifyIconsChunk();
     const iconName = chunk?.AVAILABLE_EXPENSIFY_ICONS.find((availableName) => availableName === name);
     return iconName ? chunk?.getExpensifyIcon(iconName) : undefined;
-}
-
-/**
- * Looks up each requested name in a loaded chunk. One pass over the chunk's names gives each requested name its typed key,
- * without a scan per name. A name the chunk does not have gets the placeholder.
- */
-function getRequestedAssets<TName extends string>(requestedNames: string[], availableNames: TName[], getAsset: (name: TName) => IconAsset | undefined): Record<string, IconAsset> {
-    const loaded: Record<string, IconAsset> = {};
-    for (const name of requestedNames) {
-        loaded[name] = PlaceholderIcon;
-    }
-    const requestedNameSet = new Set(requestedNames);
-    for (const name of availableNames) {
-        if (requestedNameSet.has(name)) {
-            loaded[name] = getAsset(name) ?? PlaceholderIcon;
-        }
-    }
-    return loaded;
 }
 
 type LazyAssetResult<T> = {
@@ -187,13 +169,16 @@ function useMemoizedLazyIllustrationsImpl(names: readonly IllustrationName[]): R
         return {};
     });
 
+    // The effect reruns only when the joined names change, so it reads the current typed names through an effect event.
+    const getRequestedNames = useEffectEvent(() => names);
+
     useEffect(() => {
         // If already loaded synchronously, skip async load
         if (cachedChunk) {
             return;
         }
 
-        const requestedNames = namesKey.split(',');
+        const requestedNames = getRequestedNames();
         let isMounted = true;
 
         loadIllustrationsChunk()
@@ -202,7 +187,11 @@ function useMemoizedLazyIllustrationsImpl(names: readonly IllustrationName[]): R
                     return;
                 }
 
-                setAssets(getRequestedAssets(requestedNames, chunk.AVAILABLE_ILLUSTRATIONS, chunk.getIllustration));
+                const loaded: Record<string, IconAsset> = {};
+                for (const name of requestedNames) {
+                    loaded[name] = chunk.getIllustration(name) ?? PlaceholderIcon;
+                }
+                setAssets(loaded);
             })
             .catch(() => {
                 if (!isMounted) {
@@ -262,12 +251,15 @@ function useMemoizedLazyExpensifyIconsImpl(names: readonly ExpensifyIconName[]):
         return {};
     });
 
+    // The effect reruns only when the joined names change, so it reads the current typed names through an effect event.
+    const getRequestedNames = useEffectEvent(() => names);
+
     useEffect(() => {
         if (cachedChunk) {
             return;
         }
 
-        const requestedNames = namesKey.split(',');
+        const requestedNames = getRequestedNames();
         let isMounted = true;
 
         loadExpensifyIconsChunk()
@@ -276,7 +268,11 @@ function useMemoizedLazyExpensifyIconsImpl(names: readonly ExpensifyIconName[]):
                     return;
                 }
 
-                setAssets(getRequestedAssets(requestedNames, chunk.AVAILABLE_EXPENSIFY_ICONS, chunk.getExpensifyIcon));
+                const loaded: Record<string, IconAsset> = {};
+                for (const name of requestedNames) {
+                    loaded[name] = chunk.getExpensifyIcon(name) ?? PlaceholderIcon;
+                }
+                setAssets(loaded);
             })
             .catch(() => {
                 if (!isMounted) {
