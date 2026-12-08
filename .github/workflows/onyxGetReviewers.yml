@@ -82,9 +82,9 @@ jobs:
               const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
               const counts = new Map();
               for (const match of code.matchAll(new RegExp(CALL.source, 'g'))) {
-                let args = bracketContent(code, match.index + match[0].length).replace(/\s+/g, '').replace(/asconst$/, '');
-                // `as const` doesn't change which keys are read, so it's dropped. A key list passed by name, like
-                // `Onyx.multiGet(duplicateOnyxKeys)`, is counted from its array in the same file.
+                let args = bracketContent(code, match.index + match[0].length).replace(/\s+/g, '').replace(/,$/, '').replace(/asconst$/, '');
+                // A trailing comma and `as const` don't change which keys are read, so they're dropped. A key list passed
+                // by name, like `Onyx.multiGet(duplicateOnyxKeys)`, is counted from its array in the same file.
                 const list = match[0].includes('multiGet') && /^[\w$]+$/.test(args) && new RegExp(`(?:const|let)\\s+${args}\\b[^=]*=\\s*\\[`).exec(code);
                 if (list) {
                   args = `[${bracketContent(code, list.index + list[0].length).replace(/\s+/g, '')}]`;
