@@ -612,19 +612,22 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                             )}
                             <MenuItem.Root
                                 shouldAllowTextSelection
-                                style={[styles.alignSelfCenter, styles.mw100, styles.ph2, styles.pv1]}
+                                style={[styles.alignSelfCenter, styles.wAuto, styles.mw100, styles.ph2, styles.pv1]}
                             >
                                 <MenuItem.Row>
-                                    <Text
-                                        style={[memberLoginTextStyle, styles.textAlignCenter]}
-                                        numberOfLines={1}
-                                    >
-                                        {memberLoginToCopy}
-                                    </Text>
-                                    <MenuItem.Trailing>
-                                        <MenuItem.Copy value={memberLoginToCopy} />
-                                    </MenuItem.Trailing>
+                                    <View style={[styles.flexShrink1, styles.ph9]}>
+                                        <Text
+                                            style={[memberLoginTextStyle, styles.textAlignCenter]}
+                                            numberOfLines={1}
+                                        >
+                                            {memberLoginToCopy}
+                                        </Text>
+                                    </View>
                                 </MenuItem.Row>
+                                {/* The copy button sits in the row's padding so showing it on hover doesn't move the centered login */}
+                                <View style={[styles.pAbsolute, styles.r0, styles.t0, styles.b0, styles.justifyContentCenter]}>
+                                    <MenuItem.Copy value={memberLoginToCopy} />
+                                </View>
                             </MenuItem.Root>
                         </OfflineWithFeedback>
                         {(canSetDisplayName || (shouldShowLocalTime && !!details.timezone)) && (
