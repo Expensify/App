@@ -25,6 +25,8 @@ import type {
 } from '@libs/API/parameters';
 import type LockAccountParams from '@libs/API/parameters/LockAccountParams';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {doServersShareDatabase} from '@libs/ApiUtils';
+import type {Server} from '@libs/ApiUtils';
 import {openClassicSignOutAfter} from '@libs/ClassicSignIn';
 import DateUtils from '@libs/DateUtils';
 import * as ErrorUtils from '@libs/ErrorUtils';
@@ -45,12 +47,11 @@ import playSound, {SOUNDS} from '@libs/Sound';
 import {getLoginKey} from '@libs/UserUtils';
 import Visibility from '@libs/Visibility';
 
-import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {ExpenseRuleForm, FlagForReviewRuleForm, MerchantRuleForm, MerchantTypeRuleForm, RequireFieldsRuleForm, SpendRuleForm} from '@src/types/form';
-import type {AppReview, Beta, BlockedFromConcierge, CustomStatusDraft, ExpenseRule, NewLogin, ReportAttributesDerivedValue, Session} from '@src/types/onyx';
+import type {AppReview, Beta, BlockedFromConcierge, Credentials, CustomStatusDraft, ExpenseRule, NewLogin, ReportAttributesDerivedValue, Session} from '@src/types/onyx';
 import type {AccountingIntegrationWaitlistConnectionName} from '@src/types/onyx/AccountingIntegrationWaitlist';
 import type Login from '@src/types/onyx/Login';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
@@ -65,7 +66,6 @@ import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 import type {OnyxKey} from 'react-native-onyx/dist/types';
 import type {ValueOf} from 'type-fest';
 
-import HybridAppModule from '@expensify/react-native-hybrid-app';
 import {isBefore} from 'date-fns';
 import debounce from 'lodash/debounce';
 import Onyx from 'react-native-onyx';
@@ -75,7 +75,7 @@ import applyOnyxUpdatesReliably from './applyOnyxUpdatesReliably';
 import {getDeviceInfoWithID} from './Device';
 import {openOldDotLink} from './Link';
 import {showReportActionNotification} from './Report';
-import {isAnonymousUser, resendValidateCode as sessionResendValidateCode} from './Session';
+import {isAnonymousUser, resendValidateCode as sessionResendValidateCode, signOutForServerSwitch, storeActiveServer} from './Session';
 import redirectToSignIn from './SignInRedirect';
 
 function getExpensifyLoginKey(contactMethod: string) {
@@ -1035,11 +1035,20 @@ function updateChatPriorityMode(mode: ValueOf<typeof CONST.PRIORITY_MODE>, autom
     }
 }
 
-function setActiveServer(server: ValueOf<typeof CONST.SERVER>) {
-    if (CONFIG.IS_HYBRID_APP) {
-        HybridAppModule.shouldUseStaging(server === CONST.SERVER.STAGING);
+/**
+ * Switches the server the app sends requests to, and signs the user out when the new server doesn't share the current
+ * one's database.
+ */
+function setActiveServer(server: Server, currentServer: Server, session: OnyxEntry<Session>, credentials: OnyxEntry<Credentials>) {
+    if (doServersShareDatabase(currentServer, server)) {
+        storeActiveServer(server);
+        return;
     }
-    Onyx.set(ONYXKEYS.ACTIVE_SERVER, server);
+
+    // LogOut goes to the active server, so the new one is only stored once the sign-out has reached the server being left
+    signOutForServerSwitch(session, credentials, server).catch((error: unknown) => {
+        Log.warn('[setActiveServer] The server switch did not finish', {error});
+    });
 }
 
 function togglePlatformMute(platform: Platform, mutedPlatforms: Partial<Record<Platform, true>>) {
@@ -1511,6 +1520,7 @@ function lockAccount(currentUserAccountID: number, accountID: number | undefined
     let domainSuccessData: DomainOnyxUpdate[] = [];
     if (accountID && domainAccountID) {
         const userLockKey = `${CONST.DOMAIN.PRIVATE_LOCKED_ACCOUNT_PREFIX}${accountID}`;
+        const userUnlockRequestedKey = `${CONST.DOMAIN.PRIVATE_UNLOCK_REQUESTED_PREFIX}${accountID}`;
 
         domainOptimisticData = [
             {
@@ -1518,7 +1528,9 @@ function lockAccount(currentUserAccountID: number, accountID: number | undefined
                 key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
                 value: {
                     [userLockKey]: true,
-                } as PrefixedRecord<typeof CONST.DOMAIN.PRIVATE_LOCKED_ACCOUNT_PREFIX, boolean>,
+                    // A new lock must not inherit a previously submitted unlock request.
+                    [userUnlockRequestedKey]: false,
+                } as PrefixedRecord<typeof CONST.DOMAIN.PRIVATE_LOCKED_ACCOUNT_PREFIX | typeof CONST.DOMAIN.PRIVATE_UNLOCK_REQUESTED_PREFIX, boolean>,
             },
             {
                 onyxMethod: Onyx.METHOD.MERGE,
@@ -1648,12 +1660,67 @@ function lockAccount(currentUserAccountID: number, accountID: number | undefined
     return API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.LOCK_ACCOUNT, params, {optimisticData, successData, failureData});
 }
 
-function requestUnlockAccount(accountID: number) {
+function requestUnlockAccount(accountID: number, domainAccountID?: number, domainName?: string) {
+    const optimisticData: DomainOnyxUpdate[] = [];
+    const successData: DomainOnyxUpdate[] = [];
+    const failureData: DomainOnyxUpdate[] = [];
+
+    if (domainAccountID) {
+        optimisticData.push(
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`,
+                value: {member: {[accountID]: {unlockAccount: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}},
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.DOMAIN_ERRORS}${domainAccountID}`,
+                value: {memberErrors: {[accountID]: {unlockAccountErrors: null}}},
+            },
+        );
+
+        successData.push(
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
+                value: {
+                    [`${CONST.DOMAIN.PRIVATE_UNLOCK_REQUESTED_PREFIX}${accountID}`]: true,
+                } as PrefixedRecord<typeof CONST.DOMAIN.PRIVATE_UNLOCK_REQUESTED_PREFIX, boolean>,
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`,
+                value: {member: {[accountID]: {unlockAccount: null}}},
+            },
+        );
+
+        failureData.push(
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`,
+                value: {member: {[accountID]: {unlockAccount: null}}},
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.DOMAIN_ERRORS}${domainAccountID}`,
+                value: {memberErrors: {[accountID]: {unlockAccountErrors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')}}},
+            },
+        );
+    }
+
     const params: LockAccountParams = {
         accountID,
+        domainAccountID,
+        domainName,
     };
 
-    API.write(WRITE_COMMANDS.REQUEST_UNLOCK_ACCOUNT, params);
+    API.write(WRITE_COMMANDS.REQUEST_UNLOCK_ACCOUNT, params, {optimisticData, successData, failureData});
+}
+
+function clearUnlockAccountError(domainAccountID: number, accountID: number) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_ERRORS}${domainAccountID}`, {
+        memberErrors: {[accountID]: {unlockAccountErrors: null}},
+    });
 }
 
 type RespondToProactiveAppReviewParams = {
@@ -2164,6 +2231,7 @@ export {
     clearBetaOverrides,
     lockAccount,
     requestUnlockAccount,
+    clearUnlockAccountError,
     respondToProactiveAppReview,
     verifyAddSecondaryLoginCode,
     updateIsVerifiedValidateActionCode,

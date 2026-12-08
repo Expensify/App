@@ -11,11 +11,11 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
+import type {CustomRendererProps, TPhrasing, TText} from '@native-html/render';
 import type {StyleProp, TextStyle} from 'react-native';
-import type {CustomRendererProps, TPhrasing, TText} from 'react-native-render-html';
 
+import {TNodeChildrenRenderer} from '@native-html/render';
 import React from 'react';
-import {TNodeChildrenRenderer} from 'react-native-render-html';
 
 type AccountManagerLinkRendererProps = CustomRendererProps<TText | TPhrasing>;
 

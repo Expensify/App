@@ -278,10 +278,12 @@ function InsightsChartWidget({
         ) : null;
 
     const explainViolationStage = violationStage ?? chart.violationStage;
+    const chartMenuAccessibilityLabel = translate('insightsPage.moreForChart', translate(chart.titleKey));
     const explainButton =
         state === INSIGHTS_CHART_STATE.READY || isLoading ? (
             <InsightsExplainButton
                 explainPrompt={translate('insightsPage.explainChartPrompt', translate(chart.titleKey))}
+                accessibilityLabel={translate('insightsPage.explainChart', translate(chart.titleKey))}
                 insightsScope={{
                     ...insightsScope,
                     ...(explainViolationStage && {violationStage: explainViolationStage}),
@@ -346,6 +348,7 @@ function InsightsChartWidget({
                 violationStage={shownViolationStage}
                 onViolationStageChange={onViolationStageChange}
                 actions={shownMenuActions}
+                accessibilityLabel={chartMenuAccessibilityLabel}
             />
         );
     } else if (shownMenuActions.length > 0) {
@@ -355,6 +358,7 @@ function InsightsChartWidget({
                 testID={`insightsChartMenu-${chart.graphKey}`}
                 sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU}
                 menuItems={shownMenuActions.map((action) => ({...action, shouldCallAfterModalHide: true}))}
+                accessibilityLabel={chartMenuAccessibilityLabel}
             />
         );
     }
@@ -474,6 +478,7 @@ function InsightsChartWidget({
                                 chartContainerStyle={cardPaddingHorizontal}
                                 dateFilterKey={chart.dateFilterKey}
                                 trackedFrom={trackedFrom}
+                                shouldNameAveragePeriod={chart.graphKey === CONST.INSIGHTS.GRAPH.SPEND_OVER_TIME}
                                 today={today}
                                 shouldShowSinglePointAsBar
                                 shouldShowGroupLabels={isTimeGrouped}
