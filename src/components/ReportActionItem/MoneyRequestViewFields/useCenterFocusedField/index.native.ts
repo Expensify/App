@@ -6,10 +6,13 @@
 import useKeyboardShownRef from '@hooks/useKeyboardShownRef';
 import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
 
+import {EXTRA_SCROLL_PADDING} from '@libs/getScrollDeltaToReveal';
+
 import {useActionListContext} from '@pages/inbox/ActionListContext';
 
 import CONST from '@src/CONST';
 
+import type {ComponentRef} from 'react';
 import type {View} from 'react-native';
 import type Reanimated from 'react-native-reanimated';
 
@@ -20,13 +23,14 @@ import {scheduleOnRN} from 'react-native-worklets';
 
 import type UseCenterFocusedField from './types';
 
-type MeasurableNode = Pick<View, 'measureInWindow'>;
+type MeasurableNode = Pick<ComponentRef<typeof View>, 'measureInWindow'>;
 
 /** Where the list and the field were when the field was focused, in window coordinates */
 type FocusSnapshot = {
     listTop: number;
     listHeight: number;
     fieldCenter: number;
+    fieldHeight: number;
     offset: number;
 
     /** How far the keyboard had opened, from 0 for closed to 1 for open */
@@ -41,6 +45,22 @@ function isScrollView(node: unknown): node is Reanimated.ScrollView & Measurable
     return isMeasurable(node) && 'scrollTo' in node && typeof node.scrollTo === 'function';
 }
 
+/**
+ * Only one field is focused at a time, so a field that starts centering stops the one focused before it. That one would
+ * otherwise keep scrolling the list to itself while the keyboard opens.
+ */
+let stopCenteringPreviousField: (() => void) | undefined;
+
+/**
+ * Where the field's middle goes: the list's middle, unless the field is too tall to fit there with the hint or error
+ * below its input. Its top then goes to the list's top instead, which keeps the input in sight.
+ */
+function getFieldTargetCenter(listTop: number, listHeight: number, fieldHeight: number): number {
+    'worklet';
+
+    return Math.max(listTop + listHeight / 2, listTop + EXTRA_SCROLL_PADDING + fieldHeight / 2);
+}
+
 /** The list offset that, once the keyboard has opened by `keyboardProgress`, has moved the field that far toward the middle of the list */
 function getOffsetFollowingKeyboard(snapshot: FocusSnapshot, keyboardProgress: number, keyboardHeight: number, bottomSafeAreaPadding: number): number {
     'worklet';
@@ -49,17 +69,17 @@ function getOffsetFollowingKeyboard(snapshot: FocusSnapshot, keyboardProgress: n
     const listShrinkLeft = (keyboardHeight - bottomSafeAreaPadding) * (1 - snapshot.keyboardProgress);
     // The inverted list keeps its offset while it shrinks, so the field rises along with the list's bottom edge
     const finalFieldCenter = snapshot.fieldCenter - listShrinkLeft;
-    const finalListCenter = snapshot.listTop + (snapshot.listHeight - listShrinkLeft) / 2;
+    const finalTargetCenter = getFieldTargetCenter(snapshot.listTop, snapshot.listHeight - listShrinkLeft, snapshot.fieldHeight);
     const share = snapshot.keyboardProgress < 1 ? Math.min(1, Math.max(0, (keyboardProgress - snapshot.keyboardProgress) / (1 - snapshot.keyboardProgress))) : 1;
     // The list is inverted, so its offset grows toward the top of the expense: a higher offset moves the field down
-    return Math.max(0, snapshot.offset + (finalListCenter - finalFieldCenter) * share);
+    return Math.max(0, snapshot.offset + (finalTargetCenter - finalFieldCenter) * share);
 }
 
 const useCenterFocusedField: UseCenterFocusedField = () => {
     const {getListRef, scrollOffsetRef} = useActionListContext();
     const isKeyboardShownRef = useKeyboardShownRef();
     const {paddingBottom: bottomSafeAreaPadding} = useSafeAreaPaddings(true);
-    const fieldRef = useRef<View>(null);
+    const fieldRef = useRef<ComponentRef<typeof View>>(null);
     const scrollerRef = useAnimatedRef<Reanimated.ScrollView>();
     const isFollowingKeyboard = useSharedValue(false);
     // The JS thread reads this instead of the shared value, as a shared value set on the JS thread only reaches the UI thread later, and reading it back before then returns the old value
@@ -101,12 +121,12 @@ const useCenterFocusedField: UseCenterFocusedField = () => {
         const {list, scroller, field} = targets;
         scroller.measureInWindow((scrollerX, scrollerY, scrollerWidth, scrollerHeight) => {
             field.measureInWindow((fieldX, fieldY, fieldWidth, fieldHeight) => {
-                const distanceBelowCenter = fieldY + fieldHeight / 2 - (scrollerY + scrollerHeight / 2);
-                if (Math.abs(distanceBelowCenter) < 1) {
+                const distanceBelowTarget = fieldY + fieldHeight / 2 - getFieldTargetCenter(scrollerY, scrollerHeight, fieldHeight);
+                if (Math.abs(distanceBelowTarget) < 1) {
                     return;
                 }
                 const offset = list.getAbsoluteLastScrollOffset?.() ?? scrollOffsetRef.current;
-                list.scrollToOffset({offset: Math.max(0, offset - distanceBelowCenter), animated: true});
+                list.scrollToOffset({offset: Math.max(0, offset - distanceBelowTarget), animated: true});
             });
         });
     };
@@ -160,7 +180,9 @@ const useCenterFocusedField: UseCenterFocusedField = () => {
     );
 
     const centerField = () => {
+        stopCenteringPreviousField?.();
         stopFollowingKeyboard();
+        stopCenteringPreviousField = stopFollowingKeyboard;
 
         // The keyboard is already up when focus moves between fields, so the list has its final size
         if (isKeyboardShownRef.current) {
@@ -185,6 +207,7 @@ const useCenterFocusedField: UseCenterFocusedField = () => {
                     listTop: scrollerY,
                     listHeight: scrollerHeight,
                     fieldCenter: fieldY + fieldHeight / 2,
+                    fieldHeight,
                     offset: list.getAbsoluteLastScrollOffset?.() ?? scrollOffsetRef.current,
                     keyboardProgress: keyboardProgress.get(),
                 });

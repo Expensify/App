@@ -1,9 +1,9 @@
-import type {RefObject} from 'react';
+import type {ComponentRef, RefObject} from 'react';
 import type {View} from 'react-native';
 
 type UseCenterFocusedFieldResult = {
     /** For the view around the field, which is what gets centered */
-    fieldRef: RefObject<View | null>;
+    fieldRef: RefObject<ComponentRef<typeof View> | null>;
 
     /** For the field's focus */
     centerField: () => void;
