@@ -37,9 +37,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install pcregrep
-        run: sudo apt-get install -y pcregrep
-
       - name: Setup NodeJS
         uses: ./.github/actions/composite/setupNode
         with:
