@@ -34,7 +34,7 @@ To rename it:
 **Note:** If you already own a paid workspace, or your domain restricts who can create workspaces, no new workspace is created and you'll keep using the one you have.
 
 ---
-
+## What's already set up in your workspace
 # What's already set up in your workspace
 
 When Expensify creates your workspace, it's set up for tracking your own spend:
