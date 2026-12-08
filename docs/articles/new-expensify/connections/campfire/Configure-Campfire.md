@@ -57,7 +57,7 @@ On the Campfire connection, select **Export** to configure:
 - **Company card account** – Choose the Campfire credit card or bank account that company card expenses post to.
 - **Configure exporting to multiple accounts** – Send different card programs or individual cards to different Campfire accounts.
 
-Vendor bills are matched to the Campfire vendor whose email matches the report submitter's email. If no matching vendor exists and **Auto-create vendors** is turned on under **Advanced** settings, Expensify creates the vendor automatically.
+Vendor bills are matched to the Campfire vendor whose email matches the report submitter's email. If no matching vendor exists and **Auto-create vendors** is enabled under **Advanced** settings, Expensify creates the vendor automatically.
 
 ---
 
