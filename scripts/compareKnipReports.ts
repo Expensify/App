@@ -1,5 +1,3 @@
-import {isRecord} from '@libs/ObjectUtils';
-
 import type {TupleToUnion} from 'type-fest';
 
 import CLI from 'expensify-common/CLI';
@@ -37,8 +35,14 @@ const CATEGORIES = [
 
 type Category = TupleToUnion<typeof CATEGORIES>;
 
+type IssueItem = string | {name?: string; symbol?: string};
+
+type Entry = {
+    file?: string;
+} & Partial<Record<Category, IssueItem[]>>;
+
 type Report = {
-    issues: Array<Record<string, unknown>>;
+    issues?: Entry[];
 };
 
 function parseReport(filepath: string): Report {
@@ -65,9 +69,9 @@ function parseReport(filepath: string): Report {
             break;
         }
         try {
-            const parsed: unknown = JSON.parse(raw.slice(braceIdx));
-            if (isRecord(parsed) && Array.isArray(parsed.issues) && parsed.issues.every(isRecord)) {
-                return {issues: parsed.issues};
+            const parsed = JSON.parse(raw.slice(braceIdx)) as unknown;
+            if (parsed && typeof parsed === 'object' && Array.isArray((parsed as Report).issues)) {
+                return parsed as Report;
             }
         } catch (e) {
             lastParseError = e;
@@ -84,8 +88,8 @@ function flatten(report: Report): Map<Category, Set<string>> {
         out.set(cat, new Set<string>());
     }
 
-    for (const entry of report.issues) {
-        const file = typeof entry.file === 'string' ? entry.file : '';
+    for (const entry of report.issues ?? []) {
+        const file = entry.file ?? '';
         for (const cat of CATEGORIES) {
             const items = entry[cat];
             if (!Array.isArray(items)) {
