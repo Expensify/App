@@ -1,16 +1,32 @@
 import {act, render} from '@testing-library/react-native';
 
+import FlashList from '@components/FlashList';
 import MoneyRequestReportUnifiedList from '@components/MoneyRequestReportView/MoneyRequestReportUnifiedList';
+
+import * as DeviceCapabilities from '@libs/DeviceCapabilities';
 
 import CONST from '@src/CONST';
 
+import type {LayoutChangeEvent} from 'react-native';
+
 import React from 'react';
-import {View} from 'react-native';
+import {StyleSheet, View} from 'react-native';
 
 import createMock from '../utils/createMock';
 import {buildSystemAction} from '../utils/ReportTestUtils';
 
 jest.mock('@components/FlashList', () => jest.fn(() => null));
+// Coverage builds expose non-configurable re-exports, so mock the capability instead of spying on its export.
+jest.mock('@libs/DeviceCapabilities', () => ({
+    ...jest.requireActual<typeof DeviceCapabilities>('@libs/DeviceCapabilities'),
+    canUseCssPositionSticky: jest.fn(() => false),
+}));
+// Native Jest resolves the shared web pointer-events style to an empty object; provide its web shape for this wiring test.
+jest.mock('@hooks/useThemeStyles', () => {
+    const {StyleSheet: nativeStyleSheet} = jest.requireActual<{StyleSheet: typeof StyleSheet}>('react-native');
+    const styles = nativeStyleSheet.create({zIndex1: {zIndex: 1}, pointerEventsBoxNone: {pointerEvents: 'box-none'}});
+    return () => styles;
+});
 jest.mock('@hooks/useWindowDimensions', () => jest.fn(() => ({windowHeight: 800})));
 jest.mock('@pages/inbox/report/useScrollToEditingReportAction', () => jest.fn());
 jest.mock('@components/MoneyRequestReportView/MoneyRequestViewReportFields', () => jest.fn(() => null));
@@ -22,6 +38,61 @@ jest.mock('@components/MoneyRequestReportView/ExternalScrollFlashListTable', () 
 }));
 
 type Props = React.ComponentProps<typeof MoneyRequestReportUnifiedList>;
+
+describe('MoneyRequestReportUnifiedList sticky header', () => {
+    it.each([
+        {name: 'inline web table', horizontal: false, supportsSticky: true, expectedSticky: true},
+        {name: 'horizontal web table', horizontal: true, supportsSticky: true, expectedSticky: false},
+        {name: 'platform without CSS sticky', horizontal: false, supportsSticky: false, expectedSticky: false},
+    ])('enables sticky positioning and pointer pass-through together only after measurement for $name', ({horizontal, supportsSticky, expectedSticky}) => {
+        // Given a column header whose preceding content has not yet been measured.
+        jest.mocked(DeviceCapabilities.canUseCssPositionSticky).mockReturnValue(supportsSticky);
+        const props = createMock<Props>({
+            controller: {
+                shouldScrollHorizontally: horizontal,
+                isEmptyTransactions: false,
+                transactionListItems: [],
+                tableColumnHeader: <View />,
+            },
+            report: {reportID: 'expense-report'},
+            visibleReportActions: [],
+        });
+        const getHeaderChildren = () => {
+            const header = jest.mocked(FlashList).mock.lastCall?.[0].ListHeaderComponent;
+            if (!React.isValidElement<{children: React.ReactNode}>(header)) {
+                throw new Error('Expected report list header');
+            }
+            return React.Children.toArray(header.props.children);
+        };
+        const isHeaderSticky = () => {
+            const columnHeader = getHeaderChildren()[1];
+            return React.isValidElement<{isListHeaderSticky: boolean}>(columnHeader) && !!columnHeader.props.isListHeaderSticky;
+        };
+        const getHeaderStyle = () => StyleSheet.flatten(jest.mocked(FlashList).mock.lastCall?.[0].ListHeaderComponentStyle);
+        try {
+            render(<MoneyRequestReportUnifiedList {...props} />);
+
+            // Then the header keeps JS pinning and does not create a sticky pointer-intercepting box yet.
+            expect(isHeaderSticky()).toBe(false);
+            expect(getHeaderStyle()?.position).not.toBe('sticky');
+            expect(getHeaderStyle()?.pointerEvents).toBeUndefined();
+
+            // When the fields and controls report their height.
+            const fields = getHeaderChildren()[0];
+            if (!React.isValidElement<{onLayout: (event: LayoutChangeEvent) => void}>(fields)) {
+                throw new Error('Expected report fields container');
+            }
+            act(() => fields.props.onLayout(createMock<LayoutChangeEvent>({nativeEvent: {layout: {height: 200}}})));
+
+            // Then CSS positioning, push-off-only mode and the shared box-none style activate together only where supported.
+            expect(isHeaderSticky()).toBe(expectedSticky);
+            expect(getHeaderStyle()?.position).toBe(expectedSticky ? 'sticky' : undefined);
+            expect(getHeaderStyle()?.pointerEvents).toBe(expectedSticky ? 'box-none' : undefined);
+        } finally {
+            jest.mocked(DeviceCapabilities.canUseCssPositionSticky).mockReturnValue(false);
+        }
+    });
+});
 
 // These modes have different virtualized row positions even though their audit input is identical.
 describe('MoneyRequestReportUnifiedList expansion focus', () => {

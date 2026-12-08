@@ -58,7 +58,7 @@ import {
     isTaskAction,
     isTripPreview,
 } from '@libs/ReportActionsUtils';
-import {getMovedActionMessage, isExpenseReport, isInvoiceReport} from '@libs/ReportUtils';
+import {getMovedActionMessage, isExpenseOrBillReport, isInvoiceReport} from '@libs/ReportUtils';
 
 import ReportActionItemBasicMessage from '@pages/inbox/report/ReportActionItemBasicMessage';
 
@@ -409,10 +409,10 @@ function ActionContentRouter({
             />
         );
     }
-    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.MOVED_TRANSACTION) {
+    if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.MOVED_TRANSACTION)) {
         return (
             <MovedTransactionAction
-                action={action as OnyxTypes.ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.MOVED_TRANSACTION>}
+                action={action}
                 originalReport={originalReport}
             />
         );
@@ -446,10 +446,10 @@ function ActionContentRouter({
             </ReportActionItemBasicMessage>
         );
     }
-    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.UNREPORTED_TRANSACTION) {
+    if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.UNREPORTED_TRANSACTION)) {
         return (
             <UnreportedTransactionAction
-                action={action as OnyxTypes.ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.UNREPORTED_TRANSACTION>}
+                action={action}
                 originalReport={originalReport}
             />
         );
@@ -535,7 +535,7 @@ function ActionContentRouter({
         );
     }
     if (isRenamedAction(action)) {
-        return <ReportActionItemBasicMessage message={getRenamedAction(translate, action, isExpenseReport(report))} />;
+        return <ReportActionItemBasicMessage message={getRenamedAction(translate, action, isExpenseOrBillReport(report))} />;
     }
     if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED)) {
         return (

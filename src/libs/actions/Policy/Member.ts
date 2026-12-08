@@ -4,15 +4,19 @@ import {getImportFailedFinalModal} from '@libs/actions/ImportSpreadsheet';
 import * as API from '@libs/API';
 import type {
     AddMembersToWorkspaceParams,
+    CheckBulkTransferPolicyBillingOwnerParams,
     DeleteMembersFromWorkspaceParams,
     OpenPolicyMemberProfilePageParams,
     OpenWorkspaceMembersPageParams,
+    QueueBulkTransferPolicyBillingOwnerParams,
     RequestWorkspaceOwnerChangeParams,
     UpdatePolicyMemberDisplayNameParams,
     UpdateWorkspaceMembersRoleParams,
 } from '@libs/API/parameters';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import * as ApiUtils from '@libs/ApiUtils';
+import {getMemberCategoryVisibilityPatches} from '@libs/CategoryUtils';
+import type {CategoryVisibleToPatches} from '@libs/CategoryUtils';
 import DateUtils from '@libs/DateUtils';
 import * as ErrorUtils from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
@@ -82,8 +86,17 @@ type AddMembersToWorkspaceOptions = {
     /** Whether the invited members work from the office, for commuter exclusions */
     hasOfficeWorkArrangement?: boolean;
 
-    /** The workspace's categories, so the invited members can use every category until the backend sends visibleTo */
+    /** The workspace's categories, so the invited members' category visibility is right until the backend sends visibleTo */
     policyCategories?: OnyxEntry<PolicyCategories>;
+
+    /** The only categories the invited members can use. Left out, they can use every category */
+    categoryNames?: string[];
+
+    /**
+     * Every current member, including ones with errors. A category open to everyone that categoryNames leaves out is
+     * limited to them, so it stays open to every existing member. Left out, the members passed for the announce room are used.
+     */
+    categoryVisibilityMemberAccountIDs?: number[];
 };
 
 function hasPolicyAdminsRoomsAccess(role: string | undefined): boolean {
@@ -368,13 +381,13 @@ function resetAccountingPreferredExporter(policy: OnyxEntry<Policy>, loginList: 
  * and return the first approver that is not in the removal set.
  * Falls back to the policy owner if no valid approver is found.
  */
-function findNextApproverInChain(policy: OnyxEntry<Policy>, selectedMemberEmails: string[]): string | undefined {
+function findNextApproverInChain(policy: OnyxEntry<Policy>, selectedMemberEmails: ReadonlySet<string>): string | undefined {
     const employeeList = policy?.employeeList ?? {};
     const visited = new Set<string>();
     let current = employeeList[policy?.approver ?? '']?.forwardsTo;
 
     while (current && !visited.has(current)) {
-        if (!selectedMemberEmails.includes(current)) {
+        if (!selectedMemberEmails.has(current)) {
             return current;
         }
         visited.add(current);
@@ -430,16 +443,22 @@ function removeMembers(policy: OnyxEntry<Policy>, selectedMemberEmails: string[]
     // to the login paired with a selected member. We must NOT use "missing personal details" as the
     // signal, because that would sweep in every other member whose details aren't loaded and delete them too.
     const selectedMemberEmailsWithDuplicates: string[] = [...selectedMemberEmails];
+    // These Sets are looked up once per invited login, approval rule and employee below, and the second one is kept in
+    // sync with selectedMemberEmailsWithDuplicates as logins are added to it.
+    const selectedMemberEmailSet = new Set(selectedMemberEmails);
+    const selectedMemberEmailWithDuplicatesSet = new Set(selectedMemberEmails);
     const primaryLoginsInvited = policy?.primaryLoginsInvited ?? {};
     const employeeList = policy?.employeeList ?? {};
     for (const [secondaryLogin, primaryLogin] of Object.entries(primaryLoginsInvited)) {
         // If the selected member is the secondary login, also remove its primary login (and vice versa),
         // but only when the paired login actually exists in the employeeList.
-        if (selectedMemberEmails.includes(secondaryLogin) && primaryLogin in employeeList && !selectedMemberEmailsWithDuplicates.includes(primaryLogin)) {
+        if (selectedMemberEmailSet.has(secondaryLogin) && primaryLogin in employeeList && !selectedMemberEmailWithDuplicatesSet.has(primaryLogin)) {
             selectedMemberEmailsWithDuplicates.push(primaryLogin);
+            selectedMemberEmailWithDuplicatesSet.add(primaryLogin);
         }
-        if (selectedMemberEmails.includes(primaryLogin) && secondaryLogin in employeeList && !selectedMemberEmailsWithDuplicates.includes(secondaryLogin)) {
+        if (selectedMemberEmailSet.has(primaryLogin) && secondaryLogin in employeeList && !selectedMemberEmailWithDuplicatesSet.has(secondaryLogin)) {
             selectedMemberEmailsWithDuplicates.push(secondaryLogin);
+            selectedMemberEmailWithDuplicatesSet.add(secondaryLogin);
         }
     }
 
@@ -453,7 +472,7 @@ function removeMembers(policy: OnyxEntry<Policy>, selectedMemberEmails: string[]
     }
 
     const approvalRules: ApprovalRule[] = policy?.rules?.approvalRules ?? [];
-    const optimisticApprovalRules = approvalRules.filter((rule) => !selectedMemberEmails.includes(rule?.approver ?? ''));
+    const optimisticApprovalRules = approvalRules.filter((rule) => !selectedMemberEmailSet.has(rule?.approver ?? ''));
 
     const optimisticData: Array<
         OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_METADATA | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS>
@@ -463,7 +482,7 @@ function removeMembers(policy: OnyxEntry<Policy>, selectedMemberEmails: string[]
             key: policyKey,
             value: {
                 employeeList: optimisticMembersState,
-                approver: selectedMemberEmails.includes(policy?.approver ?? '') ? findNextApproverInChain(policy, selectedMemberEmailsWithDuplicates) : policy?.approver,
+                approver: selectedMemberEmailSet.has(policy?.approver ?? '') ? findNextApproverInChain(policy, selectedMemberEmailWithDuplicatesSet) : policy?.approver,
                 rules: {
                     ...(policy?.rules ?? {}),
                     approvalRules: optimisticApprovalRules,
@@ -580,7 +599,7 @@ function removeMembers(policy: OnyxEntry<Policy>, selectedMemberEmails: string[]
     if (!isEmptyObject(policy?.primaryLoginsInvited ?? {})) {
         // Take the current policy members and remove them optimistically
         const employeeListEmails = Object.keys(policy?.employeeList ?? {});
-        const remainingLogins = employeeListEmails.filter((email) => !selectedMemberEmails.includes(email));
+        const remainingLogins = employeeListEmails.filter((email) => !selectedMemberEmailSet.has(email));
         const invitedPrimaryToSecondaryLogins: Record<string, string> = {};
 
         if (policy?.primaryLoginsInvited) {
@@ -850,6 +869,93 @@ function requestWorkspaceOwnerChange(policy: OnyxEntry<Policy>, currentUserAccou
     API.write(WRITE_COMMANDS.REQUEST_WORKSPACE_OWNER_CHANGE, params, {optimisticData, successData, failureData});
 }
 
+/**
+ * Saves in billingTakeoverPolicies which of the listed workspaces the user can take over billing for together.
+ */
+function checkBulkTransferPolicyBillingOwner(policyIDs: string[], checkID: string) {
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.BILLING_TAKEOVER_POLICIES>> = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: ONYXKEYS.BILLING_TAKEOVER_POLICIES,
+            value: {checkID, isLoading: true},
+        },
+    ];
+
+    // The server sets the answer without the checkID, so it's added back here.
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.BILLING_TAKEOVER_POLICIES>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.BILLING_TAKEOVER_POLICIES,
+            value: {checkID, isLoading: false},
+        },
+    ];
+
+    // Without an answer the transfer continues with this workspace only.
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.BILLING_TAKEOVER_POLICIES>> = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: ONYXKEYS.BILLING_TAKEOVER_POLICIES,
+            value: {checkID, policyIDs: [], isLoading: false},
+        },
+    ];
+
+    const params: CheckBulkTransferPolicyBillingOwnerParams = {policyIDList: policyIDs.join(',')};
+
+    API.read(READ_COMMANDS.CHECK_BULK_TRANSFER_POLICY_BILLING_OWNER, params, {optimisticData, successData, failureData});
+}
+
+/**
+ * Answers the check with none of the workspaces when it can't reach the server, so the transfer continues with this workspace only.
+ */
+function skipBulkTransferPolicyBillingOwnerCheck(checkID: string) {
+    Onyx.set(ONYXKEYS.BILLING_TAKEOVER_POLICIES, {checkID, policyIDs: [], isLoading: false});
+}
+
+/**
+ * Takes over billing for every listed workspace from the transfer flow of policyID.
+ */
+function queueBulkTransferPolicyBillingOwner(policyID: string, policyIDs: string[], shouldTransferSubscription: boolean) {
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {
+                errorFields: null,
+                isLoading: true,
+                isChangeOwnerSuccessful: false,
+                isChangeOwnerFailed: false,
+            },
+        },
+    ];
+
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {
+                isLoading: false,
+                isChangeOwnerSuccessful: true,
+                changeOwnerPolicyCount: policyIDs.length,
+            },
+        },
+    ];
+
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {
+                isLoading: false,
+                isChangeOwnerFailed: true,
+            },
+        },
+    ];
+
+    const params: QueueBulkTransferPolicyBillingOwnerParams = {policyIDList: policyIDs.join(','), shouldTransferSubscription};
+
+    API.write(WRITE_COMMANDS.QUEUE_BULK_TRANSFER_POLICY_BILLING_OWNER, params, {optimisticData, successData, failureData});
+}
+
 function clearWorkspaceOwnerChangeFlow(policyID: string | undefined) {
     if (!policyID) {
         return;
@@ -861,35 +967,58 @@ function clearWorkspaceOwnerChangeFlow(policyID: string | undefined) {
         isLoading: false,
         isChangeOwnerSuccessful: false,
         isChangeOwnerFailed: false,
+        changeOwnerPolicyCount: null,
     });
 }
 
 /**
- * A new member has no category restriction, so they can use every category. Add them to each category limited to some
- * members, so their category visibility is right before the backend sends visibleTo, and offline.
+ * Sets the invited members' category visibility before the backend sends visibleTo, and offline. Without categoryNames a
+ * new member has no restriction, so they're added to each category limited to some members. With categoryNames they can
+ * use only those categories, which changes visibleTo the same way restricting an existing member does.
  * An invitee without personal details gets a temporary accountID that the backend replaces with the real one, so that
  * temporary ID is removed again once the invite succeeds.
  */
-function buildInvitedMembersCategoryVisibilityOnyxData(policyID: string, policyCategories: OnyxEntry<PolicyCategories>, accountIDs: number[], temporaryAccountIDs: Set<number>) {
+function buildInvitedMembersCategoryVisibilityOnyxData(
+    policyID: string,
+    policyCategories: OnyxEntry<PolicyCategories>,
+    accountIDs: number[],
+    temporaryAccountIDs: Set<number>,
+    categoryNames: string[] | undefined,
+    policyMemberAccountIDs: number[],
+) {
+    let visibleToPatches: Record<string, CategoryVisibleToPatches> = {};
+    if (categoryNames) {
+        visibleToPatches = getMemberCategoryVisibilityPatches(policyCategories, accountIDs, categoryNames, policyMemberAccountIDs);
+    } else {
+        for (const [categoryName, category] of Object.entries(policyCategories ?? {})) {
+            const visibleTo = category.visibleTo;
+            if (!visibleTo) {
+                continue;
+            }
+            const hiddenAccountIDs = accountIDs.filter((accountID) => !visibleTo[accountID]);
+            if (hiddenAccountIDs.length === 0) {
+                continue;
+            }
+            visibleToPatches[categoryName] = {
+                optimisticVisibleTo: Object.fromEntries(hiddenAccountIDs.map((accountID) => [accountID, true])),
+                failureVisibleTo: Object.fromEntries(hiddenAccountIDs.map((accountID) => [accountID, null])),
+            };
+        }
+    }
+
     const optimisticCategories: Record<string, NullishDeep<PolicyCategory>> = {};
     const successCategories: Record<string, NullishDeep<PolicyCategory>> = {};
     const failureCategories: Record<string, NullishDeep<PolicyCategory>> = {};
-    for (const [categoryName, category] of Object.entries(policyCategories ?? {})) {
-        const visibleTo = category.visibleTo;
-        if (!visibleTo) {
-            continue;
-        }
-        const hiddenAccountIDs = accountIDs.filter((accountID) => !visibleTo[accountID]);
-        if (hiddenAccountIDs.length === 0) {
-            continue;
-        }
-        optimisticCategories[categoryName] = {visibleTo: Object.fromEntries(hiddenAccountIDs.map((accountID) => [accountID, true]))};
-        failureCategories[categoryName] = {visibleTo: Object.fromEntries(hiddenAccountIDs.map((accountID) => [accountID, null]))};
+    for (const [categoryName, {optimisticVisibleTo, failureVisibleTo}] of Object.entries(visibleToPatches)) {
+        // The pending field lets the category's Visible to row show the change as pending while offline
+        optimisticCategories[categoryName] = {visibleTo: optimisticVisibleTo, pendingFields: {visibleTo: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}};
+        failureCategories[categoryName] = {visibleTo: failureVisibleTo, pendingFields: {visibleTo: null}};
 
-        const hiddenTemporaryAccountIDs = hiddenAccountIDs.filter((accountID) => temporaryAccountIDs.has(accountID));
-        if (hiddenTemporaryAccountIDs.length > 0) {
-            successCategories[categoryName] = {visibleTo: Object.fromEntries(hiddenTemporaryAccountIDs.map((accountID) => [accountID, null]))};
-        }
+        const addedTemporaryAccountIDs = accountIDs.filter((accountID) => temporaryAccountIDs.has(accountID) && optimisticVisibleTo?.[accountID] === true);
+        successCategories[categoryName] = {
+            pendingFields: {visibleTo: null},
+            ...(addedTemporaryAccountIDs.length > 0 && {visibleTo: Object.fromEntries(addedTemporaryAccountIDs.map((accountID) => [accountID, null]))}),
+        };
     }
 
     const key = `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}` as const;
@@ -906,7 +1035,14 @@ function buildAddMembersToWorkspaceOnyxData(
     role: string,
     currentUser: CurrentUser,
     reportActionsList: OnyxCollection<ReportActions> | undefined,
-    {approverEmail, policyExpenseChatNotificationPreference, hasOfficeWorkArrangement, policyCategories}: AddMembersToWorkspaceOptions = {},
+    {
+        approverEmail,
+        policyExpenseChatNotificationPreference,
+        hasOfficeWorkArrangement,
+        policyCategories,
+        categoryNames,
+        categoryVisibilityMemberAccountIDs,
+    }: AddMembersToWorkspaceOptions = {},
 ) {
     const policyID = policy.id;
     const logins = Object.keys(invitedEmailsToAccountIDs).map((memberLogin) => PhoneNumber.addSMSDomainIfPhoneNumber(memberLogin));
@@ -937,7 +1073,14 @@ function buildAddMembersToWorkspaceOnyxData(
     for (const accountID of accountIDs) {
         doesPersonalDetailExistByAccountID[accountID] = !newPersonalDetailAccountIDs.has(accountID);
     }
-    const categoryVisibilityOnyxData = buildInvitedMembersCategoryVisibilityOnyxData(policyID, policyCategories, accountIDs, newPersonalDetailAccountIDs);
+    const categoryVisibilityOnyxData = buildInvitedMembersCategoryVisibilityOnyxData(
+        policyID,
+        policyCategories,
+        accountIDs,
+        newPersonalDetailAccountIDs,
+        categoryNames,
+        categoryVisibilityMemberAccountIDs ?? policyMemberAccountIDs,
+    );
 
     // Roles that cannot create expenses don't get a workspace chat, so don't build an optimistic one.
     const membersChats = canRoleCreateExpenses(effectiveRole)
@@ -1074,7 +1217,13 @@ function addMembersToWorkspace(
     role: string,
     currentUser: CurrentUser,
     reportActionsList: OnyxCollection<ReportActions>,
-    {approverEmail, hasOfficeWorkArrangement, policyCategories}: Omit<AddMembersToWorkspaceOptions, 'policyExpenseChatNotificationPreference'> = {},
+    {
+        approverEmail,
+        hasOfficeWorkArrangement,
+        policyCategories,
+        categoryNames,
+        categoryVisibilityMemberAccountIDs,
+    }: Omit<AddMembersToWorkspaceOptions, 'policyExpenseChatNotificationPreference'> = {},
 ) {
     if (!policy?.id) {
         Log.warn('addMembersToWorkspace: Policy ID is undefined');
@@ -1090,7 +1239,7 @@ function addMembersToWorkspace(
         role,
         currentUser,
         reportActionsList,
-        {approverEmail, hasOfficeWorkArrangement, policyCategories},
+        {approverEmail, hasOfficeWorkArrangement, policyCategories, categoryNames, categoryVisibilityMemberAccountIDs},
     );
 
     const params: AddMembersToWorkspaceParams = {
@@ -1102,6 +1251,7 @@ function addMembersToWorkspace(
         }),
         policyID: policy.id,
         ...(hasOfficeWorkArrangement !== undefined ? {hasOfficeWorkArrangement} : {}),
+        ...(categoryNames ? {categoryNames: JSON.stringify(categoryNames)} : {}),
     };
     if (!isEmptyObject(membersChats.reportCreationData)) {
         params.reportCreationData = JSON.stringify(membersChats.reportCreationData);
@@ -1128,6 +1278,7 @@ async function importPolicyMembers(
     members: PolicyMember[],
     shouldShowMemberRolePermissionWarning = false,
     rules?: OnyxCollection<Rule>,
+    currentUserLogin?: string,
 ): Promise<ImportFinalModal> {
     if (!policy?.id) {
         Log.warn('importPolicyMembers called without a valid policy');
@@ -1225,6 +1376,7 @@ async function importPolicyMembers(
             rules,
             members: members.flatMap((member) => (member.approvers && hasApproversChange(member) ? [{email: member.email, approvers: member.approvers}] : [])),
             addedMemberEmails: members.filter((member) => !policy.employeeList?.[member.email]).map((member) => member.email),
+            currentUserLogin,
         });
         return importFinalModal;
     } catch {
@@ -1486,6 +1638,15 @@ function clearWorkspaceInviteApproverDraft(policyID: string) {
     Onyx.set(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_APPROVER_DRAFT}${policyID}`, null);
 }
 
+/** Saves the only categories the members being invited can use. No draft means they can use every category. */
+function setWorkspaceInviteCategoryVisibilityDraft(policyID: string, categoryNames: string[]) {
+    Onyx.set(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_CATEGORY_VISIBILITY_DRAFT}${policyID}`, categoryNames);
+}
+
+function clearWorkspaceInviteCategoryVisibilityDraft(policyID: string) {
+    Onyx.set(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_CATEGORY_VISIBILITY_DRAFT}${policyID}`, null);
+}
+
 /**
  * Accept user join request to a workspace
  */
@@ -1612,8 +1773,8 @@ function declineJoinRequest(reportID: string | undefined, reportAction: OnyxEntr
 }
 
 /**
- * @param shouldIncludeApprovers - Whether each row lists the member's approvers in order, each with their approval limit, instead of the member's own
- * submitsTo, approvesTo and approval limit
+ * @param shouldIncludeApprovers - Whether each row lists the member's approvers in order, each with their approval type and limit, instead of the
+ * member's own submitsTo, approvesTo and approval limit
  */
 function downloadMembersCSV(policyID: string, shouldIncludeApprovers: boolean, onDownloadFailed: () => void, translate: LocalizedTranslate) {
     const finalParameters = enhanceParameters(WRITE_COMMANDS.EXPORT_MEMBERS_CSV, {
@@ -1635,6 +1796,7 @@ function clearInviteDraft(policyID: string) {
     setWorkspaceInviteMembersDraft(policyID, {});
     clearWorkspaceInviteRoleDraft(policyID);
     clearWorkspaceInviteApproverDraft(policyID);
+    clearWorkspaceInviteCategoryVisibilityDraft(policyID);
     FormActions.clearDraftValues(ONYXKEYS.FORMS.WORKSPACE_INVITE_MESSAGE_FORM);
 }
 
@@ -1710,6 +1872,9 @@ export {
     buildUpdateWorkspaceMembersRoleOnyxData,
     updateWorkspaceMembersRole,
     requestWorkspaceOwnerChange,
+    checkBulkTransferPolicyBillingOwner,
+    skipBulkTransferPolicyBillingOwnerCheck,
+    queueBulkTransferPolicyBillingOwner,
     clearWorkspaceOwnerChangeFlow,
     buildAddMembersToWorkspaceOnyxData,
     addMembersToWorkspace,
@@ -1738,6 +1903,8 @@ export {
     clearWorkspaceInviteWorkArrangementDraft,
     setWorkspaceInviteApproverDraft,
     clearWorkspaceInviteApproverDraft,
+    setWorkspaceInviteCategoryVisibilityDraft,
+    clearWorkspaceInviteCategoryVisibilityDraft,
     setImportedSpreadsheetMemberData,
     setImportedSpreadsheetMemberRole,
     clearImportedSpreadsheetMemberData,

@@ -62,7 +62,7 @@ type PopoverMenuItem = MenuItemProps &
         /** Badge text to be shown near the right end. */
         badgeText?: string;
 
-        onSelected?: () => void;
+        onSelected?: () => void | Promise<void>;
         subMenuItems?: PopoverMenuItem[];
 
         /** Header text to be displayed when this item's sub menu is opened */
@@ -835,7 +835,7 @@ function BasePopoverMenu({
                 : [];
     } else {
         const stylesArray: ViewStyle[] = [
-            StyleSheet.flatten(styles.createMenuContainer),
+            styles.createMenuContainer,
             {
                 width: variables.compactPopoverMenuWidth,
             },
@@ -849,8 +849,8 @@ function BasePopoverMenu({
         menuContainerStyle = stylesArray;
     }
 
-    const {paddingTop, paddingBottom, paddingVertical, ...restScrollContainerStyle} =
-        (StyleSheet.flatten([isSmallScreenWidth ? styles.pv4 : styles.pv2, isSearchEnabled && styles.pt0, scrollContainerStyle]) as ViewStyle) ?? {};
+    const flattenedScrollContainerStyle: ViewStyle = StyleSheet.flatten([isSmallScreenWidth ? styles.pv4 : styles.pv2, isSearchEnabled && styles.pt0, scrollContainerStyle]) ?? {};
+    const {paddingTop, paddingBottom, paddingVertical, ...restScrollContainerStyle} = flattenedScrollContainerStyle;
     const {
         paddingVertical: menuContainerPaddingVertical,
         paddingTop: menuContainerPaddingTop,

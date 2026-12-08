@@ -1,6 +1,7 @@
+import AmountFormField from '@components/AmountFormField';
+import DropdownFieldRow from '@components/DropdownFieldRow';
 import MenuItem from '@components/MenuItem';
 import {useConfirmationFields} from '@components/MoneyRequestConfirmationFields/context';
-import NumberWithSymbolForm from '@components/NumberWithSymbolForm';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -11,7 +12,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {
     clearMoneyRequestAmount,
-    getMoneyRequestParticipantsFromReport,
+    setDraftHasUserEdits,
     setMoneyRequestAmount,
     setMoneyRequestCurrency,
     setMoneyRequestTaxAmount,
@@ -19,8 +20,8 @@ import {
 } from '@libs/actions/IOU/MoneyRequest';
 import {convertToBackendAmount, convertToFrontendAmountAsString, getLocalizedCurrencySymbol} from '@libs/CurrencyUtils';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
-import {calculateAmount, isMovingTransactionFromTrackExpense, isP2PRecipient, isParticipantP2P} from '@libs/IOUUtils';
-import {getBackendAmountFromInput, isConfirmationAmountMissing} from '@libs/MoneyRequestUtils';
+import {calculateAmount, isMovingTransactionFromTrackExpense, isP2PRecipient} from '@libs/IOUUtils';
+import {getBackendAmountFromInput} from '@libs/MoneyRequestUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
 import {shouldEnableNegative} from '@libs/ReportUtils';
@@ -47,7 +48,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import AutomaticFieldHint from './AutomaticFieldHint';
-import ExpenseFieldRow from './ExpenseFieldRow';
+import ExpenseFieldContainer from './ExpenseFieldContainer';
 import {useExpenseFormLayout} from './ExpenseFormLayoutContext';
 import {amountSliceSelector} from './selectors';
 import useSplitDraftBaseTransaction from './useSplitDraftBaseTransaction';
@@ -61,10 +62,11 @@ type AmountFieldProps = {
     isDistanceRequest: boolean;
     shouldShowTimeRequestFields: boolean;
     shouldDisplayFieldError: boolean;
-    formError: string;
+
+    /** The amount entry of the errors a blocked confirm revealed, from `getConfirmationFieldErrors`. Distance and time leave it out, since their amount is computed. */
+    fieldError?: TranslationPaths;
+
     policy: OnyxEntry<OnyxTypes.Policy>;
-    clearFormErrors: (errors: string[]) => void;
-    setFormError: (error: TranslationPaths | '') => void;
 };
 
 function AmountField({
@@ -75,14 +77,25 @@ function AmountField({
     isDistanceRequest,
     shouldShowTimeRequestFields,
     shouldDisplayFieldError,
-    formError,
+    fieldError,
     policy,
-    clearFormErrors,
-    setFormError,
 }: AmountFieldProps) {
     const isScreenFocused = useIsFocused();
     const navigation = useNavigation();
-    const {isEditingSplitBill, canEnterScanFieldsManually, isPolicyExpenseChat, isReadOnly, didConfirm, transactionID, action, iouType, reportID, reportActionID} = useConfirmationFields();
+    const {
+        isEditingSplitBill,
+        canEnterScanFieldsManually,
+        isReadOnly,
+        didConfirm,
+        isDiscardModalVisible,
+        transactionID,
+        action,
+        iouType,
+        reportID,
+        reportActionID,
+        fieldViewRefs,
+        onUnsavedAmountInputChange,
+    } = useConfirmationFields();
     // Filled by the forms that offer a receipt from beside the amount field rather than from a full-width empty
     // state, with their compact add-receipt button.
     const {amountTrailingAction, shouldUseDropdownRows} = useExpenseFormLayout();
@@ -117,20 +130,11 @@ function AmountField({
     // not offered as a control at all: no caret, no hover, no press. A scanning receipt's amount comes from SmartScan,
     // so its row is locked the same way until the scan finishes.
     const canOpenAmountPage = !isReadOnly && !isDistanceRequest && !shouldShowTimeRequestFields && !isScanningReceipt;
-    const isP2P = isParticipantP2P(getMoneyRequestParticipantsFromReport(report, currentUserPersonalDetails.accountID).at(0));
-    // `common.error.fieldRequired` is shared with the date field, so only surface it on the amount input when the
-    // amount itself is the missing value. `isConfirmationAmountMissing` is the same predicate validation raises the
-    // error from, so a scan expense (where the amount is read off the receipt whenever the user leaves the field
-    // blank) can't show a phantom required error under a field that is deliberately empty.
-    const shouldShowAmountRequiredError = formError === 'common.error.fieldRequired' && isConfirmationAmountMissing(transactionSlice, canEnterScanFieldsManually, isPolicyExpenseChat);
-    const shouldShowAmountInvalidError = formError === 'common.error.invalidAmount';
     const shouldShowAmountMissingError = shouldDisplayFieldError && amountIsMissing;
 
     let amountFieldErrorText = '';
-    if (shouldShowAmountInvalidError) {
-        amountFieldErrorText = translate('common.error.invalidAmount');
-    } else if (shouldShowAmountRequiredError) {
-        amountFieldErrorText = translate('common.error.fieldRequired');
+    if (fieldError) {
+        amountFieldErrorText = translate(fieldError);
     } else if (shouldShowAmountMissingError) {
         amountFieldErrorText = translate('common.error.enterAmount');
     }
@@ -185,6 +189,15 @@ function AmountField({
         };
     }, [shouldAutoFocusOnMount, isAmountFieldDisabled, isScreenFocused]);
 
+    // The draft drops a sign typed without digits and can't tell the user's currency pick from the workspace default, so the field tracks both itself.
+    const isSignOnlyInputRef = useRef(false);
+    const currencyBeforeUserPickRef = useRef<string | undefined>(undefined);
+
+    const reportUnsavedInput = (currency: string) => {
+        const hasPickedOtherCurrency = currencyBeforeUserPickRef.current !== undefined && currency !== currencyBeforeUserPickRef.current;
+        onUnsavedAmountInputChange?.(isSignOnlyInputRef.current || hasPickedOtherCurrency);
+    };
+
     const showCurrencyPicker = () => {
         setIsCurrencyPickerVisible(true);
     };
@@ -227,6 +240,7 @@ function AmountField({
             }, {});
 
             setDraftSplitTransaction(
+                translate,
                 transactionID,
                 baseTransaction,
                 {
@@ -270,16 +284,29 @@ function AmountField({
             return;
         }
 
+        if (currencyBeforeUserPickRef.current === undefined) {
+            currencyBeforeUserPickRef.current = effectiveCurrency;
+        }
+        reportUnsavedInput(value);
+
         const parsedAmount = getBackendAmountFromInput(transactionAmount);
         const updatedAmount = parsedAmount ?? amount;
 
         buildAndSaveSplitShares(updatedAmount, value);
 
-        // Only save the currency while the amount is empty, since setMoneyRequestAmount sets isAmountSet and blocks Scan submission.
-        if (parsedAmount === null && shouldShowEmptyAmount && !isEditingSplitBill) {
-            setMoneyRequestCurrency(transactionID, value);
-        } else {
+        // Preserve the explicit currency choice even if the user later clears the amount.
+        if (!isEditingSplitBill) {
+            setMoneyRequestCurrency(transactionID, value, false, true);
+        }
+
+        // An empty amount must stay unset so currency selection does not block Scan submission.
+        if (parsedAmount !== null || !shouldShowEmptyAmount) {
             persistMainDraftTotal(updatedAmount, value);
+        }
+
+        // Currency-only edits must also prevent reinitializing the main draft.
+        if (!isEditingSplitBill) {
+            setDraftHasUserEdits(transactionID);
         }
 
         if (isMovingTransactionFromTrackExpense(action)) {
@@ -298,6 +325,10 @@ function AmountField({
             return;
         }
 
+        // Clearing the draft wipes the input only when it showed an amount, so only a sign typed into an already empty field stays on screen.
+        isSignOnlyInputRef.current = newAmount.trim() === '-' && transactionAmount === '';
+        reportUnsavedInput(effectiveCurrency);
+
         const parsedAmount = getBackendAmountFromInput(newAmount);
         if (parsedAmount === null) {
             // User cleared the field — mark amount as unset so the field stays empty
@@ -306,14 +337,6 @@ function AmountField({
             // Recalculate split shares to 0 so each participant's individual amount reflects the cleared total.
             buildAndSaveSplitShares(0, effectiveCurrency);
             return;
-        }
-
-        const isInlineAmountInvalid = parsedAmount === 0 && isP2P;
-
-        if (isInlineAmountInvalid && shouldDisplayFieldError) {
-            setFormError('common.error.invalidAmount');
-        } else if (!isInlineAmountInvalid) {
-            clearFormErrors(isEditingSplitBill && parsedAmount !== 0 ? ['common.error.invalidAmount', 'iou.error.invalidAmount'] : ['common.error.invalidAmount']);
         }
 
         buildAndSaveSplitShares(parsedAmount, effectiveCurrency);
@@ -351,36 +374,48 @@ function AmountField({
                 launcherRef={currencyButtonRef}
             />
             {!isAmountFieldDisabled ? (
-                <View style={[styles.mh4, styles.mv2, styles.flexRow, styles.gap2]}>
+                <View
+                    ref={fieldViewRefs?.amount}
+                    style={[styles.mh4, styles.mv2, styles.flexRow, styles.gap2]}
+                >
                     <View style={styles.flex1}>
-                        <NumberWithSymbolForm
+                        <AmountFormField
                             key={transactionID}
-                            ref={amountInputRef}
-                            displayAsTextInput
-                            autoFocus={false}
                             value={transactionAmount}
-                            decimals={decimals}
-                            currency={effectiveCurrency}
-                            symbol={getLocalizedCurrencySymbol(preferredLocale, effectiveCurrency) ?? ''}
-                            label={translate('iou.amount')}
-                            errorText={amountFieldErrorText}
                             onInputChange={handleAmountChange}
-                            allowNegativeInput={allowNegative}
-                            shouldShowFlipButton={shouldShowAmountButtons}
-                            shouldShowCurrencyButton={shouldShowAmountButtons}
-                            shouldShowBigNumberPad={false}
-                            onCurrencyButtonPress={showCurrencyPicker}
-                            currencyButtonRef={currencyButtonRef}
-                            onFocus={() => {
-                                setIsAmountInputFocused(true);
-                            }}
-                            onBlur={() => {
-                                setIsAmountInputFocused(false);
-                            }}
-                            leadingRightHandSideComponent={shouldShowAutomaticHint ? <AutomaticFieldHint /> : undefined}
-                            shouldUseBorderlessButtons
-                            disabled={isAmountFieldDisabled}
-                        />
+                            decimals={decimals}
+                            allowNegative={allowNegative}
+                            errorText={amountFieldErrorText}
+                        >
+                            <AmountFormField.Input
+                                ref={amountInputRef}
+                                label={translate('iou.amount')}
+                                accessibilityLabel={translate('iou.amount')}
+                                prefixCharacter={getLocalizedCurrencySymbol(preferredLocale, effectiveCurrency) ?? ''}
+                                submitBehavior="blurAndSubmit"
+                                readOnly={isDiscardModalVisible}
+                                onFocus={() => {
+                                    setIsAmountInputFocused(true);
+                                }}
+                                onBlur={() => {
+                                    setIsAmountInputFocused(false);
+                                }}
+                            >
+                                {shouldShowAmountButtons ? (
+                                    <>
+                                        <AmountFormField.SignFlipButton shouldUseBorderlessStyle />
+                                        <AmountFormField.CurrencyPickerButton
+                                            ref={currencyButtonRef}
+                                            currency={effectiveCurrency}
+                                            onPress={showCurrencyPicker}
+                                            shouldUseBorderlessStyle
+                                        />
+                                    </>
+                                ) : (
+                                    <AutomaticFieldHint />
+                                )}
+                            </AmountFormField.Input>
+                        </AmountFormField>
                     </View>
                     {amountTrailingAction}
                 </View>
@@ -388,21 +423,27 @@ function AmountField({
                 // The distance and time forms compute their amount rather than take it, so the field is a read-only
                 // row on them. The trailing slot travels with it, or those forms would have nowhere to offer the
                 // compact add-receipt button from.
-                <View style={[styles.flexRow, styles.alignItemsCenter, shouldUseDropdownRows ? undefined : styles.mt2]}>
+                // A split edited while its receipt is still scanning can be blocked on this row, so it shows the field error and holds the ref a blocked confirm scrolls to.
+                <View
+                    ref={fieldViewRefs?.amount}
+                    style={[styles.flexRow, styles.alignItemsCenter, shouldUseDropdownRows ? undefined : styles.mt2]}
+                >
                     <View style={styles.flex1}>
                         {shouldUseDropdownRows ? (
                             // On the bordered form the editable amount is a text input, so a locked one reads as a
                             // disabled input too rather than as a push row, or a form whose amount is computed
                             // answers "this field can't be changed" differently from the fields under it.
-                            <ExpenseFieldRow
-                                name={translate('iou.amount')}
-                                value={formattedAmount}
-                                onPress={openAmountPage}
-                                isDisabled={didConfirm}
-                                isInteractive={canOpenAmountPage}
-                                errorText={shouldShowAmountMissingError ? translate('common.error.enterAmount') : ''}
-                                sentryLabel={CONST.SENTRY_LABEL.REQUEST_CONFIRMATION_LIST.AMOUNT_FIELD}
-                            />
+                            <ExpenseFieldContainer>
+                                <DropdownFieldRow
+                                    name={translate('iou.amount')}
+                                    value={formattedAmount}
+                                    onPress={openAmountPage}
+                                    isDisabled={didConfirm}
+                                    isInteractive={canOpenAmountPage}
+                                    errorText={amountFieldErrorText}
+                                    sentryLabel={CONST.SENTRY_LABEL.REQUEST_CONFIRMATION_LIST.AMOUNT_FIELD}
+                                />
+                            </ExpenseFieldContainer>
                         ) : (
                             <MenuItem.Root
                                 onPress={canOpenAmountPage ? callIfAuthenticated(openAmountPage, session) : undefined}
@@ -415,16 +456,16 @@ function AmountField({
                                         <MenuItem.FieldName>{translate('iou.amount')}</MenuItem.FieldName>
                                         <MenuItem.FieldValue style={styles.moneyRequestConfirmationAmount}>{formattedAmount}</MenuItem.FieldValue>
                                     </MenuItem.Content>
-                                    {(canOpenAmountPage || shouldShowAmountMissingError) && (
+                                    {(canOpenAmountPage || !!amountFieldErrorText) && (
                                         <MenuItem.Trailing>
-                                            {shouldShowAmountMissingError && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
+                                            {!!amountFieldErrorText && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
                                             {canOpenAmountPage && <MenuItem.Chevron />}
                                         </MenuItem.Trailing>
                                     )}
                                 </MenuItem.Row>
-                                {shouldShowAmountMissingError && (
+                                {!!amountFieldErrorText && (
                                     <MenuItem.HelpText
-                                        message={translate('common.error.enterAmount')}
+                                        message={amountFieldErrorText}
                                         isError
                                     />
                                 )}

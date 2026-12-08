@@ -14,6 +14,7 @@ import lodashSortBy from 'lodash/sortBy';
 import type {OptionTree} from './OptionsListUtils';
 
 import DateUtils from './DateUtils';
+import {getAvailablePerDiemRate} from './PolicyPerDiemUtils';
 import {isPolicyExpenseChat} from './ReportUtils';
 import tokenizedSearch from './tokenizedSearch';
 
@@ -182,13 +183,15 @@ function getDestinationForDisplay(customUnit: CustomUnit | undefined, transactio
 
 function getSubratesFields(customUnit: CustomUnit | undefined, transaction: OnyxEntry<Transaction>) {
     const customUnitRateID = transaction?.comment?.customUnit?.customUnitRateID;
+    // The form shows an empty subrate row before a destination is picked, so the user can see it is still to fill in.
     if (!customUnitRateID) {
-        return [];
+        return [undefined];
     }
-    const selectedDestination = customUnit?.rates?.[customUnitRateID];
-    const countSubrates = selectedDestination?.subRates?.length ?? 0;
+    const selectedDestination = getAvailablePerDiemRate(customUnit?.rates?.[customUnitRateID]);
     const currentSubrates = transaction?.comment?.customUnit?.subRates ?? [];
-    if (currentSubrates.length === countSubrates) {
+    const currentSubrateIDs = new Set(currentSubrates.map(({id}) => id));
+    const hasAvailableSubrate = selectedDestination?.subRates?.some(({id}) => !currentSubrateIDs.has(id));
+    if (!hasAvailableSubrate) {
         return currentSubrates;
     }
     return [...currentSubrates, undefined];

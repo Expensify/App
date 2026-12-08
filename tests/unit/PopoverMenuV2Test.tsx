@@ -17,12 +17,14 @@ import CONST from '@src/CONST';
 import type {EventListenerCallback, EventMapCore, NavigationProp, NavigationState, ParamListBase} from '@react-navigation/native';
 import type {ComponentRef, PropsWithChildren, ReactNode} from 'react';
 import type {GestureResponderEvent, View as RNViewType} from 'react-native';
+import type {Writable} from 'type-fest';
 
 import {NavigationContext} from '@react-navigation/core';
 import React, {useEffect, useLayoutEffect, useRef} from 'react';
 import {View} from 'react-native';
 
 import createMock from '../utils/createMock';
+import {getViewPrototype} from '../utils/ReactNativeMockUtils';
 
 const {useIsAtActiveLevel} = PopoverMenu;
 const sentryLabel = CONST.SENTRY_LABEL.TEST.LABEL;
@@ -189,24 +191,16 @@ beforeEach(() => {
 
 // RN's View ref in jest exposes `measureInWindow` but not `getBoundingClientRect` (production paths have it); install the stub for tests that exercise the press → anchor-measurement path.
 function stubViewGetBoundingClientRect(): {restore: () => void} {
-    const original = Object.getOwnPropertyDescriptor(View.prototype, 'getBoundingClientRect');
-    View.prototype.getBoundingClientRect = () => ({
-        x: 0,
-        y: 0,
-        width: 0,
-        height: 0,
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        toJSON: () => ({}),
-    });
+    const viewPrototype = getViewPrototype();
+    const original = Object.getOwnPropertyDescriptor(viewPrototype, 'getBoundingClientRect');
+    const emptyRect = {x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0};
+    viewPrototype.getBoundingClientRect = () => ({...emptyRect, toJSON: () => emptyRect});
     return {
         restore: () => {
             if (original) {
-                Object.defineProperty(View.prototype, 'getBoundingClientRect', original);
+                Object.defineProperty(viewPrototype, 'getBoundingClientRect', original);
             } else {
-                Reflect.deleteProperty(View.prototype, 'getBoundingClientRect');
+                Reflect.deleteProperty(viewPrototype, 'getBoundingClientRect');
             }
         },
     };
@@ -1471,7 +1465,7 @@ describe('PopoverMenu V2', () => {
                     </PopoverMenu.Content>
                 </Harness>,
             );
-            const event = createMock<GestureResponderEvent>({
+            const event: Writable<GestureResponderEvent> = createMock<GestureResponderEvent>({
                 defaultPrevented: false,
                 preventDefault() {
                     event.defaultPrevented = true;
