@@ -43,14 +43,17 @@ function useStoredInsightsFilters(searchKey: InsightsSearchKey) {
 function useInsightsFilters(dashboard: InsightsDashboardID, shouldSkipFetch?: (next: InsightsFilters) => boolean): UseInsightsFiltersResult {
     const {searchKey} = INSIGHTS_DASHBOARD_SPECS[dashboard];
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
-    const [activePolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getPolicyIDOrDefault(activePolicyID)}`);
+    // Only the currency is read, so other edits to the default workspace don't render the page
+    const [activePolicyCurrency] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getPolicyIDOrDefault(activePolicyID)}`, {
+        selector: (policy) => policy?.outputCurrency,
+    });
 
     const {storedQuery, parsedFilters} = useStoredInsightsFilters(searchKey);
 
     const defaultFilters: InsightsFilters = {
         ...DEFAULT_INSIGHTS_FILTERS[dashboard],
         defaultGroupBy: DEFAULT_INSIGHTS_FILTERS[dashboard].groupBy,
-        groupCurrency: activePolicy?.outputCurrency ?? CONST.CURRENCY.USD,
+        groupCurrency: activePolicyCurrency ?? CONST.CURRENCY.USD,
     };
     // A stored query leaves Compare out when it's off, so the default only applies before filters are stored.
     const storedFilters: InsightsFilters = {...defaultFilters, compare: storedQuery ? undefined : defaultFilters.compare, ...parsedFilters};
