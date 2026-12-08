@@ -669,7 +669,6 @@ function buildUpdateWorkspaceMembersRoleOnyxData(policy: OnyxEntry<Policy>, sele
     // Roles that cannot create expenses show a dedicated modal on refusal, so skip inline row errors.
     const canCreateExpenses = canRoleCreateExpenses(newRole);
     for (const memberRole of memberRoles) {
-        // Sparse arrays yield undefined for empty slots in a for...of loop.
         if (!memberRole) {
             continue;
         }
