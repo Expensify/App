@@ -416,6 +416,7 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         [SCREENS.SETTINGS.SUBSCRIPTION.DYNAMIC_PAYMENT_CARD_CURRENCY_SELECTOR]: DYNAMIC_ROUTES.PAYMENT_CARD_CURRENCY_SELECTOR.path,
                         [SCREENS.SETTINGS.PROFILE.DYNAMIC_CONTACT_METHODS]: DYNAMIC_ROUTES.CONTACT_METHODS.path,
                         [SCREENS.SETTINGS.PROFILE.DYNAMIC_CONTACT_METHOD_DETAILS]: DYNAMIC_ROUTES.CONTACT_METHOD_DETAILS.path,
+                        [SCREENS.SETTINGS.PROFILE.DYNAMIC_USE_CONTACT_METHOD_FOR_ALERTS]: DYNAMIC_ROUTES.USE_CONTACT_METHOD_FOR_ALERTS.path,
                         [SCREENS.SETTINGS.PROFILE.DYNAMIC_NEW_CONTACT_METHOD]: DYNAMIC_ROUTES.NEW_CONTACT_METHOD.path,
                         [SCREENS.SETTINGS.PROFILE.DYNAMIC_NEW_CONTACT_METHOD_CONFIRM_VALIDATE_CODE]: DYNAMIC_ROUTES.NEW_CONTACT_METHOD_CONFIRM_VALIDATE_CODE.path,
                         [SCREENS.SETTINGS.PROFILE.AVATAR]: {
@@ -2702,7 +2703,7 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
 };
 
 const normalizedConfigs = Object.keys(config.screens)
-    .map((key) =>
+    .flatMap((key) =>
         createNormalizedConfigs(
             key,
             config.screens,
@@ -2718,7 +2719,6 @@ const normalizedConfigs = Object.keys(config.screens)
             [],
         ),
     )
-    .flat()
     .reduce<Record<string, RouteConfig>>((acc, route) => {
         acc[route.screen] = route;
         return acc;
