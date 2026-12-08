@@ -226,6 +226,11 @@ jest.mock('@userActions/Modal', () => ({
     close: (callback?: () => void | Promise<void>, isNavigating?: boolean, shouldCloseAllModals?: boolean) => {
         mockClose(callback, isNavigating, shouldCloseAllModals);
     },
+    // Like the real one, it closes the menu and settles once the close callback runs
+    waitForMenuToHide: () =>
+        new Promise<void>((resolve) => {
+            mockClose(resolve, undefined, undefined);
+        }),
 }));
 
 jest.mock('@components/PopoverWithMeasuredContent', () => ({
@@ -743,6 +748,43 @@ describe('PopoverMenu integration — focus policy and close lifecycle', () => {
         );
         return onClose;
     }
+
+    it('runs an opted-out item at the press with a promise that settles once the menu has hidden', async () => {
+        // Given an item that reads Onyx and so opts out of waiting for the menu to hide, and a plain item
+        const onAtPressSelected = jest.fn<void, [Promise<void> | undefined]>();
+        const onPlainSelected = jest.fn<void, [Promise<void> | undefined]>();
+        renderLifecycleMenu([
+            {text: 'At Press', sentryLabel, shouldCallAfterModalHide: false, onSelected: onAtPressSelected},
+            {text: 'Plain', sentryLabel, onSelected: onPlainSelected},
+        ]);
+
+        // When the user picks the item that opts out
+        fireEvent.press(screen.getByTestId('PopoverMenuItem-At Press'));
+
+        // Then it runs at the press, and its promise closes the menu but stays pending while the menu is on screen
+        expect(onAtPressSelected).toHaveBeenCalledTimes(1);
+        const menuHidden = onAtPressSelected.mock.calls.at(0)?.[0];
+        expect(menuHidden).toBeInstanceOf(Promise);
+        expect(mockClose).toHaveBeenCalledTimes(1);
+        const hasHidden = jest.fn();
+        menuHidden?.then(hasHidden);
+        await Promise.resolve();
+        expect(hasHidden).not.toHaveBeenCalled();
+
+        // When the menu has hidden
+        await act(async () => {
+            await mockClose.mock.calls.at(0)?.[0]?.();
+        });
+
+        // Then the promise settles
+        expect(hasHidden).toHaveBeenCalledTimes(1);
+
+        // When the user picks the plain item
+        fireEvent.press(screen.getByTestId('PopoverMenuItem-Plain'));
+
+        // Then it gets no promise, since it doesn't wait for the menu
+        expect(onPlainSelected).toHaveBeenCalledWith();
+    });
 
     it('commits DELETE focus policy before close and invokes marked action after hide', () => {
         const order: string[] = [];

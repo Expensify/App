@@ -7,7 +7,6 @@ import {useOpenReportSubmitToPopover} from '@components/ReportSubmitToPopoverAnc
 import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
 import Text from '@components/Text';
 
-import {waitForMenuToHide} from '@libs/actions/Modal';
 import {isBillReport} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getValidConnectedIntegration, isSubmitPolicy} from '@libs/PolicyUtils';
@@ -275,8 +274,8 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
         ? getApprovalDropdownOptions({
               moneyRequestReport,
               hasOnlyHeldExpenses,
-              onPartialApprove: () => approveExpenseReport(false, false, waitForMenuToHide()),
-              onFullApprove: () => approveExpenseReport(true, false, waitForMenuToHide()),
+              onPartialApprove: (menuHidden) => approveExpenseReport(false, false, menuHidden),
+              onFullApprove: (menuHidden) => approveExpenseReport(true, false, menuHidden),
               shouldCallAfterModalHide: false,
               translate,
               shouldShowPayButton,
@@ -293,8 +292,8 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
         ? getApprovalDropdownOptions({
               moneyRequestReport,
               hasOnlyHeldExpenses,
-              onPartialApprove: () => approveExpenseReport(false, true, waitForMenuToHide()),
-              onFullApprove: () => approveExpenseReport(true, true, waitForMenuToHide()),
+              onPartialApprove: (menuHidden) => approveExpenseReport(false, true, menuHidden),
+              onFullApprove: (menuHidden) => approveExpenseReport(true, true, menuHidden),
               shouldCallAfterModalHide: false,
               translate,
               shouldShowPayButton,
@@ -443,7 +442,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
             icon: expensifyIcons.Send,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.SUBMIT,
             shouldCallAfterModalHide: false,
-            onSelected: () => submitExpenseReport(false, waitForMenuToHide()),
+            onSelected: (menuHidden) => submitExpenseReport(false, menuHidden),
         },
         [CONST.REPORT.SECONDARY_ACTIONS.APPROVE]: {
             value: CONST.REPORT.SECONDARY_ACTIONS.APPROVE,
@@ -457,7 +456,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
             subMenuHeaderText: shouldShowApprovalSecondaryActions ? approvalOptionsHeaderText : undefined,
             shouldCallAfterModalHide: false,
             // Only reached when there is no submenu; otherwise PopoverMenu opens the submenu instead.
-            onSelected: () => confirmApproval(false, waitForMenuToHide()),
+            onSelected: (menuHidden) => confirmApproval(false, menuHidden),
         },
         [CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT]: {
             value: CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT,
@@ -525,7 +524,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
             icon: expensifyIcons.CircularArrowBackwards,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.UNAPPROVE,
             shouldCallAfterModalHide: false,
-            onSelected: () => handleUnapproveReport(false, waitForMenuToHide()),
+            onSelected: (menuHidden) => handleUnapproveReport(false, menuHidden),
         },
         [CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT]: {
             value: CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT,
@@ -554,9 +553,8 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
             icon: expensifyIcons.CircularArrowBackwards,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.RETRACT,
             shouldCallAfterModalHide: false,
-            onSelected: async () => {
+            onSelected: async (menuHidden) => {
                 // Read Onyx before the menu hides, because on web its hide callback runs inside an effect, where Onyx reads aren't allowed
-                const menuHidden = waitForMenuToHide();
                 const account = await Onyx.get(ONYXKEYS.ACCOUNT);
                 await menuHidden;
                 if (isExported) {

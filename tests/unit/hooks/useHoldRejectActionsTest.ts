@@ -6,7 +6,6 @@ import {useMoneyReportTransactionThread} from '@components/MoneyReportTransactio
 import useHoldRejectActions from '@hooks/useHoldRejectActions';
 
 import {changeMoneyRequestHoldStatus} from '@libs/actions/IOU/Hold';
-import {onModalDidClose, setCloseModal} from '@libs/actions/Modal';
 import {isDM} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
@@ -321,13 +320,16 @@ describe('useHoldRejectActions', () => {
         await waitForBatchedUpdates();
         const {result} = renderRejectActions();
         const readSpy = jest.spyOn(Onyx, read);
-        const unregisterMenu = setCloseModal(jest.fn());
+        let finishHidingMenu = () => {};
+        const menuHidden = new Promise<void>((resolve) => {
+            finishHidingMenu = resolve;
+        });
 
-        // When the user picks the action, which the menu runs right at the press
+        // When the user picks the action, and the menu runs it at the press with its hide promise
         expect(result.current[action].shouldCallAfterModalHide).toBe(false);
         let selection: Promise<void> | void | undefined;
         act(() => {
-            selection = result.current[action].onSelected?.();
+            selection = result.current[action].onSelected?.(menuHidden);
         });
         await act(waitForBatchedUpdates);
 
@@ -338,13 +340,12 @@ describe('useHoldRejectActions', () => {
 
         // When the menu has hidden
         await act(async () => {
-            onModalDidClose();
+            finishHidingMenu();
             await selection;
         });
 
         // Then the action runs
         expect(hasActed()).toBe(true);
         readSpy.mockRestore();
-        unregisterMenu();
     });
 });

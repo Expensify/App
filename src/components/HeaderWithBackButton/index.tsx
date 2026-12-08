@@ -174,7 +174,7 @@ function HeaderWithBackButton({
         ThreeDotMenuButton = singleMenuItem?.sentryLabel ? (
             <Tooltip text={singleMenuItem.text}>
                 <PressableWithoutFeedback
-                    onPress={singleMenuItem.onSelected}
+                    onPress={() => singleMenuItem.onSelected?.()}
                     style={[styles.touchableButtonImage]}
                     role={CONST.ROLE.BUTTON}
                     accessibilityLabel={singleMenuItem.text}

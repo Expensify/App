@@ -64,7 +64,7 @@ function close(onModalCloseCallback?: () => void | Promise<void>, isNavigating =
 
 /**
  * Closes the topmost modal, such as the menu an option was just picked from, and settles once it has hidden.
- * An option that runs at the press calls it first, so it can read Onyx right away and still open nothing until the menu is gone
+ * Only the menu should call it. With no menu open, it closes whatever modal is on top instead
  */
 function waitForMenuToHide(): Promise<void> {
     return new Promise((resolve) => {

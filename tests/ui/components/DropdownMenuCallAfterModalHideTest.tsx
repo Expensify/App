@@ -57,6 +57,33 @@ describe('ButtonWithDropdownMenu (when an option runs)', () => {
         expect(atPressOption?.subMenuItems?.at(0)?.shouldCallAfterModalHide).toBe(true);
         expect(atPressOption?.subMenuItems?.at(1)?.shouldCallAfterModalHide).toBe(false);
     });
+
+    it("passes the menu's hide promise to the option", () => {
+        // Given an option that runs at the press and waits on the menu's hide promise
+        const onSelected = jest.fn();
+        render(
+            <ButtonWithDropdownMenu
+                options={[
+                    {value: 'atPress', text: 'At Press Option', sentryLabel: CONST.SENTRY_LABEL.TEST.LABEL, shouldCallAfterModalHide: false, onSelected},
+                    {value: 'other', text: 'Other Option', sentryLabel: CONST.SENTRY_LABEL.TEST.LABEL, onSelected: jest.fn()},
+                ]}
+                onPress={jest.fn()}
+                isSplitButton
+                sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
+            />,
+        );
+        const dropdownButton = screen.getAllByRole('button').at(1);
+        if (dropdownButton) {
+            fireEvent.press(dropdownButton);
+        }
+
+        // When the menu runs the option with that promise
+        const menuHidden = Promise.resolve();
+        getLastMenuItems().at(0)?.onSelected?.(menuHidden);
+
+        // Then the option gets the same promise, so it waits for this menu only
+        expect(onSelected).toHaveBeenCalledWith(menuHidden);
+    });
 });
 
 describe('BulkActionBarButton (when a sub-option runs)', () => {

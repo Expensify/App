@@ -32,7 +32,7 @@ import {addKeyDownPressListener, removeKeyDownPressListener} from '@libs/Keyboar
 
 import variables from '@styles/variables';
 
-import {close} from '@userActions/Modal';
+import {close, waitForMenuToHide} from '@userActions/Modal';
 
 import CONST from '@src/CONST';
 import type {AnchorPosition} from '@src/styles';
@@ -62,7 +62,8 @@ type PopoverMenuItem = MenuItemProps &
         /** Badge text to be shown near the right end. */
         badgeText?: string;
 
-        onSelected?: () => void | Promise<void>;
+        /** Gets menuHidden when shouldCallAfterModalHide is false. It settles once the menu has hidden, so the item can read Onyx at the press and open nothing on top of the menu */
+        onSelected?: (menuHidden?: Promise<void>) => void | Promise<void>;
         subMenuItems?: PopoverMenuItem[];
 
         /** Header text to be displayed when this item's sub menu is opened */
@@ -570,7 +571,10 @@ function BasePopoverMenu({
         } else {
             const shouldSuppressFocusRestore = prepareForSelection(selectedItem);
             onItemSelected?.(selectedItem, index, event);
-            if (selectedItem.shouldCallAfterModalHide && (!isSafari() || shouldAvoidSafariException)) {
+            if (selectedItem.shouldCallAfterModalHide === false) {
+                // The item runs at the press and waits on this promise before opening anything
+                selectedItem.onSelected?.(waitForMenuToHide());
+            } else if (selectedItem.shouldCallAfterModalHide && (!isSafari() || shouldAvoidSafariException)) {
                 const onModalClose = () => selectedItem.onSelected?.();
                 if (shouldSuppressFocusRestore) {
                     requestCloseAfterFocusPolicyCommit(onModalClose, selectedItem.shouldCloseAllModals);

@@ -80,7 +80,7 @@ type ApprovalOption = {
     value: string;
     text: string;
     icon: IconAsset;
-    onSelected: () => void | Promise<void>;
+    onSelected: (menuHidden?: Promise<void>) => void | Promise<void>;
     shouldCallAfterModalHide?: boolean;
     keyForList: string;
     sentryLabel: SentryLabel;
@@ -88,9 +88,9 @@ type ApprovalOption = {
 
 type ApprovalDropdownOptionProps = {
     moneyRequestReport: OnyxEntry<Report>;
-    onPartialApprove: () => void | Promise<void>;
-    onFullApprove: () => void | Promise<void>;
-    /** Pass false when onPartialApprove and onFullApprove read Onyx, so they run at the press and wait for the menu to hide themselves */
+    onPartialApprove: (menuHidden?: Promise<void>) => void | Promise<void>;
+    onFullApprove: (menuHidden?: Promise<void>) => void | Promise<void>;
+    /** Pass false when onPartialApprove and onFullApprove read Onyx. They then run at the press and wait on the menuHidden they get */
     shouldCallAfterModalHide?: boolean;
     translate: LocaleContextProps['translate'];
     illustrations: Record<'ThumbsUp' | 'DocumentCheck', IconAsset>;

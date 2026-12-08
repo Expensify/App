@@ -27,7 +27,6 @@ import useStrictPolicyRules from '@hooks/useStrictPolicyRules';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 import useTransactionThreadReport from '@hooks/useTransactionThreadReport';
 
-import {waitForMenuToHide} from '@libs/actions/Modal';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getTotalAmountForIOUReportPreviewButton, isEveryReportTransactionSelected} from '@libs/MoneyRequestReportUtils';
 import {getSecondaryReportActions} from '@libs/ReportSecondaryActionUtils';
@@ -292,7 +291,7 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
                       value: CONST.REPORT.PRIMARY_ACTIONS.SUBMIT,
                       sentryLabel: CONST.SENTRY_LABEL.REPORT.MONEY_REPORT_HEADER_SELECTION_MENU.SUBMIT,
                       shouldCallAfterModalHide: false,
-                      onSelected: () => handleSubmitReport(true, waitForMenuToHide()),
+                      onSelected: (menuHidden?: Promise<void>) => handleSubmitReport(true, menuHidden),
                   },
               ]
             : []),
@@ -309,7 +308,7 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
                       subMenuHeaderText: shouldShowApproveSubMenu ? approveSubMenuHeaderText : undefined,
                       shouldCallAfterModalHide: false,
                       // Only reached when there is no submenu; otherwise PopoverMenu opens the submenu instead.
-                      onSelected: () => confirmApproval(true, waitForMenuToHide()),
+                      onSelected: (menuHidden?: Promise<void>) => confirmApproval(true, menuHidden),
                   },
               ]
             : []),
@@ -327,7 +326,13 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
               ]
             : []),
         ...(hasUnapproveAction
-            ? [{...lifecycleActions[CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE], shouldCallAfterModalHide: false, onSelected: () => handleUnapproveReport(true, waitForMenuToHide())}]
+            ? [
+                  {
+                      ...lifecycleActions[CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE],
+                      shouldCallAfterModalHide: false,
+                      onSelected: (menuHidden?: Promise<void>) => handleUnapproveReport(true, menuHidden),
+                  },
+              ]
             : []),
     ];
 

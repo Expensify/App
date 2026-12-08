@@ -4,7 +4,6 @@ import useLifecycleActions from '@hooks/useLifecycleActions';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 
 import {approveMoneyRequest, retractReport, submitReport, unapproveExpenseReport} from '@libs/actions/IOU/ReportWorkflow';
-import {onModalDidClose, setCloseModal} from '@libs/actions/Modal';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -199,13 +198,16 @@ describe('useLifecycleActions', () => {
         );
         await waitForBatchedUpdates();
         const readSpy = jest.spyOn(Onyx, read);
-        const unregisterMenu = setCloseModal(jest.fn());
+        let finishHidingMenu = () => {};
+        const menuHidden = new Promise<void>((resolve) => {
+            finishHidingMenu = resolve;
+        });
 
-        // When the user picks the action, which the menu runs right at the press
+        // When the user picks the action, and the menu runs it at the press with its hide promise
         expect(result.current.actions[action].shouldCallAfterModalHide).toBe(false);
         let selection: Promise<void> | void | undefined;
         act(() => {
-            selection = result.current.actions[action].onSelected?.();
+            selection = result.current.actions[action].onSelected?.(menuHidden);
         });
         await act(waitForBatchedUpdates);
 
@@ -216,14 +218,13 @@ describe('useLifecycleActions', () => {
 
         // When the menu has hidden
         await act(async () => {
-            onModalDidClose();
+            finishHidingMenu();
             await selection;
         });
 
         // Then the action runs
         expect(reportAction).toHaveBeenCalledTimes(1);
         readSpy.mockRestore();
-        unregisterMenu();
     });
 
     it('runs the Approve only and Approve all sub-options at the press, since they read Onyx like Approve', async () => {

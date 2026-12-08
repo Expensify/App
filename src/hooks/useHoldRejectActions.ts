@@ -3,7 +3,6 @@ import type {SecondaryActionEntry} from '@components/MoneyReportHeaderActions/ty
 import {useMoneyReportTransactionThread} from '@components/MoneyReportTransactionThreadContext';
 
 import {changeMoneyRequestHoldStatus} from '@libs/actions/IOU/Hold';
-import {waitForMenuToHide} from '@libs/actions/Modal';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
 import {isCurrentUserSubmitter, isDM} from '@libs/ReportUtils';
@@ -74,9 +73,8 @@ function useHoldRejectActions({reportID, onHoldEducationalOpen, onRejectModalOpe
             value: CONST.REPORT.SECONDARY_ACTIONS.HOLD,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.HOLD,
             shouldCallAfterModalHide: false,
-            onSelected: async () => {
+            onSelected: async (menuHidden) => {
                 // Read Onyx before the menu hides, because on web its hide callback runs inside an effect, where Onyx reads aren't allowed
-                const menuHidden = waitForMenuToHide();
                 if (!requestParentReportAction) {
                     throw new Error('Parent action does not exist');
                 }
@@ -132,8 +130,7 @@ function useHoldRejectActions({reportID, onHoldEducationalOpen, onRejectModalOpe
             value: CONST.REPORT.SECONDARY_ACTIONS.REMOVE_HOLD,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.REMOVE_HOLD,
             shouldCallAfterModalHide: false,
-            onSelected: async () => {
-                const menuHidden = waitForMenuToHide();
+            onSelected: async (menuHidden) => {
                 if (!requestParentReportAction) {
                     throw new Error('Parent action does not exist');
                 }
@@ -168,8 +165,7 @@ function useHoldRejectActions({reportID, onHoldEducationalOpen, onRejectModalOpe
             value: CONST.REPORT.SECONDARY_ACTIONS.REJECT,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.REJECT,
             shouldCallAfterModalHide: false,
-            onSelected: async () => {
-                const menuHidden = waitForMenuToHide();
+            onSelected: async (menuHidden) => {
                 const dismissedRejectUseExplanation = await Onyx.get(ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION);
                 await menuHidden;
 

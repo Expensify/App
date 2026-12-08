@@ -4,7 +4,6 @@ import type {PopoverMenuItem} from '@components/PopoverMenu';
 import {useSearchSelectionActions} from '@components/Search/SearchContext';
 
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
-import {waitForMenuToHide} from '@libs/actions/Modal';
 import getHoldMenuAmounts from '@libs/HoldMenuUtils';
 import {getTotalAmountForIOUReportPreviewButton, isEveryReportTransactionSelected} from '@libs/MoneyRequestReportUtils';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
@@ -274,7 +273,7 @@ function useSelectionModeReportActions({
                 value: CONST.REPORT.PRIMARY_ACTIONS.SUBMIT,
                 sentryLabel: CONST.SENTRY_LABEL.REPORT.SELECTION_TOOLBAR_MENU.SUBMIT,
                 shouldCallAfterModalHide: false,
-                onSelected: () => lifecycleHandleSubmitReport(true, waitForMenuToHide()),
+                onSelected: (menuHidden) => lifecycleHandleSubmitReport(true, menuHidden),
             };
         }
         if (hasApproveAction && !isBlockSubmitDueToPreventSelfApproval) {
@@ -289,7 +288,7 @@ function useSelectionModeReportActions({
                 subMenuHeaderText: shouldShowApproveSubMenu ? approveSubMenuHeaderText : undefined,
                 shouldCallAfterModalHide: false,
                 // Only reached when there is no submenu; otherwise PopoverMenu opens the submenu instead.
-                onSelected: () => lifecycleConfirmApproval(true, waitForMenuToHide()),
+                onSelected: (menuHidden) => lifecycleConfirmApproval(true, menuHidden),
             };
         }
         if (hasPayAction && !(isOffline && !canAllowSettlement)) {
@@ -308,7 +307,7 @@ function useSelectionModeReportActions({
             actions[index++] = {
                 ...lifecycleActions[CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE],
                 shouldCallAfterModalHide: false,
-                onSelected: () => handleUnapproveReport(true, waitForMenuToHide()),
+                onSelected: (menuHidden) => handleUnapproveReport(true, menuHidden),
             };
         }
         return actions;
