@@ -4,6 +4,7 @@ import Text from '@components/Text';
 
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -13,11 +14,8 @@ import {getReportStatusColorStyle, getReportStatusTooltipTranslation, getReportS
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report, ReportAttributesDerivedValue} from '@src/types/onyx';
+import type {Report} from '@src/types/onyx';
 
-import type {OnyxEntry} from 'react-native-onyx';
-
-import {reportNameSelector} from '@selectors/ReportAttributes';
 import React from 'react';
 import {View} from 'react-native';
 
@@ -34,8 +32,7 @@ function WisePaymentSummaryHeader({reportID, report: reportFromProps}: WisePayme
     const {translate} = useLocalize();
     const [onyxReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`);
     const report = reportFromProps ?? onyxReport;
-    const selectReportName = (attributes: OnyxEntry<ReportAttributesDerivedValue>) => reportNameSelector(attributes, reportID);
-    const [derivedReportName] = useOnyx(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {selector: selectReportName});
+    const derivedReportName = useDerivedReportNameByReportID(reportID);
 
     const statusParams = {stateNum: report?.stateNum, statusNum: report?.statusNum, translate};
     const reportStatus = getReportStatusTranslation(statusParams);

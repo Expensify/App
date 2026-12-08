@@ -1,6 +1,6 @@
 import type NetworkState = require('@libs/NetworkState');
-import type reportAttributesModuleDefault from '@userActions/OnyxDerived/configs/reportAttributes';
-import {getOldestPreviewActionID, hasPolicyRelevantFieldChanged} from '@userActions/OnyxDerived/configs/reportAttributes';
+import type ComputeReportAttributesModule = require('@libs/computeReportAttributes');
+import {getOldestPreviewActionID, hasPolicyRelevantFieldChanged} from '@libs/computeReportAttributes';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -14,7 +14,7 @@ import {createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
 
-type ReportAttributesConfig = typeof reportAttributesModuleDefault;
+type ReportAttributesConfig = {compute: typeof ComputeReportAttributesModule.default; onReset: typeof ComputeReportAttributesModule.resetReportAttributesComputeState};
 
 jest.mock('@libs/ReportUtils', () => ({
     generateReportAttributes: jest.fn(() => ({
@@ -284,7 +284,8 @@ describe('reportAttributes compute — policy change code flow', () => {
     beforeEach(() => {
         jest.resetModules();
 
-        config = jest.requireActual<{default: ReportAttributesConfig}>('@userActions/OnyxDerived/configs/reportAttributes').default;
+        const {default: compute, resetReportAttributesComputeState} = jest.requireActual<typeof ComputeReportAttributesModule>('@libs/computeReportAttributes');
+        config = {compute, onReset: resetReportAttributesComputeState};
     });
 
     const buildArgs = (overridePolicies?: OnyxCollection<Policy>, overrideReports?: OnyxCollection<Report>, transactionsUpdate?: OnyxCollection<Transaction>) => {
