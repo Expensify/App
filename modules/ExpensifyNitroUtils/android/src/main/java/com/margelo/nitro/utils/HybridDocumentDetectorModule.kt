@@ -105,12 +105,12 @@ class HybridDocumentDetectorModule : HybridDocumentDetectorModuleSpec() {
             HybridImage(ReceiptWarp.warp(source, quad, maxLongSide))
         }
 
-    override fun detectInImage(image: HybridImageSpec): Promise<DetectedDocument?> {
+    override fun detectInImage(image: HybridImageSpec, outline: Array<DocumentCorner>?): Promise<DetectedDocument?> {
         val bitmap = (image as? HybridImage)?.bitmap ?: throw IllegalArgumentException("detectInImage needs an Image from react-native-nitro-image")
         return Promise.async {
             val owner = open()
             try {
-                detectStill(bitmap)
+                detectStill(bitmap, outline)
             } finally {
                 release(owner)
             }
@@ -118,38 +118,48 @@ class HybridDocumentDetectorModule : HybridDocumentDetectorModuleSpec() {
     }
 
     @Synchronized
-    private fun detectStill(bitmap: Bitmap): DetectedDocument? {
+    private fun detectStill(bitmap: Bitmap, outline: Array<DocumentCorner>?): DetectedDocument? {
         val session = getSession() ?: return null
         val startedAt = SystemClock.uptimeMillis()
         val (width, height) = loadStill(bitmap)
         buildIntegral(width, height, width)
 
-        val fullFrame = Region(0.0, 0.0, width.toDouble(), height.toDouble())
-        val (fullFrameMatch, fullFramePass) = findStillMatch(session, fullFrame, width, height)
-        var source = "full_frame"
-        var match = fullFrameMatch
-        val patches = findPaperPatches(fullFramePass, width, height)
-        val largestPatchRegion = patches.largestRegion
-        if (match != null && largestPatchRegion != null && patches.secondCount >= SECOND_SHEET_SHARE * patches.largestCount) {
-            val sheetMatch = findStillMatch(session, largestPatchRegion, width, height).first
-            if (sheetMatch != null) {
-                match = sheetMatch
-                source = "largest_of_several"
+        val outlineRegion = outline?.let { getOutlineRegion(it, width, height) }
+        var match: StillMatch? = null
+        var source = "outline"
+        var patches = PaperPatches(null, 0, 0)
+        if (outlineRegion != null) {
+            // The user saw the outline on this receipt. Searching the rest of the photo could crop a different paper, so a
+            // miss here keeps the photo as taken.
+            match = findStillMatch(session, outlineRegion, width, height).first
+        } else {
+            val fullFrame = Region(0.0, 0.0, width.toDouble(), height.toDouble())
+            val (fullFrameMatch, fullFramePass) = findStillMatch(session, fullFrame, width, height)
+            source = "full_frame"
+            match = fullFrameMatch
+            patches = findPaperPatches(fullFramePass, width, height)
+            val largestPatchRegion = patches.largestRegion
+            if (match != null && largestPatchRegion != null && patches.secondCount >= SECOND_SHEET_SHARE * patches.largestCount) {
+                val sheetMatch = findStillMatch(session, largestPatchRegion, width, height).first
+                if (sheetMatch != null) {
+                    match = sheetMatch
+                    source = "largest_of_several"
+                }
             }
-        }
-        if (match == null && largestPatchRegion != null) {
-            // Two papers in view pull the corner peaks apart, so the whole-frame look fails. Looking again at just the
-            // biggest patch of paper the mask found shows the model one sheet.
-            match = findStillMatch(session, largestPatchRegion, width, height).first
-            source = "largest_patch"
-        }
-        if (match == null) {
-            match = findStillMatch(session, getCentreRegion(width, height), width, height).first
-            source = "centre"
+            if (match == null && largestPatchRegion != null) {
+                // Two papers in view pull the corner peaks apart, so the whole-frame look fails. Looking again at just the
+                // biggest patch of paper the mask found shows the model one sheet.
+                match = findStillMatch(session, largestPatchRegion, width, height).first
+                source = "largest_patch"
+            }
+            if (match == null) {
+                match = findStillMatch(session, getCentreRegion(width, height), width, height).first
+                source = "centre"
+            }
         }
         val durationMs = SystemClock.uptimeMillis() - startedAt
         if (match == null) {
-            Log.i(TAG, "still ${bitmap.width}x${bitmap.height}: no receipt, paper patches ${patches.largestCount}/${patches.secondCount}, patch look ${largestPatchRegion != null} in ${durationMs}ms")
+            Log.i(TAG, "still ${bitmap.width}x${bitmap.height}: no receipt, from outline ${outlineRegion != null}, paper patches ${patches.largestCount}/${patches.secondCount}, patch look ${patches.largestRegion != null} in ${durationMs}ms")
             return null
         }
 
@@ -159,6 +169,25 @@ class HybridDocumentDetectorModule : HybridDocumentDetectorModuleSpec() {
         Log.i(TAG, "still ${bitmap.width}x${bitmap.height}: receipt from $source, confidence ${match.confidence}, outline ${outline != null}, paper patches ${patches.largestCount}/${patches.secondCount} in ${durationMs}ms")
         val toShare = { point: DoubleArray -> DocumentCorner(point[0] / width, point[1] / height) }
         return DetectedDocument(fitted.map(toShare).toTypedArray(), match.confidence, outline?.map(toShare)?.toTypedArray())
+    }
+
+    // The outline is from a preview frame a moment before the photo, so the region leaves room for the phone moving a little.
+    private fun getOutlineRegion(outline: Array<DocumentCorner>, width: Int, height: Int): Region? {
+        if (outline.isEmpty()) {
+            return null
+        }
+        val left = outline.minOf { it.x } * width
+        val right = outline.maxOf { it.x } * width
+        val top = outline.minOf { it.y } * height
+        val bottom = outline.maxOf { it.y } * height
+        if (right <= left || bottom <= top) {
+            return null
+        }
+        val marginX = (right - left) * OUTLINE_MARGIN
+        val marginY = (bottom - top) * OUTLINE_MARGIN
+        val x = (left - marginX).coerceAtLeast(0.0)
+        val y = (top - marginY).coerceAtLeast(0.0)
+        return Region(x, y, (right + marginX).coerceAtMost(width.toDouble()) - x, (bottom + marginY).coerceAtMost(height.toDouble()) - y)
     }
 
     private fun findStillMatch(session: OrtSession, region: Region, width: Int, height: Int): Pair<StillMatch?, Pass> {
@@ -362,7 +391,18 @@ class HybridDocumentDetectorModule : HybridDocumentDetectorModuleSpec() {
                 isFullFrameSearch -> Region(0.0, 0.0, uprightWidth.toDouble(), uprightHeight.toDouble())
                 else -> getCentreRegion(uprightWidth, uprightHeight)
             }
-        val first = runPass(session, region, frame.uvRowStride.toInt(), frame.uvPixelStride.toInt(), width, height, rotation, uprightWidth, uprightHeight)
+        val regionPass = runPass(session, region, frame.uvRowStride.toInt(), frame.uvPixelStride.toInt(), width, height, rotation, uprightWidth, uprightHeight)
+        // With two papers in view the photo is cropped to the bigger one (see detectStill), so the outline has to follow that
+        // same sheet. Otherwise the photo gets cropped to a receipt the outline never showed.
+        val patches = findPaperPatches(regionPass, uprightWidth, uprightHeight)
+        val largestPatchRegion = patches.largestRegion
+        var first = regionPass
+        if (largestPatchRegion != null && patches.secondCount >= SECOND_SHEET_SHARE * patches.largestCount) {
+            val sheetPass = runPass(session, largestPatchRegion, frame.uvRowStride.toInt(), frame.uvPixelStride.toInt(), width, height, rotation, uprightWidth, uprightHeight)
+            if (isSheetMatch(sheetPass)) {
+                first = sheetPass
+            }
+        }
         var corners = first.corners
         val peaks = first.peaks
 
@@ -822,6 +862,12 @@ class HybridDocumentDetectorModule : HybridDocumentDetectorModuleSpec() {
             }
         }
         return best
+    }
+
+    private fun isSheetMatch(pass: Pass): Boolean {
+        val rectangle = toRectangle(pass.corners, pass.peaks) ?: return false
+        val minIou = if (rectangle.rebuiltCorner >= 0) MIN_REBUILT_MASK_IOU else MIN_MASK_IOU
+        return computeMaskIou(rectangle.corners, pass) >= minIou
     }
 
     private fun shouldSearchFullFrame(): Boolean {
@@ -1319,6 +1365,8 @@ class HybridDocumentDetectorModule : HybridDocumentDetectorModuleSpec() {
         private const val MIN_PATCH_SHARE = 0.05
 
         private const val PATCH_MARGIN = 0.15
+
+        private const val OUTLINE_MARGIN = 0.15
 
         private const val MAX_PATCH_REGION_SHARE = 0.9
 

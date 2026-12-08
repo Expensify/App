@@ -1,9 +1,9 @@
 import variables from '@styles/variables';
 
-import type {CustomRendererProps, TBlock, TNode} from 'react-native-render-html';
+import type {CustomRendererProps, TBlock, TNode} from '@native-html/render';
 
+import {useContentWidth} from '@native-html/render';
 import {useContext} from 'react';
-import {useContentWidth} from 'react-native-render-html';
 
 import type {CellHorizontalAlignment} from './TableColumnAlignmentContext';
 

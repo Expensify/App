@@ -13,6 +13,8 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
+import type {ComponentRef} from 'react';
+
 import React, {useRef} from 'react';
 import {View} from 'react-native';
 
@@ -34,8 +36,8 @@ type TravelMemberPickerModalProps = {
 
     onSelected: (value: boolean) => void;
 
-    /** Height of the picker. Defaults to the height its options need. */
-    popoverHeight?: number;
+    /** Height of the picker, from useTravelMemberPickerPopoverHeight so the cell can place it before it opens */
+    popoverHeight: number;
 } & Omit<PopoverWithMeasuredContentProps, 'anchorRef' | 'children' | 'onClose'>;
 
 /**
@@ -69,10 +71,7 @@ function TravelMemberPickerModal({
 }: TravelMemberPickerModalProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
-    const anchorRef = useRef<View>(null);
-
-    const contentHeight = useTravelMemberPickerPopoverHeight(options.length);
-    const resolvedHeight = popoverHeight ?? contentHeight;
+    const anchorRef = useRef<ComponentRef<typeof View>>(null);
 
     const selectOption = (option: TravelMemberOption) => {
         onSelected(option.value);
@@ -87,7 +86,7 @@ function TravelMemberPickerModal({
             anchorPosition={anchorPosition}
             popoverDimensions={{
                 width: CONST.POPOVER_DROPDOWN_WIDTH,
-                height: resolvedHeight,
+                height: popoverHeight,
             }}
             anchorAlignment={anchorAlignment}
             innerContainerStyle={StyleUtils.getWidthStyle(CONST.POPOVER_DROPDOWN_WIDTH)}
@@ -99,7 +98,7 @@ function TravelMemberPickerModal({
             shouldDisplayBelowModals
             enableEdgeToEdgeBottomSafeAreaPadding
         >
-            <View style={[StyleUtils.getHeight(resolvedHeight), styles.flexColumn, styles.pv4]}>
+            <View style={[StyleUtils.getHeight(popoverHeight), styles.flexColumn, styles.pv4]}>
                 <SelectionList
                     data={options}
                     ListItem={SingleSelectListItem}

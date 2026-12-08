@@ -1,7 +1,8 @@
-import {hasAcceptedTravelTerms, isMemberTravelAccessTurnedOff} from '@libs/PolicyUtils';
+import {hasAcceptedTravelTerms, isMemberTravelAccessTurnedOff, isPolicyAdmin} from '@libs/PolicyUtils';
 
 import colors from '@styles/theme/colors';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {emailSelector} from '@src/selectors/Session';
 
@@ -9,6 +10,7 @@ import useConfirmModal from './useConfirmModal';
 import {useMemoizedLazyIllustrations} from './useLazyAsset';
 import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
+import usePermissions from './usePermissions';
 import usePolicy from './usePolicy';
 import useStyleUtils from './useStyleUtils';
 import useThemeStyles from './useThemeStyles';
@@ -36,6 +38,7 @@ function useDefaultWorkspaceTravelGuard({shouldRequireCompletedSetup = true}: De
     const defaultPolicy = usePolicy(defaultPolicyID);
     const [travelSettings] = useOnyx(ONYXKEYS.NVP_TRAVEL_SETTINGS);
     const [currentUserLogin] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
+    const {isBetaEnabled} = usePermissions();
 
     const showBlockingModal = (title: string, prompt: string) => {
         showConfirmModal({
@@ -51,7 +54,7 @@ function useDefaultWorkspaceTravelGuard({shouldRequireCompletedSetup = true}: De
         });
     };
 
-    const blockIfDefaultWorkspaceLacksTravel = () => {
+    const blockIfTravelUnavailable = () => {
         if (!defaultPolicy) {
             return false;
         }
@@ -65,14 +68,19 @@ function useDefaultWorkspaceTravelGuard({shouldRequireCompletedSetup = true}: De
         }
 
         if (isMemberTravelAccessTurnedOff(defaultPolicy, currentUserLogin)) {
-            showBlockingModal(translate('travel.memberAccessDisabledModal.title'), translate('travel.memberAccessDisabledModal.message'));
+            // An admin with the beta can turn their own access back on from the Members page, so they get that instead of being told to ask an admin.
+            const message =
+                isBetaEnabled(CONST.BETAS.TRAVEL_MEMBER_ACCESS) && isPolicyAdmin(defaultPolicy, currentUserLogin)
+                    ? translate('travel.memberAccessDisabledModal.adminMessage')
+                    : translate('travel.memberAccessDisabledModal.message');
+            showBlockingModal(translate('travel.memberAccessDisabledModal.title'), message);
             return true;
         }
 
         return false;
     };
 
-    return blockIfDefaultWorkspaceLacksTravel;
+    return blockIfTravelUnavailable;
 }
 
 export default useDefaultWorkspaceTravelGuard;
