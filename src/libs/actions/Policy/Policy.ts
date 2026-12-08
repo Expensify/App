@@ -112,6 +112,7 @@ import {
     getOwnerChangePayerSuccessData,
     goBackWhenEnableFeature,
     isControlPolicy,
+    // eslint-disable-next-line no-restricted-imports - required categories only apply to Collect and Control, which are the paid group plans
     isPaidGroupPolicy,
     isPaidGroupPolicyByType,
     navigateToExpensifyCardPage,
