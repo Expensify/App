@@ -3868,6 +3868,8 @@ ${amount} για ${merchant} - ${date}`,
     workflowsEditApprovalsPage: {
         chooseWorkflow: 'Επιλογή ροής εργασίας',
         createNewWorkflow: 'Δημιουργία νέας ροής εργασίας',
+        memberNewWorkflowHeader: 'Add more approvers and confirm.',
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} will move to this new workflow.`,
         title: 'Επεξεργασία ροής έγκρισης',
         deleteTitle: 'Διαγραφή ροής έγκρισης',
         deletePrompt: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτή τη ροή έγκρισης; Όλα τα μέλη θα ακολουθούν στη συνέχεια την προεπιλεγμένη ροή.',

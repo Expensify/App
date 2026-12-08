@@ -3761,6 +3761,8 @@ ${date} の ${merchant} への ${amount}`,
     workflowsEditApprovalsPage: {
         chooseWorkflow: 'ワークフローを選択',
         createNewWorkflow: '新しいワークフローを作成',
+        memberNewWorkflowHeader: 'Add more approvers and confirm.',
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} will move to this new workflow.`,
         title: '承認ワークフローを編集',
         deleteTitle: '承認ワークフローを削除',
         deletePrompt: 'この承認ワークフローを削除してもよろしいですか？すべてのメンバーは以後、デフォルトのワークフローに従うようになります。',

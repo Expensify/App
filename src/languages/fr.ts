@@ -3828,6 +3828,8 @@ ${amount} pour ${merchant} - ${date}`,
     workflowsEditApprovalsPage: {
         chooseWorkflow: 'Choisir un workflow',
         createNewWorkflow: 'Créer un nouveau workflow',
+        memberNewWorkflowHeader: 'Add more approvers and confirm.',
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} will move to this new workflow.`,
         title: 'Modifier le workflow d’approbation',
         deleteTitle: 'Supprimer le workflow d’approbation',
         deletePrompt: 'Voulez-vous vraiment supprimer ce workflow d’approbation ? Tous les membres suivront ensuite le workflow par défaut.',

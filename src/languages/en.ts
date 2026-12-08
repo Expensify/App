@@ -3972,6 +3972,8 @@ const translations = {
     workflowsEditApprovalsPage: {
         chooseWorkflow: 'Choose workflow',
         createNewWorkflow: 'Create new workflow',
+        memberNewWorkflowHeader: 'Add more approvers and confirm.',
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} will move to this new workflow.`,
         memberChangeDescription: ({member}: {member: string}) => `Changing the first approver moves only ${member} to a different workflow.`,
         title: 'Edit approval workflow',
         deleteTitle: 'Delete approval workflow',

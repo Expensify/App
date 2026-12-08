@@ -3665,6 +3665,8 @@ ${amount}，商户：${merchant} - 日期：${date}`,
     workflowsEditApprovalsPage: {
         chooseWorkflow: '选择工作流程',
         createNewWorkflow: '创建新工作流程',
+        memberNewWorkflowHeader: 'Add more approvers and confirm.',
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} will move to this new workflow.`,
         title: '编辑审批流程',
         deleteTitle: '删除审批流程',
         deletePrompt: '确定要删除此审批流程吗？所有成员之后都将遵循默认流程。',

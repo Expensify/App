@@ -3825,6 +3825,8 @@ ${amount} für ${merchant} – ${date}`,
     workflowsEditApprovalsPage: {
         chooseWorkflow: 'Workflow auswählen',
         createNewWorkflow: 'Neuen Workflow erstellen',
+        memberNewWorkflowHeader: 'Add more approvers and confirm.',
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} will move to this new workflow.`,
         title: 'Genehmigungsworkflow bearbeiten',
         deleteTitle: 'Genehmigungsworkflow löschen',
         deletePrompt: 'Möchtest du diesen Genehmigungs-Workflow wirklich löschen? Alle Mitglieder werden anschließend dem Standard-Workflow folgen.',

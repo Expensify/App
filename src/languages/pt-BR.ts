@@ -3804,6 +3804,8 @@ ${amount} para ${merchant} - ${date}`,
     workflowsEditApprovalsPage: {
         chooseWorkflow: 'Escolher fluxo de trabalho',
         createNewWorkflow: 'Criar novo fluxo de trabalho',
+        memberNewWorkflowHeader: 'Add more approvers and confirm.',
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} will move to this new workflow.`,
         title: 'Editar fluxo de aprovação',
         deleteTitle: 'Excluir fluxo de aprovação',
         deletePrompt: 'Tem certeza de que deseja excluir este fluxo de aprovação? Todos os membros passarão a seguir o fluxo padrão.',

@@ -63,6 +63,7 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const approverCount = approvalWorkflow.approvers.length;
     const currency = policy?.outputCurrency ?? CONST.CURRENCY.USD;
+    const isNewMemberWorkflow = !!approvalWorkflow.memberWorkflow?.isConfirmed && !approvalWorkflow.memberWorkflow.destination;
 
     const approverDescriptions = getApproverTitles({
         approvers: approvalWorkflow.approvers,
@@ -192,8 +193,10 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
             addBottomSafeAreaPadding
         >
             <View style={[styles.mh5]}>
-                {approvalWorkflow.action === CONST.APPROVAL_WORKFLOW.ACTION.CREATE && (
-                    <Text style={[styles.textHeadlineH1, styles.mv3]}>{translate('workflowsCreateApprovalsPage.header')}</Text>
+                {(isNewMemberWorkflow || approvalWorkflow.action === CONST.APPROVAL_WORKFLOW.ACTION.CREATE) && (
+                    <Text style={[styles.textHeadlineH1, styles.mv3]}>
+                        {translate(isNewMemberWorkflow ? 'workflowsEditApprovalsPage.memberNewWorkflowHeader' : 'workflowsCreateApprovalsPage.header')}
+                    </Text>
                 )}
 
                 <MenuItemSectionRoot
@@ -223,9 +226,9 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
                     )}
                 </MenuItemSectionRoot>
 
-                {!!approvalWorkflow.memberWorkflow && !approvalWorkflow.memberWorkflow.isConfirmed && (
+                {!!approvalWorkflow.memberWorkflow && (!approvalWorkflow.memberWorkflow.isConfirmed || isNewMemberWorkflow) && (
                     <Text style={[styles.textSupporting, styles.mb3]}>
-                        {translate('workflowsEditApprovalsPage.memberChangeDescription', {
+                        {translate(isNewMemberWorkflow ? 'workflowsEditApprovalsPage.memberNewWorkflowDescription' : 'workflowsEditApprovalsPage.memberChangeDescription', {
                             member: Str.isSMSLogin(approvalWorkflow.memberWorkflow.member.displayName)
                                 ? formatPhoneNumber(approvalWorkflow.memberWorkflow.member.displayName)
                                 : approvalWorkflow.memberWorkflow.member.displayName,

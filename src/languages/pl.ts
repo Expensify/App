@@ -3890,6 +3890,8 @@ ${amount} dla ${merchant} - ${date}`,
     workflowsEditApprovalsPage: {
         chooseWorkflow: 'Wybierz przepływ pracy',
         createNewWorkflow: 'Utwórz nowy przepływ pracy',
+        memberNewWorkflowHeader: 'Add more approvers and confirm.',
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} will move to this new workflow.`,
         title: 'Edytuj proces zatwierdzania',
         deleteTitle: 'Usuń proces zatwierdzania',
         deletePrompt: 'Czy na pewno chcesz usunąć ten proces zatwierdzania? Wszyscy członkowie będą następnie korzystać z domyślnego procesu.',

@@ -3805,6 +3805,8 @@ ${amount} voor ${merchant} - ${date}`,
     workflowsEditApprovalsPage: {
         chooseWorkflow: 'Workflow kiezen',
         createNewWorkflow: 'Nieuwe workflow maken',
+        memberNewWorkflowHeader: 'Add more approvers and confirm.',
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} will move to this new workflow.`,
         title: 'Goedkeuringsworkflow bewerken',
         deleteTitle: 'Goedkeuringsworkflow verwijderen',
         deletePrompt: 'Weet je zeker dat je deze goedkeuringsworkflow wilt verwijderen? Alle leden zullen daarna de standaardworkflow volgen.',

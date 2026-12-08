@@ -28,8 +28,18 @@ type NativeText = React.ComponentType<React.PropsWithChildren>;
 
 jest.mock('@hooks/useOnyx', () => (key: string) => [key === mockApprovalWorkflowKey ? mockWorkflow : undefined]);
 jest.mock('@hooks/useLocalize', () => () => ({
-    translate: (key: string, params?: {member: string}) =>
-        key === 'workflowsEditApprovalsPage.memberChangeDescription' ? `Changing the first approver moves only ${params?.member} to a different workflow.` : key,
+    translate: (key: string, params?: {member: string}) => {
+        if (key === 'workflowsEditApprovalsPage.memberChangeDescription') {
+            return `Changing the first approver moves only ${params?.member} to a different workflow.`;
+        }
+        if (key === 'workflowsEditApprovalsPage.memberNewWorkflowHeader') {
+            return 'Add more approvers and confirm.';
+        }
+        if (key === 'workflowsEditApprovalsPage.memberNewWorkflowDescription') {
+            return `${params?.member} will move to this new workflow.`;
+        }
+        return key;
+    },
     formatPhoneNumber: (name: string) => name,
     toLocaleOrdinalWithWords: (index: number) => String(index),
     localeCompare: (a: string, b: string) => a.localeCompare(b),
@@ -117,6 +127,30 @@ beforeEach(() => {
 });
 
 describe('Approval workflow composed rows', () => {
+    it.each(['new', 'existing', 'unconfirmed', 'ordinary'] as const)('shows new member workflow copy only for a confirmed new destination (%s)', (state) => {
+        // Given a Members edit draft, or an ordinary workflow edit, without changing the EDIT action
+        if (state !== 'ordinary') {
+            mockWorkflow.memberWorkflow = {
+                policyID,
+                member: {email: 'moving@example.com', displayName: 'Moving Member'},
+                isConfirmed: state !== 'unconfirmed',
+                destination: state === 'existing' ? {members: mockWorkflow.members, approvers: [], isDefault: false} : undefined,
+            };
+        }
+
+        // When the editor renders the destination
+        renderEditor();
+
+        // Then only a confirmed new workflow gets the heading and supporting copy, naming the moved member
+        expect(screen.queryByText('Add more approvers and confirm.') !== null).toBe(state === 'new');
+        expect(screen.queryByText('Moving Member will move to this new workflow.') !== null).toBe(state === 'new');
+        expect(screen.queryByText('workflowsCreateApprovalsPage.header')).toBeNull();
+        if (state === 'new') {
+            expect(screen.queryByText(/Changing the first approver moves only/)).toBeNull();
+            expect(screen.queryByRole('button', {name: 'Member One'})).toBeNull();
+        }
+    });
+
     it.each([false, true])('explains the single-member move only before confirmation (default workflow: %s)', (isDefault) => {
         // Given an unconfirmed Members draft, including when its source is the default workflow
         mockWorkflow.isDefault = isDefault;
