@@ -17083,7 +17083,7 @@ describe('SearchUIUtils', () => {
             expect(violations).toBe(unknownViolationName);
         });
 
-        test('lists the labels alphabetically, whatever order the snapshot holds the names in', () => {
+        test('lists the labels alphabetically, whatever order Search returns the names in', () => {
             // Given an expense whose submitted violation names are out of label order
             const transactionWithUnsortedViolations = {
                 submittedViolations: [CONST.VIOLATIONS.RULE_VIOLATION, CONST.VIOLATIONS.MISSING_CATEGORY, CONST.VIOLATIONS.CUSTOM_RULES],
