@@ -1,10 +1,12 @@
 import {applyCompanyCardColumnMappings, setSpreadsheetData} from '@libs/actions/ImportSpreadsheet';
+import {buildCategoriesFromSpreadsheet} from '@libs/ImportCategoriesUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type ImportedSpreadsheet from '@src/types/onyx/ImportedSpreadsheet';
 
 import Onyx from 'react-native-onyx';
+import * as XLSX from 'xlsx';
 
 /**
  * Builds a sparse row, mirroring what `XLSX.utils.sheet_to_json(worksheet, {header: 1})` returns for a sheet with a
@@ -137,6 +139,45 @@ describe('ImportSpreadsheet', () => {
             // Then the unnamed amount column remains available rather than being silently discarded.
             expect(spreadsheet?.data?.at(2)).toEqual(['', '12.34']);
             expect(Object.keys(spreadsheet?.columns ?? {})).toHaveLength(3);
+        });
+
+        it('preserves a blank final XLSX column so imports without headers can clear existing GL codes', async () => {
+            // Given a real XLSX without headers whose final blank column is intended to clear existing GL codes.
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(
+                workbook,
+                XLSX.utils.aoa_to_sheet([
+                    ['Travel', ''],
+                    ['Meals', ''],
+                ]),
+                'Categories',
+            );
+            const parsedWorkbook = XLSX.read(XLSX.write(workbook, {bookType: 'xlsx', type: 'buffer'}), {type: 'buffer', raw: true, cellDates: true, sheets: 0});
+            const data = XLSX.utils.sheet_to_json<string[]>(parsedWorkbook.Sheets[parsedWorkbook.SheetNames[0]], {header: 1, blankrows: false, raw: true});
+
+            // When the shared upload preparation runs before the user maps the final column to GL Code.
+            const spreadsheet = await importData(data);
+
+            // Then preparation preserves the selectable column, and mapping it clears rather than preserves existing codes.
+            expect(spreadsheet?.data).toEqual([
+                ['Travel', 'Meals'],
+                ['', ''],
+            ]);
+            if (!spreadsheet) {
+                throw new Error('Spreadsheet was not stored');
+            }
+            const mappedSpreadsheet = {
+                ...spreadsheet,
+                containsHeader: false,
+                columns: Object.fromEntries([CONST.CSV_IMPORT_COLUMNS.NAME, CONST.CSV_IMPORT_COLUMNS.GL_CODE].map((role, index) => [index, role])),
+            };
+            const categories = buildCategoriesFromSpreadsheet(mappedSpreadsheet, {
+                // eslint-disable-next-line @typescript-eslint/naming-convention -- Category GL codes use the backend field name.
+                Travel: {name: 'Travel', enabled: true, 'GL Code': '501'},
+                // eslint-disable-next-line @typescript-eslint/naming-convention -- Category GL codes use the backend field name.
+                Meals: {name: 'Meals', enabled: true, 'GL Code': '502'},
+            });
+            expect(categories?.map((category) => category['GL Code'])).toEqual(['', '']);
         });
 
         it('rejects data that does not have at least a header and one row', async () => {

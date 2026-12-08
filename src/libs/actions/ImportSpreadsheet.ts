@@ -38,11 +38,14 @@ function setSpreadsheetData(
         return Promise.reject(new Error('Invalid data format: file must contain at least 2 rows'));
     }
 
-    // SheetJS can omit trailing blank headers, but trailing whitespace and empty formula results must not add columns.
-    const numColumns = data.reduce((max, row) => Math.max(max, row.findLastIndex((cell) => String(cell ?? '').trim() !== '') + 1), 0);
-    if (numColumns === 0) {
+    // SheetJS can omit trailing blank headers, so use populated cells rather than trailing whitespace or empty formula results to extend the first row.
+    const dataWidth = data.reduce((max, row) => Math.max(max, row.findLastIndex((cell) => String(cell ?? '').trim() !== '') + 1), 0);
+    if (dataWidth === 0) {
         return Promise.reject(new Error('Invalid data format: file has no non-blank cells'));
     }
+
+    // Keep the first row's blank columns so imports without headers can map them to clear existing values.
+    const numColumns = Math.max(firstRow.length, dataWidth);
 
     // Transpose data from row-major to column-major format
     const transposedData: string[][] = Array.from({length: numColumns}, (_, colIndex) => data.map((row) => String(row.at(colIndex) ?? '')));

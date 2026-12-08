@@ -12,7 +12,7 @@ import usePolicy from '@hooks/usePolicy';
 
 import {applyCompanyCardColumnMappings} from '@libs/actions/ImportSpreadsheet';
 import {getCSVFeedType} from '@libs/CardUtils';
-import {findDuplicateColumnLabel, generateColumnNames} from '@libs/importSpreadsheetUtils';
+import {findDuplicateColumnLabel, generateColumnNames, isEmptySpreadsheetColumn} from '@libs/importSpreadsheetUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import {goBackFromInvalidPolicy} from '@libs/PolicyUtils';
@@ -244,6 +244,7 @@ function CompanyCardsImportedPage({route}: CompanyCardsImportedPageProps) {
                 />
                 <ImportSpreadsheetColumns
                     spreadsheetColumns={spreadsheetColumns}
+                    shouldSkipColumn={isEmptySpreadsheetColumn}
                     columnNames={columnNames}
                     importFunction={importTransactions}
                     errors={validationErrors}

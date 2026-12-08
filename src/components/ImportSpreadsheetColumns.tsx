@@ -4,7 +4,6 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setContainsHeader} from '@libs/actions/ImportSpreadsheet';
-import {isEmptySpreadsheetColumn} from '@libs/importSpreadsheetUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -28,6 +27,8 @@ type ImportSpreadsheetColumnsProps = {
     spreadsheetColumns: string[][];
     columnNames: string[];
     columnRoles?: ColumnRole[];
+    /** Omit irrelevant columns without compacting indexes used by saved mappings. Unset preserves blank columns for clearing imported fields. */
+    shouldSkipColumn?: (column: string[]) => boolean;
     importFunction: () => void | Promise<void>;
     errors?: Errors | null;
     isButtonLoading?: boolean;
@@ -54,6 +55,7 @@ function ImportSpreadsheetColumns({
     spreadsheetColumns,
     columnNames,
     columnRoles,
+    shouldSkipColumn,
     errors,
     importFunction,
     isButtonLoading,
@@ -105,8 +107,7 @@ function ImportSpreadsheetColumns({
                         </View>
                     )}
                     {spreadsheetColumns.map((column, index) => {
-                        // Keep source indexes for saved mappings without mounting cards for entirely blank columns.
-                        if (isEmptySpreadsheetColumn(column)) {
+                        if (shouldSkipColumn?.(column)) {
                             return null;
                         }
                         return (

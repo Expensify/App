@@ -108,6 +108,7 @@ function ImportColumn({column, columnName, columnRoles, columnIndex, shouldShowD
             </Text>
             <View style={[styles.flexRow, styles.alignItemsCenter, styles.mt2, styles.justifyContentBetween, styles.w100]}>
                 <Text
+                    fsClass={CONST.FULLSTORY.CLASS.MASK}
                     numberOfLines={2}
                     ellipsizeMode="tail"
                     style={[styles.flex1, styles.flexWrap, styles.breakAll]}

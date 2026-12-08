@@ -5,6 +5,8 @@ import ImportColumn from '@components/ImportColumn';
 
 import useOnyx from '@hooks/useOnyx';
 
+import CONST from '@src/CONST';
+
 import React from 'react';
 
 jest.mock('@hooks/useLocalize', () => ({
@@ -25,6 +27,28 @@ jest.mock('@libs/actions/ImportSpreadsheet', () => ({
 }));
 
 describe('ImportColumn header', () => {
+    it.each([
+        {containsHeader: true, role: CONST.CSV_IMPORT_COLUMNS.IGNORE},
+        {containsHeader: true, role: CONST.CSV_IMPORT_COLUMNS.CARD_NUMBER},
+        {containsHeader: false, role: CONST.CSV_IMPORT_COLUMNS.IGNORE},
+    ])('masks raw preview values with headers $containsHeader and role $role', ({containsHeader, role}) => {
+        // Given a raw CSV column that may contain sensitive data even when its mapping is Ignore.
+        const columnIndex = 0;
+        jest.mocked(useOnyx).mockReturnValue([{containsHeader, columns: {[columnIndex]: role}}, {status: 'loaded'}]);
+
+        // When its preview renders with or without a header.
+        render(
+            <ImportColumn
+                column={containsHeader ? ['Card number', '4111111111111111'] : ['4111111111111111']}
+                columnName="A"
+                columnIndex={columnIndex}
+            />,
+        );
+
+        // Then the actual value display carries the FullStory mask independently of its selected role.
+        expect(screen.getByText('4111111111111111').props.fsClass).toBe(CONST.FULLSTORY.CLASS.MASK);
+    });
+
     it.each([
         {containsHeader: true, column: ['', 'Cafe'], expected: 'Column B'},
         {containsHeader: true, column: [' \t', 'Cafe'], expected: 'Column B'},

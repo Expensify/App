@@ -3,6 +3,12 @@ import {render} from '@testing-library/react-native';
 import ImportColumn from '@components/ImportColumn';
 import ImportSpreadsheetColumns from '@components/ImportSpreadsheetColumns';
 
+import useOnyx from '@hooks/useOnyx';
+
+import {isEmptySpreadsheetColumn} from '@libs/importSpreadsheetUtils';
+
+import CONST from '@src/CONST';
+
 import type {PropsWithChildren} from 'react';
 
 import React from 'react';
@@ -21,7 +27,7 @@ jest.mock('@hooks/useNetwork', () => ({
 }));
 jest.mock('@hooks/useOnyx', () => ({
     __esModule: true,
-    default: () => [{containsHeader: true}],
+    default: jest.fn(),
 }));
 jest.mock('@libs/actions/ImportSpreadsheet', () => ({
     setContainsHeader: jest.fn(),
@@ -44,6 +50,7 @@ jest.mock('@components/Button', () => ({
 describe('ImportSpreadsheetColumns', () => {
     beforeEach(() => {
         jest.mocked(ImportColumn).mockClear();
+        jest.mocked(useOnyx).mockReturnValue([{containsHeader: true}, {status: 'loaded'}]);
     });
 
     it('does not mount empty cards for gaps before a far-right populated column', () => {
@@ -58,6 +65,7 @@ describe('ImportSpreadsheetColumns', () => {
         render(
             <ImportSpreadsheetColumns
                 spreadsheetColumns={spreadsheetColumns}
+                shouldSkipColumn={isEmptySpreadsheetColumn}
                 columnNames={Array.from({length: 16384}, (_, index) => String(index))}
                 importFunction={jest.fn()}
             />,
@@ -79,6 +87,7 @@ describe('ImportSpreadsheetColumns', () => {
         render(
             <ImportSpreadsheetColumns
                 spreadsheetColumns={spreadsheetColumns}
+                shouldSkipColumn={isEmptySpreadsheetColumn}
                 columnNames={['A', 'B', 'C']}
                 importFunction={jest.fn()}
             />,
@@ -89,5 +98,33 @@ describe('ImportSpreadsheetColumns', () => {
         expect(props.map(({columnIndex}) => columnIndex)).toEqual([0, 1]);
         expect(props.at(1)?.column).toEqual(['', '0']);
         expect(props.at(1)?.columnName).toBe('B');
+    });
+
+    it.each([true, false])('keeps blank columns selectable to clear imported fields with headers %s', (containsHeader) => {
+        // Given an import whose blank middle column can explicitly clear existing GL codes.
+        jest.mocked(useOnyx).mockReturnValue([{containsHeader}, {status: 'loaded'}]);
+        const spreadsheetColumns = [
+            ['Travel', 'Meals'],
+            ['', ''],
+            ['true', 'true'],
+        ];
+
+        // When a tag or category import renders without the transaction-only empty-column filter.
+        render(
+            <ImportSpreadsheetColumns
+                spreadsheetColumns={spreadsheetColumns}
+                columnNames={['A', 'B', 'C']}
+                columnRoles={[
+                    {text: 'Name', value: CONST.CSV_IMPORT_COLUMNS.NAME},
+                    {text: 'GL Code', value: CONST.CSV_IMPORT_COLUMNS.GL_CODE},
+                ]}
+                importFunction={jest.fn()}
+            />,
+        );
+
+        // Then users can map the blank column, and all original indexes and values are preserved.
+        const props = jest.mocked(ImportColumn).mock.calls.map(([columnProps]) => columnProps);
+        expect(props.map(({columnIndex}) => columnIndex)).toEqual([0, 1, 2]);
+        expect(props.at(1)).toEqual(expect.objectContaining({column: ['', ''], columnName: 'B', columnIndex: 1}));
     });
 });
