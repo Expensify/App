@@ -37,6 +37,16 @@ const ADMIN_ACCESS_KEY = `${CONST.DOMAIN.EXPENSIFY_ADMIN_ACCESS_PREFIX}${ADMIN_A
 const SECURITY_GROUP_KEY = `${CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}1` as const;
 const OTHER_SECURITY_GROUP_KEY = `${CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}2` as const;
 const DOMAIN_KEY = `${ONYXKEYS.COLLECTION.DOMAIN}${DOMAIN_ACCOUNT_ID}` as const;
+const MERGE_REQUESTS_KEY = `${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${DOMAIN_ACCOUNT_ID}` as const;
+const MERGE_REQUEST = {
+    requestID: 'request-1',
+    requesterAccountID: MEMBER_ACCOUNT_ID,
+    sourceAccountID: MEMBER_ACCOUNT_ID,
+    targetAccountID: OUTSIDER_ACCOUNT_ID,
+    sourceDomainAccountID: DOMAIN_ACCOUNT_ID,
+    targetDomainAccountID: 789,
+    createdAt: '2026-12-01T00:00:00Z',
+};
 const currentUser = {accountID: ADMIN_ACCOUNT_ID, login: `admin@${DOMAIN_NAME}`};
 
 const mockShowCloseAccountModal = jest.fn();
@@ -185,5 +195,45 @@ describe('DomainMembersPage', () => {
 
         // And the selection is cleared
         expect(getTableProps().selectedMembers).toEqual([]);
+    });
+
+    it.each([
+        {
+            description: 'restores member bulk actions',
+            selectedKeys: [String(MEMBER_ACCOUNT_ID), 'merge-request-request-1'],
+            expectedKeys: [String(MEMBER_ACCOUNT_ID)],
+            hasMemberActions: true,
+        },
+        {description: 'clears the effective selection', selectedKeys: ['merge-request-request-1'], expectedKeys: [], hasMemberActions: false},
+        {
+            description: 'preserves another selected request',
+            selectedKeys: [String(MEMBER_ACCOUNT_ID), 'merge-request-request-1', 'merge-request-request-2'],
+            expectedKeys: [String(MEMBER_ACCOUNT_ID), 'merge-request-request-2'],
+            hasMemberActions: false,
+        },
+    ])('should ignore a removed merge request and $description', async ({selectedKeys, expectedKeys, hasMemberActions}) => {
+        // Given selected merge requests and members on the open page
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MERGE_DOMAIN_ACCOUNTS]);
+            await Onyx.set(MERGE_REQUESTS_KEY, {
+                [MERGE_REQUEST.requestID]: MERGE_REQUEST,
+                'request-2': {...MERGE_REQUEST, requestID: 'request-2'},
+            });
+        });
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+        act(() => getTableProps().setSelectedMembers?.(selectedKeys));
+        expect(getTableProps().selectedMembers).toEqual(selectedKeys);
+
+        // When the request is approved, denied or expired in another session
+        await act(async () => {
+            await Onyx.merge(MERGE_REQUESTS_KEY, {[MERGE_REQUEST.requestID]: null});
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then counts and bulk actions use only selections that still exist
+        expect(getTableProps().selectedMembers).toEqual(expectedKeys);
+        const closeAccountOption = getTableProps().bulkActionOptions?.find((option) => option.value === CONST.DOMAIN.MEMBERS.BULK_ACTION_TYPES.CLOSE_ACCOUNT);
+        expect(!!closeAccountOption).toBe(hasMemberActions);
     });
 });

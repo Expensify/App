@@ -222,9 +222,9 @@ export default function DomainMembersTable({
         return localeCompare(item1.name, item2.name) * orderMultiplier;
     };
 
-    const isTableItemInSearch: IsItemInSearchCallback<DomainMembersTableRowData> = (item, searchValue) => {
+    const isTableItemInSearch: IsItemInSearchCallback<DomainMembersTableRowData> = (item, searchValue, filteredData) => {
         if (item.rowType === CONST.DOMAIN.MEMBERS.ROW_TYPE.GROUP_HEADER) {
-            const groupRows = tableData.filter(
+            const groupRows = filteredData.filter(
                 (row): row is DomainMembersMergeRequestRowData | DomainMembersMemberRowData =>
                     row.rowType !== CONST.DOMAIN.MEMBERS.ROW_TYPE.GROUP_HEADER && row.groupOrder === item.groupOrder,
             );
@@ -235,9 +235,17 @@ export default function DomainMembersTable({
         return results.length > 0;
     };
 
-    // The group filter targets members only, so headers and merge-request rows always pass.
+    // Merge requests are independent of security groups, but an empty member section must not hide the no-results state.
     const isTableItemInFilter: IsItemInFilterCallback<DomainMembersTableRowData> | undefined = isItemInFilter
-        ? (item, activeFilters) => (item.rowType === CONST.DOMAIN.MEMBERS.ROW_TYPE.MEMBER ? isItemInFilter(item, activeFilters) : true)
+        ? (item, activeFilters) => {
+              if (item.rowType === CONST.DOMAIN.MEMBERS.ROW_TYPE.MEMBER) {
+                  return isItemInFilter(item, activeFilters);
+              }
+              if (item.rowType === CONST.DOMAIN.MEMBERS.ROW_TYPE.GROUP_HEADER && item.groupOrder === CONST.DOMAIN.MEMBERS.GROUP_ORDER.MEMBERS) {
+                  return memberRows.some((member) => isItemInFilter(member, activeFilters));
+              }
+              return true;
+          }
         : undefined;
 
     const renderTableItem = ({item, index}: ListRenderItemInfo<DomainMembersTableRowData>) => {

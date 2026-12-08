@@ -158,10 +158,14 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
             };
         });
 
+    // Requests can disappear in another session, so only count selections that still have a row.
+    const validKeys = new Set([...members, ...mergeRequests].map((row) => row.keyForList));
+    const visibleSelectedKeys = selectedMembers.filter((key) => validKeys.has(key));
+
     // Merge-request rows share the table's selection, but the bulk actions only apply to members, so split out the selected members
     const memberKeys = new Set(members.map((member) => member.keyForList));
-    const selectedMemberIDs = selectedMembers.filter((key) => memberKeys.has(key));
-    const areAllSelectedRowsMembers = selectedMembers.length > 0 && selectedMemberIDs.length === selectedMembers.length;
+    const selectedMemberIDs = visibleSelectedKeys.filter((key) => memberKeys.has(key));
+    const areAllSelectedRowsMembers = visibleSelectedKeys.length > 0 && selectedMemberIDs.length === visibleSelectedKeys.length;
 
     const showCloseAccountModal = async () => {
         const shouldForceCloseAccount = await showCloseDomainAccountModal(selectedMemberIDs.length);
@@ -260,13 +264,13 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
                 sentryLabel={CONST.SENTRY_LABEL.DOMAIN.MEMBERS.BULK_ACTIONS_DROPDOWN}
                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                 shouldAlwaysShowDropdownMenu
-                customText={translate('workspace.common.selected', {count: selectedMembers.length})}
+                customText={translate('workspace.common.selected', {count: visibleSelectedKeys.length})}
                 size={CONST.BUTTON_SIZE.MEDIUM}
                 onPress={() => null}
                 options={getBulkActionsButtonOptions()}
                 isSplitButton={false}
                 style={shouldDisplayButtonsInSeparateLine && [styles.flexGrow1, styles.mb3]}
-                isDisabled={!selectedMembers.length}
+                isDisabled={!visibleSelectedKeys.length}
                 testID="DomainMembersPage-header-dropdown-menu-button"
                 wrapperStyle={shouldDisplayButtonsInSeparateLine && styles.flexGrow1}
             />
@@ -365,7 +369,7 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
             mergeRequests={mergeRequests}
             headerTitle={translate('domain.members.title')}
             headerContent={getHeaderButtons()}
-            selectedMembers={selectedMembers}
+            selectedMembers={visibleSelectedKeys}
             setSelectedMembers={setSelectedMembers}
             useSelectionModeHeader={selectionModeHeader}
             filterConfig={filterConfig}
