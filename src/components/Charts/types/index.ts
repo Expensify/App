@@ -19,6 +19,9 @@ type ChartSeries = {
     /** Whether the series holds an average, drawn as one horizontal dashed line across the plot */
     isAverage?: boolean;
 
+    /** Writes the label of an average's value pill from its formatted amount, like "$61k daily avg". Left out, "$61k avg". */
+    formatAverageLabel?: (formattedValue: string) => string;
+
     /** Set on a stacked bar chart's series: the stack the series is a segment of. Series sharing it are stacked in drawing order, bottom first. */
     stackIndex?: number;
 

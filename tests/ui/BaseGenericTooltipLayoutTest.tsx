@@ -78,7 +78,7 @@ function getWrapperLeft(): number {
     if (!isViewStyle(style)) {
         throw new Error('The tooltip wrapper has no style');
     }
-    return Number(StyleSheet.flatten(style).left);
+    return Number(StyleSheet.flatten(style)?.left);
 }
 
 describe('BaseGenericTooltip layout on native', () => {
