@@ -75,6 +75,7 @@ import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {
+    BankAccountList,
     Locale,
     Login,
     OnyxInputOrEntry,
@@ -237,6 +238,7 @@ type GetAlternateTextConfig = {
     localeCompare?: LocaleContextProps['localeCompare'];
     formatPhoneNumber?: LocaleContextProps['formatPhoneNumber'];
     rules: OnyxCollection<Rule>;
+    bankAccountList?: OnyxEntry<BankAccountList>;
     splitAndTrackTransactions?: Transaction[];
 };
 
@@ -283,6 +285,7 @@ function getAlternateText(
         localeCompare,
         formatPhoneNumber,
         rules,
+        bankAccountList,
         splitAndTrackTransactions,
     }: GetAlternateTextConfig,
 ) {
@@ -335,6 +338,7 @@ function getAlternateText(
                 convertToDisplayString,
                 convertToDisplayStringWithoutCurrency: convertToDisplayStringWithoutCurrency ?? fallbackConvertToDisplayStringWithoutCurrency,
                 rules,
+                bankAccountList,
                 lastActionTransaction: splitOrTrackTransactionID ? splitAndTrackTransactions?.find((transaction) => transaction.transactionID === splitOrTrackTransactionID) : undefined,
             });
         }
@@ -942,19 +946,40 @@ function hasEnabledOptions(options: PolicyCategories | PolicyTag[] | null | unde
     return Object.values(options).some(isOptionEnabled);
 }
 
+type SelectedReportKeys = {
+    accountIDs: Set<number>;
+    reportIDs: Set<string>;
+};
+
+/**
+ * Collects the non-empty accountIDs and reportIDs of the selected options, so each report option can be checked in O(1).
+ */
+function getSelectedReportKeys(selectedOptions: ReadonlyArray<Partial<SearchOptionData>>): SelectedReportKeys {
+    const accountIDs = new Set<number>();
+    const reportIDs = new Set<string>();
+    for (const option of selectedOptions) {
+        if (option.accountID) {
+            accountIDs.add(option.accountID);
+        }
+        if (option.reportID) {
+            reportIDs.add(option.reportID);
+        }
+    }
+    return {accountIDs, reportIDs};
+}
+
 /**
  * Checks if a report option is selected based on matching accountID or reportID.
  *
  * @param reportOption - The report option to be checked.
- * @param selectedOptions - Array of selected options to compare with.
+ * @param selectedReportKeys - The accountIDs and reportIDs of the selected options, from getSelectedReportKeys.
  * @returns true if the report option matches any of the selected options by accountID or reportID, false otherwise.
  */
-function isReportSelected(reportOption: SearchOptionData, selectedOptions: ReadonlyArray<Partial<SearchOptionData>>) {
-    if (!selectedOptions || selectedOptions.length === 0) {
-        return false;
-    }
-
-    return selectedOptions.some((option) => (option.accountID && option.accountID === reportOption.accountID) || (option.reportID && option.reportID === reportOption.reportID));
+function isReportSelected(reportOption: SearchOptionData, selectedReportKeys: SelectedReportKeys) {
+    return (
+        (reportOption.accountID !== undefined && selectedReportKeys.accountIDs.has(reportOption.accountID)) ||
+        (reportOption.reportID !== undefined && selectedReportKeys.reportIDs.has(reportOption.reportID))
+    );
 }
 
 function processReport(
@@ -2199,6 +2224,7 @@ function prepareReportOptionsForDisplay(
         formatPhoneNumber?: LocaleContextProps['formatPhoneNumber'];
         transactionThreadIDs?: Record<string, string | undefined>;
         lastActions: Record<string, ReportAction> | undefined;
+        bankAccountList?: OnyxEntry<BankAccountList>;
     },
     conciergeReportID: string | undefined,
     sortedActions: Record<string, ReportAction[]> | undefined,
@@ -2231,10 +2257,12 @@ function prepareReportOptionsForDisplay(
         formatPhoneNumber,
         transactionThreadIDs,
         lastActions,
+        bankAccountList,
         splitAndTrackTransactions,
     } = config;
 
     const validOptions: Array<SearchOption<Report>> = [];
+    const selectedReportKeys = getSelectedReportKeys(selectedOptions);
 
     const preferRecentExpenseReports = action === CONST.IOU.ACTION.CREATE;
 
@@ -2260,6 +2288,7 @@ function prepareReportOptionsForDisplay(
         localeCompare,
         formatPhoneNumber,
         translate,
+        bankAccountList,
     ]);
 
     for (let i = 0; i < options.length; i++) {
@@ -2309,11 +2338,12 @@ function prepareReportOptionsForDisplay(
                     localeCompare,
                     formatPhoneNumber,
                     rules,
+                    bankAccountList,
                     splitAndTrackTransactions,
                 },
             ),
         );
-        const isSelected = isReportSelected(option, selectedOptions);
+        const isSelected = isReportSelected(option, selectedReportKeys);
 
         let isOptionUnread = option.isUnread;
         if (shouldUnreadBeBold) {
@@ -2412,6 +2442,7 @@ function getValidOptions(
         sortedActions,
         transactionThreadIDs,
         lastActions,
+        bankAccountList,
         currentUserLogin,
         localeCompare,
         isTrackIntentUser,
@@ -2553,6 +2584,7 @@ function getValidOptions(
                     formatPhoneNumber,
                     transactionThreadIDs,
                     lastActions,
+                    bankAccountList,
                 },
                 conciergeReportID,
                 sortedActions,
@@ -2587,6 +2619,7 @@ function getValidOptions(
                 formatPhoneNumber,
                 transactionThreadIDs,
                 lastActions,
+                bankAccountList,
             },
             conciergeReportID,
             sortedActions,
@@ -2617,6 +2650,7 @@ function getValidOptions(
                 formatPhoneNumber,
                 transactionThreadIDs,
                 lastActions,
+                bankAccountList,
             },
             conciergeReportID,
             sortedActions,
@@ -2804,6 +2838,7 @@ type SearchOptionsConfig = {
     /** @see GetValidReportsConfig['getReportByID'] */
     getReportByID: GetOptionsConfig['getReportByID'];
     rules: OnyxCollection<Rule>;
+    bankAccountList?: OnyxEntry<BankAccountList>;
 };
 
 /**
@@ -2847,6 +2882,7 @@ function getSearchOptions({
     convertToDisplayString,
     convertToDisplayStringWithoutCurrency,
     rules,
+    bankAccountList,
 }: SearchOptionsConfig): OptionsResult {
     const optionList = getValidOptions(
         options,
@@ -2893,6 +2929,7 @@ function getSearchOptions({
             excludeFromSuggestionsOnly,
             isTrackIntentUser,
             getReportByID,
+            bankAccountList,
         },
         {translate, formatPhoneNumber},
         rules,

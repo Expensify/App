@@ -36,7 +36,6 @@ jest.mock('@userActions/User', () => ({
     updateCustomStatus: jest.fn(),
 }));
 jest.mock('@hooks/useAutoFocusInput', () => () => ({inputCallbackRef: jest.fn(), inputRef: {current: null}}));
-jest.mock('@components/HeaderWithBackButton', () => () => null);
 jest.mock(
     '@components/ScreenWrapper',
     () =>
