@@ -21,8 +21,10 @@ describe('CopyableTextField', () => {
             />,
         );
 
-        // Then the text holding the value is masked, so session recordings don't capture the secret
+        // Then the text holding the value is masked, and its label stays empty so it doesn't carry the secret (FullStory
+        // records labels as they are), and screen readers read the text itself
         expect(screen.getByText(TOKEN).props.fsClass).toBe(CONST.FULLSTORY.CLASS.MASK);
+        expect(screen.getByText(TOKEN).props.accessibilityLabel).toBe('');
     });
 
     it('leaves a public value without a class', () => {
@@ -30,7 +32,8 @@ describe('CopyableTextField', () => {
         // When the field renders without a class
         render(<CopyableTextField value={TOKEN} />);
 
-        // Then the text sets no class and follows its container
+        // Then the text sets no class and follows its container, and is labeled with its value
         expect(screen.getByText(TOKEN).props.fsClass).toBeUndefined();
+        expect(screen.getByText(TOKEN).props.accessibilityLabel).toBe(TOKEN);
     });
 });

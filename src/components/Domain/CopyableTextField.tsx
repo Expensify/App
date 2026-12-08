@@ -5,6 +5,7 @@ import Text from '@components/Text';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useRecordableAccessibilityLabel from '@hooks/useRecordableAccessibilityLabel';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -39,6 +40,8 @@ function CopyableTextField({value, isLoading = false, style, textStyle, shouldDi
     const {translate} = useLocalize();
 
     const [expanded, setExpanded] = useState(false);
+    // On Android, Text labels itself with its string children, which FullStory records even when the text is masked
+    const valueAccessibilityLabel = useRecordableAccessibilityLabel(value ?? '', forwardedFSClass);
     const icons = useMemoizedLazyExpensifyIcons(['DownArrow', 'UpArrow']);
 
     return (
@@ -52,6 +55,7 @@ function CopyableTextField({value, isLoading = false, style, textStyle, shouldDi
                             style={[styles.copyableTextField, textStyle]}
                             numberOfLines={!shouldDisplayShowMoreButton || expanded ? undefined : 4}
                             fsClass={forwardedFSClass}
+                            accessibilityLabel={valueAccessibilityLabel}
                         >
                             {value ?? ''}
                         </Text>
