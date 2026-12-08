@@ -41,7 +41,7 @@ function getRepoRoot(): string {
 // Filepath constants
 const ROOT_DIR = getRepoRoot();
 const PACKAGE_JSON_PATH = path.resolve(ROOT_DIR, 'package.json');
-const BUILD_GRADLE_PATH = path.resolve(ROOT_DIR, 'android/app/build.gradle');
+const BUILD_GRADLE_PATH = path.resolve(ROOT_DIR, 'android/app/build.gradle.kts');
 const PLIST_PATH = path.resolve(ROOT_DIR, 'ios/NewExpensify/Info.plist');
 const PLIST_PATH_NSE = path.resolve(ROOT_DIR, 'ios/NotificationServiceExtension/Info.plist');
 const PLIST_PATH_SHARE = path.resolve(ROOT_DIR, 'ios/ShareViewController/Info.plist');
@@ -88,14 +88,14 @@ async function updateAndroid(version: string) {
         const versionNamePattern = '([0-9.-]*)';
         const versionCodePattern = '([0-9]*)';
         const updateBuildGradle = async () => {
-            // build.gradle versions will be prefixed with '10' due to previous versioning
+            // build.gradle.kts versions will be prefixed with '10' due to previous versioning
             const versionCode = generateAndroidVersionCode(version, '10');
 
             console.log(`Updating ${BUILD_GRADLE_PATH}:`, {version, versionCode});
             const fileContent = await fs.readFile(BUILD_GRADLE_PATH, {encoding: 'utf8'});
             const updatedContent = fileContent
-                .replace(new RegExp(`versionName "${versionNamePattern}"`), `versionName "${version}"`)
-                .replace(new RegExp(`versionCode ${versionCodePattern}`), `versionCode ${versionCode}`);
+                .replace(new RegExp(`versionName = "${versionNamePattern}"`), `versionName = "${version}"`)
+                .replace(new RegExp(`versionCode = ${versionCodePattern}`), `versionCode = ${versionCode}`);
             await fs.writeFile(BUILD_GRADLE_PATH, updatedContent, {encoding: 'utf8'});
             console.log(`Updated ${BUILD_GRADLE_PATH}`);
         };

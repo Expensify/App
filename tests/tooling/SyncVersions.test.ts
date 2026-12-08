@@ -138,8 +138,8 @@ function setUpFixture(appVersion: string, mobileExpensifyVersion: string, fullSy
         });
         fs.mkdirSync(path.join(workingDir, 'android/app'), {recursive: true});
         fs.writeFileSync(
-            path.join(workingDir, 'android/app/build.gradle'),
-            ['android {', '    defaultConfig {', `        versionCode 1009031000`, `        versionName "${appVersion}"`, '    }', '}', ''].join('\n'),
+            path.join(workingDir, 'android/app/build.gradle.kts'),
+            ['android {', '    defaultConfig {', `        versionCode = 1009031000`, `        versionName = "${appVersion}"`, '    }', '}', ''].join('\n'),
         );
         for (const target of ['NewExpensify', 'NotificationServiceExtension', 'ShareViewController']) {
             fs.mkdirSync(path.join(workingDir, 'ios', target), {recursive: true});
@@ -334,9 +334,9 @@ describeMacOS('syncVersions.sh sync (full version)', () => {
 
         expect(readVersion(path.join(appDir, 'package.json'))).toBe('9.3.11-48');
 
-        const buildGradle = fs.readFileSync(path.join(appDir, 'android/app/build.gradle'), {encoding: 'utf-8'});
-        expect(buildGradle).toContain('versionName "9.3.11-48"');
-        expect(buildGradle).toContain('versionCode 1009031148');
+        const buildGradle = fs.readFileSync(path.join(appDir, 'android/app/build.gradle.kts'), {encoding: 'utf-8'});
+        expect(buildGradle).toContain('versionName = "9.3.11-48"');
+        expect(buildGradle).toContain('versionCode = 1009031148');
 
         for (const target of ['NewExpensify', 'NotificationServiceExtension', 'ShareViewController']) {
             const plist = path.join(appDir, 'ios', target, 'Info.plist');

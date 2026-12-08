@@ -13,14 +13,14 @@ await mock.module('fs/promises', () => ({...memfsFs.promises, default: memfsFs.p
 // Must be imported after the mock.module() calls above so it picks up the mocked filesystem.
 const {generateAndroidVersionCode, updateAndroid} = await import('../../scripts/bumpVersion');
 
-const BUILD_GRADLE_PATH = path.resolve(__dirname, '../../android/app/build.gradle');
+const BUILD_GRADLE_PATH = path.resolve(__dirname, '../../android/app/build.gradle.kts');
 const ANDROID_MANIFEST_PATH = path.resolve(__dirname, '../../Mobile-Expensify/Android/AndroidManifest.xml');
 
 const mockBuildGradle = `
     android {
         defaultConfig {
-            versionCode 1000001479
-            versionName "1.0.1-47"
+            versionCode = 1000001479
+            versionName = "1.0.1-47"
         }
     }
 `;
@@ -63,8 +63,8 @@ describe('BumpVersion', () => {
                 `
     android {
         defaultConfig {
-            versionCode 1001000147
-            versionName "1.0.1-47"
+            versionCode = 1001000147
+            versionName = "1.0.1-47"
         }
     }
 `,
@@ -81,8 +81,8 @@ describe('BumpVersion', () => {
                 `
     android {
         defaultConfig {
-            versionCode 1001000100
-            versionName "1.0.1-0"
+            versionCode = 1001000100
+            versionName = "1.0.1-0"
         }
     }
 `,
@@ -99,8 +99,8 @@ describe('BumpVersion', () => {
                 `
     android {
         defaultConfig {
-            versionCode 1010996688
-            versionName "10.99.66-88"
+            versionCode = 1010996688
+            versionName = "10.99.66-88"
         }
     }
 `,

@@ -19665,7 +19665,7 @@ function getRepoRoot() {
 }
 var ROOT_DIR = getRepoRoot();
 var PACKAGE_JSON_PATH = path.resolve(ROOT_DIR, "package.json");
-var BUILD_GRADLE_PATH = path.resolve(ROOT_DIR, "android/app/build.gradle");
+var BUILD_GRADLE_PATH = path.resolve(ROOT_DIR, "android/app/build.gradle.kts");
 var PLIST_PATH = path.resolve(ROOT_DIR, "ios/NewExpensify/Info.plist");
 var PLIST_PATH_NSE = path.resolve(ROOT_DIR, "ios/NotificationServiceExtension/Info.plist");
 var PLIST_PATH_SHARE = path.resolve(ROOT_DIR, "ios/ShareViewController/Info.plist");
@@ -19699,7 +19699,7 @@ async function updateAndroid(version) {
       const versionCode = generateAndroidVersionCode(version, "10");
       console.log(`Updating ${BUILD_GRADLE_PATH}:`, { version, versionCode });
       const fileContent = await fs.readFile(BUILD_GRADLE_PATH, { encoding: "utf8" });
-      const updatedContent = fileContent.replace(new RegExp(`versionName "${versionNamePattern}"`), `versionName "${version}"`).replace(new RegExp(`versionCode ${versionCodePattern}`), `versionCode ${versionCode}`);
+      const updatedContent = fileContent.replace(new RegExp(`versionName = "${versionNamePattern}"`), `versionName = "${version}"`).replace(new RegExp(`versionCode = ${versionCodePattern}`), `versionCode = ${versionCode}`);
       await fs.writeFile(BUILD_GRADLE_PATH, updatedContent, { encoding: "utf8" });
       console.log(`Updated ${BUILD_GRADLE_PATH}`);
     };
