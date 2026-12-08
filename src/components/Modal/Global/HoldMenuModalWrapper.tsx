@@ -12,7 +12,7 @@ import {waitForMenuToHide} from '@libs/actions/Modal';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 
 import type {ModalProps} from './ModalContext';
 
@@ -67,11 +67,15 @@ function HoldMenuModalWrapper({
         onConfirm,
     });
 
+    // Set at the press, because a second press can come before React re-renders with isVisible false
+    const hasChosenRef = useRef(false);
+
     const choose = (full: boolean) => {
         // A press while the modal is already hiding would run the choice a second time
-        if (!isVisible) {
+        if (!isVisible || hasChosenRef.current) {
             return;
         }
+        hasChosenRef.current = true;
         onSubmit(full);
     };
 
