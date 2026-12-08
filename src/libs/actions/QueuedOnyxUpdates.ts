@@ -108,11 +108,12 @@ function flushQueue(): Promise<void> {
             throw error;
         });
     // The catch above already logs a failure, and a reader only needs to know that the flush stopped writing.
-    applyingFlushPromise = flush.catch(() => {});
+    // SequentialQueue doesn't wait for a flush before starting the next one, and a later flush can finish first, so readers wait for all of them.
+    applyingFlushPromise = Promise.all([applyingFlushPromise, flush.catch(() => {})]).then(() => {});
     return flush;
 }
 
-/** Settles once the last flushQueue() stopped writing to Onyx. Subscribers have seen its values by then. */
+/** Settles once every flushQueue() call so far stopped writing to Onyx. Subscribers have seen their values by then. */
 function getApplyingFlushPromise(): Promise<void> {
     return applyingFlushPromise;
 }

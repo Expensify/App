@@ -160,6 +160,42 @@ describe('OnyxUpdatesTest', () => {
         await retry;
     });
 
+    it('waits for an earlier flush that is still writing a collection replacement when a later flush finishes first', async () => {
+        // Given a flush with a collection replacement is still writing when a later flush starts and finishes.
+        await registerReportActionsPagination();
+        const collection = ONYXKEYS.COLLECTION.REPORT_ACTIONS;
+        const key = `${collection}1` as const;
+        const action = {reportActionID: '5', actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, created: '2026-08-21 12:00:00.000'};
+        const items = {[action.reportActionID]: action};
+        let releaseFirstFlush: () => void = () => {};
+        const updateSpy = jest.spyOn(Onyx, 'update').mockReturnValueOnce(
+            new Promise<void>((resolve) => {
+                releaseFirstFlush = resolve;
+                releaseHeldApply = resolve;
+            }),
+        );
+        await queueOnyxUpdates([{onyxMethod: Onyx.METHOD.SET_COLLECTION, key: collection, value: {}}]);
+        const firstFlush = flushQueue();
+        await queueOnyxUpdates([{onyxMethod: Onyx.METHOD.MERGE, key, value: items}]);
+        await flushQueue();
+
+        // When a newest-page response arrives while only the later flush has finished.
+        const request = {command: WRITE_COMMANDS.OPEN_REPORT, resourceID: '1', isPaginated: true as const, liveTailRequestID: 'jump', data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}};
+        const response = {jsonCode: 200, hasNewerActions: false, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: items}]};
+        let hasPageBeenBuilt = false;
+        const page = Pagination(Promise.resolve(response), request, true).then(() => {
+            hasPageBeenBuilt = true;
+        });
+        await waitForBatchedUpdates();
+
+        // Then the middleware keeps waiting for the earlier replacement, and builds the page once it lands.
+        expect(hasPageBeenBuilt).toBe(false);
+        releaseFirstFlush();
+        await firstFlush;
+        await page;
+        updateSpy.mockRestore();
+    });
+
     it('applies Airship Onyx updates correctly', () => {
         const reportID = NumberUtils.rand64();
         const reportActionID = NumberUtils.rand64();
