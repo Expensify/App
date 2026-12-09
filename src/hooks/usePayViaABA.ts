@@ -114,7 +114,8 @@ function usePayViaABA() {
     };
 
     const payAllMatchingReportsViaABA = (jsonQuery: SearchQueryString, policy: OnyxEntry<Policy>) => {
-        payIfAllowed(policy, () => payViaABAOnSearch(jsonQuery));
+        // The export download modal opens as soon as the payment starts, so we wait for the menu to close first
+        payIfAllowed(policy, () => deferModalPresentationAfterPopoverDismiss(() => payViaABAOnSearch(jsonQuery)));
     };
 
     // An ABA file pays from one workspace's withdrawal account
