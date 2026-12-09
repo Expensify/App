@@ -320,6 +320,49 @@ describe('DynamicWorkspaceWorkflowsApprovalsExpensesFromPage', () => {
 
         // Then hidden staff do not prevent the empty state
         expect(jest.mocked(ApproverSelectionList).mock.lastCall?.[0].shouldShowListEmptyContent).toBe(true);
+        await pressSave();
+        expect(Navigation.goBack).toHaveBeenCalledTimes(1);
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
+
+    it.each(['typed invitation', 'contact'])('stages a selected %s when all workspace employees are hidden staff', async (inviteSource) => {
+        // Given no visible employees and an ordinary non-member returned by search
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+                ...buildPolicy(),
+                employeeList: Object.fromEntries(STAFF_EMAILS.map((email) => [email, {email}])),
+            });
+        });
+        const invitee: OptionData = {
+            keyForList: INVITEE_EMAIL,
+            login: INVITEE_EMAIL,
+            text: INVITEE_EMAIL,
+            accountID: INVITEE_ACCOUNT_ID,
+            icons: [{source: 'avatar', id: INVITEE_ACCOUNT_ID, type: CONST.ICON_TYPE_AVATAR}],
+        };
+        jest.mocked(usePersonalDetailSearchSelector).mockReturnValue(
+            buildSearchSelector(INVITEE_EMAIL, inviteSource === 'contact' ? [invitee] : [], inviteSource === 'typed invitation' ? invitee : null),
+        );
+        await renderPage(CONST.APPROVAL_WORKFLOW.ACTION.CREATE, [], {isInitialFlow: true});
+        expect(jest.mocked(ApproverSelectionList).mock.lastCall?.[0].shouldShowListEmptyContent).toBe(true);
+
+        // When selecting the only invitee, removing them, and selecting them again
+        await selectMember(INVITEE_EMAIL);
+        expect(jest.mocked(ApproverSelectionList).mock.lastCall?.[0].shouldShowListEmptyContent).toBe(false);
+        await act(async () => {
+            jest.mocked(ApproverSelectionList).mock.lastCall?.[0].onSelectApprover?.([]);
+        });
+        await waitForBatchedUpdatesWithAct();
+        expect(jest.mocked(ApproverSelectionList).mock.lastCall?.[0].shouldShowListEmptyContent).toBe(true);
+        await selectMember(INVITEE_EMAIL);
+        await pressSave();
+
+        // Then submission opens invitations and stages the invitee instead of closing the picker
+        expect(Navigation.goBack).not.toHaveBeenCalled();
+        expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+        const workflow = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
+        expect(workflow?.pendingInviteMembers?.map((member) => member.email)).toEqual([INVITEE_EMAIL]);
+        await expect(getOnyxValue(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MEMBERS_DRAFT}${POLICY_ID}`)).resolves.toEqual({[INVITEE_EMAIL]: INVITEE_ACCOUNT_ID});
     });
 
     it('warns before moving everyone into a new workflow and adds the last member once confirmed', async () => {

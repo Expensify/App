@@ -132,8 +132,6 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
         shouldHideDynamicExternalWorkflowPeople(policy);
     const isInitialCreationFlow = approvalWorkflow?.action === CONST.APPROVAL_WORKFLOW.ACTION.CREATE && approvalWorkflow?.isInitialFlow;
     const eligibleEmployees = getEligibleApprovalWorkflowEmployees(policy?.employeeList, shouldFilterOutExpensifyTeam);
-    const hasAnyEligibleMember = eligibleEmployees.length > 0;
-    const shouldShowListEmptyContent = !hasAnyEligibleMember;
     const isCreateAction = approvalWorkflow?.action === CONST.APPROVAL_WORKFLOW.ACTION.CREATE;
     const policyMemberEmailsToAccountIDs = getMemberAccountIDsForWorkspace(policy?.employeeList, employeeAndApprovalMembersPersonalDetails);
 
@@ -234,6 +232,7 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
             });
     })();
 
+    const shouldShowListEmptyContent = eligibleEmployees.length === 0 && selectedMembers.length === 0;
     const workflowApprovers = approvalWorkflow?.approvers;
 
     // Derive available members live from policy.employeeList instead of approvalWorkflow.availableMembers,
