@@ -16524,7 +16524,6 @@ describe('ReportUtils', () => {
             const joinRequestReportAction: ReportAction = {
                 ...createRandomReportAction(50400),
                 originalMessage: {
-                    // @ts-expect-error -- empty choice intentionally models an incomplete legacy join request.
                     choice: '',
                     policyID: '1',
                 },
@@ -20907,7 +20906,6 @@ describe('ReportUtils', () => {
             const joinRequestReportAction = createMock<ReportAction>({
                 ...createRandomReportAction(50500),
                 originalMessage: {
-                    // @ts-expect-error pending join requests use an empty choice until the admin responds
                     choice: '',
                     policyID,
                 },
