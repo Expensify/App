@@ -1,3 +1,4 @@
+import useShouldUseFlatNavigationBar from '@components/Navigation/FlatNavigationBar/useShouldUseFlatNavigationBar';
 import type {SearchQueryJSON} from '@components/Search/types';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -57,7 +58,11 @@ function useSearchKeyParam(currentSearchQueryJSON: SearchQueryJSON | undefined, 
     const [searchFilters] = useOnyx(ONYXKEYS.SEARCH_FILTERS);
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
 
-    const suggestedSearchKeys = ObjectUtils.typedKeys(suggestedSearches);
+    const shouldUseFlatNavigationBar = useShouldUseFlatNavigationBar();
+
+    // Only the flat navigation bar lists My reports. Everywhere else its query is a filtered Reports search, so the
+    // Reports tab stays selected and the query can still be saved.
+    const suggestedSearchKeys = ObjectUtils.typedKeys(suggestedSearches).filter((searchKey) => shouldUseFlatNavigationBar || searchKey !== CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
     const savedSearchIDs = Object.keys(savedSearches ?? {});
 
     const getSearchKeyForQuery = (queryJSON: SearchQueryJSON | undefined) => {

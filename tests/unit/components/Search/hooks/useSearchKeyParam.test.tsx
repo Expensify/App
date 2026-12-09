@@ -31,6 +31,7 @@ type FocusedScreen = {name: string; params: {searchKey?: string}};
 
 let mockFocusedScreen: FocusedScreen | undefined;
 let mockAccountID = 1;
+let mockShouldUseFlatNavigationBar = false;
 const mockUseOnyx = jest.fn<[unknown], [key: string]>();
 
 // Mirrors `CommonActions.setParams`, which merges into the focused route's params, so that a param the hook
@@ -68,6 +69,11 @@ jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
     default: () => ({accountID: mockAccountID}),
 }));
 
+jest.mock('@components/Navigation/FlatNavigationBar/useShouldUseFlatNavigationBar', () => ({
+    __esModule: true,
+    default: () => mockShouldUseFlatNavigationBar,
+}));
+
 function mockSearchScreenFocused({searchKey}: {searchKey?: string} = {}) {
     mockFocusedScreen = {name: SCREENS.SEARCH.ROOT, params: {searchKey}};
 }
@@ -101,6 +107,7 @@ describe('useSearchKeyParam', () => {
     beforeEach(() => {
         mockFocusedScreen = undefined;
         mockAccountID = 1;
+        mockShouldUseFlatNavigationBar = false;
         mockUseOnyx.mockReset();
         // `mockClear`, not `mockReset`: the latter would strip the merge implementation.
         mockSetParams.mockClear();
@@ -196,7 +203,8 @@ describe('useSearchKeyParam', () => {
         });
 
         it('resolves reports from the user to My reports and reports from anyone else to Reports', () => {
-            // Given the suggested searches of a signed in user, whose My reports keeps only their reports
+            // Given the flat navigation bar, which lists My reports, and the suggested searches of a signed in user
+            mockShouldUseFlatNavigationBar = true;
             const suggestedSearches = getSuggestedSearches(42);
             mockSearchScreenFocused();
 
@@ -210,6 +218,36 @@ describe('useSearchKeyParam', () => {
             // Then only the user's own reports carry the My reports name, since the similar-search hash ignores the submitter
             expect(keyForUser).toBe(CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
             expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.REPORTS);
+        });
+
+        it('resolves reports from the user to Reports where no menu lists My reports', () => {
+            // Given a layout without the flat navigation bar, whose Spend menu and type tabs have no My reports
+            const suggestedSearches = getSuggestedSearches(42);
+            mockSearchScreenFocused();
+
+            // When the current search lists reports from the user
+            const {result} = renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), suggestedSearches), {
+                initialProps: `type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} from:42`,
+            });
+
+            // Then it is a filtered Reports search, so the Reports tab stays selected and the query differs from its default and can be saved
+            expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.REPORTS);
+            expect(result.current.currentDefaultSearchQueryJSON?.hash).toBe(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.REPORTS].hash);
+        });
+
+        it('replaces a My reports key in the route where no menu lists My reports', () => {
+            // Given a link to My reports opened on a layout without the flat navigation bar
+            const suggestedSearches = getSuggestedSearches(42);
+            mockSearchScreenFocused({searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS});
+
+            // When the hook resolves the key of the search
+            const {result} = renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), suggestedSearches), {
+                initialProps: `type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} from:42`,
+            });
+
+            // Then the key no menu can select is dropped for Reports, in the hook and in the route
+            expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.REPORTS);
+            expect(getRouteSearchKey()).toBe(CONST.SEARCH.SEARCH_KEYS.REPORTS);
         });
 
         it('is undefined when the type has no generic key and nothing matches', () => {
