@@ -52,7 +52,7 @@ function EscapeHandler() {
         shouldRenderSecondaryOverlayForRHPOnWideRHP,
         shouldRenderSecondaryOverlayForRHPOnSuperWideRHP,
         shouldRenderTertiaryOverlay,
-        wideRHPOnNarrowRHPRouteKey,
+        wideRHPCountAboveNarrowRHP,
     } = useWideRHPState();
 
     useEffect(() => {
@@ -68,7 +68,12 @@ function EscapeHandler() {
                     return;
                 }
 
-                if (shouldRenderSecondaryOverlayForWideRHP || !!wideRHPOnNarrowRHPRouteKey) {
+                if (wideRHPCountAboveNarrowRHP > 0) {
+                    Navigation.closeRHPFlow(wideRHPCountAboveNarrowRHP);
+                    return;
+                }
+
+                if (shouldRenderSecondaryOverlayForWideRHP) {
                     Navigation.closeRHPFlow();
                     return;
                 }
@@ -108,7 +113,7 @@ function EscapeHandler() {
     }, [
         modal?.disableDismissOnEscape,
         modal?.willAlertModalBecomeVisible,
-        wideRHPOnNarrowRHPRouteKey,
+        wideRHPCountAboveNarrowRHP,
         shouldRenderSecondaryOverlayForRHPOnSuperWideRHP,
         shouldRenderSecondaryOverlayForRHPOnWideRHP,
         shouldRenderSecondaryOverlayForWideRHP,

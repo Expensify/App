@@ -29,7 +29,10 @@ type WideRHPStateContextType = {
     // Whether the currently focused route is inside the super wide RHP set
     isSuperWideRHPFocused: boolean;
 
-    // Key of the focused card when it is wide or super wide and sits on a narrow one, so dismissing it should reveal that card
+    // Number of RHP screens with the focused screen's width stacked on a narrow one, so dismissing them should reveal that screen
+    wideRHPCountAboveNarrowRHP: number;
+
+    // Key of the focused screen when it is wide or super wide and sits right on a narrow RHP screen, so it closes without animation like it opened
     wideRHPOnNarrowRHPRouteKey: string | undefined;
 };
 
