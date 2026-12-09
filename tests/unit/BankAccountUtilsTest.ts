@@ -1513,12 +1513,12 @@ describe('BankAccountUtils', () => {
                 pendingAction,
             });
 
-        it('returns true when Wise asked for more info', () => {
-            // Given an account whose Wise onboarding is waiting on more info Wise asked for
-            const bankAccount = createBankAccount(CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED);
+        it.each([CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED])('returns true when the onboarding status is %s', (status) => {
+            // Given an account whose Wise onboarding waits on the admin, for more info Wise asked for or for the direct-debit authorization
+            const bankAccount = createBankAccount(status);
 
-            // When checking whether the admin has to send Wise more info
-            // Then it does, so the Wallet row and the Home task prompt the admin
+            // When checking whether the admin has to act on Wise's page
+            // Then it does, so the Wallet row and the Home task send the admin to the status page, which opens the right page
             expect(isWiseOnboardingMoreInfoNeeded(bankAccount)).toBe(true);
         });
 

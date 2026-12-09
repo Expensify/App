@@ -294,7 +294,7 @@ import type WalletStatement from './WalletStatement';
 import type WalletTerms from './WalletTerms';
 import type WalletTransfer from './WalletTransfer';
 import type WiseBankAccountFields from './WiseBankAccountFields';
-import type {WiseKYCReviewEmbeddedLink} from './WiseKYCReview';
+import type {WiseEmbeddedLink} from './WiseKYCReview';
 import type WiseOnboardingUnsavedPages from './WiseOnboardingUnsavedPages';
 import type WiseQuote from './WiseQuote';
 import type WiseQuoteRequired from './WiseQuoteRequired';
@@ -551,7 +551,7 @@ export type {
     ShareTempFile,
     CorpayFields,
     WiseBankAccountFields,
-    WiseKYCReviewEmbeddedLink,
+    WiseEmbeddedLink,
     WiseOnboardingUnsavedPages,
     WiseQuote,
     WiseQuoteRequired,

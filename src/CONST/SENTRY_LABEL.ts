@@ -190,6 +190,9 @@ const SENTRY_LABEL = {
     WISE_MORE_INFO_NEEDED: {
         CONTINUE: 'WiseMoreInfoNeeded-Continue',
     },
+    WISE_DIRECT_DEBIT_REQUIRED: {
+        CONTINUE: 'WiseDirectDebitRequired-Continue',
+    },
     WISE_ONBOARDING_IN_REVIEW: {
         CHAT_WITH_CONCIERGE: 'WiseOnboardingInReview-ChatWithConcierge',
         DONE: 'WiseOnboardingInReview-Done',

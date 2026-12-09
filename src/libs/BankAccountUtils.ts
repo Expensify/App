@@ -428,10 +428,12 @@ function isWiseOnboardingAwaitingDecision(bankAccount: OnyxEntry<OnyxTypes.BankA
     return bankAccount?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && bankAccount?.accountData?.additionalData?.wise?.status === CONST.WISE.ONBOARDING_STATUS.IN_REVIEW;
 }
 
-/** Whether Wise needs more info from the admin on its own form before it can decide on the submitted business */
+/** Whether Wise waits on the admin on one of its own pages, for more info on the submitted business or for the authorization to debit the bank account */
 function isWiseOnboardingMoreInfoNeeded(bankAccount: OnyxEntry<Pick<OnyxTypes.BankAccount, 'accountData' | 'pendingAction'>>): boolean {
+    const status = bankAccount?.accountData?.additionalData?.wise?.status;
     return (
-        bankAccount?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && bankAccount?.accountData?.additionalData?.wise?.status === CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED
+        bankAccount?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&
+        (status === CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED || status === CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED)
     );
 }
 

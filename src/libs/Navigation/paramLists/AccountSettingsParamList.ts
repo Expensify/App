@@ -204,8 +204,11 @@ type AccountSettingsParamList = {
     [SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_ONBOARDING_STATUS]: {
         bankAccountID: string;
 
-        /** How Wise's hosted KYC form ended, which Wise adds when it redirects back to this page */
+        /** How Wise's hosted page ended, which Wise adds when it redirects back to this page */
         status?: string;
+
+        /** The payment instrument Wise created when the admin authorized direct debit on its hosted page, under the name Wise gives it in the redirect */
+        paymentInstrumentId?: string;
     };
     [SCREENS.SETTINGS.WALLET.EDIT_BANK_ACCOUNT_NICKNAME]: {
         bankAccountID: string;

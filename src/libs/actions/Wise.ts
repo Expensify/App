@@ -1,10 +1,11 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
-import {read} from '@libs/API';
-import {READ_COMMANDS} from '@libs/API/types';
+import {read, write} from '@libs/API';
+import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getCommandURL} from '@libs/ApiUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
+import Log from '@libs/Log';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import {canReuseWiseQuote, getWiseQuoteRequest} from '@libs/WiseQuoteUtils';
 
@@ -15,33 +16,62 @@ import type {OnyxData} from '@src/types/onyx/Request';
 
 import Onyx from 'react-native-onyx';
 
-/** Fetches a fresh link to Wise's hosted KYC form for the bank account. The server puts the link in `wiseKYCReviewEmbeddedLink`. */
+type WiseEmbeddedLinkKey = typeof ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK | typeof ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK;
+
+/** Builds the loading state and the error of a fetch of a link to one of Wise's hosted pages. The server puts the link itself in the key. */
+function buildWiseEmbeddedLinkOnyxData(key: WiseEmbeddedLinkKey): OnyxData<WiseEmbeddedLinkKey> {
+    return {
+        optimisticData: [{onyxMethod: Onyx.METHOD.SET, key, value: {isLoading: true}}],
+        successData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: {isLoading: false}}],
+        failureData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: {isLoading: false, errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')}}],
+    };
+}
+
+/** Fetches a fresh link to Wise's hosted KYC form for the bank account */
 function getWiseKYCReviewEmbeddedLink(bankAccountID: number, redirectURL: string) {
-    const onyxData: OnyxData<typeof ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK> = {
+    read(READ_COMMANDS.GET_WISE_KYC_REVIEW_EMBEDDED_LINK, {bankAccountID, redirectURL}, buildWiseEmbeddedLinkOnyxData(ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK));
+}
+
+/** Fetches a fresh link to Wise's hosted page where the admin authorizes Wise to debit the bank account */
+function getWisePaymentInstrumentEmbeddedLink(bankAccountID: number, redirectURL: string) {
+    read(READ_COMMANDS.GET_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, {bankAccountID, redirectURL}, buildWiseEmbeddedLinkOnyxData(ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK));
+}
+
+/**
+ * Records the payment instrument Wise created when the admin authorized direct debit, which Wise names only in its redirect back to the app.
+ * Wise usually leaves a new authorization pending, so the account shows in review until the server sends its real status.
+ */
+function setWisePaymentInstrument(bankAccountID: number, paymentInstrumentID: string) {
+    const onyxData: OnyxData<typeof ONYXKEYS.BANK_ACCOUNT_LIST> = {
         optimisticData: [
             {
-                onyxMethod: Onyx.METHOD.SET,
-                key: ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK,
-                value: {isLoading: true},
-            },
-        ],
-        successData: [
-            {
                 onyxMethod: Onyx.METHOD.MERGE,
-                key: ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK,
-                value: {isLoading: false},
+                key: ONYXKEYS.BANK_ACCOUNT_LIST,
+                value: {
+                    [bankAccountID]: {
+                        accountData: {additionalData: {wise: {status: CONST.WISE.ONBOARDING_STATUS.IN_REVIEW}}},
+                        errorFields: {[CONST.WISE.PAYMENT_INSTRUMENT_ERROR_FIELD]: null},
+                    },
+                },
             },
         ],
         failureData: [
             {
                 onyxMethod: Onyx.METHOD.MERGE,
-                key: ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK,
-                value: {isLoading: false, errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
+                key: ONYXKEYS.BANK_ACCOUNT_LIST,
+                value: {
+                    [bankAccountID]: {
+                        accountData: {additionalData: {wise: {status: CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED}}},
+                        errorFields: {
+                            [CONST.WISE.PAYMENT_INSTRUMENT_ERROR_FIELD]: getMicroSecondOnyxErrorWithTranslationKey('walletPage.wiseOnboarding.directDebitRequired.authorizationFailed'),
+                        },
+                    },
+                },
             },
         ],
     };
 
-    read(READ_COMMANDS.GET_WISE_KYC_REVIEW_EMBEDDED_LINK, {bankAccountID, redirectURL}, onyxData);
+    write(WRITE_COMMANDS.SET_WISE_PAYMENT_INSTRUMENT, {bankAccountID, paymentInstrumentID}, onyxData);
 }
 
 /**
@@ -105,9 +135,24 @@ function downloadWiseTransferReceipt(reportID: string, translate: LocalizedTrans
     );
 }
 
-/** Drops the link, which carries a token */
-function clearWiseKYCReviewEmbeddedLink() {
-    Onyx.set(ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK, null);
+/** Drops the link to one of Wise's hosted pages, which carries a token */
+function clearWiseEmbeddedLink(key: WiseEmbeddedLinkKey) {
+    Onyx.set(key, null);
+}
+
+/** Shows the authorization as failed when Wise's redirect after a finished authorization names no instrument, which leaves nothing to send the server */
+function setWisePaymentInstrumentMissingError(bankAccountID: number) {
+    Log.warn('Wise redirect after a finished direct-debit authorization has no payment instrument ID', {bankAccountID});
+    Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {
+        [bankAccountID]: {
+            errorFields: {[CONST.WISE.PAYMENT_INSTRUMENT_ERROR_FIELD]: getMicroSecondOnyxErrorWithTranslationKey('walletPage.wiseOnboarding.directDebitRequired.authorizationFailed')},
+        },
+    });
+}
+
+/** Drops the error of an authorization the server could not record, once the admin authorizes again */
+function clearWisePaymentInstrumentError(bankAccountID: number) {
+    Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {[bankAccountID]: {errorFields: {[CONST.WISE.PAYMENT_INSTRUMENT_ERROR_FIELD]: null}}});
 }
 
 /**
@@ -118,4 +163,15 @@ function setOptimisticWiseOnboardingInReview(bankAccountID: number) {
     Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {[bankAccountID]: {accountData: {additionalData: {wise: {status: CONST.WISE.ONBOARDING_STATUS.IN_REVIEW}}}}});
 }
 
-export {clearWiseKYCReviewEmbeddedLink, downloadWiseTransferReceipt, getWiseKYCReviewEmbeddedLink, getWiseQuote, setOptimisticWiseOnboardingInReview};
+export {
+    clearWiseEmbeddedLink,
+    clearWisePaymentInstrumentError,
+    downloadWiseTransferReceipt,
+    getWiseKYCReviewEmbeddedLink,
+    getWisePaymentInstrumentEmbeddedLink,
+    getWiseQuote,
+    setOptimisticWiseOnboardingInReview,
+    setWisePaymentInstrument,
+    setWisePaymentInstrumentMissingError,
+};
+export type {WiseEmbeddedLinkKey};
