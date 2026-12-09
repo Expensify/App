@@ -1692,9 +1692,7 @@ async function bulkDuplicateReports({
         const reportPolicy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`];
         const isSourcePolicyValid = !!reportPolicy && isPolicyAccessible(reportPolicy, currentUserLogin) && canCreateExpensesOnPolicy(reportPolicy, currentUserLogin);
         const chatReportID = report.chatReportID ?? report.parentReportID;
-        const chatReport = chatReportID
-            ? (searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`] ?? allReports[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`])
-            : undefined;
+        const chatReport = chatReportID ? (searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`] ?? allReports[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`]) : undefined;
         const useSourcePolicy = isSourcePolicyValid && !!chatReport;
         const targetPolicy = useSourcePolicy ? reportPolicy : defaultExpensePolicy;
         const parentChatReport = useSourcePolicy ? chatReport : activePolicyExpenseChat;

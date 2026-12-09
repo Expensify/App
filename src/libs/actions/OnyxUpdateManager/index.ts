@@ -364,9 +364,10 @@ function handleMissingOnyxUpdates<TKey extends OnyxKey>(onyxUpdatesFromServer: O
         return true;
     };
     const shouldFinalizeAndResume = checkIfClientNeedsToBeUpdated();
+    const missingOnyxUpdatesQueryPromise = getMissingOnyxUpdatesQueryPromise();
 
-    if (shouldFinalizeAndResume) {
-        return getMissingOnyxUpdatesQueryPromise()?.finally(finalizeUpdatesAndResumeQueue).then(() => {}) ?? Promise.resolve();
+    if (shouldFinalizeAndResume && missingOnyxUpdatesQueryPromise) {
+        return missingOnyxUpdatesQueryPromise.finally(finalizeUpdatesAndResumeQueue).then(() => {});
     }
 
     return Promise.resolve();

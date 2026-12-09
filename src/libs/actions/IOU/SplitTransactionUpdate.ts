@@ -1321,9 +1321,7 @@ function updateSplitTransactions({
             fallbackViolations: OnyxTypes.TransactionViolation[],
         ) => {
             const transactionViolationsKey = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${targetTransactionID}` as const;
-            const latestViolationUpdate = onyxUpdates?.findLast(
-                (update): update is OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS> => update.key === transactionViolationsKey,
-            );
+            const latestViolationUpdate = onyxUpdates?.findLast((update): update is OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS> => update.key === transactionViolationsKey);
             const baseViolations = latestViolationUpdate && 'value' in latestViolationUpdate && Array.isArray(latestViolationUpdate.value) ? latestViolationUpdate.value : fallbackViolations;
             const nextViolations = [
                 ...baseViolations.filter((violation) => violation.name !== CONST.VIOLATIONS.HOLD),
