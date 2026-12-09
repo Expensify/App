@@ -18,12 +18,6 @@ Alerts are notifications that need your prompt attention, such as:
 
 Choosing an alert contact method changes where these alerts are sent, not where all notifications are sent. Your default contact method continues to receive other notifications. This setting is separate from [Expensify Card push notifications on your device](/articles/new-expensify/expensify-card/Expensify-Card-Notifications).
 
-## Who can choose where alerts are sent
-
-This setting is currently in limited testing and may not appear in your account. You must manage your own account, use a verified contact method, and have access to your current default contact method to confirm the change.
-
-If the email address or phone number you want to use isn't verified on your account yet, first [add and verify a contact method](/articles/new-expensify/settings/Update-Email-Address).
-
 ## How to choose an alert contact method
 
 1. In the navigation tabs, select **Account > Profile > Contact methods**.
