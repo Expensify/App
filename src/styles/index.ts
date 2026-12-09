@@ -13,6 +13,7 @@ import {toTextStyle, toViewStyle} from '@libs/WebOnlyStyleUtils';
 import CONST from '@src/CONST';
 import type {Dimensions} from '@src/types/utils/Layout';
 
+import type {MixedStyleDeclaration, MixedStyleRecord} from '@native-html/render';
 /* eslint-disable max-lines */
 /* eslint-disable @typescript-eslint/naming-convention */
 import type {LineLayerStyle as LineLayerStyleProps} from '@rnmapbox/maps';
@@ -21,7 +22,6 @@ import type {LineLayerSpecification} from 'react-map-gl/mapbox';
 import type {Animated, DimensionValue, ImageStyle, TextStyle, ViewStyle} from 'react-native';
 import type {PickerStyle} from 'react-native-picker-select';
 import type {SharedValue} from 'react-native-reanimated';
-import type {MixedStyleDeclaration, MixedStyleRecord} from 'react-native-render-html';
 import type {ValueOf} from 'type-fest';
 
 import lodashClamp from 'lodash/clamp';
@@ -138,6 +138,9 @@ type OverlayStylesParams = Pick<Animated.Value, 'interpolate'>;
 // spelling compiles on both 0.86 and 0.88. The return types of Animated.add/subtract do.
 type OverlayPositionValue = number | Animated.Value | ReturnType<typeof Animated.add> | ReturnType<typeof Animated.subtract>;
 
+/** A strip along the container's top or bottom edge, `height` px tall */
+type OverlayEdgeBand = {edge: 'top' | 'bottom'; height: number};
+
 type TwoFactorAuthCodesBoxParams = {isExtraSmallScreenWidth: boolean; isSmallScreenWidth: boolean};
 type WorkspaceUpgradeIntroBoxParams = {isExtraSmallScreenWidth: boolean};
 
@@ -242,7 +245,7 @@ const headlineItalicFont = {
 
 const webViewStyles = (theme: ThemeColors) =>
     ({
-        // As of react-native-render-html v6, don't declare distinct styles for
+        // Since react-native-render-html v6 (now @native-html/render), don't declare distinct styles for
         // custom renderers, the API for custom renderers has changed. Declare the
         // styles in the below "tagStyles" instead. If you need to reuse those
         // styles from the renderer, just pass the "style" prop to the underlying
@@ -875,6 +878,10 @@ const staticStyles = (theme: ThemeColors) =>
             paddingHorizontal: 4,
         },
 
+        leftNavigationTabBarItemCompact: {
+            height: variables.navigationTabBarCompactItemHeight,
+        },
+
         leftNavigationTabBarFAB: {
             display: 'flex',
             justifyContent: 'center',
@@ -985,16 +992,6 @@ const staticStyles = (theme: ThemeColors) =>
             width: variables.flatNavigationBarSubnavItemAccessoryWidth,
             alignItems: 'flex-end',
             justifyContent: 'center',
-        },
-
-        // Sits at the bottom of its row, which leaves the gap above the group.
-        flatNavigationBarSubnavHeader: {
-            height: variables.flatNavigationBarSubnavHeaderHeight,
-            justifyContent: 'flex-end',
-            paddingBottom: 4,
-            paddingLeft: flatNavigationBarSubnavIndent,
-            paddingRight: variables.flatNavigationBarRowPadding,
-            marginHorizontal: variables.flatNavigationBarRowInset,
         },
 
         // The active row's marker slides along this rule.
@@ -2181,6 +2178,19 @@ const staticStyles = (theme: ThemeColors) =>
             boxShadow: theme.shadow,
         },
 
+        // The view of a button in the vertical bar. UIKit pads it above and below, so it is shorter than the button by that
+        // padding: the button spills into it and two buttons keep the same gap they have when they float.
+        verticalBarItem: {
+            width: variables.iosVerticalBarItemSize,
+            height: variables.iosVerticalBarItemSize - 2 * variables.iosVerticalBarItemViewPadding,
+        },
+
+        // A floating button is larger than the items UIKit draws in the vertical bar, so there it takes their size. Its icon keeps its own.
+        verticalBarItemButton: {
+            width: variables.iosVerticalBarItemSize,
+            height: variables.iosVerticalBarItemSize,
+        },
+
         floatingActionButtonSmall: {
             width: variables.componentSizeNormal,
             height: variables.componentSizeNormal,
@@ -3033,6 +3043,10 @@ const staticStyles = (theme: ThemeColors) =>
             borderTopRightRadius: variables.componentBorderRadius,
         },
 
+        tableTopLeftRadius: {
+            borderTopLeftRadius: variables.componentBorderRadius,
+        },
+
         tableBottomRadius: {
             borderBottomLeftRadius: variables.componentBorderRadius,
             borderBottomRightRadius: variables.componentBorderRadius,
@@ -3304,7 +3318,7 @@ const staticStyles = (theme: ThemeColors) =>
             width: 28,
             ...flex.alignItemsCenter,
             ...flex.justifyContentCenter,
-            ...{borderRadius: variables.buttonBorderRadius},
+            borderRadius: variables.buttonBorderRadius,
         },
 
         reportActionSystemMessageContainer: {
@@ -3945,6 +3959,26 @@ const staticStyles = (theme: ThemeColors) =>
         // Roomier padding preserved for action-less growls (e.g. Onfido errors), matching the original p5.
         growlNotificationBoxWithoutAction: {
             ...spacing.p5,
+        },
+
+        // Square growl for finishing a whole list of work, parked with CONST.GROWL.CELEBRATION_OFFSCREEN_OFFSET.
+        growlNotificationCelebrationBox: {
+            width: variables.growlNotificationCelebrationSize,
+            minHeight: variables.growlNotificationCelebrationSize,
+            flexDirection: 'column',
+            justifyContent: 'center',
+            ...spacing.p5,
+            ...spacing.gap1,
+        },
+
+        growlNotificationCelebrationAnimation: {
+            width: variables.growlNotificationCelebrationAnimationSize,
+            height: variables.growlNotificationCelebrationAnimationSize,
+            marginBottom: 0,
+        },
+
+        growlNotificationSupportingText: {
+            color: theme.tooltipSupportingText,
         },
 
         growlNotificationText: {
@@ -6888,7 +6922,7 @@ const staticStyles = (theme: ThemeColors) =>
         },
 
         wideRHPMoneyRequestReceiptViewScrollViewContainer: {
-            ...spacing.pt3,
+            ...spacing.pt4,
             ...spacing.pb2,
             minHeight: '100%',
         },
@@ -6909,6 +6943,16 @@ const staticStyles = (theme: ThemeColors) =>
             height: 12,
             width: 12,
             zIndex: 10,
+        },
+        searchDisplayIndicator: {
+            right: -5,
+            top: -5,
+        },
+        searchDisplayIndicatorSmall: {
+            height: 10,
+            width: 10,
+            right: -4,
+            top: -4,
         },
         navigationTabBarStatusIndicator: {
             borderColor: theme.sidebar,
@@ -7429,23 +7473,25 @@ const dynamicStyles = (theme: ThemeColors) =>
             progress,
             positionLeftValue,
             positionRightValue,
-            positionTopValue,
-            positionBottomValue,
+            edgeBand,
             maxOpacity,
         }: {
             progress: OverlayStylesParams;
             positionLeftValue: OverlayPositionValue;
             positionRightValue: OverlayPositionValue;
-            positionTopValue: number;
-            positionBottomValue: number;
+            edgeBand?: OverlayEdgeBand;
             maxOpacity: number;
         }) =>
             ({
                 // We need to stretch the overlay to cover the sidebar and the translate animation distance.
                 left: positionLeftValue,
                 right: positionRightValue,
-                top: positionTopValue,
-                bottom: positionBottomValue,
+                // A band takes a height instead of an inset from the opposite edge. That inset would come from the window height, which
+                // on iOS shrinks to the visible area when the keyboard opens while this fixed overlay still spans the page, so the band
+                // would grow over the content it borders.
+                top: edgeBand?.edge === 'bottom' ? undefined : 0,
+                bottom: edgeBand?.edge === 'top' ? undefined : 0,
+                height: edgeBand?.height,
                 opacity: progress.interpolate({
                     inputRange: [0, 0.5],
                     outputRange: [0, maxOpacity],
@@ -8155,4 +8201,4 @@ const styles = (theme: ThemeColors) =>
 type ThemeStyles = ReturnType<typeof styles>;
 
 export default styles;
-export type {ThemeStyles, StatusBarStyle, ColorScheme, AnchorPosition, AnchorDimensions, OverlayStylesParams, OverlayPositionValue};
+export type {ThemeStyles, StatusBarStyle, ColorScheme, AnchorPosition, AnchorDimensions, OverlayStylesParams, OverlayPositionValue, OverlayEdgeBand};

@@ -73,6 +73,7 @@ describe('MoneyReportTransactionThreadContext', () => {
         jest.clearAllMocks();
         mockUseOnyx.mockReturnValue(asReportActionsOnyxResult(undefined));
         mockUseTransactionThreadReport.mockReturnValue({
+            isSingleExpenseTableView: false,
             transactionThreadReportID: undefined,
             transactionThreadReport: undefined,
             reportActions: [],
@@ -83,9 +84,11 @@ describe('MoneyReportTransactionThreadContext', () => {
         const {result} = renderHook(() => useMoneyReportTransactionThread());
 
         expect(result.current).toEqual({
+            isSingleExpenseTableView: false,
             iouTransactionID: undefined,
             requestParentReportAction: null,
             transactionThreadReportID: undefined,
+            transactionThreadReport: undefined,
             reportActions: [],
         });
     });
@@ -107,6 +110,7 @@ describe('MoneyReportTransactionThreadContext', () => {
         };
 
         mockUseTransactionThreadReport.mockReturnValue({
+            isSingleExpenseTableView: true,
             transactionThreadReportID: THREAD_REPORT_ID,
             transactionThreadReport: createTransactionThreadReport(PARENT_ACTION_ID),
             reportActions: filteredReportActions,
@@ -122,6 +126,7 @@ describe('MoneyReportTransactionThreadContext', () => {
 
         expect(mockUseTransactionThreadReport).toHaveBeenCalledWith(MONEY_REPORT_ID);
         expect(result.current.transactionThreadReportID).toBe(THREAD_REPORT_ID);
+        expect(result.current.isSingleExpenseTableView).toBe(true);
         expect(result.current.reportActions).toEqual(filteredReportActions);
         expect(result.current.requestParentReportAction).toEqual(parentReportAction);
         expect(result.current.iouTransactionID).toBe(IOU_TRANSACTION_ID);
@@ -134,6 +139,7 @@ describe('MoneyReportTransactionThreadContext', () => {
         };
 
         mockUseTransactionThreadReport.mockReturnValue({
+            isSingleExpenseTableView: false,
             transactionThreadReportID: THREAD_REPORT_ID,
             transactionThreadReport: createTransactionThreadReport(PARENT_ACTION_ID),
             reportActions: [],
@@ -162,6 +168,7 @@ describe('MoneyReportTransactionThreadContext', () => {
         };
 
         mockUseTransactionThreadReport.mockReturnValue({
+            isSingleExpenseTableView: false,
             transactionThreadReportID: THREAD_REPORT_ID,
             transactionThreadReport: createTransactionThreadReport(PARENT_ACTION_ID),
             reportActions: [],
@@ -181,6 +188,7 @@ describe('MoneyReportTransactionThreadContext', () => {
 
     it('returns null requestParentReportAction when the transaction thread has no parent action ID', () => {
         mockUseTransactionThreadReport.mockReturnValue({
+            isSingleExpenseTableView: false,
             transactionThreadReportID: THREAD_REPORT_ID,
             transactionThreadReport: createTransactionThreadReport(undefined),
             reportActions: [],

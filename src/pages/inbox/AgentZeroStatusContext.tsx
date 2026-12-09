@@ -1,3 +1,4 @@
+import {useOptimisticAgentZeroEntry} from '@hooks/useAgentZeroStatusIndicator';
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 
@@ -13,7 +14,7 @@ import type Report from '@src/types/onyx/Report';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {getCustomAgentParticipantAccountID, getReportParticipantAccountIDs} from '@selectors/AgentZeroChat';
-import {getReportChatType, getReportParentReportID} from '@selectors/Report';
+import {getReportChatType, getReportParentReportID, isConciergeDescendantSelector} from '@selectors/Report';
 import {getNewestCommentActionSelector, getNewestReportActionSelector} from '@selectors/ReportAction';
 import {agentZeroProcessingAgentIDsSelector} from '@selectors/ReportNameValuePairs';
 import {accountIDSelector} from '@selectors/Session';
@@ -94,8 +95,8 @@ function AgentZeroStatusProvider({reportID, children}: React.PropsWithChildren<{
     // actively-processing agents changes.
     const [serverAgentIDs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, {selector: agentZeroProcessingAgentIDsSelector});
 
-    // Concierge answers each question in a thread off the Concierge DM, so those threads carry its indicator too.
-    const isConciergeThread = !!conciergeReportID && parentReportID === conciergeReportID;
+    // Concierge answers each question in a thread off the Concierge DM, so those threads and the replies nested in them carry its indicator too.
+    const [isConciergeThread = false] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: isConciergeDescendantSelector(parentReportID ? reportID : undefined, conciergeReportID)});
     const isConciergeChat = (!!conciergeReportID && reportID === conciergeReportID) || isConciergeThread;
     const isAdmin = chatType === CONST.REPORT.CHAT_TYPE.POLICY_ADMINS;
     const isCustomAgentChat = agentParticipantAccountID !== undefined;
@@ -151,13 +152,17 @@ function AgentZeroStatusGate({
     });
     const newestActorAccountID = newestReportAction?.actorAccountID;
 
+    const optimisticAgentAccountID = includeConcierge ? CONST.ACCOUNT_ID.CONCIERGE : customAgentDMAccountID;
+    const {hasPendingTurns} = useOptimisticAgentZeroEntry(reportID, optimisticAgentAccountID, isActive);
+
     // Streaming and completed replies hide the bubble, so clean up the optimistic state even when the bubble is unmounted.
+    // Tracked turns wait for their own reply or completion, so an earlier Concierge reply cannot clear a newer pending turn.
     useEffect(() => {
-        if (!isConciergeThread || !reportID || (isActive && newestActorAccountID !== CONST.ACCOUNT_ID.CONCIERGE)) {
+        if (!isConciergeThread || !reportID || (isActive && (newestActorAccountID !== CONST.ACCOUNT_ID.CONCIERGE || hasPendingTurns))) {
             return;
         }
         AgentZeroOptimisticStore.clear(reportID, CONST.ACCOUNT_ID.CONCIERGE);
-    }, [isConciergeThread, reportID, isActive, newestActorAccountID]);
+    }, [isConciergeThread, reportID, isActive, newestActorAccountID, hasPendingTurns]);
 
     // One reasoning Pusher subscription per report (not per agent). The handler in Report
     // actions routes each event to the right agent's reasoning history by its actorAccountID.
@@ -171,8 +176,6 @@ function AgentZeroStatusGate({
             unsubscribeFromReportReasoningChannel(reportID);
         };
     }, [reportID, isActive]);
-
-    const optimisticAgentAccountID = includeConcierge ? CONST.ACCOUNT_ID.CONCIERGE : customAgentDMAccountID;
 
     // The composer calls this before the server's processing-indicator NVP lands. Concierge and
     // custom-agent DMs both use the same per-agent optimistic store; other custom-agent contexts
@@ -206,7 +209,10 @@ function AgentZeroStatusGate({
     // the completed response. Dropping the agent here as soon as their ADDCOMMENT lands prevents
     // that flash without waiting for the NVP clear.
     if (newestReportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT && newestReportAction.actorAccountID !== undefined) {
-        candidateIDs.delete(newestReportAction.actorAccountID);
+        // The newest reply can answer an older message, so the agent stays while one of its sent messages is still pending.
+        if (!hasPendingTurns || newestReportAction.actorAccountID !== optimisticAgentAccountID) {
+            candidateIDs.delete(newestReportAction.actorAccountID);
+        }
     }
     // Render Concierge's bubble first, then any custom agents ascending by accountID — a stable,
     // intentional order instead of relying on Set insertion order.

@@ -66,7 +66,7 @@ namespace margelo::nitro::utils {
       virtual std::optional<DetectedDocument> detectYuv(const YuvFrame& frame) = 0;
       virtual double open() = 0;
       virtual void release(double owner) = 0;
-      virtual std::shared_ptr<Promise<std::optional<DetectedDocument>>> detectInImage(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image) = 0;
+      virtual std::shared_ptr<Promise<std::optional<DetectedDocument>>> detectInImage(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image, const std::optional<std::vector<DocumentCorner>>& outline) = 0;
       virtual std::shared_ptr<Promise<std::shared_ptr<margelo::nitro::image::HybridImageSpec>>> warpImage(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image, const std::vector<DocumentCorner>& quad, double maxLongSide) = 0;
 
     protected:

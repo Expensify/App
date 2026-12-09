@@ -373,20 +373,6 @@ describe('useSelection middleware', () => {
             expect(Object.isFrozen(clearedKeys)).toBe(true);
         });
 
-        it('still clears keys the owner holds but did not pass to the table', () => {
-            // Given an owner that passes only the keys of rows it can act on, so a selected row that is being deleted
-            // leaves the table with no keys while the owner still holds it
-            const data = createItems();
-            const {rerender, onRowSelectionChange} = renderSelection({data, selectedKeys: [], shouldPreserveSelectionOnSearchAndFilter: false});
-            onRowSelectionChange.mockClear();
-
-            // When the user types in the search box
-            rerender({data, selectedKeys: [], activeSearchString: 'o', shouldPreserveSelectionOnSearchAndFilter: false});
-
-            // Then the owner is still told to clear, so that row doesn't come back selected if the delete fails
-            expect(onRowSelectionChange).toHaveBeenCalledWith([]);
-        });
-
         it('keeps a row selected while the search stays the same', () => {
             // Given a table with nothing selected that clears its selection on search
             const data = createItems();

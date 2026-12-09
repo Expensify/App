@@ -31,11 +31,19 @@ function canAccessPolicyBankAccount(policy: OnyxEntry<PolicyPaymentAttribution>,
     return !!getAccessiblePolicyBankAccount(policy, bankAccountList);
 }
 
+/**
+ * The email of the workspace's designated payer. Payer changes are pushed to achAccount.reimburser, while
+ * policy.reimburser only refreshes when the Search page loads, so it is only the fallback for policies without achAccount.
+ */
+function getPolicyReimburserEmail(policy: OnyxEntry<PolicyPaymentAttribution>): string | undefined {
+    return policy?.achAccount?.reimburser ?? policy?.reimburser;
+}
+
 // Share the login index across rows using the same immutable Onyx snapshot, so each row avoids scanning the list.
 const accountIDsByLoginCache = new WeakMap<PersonalDetailsList, Map<string, number>>();
 
 function getPolicyReimburserAccountID(policy: OnyxEntry<PolicyPaymentAttribution>, personalDetails: OnyxEntry<PersonalDetailsList>): number | undefined {
-    const reimburserEmail = policy?.reimburser ?? policy?.achAccount?.reimburser;
+    const reimburserEmail = getPolicyReimburserEmail(policy);
     if (!reimburserEmail || !personalDetails) {
         return undefined;
     }
@@ -60,7 +68,7 @@ function getPolicyReimburserAccountID(policy: OnyxEntry<PolicyPaymentAttribution
  * account.
  */
 function wasPaidWithPolicyBankAccount(policy: OnyxEntry<PolicyPaymentAttribution>, payerAccountID: number | undefined, reimburserAccountID: number | undefined): boolean {
-    const reimburserEmail = policy?.reimburser ?? policy?.achAccount?.reimburser;
+    const reimburserEmail = getPolicyReimburserEmail(policy);
 
     // Without a designated payer, any admin pays from the workspace account, so it is the right guess.
     if (!reimburserEmail) {
@@ -76,6 +84,6 @@ function wasPaidWithPolicyBankAccount(policy: OnyxEntry<PolicyPaymentAttribution
     return !!payerAccountID && reimburserAccountID === payerAccountID;
 }
 
-export {getPolicyReimburserAccountID, canAccessPolicyBankAccount, getAccessiblePolicyBankAccount, wasPaidWithPolicyBankAccount};
+export {getPolicyReimburserAccountID, getPolicyReimburserEmail, canAccessPolicyBankAccount, getAccessiblePolicyBankAccount, wasPaidWithPolicyBankAccount};
 
 export type {PolicyPaymentAttribution};

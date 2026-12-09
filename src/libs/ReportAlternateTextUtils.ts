@@ -14,6 +14,7 @@ import type {
     PolicyTagLists,
     Report,
     ReportAction,
+    ReportActions,
     ReportMetadata,
     Rule,
     Transaction,
@@ -198,10 +199,13 @@ import {
     isReimbursementQueuedAction,
     isRenamedAction,
     isReportActionVisible,
+    isReportActionVisibleAsLastAction,
     isReportPreviewAction,
+    isSplitBillAction,
     isTagModificationAction,
     isTaskAction,
     isThreadParentMessage,
+    isTrackExpenseAction,
     isUnapprovedAction,
     wasActionTakenByCurrentUser,
     withDEWRoutedActionsArray,
@@ -244,7 +248,7 @@ import {
     isDM,
     isDeprecatedGroupDM,
     isDomainRoom,
-    isExpenseReport,
+    isExpenseOrBillReport,
     isGroupChat as isGroupChatUtil,
     isInvoiceRoom,
     isMoneyRequestReport as reportUtilsIsMoneyRequestReport,
@@ -264,8 +268,8 @@ import {getAmount as getTransactionAmount, getCurrency as getTransactionCurrency
 import {getTravelBillingFeedID} from './TravelBillingUtils';
 
 let allReports: OnyxCollection<Report>;
-// connectWithoutView is justified: this is module-level, non-render preview computation shared by LHN and Search;
-// the caches were moved verbatim from OptionsListUtils. Migration to the derived value is tracked in issue #66381.
+// connectWithoutView is justified: this is module-level, non-render preview computation shared by LHN and Search.
+// The LHN still reads the caches below, and their migration to the derived value is tracked in issue #66381.
 Onyx.connectWithoutView({
     key: ONYXKEYS.COLLECTION.REPORT,
     callback: (value) => {
@@ -278,8 +282,29 @@ const deprecatedAllSortedReportActions: Record<string, ReportAction[]> = {};
 /** @deprecated Use sortedReportActionsData from ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS instead. Will be removed once all flows are migrated. */
 const deprecatedCachedOneTransactionThreadReportIDs: Record<string, string | undefined> = {};
 
-// connectWithoutView is justified: this is module-level, non-render preview computation shared by LHN and Search;
-// the caches were moved verbatim from OptionsListUtils. Migration to the derived value is tracked in issue #66381.
+/** The values a report's preview cache entries are built from */
+type PreviewCacheInputs = {
+    /** The report's actions, which the sorted actions come from */
+    reportActions: OnyxEntry<ReportActions>;
+
+    /** The report, which decides whether it has a one-transaction thread */
+    report: OnyxEntry<Report>;
+
+    /** The report's chat report, which the one-transaction thread check reads for payments */
+    chatReport: OnyxEntry<Report>;
+
+    /** Whether the app was offline, which the one-transaction thread check also reads */
+    isOffline: boolean;
+};
+
+/**
+ * The values each report's cache entries were last built from. Onyx keeps the object of every value a write didn't
+ * touch, so comparing references finds the few reports a write changed instead of sorting every report again.
+ */
+const previewCacheInputsByReportID = new Map<string, PreviewCacheInputs>();
+
+// connectWithoutView is justified: this is module-level, non-render preview computation shared by LHN and Search.
+// The LHN still reads these caches, and their migration to the derived value is tracked in issue #66381.
 Onyx.connectWithoutView({
     key: ONYXKEYS.COLLECTION.REPORT_ACTIONS,
     callback: (actions) => {
@@ -287,24 +312,47 @@ Onyx.connectWithoutView({
             return;
         }
 
-        // Iterate over the report actions to build the sorted report actions objects
-        for (const reportActions of Object.entries(actions)) {
-            const reportID = reportActions[0].split('_').at(1);
-            if (!reportID) {
+        const isOffline = getIsOffline();
+        let reportCount = 0;
+        for (const [key, reportActions] of Object.entries(actions)) {
+            reportCount++;
+            const reportID = key.slice(ONYXKEYS.COLLECTION.REPORT_ACTIONS.length);
+            // A write to a report alone doesn't call this callback, so the next actions write picks up the change.
+            const report = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+            const chatReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.chatReportID}`];
+            const previousInputs = previewCacheInputsByReportID.get(reportID);
+            const haveActionsChanged = !previousInputs || previousInputs.reportActions !== reportActions;
+            const haveInputsChanged = haveActionsChanged || previousInputs.report !== report || previousInputs.chatReport !== chatReport || previousInputs.isOffline !== isOffline;
+            if (!haveInputsChanged) {
                 continue;
             }
 
-            const reportActionsArray = Object.values(reportActions[1] ?? {});
-            const sortedReportActions = getSortedReportActions(withDEWRoutedActionsArray(reportActionsArray), true);
-            // eslint-disable-next-line @typescript-eslint/no-deprecated
-            deprecatedAllSortedReportActions[reportID] = sortedReportActions;
-            const report = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
-            const chatReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.chatReportID}`];
+            previewCacheInputsByReportID.set(reportID, {reportActions, report, chatReport, isOffline});
+            if (haveActionsChanged) {
+                // eslint-disable-next-line @typescript-eslint/no-deprecated
+                deprecatedAllSortedReportActions[reportID] = getSortedReportActions(withDEWRoutedActionsArray(Object.values(reportActions ?? {})), true);
+            }
 
             // Cache the one-transaction thread ID for O(1) lookup in renderItem.
-            const transactionThreadReportID = getOneTransactionThreadReportID(report, chatReport, actions[reportActions[0]], getIsOffline());
             // eslint-disable-next-line @typescript-eslint/no-deprecated
-            deprecatedCachedOneTransactionThreadReportIDs[reportID] = transactionThreadReportID;
+            deprecatedCachedOneTransactionThreadReportIDs[reportID] = getOneTransactionThreadReportID(report, chatReport, reportActions, isOffline);
+        }
+
+        // The loop gave every report in the collection an entry, so equal sizes mean no entry belongs to a removed report.
+        if (previewCacheInputsByReportID.size === reportCount) {
+            return;
+        }
+
+        // Previews must not keep showing the actions of a report that left Onyx.
+        for (const reportID of previewCacheInputsByReportID.keys()) {
+            if (`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}` in actions) {
+                continue;
+            }
+            previewCacheInputsByReportID.delete(reportID);
+            // eslint-disable-next-line @typescript-eslint/no-deprecated
+            delete deprecatedAllSortedReportActions[reportID];
+            // eslint-disable-next-line @typescript-eslint/no-deprecated
+            delete deprecatedCachedOneTransactionThreadReportIDs[reportID];
         }
     },
 });
@@ -454,6 +502,36 @@ function getActorDetailsWithActionName(
         displayName: actionActorName,
         accountID: actorDetails?.accountID ?? actorAccountID,
     };
+}
+
+/**
+ * Returns the IDs of the transactions the chat preview line needs for split and track actions.
+ * Their transaction isn't part of the chat, so the caller has to pass it into getReportAlternateText.
+ * The ID comes from the last visible action, the one the preview renders. The newest action can be a different one,
+ * for example a deleted comment or one that is pending delete.
+ */
+function getSplitAndTrackTransactionIDs(
+    reportOptions: Array<{item: Report; private_isArchived?: boolean}>,
+    sortedActions: Record<string, ReportAction[]> | undefined,
+    visibleReportActionsData: VisibleReportActionsDerivedValue = {},
+): string[] {
+    const transactionIDs: string[] = [];
+    for (const {item: report, private_isArchived: isReportArchived} of reportOptions) {
+        const actions = sortedActions?.[report.reportID];
+        if (!actions?.length) {
+            continue;
+        }
+        const canUserPerformWrite = canUserPerformWriteAction(report, isReportArchived);
+        const lastVisibleAction = actions.find((action) => isReportActionVisibleAsLastAction(action, canUserPerformWrite, visibleReportActionsData, report.reportID));
+        if (!isSplitBillAction(lastVisibleAction) && !isTrackExpenseAction(lastVisibleAction)) {
+            continue;
+        }
+        const transactionID = getOriginalMessage(lastVisibleAction)?.IOUTransactionID;
+        if (transactionID) {
+            transactionIDs.push(transactionID);
+        }
+    }
+    return transactionIDs;
 }
 
 function getLastActorDisplayNameFromLastVisibleActions(
@@ -636,10 +714,11 @@ function getLastMessageTextForReport({
         const lastIOUMoneyReportAction =
             iouReportID && iouReportActions ? getLatestVisibleMoneyRequestAction(iouReportID, canPerformWrite, iouReportActions, visibleReportActionsForIOUReport) : undefined;
 
-        // For workspace chats, use the report title
-        if (reportUtilsIsPolicyExpenseChat(report) && !isEmptyObject(iouReport)) {
-            const reportName = reportAttributesDerived?.[iouReport.reportID]?.reportName ?? '';
-            lastMessageTextFromReport = formatReportLastMessageText(reportName);
+        const derivedReportName = iouReportID ? reportAttributesDerived?.[iouReportID]?.reportName : undefined;
+        // The invoice card can show the stored title before the derived name is ready.
+        const invoiceReportName = isInvoiceRoom(report) ? getReportName(iouReport ?? undefined, derivedReportName) : '';
+        if (invoiceReportName || (reportUtilsIsPolicyExpenseChat(report) && !isEmptyObject(iouReport))) {
+            lastMessageTextFromReport = formatReportLastMessageText(invoiceReportName || derivedReportName || '');
         } else {
             const reportPreviewMessage = getReportPreviewMessage(
                 translate,
@@ -823,7 +902,7 @@ function getLastMessageTextForReport({
     } else if (isInviteOrRemovedAction(lastReportAction)) {
         lastMessageTextFromReport = getRoomChangeLogMessage(translate, lastReportAction);
     } else if (isRenamedAction(lastReportAction)) {
-        lastMessageTextFromReport = getRenamedAction(translate, lastReportAction, isExpenseReport(report));
+        lastMessageTextFromReport = getRenamedAction(translate, lastReportAction, isExpenseOrBillReport(report));
     } else if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.DELETED_TRANSACTION)) {
         lastMessageTextFromReport = getDeletedTransactionMessage(translate, lastReportAction, convertToDisplayString);
     } else if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.UNDELETED_TRANSACTION)) {
@@ -988,7 +1067,7 @@ function getLastMessageTextForReport({
 
     // we do not want to show report closed in LHN for non archived report so use getReportLastMessage as fallback instead of lastMessageText from report
     if (reportID && !isReportArchived && report.lastActionType === CONST.REPORT.ACTIONS.TYPE.CLOSED) {
-        return lastMessageTextFromReport || (getReportLastMessage(reportID, isReportArchived, undefined, reportIDToName).lastMessageText ?? '');
+        return lastMessageTextFromReport || (getReportLastMessage(reportID, isReportArchived, undefined, currentUserAccountID, reportIDToName).lastMessageText ?? '');
     }
 
     // If the last report action is a pending moderation action, get the last message text from the last visible report action
@@ -1014,9 +1093,9 @@ function getLastMessageTextForReport({
             lastMessageTextFromReport = translate('iou.receiptScanning', {count: scanningTransactions.length});
         } else if (report?.transactionCount && report?.transactionCount > 0 && report?.currency) {
             const latestVisibleMoneyRequestAction = getLatestVisibleMoneyRequestAction(reportID, canUserPerformWrite, sortedActions?.[reportID], visibleReportActionsDataParam);
-            if (isExpenseReport(report) && latestVisibleMoneyRequestAction) {
+            if (isExpenseOrBillReport(report) && latestVisibleMoneyRequestAction) {
                 lastMessageTextFromReport = getExpenseReportPreviewText(report, latestVisibleMoneyRequestAction, translate, transactions, convertToDisplayString);
-            } else if (!isExpenseReport(report)) {
+            } else if (!isExpenseOrBillReport(report)) {
                 lastMessageTextFromReport = lastVisibleMessage?.lastMessageText;
             } else if (!isCreatedAction(lastReportAction)) {
                 lastMessageTextFromReport =
@@ -1305,7 +1384,7 @@ function getReportAlternateText({
     const isThreadReport = isChatThread(report);
     const isTaskReportFlag = isTaskReport(report);
     const isAllowedToComment = canUserPerformWriteAction(report, isReportArchived);
-    const isExpense = isExpenseReport(report);
+    const isExpense = isExpenseOrBillReport(report);
     const reportMetadata = reportMetadataParam ?? getReportMetadata(report.reportID);
     // eslint-disable-next-line @typescript-eslint/no-deprecated
     const resolvedOneTransactionThreadReportID = oneTransactionThreadReportID ?? deprecatedCachedOneTransactionThreadReportIDs[report.reportID];
@@ -1798,6 +1877,7 @@ export {
     getExpensifyCardFromReportAction,
     getLastActorDisplayName,
     getLastActorDisplayNameFromLastVisibleActions,
+    getSplitAndTrackTransactionIDs,
     getLastMessageTextForReport,
     getReportAlternateText,
     getWelcomeMessage,

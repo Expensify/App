@@ -1,6 +1,6 @@
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 
-import {TNodeRenderer} from 'react-native-render-html';
+import {TNodeRenderer} from '@native-html/render';
 
 /** Element (non-whitespace) children of a node, skipping whitespace-only text nodes that sit between block elements in the source HTML. */
 function getElementChildren(node: TNode | null | undefined): TNode[] {
