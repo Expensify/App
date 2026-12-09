@@ -2,8 +2,10 @@ import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginPro
 
 import {putOnHold} from '@libs/actions/IOU/Hold';
 import {cancelPayment, completePaymentOnboarding, markReportPaymentReceived, payInvoice, payMoneyRequest, payViaABA} from '@libs/actions/IOU/PayMoneyRequest';
+import type {PayMoneyRequestFunctionParams} from '@libs/actions/IOU/PayMoneyRequest';
 import {requestMoney} from '@libs/actions/IOU/TrackExpense';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
+import {settlePaymentWithoutWiseQuote, takePaymentsToPayWithQuote} from '@libs/actions/PaymentsWithoutWiseQuote';
 import {createWorkspace, generatePolicyID} from '@libs/actions/Policy/Policy';
 import {notifyNewAction} from '@libs/actions/Report/reportActionSubscribers';
 import * as APIActions from '@libs/API';
@@ -997,6 +999,78 @@ describe('actions/IOU/PayMoneyRequest', () => {
 
                 mockFetch?.resume?.();
             });
+        });
+
+        function buildWisePayment(iouReport: Report): PayMoneyRequestFunctionParams {
+            const bankAccountID = 999;
+            const chatReport = {...createRandomReport(0, undefined), lastReadTime: DateUtils.getDBTime(), lastVisibleActionCreated: DateUtils.getDBTime()};
+            return {
+                bankAccountList: {
+                    [bankAccountID]: {
+                        bankCurrency: CONST.CURRENCY.USD,
+                        bankCountry: CONST.COUNTRY.US,
+                        accountData: {additionalData: {isGlobalReimbursementEnabled: true, globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.WISE}},
+                    },
+                },
+                isWiseReimbursementsBetaEnabled: true,
+                methodID: bankAccountID,
+                isASAPSubmitBetaEnabled: false,
+                conciergeChat: undefined,
+                paymentType: CONST.IOU.PAYMENT_TYPE.VBBA,
+                chatReport,
+                iouReport,
+                iouReportTransactions: [],
+                introSelected: undefined,
+                currentUserAccountID: CARLOS_ACCOUNT_ID,
+                currentUserLogin: CARLOS_EMAIL,
+                isSelfTourViewed: false,
+                userBillingGracePeriodEnds: undefined,
+                amountOwed: 0,
+                chatReportPolicy: chatReportPolicyFromChat(chatReport),
+                chatReportActions: undefined,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                rules: undefined,
+                isChatIOUReportArchived: false,
+            };
+        }
+
+        it('keeps a payment sent from a Wise account without a quote, so it can be paid again with one', async () => {
+            // Given a Wise account set up for global reimbursements
+            const iouReport = {...createRandomReport(1, undefined), chatType: undefined, type: CONST.REPORT.TYPE.EXPENSE, total: 10};
+            const payment = buildWisePayment(iouReport);
+            mockFetch?.pause?.();
+
+            // When the admin pays from it without a quote, the backend asks for one, and the admin pays again with the confirmed quote
+            payMoneyRequest(payment);
+            settlePaymentWithoutWiseQuote(iouReport.reportID, true);
+            const keptPayments = takePaymentsToPayWithQuote();
+            payMoneyRequest({...payment, wiseQuoteID: 'quote'});
+            await waitForBatchedUpdates();
+
+            // Then only the payment without a quote is kept, since the backend can ask a quote only for that one
+            expect(keptPayments).toEqual([payment]);
+            expect(settlePaymentWithoutWiseQuote(iouReport.reportID, true)).toBe(false);
+
+            mockFetch?.resume?.();
+        });
+
+        it('does not keep a payment the admin sent from the Wise quote modal without a quote', async () => {
+            // Given a Wise account whose quote request the server answered with no quote
+            const iouReport = {...createRandomReport(1, undefined), chatType: undefined, type: CONST.REPORT.TYPE.EXPENSE, total: 10};
+            const payment = buildWisePayment(iouReport);
+            mockFetch?.pause?.();
+
+            // When the admin pays from the quote modal without a quote and the backend asks for one
+            payMoneyRequest({...payment, isPaidFromWiseQuote: true});
+            await waitForBatchedUpdates();
+
+            // Then the payment isn't paid again with a quote, since the quote would answer with no quote again and open with no end
+            expect(settlePaymentWithoutWiseQuote(iouReport.reportID, true)).toBe(false);
+            expect(takePaymentsToPayWithQuote()).toEqual([]);
+
+            mockFetch?.resume?.();
         });
 
         it('calls notifyNewAction for the top most report', () => {
@@ -2769,6 +2843,141 @@ describe('actions/IOU/PayMoneyRequest', () => {
 
             const restoredReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
             expect(restoredReport?.canCancelReimbursement).toBe(true);
+        });
+
+        it('returns a Submit workspace report to Outstanding and restores Paid when undoing Received payment fails', async () => {
+            const submitterEmail = 'submitter@expensifail.com';
+            const submitterAccountID = 40;
+            const parentReportActionID = 'submitPreviewAction';
+
+            // Given a submitter who confirmed Received payment on a Submit workspace report, which has payments turned off,
+            // after sending it to a recipient who isn't in the workspace's approval chain
+            await Onyx.set(ONYXKEYS.SESSION, {email: submitterEmail, accountID: submitterAccountID});
+            const policy = {
+                id: 'cancelSubmitPolicy',
+                name: 'Submit Workspace',
+                role: CONST.POLICY.ROLE.EDITOR,
+                owner: submitterEmail,
+                ownerAccountID: submitterAccountID,
+                outputCurrency: CONST.CURRENCY.USD,
+                type: CONST.POLICY.TYPE.SUBMIT,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO,
+            };
+            const expenseReport = {
+                reportID: 'cancelSubmitExpense',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: submitterAccountID,
+                managerID: 41,
+                policyID: policy.id,
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+                total: -1000,
+                nonReimbursableTotal: 0,
+                currency: 'USD',
+                parentReportID: 'cancelSubmitChat',
+                parentReportActionID,
+                chatReportID: 'cancelSubmitChat',
+            };
+            const chatReport = {
+                reportID: 'cancelSubmitChat',
+                isOwnPolicyExpenseChat: true,
+                ownerAccountID: submitterAccountID,
+                iouReportID: expenseReport.reportID,
+                policyID: policy.id,
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, chatReport);
+
+            // When the submitter undoes the confirmation while the request is still pending
+            mockFetch?.pause?.();
+            cancelPayment(expenseReport, chatReport, policy, true, submitterAccountID, submitterEmail, false, false, undefined);
+            await waitForBatchedUpdates();
+
+            // Then the report and its preview go back to Outstanding, matching Auth, because Submit workspaces can't approve reports,
+            // and the next step still waits on the recipient the submitter picked
+            const optimisticReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
+            expect(optimisticReport?.stateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
+            expect(optimisticReport?.statusNum).toBe(CONST.REPORT.STATUS_NUM.SUBMITTED);
+            expect(optimisticReport?.nextStep?.messageKey).toBe(CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_APPROVE);
+            expect(optimisticReport?.nextStep?.actorAccountID).toBe(expenseReport.managerID);
+            const optimisticPreview = (await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReport.reportID}`))?.[parentReportActionID];
+            expect(optimisticPreview?.childStateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
+            expect(optimisticPreview?.childStatusNum).toBe(CONST.REPORT.STATUS_NUM.SUBMITTED);
+
+            // When the request fails
+            mockFetch?.fail?.();
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+
+            // Then the report and its preview are Paid again
+            const restoredReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
+            expect(restoredReport?.stateNum).toBe(CONST.REPORT.STATE_NUM.APPROVED);
+            expect(restoredReport?.statusNum).toBe(CONST.REPORT.STATUS_NUM.REIMBURSED);
+            const restoredPreview = (await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReport.reportID}`))?.[parentReportActionID];
+            expect(restoredPreview?.childStateNum).toBe(CONST.REPORT.STATE_NUM.APPROVED);
+            expect(restoredPreview?.childStatusNum).toBe(CONST.REPORT.STATUS_NUM.REIMBURSED);
+        });
+
+        it('keeps the approval of a report approved on another workspace when undoing Received payment on a Submit workspace', async () => {
+            const submitterEmail = 'submitter@expensifail.com';
+            const submitterAccountID = 40;
+
+            // Given a report approved on another workspace, moved into a Submit workspace, and then confirmed as paid by its submitter
+            await Onyx.set(ONYXKEYS.SESSION, {email: submitterEmail, accountID: submitterAccountID});
+            const policy = {
+                id: 'cancelMovedSubmitPolicy',
+                name: 'Submit Workspace',
+                role: CONST.POLICY.ROLE.EDITOR,
+                owner: submitterEmail,
+                ownerAccountID: submitterAccountID,
+                outputCurrency: CONST.CURRENCY.USD,
+                type: CONST.POLICY.TYPE.SUBMIT,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO,
+            };
+            const expenseReport = {
+                reportID: 'cancelMovedSubmitExpense',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: submitterAccountID,
+                managerID: submitterAccountID,
+                policyID: policy.id,
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+                total: -1000,
+                nonReimbursableTotal: 0,
+                currency: 'USD',
+                chatReportID: 'cancelMovedSubmitChat',
+            };
+            const chatReport = {
+                reportID: 'cancelMovedSubmitChat',
+                isOwnPolicyExpenseChat: true,
+                ownerAccountID: submitterAccountID,
+                iouReportID: expenseReport.reportID,
+                policyID: policy.id,
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, chatReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`, {
+                submittedAction: createMock<ReportAction>({reportActionID: 'submittedAction', actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED, created: '2026-10-14 10:00:00.000'}),
+                approvedAction: createMock<ReportAction>({reportActionID: 'approvedAction', actionName: CONST.REPORT.ACTIONS.TYPE.APPROVED, created: '2026-10-14 11:00:00.000'}),
+            });
+
+            // When the submitter undoes the confirmation
+            mockFetch?.pause?.();
+            cancelPayment(expenseReport, chatReport, policy, true, submitterAccountID, submitterEmail, false, false, undefined);
+            await waitForBatchedUpdates();
+
+            // Then the report goes back to Approved, matching Auth, because the approval from the other workspace still stands
+            const optimisticReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
+            expect(optimisticReport?.stateNum).toBe(CONST.REPORT.STATE_NUM.APPROVED);
+            expect(optimisticReport?.statusNum).toBe(CONST.REPORT.STATUS_NUM.APPROVED);
         });
     });
 

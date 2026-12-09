@@ -14,6 +14,7 @@ import type {
     PolicyTagLists,
     Report,
     ReportAction,
+    ReportActions,
     ReportMetadata,
     Rule,
     Transaction,
@@ -267,8 +268,8 @@ import {getAmount as getTransactionAmount, getCurrency as getTransactionCurrency
 import {getTravelBillingFeedID} from './TravelBillingUtils';
 
 let allReports: OnyxCollection<Report>;
-// connectWithoutView is justified: this is module-level, non-render preview computation shared by LHN and Search;
-// the caches were moved verbatim from OptionsListUtils. Migration to the derived value is tracked in issue #66381.
+// connectWithoutView is justified: this is module-level, non-render preview computation shared by LHN and Search.
+// The LHN still reads the caches below, and their migration to the derived value is tracked in issue #66381.
 Onyx.connectWithoutView({
     key: ONYXKEYS.COLLECTION.REPORT,
     callback: (value) => {
@@ -281,8 +282,29 @@ const deprecatedAllSortedReportActions: Record<string, ReportAction[]> = {};
 /** @deprecated Use sortedReportActionsData from ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS instead. Will be removed once all flows are migrated. */
 const deprecatedCachedOneTransactionThreadReportIDs: Record<string, string | undefined> = {};
 
-// connectWithoutView is justified: this is module-level, non-render preview computation shared by LHN and Search;
-// the caches were moved verbatim from OptionsListUtils. Migration to the derived value is tracked in issue #66381.
+/** The values a report's preview cache entries are built from */
+type PreviewCacheInputs = {
+    /** The report's actions, which the sorted actions come from */
+    reportActions: OnyxEntry<ReportActions>;
+
+    /** The report, which decides whether it has a one-transaction thread */
+    report: OnyxEntry<Report>;
+
+    /** The report's chat report, which the one-transaction thread check reads for payments */
+    chatReport: OnyxEntry<Report>;
+
+    /** Whether the app was offline, which the one-transaction thread check also reads */
+    isOffline: boolean;
+};
+
+/**
+ * The values each report's cache entries were last built from. Onyx keeps the object of every value a write didn't
+ * touch, so comparing references finds the few reports a write changed instead of sorting every report again.
+ */
+const previewCacheInputsByReportID = new Map<string, PreviewCacheInputs>();
+
+// connectWithoutView is justified: this is module-level, non-render preview computation shared by LHN and Search.
+// The LHN still reads these caches, and their migration to the derived value is tracked in issue #66381.
 Onyx.connectWithoutView({
     key: ONYXKEYS.COLLECTION.REPORT_ACTIONS,
     callback: (actions) => {
@@ -290,24 +312,47 @@ Onyx.connectWithoutView({
             return;
         }
 
-        // Iterate over the report actions to build the sorted report actions objects
-        for (const reportActions of Object.entries(actions)) {
-            const reportID = reportActions[0].split('_').at(1);
-            if (!reportID) {
+        const isOffline = getIsOffline();
+        let reportCount = 0;
+        for (const [key, reportActions] of Object.entries(actions)) {
+            reportCount++;
+            const reportID = key.slice(ONYXKEYS.COLLECTION.REPORT_ACTIONS.length);
+            // A write to a report alone doesn't call this callback, so the next actions write picks up the change.
+            const report = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+            const chatReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.chatReportID}`];
+            const previousInputs = previewCacheInputsByReportID.get(reportID);
+            const haveActionsChanged = !previousInputs || previousInputs.reportActions !== reportActions;
+            const haveInputsChanged = haveActionsChanged || previousInputs.report !== report || previousInputs.chatReport !== chatReport || previousInputs.isOffline !== isOffline;
+            if (!haveInputsChanged) {
                 continue;
             }
 
-            const reportActionsArray = Object.values(reportActions[1] ?? {});
-            const sortedReportActions = getSortedReportActions(withDEWRoutedActionsArray(reportActionsArray), true);
-            // eslint-disable-next-line @typescript-eslint/no-deprecated
-            deprecatedAllSortedReportActions[reportID] = sortedReportActions;
-            const report = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
-            const chatReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.chatReportID}`];
+            previewCacheInputsByReportID.set(reportID, {reportActions, report, chatReport, isOffline});
+            if (haveActionsChanged) {
+                // eslint-disable-next-line @typescript-eslint/no-deprecated
+                deprecatedAllSortedReportActions[reportID] = getSortedReportActions(withDEWRoutedActionsArray(Object.values(reportActions ?? {})), true);
+            }
 
             // Cache the one-transaction thread ID for O(1) lookup in renderItem.
-            const transactionThreadReportID = getOneTransactionThreadReportID(report, chatReport, actions[reportActions[0]], getIsOffline());
             // eslint-disable-next-line @typescript-eslint/no-deprecated
-            deprecatedCachedOneTransactionThreadReportIDs[reportID] = transactionThreadReportID;
+            deprecatedCachedOneTransactionThreadReportIDs[reportID] = getOneTransactionThreadReportID(report, chatReport, reportActions, isOffline);
+        }
+
+        // The loop gave every report in the collection an entry, so equal sizes mean no entry belongs to a removed report.
+        if (previewCacheInputsByReportID.size === reportCount) {
+            return;
+        }
+
+        // Previews must not keep showing the actions of a report that left Onyx.
+        for (const reportID of previewCacheInputsByReportID.keys()) {
+            if (`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}` in actions) {
+                continue;
+            }
+            previewCacheInputsByReportID.delete(reportID);
+            // eslint-disable-next-line @typescript-eslint/no-deprecated
+            delete deprecatedAllSortedReportActions[reportID];
+            // eslint-disable-next-line @typescript-eslint/no-deprecated
+            delete deprecatedCachedOneTransactionThreadReportIDs[reportID];
         }
     },
 });

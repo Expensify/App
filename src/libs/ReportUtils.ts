@@ -109,7 +109,6 @@ import type {LastVisibleMessage} from './ReportActionsUtils';
 import type {AvatarSource} from './UserAvatarUtils';
 
 import {isIntuitEnterpriseSuiteConnection} from './AccountingUtils';
-import {getBankAccountFromID} from './actions/BankAccounts';
 import hasCreditBankAccount from './actions/ReimbursementAccount/hasCreditBankAccount';
 import {getAnchorHref, isAttachmentAnchorTag, isOwnAttachmentURL} from './AttachmentAnchorUtils';
 import {convertAttendeesToArray, normalizeAttendees} from './AttendeeUtils';
@@ -163,6 +162,7 @@ import {
     getPolicyByCustomUnitID,
     getPolicyRole,
     canAdminPayReport,
+    getReimburserEmail,
     getReimbursementChoice,
     getRuleApprovers,
     getSubmitToAccountID,
@@ -1155,10 +1155,10 @@ Onyx.connect({
     },
 });
 
-let allPolicyDrafts: OnyxCollection<Policy>;
+let deprecatedAllPolicyDrafts: OnyxCollection<Policy>;
 Onyx.connect({
     key: ONYXKEYS.COLLECTION.POLICY_DRAFTS,
-    callback: (value) => (allPolicyDrafts = value),
+    callback: (value) => (deprecatedAllPolicyDrafts = value),
 });
 
 let deprecatedAllReports: OnyxCollection<Report>;
@@ -3214,7 +3214,7 @@ function isPayer(
             return false;
         }
 
-        const reimburserEmail = policy?.reimburser ?? policy?.achAccount?.reimburser ?? (isManualReimbursement ? policy?.owner : '');
+        const reimburserEmail = getReimburserEmail(policy ?? undefined);
 
         // No designated reimburser means any workspace admin can pay.
         if (!reimburserEmail) {
@@ -5241,7 +5241,12 @@ function getReimbursementDeQueuedOrCanceledActionMessage(
     const amount = originalMessage?.amount;
     const currency = originalMessage?.currency;
     const formattedAmount = convertToDisplayString(amount, currency);
-    if (originalMessage?.cancellationReason === CONST.REPORT.CANCEL_PAYMENT_REASONS.ADMIN || originalMessage?.cancellationReason === CONST.REPORT.CANCEL_PAYMENT_REASONS.USER) {
+    // When the payment provider refuses the payment, the backend returns the report to Approved. The submitter did nothing wrong, so the Expensify Wallet text below does not apply
+    if (
+        originalMessage?.cancellationReason === CONST.REPORT.CANCEL_PAYMENT_REASONS.ADMIN ||
+        originalMessage?.cancellationReason === CONST.REPORT.CANCEL_PAYMENT_REASONS.USER ||
+        originalMessage?.cancellationReason === CONST.REPORT.CANCEL_PAYMENT_REASONS.PAYMENT_FAILED
+    ) {
         return translate('iou.adminCanceledRequest');
     }
     const submitterDisplayName =
@@ -6114,20 +6119,12 @@ function getReportFieldKey(reportFieldId: string | undefined) {
 /**
  * Get the report fields attached to the policy given policyID
  */
-function getReportFieldsByPolicyID(policy: OnyxEntry<Policy>): Policy['fieldList'] {
-    const policyID = policy?.id;
-    if (!policyID) {
+function getReportFieldsByPolicyID(policy: OnyxEntry<Policy>): NonNullable<Policy['fieldList']> {
+    if (!policy?.id) {
         return {};
     }
 
-    const policyDraft = allPolicyDrafts?.[`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${policyID}`];
-    const fieldList = (policy ?? policyDraft)?.fieldList;
-
-    if ((!policy && !policyDraft) || !fieldList) {
-        return {};
-    }
-
-    return fieldList;
+    return policy.fieldList ?? {};
 }
 
 /**
@@ -7008,6 +7005,8 @@ function canModifyHoldStatus(
     rules: OnyxCollection<Rule>,
     reportOwnerLogin: string | undefined,
     reportManagerLogin: string | undefined,
+    /** Optional for the same reason as in canHoldUnholdReportAction, which is its only caller */
+    reportActions?: OnyxEntry<ReportActions> | ReportAction[],
 ): boolean {
     if (!isMoneyRequestReport(report) || isTrackExpenseReport(report)) {
         return false;
@@ -7025,7 +7024,7 @@ function canModifyHoldStatus(
     }
 
     if (isActionOwner && !isAdmin) {
-        return isAwaitingFirstLevelApproval(report, rules, reportOwnerLogin, reportManagerLogin);
+        return isAwaitingFirstLevelApproval(report, rules, reportOwnerLogin, reportManagerLogin, reportActions);
     }
 
     return (isAdmin || isManager) && isProcessingReport(report);
@@ -7041,6 +7040,11 @@ function canHoldUnholdReportAction(
     rules: OnyxCollection<Rule>,
     reportOwnerLogin: string | undefined,
     reportManagerLogin: string | undefined,
+    /**
+     * Actions of `report`, read to tell whether it was forwarded since its last submit. Optional while Search rows
+     * (mapTransactionItemToSelectedEntry) leave it out and fall back to the module cache, see https://github.com/Expensify/App/issues/66419.
+     */
+    reportActions?: OnyxEntry<ReportActions> | ReportAction[],
 ): {canHoldRequest: boolean; canUnholdRequest: boolean} {
     // Some reported expenses have no IOU action. HoldRequest creates the missing action and transaction thread, so they can still be held.
     // Unlike canEditFieldOfMoneyRequest, this check never looks up the expense's report and judges everything on the report passed in.
@@ -7063,7 +7067,7 @@ function canHoldUnholdReportAction(
     const isOnHold = isOnHoldTransactionUtils(transaction);
     const isClosed = isClosedReport(report);
 
-    const canModifyStatus = canModifyHoldStatus(report, reportAction, currentUserAccountID, isAdmin, rules, reportOwnerLogin, reportManagerLogin);
+    const canModifyStatus = canModifyHoldStatus(report, reportAction, currentUserAccountID, isAdmin, rules, reportOwnerLogin, reportManagerLogin, reportActions);
     const canModifyUnholdStatus = !isTrackExpenseMoneyReport && (isAdmin || (isActionOwner && isHoldActionCreator) || isApprover);
 
     const canHoldOrUnholdRequest = !isRequestSettled && !isApproved && !isClosed && !isDeletedParentAction(reportAction);
@@ -7239,7 +7243,7 @@ type GetReportPreviewMessageBaseParams = {
     /** This can be either a report preview action or the IOU action. This will be the original report preview action in cases where `iouReportAction` was unwrapped from a report preview action. Otherwise, it will be the same as `iouReportAction`. */
     originalReportAction?: OnyxInputOrEntry<ReportAction>;
     /** The current user's bank accounts, used to name the account a report was paid with. */
-    bankAccountList?: OnyxEntry<BankAccountList>;
+    bankAccountList: OnyxEntry<BankAccountList>;
     personalDetails?: OnyxEntry<PersonalDetailsList>;
     /** The transaction of `iouReportAction`. Pass it from a subscription so a memoized caller doesn't read an outdated module-level copy. Split and track actions rely on it, since their transaction isn't part of `reportOrID`. */
     linkedTransaction?: OnyxEntry<Transaction>;
@@ -7429,7 +7433,7 @@ function getReportPreviewMessage(
 
             if (isFromInvoice) {
                 translatePhraseKey = originalMessage?.payAsBusiness ? 'iou.settleInvoiceBusiness' : 'iou.settleInvoicePersonal';
-                const currentBankAccount = getBankAccountFromID(originalMessage?.bankAccountID);
+                const currentBankAccount = originalMessage?.bankAccountID ? bankAccountList?.[originalMessage.bankAccountID] : undefined;
                 return translate(translatePhraseKey, formattedAmount, currentBankAccount?.accountData?.accountNumber?.slice(-4) ?? '');
             }
         }
@@ -7555,6 +7559,7 @@ function getReportPreviewReportActionMessage(
         | 'isPreviewMessageForParentChatReport'
         | 'isForListPreview'
         | 'linkedTransaction'
+        | 'bankAccountList'
     > & {
         policy?: OnyxInputOrEntry<Policy>;
         iouReportAction?: OnyxInputOrEntry<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW>>;
@@ -8536,26 +8541,6 @@ function buildOptimisticAddCommentReportAction({
     };
 }
 
-type BuildConciergeGreetingReportActionParams = {
-    reportID: string | undefined;
-    greetingText: string;
-    created: string;
-};
-
-function buildConciergeGreetingReportAction({reportID, greetingText, created}: BuildConciergeGreetingReportActionParams): ReportAction {
-    return {
-        reportActionID: String(CONST.CONCIERGE_GREETING_ACTION_ID),
-        reportID,
-        actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
-        actorAccountID: CONST.ACCOUNT_ID.CONCIERGE,
-        person: [{style: 'strong', text: CONST.CONCIERGE_DISPLAY_NAME, type: 'TEXT'}],
-        created,
-        message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: greetingText, text: greetingText}],
-        originalMessage: {html: greetingText, whisperedTo: []},
-        shouldShow: true,
-    } as ReportAction;
-}
-
 /**
  * update optimistic parent reportAction when a comment is added or remove in the child report
  * @param parentReportAction - Parent report action of the child report
@@ -8971,7 +8956,7 @@ function buildOptimisticExpenseReport({
     const formattedTotal = convertToDisplayStringEnLocale(storedTotal, currency, getCurrencyDecimals);
     // This will be fixed as part of https://github.com/Expensify/Expensify/issues/507850
     const policyReal = getPolicy(policyID);
-    const policyDraft = allPolicyDrafts?.[`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${policyID}`];
+    const policyDraft = deprecatedAllPolicyDrafts?.[`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${policyID}`];
     const policy = policyReal ?? policyDraft;
 
     const {stateNum, statusNum} = getExpenseReportStateAndStatus(policy, isASAPSubmitBetaEnabled, false, shouldDeferAutoSubmit);
@@ -15474,6 +15459,34 @@ function getLastApprovalResetTime(reportActionList: ReportAction[]): string {
     return reportActionList.reduce((latest, action) => (RESET_APPROVAL_ACTION_TYPES.has(action.actionName) && action.created > latest ? action.created : latest), '');
 }
 
+/** Whether the server saved this action. An action that failed or is being deleted was never saved, so it hasn't changed the report on the server. */
+function isReportActionSaved(action: OnyxEntry<ReportAction>): action is ReportAction {
+    return !!action && isEmptyObject(action.errors) && action.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+}
+
+/** Actions that leave a report approved or closed until an approval reset */
+const STANDING_APPROVAL_ACTION_TYPES = new Set<string>([CONST.REPORT.ACTIONS.TYPE.APPROVED, CONST.REPORT.ACTIONS.TYPE.CLOSED, CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED]);
+
+/**
+ * The report's latest approval or close that no later approval reset undid, or undefined when there is none. A report
+ * keeps this when it moves to another workspace, so it tells what state a paid report had before it was paid. Approvals
+ * and resets that failed or are being deleted are skipped, because the server never saved them.
+ */
+function getLatestStandingApprovalAction(reportActionList: ReportAction[]): ReportAction | undefined {
+    const savedActions = reportActionList.filter(isReportActionSaved);
+    const lastResetTime = getLastApprovalResetTime(savedActions);
+    let latestApprovalAction: ReportAction | undefined;
+    for (const action of savedActions) {
+        if (!STANDING_APPROVAL_ACTION_TYPES.has(action.actionName) || action.created <= lastResetTime) {
+            continue;
+        }
+        if (!latestApprovalAction || action.created > latestApprovalAction.created) {
+            latestApprovalAction = action;
+        }
+    }
+    return latestApprovalAction;
+}
+
 function isExported(reportActions: OnyxEntry<ReportActions> | ReportAction[], report?: OnyxEntry<Report>): boolean {
     if (report?.isExportedToIntegration !== undefined) {
         return report.isExportedToIntegration;
@@ -15990,7 +16003,12 @@ function selectFilteredReportActionsForReports(
 ): Record<string, ReportAction[]> {
     const result: Record<string, ReportAction[]> = {};
     for (const reportActionsKey of reportActionsKeys) {
-        result[reportActionsKey] = Object.values(reportActions?.[reportActionsKey] ?? {}).filter(isSearchRelevantReportAction);
+        const actionsGroup = reportActions?.[reportActionsKey];
+        // Leave out reports with no live actions, like selectFilteredReportActions does, so Search falls back to the snapshot's actions
+        if (!actionsGroup) {
+            continue;
+        }
+        result[reportActionsKey] = Object.values(actionsGroup).filter(isSearchRelevantReportAction);
     }
     return result;
 }
@@ -16410,7 +16428,7 @@ function getReportCustomColumnValue(key: SearchColumnType, report: OnyxEntry<Rep
  * Type guard to check if a column name is sortable
  */
 function isSortableColumnName(key: unknown): key is SortableColumnName {
-    return !!sortableColumnNames.find((val) => val === key);
+    return sortableColumnNames.some((val) => val === key);
 }
 
 /**
@@ -16425,6 +16443,7 @@ function getTransactionSortValue(
     policy: OnyxEntry<Policy>,
     policyCategories?: PolicyCategories,
     policyTagLists?: PolicyTagLists,
+    accountIDToName?: Record<string, string>,
 ): string | number | undefined {
     switch (key) {
         case CONST.SEARCH.TABLE_COLUMNS.DATE:
@@ -16451,7 +16470,7 @@ function getTransactionSortValue(
         case CONST.SEARCH.TABLE_COLUMNS.TOTAL:
             return Math.abs(transaction.convertedAmount ?? 0);
         case CONST.SEARCH.TABLE_COLUMNS.DESCRIPTION:
-            return Parser.htmlToText(getDescription(transaction));
+            return Parser.htmlToText(getDescription(transaction), {accountIDToName});
         case CONST.SEARCH.TABLE_COLUMNS.REIMBURSABLE:
             return getReimbursable(transaction) ? 1 : 0;
         case CONST.SEARCH.TABLE_COLUMNS.BILLABLE:
@@ -16668,7 +16687,6 @@ function canMergeReports(
 export {
     areAllRequestsBeingSmartScanned,
     getAllPolicyExpenseChatReportActions,
-    buildConciergeGreetingReportAction,
     buildOptimisticAddCommentReportAction,
     buildOptimisticApprovedReportAction,
     buildOptimisticCreatedReportForUnapprovedAction,
@@ -16799,6 +16817,7 @@ export {
     getIndicatedMissingPaymentMethod,
     getMissingPaymentMethodForQueuedPayment,
     getLastVisibleMessage,
+    getLatestStandingApprovalAction,
     getMoneyRequestSpendBreakdown,
     getNegatedReportTotals,
     getNonHeldAndFullAmount,
@@ -16947,6 +16966,7 @@ export {
     getSubmitterUnfixableViolationNames,
     isAwaitingFirstLevelApproval,
     isPublicRoom,
+    isReportActionSaved,
     isReportApproved,
     isReportManuallyReimbursed,
     isReportFieldDisabled,

@@ -5,15 +5,23 @@
 # no malformed HTML tags or liquid tags.
 set -eu
 
+declare -r BASE_SHA="${1:?Usage: enforceVideoFormats.sh <base-commit>}"
+
 source ./scripts/shellUtils.sh
 title "Enforce no iframe usage for videos and cloudflare CDN links"
 HAS_VIOLATION=false
 
-# Use diff to find all changed markdown files in the docs/ directory compared
-# the current HEAD commit on main. This will mirror behavior on the workflow
-# when the local copy of origin/main is up-to-date. We exclude the README.md
-# files from linting.
-CHANGED_FILES="$(git diff origin/main..HEAD --name-only --diff-filter=MAR -- ':docs/*.md' ':(exclude,icase)*README.md')"
+function find_matches() {
+    local STATUS=0
+    grep -Pn "$1" "$2" || STATUS=$?
+    # grep exits with 1 when no lines match.
+    if [[ $STATUS -gt 1 ]]; then
+        return "$STATUS"
+    fi
+}
+
+# README files are contributor documentation and don't need Help site video validation.
+CHANGED_FILES="$(git diff --name-only --diff-filter=MAR "$BASE_SHA" HEAD -- ':docs/*.md' ':(exclude,icase)*README.md')"
 
 # RegEx to match the opening iframe tags.
 # Matches iframes like: <iframe src="https://myembeddedvideo.com" allowfullscreen width="10" height="10" allow="autoplay">
@@ -37,11 +45,12 @@ CHANGED_FILES="$(git diff origin/main..HEAD --name-only --diff-filter=MAR -- ':d
 # closes the iframe tag with ">". We consider there to be an iframe in the file
 # if all this is satisfied.
 REGEX="(?:<iframe[^>]*?)(?:\s*width=[\"\"'](?<width>[^\"\"']+)[\"\"']|\s*height=[\"\"'](?<height>[^'\"\"]+)[\"\"']|\s*src=[\"\"'](?<src>[^'\"\"]+[\"\"']))+[^>]*?>"
-while IFS= read -r FILE; do
-    while IFS= read -r MATCH; do
+while IFS= read -r FILE && [[ -n "$FILE" ]]; do
+    MATCHES="$(find_matches "$REGEX" "$FILE")"
+    while IFS= read -r MATCH && [[ -n "$MATCH" ]]; do
         error "$FILE:$MATCH Do not use iframes for video embeds."
         HAS_VIOLATION=true
-    done < <(pcregrep -n "$REGEX" "$FILE")
+    done <<< "$MATCHES"
 done <<< "$CHANGED_FILES"
 
 # RegEx to match liquid Jekyll tag for included videos, and extracts the src.
@@ -65,13 +74,14 @@ REGEX="{%\s*include\s+video\.html\s+(?:\s*thumbnail=[\"\"'](?<thumbnail>[^'\"\"]
 # usually customer information, then ".cloudflarestream.com/" and the optional trailing
 # remaining characters "(?:\S*)" usually content ID.
 CDN_REGEX="https:\/\/(?:\S+)\.cloudflarestream\.com\/(?:\S*)"
-while IFS= read -r FILE; do
-    while IFS= read -r MATCH; do
-        if ! echo "$MATCH" | pcregrep -q "$CDN_REGEX"; then
+while IFS= read -r FILE && [[ -n "$FILE" ]]; do
+    MATCHES="$(find_matches "$REGEX" "$FILE")"
+    while IFS= read -r MATCH && [[ -n "$MATCH" ]]; do
+        if ! grep -Pq "$CDN_REGEX" <<< "$MATCH"; then
             error "$FILE:$MATCH Video URL must be from Cloudflare CDN."
             HAS_VIOLATION=true
         fi
-    done < <(pcregrep -n "$REGEX" "$FILE")
+    done <<< "$MATCHES"
 done <<< "$CHANGED_FILES"
 
 if [[ $HAS_VIOLATION == true ]]; then

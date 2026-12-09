@@ -33,6 +33,7 @@ import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 
 import type {CurrencyListActionsContextType} from './useCurrencyList';
 
+import {buildAccountIDToNameMap, getMentionedAccountIDs} from './useAccountIDToNameMap';
 import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useDelegateAccountID from './useDelegateAccountID';
@@ -316,6 +317,10 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
             const expenseReport = report?.type === CONST.REPORT.TYPE.EXPENSE ? report : parentTransactionReport;
             const activeGroupSearchHashes = currentSearchHash !== undefined && currentSearchHash >= 0 ? getActiveGroupSearchHashes(currentSearchResults?.data, currentSearchQueryJSON) : [];
 
+            const affectedComments = [originalTransaction?.comment?.comment, ...childTransactions.map((child) => child?.comment?.comment)].filter(Boolean).join(' ');
+            const mentionedIDs = getMentionedAccountIDs(affectedComments);
+            const accountIDToName = mentionedIDs.length > 0 ? buildAccountIDToNameMap(personalDetails ?? undefined, mentionedIDs) : undefined;
+
             updateSplitTransactions({
                 translate,
                 isVendorMatchingBetaEnabled,
@@ -357,6 +362,7 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
                 formatPhoneNumber,
                 rules,
                 shouldFlagNewSplitsForReportTable: false,
+                accountIDToName,
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
             });
         }
@@ -396,6 +402,7 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
                     chatReportID: candidateIOUReport?.reportID,
                     chatReport: candidateIOUReport,
                     chatReportActions: selfDMReportActions,
+                    transactionThreadReport,
                     transactionThreadReportActions: allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${action?.childReportID}`],
                     transactionID,
                     reportAction: action,
