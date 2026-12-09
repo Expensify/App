@@ -28,6 +28,8 @@ import type SearchResults from '@src/types/onyx/SearchResults';
 import type {OnyxCollection} from 'react-native-onyx';
 
 import {selectNoReportAttributes} from '@selectors/ReportAttributes';
+import {shallowEqual} from 'fast-equals';
+import {useState} from 'react';
 
 import useLiveFilteredReportActions from './useLiveFilteredReportActions';
 import useOptimisticSearchTracking from './useOptimisticSearchTracking';
@@ -124,6 +126,37 @@ function useSortedSearchSections(shouldComputeSections: boolean, hash: number, s
     }
 
     return getSortedSections(...sortArgs).map((item) => (item.hash === hash ? item : {...item, hash}));
+}
+
+/** Keeps each row's item object when its fields didn't change, so list cells that compare items by reference skip re-rendering after a snapshot rebuild */
+function useStableSearchItems(items: SearchListItem[]): SearchListItem[] {
+    const [stableItemsState, setStableItemsState] = useState({sourceItems: items, stableItems: items});
+    if (stableItemsState.sourceItems === items) {
+        return stableItemsState.stableItems;
+    }
+
+    const previousItems = stableItemsState.stableItems;
+    const previousItemsByKey = new Map<string, SearchListItem>();
+    for (const previousItem of previousItems) {
+        if (previousItem.keyForList) {
+            previousItemsByKey.set(previousItem.keyForList, previousItem);
+        }
+    }
+
+    let isSameList = items.length === previousItems.length;
+    const nextItems: SearchListItem[] = [];
+    for (const [index, item] of items.entries()) {
+        const previousItem = item.keyForList ? previousItemsByKey.get(item.keyForList) : undefined;
+        const stableItem = previousItem && shallowEqual(previousItem, item) ? previousItem : item;
+        if (stableItem !== previousItems.at(index)) {
+            isSameList = false;
+        }
+        nextItems.push(stableItem);
+    }
+
+    const stableItems = isSameList ? previousItems : nextItems;
+    setStableItemsState({sourceItems: items, stableItems});
+    return stableItems;
 }
 
 /** How many leading rows the cap keeps: `rowLimit` rows on screen, stretched down to the last ticked row. */
@@ -376,7 +409,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
     // Stage 3: sort the (enriched) data. getSortedSections accepts the full section union; our
     // SearchListItem[] is a compatible subset of that input.
     const sortInput = filteredData as Parameters<typeof getSortedSections>[1];
-    const chartData = useSortedSearchSections(shouldComputeSections, hash, [
+    const sortedData = useSortedSearchSections(shouldComputeSections, hash, [
         type,
         sortInput,
         localeCompare,
@@ -391,6 +424,8 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
             fallbackPolicyID: policyForMovingExpensesID,
         },
     ]);
+
+    const chartData = useStableSearchItems(sortedData);
 
     // Keep the optimistic row visible across a snapshot-replacement gap for up to
     // OPTIMISTIC_ROLLBACK_GRACE_MS until the new snapshot picks it up or the grace expires.
