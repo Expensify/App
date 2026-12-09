@@ -97,8 +97,7 @@ import {getApproverAccountIDsOfOutstandingPolicyReports, getDisplayNameForPartic
 import getShouldPopoverUseScrollView from '@libs/shouldPopoverUseScrollView';
 import {generateAccountID} from '@libs/UserUtils';
 import {getFirstApproverByMemberEmail, hasMultiLevelApprovalWorkflow} from '@libs/WorkflowUtils';
-import {getAvailableWorkspaceMembersColumns, getDefaultWorkspaceMembersColumns, WORKSPACE_MEMBERS_REQUIRED_COLUMNS} from '@libs/WorkspaceMembersColumnsUtils';
-import {getVisibleTableColumns} from '@libs/WorkspaceTableColumnsUtils';
+import {getWorkspaceMembersColumns} from '@libs/WorkspaceMembersColumnsUtils';
 
 import {close} from '@userActions/Modal';
 import {dismissAddedWithPrimaryLoginMessages} from '@userActions/Policy/Policy';
@@ -446,19 +445,19 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     };
 
     const invitedPrimaryToSecondaryLogins = invertObject(policy?.primaryLoginsInvited ?? {});
-    const isWideTableLayout = !shouldUseNarrowLayout && !isMediumScreenWidth;
     const isOfficeLocationsBetaEnabled = isBetaEnabled(CONST.BETAS.COMMUTER_EXCLUSIONS_ARRANGEMENTS);
     const shouldShowOfficeLocations = isOfficeLocationsBetaEnabled && hasOfficeLocations(policy);
     const officeLocations = getAssignableOfficeLocations(policy, translate, localeCompare);
     const firstApproverByMemberEmail = getFirstApproverByMemberEmail(enforcedApprovalWorkflows);
     const shouldUseOrdinalApproverLabel = hasMultiLevelApprovalWorkflow(enforcedApprovalWorkflows);
-    const membersColumnsParams = {policy, members: filteredMembers, firstApproverByMemberEmail, isOfficeLocationsBetaEnabled};
-    const visibleColumns = getVisibleTableColumns({
-        availableColumns: getAvailableWorkspaceMembersColumns(membersColumnsParams),
-        defaultColumns: getDefaultWorkspaceMembersColumns(membersColumnsParams, {shouldUseNarrowLayout, isMediumScreenWidth}),
-        requiredColumns: WORKSPACE_MEMBERS_REQUIRED_COLUMNS,
+    const {visibleColumns} = getWorkspaceMembersColumns({
+        policy,
+        members: filteredMembers,
+        firstApproverByMemberEmail,
+        isOfficeLocationsBetaEnabled,
         savedColumns,
-        isWideLayout: isWideTableLayout,
+        shouldUseNarrowLayout,
+        isMediumScreenWidth,
     });
     const isApproverColumnVisible = visibleColumns.includes(CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.APPROVER);
     const isOfficeLocationColumnVisible = visibleColumns.includes(CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.OFFICE_LOCATION);

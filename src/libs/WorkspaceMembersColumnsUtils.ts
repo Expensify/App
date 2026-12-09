@@ -11,6 +11,7 @@ import type {ValueOf} from 'type-fest';
 import {hasOfficeLocations} from './OfficeLocationUtils';
 import {areApprovalsEnabled, arePaymentsEnabled, isControlPolicy, isPolicyAdmin, shouldHideDynamicExternalWorkflowPeople} from './PolicyUtils';
 import {getFirstApproverLabel} from './WorkflowUtils';
+import {getVisibleTableColumns} from './WorkspaceTableColumnsUtils';
 
 type WorkspaceMembersColumn = ValueOf<typeof CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS>;
 
@@ -24,6 +25,24 @@ type WorkspaceMembersColumnsParams = {
     firstApproverByMemberEmail: Record<string, unknown>;
 
     isOfficeLocationsBetaEnabled: boolean;
+
+    shouldUseNarrowLayout: boolean;
+
+    isMediumScreenWidth: boolean;
+
+    /** The user's saved columns for the Members table */
+    savedColumns: readonly string[] | undefined;
+};
+
+type WorkspaceMembersTableColumns = {
+    /** Columns the columns settings page offers */
+    availableColumns: WorkspaceMembersColumn[];
+
+    /** Columns the table shows by default */
+    defaultColumns: WorkspaceMembersColumn[];
+
+    /** Columns the table shows */
+    visibleColumns: WorkspaceMembersColumn[];
 };
 
 const WORKSPACE_MEMBERS_REQUIRED_COLUMNS: WorkspaceMembersColumn[] = [CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.MEMBER];
@@ -45,7 +64,8 @@ const WORKSPACE_MEMBERS_COLUMN_TRANSLATION_KEYS: Record<Exclude<WorkspaceMembers
  */
 function getWorkspaceMembersColumnLabel(
     column: WorkspaceMembersColumn,
-    {translate, toLocaleOrdinalWithWords}: Pick<LocaleContextProps, 'translate' | 'toLocaleOrdinalWithWords'>,
+    translate: LocaleContextProps['translate'],
+    toLocaleOrdinalWithWords: LocaleContextProps['toLocaleOrdinalWithWords'],
     shouldUseOrdinalApproverLabel: boolean,
 ): string {
     if (column === CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.APPROVER) {
@@ -70,12 +90,8 @@ function getAvailableWorkspaceMembersColumns({policy, isOfficeLocationsBetaEnabl
     return Object.values(CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS).filter((column) => isAvailable[column]);
 }
 
-/** Returns the columns the table shows when the user has saved none */
-function getDefaultWorkspaceMembersColumns(
-    params: WorkspaceMembersColumnsParams,
-    {shouldUseNarrowLayout, isMediumScreenWidth}: {shouldUseNarrowLayout: boolean; isMediumScreenWidth: boolean},
-): WorkspaceMembersColumn[] {
-    const {members, firstApproverByMemberEmail} = params;
+function getDefaultWorkspaceMembersColumns(params: WorkspaceMembersColumnsParams): WorkspaceMembersColumn[] {
+    const {members, firstApproverByMemberEmail, shouldUseNarrowLayout, isMediumScreenWidth} = params;
     const isWideTableLayout = !shouldUseNarrowLayout && !isMediumScreenWidth;
     const isShownByDefault: Record<WorkspaceMembersColumn, boolean> = {
         [CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.MEMBER]: true,
@@ -89,5 +105,19 @@ function getDefaultWorkspaceMembersColumns(
     return getAvailableWorkspaceMembersColumns(params).filter((column) => isShownByDefault[column]);
 }
 
-export {WORKSPACE_MEMBERS_REQUIRED_COLUMNS, getWorkspaceMembersColumnLabel, getAvailableWorkspaceMembersColumns, getDefaultWorkspaceMembersColumns};
+/** Returns the Members table's available, default and visible columns */
+function getWorkspaceMembersColumns(params: WorkspaceMembersColumnsParams): WorkspaceMembersTableColumns {
+    const availableColumns = getAvailableWorkspaceMembersColumns(params);
+    const defaultColumns = getDefaultWorkspaceMembersColumns(params);
+    const visibleColumns = getVisibleTableColumns({
+        availableColumns,
+        defaultColumns,
+        requiredColumns: WORKSPACE_MEMBERS_REQUIRED_COLUMNS,
+        savedColumns: params.savedColumns,
+        isWideLayout: !params.shouldUseNarrowLayout && !params.isMediumScreenWidth,
+    });
+    return {availableColumns, defaultColumns, visibleColumns};
+}
+
+export {WORKSPACE_MEMBERS_REQUIRED_COLUMNS, getWorkspaceMembersColumnLabel, getAvailableWorkspaceMembersColumns, getDefaultWorkspaceMembersColumns, getWorkspaceMembersColumns};
 export type {WorkspaceMembersColumn, WorkspaceMembersColumnsParams};

@@ -16,6 +16,9 @@ function buildParams(overrides: Partial<WorkspaceMembersColumnsParams> = {}): Wo
         members: [{policyEmployee: {role: CONST.POLICY.ROLE.USER}}],
         firstApproverByMemberEmail: {memberEmail: {}},
         isOfficeLocationsBetaEnabled: false,
+        shouldUseNarrowLayout: false,
+        isMediumScreenWidth: false,
+        savedColumns: undefined,
         ...overrides,
     };
 }
@@ -47,18 +50,18 @@ describe('WorkspaceMembersColumnsUtils', () => {
         const params = buildParams({members: [{policyEmployee: {employeeUserID: 'E-1'}}]});
 
         // When the default columns are computed
-        const defaultColumns = getDefaultWorkspaceMembersColumns(params, {shouldUseNarrowLayout: false, isMediumScreenWidth: false});
+        const defaultColumns = getDefaultWorkspaceMembersColumns(params);
 
         // Then Custom field 1 shows and Custom field 2 doesn't
         expect(defaultColumns).toEqual(['member', 'approver', 'customField1', 'bankAccount', 'role']);
     });
 
     it('leaves out approver and bank account by default in the medium layout', () => {
-        // Given a member with values in both custom fields
-        const params = buildParams({members: [{policyEmployee: {employeeUserID: 'E-1', employeePayrollID: 'P-1'}}]});
+        // Given the medium layout and a member with values in both custom fields
+        const params = buildParams({members: [{policyEmployee: {employeeUserID: 'E-1', employeePayrollID: 'P-1'}}], isMediumScreenWidth: true});
 
-        // When the default columns are computed for the medium layout
-        const defaultColumns = getDefaultWorkspaceMembersColumns(params, {shouldUseNarrowLayout: false, isMediumScreenWidth: true});
+        // When the default columns are computed
+        const defaultColumns = getDefaultWorkspaceMembersColumns(params);
 
         // Then approver and bank account aren't shown
         expect(defaultColumns).toEqual(['member', 'customField1', 'customField2', 'role']);
@@ -69,7 +72,7 @@ describe('WorkspaceMembersColumnsUtils', () => {
         const params = buildParams({firstApproverByMemberEmail: {}});
 
         // When the default columns are computed
-        const defaultColumns = getDefaultWorkspaceMembersColumns(params, {shouldUseNarrowLayout: false, isMediumScreenWidth: false});
+        const defaultColumns = getDefaultWorkspaceMembersColumns(params);
 
         // Then approver isn't shown by default but is offered on the columns settings page
         expect(defaultColumns).not.toContain('approver');

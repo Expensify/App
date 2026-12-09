@@ -113,7 +113,7 @@ export default function WorkspaceMembersTable({
     const ownerBadgeWidth = getBadgeWidth(styles, translate('common.owner'));
     const hasOwnerBadge = members.some((member) => member.isOwner);
 
-    const getColumnLabel = (column: WorkspaceMembersColumn) => getWorkspaceMembersColumnLabel(column, {translate, toLocaleOrdinalWithWords}, shouldUseOrdinalApproverLabel);
+    const getColumnLabel = (column: WorkspaceMembersColumn) => getWorkspaceMembersColumnLabel(column, translate, toLocaleOrdinalWithWords, shouldUseOrdinalApproverLabel);
     const columnDefinitions: Record<WorkspaceMembersColumn, TableColumn<WorkspaceMembersTableColumnKey, WorkspaceMemberRowData>> = {
         member: {
             key: 'member',

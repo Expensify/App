@@ -11,8 +11,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {getFirstApproverByMemberEmail, hasMultiLevelApprovalWorkflow} from '@libs/WorkflowUtils';
-import {getAvailableWorkspaceMembersColumns, getDefaultWorkspaceMembersColumns, getWorkspaceMembersColumnLabel, WORKSPACE_MEMBERS_REQUIRED_COLUMNS} from '@libs/WorkspaceMembersColumnsUtils';
-import {getVisibleTableColumns} from '@libs/WorkspaceTableColumnsUtils';
+import {getWorkspaceMembersColumnLabel, getWorkspaceMembersColumns, WORKSPACE_MEMBERS_REQUIRED_COLUMNS} from '@libs/WorkspaceMembersColumnsUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 
@@ -32,17 +31,17 @@ function WorkspaceMembersColumnsSettingsPage({route}: WorkspaceMembersColumnsSet
     const {translate, toLocaleOrdinalWithWords} = useLocalize();
     const {savedColumns, saveColumns, resetColumns} = useWorkspaceTableColumns(CONST.TABLES.WORKSPACE_CUSTOM_COLUMNS_TABLE_IDS.MEMBERS);
 
-    const columnsParams = {
+    const shouldUseOrdinalApproverLabel = hasMultiLevelApprovalWorkflow(enforcedApprovalWorkflows);
+    // Only the wide layout offers this page, so use the wide table's columns
+    const {availableColumns, defaultColumns, visibleColumns} = getWorkspaceMembersColumns({
         policy,
         members,
         firstApproverByMemberEmail: getFirstApproverByMemberEmail(enforcedApprovalWorkflows),
         isOfficeLocationsBetaEnabled: isBetaEnabled(CONST.BETAS.COMMUTER_EXCLUSIONS_ARRANGEMENTS),
-    };
-    const shouldUseOrdinalApproverLabel = hasMultiLevelApprovalWorkflow(enforcedApprovalWorkflows);
-    const availableColumns = getAvailableWorkspaceMembersColumns(columnsParams);
-    // Only the wide layout offers this page, so use the wide table's defaults
-    const defaultColumns = getDefaultWorkspaceMembersColumns(columnsParams, {shouldUseNarrowLayout: false, isMediumScreenWidth: false});
-    const visibleColumns = getVisibleTableColumns({availableColumns, defaultColumns, requiredColumns: WORKSPACE_MEMBERS_REQUIRED_COLUMNS, savedColumns, isWideLayout: true});
+        savedColumns,
+        shouldUseNarrowLayout: false,
+        isMediumScreenWidth: false,
+    });
 
     return (
         <AccessOrNotFoundWrapper
@@ -54,7 +53,7 @@ function WorkspaceMembersColumnsSettingsPage({route}: WorkspaceMembersColumnsSet
                 defaultSelectedColumns={defaultColumns}
                 currentColumns={visibleColumns}
                 requiredColumns={new Set(WORKSPACE_MEMBERS_REQUIRED_COLUMNS)}
-                getColumnLabel={(column) => getWorkspaceMembersColumnLabel(column, {translate, toLocaleOrdinalWithWords}, shouldUseOrdinalApproverLabel)}
+                getColumnLabel={(column) => getWorkspaceMembersColumnLabel(column, translate, toLocaleOrdinalWithWords, shouldUseOrdinalApproverLabel)}
                 onSave={(selectedColumns) => {
                     saveColumns(selectedColumns, visibleColumns, availableColumns);
                     Navigation.goBack();

@@ -2,7 +2,7 @@ type VisibleTableColumnsParams<TColumn extends string> = {
     /** Columns the workspace supports in their default order */
     availableColumns: TColumn[];
 
-    /** Columns the table shows when the user has saved none */
+    /** Columns the table shows by default */
     defaultColumns: TColumn[];
 
     /** Columns that always show */
