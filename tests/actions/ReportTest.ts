@@ -16021,6 +16021,101 @@ describe('actions/Report', () => {
         });
     });
 
+    describe('markAsManuallyExported', () => {
+        const FIRST_REPORT_ID = '97101';
+        const SECOND_REPORT_ID = '97102';
+
+        const buildExpenseReport = (reportID: string, isExportedToIntegration: boolean | undefined): OnyxTypes.Report => ({
+            ...createRandomReport(Number(reportID), undefined),
+            reportID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            isExportedToIntegration,
+        });
+
+        it('marks every report as exported optimistically and adds an export action to each', async () => {
+            // Given two expense reports that were never exported
+            const mockFetch = TestHelper.createGlobalFetchMock();
+            global.fetch = mockFetch;
+            const firstReport = buildExpenseReport(FIRST_REPORT_ID, false);
+            const secondReport = buildExpenseReport(SECOND_REPORT_ID, false);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${FIRST_REPORT_ID}`, firstReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${SECOND_REPORT_ID}`, secondReport);
+            await waitForBatchedUpdates();
+
+            // When both are marked as exported to QuickBooks Online, while the server hasn't answered yet
+            mockFetch.pause?.();
+            Report.markAsManuallyExported([firstReport, secondReport], CONST.POLICY.CONNECTIONS.NAME.QBO, undefined);
+            await waitForBatchedUpdates();
+
+            // Then one MarkAsExported request covers both reports, so the server logs an export for each
+            const markAsExportedCalls = apiWriteSpy.mock.calls.filter((call) => call.at(0) === WRITE_COMMANDS.MARK_AS_EXPORTED);
+            expect(markAsExportedCalls).toHaveLength(1);
+            expect(markAsExportedCalls.at(0)?.at(1)).toEqual(
+                expect.objectContaining({
+                    markedManually: true,
+                    data: expect.stringMatching(new RegExp(`"reportID":"${FIRST_REPORT_ID}".*"reportID":"${SECOND_REPORT_ID}"`)),
+                }),
+            );
+
+            // And each report shows as exported with an export action right away, before the server answers
+            for (const reportID of [FIRST_REPORT_ID, SECOND_REPORT_ID]) {
+                const report = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+                expect(report?.isExportedToIntegration).toBe(true);
+                const reportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
+                expect(Object.values(reportActions ?? {}).some((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION)).toBe(true);
+            }
+            await (mockFetch.resume?.() as Promise<unknown>);
+            await waitForBatchedUpdates();
+        });
+
+        it('restores each report to its own previous export state when the request fails', async () => {
+            // Given a report that was never exported and one that was already exported
+            const mockFetch = TestHelper.createGlobalFetchMock();
+            global.fetch = mockFetch;
+            const neverExportedReport = buildExpenseReport(FIRST_REPORT_ID, false);
+            const alreadyExportedReport = buildExpenseReport(SECOND_REPORT_ID, true);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${FIRST_REPORT_ID}`, neverExportedReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${SECOND_REPORT_ID}`, alreadyExportedReport);
+            await waitForBatchedUpdates();
+
+            // When both are marked as exported and the request fails
+            mockFetch.pause?.();
+            Report.markAsManuallyExported([neverExportedReport, alreadyExportedReport], CONST.POLICY.CONNECTIONS.NAME.QBO, undefined);
+            await waitForBatchedUpdates();
+            mockFetch.fail?.();
+            await (mockFetch.resume?.() as Promise<unknown>);
+            await waitForBatchedUpdates();
+
+            // Then each report goes back to the state it had, so a failed mark doesn't hide that a report was never exported
+            const firstReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${FIRST_REPORT_ID}`);
+            const secondReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${SECOND_REPORT_ID}`);
+            expect(firstReport?.isExportedToIntegration).toBe(false);
+            expect(secondReport?.isExportedToIntegration).toBe(true);
+            expect(firstReport?.pendingFields?.export).toBeFalsy();
+            expect(secondReport?.pendingFields?.export).toBeFalsy();
+            mockFetch.succeed?.();
+        });
+
+        it('rolls back to the export state the caller passed, even when the report is not in Onyx', async () => {
+            // Given a report the caller knows was never exported, but which isn't loaded in Onyx
+            const mockFetch = TestHelper.createGlobalFetchMock();
+            global.fetch = mockFetch;
+
+            // When it is marked as exported and the request fails
+            mockFetch.pause?.();
+            Report.markAsManuallyExported([{reportID: FIRST_REPORT_ID, isExportedToIntegration: false}], CONST.POLICY.CONNECTIONS.NAME.NETSUITE, undefined);
+            await waitForBatchedUpdates();
+            mockFetch.fail?.();
+            await (mockFetch.resume?.() as Promise<unknown>);
+            await waitForBatchedUpdates();
+
+            // Then the report goes back to the value the caller passed, because the action no longer looks the report up in a module-level Onyx subscription
+            const report = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${FIRST_REPORT_ID}`);
+            expect(report?.isExportedToIntegration).toBe(false);
+            mockFetch.succeed?.();
+        });
+    });
+
     describe('deleteReportComment last-visible-action resolution', () => {
         it("should resolve the report's remaining last visible action from the deleting user's own visibility", async () => {
             global.fetch = TestHelper.createGlobalFetchMock();

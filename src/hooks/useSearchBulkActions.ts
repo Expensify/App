@@ -71,7 +71,7 @@ import Parser from '@libs/Parser';
 import {canPayOffline} from '@libs/PaymentUtils';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {canAccessPolicyBankAccount} from '@libs/PolicyPaymentUtils';
-import {canPayViaABA, getConnectedIntegration, hasDynamicExternalWorkflow, isAdminOfCardEnabledPolicy, isSubmitPolicy} from '@libs/PolicyUtils';
+import {canCreateReportOnPolicy, canPayViaABA, getConnectedIntegration, hasDynamicExternalWorkflow, isAdminOfCardEnabledPolicy, isSubmitPolicy} from '@libs/PolicyUtils';
 import {getReportName} from '@libs/ReportNameUtils';
 import {getReportAccountingExportActions, isMergeActionForSelectedTransactions} from '@libs/ReportSecondaryActionUtils';
 import {
@@ -2350,17 +2350,25 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     }, []);
 
     const isDuplicateReportOptionVisible = useMemo(() => {
-        if (!isExpenseReportType || !defaultExpensePolicy || selectedReports.length === 0) {
+        if (!isExpenseReportType || selectedReports.length === 0) {
             return false;
         }
 
+        const hasDefaultExpensePolicy = !!defaultExpensePolicy;
         return selectedReports.every((report) => {
-            if (!report.reportID) {
+            if (!report.reportID || report.ownerAccountID !== accountID || report.type !== CONST.REPORT.TYPE.EXPENSE) {
                 return false;
             }
-            return report.ownerAccountID === accountID && report.type === CONST.REPORT.TYPE.EXPENSE;
+
+            if (hasDefaultExpensePolicy) {
+                return true;
+            }
+
+            // Without a default workspace, bulkDuplicateReports can only put the copy in the report's own workspace, which needs that workspace to still receive reports and its chat to be found
+            const sourceChatReport = getReportFromSearchSnapshot(report.chatReportID ?? report.parentReportID, currentSearchResults?.data, allReports);
+            return !!sourceChatReport && canCreateReportOnPolicy(policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`], currentUserLogin);
         });
-    }, [isExpenseReportType, defaultExpensePolicy, selectedReports, accountID]);
+    }, [isExpenseReportType, defaultExpensePolicy, selectedReports, accountID, policies, currentUserLogin, currentSearchResults?.data, allReports]);
 
     const allReportsShouldMarkAsDone = useMemo(() => {
         if (selectedReports.length > 0) {
@@ -2541,7 +2549,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     isRealIntegrationExport: boolean,
                     connectionNameFriendly: string,
                 ) =>
-                (exportAction: () => void) => {
+                (exportAction: () => void | Promise<void>) => {
                     const runExport = () => {
                         if (!hash) {
                             return;
@@ -2732,7 +2740,19 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                                   integrationGroupSize,
                                   false,
                                   connectionNameFriendly,
-                              )(() => markAsManuallyExported(reportIDsToMark, integration, integrationPolicy));
+                              )(async () => {
+                                  // `allReports` can come from a Search snapshot, so read the live export state the failure data restores
+                                  // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces the module-level Onyx.connect markAsManuallyExported used for its rollback, which always read live data
+                                  const liveReports = await Onyx.get(ONYXKEYS.COLLECTION.REPORT);
+                                  markAsManuallyExported(
+                                      reportIDsToMark.map((reportID) => ({
+                                          reportID,
+                                          isExportedToIntegration: liveReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]?.isExportedToIntegration,
+                                      })),
+                                      integration,
+                                      integrationPolicy,
+                                  );
+                              });
                     exportOptions.push({
                         text: translate('workspace.common.markAsExported'),
                         value: CONST.SEARCH.BULK_ACTION_TYPES.EXPORT,

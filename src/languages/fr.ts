@@ -1370,27 +1370,22 @@ const translations: TranslationDeepObject<typeof en> = {
         share: 'Part de la part totale (%)',
         averageDays: 'Jours en moyenne',
         summary: {
-            title: 'Résumé',
-            over: (percentage: string) => `${percentage} de plus`,
-            under: (percentage: string) => `${percentage} en dessous`,
-            versusMerchantAverage: (amount: string) => `${amount} par rapport à la moyenne de ce commerçant`,
-            versusCategoryAverage: (amount: string) => `${amount} par rapport à la moyenne de cette catégorie`,
-            versusAverageDay: (amount: string) => `${amount} vs jour moyen`,
-            versusAverageWeek: (amount: string) => `${amount} vs semaine moyenne`,
-            versusAverageMonth: (amount: string) => `${amount} vs mois moyen`,
-            versusAverageQuarter: (amount: string) => `${amount} vs trimestre moyen`,
-            moreHistoryNeeded: 'Plus d’historique requis :',
-            daysOfHistoryNeeded: (count: number) => `La comparaison moyenne s’affichera après ${count} jours complets d’historique`,
-            weeksOfHistoryNeeded: (count: number) => `La comparaison moyenne s’affichera après ${count} semaines complètes d’historique`,
-            monthsOfHistoryNeeded: (count: number) => `La comparaison moyenne s'affichera après ${count} mois complets d'historique`,
-            quartersOfHistoryNeeded: (count: number) => `La comparaison moyenne s’affichera après ${count} trimestres complets d’historique`,
-            periodSpend: (period: string) => `Dépenses de ${period}`,
-            dayAverage: (count: number) => `Moyenne sur ${count} jours`,
-            weekAverage: (count: number) => `Moyenne sur ${count} semaines`,
-            monthAverage: (count: number) => `Moyenne sur ${count} mois`,
-            quarterAverage: (count: number) => `Moyenne sur ${count} trimestres`,
-            shareOfTotal: 'Part du total',
-            versusSpenderAverage: (amount: string) => `${amount} par rapport à la moyenne de ce dépensier`,
+            shareOfDay: (percentage: string) => `${percentage} des dépenses de la journée`,
+            shareOfWeek: (percentage: string) => `${percentage} des dépenses de la semaine`,
+            shareOfMonth: (percentage: string) => `${percentage} des dépenses du mois`,
+            shareOfQuarter: (percentage: string) => `${percentage} des dépenses du trimestre`,
+            shareOfYear: (percentage: string) => `${percentage} des dépenses de l’année`,
+            averageDay: 'Journée moyenne',
+            averageWeek: 'Semaine moyenne',
+            averageMonth: 'Mois moyen',
+            averageQuarter: 'Trimestre moyen',
+            inLine: 'Conforme',
+            withAverage: 'à la moyenne',
+            aboveAverage: 'au-dessus de la moyenne',
+            belowAverage: 'en dessous de la moyenne',
+            farAbove: 'Bien au-dessus',
+            farBelow: 'Bien en dessous',
+            average: 'de la moyenne',
         },
         generatingAIInsights: 'Génération d’analyses IA...',
         generatingAIInsightsSubtitle: 'Cela ne devrait pas prendre plus d’une minute',
@@ -2652,6 +2647,7 @@ const translations: TranslationDeepObject<typeof en> = {
             validateSecondaryLogin: 'Code de sécurité incorrect ou non valide. Veuillez réessayer ou demander un nouveau code.',
             deleteContactMethod: "Échec de la suppression du moyen de contact. Veuillez contacter Concierge pour obtenir de l'aide.",
             setDefaultContactMethod: 'Échec de la définition d’une nouvelle méthode de contact par défaut. Veuillez contacter Concierge pour obtenir de l’aide.',
+            setAlertContactMethod: 'Erreur lors de la mise à jour du moyen de contact. Veuillez réessayer.',
             addContactMethod: 'Échec de l’ajout de ce moyen de contact. Veuillez contacter Concierge pour obtenir de l’aide.',
             enteredMethodIsAlreadySubmitted: 'Ce moyen de contact existe déjà',
             passwordRequired: 'mot de passe requis.',
@@ -2659,6 +2655,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: 'Méthode de contact invalide',
         },
         newContactMethod: 'Nouveau moyen de contact',
+        yourContactMethods: 'Vos moyens de contact',
+        alerts: 'Alertes',
+        usedForNotifications: 'Utilisé pour les notifications',
+        usedForAlerts: `Utilisé pour les <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">alertes urgentes</a>`,
+        usedForNotificationsAndAlerts: `Utilisé pour les notifications et les <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">alertes urgentes</a>`,
+        useForAlerts: 'Utiliser pour les alertes',
         goBackContactMethods: 'Revenir aux méthodes de contact',
         integrationServerLogin: {
             title: 'Intégrations',
@@ -4181,6 +4183,10 @@ ${amount} pour ${merchant} - ${date}`,
             incorrectSecurityCode: 'Code de sécurité incorrect ou non valide. Veuillez réessayer ou demander un nouveau code.',
             pleaseFillTwoFactorAuth: 'Veuillez saisir votre code d’authentification à deux facteurs',
         },
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: 'Demander un nouveau code dans 1 seconde',
+            other: `Demander un nouveau code dans ${count} secondes`,
+        }),
     },
     passwordForm: {
         pleaseFillOutAllFields: 'Veuillez remplir tous les champs',
@@ -4764,6 +4770,9 @@ ${amount} pour ${merchant} - ${date}`,
             willClearOn: (date: string) => `Le délégué de vacances sera supprimé le ${date}`,
             until: (date: string) => `Jusqu’au ${date}`,
             removeDelegate: 'Supprimer le délégué de vacances',
+            unsupportedTimezone: 'Impossible de définir une date d’effacement, car le fuseau horaire du profil n’est pas reconnu. Mettez à jour le fuseau horaire dans Profil et réessayez.',
+            unsupportedMemberTimezone:
+                'Impossible de définir une date d’effacement, car le fuseau horaire du profil de ce membre n’est pas reconnu. Demandez-lui de mettre à jour le fuseau horaire dans son Profil, ou supprimez la date d’effacement.',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}, terminé`,
@@ -4852,9 +4861,11 @@ ${amount} pour ${merchant} - ${date}`,
             deletePaymentBankAccount:
                 'Ce compte bancaire ne peut pas être supprimé car il est utilisé pour les paiements par Carte Expensify. Si vous souhaitez tout de même supprimer ce compte, veuillez contacter Concierge.',
             sameDepositAndWithdrawalAccount: 'Les comptes de dépôt et de retrait sont identiques.',
+            bsbNumber: 'Veuillez saisir un BSB valide, comme 123-456',
         },
         unlockAlreadyRequestedTitle: 'Demande déjà soumise',
         unlockAlreadyRequestedDescription: 'Votre demande de déverrouillage de ce compte bancaire a déjà été envoyée. Concierge vous contactera si autre chose est nécessaire.',
+        bsbNumber: 'BSB',
     },
     listField: {
         editItem: ({name}: {name: string}) => `Modifier ${name}`,
@@ -4921,6 +4932,9 @@ ${amount} pour ${merchant} - ${date}`,
             malaysianNonResidentLimit:
                 'Les non-résidents disposant d’un compte bancaire en Malaisie ne peuvent recevoir que 10 000 ringgits malaisiens par jour. Un paiement dépassant cette limite peut conduire votre banque à fermer votre compte.',
         },
+        nameCheckMismatch: (nameOnAccount: string) =>
+            `Cela ne correspond pas au nom sur le compte : ${nameOnAccount}. Corrigez-le ou confirmez à nouveau pour utiliser ces informations quand même.`,
+        nameCheckUnmatched: 'Nous n’avons pas pu faire correspondre cela au compte. Vérifiez-le, ou confirmez à nouveau pour utiliser ces informations quand même.',
     },
     addPersonalBankAccountPage: {
         enterPassword: 'Saisissez le mot de passe Expensify',
@@ -7189,6 +7203,19 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
             },
             syncExpensifyCardSettlements: 'Synchroniser les règlements de Carte Expensify',
             settlementAccount: {label: 'Compte de règlement de la Carte Expensify', description: 'Choisissez votre compte de règlement et nous créerons le paiement dans DualEntry.'},
+            settlementStream: {
+                sync: (currency: string) => `Synchroniser les règlements de Carte Expensify en ${currency}`,
+                description: (currency: string) => `Nous créerons chaque règlement en ${currency} dans DualEntry sous forme de virement entre les deux comptes ci-dessous.`,
+                selectAccountsFirst: 'Sélectionnez les deux comptes pour activer cette option.',
+                bankAccount: {
+                    label: (currency: string) => `Compte de règlement en ${currency}`,
+                    description: (currency: string) => `Choisissez le compte bancaire en ${currency} à partir duquel les règlements de votre Carte Expensify sont payés.`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `Compte de la Carte Expensify en ${currency}`,
+                    description: (currency: string) => `Choisissez le compte en ${currency} qui suit le solde de votre Carte Expensify dans DualEntry.`,
+                },
+            },
             syncTravelBillingSettlements: 'Synchroniser les règlements de facturation de voyage consolidés',
             travelBillingSettlementAccount: {
                 label: 'Compte de règlement de facturation de voyage consolidée',
@@ -10525,6 +10552,25 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             enableNewAccountsTitle: 'Activer les nouveaux comptes importés',
             enableNewAccountsDescription: 'Les nouveaux comptes Odoo seront disponibles en tant que catégories.',
             analyticPlansImport: 'Les plans analytiques Odoo que vous activez sont importés en tant que tags',
+            exportDescription: 'Configurer l’exportation des données Expensify vers Odoo.',
+            exportReimbursable: {label: 'Exporter les dépenses remboursables au format', values: {VENDOR_BILL: {label: 'Factures fournisseurs'}}},
+            exportDate: {
+                label: 'Date de la facture fournisseur',
+                description: 'Utiliser cette date lors de l’export des notes de frais vers Odoo.',
+                values: {
+                    LAST_EXPENSE: {label: 'Date de la dernière dépense', description: 'Date de la dépense la plus récente sur la note de frais.'},
+                    REPORT_EXPORTED: {label: 'Date d’exportation', description: 'Date à laquelle la note de frais a été exportée vers Odoo.'},
+                    REPORT_SUBMITTED: {label: 'Date de soumission', description: 'Date à laquelle la note de frais a été soumise pour approbation.'},
+                },
+            },
+            exportNonReimbursable: {label: 'Exporter les dépenses de carte de société en', values: {JOURNAL_ENTRY: {label: 'Écritures comptables'}}},
+            companyCardAccount: {label: 'Compte de carte d’entreprise', description: 'Choisissez où exporter les transactions de carte d’entreprise.'},
+            noVendorsFoundDescription: 'Veuillez ajouter des fournisseurs dans Odoo et synchroniser de nouveau la connexion',
+            noAccountsFound: 'Aucun compte trouvé',
+            noAccountsFoundDescription: 'Veuillez ajouter des comptes dans Odoo et synchroniser à nouveau la connexion',
+            defaultCompanyCardVendor: {
+                label: 'Fournisseur par défaut des cartes d’entreprise',
+            },
         },
         zohoBooks: {
             organization: 'Organisation Zoho Books',
@@ -10977,6 +11023,12 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         deleteReportField: ({fieldType, fieldName}: {fieldType: string; fieldName?: string}) => `a supprimé le champ de note de frais ${fieldType} « ${fieldName} »`,
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `mis à jour « Empêcher l’auto-approbation » vers « ${newValue === 'true' ? 'Activé' : 'Désactivé'} » (auparavant « ${oldValue === 'true' ? 'Activé' : 'Désactivé'} »)`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `définir la deuxième date de soumission des notes de frais, pour deux soumissions par mois, sur « ${newValue} »`;
+            }
+            return `a mis à jour la deuxième date de soumission des notes de frais, pour deux soumissions par mois, sur « ${newValue} » (auparavant « ${oldValue} »)`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `définir la date mensuelle de soumission des notes de frais sur « ${newValue} »`;
@@ -11996,6 +12048,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             violationsBySubmitter: 'Infractions par déclarant',
             travel: 'Voyage',
             trips: 'Voyages',
+            invoices: 'Factures',
+            monthEndClose: 'Clôture de fin de mois',
         },
         mergeReports: {
             title: 'Fusionner des notes de frais',
@@ -14035,12 +14089,10 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
     },
     abaWithdrawalDetailsStep: {
         title: 'Quelles sont les informations de votre compte ?',
-        bsbNumber: 'BSB',
         bankUserIdentificationNumber: 'Numéro d’identification d’utilisateur bancaire',
         companyName: 'Nom de l’entreprise',
         includeSelfBalancingTransaction: 'Inclure une transaction auto-équilibrée dans le fichier ABA',
         error: {
-            bsbNumber: 'Veuillez saisir un BSB valide, comme 123-456',
             bankUserIdentificationNumber: 'Veuillez saisir un identifiant utilisateur bancaire valide comportant jusqu’à 6 chiffres',
         },
     },

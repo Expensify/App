@@ -1,6 +1,9 @@
 /**
  * Classifies navigations on the host that serves both New Expensify and Expensify Classic. Each pattern is tested against the pathname and query.
- * The service worker bundles this module, so it must not import app code.
+ * It does not register routes: those live in `ROUTES.ts` and the linking config, and a test checks that each of them has a class here.
+ *
+ * The service worker bundles this file and the experience router runs it on its own, so it must not import anything.
+ * The router reads `APP_ONLY_NAVIGATION_PATHS` by name, so that export must stay an array of regular expressions.
  *
  * - App-only paths are rendered only by New Expensify, so the worker can open its saved app for them.
  * - Shared paths are served by both products, and the experience cookie on the server decides which one, so the worker must ask the network.
@@ -9,8 +12,6 @@
  * Expensify Classic matches paths case-sensitively and only serves the exact shape of each shared path, so deeper paths under a shared path are app-only.
  * Every pattern ends at a segment boundary, because Classic pages share prefixes with app routes (`/r` and `/reports`, `/a` and `/admin`).
  */
-import EXPERIENCE_COOKIE from './ExperienceCookie/EXPERIENCE_COOKIE';
-
 const SEGMENT_END = String.raw`(?:\/|\?|$)`;
 const OPTIONAL_TRAILING_SLASH = String.raw`\/?(?:\?|$)`;
 const SEGMENT = String.raw`[^/?]+`;
@@ -127,15 +128,4 @@ const SHARED_NAVIGATION_PATHS: RegExp[] = [
  */
 const SIGN_OUT_NAVIGATION_PATHS: RegExp[] = [/^\/signout(?:\.php|\/*)(?:\?|$)/i, /^\/authentication\/saml\/logoutCallback(?:\.php)?\/*(?:\?|$)/i];
 
-/**
- * Whether the shared product host serves New Expensify on the given path and query.
- * App-only paths always open New Expensify, and the `experience` cookie value picks the product on shared paths.
- */
-function isAppPathOnSharedProductHost(pathAndSearch: string, experience: string | undefined): boolean {
-    return (
-        APP_ONLY_NAVIGATION_PATHS.some((pattern) => pattern.test(pathAndSearch)) ||
-        (experience === EXPERIENCE_COOKIE.VALUES.NEW && SHARED_NAVIGATION_PATHS.some((pattern) => pattern.test(pathAndSearch)))
-    );
-}
-
-export {APP_ONLY_NAVIGATION_PATHS, SHARED_NAVIGATION_PATHS, SIGN_OUT_NAVIGATION_PATHS, isAppPathOnSharedProductHost};
+export {APP_ONLY_NAVIGATION_PATHS, SHARED_NAVIGATION_PATHS, SIGN_OUT_NAVIGATION_PATHS};
