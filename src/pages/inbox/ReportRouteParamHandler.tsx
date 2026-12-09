@@ -8,7 +8,6 @@ import {isNumeric} from '@libs/ValidationUtils';
 import type {ReportsSplitNavigatorParamList, RightModalNavigatorParamList} from '@navigation/types';
 
 import type SCREENS from '@src/SCREENS';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {useFocusEffect, useNavigation, useRoute} from '@react-navigation/native';
 
@@ -30,7 +29,7 @@ function ReportRouteParamHandler() {
     // makes this handler re-run once the reports finish loading, so a route that was created without a reportID
     // recovers instead of staying stuck on the loading skeleton. Resolving inside the selector keeps that cheap:
     // the route only re-renders when the resolved ID changes, and once one is set nothing is computed at all.
-    const {lastAccessedReportID, reportsMetadata, reportNameValuePairsMetadata} = useFindLastAccessedReport({
+    const {lastAccessedReportID} = useFindLastAccessedReport({
         enabled: shouldResolveReportID,
         openOnAdminRoom: shouldOpenOnAdminRoom,
     });
@@ -43,14 +42,6 @@ function ReportRouteParamHandler() {
             if (reportActionID && !isValidReportActionID) {
                 Navigation.isNavigationReady().then(() => navigation.setParams({reportActionID: ''}));
             }
-            return;
-        }
-
-        // Wait for both collections. Archived status lives in the name-value pairs and a missing entry reads as
-        // "not archived", and picking from a partially loaded reports collection can pin a report that isn't
-        // really the last accessed one. Neither can be corrected later, because the effect returns early
-        // once a reportID is set.
-        if (isLoadingOnyxValue(reportNameValuePairsMetadata, reportsMetadata)) {
             return;
         }
 

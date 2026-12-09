@@ -1,6 +1,8 @@
 import * as ActiveClientManager from '@libs/ActiveClientManager';
+import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import * as API from '@libs/API';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {openClassicSignOutAfter} from '@libs/ClassicSignIn';
 import DateUtils from '@libs/DateUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Log from '@libs/Log';
@@ -31,6 +33,7 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/API');
 jest.mock('../../src/libs/actions/SignInRedirect');
+jest.mock('@libs/ClassicSignIn');
 
 const mockAPI = jest.mocked(API);
 
@@ -491,6 +494,120 @@ describe('actions/User', () => {
                 isLoading: true,
                 errorFields: {},
             });
+        });
+    });
+
+    describe('setAlertContactMethod', () => {
+        const phone = '+15555551234@expensify.sms';
+        const phoneLoginKey = `${CONST.PARTNER_ID.EXPENSIFY}_${phone}`;
+        const defaultEmail = 'user@example.com';
+        const defaultLoginKey = `${CONST.PARTNER_ID.EXPENSIFY}_${defaultEmail}`;
+        const workEmail = 'work@example.com';
+        const workLoginKey = `${CONST.PARTNER_ID.EXPENSIFY}_${workEmail}`;
+
+        it('sends the magic code and flags the new alert login only once the server accepts it', () => {
+            // Given alerts go to the user's work email
+            const previousAlertContactMethod = workEmail;
+
+            // When the user enters the magic code to move alerts to their phone
+            UserActions.setAlertContactMethod(phone, '123456', defaultEmail, previousAlertContactMethod);
+
+            // Then the phone and the code are sent, the phone shows as pending, and the flag moves from the work email to the phone only on success
+            const [command, parameters, onyxData] = mockAPI.write.mock.calls.at(0) ?? [];
+            expect(command).toBe(WRITE_COMMANDS.SET_ALERT_CONTACT_METHOD);
+            expect(parameters).toEqual({partnerUserID: phone, validateCode: '123456'});
+            expect(onyxData?.optimisticData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({
+                [phoneLoginKey]: {pendingFields: {alertLogin: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}, errorFields: {alertLogin: null}},
+            });
+            expect(onyxData?.successData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({
+                [workLoginKey]: {additionalData: {isAlertLogin: null}},
+                [phoneLoginKey]: {additionalData: {isAlertLogin: true}, pendingFields: {alertLogin: null}},
+            });
+        });
+
+        it('clears the flag when alerts go back to the default', () => {
+            // Given alerts go to the user's phone
+            const previousAlertContactMethod = phone;
+
+            // When the user moves alerts back to their default email
+            UserActions.setAlertContactMethod(defaultEmail, '123456', defaultEmail, previousAlertContactMethod);
+
+            // Then no login is flagged, like the server does, so alerts keep following the default if it changes later
+            const onyxData = mockAPI.write.mock.calls.at(0)?.[2];
+            expect(onyxData?.successData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({
+                [phoneLoginKey]: {additionalData: {isAlertLogin: null}},
+                [defaultLoginKey]: {additionalData: {isAlertLogin: null}, pendingFields: {alertLogin: null}},
+            });
+
+            // When the stored default login differs from the session email only in case
+            const mixedCaseDefault = 'User@Example.com';
+            UserActions.setAlertContactMethod(mixedCaseDefault, '123456', defaultEmail, mixedCaseDefault);
+
+            // Then it's still treated as the default, so it's not flagged and nothing else is cleared
+            expect(mockAPI.write.mock.calls.at(1)?.[2]?.successData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({
+                [`${CONST.PARTNER_ID.EXPENSIFY}_${mixedCaseDefault}`]: {additionalData: {isAlertLogin: null}, pendingFields: {alertLogin: null}},
+            });
+        });
+
+        it('shows an error on the contact method when the request fails', () => {
+            // Given alerts go to the default email
+            const previousAlertContactMethod = defaultEmail;
+
+            // When the user tries to move them to their phone and the server rejects the request
+            UserActions.setAlertContactMethod(phone, '123456', defaultEmail, previousAlertContactMethod);
+
+            // Then the pending state is cleared and the phone gets a generic error under the lowest key, so a specific error from the server wins
+            const onyxData = mockAPI.write.mock.calls.at(0)?.[2];
+            const failedLogins = JSON.stringify(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value);
+            expect(failedLogins).toContain(`"${phoneLoginKey}":{"pendingFields":{"alertLogin":null},"errorFields":{"alertLogin":{`);
+            expect(failedLogins).toContain('"alertLogin":{"0":"contacts.genericFailureMessages.setAlertContactMethod"}');
+            expect(failedLogins).not.toContain('isAlertLogin');
+        });
+    });
+
+    describe('setContactMethodAsDefault', () => {
+        it('clears the alert flag on the new default once the server accepts it', () => {
+            // Given the phone that gets alerts
+            const phone = '+15555551234@expensify.sms';
+            const currentUserPersonalDetails = {accountID: 1, login: 'user@example.com', email: 'user@example.com'};
+
+            // When the user makes it their default contact method
+            UserActions.setContactMethodAsDefault(currentUserPersonalDetails, phone, formatPhoneNumber, undefined, true, '123456');
+
+            // Then it stops being flagged, like Auth does, because alerts follow the default when nothing else is flagged
+            const loginsUpdate = mockAPI.write.mock.calls.at(0)?.[2]?.successData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value;
+            expect(loginsUpdate).toEqual({[`${CONST.PARTNER_ID.EXPENSIFY}_${phone}`]: {pendingFields: {defaultLogin: null}, additionalData: {isAlertLogin: null}}});
+        });
+    });
+
+    describe('dismissContactMethodError', () => {
+        it('clears the error but keeps a pending request on the same field', async () => {
+            // Given a phone whose alert change failed while its removal is still waiting to be sent
+            const phone = '+15555551234@expensify.sms';
+            const phoneLoginKey = `${CONST.PARTNER_ID.EXPENSIFY}_${phone}`;
+            const errorKey = 1;
+            await Onyx.set(ONYXKEYS.LOGINS, {
+                [phoneLoginKey]: {
+                    created: '2024-01-01',
+                    accountID: 1,
+                    partnerID: CONST.PARTNER_ID.EXPENSIFY,
+                    partnerUserID: phone,
+                    lastLogin: '2024-01-02',
+                    validatedDate: '2024-01-01',
+                    errorFields: {alertLogin: {[errorKey]: 'Error updating contact method. Please try again.'}, deletedLogin: {[errorKey]: 'Failed to delete contact method.'}},
+                    pendingFields: {deletedLogin: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                },
+            });
+
+            // When the user dismisses the row's errors
+            UserActions.dismissContactMethodError(phone, ['alertLogin', 'deletedLogin']);
+            await waitForBatchedUpdates();
+
+            // Then the errors are gone, and the removal still shows as pending
+            const logins = await getOnyxValue(ONYXKEYS.LOGINS);
+            expect(logins?.[phoneLoginKey]?.errorFields?.alertLogin).toBeUndefined();
+            expect(logins?.[phoneLoginKey]?.errorFields?.deletedLogin).toBeUndefined();
+            expect(logins?.[phoneLoginKey]?.pendingFields?.deletedLogin).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
         });
     });
 
@@ -1081,7 +1198,7 @@ describe('actions/User', () => {
                 expect(optimisticData.find((update) => update.key === `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`)).toEqual({
                     onyxMethod: Onyx.METHOD.MERGE,
                     key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
-                    value: {[userLockKey]: true},
+                    value: {[userLockKey]: true, [`${CONST.DOMAIN.PRIVATE_UNLOCK_REQUESTED_PREFIX}${accountID}`]: false},
                 });
 
                 // Optimistic: sets pending action to UPDATE
@@ -1151,7 +1268,37 @@ describe('actions/User', () => {
             UserActions.requestUnlockAccount(accountID);
             await waitForBatchedUpdates();
 
-            expect(mockAPI.write).toHaveBeenCalledWith(WRITE_COMMANDS.REQUEST_UNLOCK_ACCOUNT, {accountID});
+            expect(mockAPI.write).toHaveBeenCalledWith(WRITE_COMMANDS.REQUEST_UNLOCK_ACCOUNT, {accountID}, {optimisticData: [], successData: [], failureData: []});
+        });
+
+        it('marks a domain unlock as requested only on success and exposes failures for retry', async () => {
+            // Given a locked domain member with no submitted unlock request
+            const accountID = 123456;
+            const domainAccountID = 200;
+            const domainName = 'expensify.com';
+            const domainKey = `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}` as const;
+            const pendingKey = `${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}` as const;
+            const errorsKey = `${ONYXKEYS.COLLECTION.DOMAIN_ERRORS}${domainAccountID}` as const;
+
+            // When the admin submits the request
+            UserActions.requestUnlockAccount(accountID, domainAccountID, domainName);
+            await waitForBatchedUpdates();
+            const data = mockAPI.write.mock.calls.at(0)?.[2];
+
+            // Then only the in-flight action is optimistic, not the submitted state
+            expect(mockAPI.write).toHaveBeenCalledWith(WRITE_COMMANDS.REQUEST_UNLOCK_ACCOUNT, {accountID, domainAccountID, domainName}, expect.anything());
+            expect(data?.optimisticData).toEqual([
+                {onyxMethod: Onyx.METHOD.MERGE, key: pendingKey, value: {member: {[accountID]: {unlockAccount: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}}},
+                {onyxMethod: Onyx.METHOD.MERGE, key: errorsKey, value: {memberErrors: {[accountID]: {unlockAccountErrors: null}}}},
+            ]);
+            expect(data?.successData).toEqual([
+                {onyxMethod: Onyx.METHOD.MERGE, key: domainKey, value: {[`${CONST.DOMAIN.PRIVATE_UNLOCK_REQUESTED_PREFIX}${accountID}`]: true}},
+                {onyxMethod: Onyx.METHOD.MERGE, key: pendingKey, value: {member: {[accountID]: {unlockAccount: null}}}},
+            ]);
+            expect(data?.failureData).toEqual([
+                {onyxMethod: Onyx.METHOD.MERGE, key: pendingKey, value: {member: {[accountID]: {unlockAccount: null}}}},
+                {onyxMethod: Onyx.METHOD.MERGE, key: errorsKey, value: {memberErrors: {[accountID]: {unlockAccountErrors: anyObject}}}},
+            ]);
         });
     });
 
@@ -1299,8 +1446,9 @@ describe('actions/User', () => {
             UserActions.revokeDevice(login, autoGeneratedLogin);
             await waitForBatchedUpdates();
 
-            // Then redirectToSignIn should be called
+            // Then redirectToSignIn should be called, and the Expensify Classic session ends with it
             expect(redirectToSignIn).toHaveBeenCalled();
+            expect(openClassicSignOutAfter).toHaveBeenCalledTimes(1);
         });
     });
 
@@ -1463,6 +1611,94 @@ describe('actions/User', () => {
             // Then the failure is logged without an unhandled rejection or a synchronization recovery
             expect(alertSpy).toHaveBeenCalledWith('[subscribeToUserEvents] Applying Agent Zero processing status failed', expect.objectContaining({error: 'apply failed'}));
             expect(OnyxUpdatesReliably.default).not.toHaveBeenCalled();
+        });
+
+        it.each([true, false])('completes only the matching local turn without a reply when leader is %s', async (isLeader) => {
+            // Given two messages were sent and this tab owns their local pending state.
+            jest.mocked(ActiveClientManager.isClientTheLeader).mockReturnValue(isLeader);
+            AgentZeroOptimisticStore.addTurn('1001', CONST.ACCOUNT_ID.CONCIERGE, null, {questionReportActionID: 'first', responseReportActionID: 'first-reply'});
+            AgentZeroOptimisticStore.addTurn('1001', CONST.ACCOUNT_ID.CONCIERGE, null, {questionReportActionID: 'second', responseReportActionID: 'second-reply'});
+
+            // When the server chooses another reply destination and a different tab receives the HTTP response.
+            Pusher.sendEvent(CHANNEL_NAME, Pusher.TYPE.AGENT_ZERO_PROCESSING_STATUS, {
+                updates: [],
+                conciergeProcessingStatus: {reportID: '3001', reportActionID: 'second', isProcessing: true},
+            });
+            await waitForBatchedUpdates();
+
+            // Then the sending tab follows the decision through its private event, and the first message stays where it was.
+            expect(AgentZeroOptimisticStore.getEntry('1001', CONST.ACCOUNT_ID.CONCIERGE)?.turns.map((turn) => turn.questionReportActionID)).toEqual(['first']);
+            expect(AgentZeroOptimisticStore.getEntry('3001', CONST.ACCOUNT_ID.CONCIERGE)?.turns.map((turn) => turn.questionReportActionID)).toEqual(['second']);
+
+            // When the first run completes silently.
+            Pusher.sendEvent(CHANNEL_NAME, Pusher.TYPE.AGENT_ZERO_PROCESSING_STATUS, {
+                updates: [],
+                conciergeProcessingStatus: {
+                    reportID: '3001',
+                    reportActionID: 'first',
+                    isProcessing: false,
+                },
+            });
+            await waitForBatchedUpdates();
+
+            // Then the second message still has a pending indicator.
+            expect(AgentZeroOptimisticStore.getEntry('1001', CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
+            expect(AgentZeroOptimisticStore.getEntry('3001', CONST.ACCOUNT_ID.CONCIERGE)?.turns.map((turn) => turn.questionReportActionID)).toEqual(['second']);
+
+            // When the second run also completes without posting a reply.
+            Pusher.sendEvent(CHANNEL_NAME, Pusher.TYPE.AGENT_ZERO_PROCESSING_STATUS, {
+                updates: [],
+                conciergeProcessingStatus: {
+                    reportID: '3001',
+                    reportActionID: 'second',
+                    isProcessing: false,
+                },
+            });
+            await waitForBatchedUpdates();
+
+            // Then every tab retires its local state without touching synchronization recovery.
+            expect(AgentZeroOptimisticStore.getEntry('3001', CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
+            expect(await getOnyxValue(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT)).toBe(42);
+            expect(OnyxUpdatesReliably.default).not.toHaveBeenCalled();
+        });
+
+        it('finishes a pending message while this tab still waits on its own queued request', async () => {
+            // Given this tab is still waiting on an unrelated request, which can take as long as a Concierge reply.
+            let finishCurrentRequest = () => {};
+            jest.spyOn(SequentialQueue, 'getCurrentRequest').mockReturnValue(
+                new Promise<void>((resolve) => {
+                    finishCurrentRequest = resolve;
+                }),
+            );
+            AgentZeroOptimisticStore.addTurn('1001', CONST.ACCOUNT_ID.CONCIERGE, null, {questionReportActionID: 'question', responseReportActionID: 'question-reply'});
+
+            // When the server answers in a different report than the client predicted.
+            Pusher.sendEvent(CHANNEL_NAME, Pusher.TYPE.AGENT_ZERO_PROCESSING_STATUS, {
+                updates: [],
+                conciergeProcessingStatus: {reportID: '3001', reportActionID: 'question', isProcessing: true},
+            });
+            await waitForBatchedUpdates();
+
+            // Then the indicator moves there now, instead of after that request.
+            expect(AgentZeroOptimisticStore.getEntry('1001', CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
+            expect(AgentZeroOptimisticStore.getEntry('3001', CONST.ACCOUNT_ID.CONCIERGE)?.turns.map((turn) => turn.questionReportActionID)).toEqual(['question']);
+
+            // When the server reports that Concierge finished the message without replying.
+            Pusher.sendEvent(CHANNEL_NAME, Pusher.TYPE.AGENT_ZERO_PROCESSING_STATUS, {
+                updates: [],
+                conciergeProcessingStatus: {reportID: '3001', reportActionID: 'question', isProcessing: false},
+            });
+            await waitForBatchedUpdates();
+
+            // Then the indicator clears now as well, because only the Onyx label needs to wait for that request.
+            expect(AgentZeroOptimisticStore.getEntry('3001', CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
+            finishCurrentRequest();
+            await waitForBatchedUpdates();
+        });
+
+        afterEach(() => {
+            AgentZeroOptimisticStore.clear('1001', CONST.ACCOUNT_ID.CONCIERGE);
+            AgentZeroOptimisticStore.clear('3001', CONST.ACCOUNT_ID.CONCIERGE);
         });
     });
 

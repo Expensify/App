@@ -17,7 +17,14 @@ import type {UrlWithParams} from './libs/Url';
 import type {Screen} from './SCREENS';
 import type {ExpenseRuleFormFieldID} from './types/form/ExpenseRuleForm';
 import type {CardFeedWithDomainID, CompanyCardFeedWithDomainID} from './types/onyx';
-import type {BusinessCentralBankAccountSettingName, ConnectionName, PolicyReportFieldType, SageIntacctMappingName} from './types/onyx/Policy';
+import type {
+    BusinessCentralBankAccountSettingName,
+    ConnectionName,
+    DualEntrySettlementStreamAccountSetting,
+    DualEntrySettlementStreamCurrency,
+    PolicyReportFieldType,
+    SageIntacctMappingName,
+} from './types/onyx/Policy';
 import type {CustomFieldType} from './types/onyx/PolicyEmployee';
 
 import Log from './libs/Log';
@@ -153,6 +160,11 @@ const DYNAMIC_ROUTES = {
         getRoute: (contactMethod: string, shouldSkipInitialValidation?: boolean) =>
             getUrlWithParams(`${encodeURIComponent(contactMethod)}/details`, {shouldSkipInitialValidation: shouldSkipInitialValidation ? 'true' : undefined}),
         queryParams: ['shouldSkipInitialValidation'],
+    },
+    USE_CONTACT_METHOD_FOR_ALERTS: {
+        path: ':contactMethod/use-for-alerts',
+        entryScreens: [SCREENS.SETTINGS.PROFILE.DYNAMIC_CONTACT_METHODS],
+        getRoute: (contactMethod: string) => `${encodeURIComponent(contactMethod)}/use-for-alerts` as const,
     },
     NEW_CONTACT_METHOD: {
         path: 'new-contact-method',
@@ -706,32 +718,20 @@ const DYNAMIC_ROUTES = {
         getRoute: (pageIndex: number) => getUrlWithParams('expense-waypoint', {pageIndex: String(pageIndex)}),
         queryParams: ['pageIndex'],
     },
-    MONEY_REQUEST_STEP_DESTINATION: {
-        path: 'per-diem-destination',
-        entryScreens: [SCREENS.MONEY_REQUEST.CREATE],
-    },
     MONEY_REQUEST_STEP_DESTINATION_EDIT: {
         path: 'per-diem-destination-edit',
         // In the new manual expense flow the confirmation fields are inlined on the create page, so it is also an entry point.
         entryScreens: [SCREENS.MONEY_REQUEST.STEP_CONFIRMATION, SCREENS.MONEY_REQUEST.CREATE],
-    },
-    MONEY_REQUEST_STEP_TIME: {
-        path: 'per-diem-time',
-        entryScreens: [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESTINATION, SCREENS.MONEY_REQUEST.CREATE],
     },
     MONEY_REQUEST_STEP_TIME_EDIT: {
         path: 'per-diem-time-edit',
         // In the new manual expense flow the confirmation fields are inlined on the create page, so it is also an entry point.
         entryScreens: [SCREENS.MONEY_REQUEST.STEP_CONFIRMATION, SCREENS.MONEY_REQUEST.CREATE],
     },
-    MONEY_REQUEST_STEP_SUBRATE: {
-        path: 'per-diem-subrate/:pageIndex',
-        entryScreens: [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TIME],
-        getRoute: (pageIndex: string | number = 0) => `per-diem-subrate/${pageIndex}` as const,
-    },
     MONEY_REQUEST_STEP_SUBRATE_EDIT: {
         path: 'per-diem-subrate-edit/:pageIndex',
-        entryScreens: [SCREENS.MONEY_REQUEST.STEP_CONFIRMATION],
+        // In the new manual expense flow the confirmation fields are inlined on the create page, so it is also an entry point.
+        entryScreens: [SCREENS.MONEY_REQUEST.STEP_CONFIRMATION, SCREENS.MONEY_REQUEST.CREATE],
         getRoute: (pageIndex: string | number) => `per-diem-subrate-edit/${pageIndex}` as const,
     },
     PROFILE: {
@@ -1135,6 +1135,10 @@ const DYNAMIC_ROUTES = {
         path: 'visible-to',
         entryScreens: [SCREENS.WORKSPACE.DYNAMIC_CATEGORY_SETTINGS, SCREENS.SETTINGS_CATEGORIES.DYNAMIC_SETTINGS_CATEGORY_SETTINGS],
     },
+    WORKSPACE_CATEGORIES_BULK_VISIBLE_TO: {
+        path: 'bulk-visible-to',
+        entryScreens: [SCREENS.WORKSPACE.CATEGORIES, SCREENS.SETTINGS_CATEGORIES.SETTINGS_CATEGORIES_ROOT],
+    },
     WORKSPACE_CATEGORY_FLAG_AMOUNTS_OVER: {
         path: 'flag-amounts',
         entryScreens: [SCREENS.WORKSPACE.DYNAMIC_CATEGORY_SETTINGS, SCREENS.SETTINGS_CATEGORIES.DYNAMIC_SETTINGS_CATEGORY_SETTINGS],
@@ -1506,6 +1510,16 @@ const DYNAMIC_ROUTES = {
             SCREENS.WORKSPACE.COMPANY_CARDS_ASSIGN_CARD_INVITE_NEW_MEMBER,
             SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_EXPENSIFY_CARD_ISSUE_NEW,
         ],
+        getRoute: (shouldOnlyShowExpenseCreatorRoles?: boolean) => getUrlWithParams('role', {shouldOnlyShowExpenseCreatorRoles: shouldOnlyShowExpenseCreatorRoles ? 'true' : undefined}),
+        queryParams: ['shouldOnlyShowExpenseCreatorRoles'],
+    },
+    WORKSPACE_INVITE_MESSAGE_CATEGORY_VISIBILITY: {
+        path: 'category-visibility',
+        entryScreens: [
+            SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE_MESSAGE,
+            SCREENS.WORKSPACE.COMPANY_CARDS_ASSIGN_CARD_INVITE_NEW_MEMBER,
+            SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_EXPENSIFY_CARD_ISSUE_NEW,
+        ],
     },
     WORKSPACE_RECEIPT_PARTNERS_INVITE_EDIT: {
         path: ':integration/invite/edit',
@@ -1588,6 +1602,7 @@ const DYNAMIC_ROUTES = {
             SCREENS.WORKSPACE.ACCOUNTING.RILLET_CARD_ACCOUNT_CARD_LIST,
             SCREENS.WORKSPACE.ACCOUNTING.DUALENTRY_CARD_ACCOUNT_CARD_LIST,
             SCREENS.WORKSPACE.ACCOUNTING.CAMPFIRE_CARD_ACCOUNT_CARD_LIST,
+            SCREENS.WORKSPACE.ACCOUNTING.DIGITS_CARD_ACCOUNT_CARD_LIST,
             SCREENS.WORKSPACE.ACCOUNTING.ZOHO_BOOKS_CARD_ACCOUNT_CARD_LIST,
             SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_CARD_ACCOUNT_CARD_LIST,
         ],
@@ -2348,7 +2363,16 @@ const DYNAMIC_ROUTES = {
     },
     MONEY_REQUEST_STEP_CATEGORY_CREATE: {
         path: 'add-category',
-        entryScreens: [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_CATEGORY, SCREENS.MONEY_REQUEST.STEP_CONFIRMATION, SCREENS.MONEY_REQUEST.CREATE, SCREENS.SHARE.SUBMIT_DETAILS],
+        entryScreens: [
+            SCREENS.MONEY_REQUEST.DYNAMIC_STEP_CATEGORY,
+            SCREENS.MONEY_REQUEST.STEP_CONFIRMATION,
+            SCREENS.MONEY_REQUEST.CREATE,
+            SCREENS.REPORT,
+            SCREENS.RIGHT_MODAL.SEARCH_REPORT,
+            SCREENS.RIGHT_MODAL.EXPENSE_REPORT,
+            SCREENS.RIGHT_MODAL.SEARCH_MONEY_REQUEST_REPORT,
+            SCREENS.SHARE.SUBMIT_DETAILS,
+        ],
         getRoute: (params: {action: IOUAction; iouType: IOUType; transactionID: string; reportID: string | undefined}) => getUrlWithParams('add-category', params),
         queryParams: ['action', 'iouType', 'transactionID', 'reportID'],
     },
@@ -2510,20 +2534,32 @@ const ROUTES = {
             dashboardID,
             graphKey,
             itemKey,
+            periodStart,
             periodEnd,
+            periodGroupBy,
             tagLevel,
             parentTagPath,
             asOfDate,
+            violationStage,
         }: {
             dashboardID: ValueOf<typeof CONST.INSIGHTS.DASHBOARD>;
             graphKey: ValueOf<typeof CONST.INSIGHTS.GRAPH>;
             itemKey: string;
+            periodStart?: string;
             periodEnd?: string;
+            periodGroupBy?: string;
             tagLevel?: number;
             parentTagPath?: string;
             asOfDate?: string;
+            violationStage?: ValueOf<typeof CONST.INSIGHTS.VIOLATION_STAGE>;
         }) =>
-            `insights/${dashboardID}/details/${graphKey}?item=${encodeURIComponent(itemKey)}${periodEnd ? `&end=${periodEnd}` : ''}${tagLevel ? `&level=${tagLevel}` : ''}${parentTagPath ? `&parent=${encodeURIComponent(parentTagPath)}` : ''}${asOfDate ? `&asOf=${asOfDate}` : ''}` as const,
+            `insights/${dashboardID}/details/${graphKey}?item=${encodeURIComponent(itemKey)}${periodStart ? `&start=${periodStart}` : ''}${periodEnd ? `&end=${periodEnd}` : ''}${periodGroupBy ? `&period=${periodGroupBy}` : ''}${tagLevel ? `&level=${tagLevel}` : ''}${parentTagPath ? `&parent=${encodeURIComponent(parentTagPath)}` : ''}${asOfDate ? `&asOf=${asOfDate}` : ''}${violationStage ? `&stage=${violationStage}` : ''}` as const,
+    },
+
+    INSIGHTS_EXCLUDE: {
+        route: 'insights/:dashboardID/exclude/:graphKey',
+        getRoute: ({dashboardID, graphKey}: {dashboardID: ValueOf<typeof CONST.INSIGHTS.DASHBOARD>; graphKey: ValueOf<typeof CONST.INSIGHTS.GRAPH>}) =>
+            `insights/${dashboardID}/exclude/${graphKey}` as const,
     },
 
     EXPENSE_REPORT_RHP: {
@@ -2655,6 +2691,17 @@ const ROUTES = {
             const queryString = policyID ? `?policyID=${policyID}` : '';
 
             return getUrlWithBackToParam(`${base}${pagePart}${subPagePart}${actionPart}${queryString}`, backTo);
+        },
+    },
+    BANK_ACCOUNT_ABA_WITHDRAWAL_SETUP: {
+        route: 'bank-account/new/aba/:subPage?',
+
+        getRoute: ({policyID, subPage, backTo}: {policyID: string | undefined; subPage?: string; backTo?: string}) => {
+            const subPagePart = subPage ? `/${subPage}` : '';
+            const queryString = policyID ? `?policyID=${policyID}` : '';
+
+            // eslint-disable-next-line @typescript-eslint/no-deprecated -- carries the bank account flow's backTo, so going back to the reimbursement intent page after a refresh still knows where the flow started
+            return getUrlWithBackToParam(`bank-account/new/aba${subPagePart}${queryString}`, backTo);
         },
     },
     BANK_ACCOUNT_USD_SETUP: {
@@ -2794,6 +2841,15 @@ const ROUTES = {
         },
     },
     SETTINGS_BANK_ACCOUNT_PURPOSE: 'settings/wallet/bank-account-purpose',
+    SETTINGS_ADD_ABA_BANK_ACCOUNT: {
+        route: 'settings/wallet/add-aba-bank-account/:subPage?',
+        getRoute: (subPage?: ValueOf<typeof CONST.ABA_DEPOSIT_ACCOUNT.SUB_PAGE_NAMES>) => {
+            if (!subPage) {
+                return 'settings/wallet/add-aba-bank-account' as const;
+            }
+            return `settings/wallet/add-aba-bank-account/${subPage}` as const;
+        },
+    },
     SETTINGS_ENABLE_PAYMENTS: {
         route: 'settings/wallet/enable-payments/:page?/:subPage?/:action?',
         getRoute: ({page, subPage, action}: {page?: EnablePaymentsPageType; subPage?: EnablePaymentsSubPageType; action?: 'edit'} = {}) => {
@@ -2888,6 +2944,7 @@ const ROUTES = {
         route: 'settings/agents/r/:reportID',
         getRoute: (reportID: string) => `settings/agents/r/${reportID}` as const,
     },
+    SETTINGS_CONNECTIONS: 'settings/connections',
     SETTINGS_RULES: 'settings/rules',
     SETTINGS_RULES_ADD: {
         route: 'settings/rules/new/:field?/:index?',
@@ -3627,6 +3684,10 @@ const ROUTES = {
         getRoute: (policyID: string, approverIndex: number, isAddingApprover?: boolean) =>
             `workspaces/${policyID}/workflows/approvals/approval-limit?approverIndex=${approverIndex}${isAddingApprover ? '&isAddingApprover=true' : ''}` as const,
     },
+    WORKSPACE_WORKFLOWS_APPROVALS_FORK: {
+        route: 'workspaces/:policyID/workflows/approvals/:firstApproverEmail/fork',
+        getRoute: (policyID: string, firstApproverEmail: string) => `workspaces/${policyID}/workflows/approvals/${encodeURIComponent(firstApproverEmail)}/fork` as const,
+    },
     WORKSPACE_WORKFLOWS_PAYER: {
         route: 'workspaces/:policyID/workflows/payer',
         getRoute: (policyId: string) => `workspaces/${policyId}/workflows/payer` as const,
@@ -3774,6 +3835,10 @@ const ROUTES = {
         route: 'workspaces/:policyID/members/change-office-location',
         getRoute: (policyID: string) => `workspaces/${policyID}/members/change-office-location` as const,
     },
+    WORKSPACE_MEMBERS_BULK_CATEGORY_VISIBILITY: {
+        route: 'workspaces/:policyID/members/category-visibility',
+        getRoute: (policyID: string) => `workspaces/${policyID}/members/category-visibility` as const,
+    },
     WORKSPACE_MEMBERS_CHANGE_WORK_ARRANGEMENT: {
         route: 'workspaces/:policyID/members/change-work-arrangement',
         getRoute: (policyID: string) => `workspaces/${policyID}/members/change-work-arrangement` as const,
@@ -3799,6 +3864,7 @@ const ROUTES = {
             shouldDisconnectIntegrationBeforeConnecting?: boolean,
             isIntuitEnterpriseSuite?: boolean,
             tab?: ValueOf<typeof CONST.TAB.CONNECTIONS>,
+            isSandbox?: boolean,
         ) => {
             if (!policyID) {
                 Log.warn('Invalid policyID is used to build the WORKSPACE_CONNECTIONS route');
@@ -3819,6 +3885,9 @@ const ROUTES = {
                 }
                 if (isIntuitEnterpriseSuite !== undefined) {
                     queryParams += `&isIntuitEnterpriseSuite=${isIntuitEnterpriseSuite}`;
+                }
+                if (isSandbox !== undefined) {
+                    queryParams += `&isSandbox=${isSandbox}`;
                 }
             }
             return `workspaces/${policyID}/connections${queryParams}` as const;
@@ -3909,11 +3978,20 @@ const ROUTES = {
             return `workspaces/${policyID}/vendors` as const;
         },
     },
+    WORKSPACE_VENDOR_DETAILS: {
+        route: 'workspaces/:policyID/vendors/:vendorID',
+        getRoute: (policyID: string, vendorID: string) => `workspaces/${policyID}/vendors/${encodeURIComponent(vendorID)}` as const,
+    },
     WORKSPACE_UPGRADE: {
         route: 'workspaces/:policyID?/upgrade/:featureName?',
-        getRoute: (policyID?: string, featureName?: string, backTo?: string, reportID?: string, upgradePlanType?: string, governmentRateCountry?: string) => {
+        getRoute: (policyID?: string, featureName?: string, backTo?: string, reportID?: string, upgradePlanType?: string, governmentRateCountry?: string, isReclaimVATOnFuel?: boolean) => {
             const base = policyID ? (`workspaces/${policyID}/upgrade/${encodeURIComponent(featureName ?? '')}` as const) : (`workspaces/upgrade` as const);
-            const urlWithParams = reportID || upgradePlanType || governmentRateCountry ? getUrlWithParams(base, {reportID, upgradePlanType, governmentRateCountry}) : base;
+            // A false choice still has to reach the upgrade page, so it's sent as a string
+            const reclaimVATOnFuel = isReclaimVATOnFuel === undefined ? undefined : String(isReclaimVATOnFuel);
+            const urlWithParams =
+                reportID || upgradePlanType || governmentRateCountry || reclaimVATOnFuel
+                    ? getUrlWithParams(base, {reportID, upgradePlanType, governmentRateCountry, isReclaimVATOnFuel: reclaimVATOnFuel})
+                    : base;
             return getUrlWithBackToParam(urlWithParams, backTo);
         },
     },
@@ -5019,6 +5097,15 @@ const ROUTES = {
             return `workspaces/${policyID}/accounting/xero/advanced` as const;
         },
     },
+    POLICY_ACCOUNTING_CONNECT: {
+        route: 'workspaces/:policyID/accounting/connect/:connectionName',
+        getRoute: (policyID: string | undefined, connectionName: ConnectionName, isIntuitEnterpriseSuite = false) => {
+            if (!policyID) {
+                Log.warn('Invalid policyID is used to build the POLICY_ACCOUNTING_CONNECT route');
+            }
+            return `workspaces/${policyID}/accounting/connect/${connectionName}${isIntuitEnterpriseSuite ? '?isIntuitEnterpriseSuite=true' : ''}` as const;
+        },
+    },
     POLICY_ACCOUNTING_CLAIM_OFFER: {
         route: 'workspaces/:policyID/accounting/claim-offer/:integration',
         getRoute: (policyID: string, integration: string) => `workspaces/${policyID}/accounting/claim-offer/${integration}` as const,
@@ -5666,6 +5753,11 @@ const ROUTES = {
         route: 'workspaces/:policyID/accounting/dualentry/advanced/expensify-card-settlement-account',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/dualentry/advanced/expensify-card-settlement-account` as const,
     },
+    POLICY_ACCOUNTING_DUALENTRY_SETTLEMENT_STREAM_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/dualentry/advanced/settlement-stream/:currency/:setting',
+        getRoute: (policyID: string, currency: DualEntrySettlementStreamCurrency, setting: DualEntrySettlementStreamAccountSetting) =>
+            `workspaces/${policyID}/accounting/dualentry/advanced/settlement-stream/${currency}/${setting}` as const,
+    },
     POLICY_ACCOUNTING_DUALENTRY_TRAVEL_BILLING_SETTLEMENT_ACCOUNT: {
         route: 'workspaces/:policyID/accounting/dualentry/advanced/travel-billing-settlement-account',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/dualentry/advanced/travel-billing-settlement-account` as const,
@@ -5782,6 +5874,22 @@ const ROUTES = {
         route: 'workspaces/:policyID/accounting/digits/export/company-card-account',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/digits/export/company-card-account` as const,
     },
+    POLICY_ACCOUNTING_DIGITS_CARD_PROGRAM_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/digits/export/card-program-account',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/digits/export/card-program-account` as const,
+    },
+    POLICY_ACCOUNTING_DIGITS_CARD_PROGRAM_ACCOUNT_SELECTOR: {
+        route: 'workspaces/:policyID/accounting/digits/export/card-program-account/:feed',
+        getRoute: (policyID: string, feed: CardFeedWithDomainID) => `workspaces/${policyID}/accounting/digits/export/card-program-account/${encodeURIComponent(feed)}` as const,
+    },
+    POLICY_ACCOUNTING_DIGITS_CARD_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/digits/export/card-account',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/digits/export/card-account` as const,
+    },
+    POLICY_ACCOUNTING_DIGITS_CARD_ACCOUNT_CARD_LIST: {
+        route: 'workspaces/:policyID/accounting/digits/export/card-account/:feed',
+        getRoute: (policyID: string, feed: CardFeedWithDomainID) => `workspaces/${policyID}/accounting/digits/export/card-account/${encodeURIComponent(feed)}` as const,
+    },
     POLICY_ACCOUNTING_DIGITS_ADVANCED: {
         route: 'workspaces/:policyID/accounting/digits/advanced',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/digits/advanced` as const,
@@ -5813,6 +5921,50 @@ const ROUTES = {
     POLICY_ACCOUNTING_BUSINESS_CENTRAL_SETUP: {
         route: 'workspaces/:policyID/accounting/business-central/setup',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/business-central/setup` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_SETUP: {
+        route: 'workspaces/:policyID/accounting/odoo/setup',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/setup` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_EXISTING_CONNECTIONS: {
+        route: 'workspaces/:policyID/accounting/odoo/existing-connections',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/existing-connections` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_SUBSIDIARY_SELECTOR: {
+        route: 'workspaces/:policyID/accounting/odoo/subsidiary-selector',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/subsidiary-selector` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_IMPORT: {
+        route: 'workspaces/:policyID/accounting/odoo/import',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/import` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_EXPORT: {
+        route: 'workspaces/:policyID/accounting/odoo/export',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/export` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_PREFERRED_EXPORTER: {
+        route: 'workspaces/:policyID/accounting/odoo/export/preferred-exporter',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/export/preferred-exporter` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_VENDOR_BILL_DATE: {
+        route: 'workspaces/:policyID/accounting/odoo/export/vendor-bill-date',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/export/vendor-bill-date` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_DEFAULT_COMPANY_CARD_VENDOR: {
+        route: 'workspaces/:policyID/accounting/odoo/export/default-company-card-vendor',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/export/default-company-card-vendor` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_COMPANY_CARD_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/odoo/export/company-card-account',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/export/company-card-account` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_OAUTH: {
+        route: 'workspaces/:policyID/accounting/count/oauth',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/oauth` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_EXISTING_CONNECTIONS: {
+        route: 'workspaces/:policyID/accounting/count/existing-connections',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/existing-connections` as const,
     },
     POLICY_ACCOUNTING_BUSINESS_CENTRAL_COMPANY_SELECTOR: {
         route: 'workspaces/:policyID/accounting/business-central/company-selector',
@@ -6121,6 +6273,11 @@ const ROUTES = {
     MULTIFACTOR_AUTHENTICATION_AUTHORIZE_TRANSACTION: {
         route: 'multifactor-authentication/authorize-transaction/:transactionID',
         getRoute: (transactionID: string) => `multifactor-authentication/authorize-transaction/${transactionID}` as const,
+    },
+
+    MULTIFACTOR_AUTHENTICATION_REVIEW_TRANSACTION: {
+        route: 'multifactor-authentication/review-transaction/:transactionID',
+        getRoute: (transactionID: string) => `multifactor-authentication/review-transaction/${transactionID}` as const,
     },
     DOMAIN_LOCK_ACCOUNT: {
         route: 'domain/:domainAccountID/members/:accountID/lock-account',
