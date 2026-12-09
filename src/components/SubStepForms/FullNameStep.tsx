@@ -162,13 +162,13 @@ function FullNameStepImpl({
                         forwardedFSClass={forwardedFSClass}
                         autoComplete="family-name"
                     />
+                    {shouldShowHelpLinks && (
+                        <View>
+                            <HelpLinks />
+                            {shouldShowPatriotActLink && <PatriotActLink containerStyles={[styles.mt2]} />}
+                        </View>
+                    )}
                 </FormFields>
-                {shouldShowHelpLinks && (
-                    <>
-                        <HelpLinks containerStyles={[styles.mt6]} />
-                        {shouldShowPatriotActLink && <PatriotActLink containerStyles={[styles.mt2]} />}
-                    </>
-                )}
             </View>
         </FormProvider>
     );
