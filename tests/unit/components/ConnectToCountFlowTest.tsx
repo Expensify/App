@@ -2,7 +2,10 @@ import {render} from '@testing-library/react-native';
 
 import ConnectToCountFlow from '@components/ConnectToCountFlow';
 
+import {getCountSetupLink} from '@libs/actions/connections/Count';
 import Navigation from '@libs/Navigation/Navigation';
+
+import type {StartAccountingOAuthParams} from '@pages/workspace/accounting/useStartAccountingOAuth/types';
 
 import ROUTES from '@src/ROUTES';
 
@@ -11,6 +14,7 @@ import React from 'react';
 const POLICY_ID = '123';
 
 const mockStartCountOAuth = jest.fn();
+let mockStartOAuthParams: StartAccountingOAuthParams | undefined;
 let mockHasReusablePolicies = false;
 let mockIsConnectedToCount = false;
 
@@ -20,7 +24,11 @@ jest.mock('@hooks/useOnyx', () => (key: string, options?: {selector?: (policy: u
     return [options?.selector ? options.selector(policy) : policy];
 });
 jest.mock('@hooks/useHasReusablePoliciesConnectedTo', () => () => mockHasReusablePolicies);
-jest.mock('@pages/workspace/accounting/count/useStartCountOAuth', () => () => mockStartCountOAuth);
+// Keeps the setup link and route the flow hands the shared sign-in starter, so the tests can check it starts the COUNT sign-in
+jest.mock('@pages/workspace/accounting/useStartAccountingOAuth', () => (params: StartAccountingOAuthParams) => {
+    mockStartOAuthParams = params;
+    return mockStartCountOAuth;
+});
 jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn()}));
 
 const mockedNavigate = jest.mocked(Navigation.navigate);
@@ -38,6 +46,7 @@ describe('ConnectToCountFlow', () => {
         jest.clearAllMocks();
         mockHasReusablePolicies = false;
         mockIsConnectedToCount = false;
+        mockStartOAuthParams = undefined;
     });
 
     it('should open the COUNT sign-in once when Strict Mode replays the mount effect', () => {
@@ -48,6 +57,16 @@ describe('ConnectToCountFlow', () => {
         // Then the sign-in opens once, because a second run would open a second browser tab
         expect(mockStartCountOAuth).toHaveBeenCalledTimes(1);
         expect(mockStartCountOAuth).toHaveBeenCalledWith(POLICY_ID);
+    });
+
+    it('should start the COUNT sign-in rather than the one of another integration', () => {
+        // Given a workspace with no other COUNT connection to copy
+        // When the flow mounts
+        renderInStrictMode();
+
+        // Then it hands the shared sign-in starter the COUNT setup link and route, because the starter only opens what it is given
+        expect(mockStartOAuthParams?.getSetupLink).toBe(getCountSetupLink);
+        expect(mockStartOAuthParams?.getOAuthRoute(POLICY_ID)).toBe(ROUTES.POLICY_ACCOUNTING_COUNT_OAUTH.getRoute(POLICY_ID));
     });
 
     it('should navigate to the existing connections once when another workspace is connected to COUNT', () => {

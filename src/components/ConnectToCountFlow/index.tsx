@@ -5,9 +5,10 @@
 import useHasReusablePoliciesConnectedTo from '@hooks/useHasReusablePoliciesConnectedTo';
 import useOnyx from '@hooks/useOnyx';
 
+import {getCountSetupLink} from '@libs/actions/connections/Count';
 import Navigation from '@libs/Navigation/Navigation';
 
-import useStartCountOAuth from '@pages/workspace/accounting/count/useStartCountOAuth';
+import useStartAccountingOAuth from '@pages/workspace/accounting/useStartAccountingOAuth';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -30,7 +31,7 @@ function isConnectedToCountSelector(policy: OnyxEntry<Policy>) {
 function ConnectToCountFlow({policyID}: ConnectToCountFlowProps) {
     const [isConnectedToCount] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: isConnectedToCountSelector});
     const hasReusablePoliciesConnectedToCount = useHasReusablePoliciesConnectedTo(CONST.POLICY.CONNECTIONS.NAME.COUNT, policyID);
-    const startCountOAuth = useStartCountOAuth();
+    const startCountOAuth = useStartAccountingOAuth({getSetupLink: getCountSetupLink, getOAuthRoute: ROUTES.POLICY_ACCOUNTING_COUNT_OAUTH.getRoute});
     const hasStartedRef = useRef(false);
 
     useEffect(() => {
