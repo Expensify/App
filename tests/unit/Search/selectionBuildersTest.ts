@@ -37,6 +37,36 @@ function buildDayGroupData(groups: Array<[SearchGroupKey, Omit<SearchDayGroup, '
 }
 
 describe('selectionBuilders', () => {
+    describe('getSharedGroupKeysLookup', () => {
+        it('reads the search snapshot only once a row is looked up', () => {
+            // Given a large snapshot whose group keys are counted as they are read
+            const violationGroupKey: SearchGroupKey = `${CONST.SEARCH.GROUP_PREFIX}${CONST.VIOLATIONS.RECEIPT_REQUIRED}`;
+            const violationGroups: SearchResultDataType = {};
+            violationGroups[violationGroupKey] = {violation: CONST.VIOLATIONS.RECEIPT_REQUIRED, count: 1, total: 0, currency: CONST.CURRENCY.USD};
+            let snapshotReads = 0;
+            const countedSnapshot = new Proxy(violationGroups, {
+                ownKeys: (target) => {
+                    snapshotReads++;
+                    return Reflect.ownKeys(target);
+                },
+            });
+
+            // When the lookup is made, as every render of the footer, the bar and the selection writers does
+            const getSharedGroupKeys = getSharedGroupKeysLookup(true, countedSnapshot);
+
+            // Then the snapshot isn't scanned yet, since a checkbox change that needs no lookup shouldn't pay for one
+            expect(snapshotReads).toBe(0);
+
+            // When rows are looked up
+            const row = buildTransactionRow(1, 'transaction1', {violations: [{name: CONST.VIOLATIONS.RECEIPT_REQUIRED, type: CONST.VIOLATION_TYPES.VIOLATION}]});
+            expect(getSharedGroupKeys?.(row)).toEqual([violationGroupKey]);
+            expect(getSharedGroupKeys?.(row)).toEqual([violationGroupKey]);
+
+            // Then the snapshot is scanned once, for the first of them
+            expect(snapshotReads).toBe(1);
+        });
+    });
+
     describe('deselectSharedGroup', () => {
         const otherGroupKey: SearchGroupKey = `${CONST.SEARCH.GROUP_PREFIX}43`;
         const noSharedGroups = () => [];

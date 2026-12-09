@@ -424,8 +424,12 @@ function getSharedGroupKeysLookup(doGroupsShareExpenses: boolean, searchData: Se
     if (!doGroupsShareExpenses) {
         return undefined;
     }
-    const groupKeyByViolationName = getViolationGroupKeyByName(searchData);
-    return (row) => getRowViolationGroupKeys(row, groupKeyByViolationName);
+    // Reading the violation groups scans the whole snapshot, so it waits until a row is first looked up, which only a click, a range or a refresh does
+    let groupKeyByViolationName: Map<string, SearchGroupKey> | undefined;
+    return (row) => {
+        groupKeyByViolationName ??= getViolationGroupKeyByName(searchData);
+        return getRowViolationGroupKeys(row, groupKeyByViolationName);
+    };
 }
 
 /**

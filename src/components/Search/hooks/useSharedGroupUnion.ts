@@ -49,8 +49,7 @@ function getSharedGroupUnion(
     searchData: SearchResultDataType | undefined,
     areAllMatchingItemsSelected: boolean,
 ): SharedGroupUnion | undefined {
-    const getSharedGroupKeys = getSharedGroupKeysLookup(canGroupsShareExpenses(queryJSON?.groupBy), searchData);
-    if (!queryJSON || !searchData || areAllMatchingItemsSelected || !getSharedGroupKeys) {
+    if (!queryJSON || !searchData || areAllMatchingItemsSelected || !canGroupsShareExpenses(queryJSON.groupBy)) {
         return undefined;
     }
     const groupKeys = getGroupKeysSelectedViaGroup(selectedTransactions);
@@ -75,12 +74,14 @@ function getSharedGroupUnion(
             currency = group.currency;
         }
     }
-    // An expense checked on its own is in the union already when one of the selected groups holds it, which its violations tell even while that group is collapsed
+    // An expense checked on its own is in the union already when one of the selected groups holds it, which its violations tell even while that group is collapsed.
+    // The lookup reads the whole snapshot the first time it is used, so it is only made once there is a union to check against.
+    const getSharedGroupKeys = getSharedGroupKeysLookup(true, searchData);
     const selectedGroupKeys = new Set<string>(groupKeys);
     const looseEntries = Object.entries(selectedTransactions)
         .filter(
             ([key, transaction]) =>
-                !isGroupEntry(key) && getClaimedGroupKeys(transaction).length === 0 && !getSharedGroupKeys(transaction.transaction).some((groupKey) => selectedGroupKeys.has(groupKey)),
+                !isGroupEntry(key) && getClaimedGroupKeys(transaction).length === 0 && !getSharedGroupKeys?.(transaction.transaction).some((groupKey) => selectedGroupKeys.has(groupKey)),
         )
         .map(([, transaction]) => transaction);
     return {
