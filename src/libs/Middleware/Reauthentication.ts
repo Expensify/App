@@ -6,7 +6,7 @@ import {replay as replayMainQueue} from '@libs/Network/MainQueue';
 import {getAuthToken, getAuthTokenType, isAuthenticating as isAuthenticatingNetworkStore, setIsAuthenticating} from '@libs/Network/NetworkStore';
 import type {RequestError} from '@libs/Network/SequentialQueue';
 import {getIsOffline} from '@libs/NetworkState';
-import reauthenticateLibs from '@libs/Reauthentication';
+import reauthenticateLibs, {UnableToRetryAuthenticateError} from '@libs/Reauthentication';
 import type {ReauthenticationResult} from '@libs/Reauthentication';
 import {getSentAuthState, processWithMiddleware} from '@libs/Request';
 import RequestThrottle from '@libs/RequestThrottle';
@@ -58,6 +58,20 @@ function retryReauthenticate(authTokenAtFlowStart: string | null, commandName?: 
                     setIsAuthenticating(false);
                     Log.hmmm('[Reauthenticate] Session changed while retrying re-authentication. Keeping the current session.', {command: commandName});
                     return {wasSuccessful: !!currentAuthToken};
+                }
+
+                // The server never checked the stored credentials, so the session may still be valid. Signing out here would also delete the
+                // writes that haven't been sent yet. Rejecting lets the waiting requests handle it like any other network failure, and the next
+                // expired request starts a new re-authentication.
+                if (error instanceof UnableToRetryAuthenticateError) {
+                    trackAuthenticationError(error, {
+                        errorType: 'network_retries_exhausted',
+                        functionName: 'reauthenticate',
+                        command: commandName,
+                    });
+                    setIsAuthenticating(false);
+                    Log.hmmm('[Reauthenticate] Keeping the session because re-authentication failed on the network after multiple attempts', {command: commandName});
+                    throw error;
                 }
 
                 trackAuthenticationError(error, {
