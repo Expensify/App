@@ -50,7 +50,7 @@ On the receipt attachment, select **More (⋮)** to download it to your device. 
 
 If Concierge couldn’t read the details it needed to create an expense, you may have a message about the receipt in your **Inbox**.
 
-1. Open **Inbox** and search for `receipt missing details`.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Inbox**, then search for `receipt missing details`.
 2. Open the matching result for your receipt.
 3. Enter the missing expense details manually.
 
