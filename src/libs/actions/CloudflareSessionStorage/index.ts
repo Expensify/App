@@ -34,6 +34,7 @@ const readCloudflareSession: ReadCloudflareSession = () => {
     if (!isCloudflareSession(parsed)) {
         return null;
     }
+    // Only the known fields, so nothing else stored under this key travels as part of the session
     return {accessToken: parsed.accessToken, refreshToken: parsed.refreshToken, expiresAt: parsed.expiresAt};
 };
 
