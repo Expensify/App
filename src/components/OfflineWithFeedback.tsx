@@ -65,7 +65,7 @@ type OfflineWithFeedbackProps = Partial<ChildrenProps> & {
     onRetryReceiptUpload?: () => void | Promise<void>;
 };
 
-type StrikethroughProps = Partial<ChildrenProps> & {style: StyleProp<AllStyles>};
+type StrikethroughProps = Partial<ChildrenProps> & {style: Array<StyleProp<AllStyles>>};
 
 function OfflineWithFeedback({
     pendingAction,

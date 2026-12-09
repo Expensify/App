@@ -180,7 +180,7 @@ function HeaderWithBackButton({
                     sentryLabel={singleMenuItem.sentryLabel}
                 >
                     <Icon
-                        // The single minimized item shows only an SVG icon component, as before; an image URL or list icon shows no icon. Current callers pass Expensify SVG icons.
+                        // Keeps `src` within the types `Icon` accepts, so an image URL string or a list of icons passes no icon. Current callers pass Expensify SVG icons.
                         src={typeof singleMenuItem.icon === 'string' || Array.isArray(singleMenuItem.icon) ? undefined : singleMenuItem.icon}
                         fill={theme.icon}
                     />
