@@ -220,7 +220,7 @@ import {clearByKey} from '@userActions/CachedPDFPaths';
 import {setDownload} from '@userActions/Download';
 import {close} from '@userActions/Modal';
 import navigateFromNotification from '@userActions/navigateFromNotification';
-import {getAll} from '@userActions/PersistedRequests';
+import {getAll, onOngoingRequestFinishedByOtherTab} from '@userActions/PersistedRequests';
 import {buildAddMembersToWorkspaceOnyxData, buildRoomMembersOnyxData} from '@userActions/Policy/Member';
 import {createPolicyExpenseChats} from '@userActions/Policy/Policy';
 import type {CurrentUser} from '@userActions/Policy/Policy';
@@ -266,6 +266,7 @@ import type {
     RecentlyUsedReportFields,
     Report,
     ReportAction,
+    ReportLoadingState,
     ReportUserIsTyping,
     Rule,
     Session,
@@ -658,6 +659,50 @@ let allAttachments: OnyxCollection<Attachment> = {};
 Onyx.connectWithoutView({
     key: ONYXKEYS.COLLECTION.ATTACHMENT,
     callback: (value) => (allAttachments = value),
+});
+
+// We use connectWithoutView because the loading states are only read to decide whether a report needs settling after
+// another tab finished its OpenReport (below), not to render anything
+let allReportLoadingStates: OnyxCollection<ReportLoadingState> = {};
+Onyx.connectWithoutView({
+    key: ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE,
+    callback: (value) => (allReportLoadingStates = value),
+});
+
+// In a tab that isn't the leader, OpenReport waits in the shared queue and the leader tab sends it. The leader applies
+// the response only in its own memory, and the loading state is RAM-only, so it never clears here and the report stays
+// on the loading skeleton. Settle it once the leader is done. The report's actions are stored on disk, so they still
+// reach this tab.
+onOngoingRequestFinishedByOtherTab((request) => {
+    if (request.command !== WRITE_COMMANDS.OPEN_REPORT) {
+        return;
+    }
+    const reportID = typeof request.data?.reportID === 'string' ? request.data.reportID : undefined;
+    if (!reportID || allReportLoadingStates?.[`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`]?.isLoadingInitialReportActions !== true) {
+        return;
+    }
+    const linkedReportActionID = typeof request.data?.reportActionID === 'string' ? request.data.reportActionID : undefined;
+    if (!linkedReportActionID) {
+        markLocalReportActionsAsLoaded(reportID);
+        return;
+    }
+
+    // The leader clears the request a moment before its response reaches this tab. If the report settled before the linked
+    // message arrived, the list would treat the message as missing and jump to the end of the report, so wait for it, or for
+    // the response to arrive without it.
+    let hasReadStoredActions = false;
+    const reportActionsConnection = Onyx.connectWithoutView({
+        key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
+        callback: (reportActions) => {
+            const hasLinkedReportAction = !!reportActions?.[linkedReportActionID];
+            if (!hasReadStoredActions && !hasLinkedReportAction) {
+                hasReadStoredActions = true;
+                return;
+            }
+            reportActionsConnection.unsubscribe();
+            markLocalReportActionsAsLoaded(reportID);
+        },
+    });
 });
 
 // Lets an edit saved after the upload finishes find which synced attachment each local URI in the draft became.
@@ -7014,7 +7059,8 @@ function updateLoadingInitialReportAction(reportID: string | undefined, isLoadin
 /**
  * Marks a report's initial actions as loaded without a server round-trip. Used for optimistic reports whose local
  * actions are the complete truth (openReport is intentionally never called for them), so the RAM-only loading state
- * can be reconstructed after an app restart drops the stamp written at creation.
+ * can be reconstructed after an app restart drops the stamp written at creation. Also used in a tab that isn't the
+ * leader, once the leader tab has finished this tab's OpenReport.
  */
 function markLocalReportActionsAsLoaded(reportID: string | undefined) {
     if (!isValidReportIDFromPath(reportID)) {
