@@ -6373,7 +6373,9 @@ const CONST = {
         NAME_PER_DIEM_INTERNATIONAL: 'Per Diem International',
         DISTANCE_UNIT_MILES: 'mi',
         DISTANCE_UNIT_KILOMETERS: 'km',
-        MILEAGE_IRS_RATE: 0.7,
+        // The optimistic default rate of a new workspace. The server gives every new workspace Web-Expensify's MILEAGE_IRS_RATE in the
+        // workspace's currency, so keep this equal to it, or the rate jumps when the server responds. Update both when the IRS rate changes.
+        MILEAGE_IRS_RATE: 0.76,
         // The first created rate is called "Default rate", others are called "New Rate `i`"
         DEFAULT_RATE: 'Default Rate',
         NEW_RATE: 'New Rate',
