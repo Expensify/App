@@ -79,51 +79,7 @@ describe('bootstrapAndroidForDevice', () => {
     });
 
     test('uses local debug signing and disables R8 for release builds', () => {
-        const buildGradle = `
-            defaultConfig {
-                applicationId "org.me.mobiexpensifyg"
-            }
-            buildTypes {
-                release {
-                    signingConfig signingConfigs.release
-                    minifyEnabled true
-                    proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
-                }
-            }`;
-
-        const patched = patchAndroidBuildGradle(buildGradle, 'com.example.expensify.branch');
-        expect(patched).toContain('applicationId "com.example.expensify.branch"');
-        expect(patched).toContain('signingConfig signingConfigs.debug');
-        expect(patched).toContain('minifyEnabled false');
-        expect(patched).toContain("// proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'");
-        expect(patchAndroidBuildGradle(patched, 'com.example.expensify.branch')).toBe(patched);
-    });
-
-    test('only patches the selected release-derived Android build types', () => {
-        const buildGradle = `
-            defaultConfig {
-                applicationId "org.me.mobiexpensifyg"
-            }
-            buildTypes {
-                release {
-                    signingConfig signingConfigs.release
-                    minifyEnabled true
-                }
-                adhoc {
-                    initWith release
-                    applicationIdSuffix ".adhoc"
-                }
-            }`;
-
-        const patched = patchAndroidBuildGradle(buildGradle, 'com.example.expensify.branch', ['adhoc']);
-        expect(patched).toContain('applicationId "com.example.expensify.branch"');
-        expect(patched).toContain('signingConfig signingConfigs.release');
-        expect(patched).toContain('minifyEnabled true');
-        expect(patched).toContain('initWith release\n                    minifyEnabled false\n                    signingConfig signingConfigs.debug');
-    });
-
-    test('patches a Kotlin DSL build script with Kotlin DSL syntax', () => {
-        // Given the Kotlin DSL build script that Mobile-Expensify has since its Kotlin DSL migration
+        // Given the release build type of the Mobile-Expensify Kotlin DSL build script
         const buildGradle = `
             defaultConfig {
                 applicationId = "org.me.mobiexpensifyg"
@@ -134,25 +90,47 @@ describe('bootstrapAndroidForDevice', () => {
                     isMinifyEnabled = true
                     proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
                 }
+            }`;
+
+        // When it is patched for a side-by-side install
+        const patched = patchAndroidBuildGradle(buildGradle, 'com.example.expensify.branch');
+
+        // Then it uses debug signing without R8 in Kotlin DSL syntax, so Gradle can still compile the script
+        expect(patched).toContain('applicationId = "com.example.expensify.branch"');
+        expect(patched).toContain('signingConfig = signingConfigs.getByName("debug")');
+        expect(patched).toContain('isMinifyEnabled = false');
+        expect(patched).toContain('// proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")');
+        // Then a second run changes nothing, so the script can be rerun on an already patched checkout
+        expect(patchAndroidBuildGradle(patched, 'com.example.expensify.branch')).toBe(patched);
+    });
+
+    test('only patches the selected release-derived Android build types', () => {
+        // Given an adhoc build type that inherits the release one
+        const buildGradle = `
+            defaultConfig {
+                applicationId = "org.me.mobiexpensifyg"
+            }
+            buildTypes {
+                getByName("release") {
+                    signingConfig = signingConfigs.getByName("release")
+                    isMinifyEnabled = true
+                }
                 create("adhoc") {
                     initWith(buildTypes.getByName("release"))
                     applicationIdSuffix = ".adhoc"
                 }
             }`;
 
-        // When release and adhoc are patched for a side-by-side install
-        const patched = patchAndroidBuildGradle(buildGradle, 'com.example.expensify.branch', ['release', 'adhoc'], 'kotlin');
+        // When only adhoc is selected
+        const patched = patchAndroidBuildGradle(buildGradle, 'com.example.expensify.branch', ['adhoc']);
 
-        // Then both use debug signing without R8 in Kotlin DSL syntax, so Gradle can still compile the script
+        // Then release keeps its settings, and adhoc overrides the inherited ones right after initWith so the overrides win
         expect(patched).toContain('applicationId = "com.example.expensify.branch"');
-        expect(patched).toContain(
-            'getByName("release") {\n                    signingConfig = signingConfigs.getByName("debug")\n                    isMinifyEnabled = false\n                    // proguardFiles(',
-        );
+        expect(patched).toContain('signingConfig = signingConfigs.getByName("release")');
+        expect(patched).toContain('isMinifyEnabled = true');
         expect(patched).toContain(
             'initWith(buildTypes.getByName("release"))\n                    isMinifyEnabled = false\n                    signingConfig = signingConfigs.getByName("debug")',
         );
-        // Then a second run changes nothing, so the script can be rerun on an already patched checkout
-        expect(patchAndroidBuildGradle(patched, 'com.example.expensify.branch', ['release', 'adhoc'], 'kotlin')).toBe(patched);
     });
 
     test('adds a synthetic Google Services client for the release build by default', () => {

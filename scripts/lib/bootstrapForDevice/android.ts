@@ -20,7 +20,6 @@ const REGISTERED_ANDROID_APPLICATION_IDS = {
 const ANDROID_APPLICATION_ID_PATTERN = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/;
 
 type AndroidBuildType = BuildVariant | 'appTestFork';
-type GradleDsl = 'groovy' | 'kotlin';
 type AndroidApplicationIDs = Record<AndroidBuildType, string>;
 type GoogleServicesConfig = JsonObject & {client: JsonValue[]};
 type GoogleServicesAndroidClientInfo = JsonObject & Record<'package_name', string>;
@@ -36,12 +35,9 @@ async function bootstrapAndroidForDevice(options: AndroidBootstrapOptions): Prom
     const baseIdentifier = validateAndroidApplicationID(options.bundleIdentifier);
     const applicationIDs = androidApplicationIDs(baseIdentifier, androidIdentifierSuffix);
 
-    // Mobile-Expensify moved its build script to Kotlin DSL; older submodule versions still have the Groovy one.
-    const kotlinBuildGradlePath = resolve(androidDirectory, 'build.gradle.kts');
-    const gradleDsl: GradleDsl = (await file(kotlinBuildGradlePath).exists()) ? 'kotlin' : 'groovy';
-    const buildGradlePath = gradleDsl === 'kotlin' ? kotlinBuildGradlePath : resolve(androidDirectory, 'build.gradle');
+    const buildGradlePath = resolve(androidDirectory, 'build.gradle.kts');
     const buildGradle = await file(buildGradlePath).text();
-    await write(buildGradlePath, patchAndroidBuildGradle(buildGradle, applicationIDs.release, buildVariants, gradleDsl));
+    await write(buildGradlePath, patchAndroidBuildGradle(buildGradle, applicationIDs.release, buildVariants));
 
     const googleServicesPath = resolve(androidDirectory, 'google-services.json');
     // Bun exposes parsed JSON without a generic return type; successful parsing can only produce a JsonValue.
@@ -104,15 +100,15 @@ function patchGoogleServicesConfig(config: JsonValue, applicationIDs: AndroidApp
 }
 
 /** Changes the shared base application ID and makes the selected release-derived build types locally signable without minification. */
-function patchAndroidBuildGradle(buildGradle: string, baseIdentifier: string, buildVariants: BuildVariants = DEFAULT_BUILD_VARIANTS, gradleDsl: GradleDsl = 'groovy'): string {
-    const applicationIDPattern = /(defaultConfig\s*\{[\s\S]*?applicationId\s*=?\s*)["'][^"']+["']/;
+function patchAndroidBuildGradle(buildGradle: string, baseIdentifier: string, buildVariants: BuildVariants = DEFAULT_BUILD_VARIANTS): string {
+    const applicationIDPattern = /(defaultConfig\s*\{[\s\S]*?applicationId\s*=\s*)"[^"]+"/;
     if (!applicationIDPattern.test(buildGradle)) {
-        throw new Error('Could not find defaultConfig.applicationId in the Mobile-Expensify Android build script.');
+        throw new Error('Could not find defaultConfig.applicationId in Mobile-Expensify/Android/build.gradle.kts.');
     }
 
     let patched = buildGradle.replace(applicationIDPattern, `$1"${baseIdentifier}"`);
     for (const buildVariant of buildVariants) {
-        patched = patchAndroidBuildType(patched, buildVariant, gradleDsl);
+        patched = patchAndroidBuildType(patched, buildVariant);
     }
     return patched;
 }
@@ -162,41 +158,39 @@ function validateAndroidApplicationID(value: string): string {
 }
 
 /** Applies local signing and minification overrides to one Android build type when it inherits release settings. */
-function patchAndroidBuildType(buildGradle: string, buildVariant: BuildVariant, gradleDsl: GradleDsl): string {
+function patchAndroidBuildType(buildGradle: string, buildVariant: BuildVariant): string {
     if (buildVariant === 'debug') {
         return buildGradle;
     }
 
-    // Groovy names the build type (`adhoc {`), Kotlin DSL looks it up (`getByName("release") {`, `create("adhoc") {`).
-    const blockPattern = new RegExp(`buildTypes\\s*\\{[\\s\\S]*?(^\\s*(?:${buildVariant}|(?:getByName|create)\\("${buildVariant}"\\))\\s*\\{[\\s\\S]*?^\\s*\\})`, 'm');
+    const blockPattern = new RegExp(`buildTypes\\s*\\{[\\s\\S]*?(^\\s*(?:getByName|create)\\("${buildVariant}"\\)\\s*\\{[\\s\\S]*?^\\s*\\})`, 'm');
     const block = buildGradle.match(blockPattern)?.at(1);
     if (!block) {
-        throw new Error(`Could not find the ${buildVariant} build type in the Mobile-Expensify Android build script.`);
+        throw new Error(`Could not find the ${buildVariant} build type in Mobile-Expensify/Android/build.gradle.kts.`);
     }
 
-    const isKotlinDsl = gradleDsl === 'kotlin';
-    let patchedBlock = setGradleSetting(block, 'signingConfig', isKotlinDsl ? 'signingConfigs.getByName("debug")' : 'signingConfigs.debug', gradleDsl);
-    patchedBlock = setGradleSetting(patchedBlock, isKotlinDsl ? 'isMinifyEnabled' : 'minifyEnabled', 'false', gradleDsl);
+    let patchedBlock = setGradleSetting(block, 'signingConfig', 'signingConfigs.getByName("debug")');
+    patchedBlock = setGradleSetting(patchedBlock, 'isMinifyEnabled', 'false');
     if (buildVariant === 'release') {
-        patchedBlock = patchedBlock.replace(/^(\s*)(?!\/\/)(proguardFiles[\s(].+)$/m, '$1// $2');
+        patchedBlock = patchedBlock.replace(/^(\s*)(?!\/\/)(proguardFiles\(.+)$/m, '$1// $2');
     }
     return buildGradle.replace(block, patchedBlock);
 }
 
 /** Replaces a Gradle build-type setting or adds it after the inherited build type so the override wins. */
-function setGradleSetting(block: string, key: string, value: string, gradleDsl: GradleDsl): string {
-    const setting = gradleDsl === 'kotlin' ? `${key} = ${value}` : `${key} ${value}`;
-    const settingPattern = new RegExp(`^(\\s*)${key}\\s+.*$`, 'm');
+function setGradleSetting(block: string, key: string, value: string): string {
+    const setting = `${key} = ${value}`;
+    const settingPattern = new RegExp(`^(\\s*)${key}\\s*=.*$`, 'm');
     if (settingPattern.test(block)) {
         return block.replace(settingPattern, `$1${setting}`);
     }
 
-    const inheritedBuildTypePattern = /^(\s*)initWith(?:\s+\w+|\(.*\))\s*$/m;
+    const inheritedBuildTypePattern = /^(\s*)initWith\(.*\)\s*$/m;
     if (inheritedBuildTypePattern.test(block)) {
         return block.replace(inheritedBuildTypePattern, `$&\n$1${setting}`);
     }
 
-    const openingPattern = /^(\s*)(?:\w+|(?:getByName|create)\("\w+"\))\s*\{\s*$/m;
+    const openingPattern = /^(\s*)(?:getByName|create)\("\w+"\)\s*\{\s*$/m;
     if (!openingPattern.test(block)) {
         throw new Error(`Could not add ${key} to an Android build type.`);
     }
