@@ -4,6 +4,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useHasLoggedIntoMobileApp from '@hooks/useHasLoggedIntoMobileApp';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useNavigateToAddPersonalCard from '@hooks/useNavigateToAddPersonalCard';
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
@@ -149,6 +150,7 @@ function useSuggestedItems(): SuggestedItem[] {
     const [hasActiveAssignedCard = true] = useOnyx(ONYXKEYS.CARD_LIST, {selector: hasDisplayableAssignedCards});
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
     const activePolicy = usePolicy(activePolicyID);
+    const navigateToAddPersonalCard = useNavigateToAddPersonalCard();
 
     if (shouldSuppressPromotionalUI) {
         return [];
@@ -198,7 +200,13 @@ function useSuggestedItems(): SuggestedItem[] {
             title: translate('homePage.suggestedSection.connectCard.title'),
             subtitle: translate('homePage.suggestedSection.connectCard.subtitle'),
             ctaText: translate('homePage.suggestedSection.connectCard.cta'),
-            onPress: () => Navigation.navigate(canAddCompanyCards ? ROUTES.WORKSPACE_COMPANY_CARDS.getRoute(activePolicyID) : ROUTES.SETTINGS_WALLET_PERSONAL_CARD_ADD_NEW),
+            onPress: () => {
+                if (canAddCompanyCards) {
+                    Navigation.navigate(ROUTES.WORKSPACE_COMPANY_CARDS.getRoute(activePolicyID));
+                    return;
+                }
+                navigateToAddPersonalCard();
+            },
         });
     }
 

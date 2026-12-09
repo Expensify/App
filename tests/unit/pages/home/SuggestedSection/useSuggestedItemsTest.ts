@@ -34,6 +34,11 @@ jest.mock('@hooks/useLocalize', () =>
     })),
 );
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => ({})}));
+const mockNavigateToAddPersonalCard = jest.fn();
+jest.mock('@hooks/useNavigateToAddPersonalCard', () => ({
+    __esModule: true,
+    default: jest.fn(() => mockNavigateToAddPersonalCard),
+}));
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
     __esModule: true,
     default: jest.fn(() => ({accountID: ACCOUNT_ID, login: EMAIL})),
@@ -108,6 +113,7 @@ describe('useSuggestedItems', () => {
 
     beforeEach(async () => {
         mockUseShouldSuppressPromotionalUI.mockReturnValue(false);
+        mockNavigateToAddPersonalCard.mockClear();
         await Onyx.clear();
         await Onyx.merge(ONYXKEYS.SESSION, {accountID: ACCOUNT_ID, email: EMAIL});
         await setFirstName('Ada');
@@ -342,7 +348,7 @@ describe('useSuggestedItems', () => {
             await waitFor(() => expect(getKeys(result.current)).toEqual(['connectCard']));
         });
 
-        it('opens the personal card flow for a user who is not a workspace admin', async () => {
+        it('starts adding a personal card the way Wallet does for a user who is not a workspace admin', async () => {
             // Given the card suggestion for a member
             await setSnapshotExpenses(6, {isReimbursable: false});
             const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
@@ -352,8 +358,9 @@ describe('useSuggestedItems', () => {
             // When the user acts on it
             result.current.at(0)?.onPress();
 
-            // Then the add personal card flow opens
-            expect(navigateSpy).toHaveBeenCalledWith(ROUTES.SETTINGS_WALLET_PERSONAL_CARD_ADD_NEW);
+            // Then it goes through the same checks as Wallet's Add personal card button
+            expect(mockNavigateToAddPersonalCard).toHaveBeenCalledTimes(1);
+            expect(navigateSpy).not.toHaveBeenCalled();
         });
 
         it('opens Company cards of the default workspace for its admin', async () => {
