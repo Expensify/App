@@ -21,6 +21,7 @@ function setSpreadsheetData(
     isImportingMultiLevelTags: boolean,
     importTransactionSettings?: ImportTransactionSettings,
     isAppendingToExistingLists = false,
+    shouldExpandToFitData = false,
 ): Promise<void | void[]> {
     // Validate that data is a non-empty array
     if (!Array.isArray(data) || data.length === 0) {
@@ -44,8 +45,8 @@ function setSpreadsheetData(
         return Promise.reject(new Error('Invalid data format: file has no non-blank cells'));
     }
 
-    // Keep the first row's blank columns so imports without headers can map them to clear existing values.
-    const numColumns = Math.max(firstRow.length, dataWidth);
+    // Only transaction imports need unnamed data columns beyond the first row. Other imports keep blank first-row columns for clearing existing values, without adding cards for stray notes.
+    const numColumns = shouldExpandToFitData ? Math.max(firstRow.length, dataWidth) : firstRow.length;
 
     // Transpose data from row-major to column-major format
     const transposedData: string[][] = Array.from({length: numColumns}, (_, colIndex) => data.map((row) => String(row.at(colIndex) ?? '')));

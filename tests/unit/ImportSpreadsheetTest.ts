@@ -62,8 +62,8 @@ describe('ImportSpreadsheet', () => {
             jest.restoreAllMocks();
         });
 
-        async function importData(data: string[][]) {
-            await setSpreadsheetData(data, 'file://spreadsheet.csv', 'text/csv', 'spreadsheet.csv', false);
+        async function importData(data: string[][], shouldExpandToFitData = false) {
+            await setSpreadsheetData(data, 'file://spreadsheet.csv', 'text/csv', 'spreadsheet.csv', false, undefined, false, shouldExpandToFitData);
             expect(storedSpreadsheet).toBeDefined();
             return storedSpreadsheet;
         }
@@ -134,7 +134,7 @@ describe('ImportSpreadsheet', () => {
             ];
 
             // When the rows are transposed for manual column mapping.
-            const spreadsheet = await importData(data);
+            const spreadsheet = await importData(data, true);
 
             // Then the unnamed amount column remains available rather than being silently discarded.
             expect(spreadsheet?.data?.at(2)).toEqual(['', '12.34']);
@@ -180,6 +180,31 @@ describe('ImportSpreadsheet', () => {
             expect(categories?.map((category) => category['GL Code'])).toEqual(['', '']);
         });
 
+        it.each([false, true])('does not widen non-transaction imports for stray cells (multi-level tags: %s)', async (isImportingMultiLevelTags) => {
+            // Given a two-column category or tag file with an unrelated note in Excel column XFD.
+            const row = ['Meals', '502'];
+            row[16383] = 'Internal note';
+
+            // When upload preparation uses its default width, even if transaction settings remain from a previous import.
+            await setSpreadsheetData(
+                [['Name', 'GL Code'], row],
+                'file://spreadsheet.xlsx',
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                'spreadsheet.xlsx',
+                isImportingMultiLevelTags,
+                {
+                    cardDisplayName: 'Previous import',
+                },
+            );
+
+            // Then only the two declared columns reach the preview, preserving their values and mappings.
+            expect(storedSpreadsheet?.data).toEqual([
+                ['Name', 'Meals'],
+                ['GL Code', '502'],
+            ]);
+            expect(Object.keys(storedSpreadsheet?.columns ?? {})).toHaveLength(2);
+        });
+
         it('rejects data that does not have at least a header and one row', async () => {
             await expect(setSpreadsheetData([['Date', 'Amount']], 'file://spreadsheet.csv', 'text/csv', 'spreadsheet.csv', false)).rejects.toThrow(
                 'Invalid data format: file must contain at least 2 rows',
@@ -195,7 +220,7 @@ describe('ImportSpreadsheet', () => {
             ];
 
             // When it is prepared for manual mapping.
-            const spreadsheet = await importData(data);
+            const spreadsheet = await importData(data, true);
 
             // Then the blank does not add a card, and the valid zero amount is not discarded.
             expect(spreadsheet?.data).toHaveLength(3);
@@ -208,7 +233,7 @@ describe('ImportSpreadsheet', () => {
             row[16383] = '99';
 
             // When the sparse rows are transposed without compacting the source columns.
-            const spreadsheet = await importData([['Date', 'Merchant', 'Amount'], row]);
+            const spreadsheet = await importData([['Date', 'Merchant', 'Amount'], row], true);
 
             // Then saved indexes and the data used for importing still refer to the original file positions.
             expect(spreadsheet?.data).toHaveLength(16384);
