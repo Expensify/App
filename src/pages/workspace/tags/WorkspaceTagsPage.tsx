@@ -3,7 +3,7 @@ import Button from '@components/Button';
 import ButtonWithDropdownMenu from '@components/ButtonWithDropdownMenu';
 import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
 import EmployeesSeeTagsAsText from '@components/EmployeesSeeTagsAsText';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import ImportedFromAccountingSoftware from '@components/ImportedFromAccountingSoftware';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import RenderHTML from '@components/RenderHTML';
@@ -101,7 +101,7 @@ function getPendingAction(policyTagList: PolicyTagList): PendingAction | undefin
     if (!policyTagList) {
         return undefined;
     }
-    return (policyTagList.pendingAction ?? Object.values(policyTagList.tags).some((tag: PolicyTag) => tag.pendingAction)) ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : undefined;
+    return (policyTagList.pendingAction ?? Object.values(policyTagList.tags ?? {}).some((tag: PolicyTag) => tag.pendingAction)) ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : undefined;
 }
 
 /** Tag list names can repeat, so add the unique orderWeight to make each multi-level row key unique. */
@@ -199,12 +199,21 @@ function WorkspaceTagsPage({route}: WorkspaceTagsPageProps) {
         setSelectedTagKeys((prevSelectedTags) => {
             const newSelectedTags = [];
 
+            // After a bulk delete every selected tag can be missing, so index renamed tags by their previous name once.
+            // The first tag with a previous name wins, the same one Array.find would return.
+            const renamedTagNameByPreviousName = new Map<string, string>();
+            for (const [name, tag] of Object.entries(singleLevelTags ?? {})) {
+                if (tag.previousTagName !== undefined && !renamedTagNameByPreviousName.has(tag.previousTagName)) {
+                    renamedTagNameByPreviousName.set(tag.previousTagName, name);
+                }
+            }
+
             for (const tagName of prevSelectedTags) {
                 const tagExists = singleLevelTags?.[tagName];
                 if (!tagExists) {
-                    const renamedTag = Object.entries(singleLevelTags ?? {}).find(([, tag]) => tag.previousTagName === tagName);
-                    if (renamedTag) {
-                        newSelectedTags.push(renamedTag[0]);
+                    const renamedTagName = renamedTagNameByPreviousName.get(tagName);
+                    if (renamedTagName !== undefined) {
+                        newSelectedTags.push(renamedTagName);
                         continue;
                     }
                 }
@@ -391,7 +400,7 @@ function WorkspaceTagsPage({route}: WorkspaceTagsPageProps) {
     };
 
     const deleteTags = () => {
-        deletePolicyTags(policyData, selectedTagKeys, isVendorMatchingBetaEnabled);
+        deletePolicyTags(policyData, selectedTagKeys, isVendorMatchingBetaEnabled, getReviewWorkspaceSettingsTaskCompletion());
 
         clearTableSelection();
         if (isMobileSelectionModeEnabled && selectedTagKeys.length === Object.keys(policyTagLists.at(0)?.tags ?? {}).length) {
@@ -682,7 +691,7 @@ function WorkspaceTagsPage({route}: WorkspaceTagsPageProps) {
                 size={CONST.BUTTON_SIZE.MEDIUM}
                 customText={translate('workspace.common.selected', {count: selectedTagKeys.length})}
                 options={getBulkActionOptions()}
-                style={[shouldDisplayButtonsInSeparateLine && styles.flexGrow1, shouldDisplayButtonsInSeparateLine && styles.mb3]}
+                style={shouldDisplayButtonsInSeparateLine && [styles.flexGrow1, styles.mb3]}
                 isDisabled={!selectedTagKeys.length}
                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.TAGS.BULK_ACTIONS_DROPDOWN}
                 testID="WorkspaceTagsPage-header-dropdown-menu-button"
@@ -783,11 +792,9 @@ function WorkspaceTagsPage({route}: WorkspaceTagsPageProps) {
                 shouldShowOfflineIndicatorInWideScreen
                 offlineIndicatorStyle={styles.mtAuto}
             >
-                <HeaderWithBackButton
-                    shouldUseHeadlineHeader={!selectionModeHeader}
+                <HeaderCentralPane
                     title={translate(selectionModeHeader ? 'common.selectMultiple' : 'workspace.common.tags')}
-                    shouldShowBackButton={shouldUseNarrowLayout}
-                    shouldDisplayHelpButton
+                    isHeadline={!selectionModeHeader}
                     onBackButtonPress={() => {
                         if (isMobileSelectionModeEnabled) {
                             clearTableSelection();
@@ -804,7 +811,7 @@ function WorkspaceTagsPage({route}: WorkspaceTagsPageProps) {
                     }}
                 >
                     {!shouldDisplayButtonsInSeparateLine && getHeaderButtons()}
-                </HeaderWithBackButton>
+                </HeaderCentralPane>
                 {shouldDisplayButtonsInSeparateLine && !!getHeaderButtons() && <View style={pageGutter}>{getHeaderButtons()}</View>}
                 {(!hasVisibleTags || isLoading) && headerContent}
                 {isLoading && (

@@ -2,14 +2,14 @@ import Button from '@components/Button';
 import MenuItem from '@components/MenuItem';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
-import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import VacationDelegateMenuItem from '@components/VacationDelegateMenuItem';
 
+import useCloseDomainAccountModal from '@hooks/useCloseDomainAccountModal';
 import useConfirmModal from '@hooks/useConfirmModal';
-import useDecisionModal from '@hooks/useDecisionModal';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -22,7 +22,7 @@ import {
     setTwoFactorAuthExemptEmailForDomain,
 } from '@libs/actions/Domain';
 import {clearDraftValues} from '@libs/actions/FormActions';
-import {requestUnlockAccount} from '@libs/actions/User';
+import {clearUnlockAccountError, requestUnlockAccount} from '@libs/actions/User';
 import {getLatestError} from '@libs/ErrorUtils';
 
 import Navigation from '@navigation/Navigation';
@@ -33,7 +33,7 @@ import BaseDomainMemberDetailsComponent from '@pages/domain/BaseDomainMemberDeta
 import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOptionRow';
 
 import {clearVacationDelegateError} from '@userActions/Domain';
-import {callIfAuthenticated} from '@userActions/Session';
+import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -44,7 +44,7 @@ import type {Domain} from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {requiresTwoFactorAuthSelector} from '@selectors/Account';
-import {accountLockSelector, domainMemberSettingsSelector, domainNameSelector, selectSecurityGroupForAccount, vacationDelegateSelector} from '@selectors/Domain';
+import {accountLockSelector, domainMemberSettingsSelector, domainNameSelector, selectSecurityGroupForAccount, unlockRequestedSelector, vacationDelegateSelector} from '@selectors/Domain';
 import {authTokenTypeSelector} from '@selectors/Session';
 import React from 'react';
 import {View} from 'react-native';
@@ -56,9 +56,10 @@ function DomainMemberDetailsPage({route}: DomainMemberDetailsPageProps) {
     const {domainAccountID, accountID} = route.params;
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const icons = useMemoizedLazyExpensifyIcons(['RemoveMembers', 'Flag', 'Unlock', 'CircularArrowBackwards']);
+    const icons = useMemoizedLazyExpensifyIcons(['RemoveMembers', 'Flag', 'Unlock', 'Hourglass', 'CircularArrowBackwards']);
     const {showConfirmModal} = useConfirmModal();
-    const {showDecisionModal} = useDecisionModal();
+    const {isOffline} = useNetwork();
+    const {showCloseAccountModal: showCloseDomainAccountModal} = useCloseDomainAccountModal();
 
     const securityGroupSelector = (domain: OnyxEntry<Domain>) => selectSecurityGroupForAccount(accountID)(domain);
     const [userSecurityGroup] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {
@@ -85,36 +86,14 @@ function DomainMemberDetailsPage({route}: DomainMemberDetailsPageProps) {
     const memberLogin = personalDetails?.login ?? '';
 
     const [isAccountLocked] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {selector: accountLockSelector(accountID)});
+    const [isUnlockRequested] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {selector: unlockRequestedSelector(accountID)});
+    const unlockAccountPendingAction = domainPendingActions?.member?.[accountID]?.unlockAccount;
     const lockDomainError = getLatestError(domainErrors?.memberErrors?.[accountID]?.lockAccountErrors);
     const lockDomainErrorMessage = Object.values(lockDomainError).at(0);
 
     const showCloseAccountModal = async () => {
-        const decision = await showDecisionModal({
-            title: translate('domain.members.closeAccount', {count: 1}),
-            prompt: translate('domain.members.closeAccountInfo', {count: 1}),
-            secondOptionText: translate('domain.members.safeCloseAccount', {count: 1}),
-            firstOptionText: translate('domain.members.forceCloseAccount', {count: 1}),
-            isFirstOptionDanger: true,
-            isSecondOptionSuccess: true,
-            shouldReportDismiss: true,
-        });
-
-        if (decision.action === ModalActions.DISMISS || !userSecurityGroup) {
-            return;
-        }
-
-        const shouldForceCloseAccount = decision.action === ModalActions.CONFIRM;
-        const result = await showConfirmModal({
-            title: translate('domain.members.closeAccount', {count: 1}),
-            prompt: translate('domain.members.closeAccountPrompt'),
-            confirmText: translate('domain.members.closeAccount', {count: 1}),
-            cancelText: translate('common.cancel'),
-            buttonVariant: CONST.BUTTON_VARIANT.DANGER,
-            shouldShowCancelButton: true,
-        });
-
-        if (result.action !== ModalActions.CONFIRM) {
-            showCloseAccountModal();
+        const shouldForceCloseAccount = await showCloseDomainAccountModal(1);
+        if (shouldForceCloseAccount === undefined || !userSecurityGroup) {
             return;
         }
         closeUserAccount(domainAccountID, domainName ?? '', memberLogin, accountID, userSecurityGroup, shouldForceCloseAccount);
@@ -135,7 +114,14 @@ function DomainMemberDetailsPage({route}: DomainMemberDetailsPageProps) {
     );
 
     const showUnlockAccountModal = () => {
-        requestUnlockAccount(accountID);
+        if (isOffline) {
+            return;
+        }
+
+        // Reopening the confirmation must not submit another request, including while the first is in flight.
+        if (!isUnlockRequested && !unlockAccountPendingAction) {
+            requestUnlockAccount(accountID, domainAccountID, domainName);
+        }
         showConfirmModal({
             title: translate('lockAccountPage.unlockTitle'),
             prompt: translate('lockAccountPage.unlockDescription'),
@@ -160,6 +146,7 @@ function DomainMemberDetailsPage({route}: DomainMemberDetailsPageProps) {
                     sentryLabel={CONST.SENTRY_LABEL.DOMAIN.MEMBERS.DOMAIN_GROUP}
                     name={translate('domain.members.domainGroup')}
                     onPress={() => Navigation.navigate(ROUTES.DOMAIN_MEMBER_MOVE_TO_GROUP.getRoute(domainAccountID, accountID))}
+                    linkRoute={ROUTES.DOMAIN_MEMBER_MOVE_TO_GROUP.getRoute(domainAccountID, accountID)}
                     value={userSecurityGroup?.securityGroup?.name}
                 />
             </OfflineWithFeedback>
@@ -213,18 +200,27 @@ function DomainMemberDetailsPage({route}: DomainMemberDetailsPageProps) {
             )}
 
             {isAccountLocked ? (
-                <MenuItemAction
-                    sentryLabel={CONST.SENTRY_LABEL.DOMAIN.MEMBERS.UNLOCK_ACCOUNT}
+                <OfflineWithFeedback
                     key="UnlockAccount"
-                    title={translate('lockAccountPage.unlockAccount')}
-                    icon={icons.Unlock}
-                    onPress={showUnlockAccountModal}
-                />
+                    errorRowStyles={styles.mh5}
+                    pendingAction={unlockAccountPendingAction}
+                    errors={getLatestError(domainErrors?.memberErrors?.[accountID]?.unlockAccountErrors)}
+                    onClose={() => clearUnlockAccountError(domainAccountID, accountID)}
+                >
+                    <MenuItemAction
+                        sentryLabel={CONST.SENTRY_LABEL.DOMAIN.MEMBERS.UNLOCK_ACCOUNT}
+                        title={translate(isUnlockRequested ? 'lockAccountPage.pendingUnlockRequest' : 'lockAccountPage.unlockAccount')}
+                        icon={isUnlockRequested ? icons.Hourglass : icons.Unlock}
+                        isDisabled={isOffline}
+                        onPress={showUnlockAccountModal}
+                    />
+                </OfflineWithFeedback>
             ) : (
                 <MenuItem.Root
                     sentryLabel={CONST.SENTRY_LABEL.DOMAIN.MEMBERS.REPORT_SUSPICIOUS_ACTIVITY}
                     key="ReportSuspiciousActivity"
                     onPress={callIfAuthenticated(() => Navigation.navigate(ROUTES.DOMAIN_LOCK_ACCOUNT.getRoute(domainAccountID, accountID)), session)}
+                    linkRoute={getLinkRouteIfAuthenticated(ROUTES.DOMAIN_LOCK_ACCOUNT.getRoute(domainAccountID, accountID), session)}
                 >
                     <MenuItem.Row>
                         <MenuItem.Leading>

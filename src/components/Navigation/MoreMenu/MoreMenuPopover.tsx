@@ -28,6 +28,7 @@ import SCREENS from '@src/SCREENS';
 import type {AnchorPosition} from '@src/styles';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
+import type {ComponentRef} from 'react';
 import type {View} from 'react-native';
 
 import {authTokenTypeSelector} from '@selectors/Session';
@@ -48,6 +49,7 @@ type MoreMenuPopoverProps = {
 const ANCHOR_POSITION: AnchorPosition = {horizontal: 0, vertical: 0};
 
 const SENTRY_LABELS: Record<MoreMenuItem['id'], SentryLabel> = {
+    [MORE_MENU.ITEM.INVOICES]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.MORE_MENU.INVOICES,
     [MORE_MENU.ITEM.ACCOUNTING]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.MORE_MENU.ACCOUNTING,
     [MORE_MENU.ITEM.SAVED]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.MORE_MENU.SAVED,
     [MORE_MENU.ITEM.INSIGHTS]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.MORE_MENU.INSIGHTS,
@@ -57,7 +59,7 @@ const SENTRY_LABELS: Record<MoreMenuItem['id'], SentryLabel> = {
 function MoreMenuPopover({isVisible, onClose, onModalHide, focusedTabRouteName}: MoreMenuPopoverProps) {
     const {translate} = useLocalize();
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
-    const anchorRef = useRef<View>(null);
+    const anchorRef = useRef<ComponentRef<typeof View>>(null);
     const isSearchFocused = focusedTabRouteName === NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR;
     // The sections stay frozen while the menu animates closed.
     const sections = useFlatNavSections({isActive: isVisible});
