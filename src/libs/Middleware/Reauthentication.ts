@@ -27,6 +27,9 @@ let isAuthenticating: Promise<ReauthenticationResult> | null = null;
 
 const reauthThrottle = new RequestThrottle('Re-authentication');
 
+// Network give-ups since the last successful re-authentication, compared with CONST.NETWORK.MAX_CONSECUTIVE_REAUTH_NETWORK_GIVE_UPS.
+let consecutiveNetworkGiveUps = 0;
+
 // A 407 right after a fresh token means the request itself is broken, so it gets one inline replay. A queue rollback copies the request, so each attempt gets its own.
 const requestsReplayedAfterReauth = new WeakSet<WeakKey>();
 
@@ -37,11 +40,18 @@ function reauthenticate(commandName?: string): Promise<ReauthenticationResult> {
 
     // Every retry compares against the token this flow started with, so a session switch during a retry's backoff is not taken as the new baseline.
     const authTokenAtFlowStart = getAuthToken() ?? null;
-    isAuthenticating = retryReauthenticate(authTokenAtFlowStart, commandName).finally(() => {
-        // Reset the isAuthenticating state to allow new reauthentication flows to start fresh
-        isAuthenticating = null;
-        reauthThrottle.clear();
-    });
+    isAuthenticating = retryReauthenticate(authTokenAtFlowStart, commandName)
+        .then((result) => {
+            if (result.wasSuccessful) {
+                consecutiveNetworkGiveUps = 0;
+            }
+            return result;
+        })
+        .finally(() => {
+            // Reset the isAuthenticating state to allow new reauthentication flows to start fresh
+            isAuthenticating = null;
+            reauthThrottle.clear();
+        });
 
     return isAuthenticating;
 }
@@ -63,18 +73,26 @@ function retryReauthenticate(authTokenAtFlowStart: string | null, commandName?: 
 
                 // The server never checked the stored credentials, so the session may still be valid. Signing out here would also delete the
                 // writes that haven't been sent yet. Rejecting lets the waiting requests handle it like any other network failure, and the next
-                // expired request starts a new re-authentication.
+                // expired request starts a new re-authentication. Once the give-ups reach the limit in a row, it falls through to the sign-out below.
                 if (error instanceof UnableToRetryAuthenticateError) {
-                    trackAuthenticationError(error, {
-                        errorType: 'network_retries_exhausted',
-                        functionName: 'reauthenticate',
-                        command: commandName,
-                    });
-                    setIsAuthenticating(false);
-                    Log.hmmm('[Reauthenticate] Keeping the session because re-authentication failed on the network after multiple attempts', {command: commandName});
-                    throw error;
+                    consecutiveNetworkGiveUps++;
+                    if (consecutiveNetworkGiveUps < CONST.NETWORK.MAX_CONSECUTIVE_REAUTH_NETWORK_GIVE_UPS) {
+                        trackAuthenticationError(error, {
+                            errorType: 'network_retries_exhausted',
+                            functionName: 'reauthenticate',
+                            command: commandName,
+                        });
+                        setIsAuthenticating(false);
+                        Log.hmmm('[Reauthenticate] Keeping the session because re-authentication failed on the network after multiple attempts', {
+                            command: commandName,
+                            consecutiveNetworkGiveUps,
+                        });
+                        throw error;
+                    }
                 }
 
+                // The next session starts with no give-ups counted against it.
+                consecutiveNetworkGiveUps = 0;
                 trackAuthenticationError(error, {
                     errorType: 'retries_exhausted',
                     functionName: 'reauthenticate',
@@ -96,6 +114,8 @@ function resetReauthentication(): void {
 
     // Clears any pending reauth timeouts set by reauthThrottle.sleep()
     reauthThrottle.clear();
+
+    consecutiveNetworkGiveUps = 0;
 }
 
 function isExpiredSessionError(error: unknown): error is HttpsError {
