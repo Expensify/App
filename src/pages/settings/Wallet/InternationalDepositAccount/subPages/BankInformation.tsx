@@ -55,7 +55,7 @@ function BankInformation({isEditing, onNext, formValues, fieldsMap}: CustomSubPa
     });
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM> => {
-        return getValidationErrors(values, fieldsMap[CONST.CORPAY_FIELDS.PAGE_NAME.BANK_INFORMATION], translate);
+        return getValidationErrors(values, fieldsMap[CONST.CORPAY_FIELDS.PAGE_NAME.BANK_INFORMATION], translate, formValues.bankCountry);
     };
 
     const getStyle = (field: CorpayFormField, index: number) => {

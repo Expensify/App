@@ -50,7 +50,7 @@ function BankAccountDetails({isEditing, onNext, onMove, formValues, fieldsMap}: 
     };
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM> => {
-        return getValidationErrors(values, fieldsMap[CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_DETAILS], translate);
+        return getValidationErrors(values, fieldsMap[CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_DETAILS], translate, formValues.bankCountry);
     };
     const icons = useMemoizedLazyExpensifyIcons(['QuestionMark']);
 

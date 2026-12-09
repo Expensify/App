@@ -1,6 +1,7 @@
 import type {SubStepValues} from '@pages/ReimbursementAccount/NonUSD/utils/getBankInfoStepValues';
 import getInitialSubStepForBankInfoStep from '@pages/ReimbursementAccount/NonUSD/utils/getInitialSubStepForBankInfoStep';
 
+import CONST from '@src/CONST';
 import type {ReimbursementAccountForm} from '@src/types/form';
 import type {CorpayFields, CorpayFormField} from '@src/types/onyx';
 
@@ -16,20 +17,36 @@ function getField(id: string, isRequired: boolean, regEx: string): CorpayFormFie
     });
 }
 
-const corpayFields = createMock<CorpayFields>({
-    formFields: [getField('accountNumber', true, '^[A-Z0-9]+$'), getField('routingCode', false, '^[0-9]{8}$'), getField('accountHolderName', true, '^.{3,100}$')],
-});
+function getCorpayFields(bankCountry: string): CorpayFields {
+    return createMock<CorpayFields>({
+        bankCountry,
+        formFields: [getField('accountNumber', true, '^[A-Z0-9]+$'), getField('routingCode', false, '^[0-9]{8}$'), getField('accountHolderName', true, '^.{3,100}$')],
+    });
+}
+
+const corpayFields = getCorpayFields(CONST.COUNTRY.PL);
 
 describe('getInitialSubStepForBankInfoStep', () => {
-    it('treats a blank optional field as complete', () => {
-        // Given bank details where the optional routing code was left blank, like Poland's secondary routing code.
+    it('treats a blank optional field as complete on a Polish bank account', () => {
+        // Given Polish bank details where the optional secondary routing code was left blank.
         const data = createMock<BankInfoValues>({accountNumber: 'PL61109010140000071219812874', routingCode: '', accountHolderName: 'John Doe'});
 
         // When the initial substep is calculated.
         const subStep = getInitialSubStepForBankInfoStep(data, corpayFields);
 
-        // Then the user isn't sent back to the bank details substep, since there is nothing to validate.
+        // Then the user isn't sent back to the bank details substep, since Polish banks don't issue a secondary routing code.
         expect(subStep).toBe(2);
+    });
+
+    it('still sends the user back when an optional field is blank on a bank account outside Poland', () => {
+        // Given bank details in another country where the optional routing code was left blank.
+        const data = createMock<BankInfoValues>({accountNumber: '31926819', routingCode: '', accountHolderName: 'John Doe'});
+
+        // When the initial substep is calculated.
+        const subStep = getInitialSubStepForBankInfoStep(data, getCorpayFields(CONST.COUNTRY.GB));
+
+        // Then the user is sent to the bank details substep, since only Polish bank accounts skip blank optional fields.
+        expect(subStep).toBe(0);
     });
 
     it('still sends the user back when an optional field has an invalid value', () => {

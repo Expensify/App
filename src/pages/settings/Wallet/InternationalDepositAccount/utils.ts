@@ -1,6 +1,7 @@
 import type {FormOnyxValues} from '@components/Form/types';
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
+import {shouldSkipCorpayFieldValidation} from '@libs/BankAccountUtils';
 import {addErrorMessage} from '@libs/ErrorUtils';
 import {getCurrentAddress} from '@libs/PersonalDetailsUtils';
 
@@ -15,7 +16,6 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
-import {SafeString} from 'expensify-common';
 import lodashSortBy from 'lodash/sortBy';
 
 function getFieldsMap(corpayFields: OnyxEntry<CorpayFields>): Record<ValueOf<typeof CONST.CORPAY_FIELDS.PAGE_NAME>, CorpayFieldsMap> {
@@ -107,8 +107,7 @@ function testValidation(values: InternationalBankAccountForm, fieldsMap: CorpayF
             return false;
         }
 
-        // Optional fields left blank don't need to match the validation rules
-        if (!fieldsMap[fieldName].isRequired && !SafeString(values[fieldName]).trim()) {
+        if (shouldSkipCorpayFieldValidation(fieldsMap[fieldName], values[fieldName], values.bankCountry)) {
             continue;
         }
         for (const rule of fieldsMap[fieldName].validationRules) {
@@ -140,7 +139,15 @@ function getInitialSubstep(values: InternationalBankAccountForm, fieldsMap: Reco
     return CONST.CORPAY_FIELDS.INDEXES.MAPPING.CONFIRMATION;
 }
 
-function getValidationErrors(values: FormOnyxValues<typeof ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM>, fieldsMap: CorpayFieldsMap, translate: LocaleContextProps['translate']) {
+/**
+ * @param bankCountry - country of the bank account being added, since a step's values only hold the inputs on that step
+ */
+function getValidationErrors(
+    values: FormOnyxValues<typeof ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM>,
+    fieldsMap: CorpayFieldsMap,
+    translate: LocaleContextProps['translate'],
+    bankCountry?: string,
+) {
     const errors = {};
     for (const [fieldName, field] of Object.entries(fieldsMap)) {
         if (field.isRequired && values[fieldName] === '') {
@@ -148,8 +155,7 @@ function getValidationErrors(values: FormOnyxValues<typeof ONYXKEYS.FORMS.INTERN
             continue;
         }
 
-        // Optional fields left blank don't need to match the validation rules
-        if (!field.isRequired && !SafeString(values[fieldName]).trim()) {
+        if (shouldSkipCorpayFieldValidation(field, values[fieldName], bankCountry)) {
             continue;
         }
         for (const rule of field.validationRules) {

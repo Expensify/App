@@ -11,6 +11,7 @@ import useOnyx from '@hooks/useOnyx';
 import useReimbursementAccountStepFormSubmit from '@hooks/useReimbursementAccountStepFormSubmit';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {shouldSkipCorpayFieldValidation} from '@libs/BankAccountUtils';
 import getTextInputAutocorrectProps from '@libs/getTextInputAutocorrectProps';
 
 import type BankInfoSubStepProps from '@pages/ReimbursementAccount/NonUSD/BankInfo/types';
@@ -74,8 +75,7 @@ function AccountHolderDetails({onNext, isEditing, corpayFields}: BankInfoSubStep
                     errors[fieldID] = translate('common.error.fieldRequired');
                 }
 
-                // Optional fields left blank don't need to match the validation rules
-                if (!field.isRequired && !SafeString(values[fieldID]).trim()) {
+                if (shouldSkipCorpayFieldValidation(field, values[fieldID], corpayFields?.bankCountry)) {
                     continue;
                 }
 

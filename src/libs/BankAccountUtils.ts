@@ -14,7 +14,7 @@ import type {ACHData} from '@src/types/onyx/ReimbursementAccount';
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
-import {Str} from 'expensify-common';
+import {SafeString, Str} from 'expensify-common';
 
 /** Responses of the additional KYB verification checks, hinting at which documents the user still needs to upload */
 type KYBVerificationResponses = NonNullable<ACHData['verifications']>['externalApiResponses'];
@@ -596,6 +596,14 @@ function getRequiredKYBDocuments(externalApiResponses: KYBVerificationResponses)
     return requiredDocuments;
 }
 
+/**
+ * Polish banks don't issue a secondary routing code, but Corpay still returns it as an optional field whose rules reject an
+ * empty value. Optional fields left blank on a Polish bank account skip those rules so they don't block the user.
+ */
+function shouldSkipCorpayFieldValidation(field: Pick<OnyxTypes.CorpayFormField, 'isRequired'>, value: unknown, bankCountry: string | undefined): boolean {
+    return bankCountry === CONST.COUNTRY.PL && !field.isRequired && !SafeString(value).trim();
+}
+
 function showUnlockAlreadyRequestedModal(showConfirmModal: ReturnType<typeof useConfirmModal>['showConfirmModal'], translate: LocaleContextProps['translate']) {
     showConfirmModal({
         title: translate('bankAccount.unlockAlreadyRequestedTitle'),
@@ -643,6 +651,7 @@ export {
     doesPolicyHavePartiallySetupBankAccount,
     isPersonalBankAccountMissingInfo,
     getCompletedStepsForBankAccount,
+    shouldSkipCorpayFieldValidation,
     showUnlockAlreadyRequestedModal,
     PERSONAL_INFO_STEP,
 };

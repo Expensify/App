@@ -1,3 +1,5 @@
+import {shouldSkipCorpayFieldValidation} from '@libs/BankAccountUtils';
+
 import CONST from '@src/CONST';
 import type {ReimbursementAccountForm} from '@src/types/form';
 import type {CorpayFields, CorpayFormField} from '@src/types/onyx';
@@ -19,8 +21,7 @@ function getInitialSubStepForBusinessInfoStep(data: SubStepValues<keyof Reimburs
         const value = data?.[fieldID];
 
         if (value === '' || value === null || value === undefined) {
-            // Optional fields left blank are complete and don't need to match the validation rules
-            return field.isRequired;
+            return !shouldSkipCorpayFieldValidation(field, value, corpayFields.bankCountry);
         }
 
         if (field.validationRules && field.validationRules.length > 0) {

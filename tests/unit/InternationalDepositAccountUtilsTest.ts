@@ -101,27 +101,39 @@ describe('International deposit account validation', () => {
         });
     });
 
-    it.each(['', '   '])('skips the validation rules when an optional field is left blank (%p)', (routingCode) => {
-        // Given an optional field whose rule doesn't match an empty value, like Poland's secondary routing code.
+    it.each(['', '   '])('skips the validation rules when an optional field is left blank on a Polish bank account (%p)', (routingCode) => {
+        // Given Poland's optional secondary routing code, whose rule doesn't match an empty value.
         const fieldsMap = getFieldsMap('routingCode', '^[0-9]{8}$', false);
 
         // When the user leaves it blank.
-        const errors = getValidationErrors({routingCode}, fieldsMap, translateLocal);
+        const errors = getValidationErrors({routingCode}, fieldsMap, translateLocal, CONST.COUNTRY.PL);
 
-        // Then it doesn't block the user, since there is nothing to validate.
+        // Then it doesn't block the user, since Polish banks don't issue a secondary routing code.
         expect(errors).toEqual({});
-        expect(testValidation({routingCode}, fieldsMap)).toBe(true);
+        expect(testValidation({routingCode, bankCountry: CONST.COUNTRY.PL}, fieldsMap)).toBe(true);
     });
 
-    it('still validates an optional field when a value is provided', () => {
-        // Given an optional field with a format rule.
+    it('still validates an optional field left blank on a bank account outside Poland', () => {
+        // Given an optional field whose rule doesn't match an empty value, on a bank account in another country.
+        const fieldsMap = getFieldsMap('routingCode', '^[0-9]{8}$', false);
+
+        // When the user leaves it blank.
+        const errors = getValidationErrors({routingCode: ''}, fieldsMap, translateLocal, CONST.COUNTRY.GB);
+
+        // Then the provider message is shown, since only Polish bank accounts skip blank optional fields.
+        expect(errors).toEqual({routingCode: providerError});
+        expect(testValidation({routingCode: '', bankCountry: CONST.COUNTRY.GB}, fieldsMap)).toBe(false);
+    });
+
+    it('still validates an optional field when a value is provided on a Polish bank account', () => {
+        // Given Poland's optional secondary routing code with a format rule.
         const fieldsMap = getFieldsMap('routingCode', '^[0-9]{8}$', false);
 
         // When the user enters a value that doesn't match it.
-        const errors = getValidationErrors({routingCode: 'ABC'}, fieldsMap, translateLocal);
+        const errors = getValidationErrors({routingCode: 'ABC'}, fieldsMap, translateLocal, CONST.COUNTRY.PL);
 
         // Then the provider message is shown, so bad values don't reach Corpay.
         expect(errors).toEqual({routingCode: providerError});
-        expect(testValidation({routingCode: 'ABC'}, fieldsMap)).toBe(false);
+        expect(testValidation({routingCode: 'ABC', bankCountry: CONST.COUNTRY.PL}, fieldsMap)).toBe(false);
     });
 });
