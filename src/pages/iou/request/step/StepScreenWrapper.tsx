@@ -95,7 +95,9 @@ function StepScreenWrapper({
                             {singleThreeDotsMenuItem ? (
                                 <Header.IconButton
                                     tooltipText={singleThreeDotsMenuItem.text ?? ''}
-                                    onPress={singleThreeDotsMenuItem.onSelected}
+                                    onPress={() => {
+                                        singleThreeDotsMenuItem.onSelected?.();
+                                    }}
                                     iconSrc={singleThreeDotsMenuItem.icon}
                                     sentryLabel={singleThreeDotsMenuItem.sentryLabel ?? CONST.SENTRY_LABEL.HEADER.MORE_BUTTON}
                                 />
