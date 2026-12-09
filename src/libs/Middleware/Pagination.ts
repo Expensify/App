@@ -142,25 +142,23 @@ function processResponse<TKey extends OnyxKey>(requestResponse: Promise<Response
 
         // Store cursor IDs scoped to pagination direction so backfill (getOlderActions)
         // doesn't overwrite the forward cursor used by auto-pagination.
-        if (resourceCollectionKey === ONYXKEYS.COLLECTION.REPORT_ACTIONS) {
-            // Display sorting adds DEW routed rows that belong in pages, but the API only accepts IDs returned by the server.
-            const newestFetchedID = newPage.find((id) => id !== CONST.PAGINATION_START_ID && id !== CONST.PAGINATION_END_ID && Object.hasOwn(pageItems, id));
-            const oldestFetchedID = newPage.findLast((id) => id !== CONST.PAGINATION_START_ID && id !== CONST.PAGINATION_END_ID);
-            const isOlderDirection = type === 'previous';
-            const value: Record<string, string> = {};
-            if (newestFetchedID && !isOlderDirection) {
-                value.newestFetchedReportActionID = newestFetchedID;
-            }
-            if (oldestFetchedID && isOlderDirection) {
-                value.oldestFetchedReportActionID = oldestFetchedID;
-            }
-            if (Object.keys(value).length > 0) {
-                paginationUpdates.push({
-                    key: `${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${resourceID}`,
-                    onyxMethod: Onyx.METHOD.MERGE,
-                    value,
-                });
-            }
+        // Display sorting adds DEW routed rows that belong in pages, but the API only accepts IDs returned by the server.
+        const newestFetchedID = newPage.find((id) => id !== CONST.PAGINATION_START_ID && id !== CONST.PAGINATION_END_ID && Object.hasOwn(pageItems, id));
+        const oldestFetchedID = newPage.findLast((id) => id !== CONST.PAGINATION_START_ID && id !== CONST.PAGINATION_END_ID);
+        const isOlderDirection = type === 'previous';
+        const value: Record<string, string> = {};
+        if (newestFetchedID && !isOlderDirection) {
+            value.newestFetchedReportActionID = newestFetchedID;
+        }
+        if (oldestFetchedID && isOlderDirection) {
+            value.oldestFetchedReportActionID = oldestFetchedID;
+        }
+        if (Object.keys(value).length > 0) {
+            paginationUpdates.push({
+                key: `${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${resourceID}`,
+                onyxMethod: Onyx.METHOD.MERGE,
+                value,
+            });
         }
 
         // Write responses queue all their updates into one flush, where later updates can land long before the items.
