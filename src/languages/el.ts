@@ -4230,6 +4230,10 @@ ${amount} για ${merchant} - ${date}`,
             incorrectSecurityCode: 'Εσφαλμένος ή μη έγκυρος κωδικός ασφαλείας. Δοκιμάστε ξανά ή ζητήστε έναν νέο κωδικό.',
         },
         securityCodeNotReceived: 'Δεν λάβατε κωδικό ασφαλείας;',
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: 'Ζητήστε νέο κωδικό σε 1 δευτερόλεπτο',
+            other: `Ζητήστε νέο κωδικό σε ${count} δευτερόλεπτα`,
+        }),
     },
     passwordForm: {
         pleaseFillOutAllFields: 'Παρακαλούμε συμπληρώστε όλα τα πεδία',
@@ -11247,6 +11251,12 @@ ${reportName}`,
         },
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `ενημερώθηκε το «αποτροπή αυτοέγκρισης» σε «${newValue === 'true' ? 'Ενεργοποιημένο' : 'Απενεργοποιημένο'}» (προηγουμένως «${oldValue === 'true' ? 'Ενεργοποιημένο' : 'Απενεργοποιημένο'}»)`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `όρισε τη δεύτερη ημερομηνία υποβολής αναφοράς για δύο υποβολές τον μήνα σε «${newValue}»`;
+            }
+            return `ενημέρωσε τη δεύτερη ημερομηνία υποβολής αναφοράς για δύο υποβολές τον μήνα σε «${newValue}» (προηγουμένως «${oldValue}»)`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `ορίστε την ημερομηνία υποβολής της μηνιαίας αναφοράς σε «${newValue}»`;
@@ -11789,6 +11799,7 @@ ${reportName}`,
             violationsBySubmitter: 'Παραβάσεις από τον υποβάλλοντα',
             travel: 'Ταξίδι',
             trips: 'Ταξίδια',
+            invoices: 'Τιμολόγια',
             monthEndClose: 'Κλείσιμο μήνα',
         },
         resultsAreLimited: 'Τα αποτελέσματα αναζήτησης είναι περιορισμένα.',

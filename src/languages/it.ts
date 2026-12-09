@@ -4160,6 +4160,10 @@ ${amount} per ${merchant} - ${date}`,
             incorrectSecurityCode: 'Codice di sicurezza errato o non valido. Riprova oppure richiedi un nuovo codice.',
             pleaseFillTwoFactorAuth: 'Inserisci il tuo codice di autenticazione a due fattori',
         },
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: 'Richiedi un nuovo codice tra 1 secondo',
+            other: `Richiedi un nuovo codice tra ${count} secondi`,
+        }),
     },
     passwordForm: {
         pleaseFillOutAllFields: 'Compila tutti i campi',
@@ -10906,6 +10910,12 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
         deleteReportField: ({fieldType, fieldName}: {fieldType: string; fieldName?: string}) => `ha rimosso il campo del report ${fieldType} "${fieldName}"`,
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `aggiornato "Impedisci auto-approvazione" a "${newValue === 'true' ? 'Abilitato' : 'Disattivato'}" (precedentemente "${oldValue === 'true' ? 'Abilitato' : 'Disattivato'}")`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `imposta la seconda data di invio del report semimensile su "${newValue}"`;
+            }
+            return `ha aggiornato la seconda data di invio del report semimensile a "${newValue}" (in precedenza "${oldValue}")`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `imposta la data di invio del report mensile su "${newValue}"`;
@@ -11931,6 +11941,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             violationsBySubmitter: 'Violazioni da parte dell’autore dell’invio',
             travel: 'Viaggi',
             trips: 'Viaggi',
+            invoices: 'Fatture',
             monthEndClose: 'Chiusura di fine mese',
         },
         mergeReports: {

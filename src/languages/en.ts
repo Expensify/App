@@ -4378,6 +4378,11 @@ const translations = {
         enterRecoveryCode: 'Please enter your recovery code',
         requiredWhen2FAEnabled: 'Required when 2FA is enabled',
         requestNewCode: ({timeRemaining}: {timeRemaining: string}) => `Request a new code in <a>${timeRemaining}</a>`,
+        // @context Screen reader label for the countdown shown before a new magic code can be requested. Read instead of the visible "Request a new code in 00:26" text.
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: 'Request a new code in 1 second',
+            other: `Request a new code in ${count} seconds`,
+        }),
         requestNewCodeAfterErrorOccurred: 'Request a new code',
         timeRemainingAnnouncement: ({count}: {count: number}) => ({
             one: 'Time remaining: 1 second',
@@ -11419,6 +11424,12 @@ const translations = {
             `updated "Prevent self-approval" to "${newValue === 'true' ? 'Enabled' : 'Disabled'}" (previously "${oldValue === 'true' ? 'Enabled' : 'Disabled'}")`,
         preventPayoutNonReimbursableReports: (oldValue: string, newValue: string) =>
             `updated "Prevent marking non-reimbursable reports as paid" to "${newValue === 'true' ? 'Enabled' : 'Disabled'}" (previously "${oldValue === 'true' ? 'Enabled' : 'Disabled'}")`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `set the second semi-monthly report submission date to "${newValue}"`;
+            }
+            return `updated the second semi-monthly report submission date to "${newValue}" (previously "${oldValue}")`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `set the monthly report submission date to "${newValue}"`;
@@ -11966,6 +11977,7 @@ const translations = {
             violationsBySubmitter: 'Violations by submitter',
             travel: 'Travel',
             trips: 'Trips',
+            invoices: 'Invoices',
         },
         resultsAreLimited: 'Search results are limited.',
         viewResults: 'View results',

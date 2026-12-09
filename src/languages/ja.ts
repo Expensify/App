@@ -4119,6 +4119,10 @@ ${date} の ${merchant} への ${amount}`,
             incorrectSecurityCode: 'セキュリティコードが正しくないか無効です。もう一度お試しいただくか、新しいコードをリクエストしてください。',
             pleaseFillTwoFactorAuth: '2 要素認証コードを入力してください',
         },
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: '1秒後に新しいコードをリクエストできます',
+            other: `${count}秒後に新しいコードを再送信できます`,
+        }),
     },
     passwordForm: {
         pleaseFillOutAllFields: 'すべての項目を入力してください',
@@ -10741,6 +10745,12 @@ ${reportName}`,
         deleteReportField: ({fieldType, fieldName}: {fieldType: string; fieldName?: string}) => `${fieldType}レポートフィールド「${fieldName}」を削除しました`,
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `「自分で承認を防止」を「${newValue === 'true' ? '有効' : '無効'}」（以前は「${oldValue === 'true' ? '有効' : '無効'}」）に更新しました`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `月2回のレポート提出の2回目の提出日を「${newValue}」に設定`;
+            }
+            return `月2回のレポート提出の2回目の提出日を「${newValue}」（以前は「${oldValue}」）に更新しました`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `月次レポートの提出日を「${newValue}」に設定`;
@@ -11739,6 +11749,7 @@ ${reportName}`,
             violationsBySubmitter: '申請者による違反',
             travel: '出張',
             trips: '出張',
+            invoices: '請求書',
             monthEndClose: '月次決算締め',
         },
         mergeReports: {

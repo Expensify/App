@@ -4164,6 +4164,10 @@ ${amount} voor ${merchant} - ${date}`,
             incorrectSecurityCode: 'Onjuiste of ongeldige beveiligingscode. Probeer het opnieuw of vraag een nieuwe code aan.',
             pleaseFillTwoFactorAuth: 'Voer je twee-factor-authenticatiecode in',
         },
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: 'Vraag een nieuwe code aan over 1 seconde',
+            other: `Vraag een nieuwe code aan over ${count} seconden`,
+        }),
     },
     passwordForm: {
         pleaseFillOutAllFields: 'Vul alle velden in',
@@ -10887,6 +10891,12 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         deleteReportField: ({fieldType, fieldName}: {fieldType: string; fieldName?: string}) => `heeft ${fieldType}-rapportveld "${fieldName}" verwijderd`,
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `heeft “Zelfgoedkeuring voorkomen” bijgewerkt naar “${newValue === 'true' ? 'Ingeschakeld' : 'Uitgeschakeld'}” (voorheen “${oldValue === 'true' ? 'Ingeschakeld' : 'Uitgeschakeld'}”)`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `stel de tweede rapportindieningsdatum bij tweemaal per maand indienen in op "${newValue}"`;
+            }
+            return `heeft de tweede rapportindieningsdatum bij tweemaal per maand indienen bijgewerkt naar "${newValue}" (voorheen "${oldValue}")`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `stel de maandelijkse rapportindieningsdatum in op "${newValue}"`;
@@ -11904,6 +11914,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             violationsBySubmitter: 'Overtredingen door indiener',
             travel: 'Reizen',
             trips: 'Reizen',
+            invoices: 'Facturen',
             monthEndClose: 'Maandafsluiting',
         },
         mergeReports: {

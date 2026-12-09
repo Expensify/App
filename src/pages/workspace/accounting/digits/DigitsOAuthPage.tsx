@@ -2,9 +2,8 @@ import {getDigitsSetupLink} from '@libs/actions/connections/Digits';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 
-import AccountingSetupWebViewPage from '@pages/workspace/accounting/AccountingSetupWebViewPage';
+import AccountingOAuthPage from '@pages/workspace/accounting/AccountingOAuthPage';
 
-import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
 import React from 'react';
@@ -12,14 +11,11 @@ import React from 'react';
 type DigitsOAuthPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.ACCOUNTING.DIGITS_OAUTH>;
 
 function DigitsOAuthPage({route}: DigitsOAuthPageProps) {
-    const policyID = route.params.policyID;
-
     return (
-        <AccountingSetupWebViewPage
-            uri={getDigitsSetupLink(policyID)}
+        <AccountingOAuthPage
+            policyID={route.params.policyID}
+            getSetupLink={getDigitsSetupLink}
             testID="DigitsOAuthPage"
-            shouldAppendShortLivedAuthToken
-            backTo={ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID)}
         />
     );
 }
