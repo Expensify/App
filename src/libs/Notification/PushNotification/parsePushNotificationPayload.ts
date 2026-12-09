@@ -10,7 +10,7 @@ const GZIP_MAGIC_NUMBER = '\x1f\x8b';
 
 /** The payload is JSON built by our API (see the link in NotificationType.ts), so every parsed form is read as notification data here, in one place. */
 function toPushNotificationData(payload: unknown): AnyPushNotificationData {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the JSON comes from our API, and its nested Onyx updates cannot be checked against their Onyx key types here
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the payload is JSON from our API and is passed on as sent, partial payloads and raw Onyx updates included; checking it field by field would need a decoder
     return payload as AnyPushNotificationData;
 }
 
