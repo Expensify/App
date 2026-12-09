@@ -1,4 +1,5 @@
 import type {PaymentMethod} from '@components/KYCWall/types';
+import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
@@ -6,20 +7,21 @@ import * as API from '@libs/API';
 import type {MarkReportPaymentReceivedParams, PayInvoiceParams, PayMoneyRequestParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {getCommandURL} from '@libs/ApiUtils';
-import {getBusinessBankAccountForPayment, shouldSetUpGlobalReimbursementsBeforePaying} from '@libs/BankAccountUtils';
+import {getBusinessBankAccountForPayment, getWiseBankAccountForPayment, shouldGetWiseQuote, shouldSetUpGlobalReimbursementsBeforePaying} from '@libs/BankAccountUtils';
 import DateUtils from '@libs/DateUtils';
 import HttpsError from '@libs/Errors/HttpsError';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import {getIsOffline} from '@libs/NetworkState';
-import {buildOptimisticNextStep} from '@libs/NextStepUtils';
+import {buildOptimisticNextStep, buildOptimisticWaitingForPaymentNextStep} from '@libs/NextStepUtils';
 import {getPersonalDetailsForAccountIDs} from '@libs/PersonalDetailsUtils';
-import {isPaidGroupPolicy, isPolicyAdmin} from '@libs/PolicyUtils';
+import {isPaidGroupPolicy, isPolicyAdmin, isSubmitPolicy} from '@libs/PolicyUtils';
 import {getAllReportActions, getElsewherePaymentReportActionMessageBG, getReportActionHtml, getReportActionText, isCreatedAction} from '@libs/ReportActionsUtils';
 import {
     buildOptimisticCancelPaymentReportAction,
     buildOptimisticIOUReportAction,
+    getLatestStandingApprovalAction,
     getReimbursableTotal,
     getUnheldReimbursableTotal,
     hasHeldExpenses as hasHeldExpensesReportUtils,
@@ -35,6 +37,7 @@ import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {shouldSplitScanFailedTransactions} from '@libs/TransactionUtils';
 
 import {showEnableGlobalReimbursementsModal} from '@userActions/App';
+import {followPaymentWithoutWiseQuote} from '@userActions/PaymentsWithoutWiseQuote';
 import {buildPolicyData, generatePolicyID} from '@userActions/Policy/Policy';
 import type {BuildPolicyDataKeys} from '@userActions/Policy/Policy';
 import {completeOnboarding} from '@userActions/Report';
@@ -140,6 +143,9 @@ type PayMoneyRequestFunctionParams = {
 
     /** The Wise quote the admin confirmed */
     wiseQuoteID?: string;
+
+    /** True when the admin paid from the Wise quote modal, so a rejection doesn't reopen the quote */
+    isPaidFromWiseQuote?: boolean;
 };
 
 type MarkReportPaymentReceivedFunctionParams = {
@@ -184,6 +190,7 @@ function getPayMoneyRequestParams({
     getCurrencyDecimals,
     isFallbackChatReport,
     rules,
+    isWisePayment = false,
     isChatIOUReportArchived,
 }: {
     initialChatReport: OnyxTypes.Report;
@@ -215,6 +222,9 @@ function getPayMoneyRequestParams({
     bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>;
     rules: OnyxCollection<OnyxTypes.Rule>;
     isChatIOUReportArchived: boolean;
+
+    /** Whether the backend pays the report through Wise, which keeps the paid report waiting until the transfer completes */
+    isWisePayment?: boolean;
 }): PayMoneyRequestData {
     // TODO: https://github.com/Expensify/App/issues/66512
     // eslint-disable-next-line @typescript-eslint/no-deprecated
@@ -330,7 +340,9 @@ function getPayMoneyRequestParams({
         optimisticReportPreviewAction = updateReportPreview(iouReport, reportPreviewAction, getCurrencyDecimals, true);
     }
     let optimisticNextStep = null;
-    if (!isInvoiceReport) {
+    if (isWisePayment) {
+        optimisticNextStep = buildOptimisticWaitingForPaymentNextStep();
+    } else if (!isInvoiceReport) {
         // A paid report has no next approver, so personalDetailsByLogins isn't needed.
         optimisticNextStep = buildOptimisticNextStep({
             report: iouReport,
@@ -683,6 +695,7 @@ function cancelPayment(
     hasViolations: boolean,
     isTrackIntentUser: boolean | undefined,
     rules: OnyxCollection<OnyxTypes.Rule>,
+    personalDetailsByLogins?: PersonalDetailsByLogin,
 ) {
     if (isEmptyObject(expenseReport)) {
         return;
@@ -706,8 +719,21 @@ function cancelPayment(
     );
     const approvalMode = policy?.approvalMode ?? CONST.POLICY.APPROVAL_MODE.BASIC;
 
-    const stateNum: ValueOf<typeof CONST.REPORT.STATE_NUM> = CONST.REPORT.STATE_NUM.APPROVED;
-    const statusNum: ValueOf<typeof CONST.REPORT.STATUS_NUM> = approvalMode === CONST.POLICY.APPROVAL_MODE.OPTIONAL ? CONST.REPORT.STATUS_NUM.CLOSED : CONST.REPORT.STATUS_NUM.APPROVED;
+    const expenseReportActions = getAllReportActions(expenseReport.reportID);
+    let stateNum: ValueOf<typeof CONST.REPORT.STATE_NUM> = CONST.REPORT.STATE_NUM.APPROVED;
+    let statusNum: ValueOf<typeof CONST.REPORT.STATUS_NUM> = approvalMode === CONST.POLICY.APPROVAL_MODE.OPTIONAL ? CONST.REPORT.STATUS_NUM.CLOSED : CONST.REPORT.STATUS_NUM.APPROVED;
+
+    // Submit workspaces can't approve or close reports, but a report approved or closed on another workspace keeps that
+    // when it moves into one. Auth restores that approval from the report's history and sends any other report back to Outstanding.
+    if (isSubmitPolicy(policy)) {
+        const latestApprovalAction = getLatestStandingApprovalAction(Object.values(expenseReportActions));
+        if (!latestApprovalAction) {
+            stateNum = CONST.REPORT.STATE_NUM.SUBMITTED;
+            statusNum = CONST.REPORT.STATUS_NUM.SUBMITTED;
+        } else {
+            statusNum = latestApprovalAction.actionName === CONST.REPORT.ACTIONS.TYPE.APPROVED ? CONST.REPORT.STATUS_NUM.APPROVED : CONST.REPORT.STATUS_NUM.CLOSED;
+        }
+    }
 
     // For OPTIONAL approval mode with a connected bank account, the report status is CLOSED but the next step
     // should show "waiting to pay", so we use SUBMITTED as the predictedNextStatus which routes through the
@@ -715,10 +741,14 @@ function cancelPayment(
     const hasConnectedBankAccount = !!policy?.achAccount?.accountNumber;
     const predictedNextStatus = approvalMode === CONST.POLICY.APPROVAL_MODE.OPTIONAL && hasConnectedBankAccount ? CONST.REPORT.STATUS_NUM.SUBMITTED : statusNum;
 
-    // The next step is only SUBMITTED for Optional approval policies, which never look up the next approver, so personalDetailsByLogins isn't needed.
+    // A Submit report goes to the recipient the submitter picked, which can differ from the workspace's approval chain,
+    // so an Outstanding report keeps waiting on its current manager.
+    const nextApproverID = isSubmitPolicy(policy) && statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED ? expenseReport.managerID : undefined;
+
     const optimisticNextStep = buildOptimisticNextStep({
         report: expenseReport,
         predictedNextStatus,
+        bypassNextApproverID: nextApproverID,
         policy,
         currentUserAccountIDParam,
         currentUserEmailParam,
@@ -726,10 +756,9 @@ function cancelPayment(
         isASAPSubmitBetaEnabled,
         isTrackIntentUser,
         rules,
-        personalDetailsByLogins: undefined,
+        personalDetailsByLogins,
     });
     const iouReportActions = getAllReportActions(chatReport.iouReportID);
-    const expenseReportActions = getAllReportActions(expenseReport.reportID);
     const iouCreatedAction = Object.values(iouReportActions).find((action) => isCreatedAction(action));
     const expenseCreatedAction = Object.values(expenseReportActions).find((action) => isCreatedAction(action));
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT>> = [
@@ -807,6 +836,7 @@ function cancelPayment(
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`,
             value: {
+                stateNum: expenseReport.stateNum,
                 statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
                 isWaitingOnBankAccount: expenseReport.isWaitingOnBankAccount,
                 canCancelReimbursement: expenseReport.canCancelReimbursement,
@@ -1029,6 +1059,7 @@ function payMoneyRequest(params: PayMoneyRequestFunctionParams) {
         bankAccountList,
         isChatIOUReportArchived,
         wiseQuoteID,
+        isPaidFromWiseQuote,
     } = params;
     const policyForBillingRestriction = chatReportPolicy ?? (policy?.id === chatReport.policyID ? policy : undefined);
     if (
@@ -1050,6 +1081,7 @@ function payMoneyRequest(params: PayMoneyRequestFunctionParams) {
     const paymentSelected = paymentType === CONST.IOU.PAYMENT_TYPE.VBBA ? CONST.IOU.PAYMENT_SELECTED.BBA : CONST.IOU.PAYMENT_SELECTED.PBA;
     completePaymentOnboarding(paymentSelected, introSelected, isSelfTourViewed, currentUserAccountID, conciergeChat, delegateAccountID);
 
+    const paymentAccountParams = {paymentType, iouReport, policy, methodID, bankAccountList, isWiseReimbursementsBetaEnabled};
     const recipient = {accountID: iouReport?.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID};
     const {params: payMoneyRequestParams, onyxData} = getPayMoneyRequestParams({
         initialChatReport: chatReport,
@@ -1076,29 +1108,26 @@ function payMoneyRequest(params: PayMoneyRequestFunctionParams) {
         getCurrencyDecimals,
         isFallbackChatReport,
         rules,
+        isWisePayment: !!wiseQuoteID || shouldGetWiseQuote(paymentAccountParams),
         isChatIOUReportArchived,
     });
-
-    // Wise takes a quote for one transfer only, so a payment retried after a failure asks for a new quote
-    if (wiseQuoteID && iouReport?.reportID) {
-        onyxData.optimisticData?.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`,
-            value: {wiseQuote: null, wiseQuoteRequest: null},
-        });
-    }
 
     // For now, we need to call the PayMoneyRequestWithWallet API since PayMoneyRequest was not updated to work with
     // Expensify Wallets.
     const apiCommand = paymentType === CONST.IOU.PAYMENT_TYPE.EXPENSIFY ? WRITE_COMMANDS.PAY_MONEY_REQUEST_WITH_WALLET : WRITE_COMMANDS.PAY_MONEY_REQUEST;
 
     // Offline the payment is queued and has to show as paid right away, and a partial payment creates the report for the held expenses optimistically
-    const shouldHoldOptimisticPayment =
-        full &&
-        !getIsOffline() &&
-        !!iouReport?.reportID &&
-        canGlobalReimbursementsRejectPayment({paymentType, iouReport, policy, methodID, bankAccountList, isWiseReimbursementsBetaEnabled});
-    const requestOnyxData = shouldHoldOptimisticPayment && iouReport?.reportID ? holdOptimisticPayOnyxDataUntilResponse(onyxData, iouReport.reportID) : onyxData;
+    const shouldHoldOptimisticPayment = full && !getIsOffline() && !!iouReport?.reportID && canGlobalReimbursementsRejectPayment(paymentAccountParams);
+    const paymentOnyxData = shouldHoldOptimisticPayment && iouReport?.reportID ? holdOptimisticPayOnyxDataUntilResponse(onyxData, iouReport.reportID) : onyxData;
+
+    // Wise takes a quote for one transfer only, so the used quote is cleared as soon as the payment starts, even when the payment is held,
+    // and a payment retried after a failure asks for a new quote. The failure data restores the report as it was before paying, which can
+    // still hold the quote, so the quote is cleared again after it.
+    const clearWiseQuoteUpdates: AdditionalPayOnyxData['optimisticData'] =
+        wiseQuoteID && iouReport?.reportID
+            ? [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, value: {wiseQuote: null, wiseQuoteRequest: null}}]
+            : undefined;
+    const requestOnyxData = mergeAdditionalPayOnyxData(paymentOnyxData, {optimisticData: clearWiseQuoteUpdates, failureData: clearWiseQuoteUpdates});
 
     // A held payment may still be rejected, so it doesn't celebrate before the backend answers
     if (!shouldHoldOptimisticPayment) {
@@ -1106,6 +1135,12 @@ function payMoneyRequest(params: PayMoneyRequestFunctionParams) {
         if (shouldPlaySuccessSound) {
             playSound(SOUNDS.SUCCESS);
         }
+    }
+
+    // App can't always tell a Wise payment converts currency, so the payment is kept to pay again with a quote if the backend asks for one,
+    // unless the admin already paid from the quote, which would reopen it with no end
+    if (!wiseQuoteID && !isPaidFromWiseQuote && iouReport?.reportID && getWiseBankAccountForPayment(params)) {
+        followPaymentWithoutWiseQuote(iouReport.reportID, params);
     }
     API.write(apiCommand, {...payMoneyRequestParams, wiseQuoteID}, mergeAdditionalPayOnyxData(requestOnyxData, additionalOnyxData));
     notifyNewAction(!full ? (Navigation.getTopmostReportId() ?? iouReport?.reportID) : iouReport?.reportID, undefined, true);

@@ -189,7 +189,7 @@ describe('WorkspaceDistanceRatesTable inline rename', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the original suffix is appended back, so Onyx and the API still get the full raw name
-        expect(mockUpdatePolicyDistanceRateName).toHaveBeenCalledWith(POLICY_ID, CUSTOM_UNIT, [expect.objectContaining({customUnitRateID: 'cars', name: 'Vans - From 9/1/26'})]);
+        expect(mockUpdatePolicyDistanceRateName).toHaveBeenCalledWith(POLICY_ID, CUSTOM_UNIT, [expect.objectContaining({customUnitRateID: 'cars', name: 'Vans - From 9/1/26'})], {});
     });
 
     it('does not rename when the user blurs without typing', async () => {

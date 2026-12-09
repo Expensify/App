@@ -54,7 +54,7 @@ abstract class HybridDocumentDetectorModuleSpec: HybridObject() {
   
   @DoNotStrip
   @Keep
-  abstract fun detectInImage(image: com.margelo.nitro.image.HybridImageSpec): Promise<DetectedDocument?>
+  abstract fun detectInImage(image: com.margelo.nitro.image.HybridImageSpec, outline: Array<DocumentCorner>?): Promise<DetectedDocument?>
   
   @DoNotStrip
   @Keep
