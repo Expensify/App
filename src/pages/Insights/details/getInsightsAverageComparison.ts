@@ -2,14 +2,13 @@
 import CONST from '@src/CONST';
 import type {InsightsDetailsSummary} from '@src/types/onyx';
 
+import roundInsightsChangePercentage from './roundInsightsChangePercentage';
+
 /** Complete periods of history the comparison needs before the summarized one */
 const MIN_AVERAGE_PERIOD_COUNT = 3;
 
 /** Keeps small, normal swings from reading as above or below average */
 const IN_LINE_MAX_PERCENT = 5;
-
-/** From this size up, a change shows as a whole number, like Biggest changes */
-const WHOLE_NUMBER_MIN_PERCENT = 100;
 
 const INSIGHTS_AVERAGE_COMPARISON = {
     NOT_ENOUGH_HISTORY: 'notEnoughHistory',
@@ -53,9 +52,8 @@ function getInsightsAverageComparison({total, average, averagePeriodCount}: Insi
     }
 
     const difference = total - average;
-    const exactPercentage = (Math.abs(difference) / average) * 100;
     // Rounded before the cutoffs so the chip never shows a value its type contradicts, like 5% above average
-    const percentage = Number(exactPercentage.toFixed(exactPercentage >= WHOLE_NUMBER_MIN_PERCENT ? 0 : 1));
+    const percentage = roundInsightsChangePercentage((Math.abs(difference) / average) * 100);
     if (percentage <= IN_LINE_MAX_PERCENT) {
         return {type: INSIGHTS_AVERAGE_COMPARISON.IN_LINE};
     }
