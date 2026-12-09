@@ -19,6 +19,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {StyleProp, ViewStyle} from 'react-native';
+import type {PdfProps} from 'react-native-pdf';
 
 import React, {useEffect, useState} from 'react';
 import {Keyboard, Linking, View} from 'react-native';
@@ -105,8 +106,8 @@ function PDFView({
         }
     };
 
-    const handleFailureToLoadPDF = ((error: Error) => {
-        if (error.message.match(/password/i)) {
+    const handleFailureToLoadPDF: NonNullable<PdfProps['onError']> = (error) => {
+        if (error instanceof Error && error.message.match(/password/i)) {
             initiatePasswordChallenge();
             return;
         }
@@ -115,8 +116,7 @@ function PDFView({
         setShouldRequestPassword(false);
         setShouldAttemptPDFLoad(false);
         onLoadError?.();
-        // eslint-disable-next-line @typescript-eslint/no-restricted-types
-    }) as (error: object) => void;
+    };
 
     /**
      * When the password is submitted via PDFPasswordForm, save the password

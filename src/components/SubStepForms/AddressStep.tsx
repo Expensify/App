@@ -1,3 +1,4 @@
+import isCountryCode from '@components/DynamicForm/utils/isCountryCode';
 import FormProvider from '@components/Form/FormProvider';
 import type {FormInputErrors, FormOnyxKeys, FormOnyxValues, FormRef} from '@components/Form/types';
 import PatriotActLink from '@components/PatriotActLink';
@@ -39,12 +40,12 @@ type AddressInputIDs = {
     country?: string;
 };
 
-function getStringFormValue<TFormID extends keyof OnyxFormValuesMapping>(values: FormOnyxValues<TFormID>, fieldID?: string): string {
+function getStringFormValue(values: Record<string, unknown>, fieldID?: string): string {
     if (!fieldID) {
         return '';
     }
 
-    const value = values[fieldID as keyof FormOnyxValues<TFormID>];
+    const value = values[fieldID];
     return typeof value === 'string' ? value : '';
 }
 
@@ -137,7 +138,8 @@ function AddressStepImpl({
         }
 
         const zipCode = getStringFormValue(values, inputFieldsIDs.zipCode);
-        const selectedCountry = (inputFieldsIDs.country ? getStringFormValue(values, inputFieldsIDs.country) : defaultValues.country) as Country | '';
+        const countryValue = inputFieldsIDs.country ? getStringFormValue(values, inputFieldsIDs.country) : defaultValues.country;
+        const selectedCountry = countryValue && isCountryCode(countryValue) ? countryValue : '';
         const shouldValidateSelectedCountryZip = shouldDisplayCountrySelector && !!inputFieldsIDs.country;
 
         if (zipCode && shouldValidateSelectedCountryZip && !isValidZipCodeForCountry(zipCode, selectedCountry)) {

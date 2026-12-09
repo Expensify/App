@@ -12,7 +12,7 @@ import {isMobile} from '@libs/Browser';
 
 import CONST from '@src/CONST';
 
-import type {ComponentRef, ReactElement, ReactNode} from 'react';
+import type {ComponentRef, ReactElement} from 'react';
 import type {PickerSelectProps} from 'react-native-picker-select';
 
 import lodashDefer from 'lodash/defer';
@@ -192,7 +192,7 @@ function BasePickerImpl({
                         {label}
                     </Text>
                 )}
-                <Text numberOfLines={1}>{value as ReactNode}</Text>
+                <Text numberOfLines={1}>{typeof value === 'string' || typeof value === 'number' ? value : null}</Text>
                 {!!hintText && <Text style={[styles.textLabel, styles.colorMuted, styles.mt2]}>{hintText}</Text>}
             </View>
         );

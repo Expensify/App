@@ -11,6 +11,7 @@ import useVerticalScrollbarWidth from '@hooks/useVerticalScrollbarWidth';
 import {turnOffMobileSelectionMode, turnOnMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
 import {canUseCssPositionSticky} from '@libs/DeviceCapabilities';
 import {canMeasureText} from '@libs/measureTextWidth';
+import {hasKey} from '@libs/ObjectUtils';
 
 import CONST from '@src/CONST';
 import type {StoredTableColumnWidths} from '@src/types/onyx/TableColumnWidths';
@@ -83,8 +84,8 @@ function createTableHandle<DataType extends TableData, ColumnKey extends string 
 ): TableHandle<DataType, ColumnKey, FilterKey> {
     return new Proxy(tableMethods, {
         get: (target, property) => {
-            if (property in target) {
-                return target[property as keyof typeof target];
+            if (hasKey(target, property)) {
+                return target[property];
             }
 
             if (property === 'getProcessedData') {
@@ -136,7 +137,8 @@ function createTableHandle<DataType extends TableData, ColumnKey extends string 
             }
 
             // FlashListRef uses ScrollView as a type, which the Strict API does not provide, so this lookup is untyped.
-            return listRef.current?.[property as keyof FlashListRef<DataType>] as unknown;
+            const listValue: unknown = listRef.current ? Reflect.get(listRef.current, property) : undefined;
+            return listValue;
         },
     }) as TableHandle<DataType, ColumnKey, FilterKey>;
 }
