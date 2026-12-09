@@ -1,4 +1,4 @@
-import {createTypeMenuSections, omitInsightsPageMenuItems, omitTravelApprovalMenuItems} from '@libs/SearchUIUtils';
+import {createTypeMenuSections, omitFlatNavOnlyMenuItems, omitInsightsPageMenuItems, omitTravelApprovalMenuItems} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -19,6 +19,7 @@ import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
 
+// Keeps every field canSendInvoice reads, so the Invoices section agrees with useCanSendInvoice, which reads full policies.
 const policyMapper = (policy: OnyxEntry<Policy>): OnyxEntry<Policy> =>
     policy && {
         id: policy.id,
@@ -44,6 +45,8 @@ const policyMapper = (policy: OnyxEntry<Policy>): OnyxEntry<Policy> =>
         areWorkflowsEnabled: policy.areWorkflowsEnabled,
         areRulesEnabled: policy.areRulesEnabled,
         travelSettings: policy.travelSettings,
+        areInvoicesEnabled: policy.areInvoicesEnabled,
+        archivedDate: policy.archivedDate,
     };
 
 // The draft IDs are only used by an empty state button, which needs a focused screen. An unfocused consumer ignores draft
@@ -141,6 +144,9 @@ const useSearchTypeMenuSectionsForNavigation = (isScreenFocused = true, shouldSt
     let sections = typeMenuSections;
     if (!isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL)) {
         sections = omitTravelApprovalMenuItems(sections);
+    }
+    if (!isBetaEnabled(CONST.BETAS.FLAT_NAV)) {
+        sections = omitFlatNavOnlyMenuItems(sections);
     }
 
     return omitInsightsPageMenuItems(sections);

@@ -14,9 +14,12 @@ type TextWithMiddleEllipsisProps = {
     text: string;
     style?: StyleProp<ViewStyle>;
     textStyle?: StyleProp<TextStyle>;
+
+    /** Lets another element point at the text, for example to be described by it */
+    nativeID?: string;
 };
 
-function TextWithMiddleEllipsis({text, style, textStyle}: TextWithMiddleEllipsisProps) {
+function TextWithMiddleEllipsis({text, style, textStyle, nativeID}: TextWithMiddleEllipsisProps) {
     const styles = useThemeStyles();
 
     const ref = useRef<ComponentRef<typeof RNText>>(null);
@@ -27,7 +30,10 @@ function TextWithMiddleEllipsis({text, style, textStyle}: TextWithMiddleEllipsis
     });
 
     return (
-        <View style={[style, styles.flexShrink1, styles.textWithMiddleEllipsisContainer]}>
+        <View
+            style={[style, styles.flexShrink1, styles.textWithMiddleEllipsisContainer]}
+            nativeID={nativeID}
+        >
             <Text
                 style={[textStyle, styles.textWithMiddleEllipsisText]}
                 numberOfLines={1}
