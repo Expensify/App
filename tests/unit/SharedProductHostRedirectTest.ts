@@ -28,6 +28,7 @@ jest.mock('@libs/Environment/Environment', () => ({
 
 // The React Native preset resolves index.native.ts first, so the web implementations are loaded by their file names
 jest.mock('@libs/ExperienceCookie', () => jest.requireActual<Record<string, unknown>>('@libs/ExperienceCookie/index.ts'));
+jest.mock('@libs/getPlaidOAuthReceivedRedirectURI', () => jest.requireActual<Record<string, unknown>>('@libs/getPlaidOAuthReceivedRedirectURI/index.ts'));
 jest.mock('@userActions/Link', () => ({getShortLivedAuthToken: () => mockGetShortLivedAuthToken()}));
 jest.mock('@libs/Network/SequentialQueue', () => ({waitForIdle: () => mockWaitForIdle()}));
 jest.mock('@libs/NetworkState', () => ({getIsOffline: () => mockIsOffline}));
@@ -65,6 +66,7 @@ beforeAll(() => Onyx.init({keys: ONYXKEYS}));
 beforeEach(async () => {
     jest.clearAllMocks();
     await Onyx.set(ONYXKEYS.SESSION, SIGNED_IN_SESSION);
+    await Onyx.set(ONYXKEYS.CREDENTIALS, {});
     realURL = window.location.href;
     restoreNavigation = interceptWindowNavigation({replace: mockReplace});
     cookieGetter = jest.spyOn(Document.prototype, 'cookie', 'get');
@@ -125,6 +127,17 @@ describe('SharedProductHostRedirect', () => {
             const shouldRedirect = shouldRedirectToSharedProductHost();
 
             // Then it stays, because only New Expensify's own host moves pages
+            expect(shouldRedirect).toBe(false);
+        });
+
+        it('stays on the page Plaid returns to after OAuth', () => {
+            // Given the page Plaid sends the user back to after the bank's OAuth step
+            arrangeLocation(`${OWN_HOST_ORIGIN}/bank-account/new?oauth_state_id=abc`);
+
+            // When startup asks whether to redirect
+            const shouldRedirect = shouldRedirectToSharedProductHost();
+
+            // Then it stays, because Plaid Link resumes the flow only on the origin that opened it
             expect(shouldRedirect).toBe(false);
         });
 
@@ -250,6 +263,36 @@ describe('SharedProductHostRedirect', () => {
             await expect(redirect).resolves.toBe(true);
             expect(mockReplace).toHaveBeenCalledWith(`${SHARED_ORIGIN}/transition?shortLivedAuthToken=abc&email=a%40b.com&exitTo=r%2F1`);
             expect(mockGetShortLivedAuthToken).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ['a page', `${OWN_HOST_ORIGIN}/r/123`],
+            ['a SAML /transition return', `${OWN_HOST_ORIGIN}/transition?isSAML=true&shortLivedAuthToken=abc&email=a%40b.com`],
+        ])('keeps %s here while a signed out sign-in is in progress', async (_, href) => {
+            // Given a signed out page whose sign-in started on this host
+            arrangeLocation(href);
+            await Onyx.set(ONYXKEYS.CREDENTIALS, {login: 'user@example.com'});
+
+            // When the page redirects
+            const redirect = redirectToSharedProductHost(undefined);
+
+            // Then it stays without marking the tab, because the shared host has its own storage and the sign-in would start again there
+            await expect(redirect).resolves.toBe(false);
+            expect(mockReplace).not.toHaveBeenCalled();
+            expect(sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.SHARED_PRODUCT_HOST_REDIRECT)).toBeNull();
+        });
+
+        it('moves a signed in page through /transition even though its sign-in left credentials behind', async () => {
+            // Given a signed in page whose credentials still hold the validate code from signing in
+            await Onyx.set(ONYXKEYS.CREDENTIALS, {validateCode: '123456'});
+
+            // When the page redirects
+            const redirect = redirectToSharedProductHost(SIGNED_IN_SESSION);
+
+            // Then it moves with a token, because the sign-in is complete
+            await expect(redirect).resolves.toBe(true);
+            expect(mockGetShortLivedAuthToken).toHaveBeenCalled();
+            expect(getNavigatedURL().pathname).toBe('/transition');
         });
 
         it('moves a signed out page even while requests are queued', async () => {

@@ -4,8 +4,9 @@
  */
 import {getCachedEnvironmentURL} from '@libs/Environment/Environment';
 import {getSharedProductOrigin, hasSharedProductHostBrake, readExperienceCookie} from '@libs/ExperienceCookie';
+import getPlaidOAuthReceivedRedirectURI from '@libs/getPlaidOAuthReceivedRedirectURI';
 import Log from '@libs/Log';
-import {getAccountID, getAuthToken, getAuthTokenType} from '@libs/Network/NetworkStore';
+import {getAccountID, getAuthToken, getAuthTokenType, getCredentials, hasReadRequiredDataFromStorage} from '@libs/Network/NetworkStore';
 import {waitForIdle} from '@libs/Network/SequentialQueue';
 import {getIsOffline} from '@libs/NetworkState';
 
@@ -16,6 +17,7 @@ import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type {Session} from '@src/types/onyx';
 
+import {hasStartedSignInSelector} from '@selectors/Credentials';
 import {isAnonymousSessionSelector, isDelegateSessionSelector, isSupportalSessionSelector} from '@selectors/Session';
 
 import type {RedirectToSharedProductHost, ShouldRedirectToSharedProductHost} from './types';
@@ -163,6 +165,12 @@ const shouldRedirectToSharedProductHost: ShouldRedirectToSharedProductHost = () 
         return false;
     }
 
+    // Plaid Link resumes its OAuth flow only on the origin that opened it, so the page Plaid returns to stays
+    if (getPlaidOAuthReceivedRedirectURI()) {
+        Log.info('[SharedProductHostRedirect] Staying on this host for the Plaid OAuth return');
+        return false;
+    }
+
     // The App learns its own network state only after startup, so the browser's flag is the one offline signal here.
     // Offline, the cached app on this host still opens, while the shared host may not.
     if (navigator.onLine === false) {
@@ -202,6 +210,16 @@ const redirectToSharedProductHost: RedirectToSharedProductHost = async (session)
     // A /transition link carries its own token, and a signed out page needs no session, so both move as they are
     const isTransitionLink = pathname === `/${ROUTES.TRANSITION_BETWEEN_APPS}`;
     const isSignedIn = !!session?.authToken && !isAnonymousSessionSelector(session);
+
+    // The shared host has its own storage, so a sign-in started here would lose its progress there and start again.
+    // The credentials can't tell a finished sign-in apart, so only a signed out page checks them.
+    if (!isSignedIn) {
+        await hasReadRequiredDataFromStorage();
+        if (hasStartedSignInSelector(getCredentials() ?? undefined)) {
+            Log.info('[SharedProductHostRedirect] Staying on this host while a sign-in is in progress');
+            return false;
+        }
+    }
     if (!isSignedIn || isTransitionLink) {
         // A signed in tab sends its queued requests first, and stays if the App went offline or some are still queued after the wait
         if (isSignedIn) {
