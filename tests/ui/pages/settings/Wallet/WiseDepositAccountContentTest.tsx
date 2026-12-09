@@ -764,6 +764,41 @@ describe('WiseDepositAccountContent', () => {
             expect(getCreateRequests().at(1)).toMatchObject({confirmVerificationOfPayee: 'true'});
         });
 
+        it("shows the name the bank holds on the flagged answer's page while the user fixes it", async () => {
+            // Given a flagged holder name
+            mockNameCheck({status: 'PARTIAL_FAILURE', field: 'accountHolderName', nameOnAccount: NAME_ON_ACCOUNT, canConfirm: true});
+            await openConfirmationPage();
+            await pressConfirm();
+
+            // When the user opens the holder page and starts typing another name
+            cleanup();
+            await renderScreen(HOLDER_PAGE_NAME, undefined, 'edit');
+            expect(screen.getByText(`addPersonalBankAccount.nameCheckMismatch ${NAME_ON_ACCOUNT}`)).toBeOnTheScreen();
+            fireEvent.changeText(screen.getByLabelText('Account holder full name', {exact: false}), 'Todd A');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the bank's name stays under the input, since it is what they are typing towards
+            expect(screen.getByText(`addPersonalBankAccount.nameCheckMismatch ${NAME_ON_ACCOUNT}`)).toBeOnTheScreen();
+        });
+
+        it("hides the bank's name on the flagged answer's page once another answer changes", async () => {
+            // Given a flagged holder name
+            mockNameCheck({status: 'PARTIAL_FAILURE', field: 'accountHolderName', nameOnAccount: NAME_ON_ACCOUNT, canConfirm: true});
+            await openConfirmationPage();
+            await pressConfirm();
+
+            // When the user changes the sort code, which can mean another account
+            cleanup();
+            await renderScreen(FIRST_PAGE_NAME, undefined, 'edit');
+            fireEvent.changeText(screen.getByLabelText('Sort code', {exact: false}), '403021');
+            await pressConfirm();
+            cleanup();
+            await renderScreen(HOLDER_PAGE_NAME, undefined, 'edit');
+
+            // Then the holder page no longer shows a name the bank gave for the earlier details
+            expect(screen.queryByText(`addPersonalBankAccount.nameCheckMismatch ${NAME_ON_ACCOUNT}`)).not.toBeOnTheScreen();
+        });
+
         it('shows the result as the form error when it names no answer', async () => {
             // Given a result without a field or a name
             mockNameCheck({status: 'FAILURE', field: '', nameOnAccount: '', canConfirm: true});

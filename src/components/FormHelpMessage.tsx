@@ -174,6 +174,7 @@ function FormHelpMessage({
                             role={visibleMessageRole}
                             accessibilityRole={!isWeb && shouldAnnounceError ? CONST.ROLE.ALERT : undefined}
                             accessibilityLiveRegion={visibleMessageLiveRegion}
+                            // Masking does not cover attributes, and Text copies its string into the accessibility label on Android
                             {...(isMasked ? {accessibilityLabel: ''} : {})}
                         >
                             {message}

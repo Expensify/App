@@ -64,6 +64,19 @@ const onSuccessFallbackRouteSelector = (personalBankAccount: OnyxEntry<PersonalB
 
 const sensitiveAnswersSelector = (sensitiveAnswersByForm: OnyxEntry<DynamicFormSensitiveAnswers>) => sensitiveAnswersByForm?.[ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM];
 
+/** Whether the serialized answers the bank checked match the current ones in every answer but one */
+function hasSameOtherAnswers(checkedAnswers: string | undefined, currentAnswerEntries: Array<[string, unknown]>, inputID: string) {
+    if (!checkedAnswers || !inputID) {
+        return false;
+    }
+    const checkedAnswerEntries: unknown = JSON.parse(checkedAnswers);
+    if (!Array.isArray(checkedAnswerEntries)) {
+        return false;
+    }
+    const isOtherAnswer = (entry: unknown) => Array.isArray(entry) && entry.at(0) !== inputID;
+    return JSON.stringify(checkedAnswerEntries.filter(isOtherAnswer)) === JSON.stringify(currentAnswerEntries.filter(isOtherAnswer));
+}
+
 /** The schema's currency field, which also picks the kind of account Wise asks for */
 const CURRENCY_INPUT_ID = 'currency';
 
@@ -113,22 +126,25 @@ function WiseDepositAccountContent({backTo, subPage, isEditing}: WiseDepositAcco
     const formCurrency = wiseBankAccountFields?.currency;
     const schema = wiseBankAccountFields?.schema;
     // Empty answers and key order are ignored so that saving a page without changing it compares equal
-    const currentAnswers = JSON.stringify(
-        Object.entries({...draftValues, ...sensitiveAnswers})
-            .filter(([, answer]) => answer !== '' && answer !== undefined && answer !== null)
-            .sort(([firstKey], [secondKey]) => (firstKey < secondKey ? -1 : 1)),
-    );
+    const currentAnswerEntries = Object.entries({...draftValues, ...sensitiveAnswers})
+        .filter(([, answer]) => answer !== '' && answer !== undefined && answer !== null)
+        .sort(([firstKey], [secondKey]) => (firstKey < secondKey ? -1 : 1));
+    const currentAnswers = JSON.stringify(currentAnswerEntries);
+    const checkedVerificationOfPayee = formState?.verificationOfPayee;
     // The bank checked one set of answers, so its result stops applying as soon as any of them differs
-    const verificationOfPayee = wiseBankAccountFields?.nameCheckedAnswers === currentAnswers ? formState?.verificationOfPayee : undefined;
-    const nameCheckError = verificationOfPayee
+    const verificationOfPayee = wiseBankAccountFields?.nameCheckedAnswers === currentAnswers ? checkedVerificationOfPayee : undefined;
+    const nameCheckMessage = checkedVerificationOfPayee
         ? {
-              inputID: verificationOfPayee.field,
-              message: verificationOfPayee.nameOnAccount
-                  ? translate('addPersonalBankAccount.nameCheckMismatch', verificationOfPayee.nameOnAccount)
+              inputID: checkedVerificationOfPayee.field,
+              message: checkedVerificationOfPayee.nameOnAccount
+                  ? translate('addPersonalBankAccount.nameCheckMismatch', checkedVerificationOfPayee.nameOnAccount)
                   : translate('addPersonalBankAccount.nameCheckUnmatched'),
-              forwardedFSClass: verificationOfPayee.nameOnAccount ? CONST.FULLSTORY.CLASS.MASK : undefined,
+              forwardedFSClass: checkedVerificationOfPayee.nameOnAccount ? CONST.FULLSTORY.CLASS.MASK : undefined,
           }
         : undefined;
+    const nameCheckError = verificationOfPayee ? nameCheckMessage : undefined;
+    // The name the bank holds stays true while the user fixes the flagged answer, so its page keeps showing it until another answer changes
+    const nameCheckHint = nameCheckMessage && hasSameOtherAnswers(wiseBankAccountFields?.nameCheckedAnswers, currentAnswerEntries, nameCheckMessage.inputID) ? nameCheckMessage : undefined;
 
     // The currency and payout type selects start on what the server picked. A value the server just sent replaces the user's pick, while a screen
     // that opens on a later page only fills what the draft is missing, so a pick kept after a failed refresh survives the next page.
@@ -328,6 +344,7 @@ function WiseDepositAccountContent({backTo, subPage, isEditing}: WiseDepositAcco
                 isSubmitting={!!formState?.isLoading}
                 submitError={getLatestErrorMessage(formState)}
                 submitFieldError={nameCheckError}
+                fieldHint={nameCheckHint}
                 isRefreshingRequirements={!!wiseBankAccountFields.isLoading}
                 refreshError={errorMessage}
                 onRetryRefresh={retryRefresh}

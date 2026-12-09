@@ -20,8 +20,8 @@ type DynamicFormFieldOfType<TType extends DynamicFormFieldType> = DynamicFormFie
 /** `auto` shows a step indicator at three or more pages, `stepper` always, `pages` never */
 type DynamicFormLayout = 'auto' | 'pages' | 'stepper';
 
-type DynamicFormSubmitFieldError = {
-    /** Draft key of the answer the error is about. When no row shows that answer, the message takes the place of `submitError`. */
+type DynamicFormFieldMessage = {
+    /** Draft key of the answer the message is about */
     inputID: string;
 
     message: string;
@@ -77,8 +77,14 @@ type DynamicFormFlowProps = Pick<DynamicFormFieldsProps, 'currency' | 'maxFileSi
     /** Error from sending the answers, shown on the confirmation page */
     submitError?: string;
 
-    /** Shown under one answer's row instead of `submitError`, without asking to fix the form, since Confirm may send the same answers again. Pass `submitError` too, which keeps the sensitive answers. */
-    submitFieldError?: DynamicFormSubmitFieldError;
+    /**
+     * Shown under one answer's row instead of `submitError`, without asking to fix the form, since Confirm may send the same answers again. When no row shows
+     * that answer, the message takes the place of `submitError`. Pass `submitError` too, which keeps the sensitive answers.
+     */
+    submitFieldError?: DynamicFormFieldMessage;
+
+    /** Shown under one answer's input on its page. It is not an error, so the page saves with the answer as it is. */
+    fieldHint?: DynamicFormFieldMessage;
 
     /**
      * Shows the confirmation page's Confirm button loading while pages saved with `onPageSubmit` are still saving. Unlike `isSubmitting`, the flow keeps the
@@ -143,6 +149,7 @@ type DynamicFormSubPageProps = SubPageProps &
         | 'isSubmitting'
         | 'submitError'
         | 'submitFieldError'
+        | 'fieldHint'
         | 'isSavingPages'
         | 'isRefreshingRequirements'
         | 'refreshError'
@@ -183,4 +190,4 @@ type DynamicFormSubPageProps = SubPageProps &
         markUnfinishedForm: (lastPageValues?: unknown) => boolean;
     };
 
-export type {DynamicFormFieldOfType, DynamicFormFlowProps, DynamicFormLayout, DynamicFormSubPageProps, DynamicFormValues};
+export type {DynamicFormFieldMessage, DynamicFormFieldOfType, DynamicFormFlowProps, DynamicFormLayout, DynamicFormSubPageProps, DynamicFormValues};

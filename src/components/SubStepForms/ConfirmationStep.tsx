@@ -214,6 +214,19 @@ function ConfirmationStep({
         announcementKey: finishedSubmitCount,
     });
 
+    // Masking does not cover attributes, and Text copies its string into the accessibility label on Android
+    const renderError = (message: string) =>
+        errorFSClass ? (
+            <Text
+                fsClass={errorFSClass}
+                accessibilityLabel=""
+            >
+                {message}
+            </Text>
+        ) : (
+            message
+        );
+
     const renderRow = (row: SummaryGroupRow) => {
         if ('kind' in row && row.kind === 'label') {
             return (
@@ -233,7 +246,7 @@ function ConfirmationStep({
                     key={row.id}
                     style={[styles.ph5, styles.mt2]}
                     type="error"
-                    messages={{error: row.title}}
+                    messages={{error: renderError(row.title)}}
                 />
             );
         }
@@ -325,18 +338,7 @@ function ConfirmationStep({
                     <DotIndicatorMessage
                         textStyles={[styles.formError]}
                         type="error"
-                        messages={{
-                            error: errorFSClass ? (
-                                <Text
-                                    fsClass={errorFSClass}
-                                    accessibilityLabel=""
-                                >
-                                    {error}
-                                </Text>
-                            ) : (
-                                error
-                            ),
-                        }}
+                        messages={{error: renderError(error)}}
                     />
                 )}
                 <FormAlertWrapper
