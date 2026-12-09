@@ -51,7 +51,7 @@ jest.mock('@components/CurrencySelectionList', () => {
     const {Pressable, Text} = jest.requireActual<typeof ReactNative>('react-native');
     return ({onSelect}: {onSelect: (item: CurrencyListItem) => void}) => (
         <>
-            {['USD', 'GBP', 'EUR', 'AUD', 'HKD'].map((currencyCode) => (
+            {['USD', 'GBP', 'EUR', 'AUD', 'HKD', 'NOK'].map((currencyCode) => (
                 <Pressable
                     key={currencyCode}
                     testID={`currency-${currencyCode}`}
@@ -212,6 +212,27 @@ describe('WorkspaceOverviewCurrencyPage', () => {
         expect(Navigation.setNavigationActionToMicrotaskQueue).toHaveBeenCalledWith(Navigation.goBack);
     });
 
+    describe('with an EUR VBA linked to the workspace', () => {
+        const policyWithEurVBA = createMock<Policy>({
+            ...mockPolicy,
+            outputCurrency: CONST.CURRENCY.EUR,
+            achAccount: {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: CONST.CURRENCY.EUR},
+        });
+
+        it('changes the workspace currency to a currency that differs from the VBA currency', async () => {
+            // Given the beta is on and an open EUR VBA is linked to the workspace
+            mockIsBetaEnabled = true;
+            renderPage(false, SCREENS.WORKSPACE.CURRENCY, policyWithEurVBA);
+
+            // When the admin changes the workspace currency to NOK
+            fireEvent.press(screen.getByTestId('currency-NOK'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the currency change is sent, and the server handles the company-paid FX preference
+            expect(updateGeneralSettings).toHaveBeenCalledWith(policyWithEurVBA, policyWithEurVBA.name, 'NOK', undefined, expect.anything());
+        });
+    });
+
     it('sends the admin to Workflows instead of changing a currency that Direct reimbursement blocks', async () => {
         // Given a workspace on Direct reimbursement, which the server won't let switch to HKD
         renderPage(false, SCREENS.WORKSPACE.CURRENCY, directReimbursementPolicy);
@@ -278,6 +299,41 @@ describe('WorkspaceOverviewCurrencyPage', () => {
         // Then the change is sent with no explanation, so supported currencies are not blocked
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
         expect(updateGeneralSettings).toHaveBeenCalledWith(directReimbursementPolicy, directReimbursementPolicy.name, CONST.CURRENCY.GBP, undefined, expect.anything());
+    });
+
+    describe('with a Direct workspace and an EUR VBA linked', () => {
+        const directPolicyWithEurVBA = createMock<Policy>({
+            ...directReimbursementPolicy,
+            outputCurrency: CONST.CURRENCY.EUR,
+            achAccount: {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: CONST.CURRENCY.EUR},
+        });
+
+        it('changes to NOK without the Direct reimbursement block when the mismatched currency beta is on', async () => {
+            // Given the beta is on and a Direct workspace has an open EUR VBA
+            mockIsBetaEnabled = true;
+            renderPage(false, SCREENS.WORKSPACE.CURRENCY, directPolicyWithEurVBA);
+
+            // When the admin picks NOK
+            fireEvent.press(screen.getByTestId('currency-NOK'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the change is sent with no explanation, because the server accepts it
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+            expect(updateGeneralSettings).toHaveBeenCalledWith(directPolicyWithEurVBA, directPolicyWithEurVBA.name, 'NOK', undefined, expect.anything());
+        });
+
+        it('keeps the Direct reimbursement block for NOK when the beta is off', async () => {
+            // Given the beta is off and a Direct workspace has an open EUR VBA
+            renderPage(false, SCREENS.WORKSPACE.CURRENCY, directPolicyWithEurVBA);
+
+            // When the admin picks NOK
+            fireEvent.press(screen.getByTestId('currency-NOK'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the explanation shows and no change is sent
+            expect(mockShowConfirmModal).toHaveBeenCalled();
+            expect(updateGeneralSettings).not.toHaveBeenCalled();
+        });
     });
 
     it('goes back to the page that opened it once a currency is chosen on top of that page', async () => {
