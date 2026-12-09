@@ -21,8 +21,12 @@ type ActionListRef = {
     scrollToIndex: (params: ScrollToIndexParams) => void;
     scrollToOffset: (params: ScrollToOffsetParams) => void;
     scrollToEnd: (params?: ScrollToEndParams) => void;
-    getNativeScrollRef?: () => {scrollToEnd?: (params?: ScrollToEndParams) => void} | null | undefined;
+    getNativeScrollRef?: () => unknown;
+    getScrollableNode?: () => unknown;
+    getLayout?: (index: number) => unknown;
     computeVisibleIndices?: () => {startIndex: number; endIndex: number} | undefined;
+    /** FlashList's last scroll offset, which already includes its own position corrections. Other list implementations can omit this. */
+    getAbsoluteLastScrollOffset?: () => number;
     /** Keeps the item with this key at its place in the viewport while rows around it load or resize, until the next scroll. */
     anchorVisibleContent?: (options: {key: string}) => void;
     /** Measured item positions supplied by LegendList. Other list implementations can omit this. */

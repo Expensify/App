@@ -25,7 +25,7 @@ import {useIsFocused} from '@react-navigation/native';
 import {useEffect, useEffectEvent, useImperativeHandle, useRef, useState} from 'react';
 import {Platform} from 'react-native';
 
-import type {ReportActionsListScrollMetrics, UseReportActionsListScrollParams} from './types';
+import type {UseReportActionsListScrollParams} from './types';
 
 import {getReportActionItemType, getReportActionKey} from './reportActionListUtils';
 import useViewportBottomAnchor from './useViewportBottomAnchor';
@@ -53,7 +53,6 @@ function useReportActionsListScroll({
         report,
         hasOnceLoadedReportActions,
         isInitialReportLoadPending,
-        isLoadingOlderReportActions,
         hasLoadingOlderReportActionsError,
         hasLoadingNewerReportActionsError,
         hasOlderActions,
@@ -64,12 +63,8 @@ function useReportActionsListScroll({
         transactionThreadReport,
         parentReportAction,
         treatAsNoPaginationAnchor,
-        isConciergeHiddenHistory,
-        showFullHistory,
-        allReportActionIDs,
     } = useReportActionsListState();
-    const {setTreatAsNoPaginationAnchor, loadOlderChats, loadNewerChats, handleShowPreviousMessages} = useReportActionsListActions();
-    const showHiddenHistory = isConciergeHiddenHistory && !showFullHistory;
+    const {setTreatAsNoPaginationAnchor, loadOlderChats, loadNewerChats} = useReportActionsListActions();
     const lastRequestedOldestActionIDRef = useRef<string | undefined>(undefined);
     const lastRequestedNewestActionIDRef = useRef<string | undefined>(undefined);
     const newestRenderedActionID = listData.at(-1)?.reportActionID;
@@ -95,7 +90,7 @@ function useReportActionsListScroll({
         hasOnceLoadedReportActions ? undefined : oldestUnreadReportAction?.reportActionID,
     ].join(':');
 
-    const {getScrollOffset, scrollOffsetRef} = useActionListContext();
+    const {scrollOffsetRef} = useActionListContext();
     const listRef = useActionListRef();
     const legendListRef = useRef<LegendListRef>(null);
     const headerSizeRef = useRef(0);
@@ -131,42 +126,6 @@ function useReportActionsListScroll({
         }),
         [],
     );
-
-    const shouldRestoreTailAfterHistoryRevealRef = useRef(false);
-    const oldestLoadedActionID = allReportActionIDs.at(-1);
-    const oldestLoadedActionIDAtHistoryRevealRef = useRef<string | undefined>(undefined);
-    const distanceFromBottomRef = useRef(getScrollOffset());
-    const onShowPreviousMessages = () => {
-        // Revealing older actions can make a short session scrollable before the requested history page arrives.
-        // Follow the tail only when the reader was actually there; the action-visible threshold is much wider.
-        shouldRestoreTailAfterHistoryRevealRef.current = distanceFromBottomRef.current <= 1 && !hasNewerActions;
-        const shouldWaitForHistoryPage = shouldRestoreTailAfterHistoryRevealRef.current && hasOlderActions;
-        oldestLoadedActionIDAtHistoryRevealRef.current = shouldWaitForHistoryPage ? oldestLoadedActionID : undefined;
-        handleShowPreviousMessages();
-    };
-
-    useEffect(() => {
-        if (!showFullHistory) {
-            shouldRestoreTailAfterHistoryRevealRef.current = false;
-            return;
-        }
-        if (!shouldRestoreTailAfterHistoryRevealRef.current) {
-            return;
-        }
-        const animationFrame = requestAnimationFrame(() => {
-            if (!shouldRestoreTailAfterHistoryRevealRef.current) {
-                return;
-            }
-            legendListRef.current?.scrollToEnd({animated: false});
-            const hasReceivedHistoryPage = oldestLoadedActionID !== oldestLoadedActionIDAtHistoryRevealRef.current || !hasOlderActions;
-            const hasFinishedHistoryReveal =
-                !oldestLoadedActionIDAtHistoryRevealRef.current || (!isLoadingOlderReportActions && (hasReceivedHistoryPage || hasLoadingOlderReportActionsError));
-            if (hasFinishedHistoryReveal) {
-                shouldRestoreTailAfterHistoryRevealRef.current = false;
-            }
-        });
-        return () => cancelAnimationFrame(animationFrame);
-    }, [showFullHistory, listData.length, oldestLoadedActionID, hasOlderActions, isLoadingOlderReportActions, hasLoadingOlderReportActionsError]);
 
     const reportScrollManager = useReportScrollManager();
 
@@ -295,16 +254,9 @@ function useReportActionsListScroll({
         listID,
         shouldBeAlignedToTop,
     });
-    const lastScrollMetricsRef = useRef<ReportActionsListScrollMetrics | undefined>(undefined);
-
-    const stopFollowingEnd = () => {
-        shouldRestoreTailAfterHistoryRevealRef.current = false;
-    };
-
     const stopAutomaticPositioning = () => {
         finishViewportCorrection();
         stopLinkedMessagePositioning();
-        stopFollowingEnd();
     };
 
     const trackViewableItems = (info: OnViewableItemsChangedInfo<OnyxTypes.ReportAction>) => {
@@ -327,11 +279,10 @@ function useReportActionsListScroll({
         setLoadedInitialViewportListID(listID);
         readyEndListIDRef.current = listID;
         startViewportAnchor();
-        lastScrollMetricsRef.current = undefined;
     };
 
     const loadOlderChatsOnStartReached = () => {
-        const shouldSkipOlderPageRequest = showHiddenHistory || isOffline || !hasOlderActions || !oldestReportActionID || lastRequestedOldestActionIDRef.current === oldestReportActionID;
+        const shouldSkipOlderPageRequest = isOffline || !hasOlderActions || !oldestReportActionID || lastRequestedOldestActionIDRef.current === oldestReportActionID;
         if (shouldSkipOlderPageRequest) {
             return;
         }
@@ -388,19 +339,6 @@ function useReportActionsListScroll({
         const {contentOffset, contentSize, layoutMeasurement} = event.nativeEvent;
         const distanceFromBottom = Math.max(0, contentSize.height - layoutMeasurement.height - contentOffset.y);
         const isNearStart = contentOffset.y <= layoutMeasurement.height * PAGINATION_THRESHOLD;
-        const previousMetrics = lastScrollMetricsRef.current;
-        distanceFromBottomRef.current = distanceFromBottom;
-        const canFollowListEnd = readyEndListIDRef.current === listID && !hasNewerActions;
-        const hasReaderMovedAwayFromEnd =
-            canFollowListEnd &&
-            distanceFromBottom >= CONST.REPORT.ACTIONS.AUTOSCROLL_TO_TOP_THRESHOLD &&
-            !!previousMetrics &&
-            (contentOffset.y < previousMetrics.offset - 1 || (previousMetrics.contentHeight === contentSize.height && previousMetrics.viewportHeight === layoutMeasurement.height));
-        if (hasReaderMovedAwayFromEnd) {
-            // A pending history request must not reclaim the end after the reader has moved away.
-            stopFollowingEnd();
-        }
-        lastScrollMetricsRef.current = {offset: contentOffset.y, contentHeight: contentSize.height, viewportHeight: layoutMeasurement.height};
 
         if (!isNearStart) {
             lastRequestedOldestActionIDRef.current = undefined;
@@ -455,7 +393,6 @@ function useReportActionsListScroll({
             return;
         }
         scrollOffsetRef.current = distanceFromEnd;
-        distanceFromBottomRef.current = distanceFromEnd;
     };
 
     return {
@@ -467,7 +404,6 @@ function useReportActionsListScroll({
         hasRowsBelowLinkedAction,
         hideSkeletonBelowLinkedAction,
         shouldBeAlignedToTop,
-        onShowPreviousMessages,
         isFloatingMessageCounterVisible,
         isActionBadgeAboveViewport,
         isActionBadgeBelowViewport,

@@ -28,7 +28,8 @@ import type * as LegendListModule from '@legendapp/list/react-native';
 import type {LegendListProps, LegendListRef} from '@legendapp/list/react-native';
 import type * as NodeModule from 'node:module';
 import type * as NodeURL from 'node:url';
-import type {NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
+import type {ComponentRef} from 'react';
+import type {NativeScrollEvent, NativeSyntheticEvent, ScrollViewProps} from 'react-native';
 import type {OnyxMultiSetInput} from 'react-native-onyx';
 
 import {NavigationContainer} from '@react-navigation/native';
@@ -116,13 +117,24 @@ jest.mock('@src/libs/actions/EmojiPickerAction', () => {
     };
 });
 
-let nativeScrollSpy: jest.SpyInstance<ReturnType<ScrollView['scrollTo']>, Parameters<ScrollView['scrollTo']>>;
+// Jest's ScrollView mock is still a class, so its instances carry the props it rendered with.
+type MockScrollViewInstance = ComponentRef<typeof ScrollView> & {props: ScrollViewProps};
+
+function isMockScrollView(value: unknown): value is MockScrollViewInstance {
+    return typeof value === 'object' && value !== null && 'scrollTo' in value;
+}
+
+let nativeScrollSpy: jest.SpyInstance<ReturnType<MockScrollViewInstance['scrollTo']>, Parameters<MockScrollViewInstance['scrollTo']>>;
 afterAll(() => nativeScrollSpy.mockRestore());
 
 beforeAll(() => {
-    const originalScrollTo = ScrollView.prototype.scrollTo;
+    const scrollViewPrototype: unknown = ScrollView.prototype;
+    if (!isMockScrollView(scrollViewPrototype)) {
+        throw new Error("Expected Jest's ScrollView mock to define scrollTo");
+    }
+    const originalScrollTo = scrollViewPrototype.scrollTo;
     // Jest's native scrollTo is a no-op, so acknowledge this list's scrolling to let it update its window.
-    nativeScrollSpy = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(function (this: ScrollView, ...args) {
+    nativeScrollSpy = jest.spyOn(scrollViewPrototype, 'scrollTo').mockImplementation(function (this: MockScrollViewInstance, ...args) {
         const [options, deprecatedX] = args;
         if (this.props.testID !== CONST.TEST_ID.REPORT_ACTIONS_LIST) {
             originalScrollTo.apply(this, args);

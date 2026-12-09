@@ -34,16 +34,19 @@ function renderUploadFile(props: Partial<React.ComponentProps<typeof UploadFile>
 }
 
 describe('UploadFile', () => {
-    it('names each remove button after its file for screen readers', () => {
-        // Given two uploaded files
+    it('describes each remove button by its file without putting the file name in its label', () => {
+        // Given two uploaded files, whose names often hold the person's name
         const files = [passport, bankStatement];
 
         // When the uploader renders them
         renderUploadFile({uploadedFiles: files});
 
-        // Then each remove button says which file it removes, rather than every button reading "Remove"
-        expect(screen.getByLabelText('common.remove, passport.pdf')).toBeOnTheScreen();
-        expect(screen.getByLabelText('common.remove, statement.pdf')).toBeOnTheScreen();
+        // Then each remove button is described by the name of the file it removes, so screen readers still say which file it is,
+        // while its label, which FullStory records unmasked, leaves the name out
+        const [passportRemoveButton, statementRemoveButton] = screen.getAllByLabelText('common.remove');
+        expect(passportRemoveButton.props['aria-describedby']).toBe(screen.getByText('passport.pdf').props.nativeID);
+        expect(statementRemoveButton.props['aria-describedby']).toBe(screen.getByText('statement.pdf').props.nativeID);
+        expect(passportRemoveButton.props['aria-describedby']).not.toBe(statementRemoveButton.props['aria-describedby']);
     });
 
     it('reads the upload button by its label when given one, and by its text otherwise', () => {

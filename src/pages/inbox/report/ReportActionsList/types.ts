@@ -19,7 +19,6 @@ type ReportActionsListProps = {
 type UseReportActionsListDataParams = {
     sortedVisibleReportActions: OnyxTypes.ReportAction[];
     isOffline: boolean;
-    sessionStartTime: string | null;
     linkedReportActionID: string | undefined;
     unreadMarkerReportActionID: string | null;
 };
@@ -62,7 +61,6 @@ type UseReportActionsListRenderItemParams = Pick<
         reportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
         isReportArchived: boolean;
         sortedReportActions: OnyxTypes.ReportAction[];
-        onShowPreviousMessages: () => void;
         shouldShowSkeletonBelowLinkedAction: boolean;
         hasRowsBelowLinkedAction: boolean;
         hideSkeletonBelowLinkedAction: () => void;
@@ -75,17 +73,4 @@ type UseReportActionsListTelemetryParams = {
     shouldShowInitialViewportSkeleton: boolean;
 };
 
-type ReportActionsListScrollMetrics = {
-    offset: number;
-    contentHeight: number;
-    viewportHeight: number;
-};
-
-export type {
-    ReportActionsListProps,
-    UseReportActionsListDataParams,
-    UseReportActionsListScrollParams,
-    UseReportActionsListRenderItemParams,
-    UseReportActionsListTelemetryParams,
-    ReportActionsListScrollMetrics,
-};
+export type {ReportActionsListProps, UseReportActionsListDataParams, UseReportActionsListScrollParams, UseReportActionsListRenderItemParams, UseReportActionsListTelemetryParams};

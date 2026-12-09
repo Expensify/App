@@ -5,20 +5,20 @@ import ReportActionsSkeletonView from '@components/ReportActionsSkeletonView';
 
 import useEnvironment from '@hooks/useEnvironment';
 import useInitial from '@hooks/useInitial';
+import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useLinkedMessageOfflineLoading from '@hooks/useLinkedMessageOfflineLoading';
 import useLocalize from '@hooks/useLocalize';
 import useMarkAsRead from '@hooks/useMarkAsRead';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useRetireMerchantRuleSuggestionOnLeave from '@hooks/useRetireMerchantRuleSuggestionOnLeave';
-import useSidePanelState from '@hooks/useSidePanelState';
+import useSidePanelActions from '@hooks/useSidePanelActions';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useUnreadMarker from '@hooks/useUnreadMarker';
 
 import {isMobilePhoneWeb} from '@libs/isInLandscapeMode';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
-import {shouldHidePayAction} from '@libs/ReportActionsUtils';
 import {isArchivedReport} from '@libs/ReportUtils';
 
 import type {ReportsSplitNavigatorParamList} from '@navigation/types';
@@ -29,7 +29,7 @@ import AskConciergeWelcome from '@pages/inbox/report/AskConciergeWelcome';
 import CollapsedReportHeaderSpacer from '@pages/inbox/report/CollapsibleReportHeader/CollapsedReportHeaderSpacer';
 import ConciergeChatHistoryToggle from '@pages/inbox/report/ConciergeChatHistoryToggle';
 import {ReportActionAllowOverflowContext} from '@pages/inbox/report/ReportActionIndexContext';
-import {useReportActionsListState} from '@pages/inbox/report/ReportActionsListContext';
+import {useReportActionsListActions, useReportActionsListState} from '@pages/inbox/report/ReportActionsListContext';
 import ReportActionsListHeader from '@pages/inbox/report/ReportActionsListHeader';
 import ReportActionsListPaddingView from '@pages/inbox/report/ReportActionsListPaddingView';
 
@@ -47,7 +47,6 @@ import {Platform, View} from 'react-native';
 
 import type {ReportActionsListProps} from './types';
 
-import filterHiddenSupportTicketSurveys from './filterHiddenSupportTicketSurveys';
 import ReportActionsListFloatingMessageCounter from './ReportActionsListFloatingMessageCounter';
 import useReportActionsListData from './useReportActionsListData';
 import useReportActionsListRenderItem from './useReportActionsListRenderItem';
@@ -73,28 +72,25 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         report,
         hasOnceLoadedReportActions,
         isWaitingForOlderActions,
+        hasReportLoadFinished,
         hasNewerActions,
         oldestUnreadReportAction,
         transactionThreadReport,
-        sortedAllReportActions,
-        sortedReportActions: unfilteredReportActions,
-        sortedVisibleReportActions: unfilteredVisibleReportActions,
-        isConciergeHiddenHistory,
+        sortedReportActions,
+        sortedVisibleReportActions,
+        visibleActionsWithHiddenSurveys,
         shouldShowConciergeWelcome,
         isConciergeHistoryExpanded,
     } = useReportActionsListState();
 
-    // Remove rows hidden by the renderer before calculating summary counts, headers, and scroll positions.
-    const paymentFilteredReportActions = report?.isWaitingOnBankAccount ? unfilteredReportActions.filter((action) => !shouldHidePayAction(action, true)) : unfilteredReportActions;
-    const paymentFilteredVisibleReportActions = report?.isWaitingOnBankAccount
-        ? unfilteredVisibleReportActions.filter((action) => !shouldHidePayAction(action, true))
-        : unfilteredVisibleReportActions;
+    const {handleShowPreviousMessages: onShowPreviousMessages} = useReportActionsListActions();
 
     const {isOffline} = useNetwork();
     const route = useRoute<PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const linkedReportActionID = route?.params?.reportActionID;
-    const {sessionStartTime} = useSidePanelState();
     const {collapseHistory: collapseConciergeHistory} = useConciergeChatHistoryActions();
+    const isInSidePanel = useIsInSidePanel();
+    const {openSidePanel} = useSidePanelActions();
 
     useLinkedMessageOfflineLoading({reportID: report?.reportID ?? reportID, reportActionIDFromRoute: linkedReportActionID});
 
@@ -102,19 +98,6 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
     useRetireMerchantRuleSuggestionOnLeave(reportID);
 
     const [reportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`);
-    // Hidden surveys must not become unread targets that have no rendered row.
-    const sortedReportActions = filterHiddenSupportTicketSurveys({
-        reportActions: paymentFilteredReportActions,
-        sortedAllReportActions,
-        report,
-        reportNameValuePairs,
-    });
-    const sortedVisibleReportActions = filterHiddenSupportTicketSurveys({
-        reportActions: paymentFilteredVisibleReportActions,
-        sortedAllReportActions,
-        report,
-        reportNameValuePairs,
-    });
     const isReportArchived = !!isArchivedReport(reportNameValuePairs);
 
     const reportAttributesSelector = (value: OnyxEntry<OnyxTypes.ReportAttributesDerivedValue>) => {
@@ -141,7 +124,6 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         oldestUnreadReportActionID: oldestUnreadReportAction?.reportActionID,
         isScrolledOverThreshold: hasScrolledOverThreshold,
         hasOnceLoadedReportActions: !!hasOnceLoadedReportActions,
-        newMessageBoundaryTime: isConciergeHiddenHistory ? sessionStartTime : undefined,
     });
 
     const {markNewestActionAsRead, completeSkippedMarkAsRead} = useMarkAsRead({
@@ -151,12 +133,13 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         sortedVisibleReportActions,
         isScrolledToEnd: !hasScrolledOverThreshold,
         hasNewerActions,
+        oldestUnreadReportActionID: oldestUnreadReportAction?.reportActionID,
+        hasReportLoadFinished,
     });
 
     const reportActionsListData = useReportActionsListData({
         sortedVisibleReportActions,
         isOffline,
-        sessionStartTime,
         linkedReportActionID,
         unreadMarkerReportActionID,
     });
@@ -172,7 +155,6 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         hasRowsBelowLinkedAction,
         hideSkeletonBelowLinkedAction,
         shouldBeAlignedToTop,
-        onShowPreviousMessages,
         isFloatingMessageCounterVisible,
         isActionBadgeAboveViewport,
         isActionBadgeBelowViewport,
@@ -183,7 +165,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         reportID,
         isDraftPendingCompletion,
         // Hidden surveys still prove that the selected page contains the newest action.
-        sortedVisibleReportActions: paymentFilteredVisibleReportActions,
+        sortedVisibleReportActions: visibleActionsWithHiddenSurveys,
         renderedVisibleReportActions: listData,
         reportActionIDToDisplayIndex,
         markNewestActionAsRead,
@@ -217,7 +199,6 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         sortedReportActions,
         unreadMarkerReportActionID,
         linkedReportActionID,
-        onShowPreviousMessages,
         shouldShowSkeletonBelowLinkedAction,
         hasRowsBelowLinkedAction,
         hideSkeletonBelowLinkedAction,
@@ -230,9 +211,15 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                     isHistoryShown
                     onPress={() => {
                         collapseConciergeHistory();
-                        if (linkedReportActionID) {
-                            Navigation.setParams({reportActionID: '', reportActionAlignment: undefined}, route.key);
+                        if (!linkedReportActionID) {
+                            return;
                         }
+                        // The side panel's route is built from its NVP, so the linked message is cleared there instead of in the route.
+                        if (isInSidePanel) {
+                            openSidePanel({reportID: route.params.reportID});
+                            return;
+                        }
+                        Navigation.setParams({reportActionID: '', reportActionAlignment: undefined}, route.key);
                     }}
                 />
             )}

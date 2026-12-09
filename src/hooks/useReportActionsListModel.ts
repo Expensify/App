@@ -61,6 +61,8 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     // Cached actions displayed offline must stay mounted when queued loads resume.
     const hasUsableReportActions = reportLoadingState?.hasOnceLoadedReportActions || (isOffline && reportActions.length > 0);
     const hasOnceLoadedReportActions = useInitial(hasUsableReportActions ? true : undefined);
+    // The skeleton can hold the list content back until OpenReport finishes, so the guard, which stays mounted, remembers seeing it run
+    const hasSeenReportLoad = useInitial(isReportLoadPending ? true : undefined);
     const isLoadingInitialReportActions = reportLoadingState?.isLoadingInitialReportActions;
     const isInitialReportLoadPending = !hasOnceLoadedReportActions && (isReportLoadPending || isLoadingInitialReportActions !== false);
     const isLoadingOlderReportActions = reportLoadingState?.isLoadingOlderReportActions;
@@ -95,16 +97,15 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         newestFetchedReportActionID: reportPaginationState?.newestFetchedReportActionID,
     });
 
-    const {sortedReportActions, sortedVisibleReportActions, isConciergeHiddenHistory, showConciergeSidePanelWelcome, showFullHistory, hasPreviousMessages, handleShowPreviousMessages} =
-        useReportActionsVisibility({
-            reportID,
-            reportActions,
-            allReportActions,
-            canPerformWriteAction,
-            hasOlderActions,
-            loadOlderChats,
-            setConciergeShowFullHistory,
-        });
+    const {sortedReportActions, sortedVisibleReportActions, visibleActionsWithHiddenSurveys, hasVisibleReportActionsData, handleShowPreviousMessages} = useReportActionsVisibility({
+        reportID,
+        reportActions,
+        allReportActions,
+        sortedAllReportActions,
+        canPerformWriteAction,
+        loadOlderChats,
+        setConciergeShowFullHistory,
+    });
 
     const isMissingReportActions = sortedVisibleReportActions.length === 0;
     const isSingleExpenseReport = reportPreviewAction?.childMoneyRequestCount === 1;
@@ -133,8 +134,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         oldestUnreadReportAction,
         isSingleExpenseReport,
         isMissingReportActions,
-        isConciergeHiddenHistory,
-        showConciergeSidePanelWelcome,
+        hasVisibleReportActionsData,
         derivedIsEmptyReport,
         hasUnreadConciergeMessageFromOthers,
     };
@@ -146,12 +146,12 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         report,
         hasOnceLoadedReportActions,
         isInitialReportLoadPending,
-        isLoadingOlderReportActions,
         hasLoadingOlderReportActionsError,
         hasLoadingNewerReportActionsError,
         hasOlderActions,
         // Pagination reports no older actions until a load stores pages, so a pending report load may still bring some.
         isWaitingForOlderActions: hasOlderActions || isReportLoadPending,
+        hasReportLoadFinished: !!hasSeenReportLoad && !isReportLoadPending,
         hasNewerActions,
         oldestReportActionID: currentReportOldestActionID,
         sortedAllReportActions,
@@ -162,10 +162,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         parentReportAction,
         sortedReportActions,
         sortedVisibleReportActions,
-        isConciergeHiddenHistory,
-        showFullHistory,
-        hasPreviousMessages,
-        allReportActionIDs,
+        visibleActionsWithHiddenSurveys,
         persistedReportActionIDs,
         shouldShowConciergeWelcome,
         isConciergeHistoryExpanded,

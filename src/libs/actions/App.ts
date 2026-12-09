@@ -5,6 +5,7 @@ import clearWorkboxRecoveryCaches from '@libs/clearWorkboxRecoveryCaches';
 import {getLastFullReconnectTimeToRecord} from '@libs/FullReconnectUtils';
 import Log from '@libs/Log';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
+import {rand64} from '@libs/NumberUtils';
 import {isPublicRoom, isValidReport} from '@libs/ReportUtils';
 import {sanitizeUrlForLogging} from '@libs/sanitizeLogParams';
 import {clearSoundAssetsCache} from '@libs/Sound';
@@ -90,6 +91,25 @@ Onyx.connectWithoutView({
     callback: (value) => {
         hasLoadedApp = value;
         resolveHasLoadedAppPromise?.();
+    },
+});
+
+// Only the leader tab processes OpenApp and ReconnectApp, and RAM-only keys do not sync across tabs, so every tab sets its own flag when
+// the synced refresh ID changes after it loaded. It never renders, so Onyx.connectWithoutView is appropriate.
+let hasReadInitialAppDataRefreshID = false;
+let initialAppDataRefreshID: string | undefined;
+Onyx.connectWithoutView({
+    key: ONYXKEYS.APP_DATA_REFRESH_ID,
+    callback: (refreshID) => {
+        if (!hasReadInitialAppDataRefreshID) {
+            hasReadInitialAppDataRefreshID = true;
+            initialAppDataRefreshID = refreshID;
+            return;
+        }
+        if (!refreshID || refreshID === initialAppDataRefreshID) {
+            return;
+        }
+        Onyx.merge(ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA, true);
     },
 });
 
@@ -307,6 +327,7 @@ type OnyxDataForOpenOrReconnectKeys =
     | typeof ONYXKEYS.IS_LOADING_REPORT_DATA
     | typeof ONYXKEYS.HAS_LOADED_APP
     | typeof ONYXKEYS.IS_LOADING_APP
+    | typeof ONYXKEYS.APP_DATA_REFRESH_ID
     | typeof ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA;
 
 /**
@@ -375,6 +396,11 @@ function getOnyxDataForOpenOrReconnect(
             key: ONYXKEYS.IS_LOADING_APP,
             value: false,
         });
+        result.successData?.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.APP_DATA_REFRESH_ID,
+            value: rand64(),
+        });
 
         // successData is applied only after a successful response, in the same Onyx update as its data, so the flag tells
         // consumers that the server's changes have landed. An incremental ReconnectApp brings only changed data, without betas.
@@ -438,6 +464,7 @@ function openApp(shouldKeepPublicRooms = false, allReportsWithDraftComments?: Re
         Onyx.multiSet({
             [ONYXKEYS.IS_LOADING_APP]: false,
             [ONYXKEYS.HAS_LOADED_APP]: true,
+            [ONYXKEYS.APP_DATA_REFRESH_ID]: rand64(),
         });
         return Promise.resolve();
     }
@@ -728,6 +755,11 @@ function clearEnableGlobalReimbursementsModal() {
     Onyx.set(ONYXKEYS.RAM_ONLY_ENABLE_GLOBAL_REIMBURSEMENTS_MODAL, null);
 }
 
+/** Clears the backend signal that a payment needs a Wise quote, so the quote opens once */
+function clearWiseQuoteRequired() {
+    Onyx.set(ONYXKEYS.RAM_ONLY_WISE_QUOTE_REQUIRED, null);
+}
+
 export {
     setLocale,
     setSidebarLoaded,
@@ -748,6 +780,7 @@ export {
     showSupportalPermissionDenied,
     showEnableGlobalReimbursementsModal,
     clearEnableGlobalReimbursementsModal,
+    clearWiseQuoteRequired,
     setPreservedUserSession,
     getNonOptimisticPolicyIDs,
     setPreservedAccount,
