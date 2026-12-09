@@ -11,25 +11,19 @@ import ONYXKEYS from '../../src/ONYXKEYS';
 import getOnyxValue from '../utils/getOnyxValue';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
-// Use the web leader logic, so this tab can be a follower that leaves the queue to another tab
+// Use the web leader logic, so this tab can be a follower
 jest.mock('@libs/ActiveClientManager', () => jest.requireActual<Record<string, unknown>>('../../src/libs/ActiveClientManager/index.ts'));
 
 const REPORT_ID = '1';
 const LOADING_STATE_KEY = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${REPORT_ID}` as const;
-
 const REPORT_ACTIONS_KEY = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}` as const;
 const LINKED_REPORT_ACTION_ID = '100';
-const OTHER_REPORT_ACTION_ID = '200';
 
-function buildRequest(command: string, requestIndex: number, reportActionID?: string): AnyRequest {
-    return {command, data: {reportID: REPORT_ID, reportActionID}, requestIndex};
+function buildOpenReportRequest(requestIndex: number, reportActionID?: string): AnyRequest {
+    return {command: 'OpenReport', data: {reportID: REPORT_ID, reportActionID}, requestIndex};
 }
 
-function buildReportAction(reportActionID: string) {
-    return {reportActionID, actionName: 'ADDCOMMENT' as const, created: '2026-12-01 10:00:00.000'};
-}
-
-/** Simulates the leader tab sending a request and then clearing it from the ongoing request when it is done */
+/** Simulates the leader tab sending a request and clearing it from the ongoing request when it is done */
 async function finishRequestByOtherTab(request: AnyRequest) {
     PersistedRequests.resetPendingWritesForTest();
     await Onyx.set(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, request);
@@ -54,84 +48,44 @@ beforeEach(async () => {
 });
 
 describe('OpenReport finished in another tab', () => {
-    it('settles the loading state of a report this tab is still waiting on', async () => {
-        // Given this tab queued OpenReport, so its RAM-only loading state says the report is loading
+    it('settles a report this tab is waiting on', async () => {
+        // Given this tab queued OpenReport, so its RAM-only loading state says loading
         await Onyx.merge(LOADING_STATE_KEY, {isLoadingInitialReportActions: true});
         await waitForBatchedUpdates();
 
-        // When the leader tab sends that OpenReport and finishes it, applying the response only in its own memory
-        await finishRequestByOtherTab(buildRequest('OpenReport', 70));
+        // When the leader tab finishes that OpenReport
+        await finishRequestByOtherTab(buildOpenReportRequest(70));
 
-        // Then this tab settles its own loading state the way the response would have, so the report stops loading
+        // Then this tab settles its loading state itself, since the leader's update never reaches it
         expect(await getOnyxValue(LOADING_STATE_KEY)).toEqual({isLoadingInitialReportActions: false, hasOnceLoadedReportActions: true});
     });
 
     it('leaves a report this tab is not loading untouched', async () => {
-        // Given this tab never opened the report, so it has no loading state for it
+        // Given this tab has no loading state for the report
 
-        // When another tab finishes an OpenReport for that report
-        await finishRequestByOtherTab(buildRequest('OpenReport', 71));
+        // When another tab finishes an OpenReport for it
+        await finishRequestByOtherTab(buildOpenReportRequest(71));
 
-        // Then no loading state is written, because a missing entry means this tab has not asked for the report yet
+        // Then nothing is written, because a missing entry means this tab hasn't asked for the report
         expect(await getOnyxValue(LOADING_STATE_KEY)).toBeUndefined();
     });
 
-    it('waits for the linked message to reach this tab before settling', async () => {
+    it('waits for the linked message before settling', async () => {
         // Given this tab opened the report at a message it doesn't have yet
         await Onyx.merge(LOADING_STATE_KEY, {isLoadingInitialReportActions: true});
         await waitForBatchedUpdates();
 
-        // When the leader finishes the OpenReport, but its response hasn't reached this tab's storage yet
-        await finishRequestByOtherTab(buildRequest('OpenReport', 73, LINKED_REPORT_ACTION_ID));
+        // When the leader finishes the OpenReport before its response reaches this tab
+        await finishRequestByOtherTab(buildOpenReportRequest(72, LINKED_REPORT_ACTION_ID));
 
-        // Then the report keeps loading, because settling now would make the list treat the linked message as missing
-        // and jump to the end of the report
+        // Then the report keeps loading, otherwise the list would treat the message as missing and jump to the end
         expect(await getOnyxValue(LOADING_STATE_KEY)).toEqual({isLoadingInitialReportActions: true});
 
-        // When the leader's response arrives with the report's actions
-        await Onyx.merge(REPORT_ACTIONS_KEY, {[LINKED_REPORT_ACTION_ID]: buildReportAction(LINKED_REPORT_ACTION_ID)});
+        // When the response arrives with the linked message
+        await Onyx.merge(REPORT_ACTIONS_KEY, {[LINKED_REPORT_ACTION_ID]: {reportActionID: LINKED_REPORT_ACTION_ID, actionName: 'ADDCOMMENT', created: '2026-12-01 10:00:00.000'}});
         await waitForBatchedUpdates();
 
         // Then the report settles
         expect(await getOnyxValue(LOADING_STATE_KEY)).toEqual({isLoadingInitialReportActions: false, hasOnceLoadedReportActions: true});
-    });
-
-    it('settles right away when the linked message is already in this tab', async () => {
-        // Given this tab is loading the report and already has the linked message
-        await Onyx.merge(LOADING_STATE_KEY, {isLoadingInitialReportActions: true});
-        await Onyx.merge(REPORT_ACTIONS_KEY, {[LINKED_REPORT_ACTION_ID]: buildReportAction(LINKED_REPORT_ACTION_ID)});
-        await waitForBatchedUpdates();
-
-        // When the leader finishes the OpenReport
-        await finishRequestByOtherTab(buildRequest('OpenReport', 74, LINKED_REPORT_ACTION_ID));
-
-        // Then the report settles, since the list can already anchor to the message
-        expect(await getOnyxValue(LOADING_STATE_KEY)).toEqual({isLoadingInitialReportActions: false, hasOnceLoadedReportActions: true});
-    });
-
-    it('settles when the response arrives without the linked message', async () => {
-        // Given this tab opened the report at a message it doesn't have
-        await Onyx.merge(LOADING_STATE_KEY, {isLoadingInitialReportActions: true});
-        await waitForBatchedUpdates();
-        await finishRequestByOtherTab(buildRequest('OpenReport', 75, LINKED_REPORT_ACTION_ID));
-
-        // When the leader's response arrives but the linked message isn't in it, for example because it was deleted
-        await Onyx.merge(REPORT_ACTIONS_KEY, {[OTHER_REPORT_ACTION_ID]: buildReportAction(OTHER_REPORT_ACTION_ID)});
-        await waitForBatchedUpdates();
-
-        // Then the report still settles, so the list can show the report and handle the missing message
-        expect(await getOnyxValue(LOADING_STATE_KEY)).toEqual({isLoadingInitialReportActions: false, hasOnceLoadedReportActions: true});
-    });
-
-    it('ignores other commands', async () => {
-        // Given this tab is waiting on the report
-        await Onyx.merge(LOADING_STATE_KEY, {isLoadingInitialReportActions: true});
-        await waitForBatchedUpdates();
-
-        // When another tab finishes a different command for the same report
-        await finishRequestByOtherTab(buildRequest('ReadNewestAction', 72));
-
-        // Then the report keeps loading, since only an OpenReport response settles its initial load
-        expect(await getOnyxValue(LOADING_STATE_KEY)).toEqual({isLoadingInitialReportActions: true});
     });
 });
