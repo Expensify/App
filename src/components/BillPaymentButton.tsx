@@ -1,9 +1,11 @@
 /** Pays a bill from its report header. A bill has no parent chat, so it can't use SettlementButton. */
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePolicy from '@hooks/usePolicy';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useVerifyAccountAndResume from '@hooks/useVerifyAccountAndResume';
 
@@ -12,6 +14,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {formatPaymentMethods} from '@libs/PaymentUtils';
 import {getReimbursableTotal} from '@libs/ReportUtils';
+import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -62,6 +65,8 @@ function BillPaymentButton({report, isDisabled = false}: BillPaymentButtonProps)
     const icons = useMemoizedLazyExpensifyIcons(['Bank', 'CheckCircle']);
     const {convertToDisplayString, getCurrencyDecimals} = useCurrencyListActions();
     const delegateAccountID = useDelegateAccountID();
+    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
+    const policy = usePolicy(report?.policyID);
     const [payableBankAccounts] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: payableBankAccountsSelector});
     const {isAccountLocked} = useLockedAccountState();
     const {showLockedAccountModal} = useLockedAccountActions();
@@ -82,7 +87,20 @@ function BillPaymentButton({report, isDisabled = false}: BillPaymentButtonProps)
         }
 
         // Read these on press, because verification can resume the payment later from an effect.
-        const [introSelected, rules] = await Onyx.multiGet([ONYXKEYS.NVP_INTRO_SELECTED, ONYXKEYS.COLLECTION.RULE]);
+        const [introSelected, rules, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed] = await Onyx.multiGet([
+            ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.COLLECTION.RULE,
+            ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+        ]);
+
+        // As with expense reports, members of a policy whose owner is past due can't pay.
+        if (policy && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, currentUserAccountID)) {
+            Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
+            return;
+        }
+
         const payReport = () =>
             payBill({
                 report,

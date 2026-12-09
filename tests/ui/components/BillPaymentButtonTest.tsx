@@ -10,12 +10,16 @@ import {payBill} from '@libs/actions/BillPay';
 import type * as BillPayActions from '@libs/actions/BillPay';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import type * as Localize from '@libs/Localize';
+import Navigation from '@libs/Navigation/Navigation';
+import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
+import type * as SubscriptionUtils from '@libs/SubscriptionUtils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import type {TranslationParameters, TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {BankAccountList, Report} from '@src/types/onyx';
+import ROUTES from '@src/ROUTES';
+import type {BankAccountList, Policy, Report} from '@src/types/onyx';
 
 import type {ReactNode} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
@@ -43,6 +47,10 @@ jest.mock('@hooks/useCurrencyList', () => ({
 jest.mock('@hooks/useVerifyAccountAndResume', () => ({
     __esModule: true,
     default: jest.fn(() => ({isUserValidated: true, verifyAccountAndResume: mockVerifyAccountAndResume})),
+}));
+jest.mock('@libs/SubscriptionUtils', () => ({
+    ...jest.requireActual<typeof SubscriptionUtils>('@libs/SubscriptionUtils'),
+    shouldRestrictUserBillableActions: jest.fn(() => false),
 }));
 jest.mock('@libs/actions/BillPay', () => ({
     ...jest.requireActual<typeof BillPayActions>('@libs/actions/BillPay'),
@@ -81,6 +89,7 @@ describe('BillPaymentButton', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
         jest.mocked(useVerifyAccountAndResume).mockReturnValue({isUserValidated: true, verifyAccountAndResume: mockVerifyAccountAndResume});
+        jest.mocked(shouldRestrictUserBillableActions).mockReturnValue(false);
         await Onyx.clear();
     });
 
@@ -216,5 +225,25 @@ describe('BillPaymentButton', () => {
                 paymentMethodType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
             }),
         );
+    });
+
+    it('sends a member of a past due policy to the restricted action page instead of paying', async () => {
+        // Given a bill on a policy whose owner is past due
+        const bill = makeBill(CONST.CURRENCY.USD);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${bill.policyID}`, createMock<Policy>({id: 'policy1', ownerAccountID: 99}));
+        jest.mocked(shouldRestrictUserBillableActions).mockReturnValue(true);
+        const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(jest.fn());
+        const {options} = await renderOptions(bill);
+
+        // When the payer chooses Mark as paid
+        await act(async () => {
+            options.at(-1)?.onSelected?.();
+            await waitForBatchedUpdates();
+        });
+
+        // Then the bill isn't paid, and the payer sees the restricted action page, as on expense reports
+        expect(payBill).not.toHaveBeenCalled();
+        expect(navigateSpy).toHaveBeenCalledWith(ROUTES.RESTRICTED_ACTION.getRoute('policy1'));
+        navigateSpy.mockRestore();
     });
 });
