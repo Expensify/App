@@ -445,8 +445,7 @@ describe('PersistedRequests persistence guarantees', () => {
         const loadingStateWhileSent = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}99`);
         expect(loadingStateWhileSent?.isLoadingInitialReportActions).toBe(true);
 
-        // When the leader gets the response and clears the ongoing request. It clears the loading flag in its own memory
-        // only, because memory-only keys are not synced between tabs.
+        // When the leader gets the response and clears the ongoing request, which clears the loading flag only in its own memory
         await Onyx.set(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, null);
         await waitForBatchedUpdates();
 

@@ -23,12 +23,9 @@ let isInitialized = false;
 // by other browser tabs (merge into memory).
 const knownRequestIDs = new Set<number>();
 const knownOngoingRequestIDs = new Set<number>();
-// Request indexes this tab queued itself, so a follower only finishes the loads it started
 const ownRequestIDs = new Set<number>();
-// Report IDs of OpenReport requests this follower tab queued and the leader has taken off the shared queue
 const reportIDsTakenByLeader = new Set<string>();
-// The queue as last written to storage by any tab. A follower's in-memory copy never gets back a request the leader
-// rolled back for a retry, so it can't tell whether that request is still in flight.
+// The follower's in-memory queue never gets back a request the leader rolled back for a retry, so read the stored one
 let storedRequests: AnyRequest[] = [];
 let crossTabRequestsCallback: (() => void) | undefined;
 // Tracks the number of unresolved Onyx.set()/Onyx.multiSet() promises initiated
@@ -84,17 +81,7 @@ function trackOpenReportsTakenByLeader(removedRequests: AnyRequest[]) {
     }
 }
 
-/**
- * The leader answers an OpenReport that this tab queued and clears isLoadingInitialReportActions only in its own
- * memory, because memory-only keys are not synced between tabs. Without this, the flag stays true here forever and a
- * report opened on a linked message keeps showing the skeleton. We only learn that the request is no longer in flight,
- * not whether it succeeded, so we write what OpenReport's failureData writes and leave hasOnceLoadedReportActions alone.
- *
- * The leader takes a request off the queue before it sends it and clears the ongoing request after the response, so
- * this runs when the ongoing request changes, not when the queue shrinks. When a response makes the leader pause the
- * queue to fetch missing updates, the leader clears the ongoing request before it applies that response, so here the
- * flag can turn false shortly before the report data arrives.
- */
+/** Memory-only keys don't sync between tabs, so the leader's answer never clears this tab's loading flag. We don't know if it succeeded, so write only what failureData writes. */
 function endInitialReportLoadsAnsweredByLeader() {
     if (reportIDsTakenByLeader.size === 0) {
         return;
