@@ -205,6 +205,9 @@ const SENTRY_LABEL = {
         PREVIOUS: 'WiseQuoteCarousel-Previous',
         NEXT: 'WiseQuoteCarousel-Next',
     },
+    WISE_PAYMENT_SUMMARY: {
+        NOTICE_LINK: 'WisePaymentSummary-NoticeLink',
+    },
     WISE_PAYMENT_DETAILS: {
         GOT_IT: 'WisePaymentDetails-GotIt',
         DOWNLOAD_RECEIPT: 'WisePaymentDetails-DownloadReceipt',
