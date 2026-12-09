@@ -7,11 +7,11 @@ import type {Errors} from '@src/types/onyx/OnyxCommon';
 import type {Comment} from '@src/types/onyx/Transaction';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
-import type {TupleToUnion} from 'type-fest';
 
 import {isMatch, isValid} from 'date-fns';
 import {SafeString} from 'expensify-common';
 
+import {isRecord} from './ObjectUtils';
 import {getLinkedTransactionID} from './ReportActionsUtils';
 import {getReasonAndReportActionThatRequiresAttention, reasonForReportToBeInOptionList} from './ReportUtils';
 import SidebarUtils from './SidebarUtils';
@@ -92,7 +92,7 @@ const TRANSACTION_REQUIRED_PROPERTIES: Array<keyof Transaction> = ['transactionI
 
 const TRANSACTION_VIOLATION_REQUIRED_PROPERTIES: Array<keyof TransactionViolation> = ['type', 'name'] satisfies Array<keyof TransactionViolation>;
 
-function stringifyJSON(data: Record<string, unknown>) {
+function stringifyJSON(data: unknown) {
     return JSON.stringify(data, null, 6);
 }
 
@@ -112,15 +112,13 @@ function onyxDataToString(data: OnyxEntry<unknown>) {
     }
 
     if (typeof data === 'object') {
-        return stringifyJSON(data as Record<string, unknown>);
+        return stringifyJSON(data);
     }
 
     return SafeString(data);
 }
 
 type OnyxDataType = 'number' | 'object' | 'string' | 'boolean' | 'undefined';
-
-type OnyxData<T extends OnyxDataType> = (T extends 'number' ? number : T extends 'object' ? Record<string, unknown> : T extends 'boolean' ? boolean : string) | null;
 
 /**
  * Converted strings into the expected onyx data type.
@@ -130,9 +128,9 @@ type OnyxData<T extends OnyxDataType> = (T extends 'number' ? number : T extends
  * @returns conversion result of data into the expected type
  * @throws {SyntaxError} if type is object but the provided string does not represent an object
  */
-function stringToOnyxData<T extends OnyxDataType = 'string'>(data: string, type?: T): OnyxData<T> {
+function stringToOnyxData(data: string, type?: OnyxDataType): unknown {
     if (isEmptyValue(data)) {
-        return data as OnyxData<T>;
+        return data;
     }
 
     let onyxData;
@@ -142,7 +140,7 @@ function stringToOnyxData<T extends OnyxDataType = 'string'>(data: string, type?
             onyxData = Number(data);
             break;
         case 'object':
-            onyxData = parseJSON(data) as Record<string, unknown>;
+            onyxData = parseJSON(data);
             break;
         case 'boolean':
             onyxData = data === 'true';
@@ -154,7 +152,7 @@ function stringToOnyxData<T extends OnyxDataType = 'string'>(data: string, type?
             onyxData = data;
     }
 
-    return onyxData as OnyxData<T>;
+    return onyxData;
 }
 
 /**
@@ -170,7 +168,7 @@ function compareStringWithOnyxData(text: string, data: OnyxEntry<unknown>) {
     }
 
     if (typeof data === 'object') {
-        return text === stringifyJSON(data as Record<string, unknown>);
+        return text === stringifyJSON(data);
     }
 
     return text === SafeString(data);
@@ -202,7 +200,7 @@ function onyxDataToDraftData(data: OnyxEntry<Record<string, unknown>>) {
  * @param value - string representation
  * @returns whether the value is an empty value
  */
-function isEmptyValue(value: string): boolean {
+function isEmptyValue(value: unknown): boolean {
     switch (value) {
         case 'undefined':
         case 'null':
@@ -253,7 +251,7 @@ function validateDate(value: string) {
 /**
  * Validates if a string is a valid representation of an enum value.
  */
-function validateConstantEnum(value: string, constEnum: ConstantEnum) {
+function validateConstantEnum(value: unknown, constEnum: Record<string, unknown>) {
     const enumValues = Object.values(constEnum).flatMap((val) => {
         if (val && typeof val === 'object') {
             return Object.values(val).map(String);
@@ -261,7 +259,7 @@ function validateConstantEnum(value: string, constEnum: ConstantEnum) {
         return String(val);
     });
 
-    if (isEmptyValue(value) || enumValues.includes(value)) {
+    if (isEmptyValue(value) || enumValues.some((enumValue) => enumValue === value)) {
         return;
     }
 
@@ -285,20 +283,23 @@ function validateArray<T extends 'string' | 'number' | 'boolean' | Record<string
         return;
     }
 
-    const array = parseJSON(value) as unknown[];
+    const parsedArray = parseJSON(value);
 
-    if (typeof array !== 'object' || !Array.isArray(array)) {
+    if (!Array.isArray(parsedArray)) {
         throw new ArrayError(arrayType);
     }
+
+    const array: unknown[] = parsedArray;
 
     for (const element of array) {
         // Element is an object
         if (element && typeof element === 'object' && typeof arrayType === 'object') {
+            const expectedTypes: Record<string, unknown> = arrayType;
             for (const [key, val] of Object.entries(element)) {
-                const expectedType = arrayType[key as keyof typeof arrayType];
+                const expectedType = expectedTypes[key];
                 // Property is a constant enum, so we apply validateConstantEnum
-                if (typeof expectedType === 'object' && !Array.isArray(expectedType)) {
-                    validateConstantEnum(String(val), expectedType as ConstantEnum);
+                if (isRecord(expectedType)) {
+                    validateConstantEnum(String(val), expectedType);
                     continue;
                 }
                 // Expected property type is array
@@ -310,7 +311,7 @@ function validateArray<T extends 'string' | 'number' | 'boolean' | Record<string
                     continue;
                 }
                 // Property type is not one of the valid types
-                if (Array.isArray(expectedType) ? !expectedType.includes(typeof val as TupleToUnion<PropertyTypes>) : typeof val !== expectedType) {
+                if (Array.isArray(expectedType) ? !expectedType.includes(typeof val) : typeof val !== expectedType) {
                     throw new ArrayError(arrayType);
                 }
             }
@@ -345,9 +346,9 @@ function validateObject<T extends Record<string, unknown>>(value: string, type: 
           }
         : type;
 
-    const object = parseJSON(value) as ObjectType<T>;
+    const object = parseJSON(value);
 
-    if (typeof object !== 'object' || Array.isArray(object)) {
+    if (!isRecord(object)) {
         throw new ObjectError(expectedType);
     }
 
@@ -363,10 +364,10 @@ function validateObject<T extends Record<string, unknown>>(value: string, type: 
         }
     }
 
-    const tests = collectionIndexType ? (Object.values(object) as unknown as Array<Record<string, 'string' | 'number' | 'object'>>) : [object];
+    const tests: unknown[] = collectionIndexType ? Object.values(object) : [object];
 
     for (const test of tests) {
-        if (typeof test !== 'object' || Array.isArray(test)) {
+        if (!isRecord(test)) {
             throw new ObjectError(expectedType);
         }
 
@@ -377,7 +378,7 @@ function validateObject<T extends Record<string, unknown>>(value: string, type: 
             const expectedValueType = type[key];
             // val is a constant enum
             if (typeof expectedValueType === 'object') {
-                validateConstantEnum(val as string, expectedValueType);
+                validateConstantEnum(val, expectedValueType);
                 continue;
             }
             if (expectedValueType === 'array' ? !Array.isArray(val) : typeof val !== expectedValueType) {
@@ -421,7 +422,7 @@ function validateString(value: string) {
         }
     } catch (e) {
         // Only propagate error if value is a string representation of an object or array
-        if ((e as SyntaxError).cause) {
+        if (e instanceof SyntaxError && e.cause) {
             throw e;
         }
     }
@@ -794,8 +795,8 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
  * @param key - property key
  * @param value - value provided by the user
  */
-function validateReportActionDraftProperty(key: keyof ReportAction, value: string) {
-    if (REPORT_ACTION_REQUIRED_PROPERTIES.includes(key) && isEmptyValue(value)) {
+function validateReportActionDraftProperty(key: string, value: string) {
+    if (REPORT_ACTION_REQUIRED_PROPERTIES.some((property) => property === key) && isEmptyValue(value)) {
         throw SyntaxError('debug.missingValue');
     }
     switch (key) {
@@ -1480,8 +1481,8 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
     }
 }
 
-function validateTransactionViolationDraftProperty(key: keyof TransactionViolation, value: string) {
-    if (TRANSACTION_VIOLATION_REQUIRED_PROPERTIES.includes(key) && isEmptyValue(value)) {
+function validateTransactionViolationDraftProperty(key: string, value: string) {
+    if (TRANSACTION_VIOLATION_REQUIRED_PROPERTIES.some((property) => property === key) && isEmptyValue(value)) {
         throw SyntaxError('debug.missingValue');
     }
     switch (key) {
@@ -1539,7 +1540,9 @@ function validateTransactionViolationDraftProperty(key: keyof TransactionViolati
  * Validates if the ReportAction JSON that the user provided is of the expected type
  */
 function validateReportActionJSON(json: string) {
-    const parsedReportAction = parseJSON(json) as ReportAction;
+    const parsedJSON = parseJSON(json);
+    // Anything other than an object has none of the required properties, so it fails the check below
+    const parsedReportAction: Record<string, unknown> = isRecord(parsedJSON) ? parsedJSON : {};
     for (const key of REPORT_ACTION_REQUIRED_PROPERTIES) {
         if (parsedReportAction[key] !== undefined) {
             continue;
@@ -1551,23 +1554,22 @@ function validateReportActionJSON(json: string) {
     }
     for (const [key, val] of Object.entries(parsedReportAction)) {
         try {
-            if (!isEmptyValue(val as string) && REPORT_ACTION_NUMBER_PROPERTIES.includes(key as keyof ReportAction) && typeof val !== 'number') {
+            if (!isEmptyValue(val) && REPORT_ACTION_NUMBER_PROPERTIES.some((property) => property === key) && typeof val !== 'number') {
                 throw new NumberError();
             }
-            validateReportActionDraftProperty(key as keyof ReportAction, onyxDataToString(val));
+            validateReportActionDraftProperty(key, onyxDataToString(val));
         } catch (e) {
-            const {cause} = e as SyntaxError & {
-                cause: {expectedValues: string};
-            };
             throw new SyntaxError('debug.invalidProperty', {
-                cause: {propertyName: key, expectedType: cause.expectedValues},
+                cause: {propertyName: key, expectedType: e instanceof Error && isRecord(e.cause) ? e.cause.expectedValues : undefined},
             });
         }
     }
 }
 
 function validateTransactionViolationJSON(json: string) {
-    const parsedTransactionViolation = parseJSON(json) as TransactionViolation;
+    const parsedJSON = parseJSON(json);
+    // Anything other than an object has none of the required properties, so it fails the check below
+    const parsedTransactionViolation: Record<string, unknown> = isRecord(parsedJSON) ? parsedJSON : {};
     for (const key of TRANSACTION_VIOLATION_REQUIRED_PROPERTIES) {
         if (parsedTransactionViolation[key] !== undefined) {
             continue;
@@ -1579,13 +1581,10 @@ function validateTransactionViolationJSON(json: string) {
     }
     for (const [key, val] of Object.entries(parsedTransactionViolation)) {
         try {
-            validateTransactionViolationDraftProperty(key as keyof TransactionViolation, onyxDataToString(val));
+            validateTransactionViolationDraftProperty(key, onyxDataToString(val));
         } catch (e) {
-            const {cause} = e as SyntaxError & {
-                cause: {expectedValues: string};
-            };
             throw new SyntaxError('debug.invalidProperty', {
-                cause: {propertyName: key, expectedType: cause.expectedValues},
+                cause: {propertyName: key, expectedType: e instanceof Error && isRecord(e.cause) ? e.cause.expectedValues : undefined},
             });
         }
     }

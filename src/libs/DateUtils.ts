@@ -7,6 +7,7 @@ import type Locale from '@src/types/onyx/Locale';
 import type {SelectedTimezone, Timezone} from '@src/types/onyx/PersonalDetails';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
+import type {FormatOptionsWithTZ} from 'date-fns-tz';
 import type {ValueOf} from 'type-fest';
 
 import {
@@ -106,13 +107,14 @@ function getWeekStartsOn(): WeekDay {
     return CONST.WEEK_STARTS_ON;
 }
 
+/** The last day of the week for each first day of the week: the day before it, with Sunday (0) wrapping round to Saturday (6) */
+const WEEK_ENDS_ON_BY_WEEK_STARTS_ON: Record<WeekDay, WeekDay> = {0: 6, 1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5};
+
 /**
  * Get the day of the week that the week ends on
  */
 function getWeekEndsOn(): WeekDay {
-    const weekStartsOn = getWeekStartsOn();
-
-    return weekStartsOn === 0 ? 6 : ((weekStartsOn - 1) as WeekDay);
+    return WEEK_ENDS_ON_BY_WEEK_STARTS_ON[getWeekStartsOn()];
 }
 
 /**
@@ -417,6 +419,9 @@ function startCurrentDateUpdater() {
 
 function getCurrentTimezone(timezone: Timezone): Required<Timezone> {
     const automatic = timezone.automatic ?? false;
+    // The device can report any IANA name, including ones missing from TIMEZONES such as `UTC`, and today those are kept as they are.
+    // Typing them truthfully means widening `Timezone.selected`, which every timezone reader shares.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     const currentTimezone = automatic ? formatToSupportedTimezone({selected: Intl.DateTimeFormat().resolvedOptions().timeZone as SelectedTimezone}).selected : undefined;
     return {selected: currentTimezone ?? timezone.selected ?? (CONST.DEFAULT_TIME_ZONE.selected as SelectedTimezone), automatic};
 }
@@ -1359,13 +1364,13 @@ function formatToLongDate(date: Date, dateFnsLocale: DateFnsLocale | undefined):
  */
 const formatToReadableString = (date: string, dateFnsLocale: DateFnsLocale | undefined): string => formatToLongDate(parse(date, CONST.DATE.FNS_FORMAT_STRING, new Date()), dateFnsLocale);
 
-const formatInTimeZoneWithFallback: typeof formatInTimeZone = (date, timeZone, formatStr, options?) => {
+const formatInTimeZoneWithFallback = (date: Date | string | number, timeZone: SelectedTimezone, formatStr: string, options?: FormatOptionsWithTZ): string => {
     try {
         return formatInTimeZone(date, timeZone, formatStr, options);
         // On macOs and iOS devices some platform use deprecated old timezone values which results in invalid time string error.
         // Try with backward timezone values on error.
     } catch {
-        return formatInTimeZone(date, timezoneNewToBackwardMap[timeZone as SelectedTimezone], formatStr, options);
+        return formatInTimeZone(date, timezoneNewToBackwardMap[timeZone], formatStr, options);
     }
 };
 

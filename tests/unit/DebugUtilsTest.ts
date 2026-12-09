@@ -573,6 +573,17 @@ describe('DebugUtils', () => {
                 });
 
                 describe('collection index type is valid', () => {
+                    it('throws SyntaxError when a collection value is null', () => {
+                        // Given a collection whose only value is null, which used to fail with a TypeError instead of a validation error
+                        const collection = DebugUtils.onyxDataToString({a: null});
+
+                        // When the collection is validated
+                        // Then it fails like any other value that is not an object, so the Debug page can show the expected type
+                        expect(() => {
+                            DebugUtils.validateObject(collection, {foo: 'string'}, 'string');
+                        }).toThrow(new SyntaxError('debug.invalidValue'));
+                    });
+
                     describe('collection value type is not valid', () => {
                         it('throws SyntaxError', () => {
                             expect(() => {
@@ -845,6 +856,26 @@ describe('DebugUtils', () => {
                     },
                 }),
             );
+        });
+
+        it('throws SyntaxError naming the first required property when the JSON is null', () => {
+            // Given JSON that is null, which used to fail with a TypeError when its properties were read
+            // When it is validated
+            // Then it is reported as missing the first required property, like any other value that is not an object
+            expect(() => {
+                DebugUtils.validateReportActionJSON('null');
+            }).toThrow(new SyntaxError('debug.missingProperty', {cause: {propertyName: 'reportActionID'}}));
+        });
+
+        it('throws SyntaxError when a required property is empty', () => {
+            // Given a report action whose required created date is empty, which used to fail with a TypeError because that error has no expected values
+            const draftReportAction = DebugUtils.onyxDataToString({...MOCK_REPORT_ACTION, created: ''});
+
+            // When it is validated
+            // Then it is reported as an invalid property, like the other property errors
+            expect(() => {
+                DebugUtils.validateReportActionJSON(draftReportAction);
+            }).toThrow(new SyntaxError('debug.invalidProperty'));
         });
 
         it('throws SyntaxError when property is missing', () => {
