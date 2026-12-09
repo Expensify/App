@@ -107,8 +107,8 @@ function getWeekStartsOn(): WeekDay {
     return CONST.WEEK_STARTS_ON;
 }
 
-/** The last day of the week for each first day of the week: the day before it, with Sunday (0) wrapping round to Saturday (6) */
-const WEEK_ENDS_ON_BY_WEEK_STARTS_ON: Record<WeekDay, WeekDay> = {0: 6, 1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5};
+/** The last day of the week, indexed by the first day of the week: the day before it, with Sunday (0) wrapping round to Saturday (6) */
+const WEEK_ENDS_ON_BY_WEEK_STARTS_ON = [6, 0, 1, 2, 3, 4, 5] as const satisfies readonly WeekDay[];
 
 /**
  * Get the day of the week that the week ends on
