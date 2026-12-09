@@ -337,6 +337,7 @@ function SearchAutocompleteList({
                   translate,
                   getReportByID,
                   rules,
+                  bankAccountList,
               },
     );
 
@@ -352,6 +353,7 @@ function SearchAutocompleteList({
         const options = getSearchOptions({
             dateFnsLocale,
             convertToDisplayString,
+            convertToDisplayStringWithoutCurrency,
             options: {
                 reports: listOptions.reports.filter((option) => reportIDs.has(option.reportID)),
                 personalDetails: [],
@@ -387,6 +389,7 @@ function SearchAutocompleteList({
             getReportByID,
             rules,
             formatPhoneNumber,
+            bankAccountList,
         }).options;
         const optionsByReportID = new Map(options.recentReports.map((option) => [option.reportID, option]));
         serverReportsOptions = orderedReportIDs.map((reportID) => optionsByReportID.get(reportID)).filter((option): option is OptionData => !!option && !option.isSelfDM);

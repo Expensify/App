@@ -122,6 +122,7 @@ import {
     getXeroSuppliers,
     hasAccountingConnections,
     hasConfiguredRules,
+    hasSetUpCategories,
     hasDependentTags,
     hasDynamicExternalWorkflow,
     hasEligibleBankAccountShareRecipient,
@@ -174,7 +175,19 @@ import {getTagArrayFromName} from '@libs/TransactionUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {BankAccount, PersonalDetailsList, Policy, PolicyEmployeeList, PolicyTags, PolicyTagLists, Report, Transaction, TravelSettings} from '@src/types/onyx';
+import type {
+    BankAccount,
+    PersonalDetailsList,
+    Policy,
+    PolicyCategories,
+    PolicyCategory,
+    PolicyEmployeeList,
+    PolicyTags,
+    PolicyTagLists,
+    Report,
+    Transaction,
+    TravelSettings,
+} from '@src/types/onyx';
 import type {ApprovalWorkflowRule} from '@src/types/onyx/ApprovalWorkflowRules';
 import type {
     CampfireVendor,
@@ -504,7 +517,7 @@ describe('PolicyUtils', () => {
             expect(getPolicyBrickRoadIndicatorStatus(policy, false)).toBe(taxCode === 'valid' ? undefined : CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
         });
 
-        it.each(['taxOff', 'distanceTaxOff', 'distanceFeatureOff', 'member', 'dismissed', 'disabled', 'deleting', 'standardMileage', 'nonUK', 'custom'])(
+        it.each(['taxOff', 'distanceTaxOff', 'distanceFeatureOff', 'member', 'dismissed', 'disabled', 'deleting', 'adding', 'standardMileage', 'nonUK', 'custom'])(
             'does not warn for %s',
             (scenario) => {
                 // Given a policy outside the warning's eligibility rules
@@ -535,6 +548,10 @@ describe('PolicyUtils', () => {
                 }
                 if (scenario === 'deleting') {
                     rate.pendingAction = CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+                }
+                if (scenario === 'adding') {
+                    rate.pendingAction = CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD;
+                    delete rate.attributes?.taxRateExternalID;
                 }
                 if (scenario === 'standardMileage') {
                     governmentRate.sourceRateID = 'GB_2026-04-06';
@@ -4736,14 +4753,53 @@ describe('PolicyUtils', () => {
                 expect(getReimburserEmail(policy)).toBe('ach@example.com');
             });
 
-            it('should prefer policy.reimburser over achAccount.reimburser', () => {
+            it('should prefer achAccount.reimburser over policy.reimburser', () => {
+                // Given a workspace that names a payer in both fields
                 const policy = createMock<Policy>({
                     id: '1',
                     reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
                     reimburser: 'reimburser@example.com',
                     achAccount: {reimburser: 'ach@example.com'},
                 });
-                expect(getReimburserEmail(policy)).toBe('reimburser@example.com');
+
+                // When the payer is resolved
+                const reimburserEmail = getReimburserEmail(policy);
+
+                // Then achAccount.reimburser wins, because it is the field the server updates on every payer change
+                expect(reimburserEmail).toBe('ach@example.com');
+            });
+
+            it('should resolve the new payer after a payer change reaches only achAccount.reimburser', () => {
+                // Given a workspace whose payer changed after the Search page last loaded it, so only achAccount.reimburser has the new payer
+                const policy = createMock<Policy>({
+                    id: '1',
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL,
+                    reimburser: 'old-payer@example.com',
+                    achAccount: {reimburser: 'new-payer@example.com'},
+                    owner: 'owner@example.com',
+                });
+
+                // When the payer is resolved
+                const reimburserEmail = getReimburserEmail(policy);
+
+                // Then the new payer is returned, so the old payer's stale policy.reimburser doesn't keep the Pay actions
+                expect(reimburserEmail).toBe('new-payer@example.com');
+            });
+
+            it('should fall back to policy.reimburser when the policy has no achAccount', () => {
+                // Given a member's copy of the workspace, which has no achAccount because they have no payments access
+                const policy = createMock<Policy>({
+                    id: '1',
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL,
+                    reimburser: 'payer@example.com',
+                    owner: 'owner@example.com',
+                });
+
+                // When the payer is resolved
+                const reimburserEmail = getReimburserEmail(policy);
+
+                // Then policy.reimburser is used, so a payments admin who is the payer still gets the Pay action
+                expect(reimburserEmail).toBe('payer@example.com');
             });
 
             it('should fall back to the owner for manual reimbursement when no reimburser is set', () => {
@@ -5903,6 +5959,8 @@ describe('PolicyUtils', () => {
             });
         });
 
+        const bankAccount = createMock<BankAccount>({methodID: 12345, accountData: {additionalData: {policyID: '1'}}});
+
         describe('getEligibleBankAccountShareRecipientEmails', () => {
             beforeEach(() => {
                 wrapOnyxWithWaitForBatchedUpdates(Onyx);
@@ -5912,34 +5970,16 @@ describe('PolicyUtils', () => {
                 await Onyx.clear();
                 await waitForBatchedUpdatesWithAct();
             });
-            it('should return empty array if no admins in policies', async () => {
-                const bankAccountID = '1';
-                await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {
-                    1: {
-                        methodID: 12345,
-                        accountData: {
-                            additionalData: {policyID: '1'},
-                        },
-                    },
-                });
+            it('should return empty array if no admins in policies', () => {
                 const policies = {
                     '1': {...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM), pendingAction: undefined},
                     '2': {...createRandomPolicy(2, CONST.POLICY.TYPE.TEAM), pendingAction: undefined},
                 };
-                const result = getEligibleBankAccountShareRecipientEmails(policies, approverEmail, bankAccountID);
+                const result = getEligibleBankAccountShareRecipientEmails(policies, approverEmail, bankAccount);
                 expect(result).toHaveLength(0);
             });
-            it('should return array with admins from the bank account workspace', async () => {
-                const bankAccountID = '1';
+            it('should return array with admins from the bank account workspace', () => {
                 const currentUserLogin = adminEmail;
-                await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {
-                    1: {
-                        methodID: 12345,
-                        accountData: {
-                            additionalData: {policyID: '1'},
-                        },
-                    },
-                });
 
                 const policies = {
                     '1': {
@@ -5952,21 +5992,12 @@ describe('PolicyUtils', () => {
                     },
                     '2': {...createRandomPolicy(2, CONST.POLICY.TYPE.TEAM), pendingAction: undefined},
                 };
-                const result = getEligibleBankAccountShareRecipientEmails(policies, approverEmail, bankAccountID);
+                const result = getEligibleBankAccountShareRecipientEmails(policies, approverEmail, bankAccount);
                 expect(result).toHaveLength(1);
             });
-            it('should not return user with already shared bank account', async () => {
-                const bankAccountID = '1';
+            it('should not return user with already shared bank account', () => {
                 const currentUserLogin = adminEmail;
-                await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {
-                    1: {
-                        methodID: 12345,
-                        accountData: {
-                            additionalData: {policyID: '1'},
-                            sharees: [adminEmail],
-                        },
-                    },
-                });
+                const sharedBankAccount = {...bankAccount, accountData: {...bankAccount.accountData, sharees: [adminEmail]}};
 
                 const policies = {
                     '1': {
@@ -5979,20 +6010,10 @@ describe('PolicyUtils', () => {
                     },
                     '2': {...createRandomPolicy(2, CONST.POLICY.TYPE.TEAM), pendingAction: undefined},
                 };
-                const result = getEligibleBankAccountShareRecipientEmails(policies, approverEmail, bankAccountID);
+                const result = getEligibleBankAccountShareRecipientEmails(policies, approverEmail, sharedBankAccount);
                 expect(result).toHaveLength(0);
             });
-            it('should not return current user for sharing account', async () => {
-                const bankAccountID = '1';
-                await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {
-                    1: {
-                        methodID: 12345,
-                        accountData: {
-                            additionalData: {policyID: '1'},
-                        },
-                    },
-                });
-
+            it('should not return current user for sharing account', () => {
                 const policies = {
                     '1': {
                         ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
@@ -6004,7 +6025,7 @@ describe('PolicyUtils', () => {
                         },
                     },
                 };
-                const result = getEligibleBankAccountShareRecipientEmails(policies, adminEmail, bankAccountID);
+                const result = getEligibleBankAccountShareRecipientEmails(policies, adminEmail, bankAccount);
                 expect(result).toHaveLength(1);
             });
             it('should allow Payments Admins to share with and receive from members who can manage payments', () => {
@@ -6020,7 +6041,7 @@ describe('PolicyUtils', () => {
                     },
                 };
 
-                const result = getEligibleBankAccountShareRecipientEmails(policies, adminEmail, '1');
+                const result = getEligibleBankAccountShareRecipientEmails(policies, adminEmail, undefined);
 
                 expect(result).toHaveLength(1);
                 expect(result.at(0)).toBe(approverEmail);
@@ -6038,7 +6059,7 @@ describe('PolicyUtils', () => {
                     },
                 };
 
-                const result = getEligibleBankAccountShareRecipientEmails(policies, adminEmail, '1');
+                const result = getEligibleBankAccountShareRecipientEmails(policies, adminEmail, undefined);
 
                 expect(result).toHaveLength(0);
             });
@@ -6055,8 +6076,8 @@ describe('PolicyUtils', () => {
                     },
                 };
 
-                const recipients = getEligibleBankAccountShareRecipientEmails(policies, adminEmail, '1');
-                const hasEligibleRecipient = hasEligibleBankAccountShareRecipient(policies, adminEmail, '1');
+                const recipients = getEligibleBankAccountShareRecipientEmails(policies, adminEmail, undefined);
+                const hasEligibleRecipient = hasEligibleBankAccountShareRecipient(policies, adminEmail, undefined);
 
                 expect(recipients).toHaveLength(0);
                 expect(hasEligibleRecipient).toBe(false);
@@ -6073,7 +6094,7 @@ describe('PolicyUtils', () => {
                         },
                     },
                 };
-                const result = getEligibleBankAccountShareRecipientEmails(policies, adminEmail, '1');
+                const result = getEligibleBankAccountShareRecipientEmails(policies, adminEmail, undefined);
                 expect(result).toHaveLength(0);
             });
             it('should return Expensify guide when policy owner is Expensify team', () => {
@@ -6088,7 +6109,7 @@ describe('PolicyUtils', () => {
                         },
                     },
                 };
-                const result = getEligibleBankAccountShareRecipientEmails(policies, adminEmail, '1');
+                const result = getEligibleBankAccountShareRecipientEmails(policies, adminEmail, undefined);
                 expect(result).toHaveLength(1);
             });
             it('should return Expensify guide when current user is Expensify team', () => {
@@ -6103,7 +6124,7 @@ describe('PolicyUtils', () => {
                         },
                     },
                 };
-                const result = getEligibleBankAccountShareRecipientEmails(policies, 'someone@expensify.com', '1');
+                const result = getEligibleBankAccountShareRecipientEmails(policies, 'someone@expensify.com', undefined);
                 expect(result).toHaveLength(1);
             });
         });
@@ -6129,7 +6150,7 @@ describe('PolicyUtils', () => {
                         },
                     },
                 };
-                const result = hasEligibleBankAccountShareRecipient(policies, adminEmail, '1');
+                const result = hasEligibleBankAccountShareRecipient(policies, adminEmail, undefined);
                 expect(result).toBe(false);
             });
             it('should return true when there is a non-guide admin', () => {
@@ -6145,7 +6166,7 @@ describe('PolicyUtils', () => {
                         },
                     },
                 };
-                const result = hasEligibleBankAccountShareRecipient(policies, adminEmail, '1');
+                const result = hasEligibleBankAccountShareRecipient(policies, adminEmail, undefined);
                 expect(result).toBe(true);
             });
             it('should return true when the guide is on an Expensify-owned policy', () => {
@@ -6160,20 +6181,10 @@ describe('PolicyUtils', () => {
                         },
                     },
                 };
-                const result = hasEligibleBankAccountShareRecipient(policies, adminEmail, '1');
+                const result = hasEligibleBankAccountShareRecipient(policies, adminEmail, undefined);
                 expect(result).toBe(true);
             });
-            it('should return true when another admin is available in the bank account workspace', async () => {
-                const bankAccountID = '1';
-                await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {
-                    1: {
-                        methodID: 12345,
-                        accountData: {
-                            additionalData: {policyID: '1'},
-                        },
-                    },
-                });
-
+            it('should return true when another admin is available in the bank account workspace', () => {
                 const policies = {
                     '1': {
                         ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
@@ -6185,7 +6196,7 @@ describe('PolicyUtils', () => {
                         },
                     },
                 };
-                const result = hasEligibleBankAccountShareRecipient(policies, adminEmail, bankAccountID);
+                const result = hasEligibleBankAccountShareRecipient(policies, adminEmail, bankAccount);
                 expect(result).toBe(true);
             });
             it('should return true when a Payments Admin can share with another payment-capable member', () => {
@@ -6201,21 +6212,11 @@ describe('PolicyUtils', () => {
                     },
                 };
 
-                const result = hasEligibleBankAccountShareRecipient(policies, adminEmail, '1');
+                const result = hasEligibleBankAccountShareRecipient(policies, adminEmail, undefined);
 
                 expect(result).toBe(true);
             });
-            it('should return false when the user only joined another workspace as a member', async () => {
-                const bankAccountID = '1';
-                await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {
-                    1: {
-                        methodID: 12345,
-                        accountData: {
-                            additionalData: {policyID: '1'},
-                        },
-                    },
-                });
-
+            it('should return false when the user only joined another workspace as a member', () => {
                 const policies = {
                     // The bank account's own workspace - current user is the only admin, no one to share with
                     '1': {
@@ -6237,7 +6238,7 @@ describe('PolicyUtils', () => {
                         },
                     },
                 };
-                const result = hasEligibleBankAccountShareRecipient(policies, adminEmail, bankAccountID);
+                const result = hasEligibleBankAccountShareRecipient(policies, adminEmail, bankAccount);
                 expect(result).toBe(false);
             });
         });
@@ -7103,6 +7104,54 @@ describe('PolicyUtils', () => {
                     ],
                     approver: 'approver@example.com',
                 });
+            });
+        });
+
+        describe('hasSetUpCategories', () => {
+            const buildCategories = (overrides: Record<string, Partial<PolicyCategory>> = {}): PolicyCategories =>
+                Object.fromEntries(Object.values(CONST.POLICY.DEFAULT_CATEGORIES).map((name) => [name, createMock<PolicyCategory>({name, enabled: true, ...overrides[name]})]));
+
+            it('returns false when the categories are not loaded', () => {
+                // Given no categories in Onyx yet
+                // When checking whether the categories were set up
+                // Then nothing counts as set up, because there is no user action to point at
+                expect(hasSetUpCategories(undefined)).toBe(false);
+            });
+
+            it('returns false when every default category is still enabled', () => {
+                // Given the categories a new workspace is created with
+                const categories = buildCategories();
+
+                // When checking whether the categories were set up
+                // Then they are not, because the user has not changed anything yet
+                expect(hasSetUpCategories(categories)).toBe(false);
+            });
+
+            it('returns true when a default category is disabled', () => {
+                // Given the default categories with one of them turned off
+                const categories = buildCategories({[CONST.POLICY.DEFAULT_CATEGORIES.ADVERTISING]: {enabled: false}});
+
+                // When checking whether the categories were set up
+                // Then they are, because new workspaces start with every category enabled so only the user could have disabled one
+                expect(hasSetUpCategories(categories)).toBe(true);
+            });
+
+            it('returns true when a custom category exists', () => {
+                // Given the default categories plus one the user added
+                const categories = {...buildCategories(), Custom: createMock<PolicyCategory>({name: 'Custom', enabled: true})};
+
+                // When checking whether the categories were set up
+                // Then they are, because adding a category keeps completing the setup as it did before
+                expect(hasSetUpCategories(categories)).toBe(true);
+            });
+
+            it('returns false when the only disabled category is pending deletion', () => {
+                // Given the default categories where the disabled one is being deleted
+                const categories = buildCategories({[CONST.POLICY.DEFAULT_CATEGORIES.ADVERTISING]: {enabled: false, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}});
+
+                // When checking whether the categories were set up
+                // Then they are not, because a category that is going away is not part of the setup
+                expect(hasSetUpCategories(categories)).toBe(false);
             });
         });
 

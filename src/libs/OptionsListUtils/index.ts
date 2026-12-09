@@ -7,7 +7,6 @@ import type {PrivateIsArchivedMap} from '@hooks/usePrivateIsArchivedMap';
 
 import {getEnabledCategoriesCount} from '@libs/CategoryUtils';
 import getCollator from '@libs/CollatorUtils';
-import {convertToDisplayStringWithoutCurrencyForLocale, getCurrencyDecimals} from '@libs/CurrencyUtils';
 import filterArrayByMatch from '@libs/filterArrayByMatch';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {formatPhoneNumber as formatPhoneNumberPhoneUtils} from '@libs/LocalePhoneNumber';
@@ -75,6 +74,7 @@ import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {
+    BankAccountList,
     Locale,
     Login,
     OnyxInputOrEntry,
@@ -232,11 +232,13 @@ type GetAlternateTextConfig = {
     isTrackIntentUser?: boolean;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
     currentUserAccountID: number;
-    convertToDisplayStringWithoutCurrency?: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'];
+    // Only the chat preview line reads this, so builders that never render that line pass undefined.
+    convertToDisplayStringWithoutCurrency: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'] | undefined;
     currentUserLogin?: string;
     localeCompare?: LocaleContextProps['localeCompare'];
     formatPhoneNumber?: LocaleContextProps['formatPhoneNumber'];
     rules: OnyxCollection<Rule>;
+    bankAccountList?: OnyxEntry<BankAccountList>;
     splitAndTrackTransactions?: Transaction[];
 };
 
@@ -245,14 +247,6 @@ type GetAlternateTextConfig = {
  */
 function fallbackLocaleCompare(a: string, b: string): number {
     return getCollator(IntlStore.getCurrentLocale()).compare(a, b);
-}
-
-/**
- * Fallback for the non-React option builders that cannot provide the hook-bound convertToDisplayStringWithoutCurrency. Those builders never
- * render a chat preview. Every preview caller threads the context implementation from useCurrencyListActions().
- */
-function fallbackConvertToDisplayStringWithoutCurrency(amountInCents: number, currencyCode: string = CONST.CURRENCY.USD): string {
-    return convertToDisplayStringWithoutCurrencyForLocale(IntlStore.getCurrentLocale(), amountInCents, currencyCode, getCurrencyDecimals);
 }
 
 /**
@@ -283,6 +277,7 @@ function getAlternateText(
         localeCompare,
         formatPhoneNumber,
         rules,
+        bankAccountList,
         splitAndTrackTransactions,
     }: GetAlternateTextConfig,
 ) {
@@ -294,7 +289,9 @@ function getAlternateText(
 
     const forcePolicyName = forcePolicyNamePreview && ((option.isPolicyExpenseChat ?? false) || isAdminRoom || isAnnounceRoom);
     if (showChatPreviewLine && !forcePolicyName) {
-        if (report) {
+        // Every caller that renders a report's chat preview passes convertToDisplayStringWithoutCurrency. Only the option builders that
+        // have no report or turn the preview off pass undefined, so this check never hides a preview the user should see.
+        if (report && convertToDisplayStringWithoutCurrency) {
             const oneTransactionThreadReportID = transactionThreadIDs?.[report.reportID];
             const {lastAction, lastActionReport, movedFromReport, movedToReport} = resolveLastActionContext(
                 report,
@@ -333,8 +330,9 @@ function getAlternateText(
                 formatPhoneNumber: formatPhoneNumber ?? formatPhoneNumberPhoneUtils,
                 dateFnsLocale,
                 convertToDisplayString,
-                convertToDisplayStringWithoutCurrency: convertToDisplayStringWithoutCurrency ?? fallbackConvertToDisplayStringWithoutCurrency,
+                convertToDisplayStringWithoutCurrency,
                 rules,
+                bankAccountList,
                 lastActionTransaction: splitOrTrackTransactionID ? splitAndTrackTransactions?.find((transaction) => transaction.transactionID === splitOrTrackTransactionID) : undefined,
             });
         }
@@ -399,7 +397,8 @@ type CreateOptionParams = {
     visibleReportActionsData?: VisibleReportActionsDerivedValue;
     translate?: LocalizedTranslate;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
-    convertToDisplayStringWithoutCurrency?: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'];
+    // Only the chat preview line reads this, so builders that never render that line pass undefined.
+    convertToDisplayStringWithoutCurrency: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'] | undefined;
     isTrackIntentUser?: boolean;
     conciergeReportID: string | undefined;
     // TODO: Remove optional (?) once all callers pass sortedActions. Refactor issue: https://github.com/Expensify/App/issues/66381
@@ -657,6 +656,8 @@ function getReportOption({
     const option = createOption({
         dateFnsLocale,
         convertToDisplayString,
+        // Passing convertToDisplayStringWithoutCurrency as undefined is intentional, these options are static (`showChatPreviewLine: false`), so the chat preview that reads it is never built.
+        convertToDisplayStringWithoutCurrency: undefined,
         accountIDs: visibleParticipantAccountIDs,
         personalDetails: personalDetails ?? {},
         report: !isEmptyObject(report) ? report : undefined,
@@ -742,6 +743,8 @@ function getReportDisplayOption({
     const option = createOption({
         dateFnsLocale,
         convertToDisplayString,
+        // Passing convertToDisplayStringWithoutCurrency as undefined is intentional, these options are static (`showChatPreviewLine: false`), so the chat preview that reads it is never built.
+        convertToDisplayStringWithoutCurrency: undefined,
         accountIDs: visibleParticipantAccountIDs,
         personalDetails: personalDetails ?? {},
         report: !isEmptyObject(report) ? report : undefined,
@@ -820,6 +823,8 @@ function getPolicyExpenseReportOption(
     const option = createOption({
         dateFnsLocale,
         convertToDisplayString,
+        // Passing convertToDisplayStringWithoutCurrency as undefined is intentional, a policy expense chat option never builds the chat preview line that reads it.
+        convertToDisplayStringWithoutCurrency: undefined,
         accountIDs: visibleParticipantAccountIDs,
         personalDetails: personalDetails ?? {},
         report: !isEmptyObject(expenseReport) ? expenseReport : null,
@@ -1039,6 +1044,8 @@ function processReport(
             ...createOption({
                 dateFnsLocale,
                 convertToDisplayString,
+                // Passing convertToDisplayStringWithoutCurrency as undefined is intentional, the base option list is built without the chat preview line. prepareReportOptionsForDisplay rebuilds the alternate text with the caller's implementation.
+                convertToDisplayStringWithoutCurrency: undefined,
                 accountIDs,
                 personalDetails,
                 report,
@@ -1163,6 +1170,8 @@ function buildFullOption(
         ...createOption({
             dateFnsLocale,
             convertToDisplayString,
+            // Passing convertToDisplayStringWithoutCurrency as undefined is intentional, personal detail options show the login instead of a chat preview line.
+            convertToDisplayStringWithoutCurrency: undefined,
             accountIDs: [accountID],
             personalDetails,
             report,
@@ -1507,7 +1516,7 @@ type CreateOptionFromReportParams = {
     visibleReportActionsData?: VisibleReportActionsDerivedValue;
     isTrackIntentUser?: boolean;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
-    convertToDisplayStringWithoutCurrency?: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'];
+    convertToDisplayStringWithoutCurrency: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'];
     pendingDeleteMemberAccountIDs: string[] | undefined;
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
 };
@@ -1928,6 +1937,8 @@ function getUserToInviteOption({
     const userToInvite = createOption({
         dateFnsLocale,
         convertToDisplayString,
+        // Passing convertToDisplayStringWithoutCurrency as undefined is intentional, the invite option has no report, so there is no chat preview to build.
+        convertToDisplayStringWithoutCurrency: undefined,
         accountIDs: [optimisticAccountID],
         personalDetails: personalDetailsExtended,
         report: null,
@@ -2212,7 +2223,7 @@ function prepareReportOptionsForDisplay(
     config: GetValidReportsConfig & {
         translate: LocalizedTranslate;
         convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
-        convertToDisplayStringWithoutCurrency?: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'];
+        convertToDisplayStringWithoutCurrency: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'];
         dateFnsLocale: DateFnsLocale | undefined;
         currentUserAccountID: number;
         currentUserLogin?: string;
@@ -2220,6 +2231,7 @@ function prepareReportOptionsForDisplay(
         formatPhoneNumber?: LocaleContextProps['formatPhoneNumber'];
         transactionThreadIDs?: Record<string, string | undefined>;
         lastActions: Record<string, ReportAction> | undefined;
+        bankAccountList?: OnyxEntry<BankAccountList>;
     },
     conciergeReportID: string | undefined,
     sortedActions: Record<string, ReportAction[]> | undefined,
@@ -2252,6 +2264,7 @@ function prepareReportOptionsForDisplay(
         formatPhoneNumber,
         transactionThreadIDs,
         lastActions,
+        bankAccountList,
         splitAndTrackTransactions,
     } = config;
 
@@ -2282,6 +2295,7 @@ function prepareReportOptionsForDisplay(
         localeCompare,
         formatPhoneNumber,
         translate,
+        bankAccountList,
     ]);
 
     for (let i = 0; i < options.length; i++) {
@@ -2331,6 +2345,7 @@ function prepareReportOptionsForDisplay(
                     localeCompare,
                     formatPhoneNumber,
                     rules,
+                    bankAccountList,
                     splitAndTrackTransactions,
                 },
             ),
@@ -2434,6 +2449,7 @@ function getValidOptions(
         sortedActions,
         transactionThreadIDs,
         lastActions,
+        bankAccountList,
         currentUserLogin,
         localeCompare,
         isTrackIntentUser,
@@ -2575,6 +2591,7 @@ function getValidOptions(
                     formatPhoneNumber,
                     transactionThreadIDs,
                     lastActions,
+                    bankAccountList,
                 },
                 conciergeReportID,
                 sortedActions,
@@ -2609,6 +2626,7 @@ function getValidOptions(
                 formatPhoneNumber,
                 transactionThreadIDs,
                 lastActions,
+                bankAccountList,
             },
             conciergeReportID,
             sortedActions,
@@ -2639,6 +2657,7 @@ function getValidOptions(
                 formatPhoneNumber,
                 transactionThreadIDs,
                 lastActions,
+                bankAccountList,
             },
             conciergeReportID,
             sortedActions,
@@ -2790,7 +2809,7 @@ function getValidOptions(
 type SearchOptionsConfig = {
     dateFnsLocale: DateFnsLocale | undefined;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
-    convertToDisplayStringWithoutCurrency?: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'];
+    convertToDisplayStringWithoutCurrency: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'];
     options: OptionList;
     draftComments: OnyxCollection<string>;
     isDefaultRoomsBetaEnabled?: boolean;
@@ -2826,6 +2845,7 @@ type SearchOptionsConfig = {
     /** @see GetValidReportsConfig['getReportByID'] */
     getReportByID: GetOptionsConfig['getReportByID'];
     rules: OnyxCollection<Rule>;
+    bankAccountList?: OnyxEntry<BankAccountList>;
 };
 
 /**
@@ -2869,6 +2889,7 @@ function getSearchOptions({
     convertToDisplayString,
     convertToDisplayStringWithoutCurrency,
     rules,
+    bankAccountList,
 }: SearchOptionsConfig): OptionsResult {
     const optionList = getValidOptions(
         options,
@@ -2915,6 +2936,7 @@ function getSearchOptions({
             excludeFromSuggestionsOnly,
             isTrackIntentUser,
             getReportByID,
+            bankAccountList,
         },
         {translate, formatPhoneNumber},
         rules,

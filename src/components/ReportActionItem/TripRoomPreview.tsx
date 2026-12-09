@@ -207,7 +207,7 @@ function TripRoomPreview({action, containerStyles, isHovered = false}: TripRoomP
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const {translate, dateFnsLocale} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
-    const {anchor: contextMenuAnchorRef, shouldDisplayContextMenu = true, originalReportID} = useShowContextMenuState();
+    const {anchor: contextMenuAnchorRef, shouldDisplayContextMenu = true, originalReportID, isInSidePanel} = useShowContextMenuState();
     const {checkIfContextMenuActive} = useShowContextMenuActions();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
 
@@ -283,7 +283,7 @@ function TripRoomPreview({action, containerStyles, isHovered = false}: TripRoomP
                         if (!shouldDisplayContextMenu) {
                             return;
                         }
-                        showContextMenuForReport(event, contextMenuAnchorRef, chatReportID, action, checkIfContextMenuActive, originalReportID);
+                        showContextMenuForReport(event, contextMenuAnchorRef, chatReportID, action, checkIfContextMenuActive, originalReportID, isInSidePanel);
                     }}
                     shouldUseHapticsOnLongPress
                     sentryLabel={CONST.SENTRY_LABEL.TRIP_ROOM_PREVIEW.CARD}
