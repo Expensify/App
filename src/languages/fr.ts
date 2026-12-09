@@ -7540,6 +7540,8 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
             csvColumnLimit: 'Limite',
             noCardFeedsAvailable: 'Aucun flux de carte disponible',
             noCardFeedsAvailableDescription: 'Aucun flux de carte n’est disponible pour cet espace de travail.',
+            addCardFeed: 'Ajouter un flux de cartes',
+            shareCardFeedPrompt: 'Confirmez que vous souhaitez partager ce flux de carte et ces transactions avec les administrateurs de cet espace de travail.',
         },
         categories: {
             deleteCategories: 'Supprimer des catégories',

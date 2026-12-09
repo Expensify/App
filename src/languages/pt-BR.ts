@@ -7475,6 +7475,8 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
             csvColumnLimit: 'Limite',
             noCardFeedsAvailable: 'Nenhum feed de cartão disponível',
             noCardFeedsAvailableDescription: 'Não há feeds de cartão disponíveis para este workspace.',
+            addCardFeed: 'Adicionar feed do cartão',
+            shareCardFeedPrompt: 'Confirme que você quer compartilhar este feed de cartão e as transações com os administradores deste workspace.',
         },
         categories: {
             deleteCategories: 'Excluir categorias',
