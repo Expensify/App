@@ -430,6 +430,25 @@ describe('Issue card shipping steps', () => {
             expect(screen.getByText(TestHelper.translateLocal('workspace.card.issueNewCard.promptCardholder'))).toBeOnTheScreen();
         });
 
+        it('shows the name the admin entered as the cardholder, or the member when the cardholder is prompted', async () => {
+            // Given an admin who entered a name and address for the card
+            await setFlow({...confirmationFlow, data: {...confirmationFlow.data, shippingAddress: {...shippingAddress, phoneNumber: '+14155550123'}}});
+            const {unmount} = renderStep(ConfirmationStep);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the cardholder row shows that name, since it's the name the card ships under
+            expect(screen.getByText('Zany Smith')).toBeOnTheScreen();
+            unmount();
+
+            // Given an admin who prompted the cardholder
+            await setFlow(confirmationFlow);
+            renderStep(ConfirmationStep);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the cardholder row shows the member
+            expect(screen.getByText('zany@example.com')).toBeOnTheScreen();
+        });
+
         it('keeps Issue card disabled and explains why until there is a phone number', async () => {
             // Given an admin who entered an address for a cardholder without a phone number, then went back without entering one
             await setFlow({...confirmationFlow, data: {...confirmationFlow.data, shippingAddress}});
