@@ -2310,8 +2310,12 @@ function getLatestConciergeFeedbackActionID(
     return latestComment.reportActionID;
 }
 
-/** Concierge's welcome message comes before anything the user did, so only a comment that follows someone else's action is an answer to rate */
+/** Concierge's welcome message comes before anything the user did, so only a Concierge comment that follows someone else's action is an answer to rate */
 function isAnswer(comment: ReportAction, reportActions: ReportAction[]): boolean {
+    if (comment.actorAccountID !== CONST.ACCOUNT_ID.CONCIERGE) {
+        return true;
+    }
+
     return reportActions.some(
         (action) =>
             action.created < comment.created && action.actorAccountID !== comment.actorAccountID && !isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.CREATED) && !isDeletedAction(action),
