@@ -405,6 +405,28 @@ describe('TextInputFilterContent', () => {
         expect(mockKeyboardShortcut).toHaveBeenCalledTimes(1);
     });
 
+    it('applies the same value again in the compact path, where controls under the input can change what is applied', () => {
+        // Given a compact filter whose content applies extra state through onChange, as the merchant match type does.
+        const onChange = jest.fn<void, [string | undefined, boolean]>();
+        render(
+            <TextInputFilterContent
+                sentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_SAVE_BUTTON}
+                baseFilterKey={CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT}
+                value="Coffee"
+                isNegated={false}
+                onChange={onChange}
+            />,
+        );
+
+        // When the same value is confirmed twice, as after changing only the match type.
+        fireEvent.press(screen.getByTestId('confirm-button'));
+        fireEvent.press(screen.getByTestId('confirm-button'));
+
+        // Then each confirm applies, so the changed match type reaches the search.
+        expect(onChange).toHaveBeenCalledTimes(2);
+        expect(onChange).toHaveBeenLastCalledWith('Coffee', false);
+    });
+
     describe.each([
         ['RHP', TextInputFilterContentFillHeight],
         ['popup', TextInputFilterContent],

@@ -11,6 +11,7 @@ import type {
     RequestContactMethodValidateCodeParams,
     ResendValidateCodeParams,
     RevokeDeviceParams,
+    SetAlertContactMethodParams,
     SetContactMethodAsDefaultParams,
     SetNameValuePairParams,
     SetPersonalExpenseRulesParams,
@@ -67,6 +68,7 @@ import type {OnyxKey} from 'react-native-onyx/dist/types';
 import type {ValueOf} from 'type-fest';
 
 import {isBefore} from 'date-fns';
+import {Str} from 'expensify-common';
 import debounce from 'lodash/debounce';
 import Onyx from 'react-native-onyx';
 
@@ -345,9 +347,8 @@ function requestEmailUnblock() {
 /**
  * Delete a specific contact method
  * @param contactMethod - the contact method being deleted
- * @param loginList
  */
-function deleteContactMethod(contactMethod: string, loginList: Record<string, Login>, backTo?: string) {
+function deleteContactMethod(contactMethod: string, loginList: Record<string, Login>) {
     const oldLoginData = loginList[contactMethod];
     const loginKey = getExpensifyLoginKey(contactMethod);
 
@@ -396,7 +397,6 @@ function deleteContactMethod(contactMethod: string, loginList: Record<string, Lo
     const parameters: DeleteContactMethodParams = {partnerUserID: contactMethod};
 
     API.write(WRITE_COMMANDS.DELETE_CONTACT_METHOD, parameters, {optimisticData, successData, failureData});
-    Navigation.goBack(createDynamicRoute(DYNAMIC_ROUTES.CONTACT_METHODS.path, backTo));
 }
 
 /**
@@ -438,6 +438,17 @@ function clearContactMethodErrors(contactMethod: string, fieldName: string) {
             pendingFields: {
                 [fieldName]: null,
             },
+        },
+    });
+}
+
+/**
+ * Dismisses a contact method's errors for the given fields, leaving any pending request on those fields in place.
+ */
+function dismissContactMethodError(contactMethod: string, fieldNames: readonly string[]) {
+    Onyx.merge(ONYXKEYS.LOGINS, {
+        [getExpensifyLoginKey(contactMethod)]: {
+            errorFields: Object.fromEntries(fieldNames.map((fieldName) => [fieldName, null])),
         },
     });
 }
@@ -1080,6 +1091,80 @@ function togglePlatformMute(platform: Platform, mutedPlatforms: Partial<Record<P
 }
 
 /**
+ * Sets the contact method that gets action-required notifications, once the server has checked the magic code sent to the default contact method.
+ *
+ * @param contactMethod - partnerUserID of a validated contact method on the account
+ * @param validateCode - the magic code sent to the default contact method
+ * @param defaultContactMethod - the account's default contact method
+ * @param previousAlertContactMethod - the contact method that gets alerts now
+ */
+function setAlertContactMethod(contactMethod: string, validateCode: string, defaultContactMethod: string | undefined, previousAlertContactMethod: string | undefined) {
+    const loginKey = getExpensifyLoginKey(contactMethod);
+    // Logins match case-insensitively, the same way Auth matches them
+    const isSameLogin = (login: string | undefined) => !!login && Str.caseInsensitiveEquals(login, contactMethod);
+    // Pattern C: only set a pending indicator optimistically, because the server can reject the magic code
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.LOGINS>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.LOGINS,
+            value: {
+                [loginKey]: {
+                    pendingFields: {
+                        alertLogin: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                    },
+                    errorFields: {
+                        alertLogin: null,
+                    },
+                },
+            },
+        },
+    ];
+
+    // The default contact method is never flagged, so alerts keep following the default if it changes later
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.LOGINS>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.LOGINS,
+            value: {
+                ...(previousAlertContactMethod && !isSameLogin(previousAlertContactMethod)
+                    ? {[getExpensifyLoginKey(previousAlertContactMethod)]: {additionalData: {isAlertLogin: null}}}
+                    : {}),
+                [loginKey]: {
+                    additionalData: {
+                        isAlertLogin: isSameLogin(defaultContactMethod) ? null : true,
+                    },
+                    pendingFields: {
+                        alertLogin: null,
+                    },
+                },
+            },
+        },
+    ];
+
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.LOGINS>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.LOGINS,
+            value: {
+                [loginKey]: {
+                    pendingFields: {
+                        alertLogin: null,
+                    },
+                    errorFields: {
+                        // The lowest key, so a specific error from the server, like an incorrect magic code, is the one shown
+                        alertLogin: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('contacts.genericFailureMessages.setAlertContactMethod', 0),
+                    },
+                },
+            },
+        },
+    ];
+
+    const parameters: SetAlertContactMethodParams = {partnerUserID: contactMethod, validateCode};
+
+    API.write(WRITE_COMMANDS.SET_ALERT_CONTACT_METHOD, parameters, {optimisticData, successData, failureData});
+}
+
+/**
  * Clear the data about a screen share request from Onyx.
  */
 function clearScreenShareRequest() {
@@ -1166,6 +1251,10 @@ function setContactMethodAsDefault(
                 [loginKey]: {
                     pendingFields: {
                         defaultLogin: null,
+                    },
+                    // Auth clears the flag on a login that becomes the default, since alerts follow the default when nothing is flagged
+                    additionalData: {
+                        isAlertLogin: null,
                     },
                 },
             },
@@ -2190,6 +2279,7 @@ export {
     requestEmailUnblock,
     deleteContactMethod,
     clearContactMethodErrors,
+    dismissContactMethodError,
     clearContactMethod,
     addNewContactMethod,
     validateSecondaryLogin,
@@ -2200,6 +2290,7 @@ export {
     updateChatPriorityMode,
     setActiveServer,
     togglePlatformMute,
+    setAlertContactMethod,
     joinScreenShare,
     clearScreenShareRequest,
     generateStatementPDF,

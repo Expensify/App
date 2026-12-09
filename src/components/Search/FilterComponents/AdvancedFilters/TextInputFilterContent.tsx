@@ -49,7 +49,10 @@ type TextInputFilterContentFillHeightProps = TextInputFilterContentProps & {
     shouldUseWebViewportHeightFallback?: boolean;
 };
 
-type TextInputFilterStateProps = Pick<TextInputFilterContentProps, 'baseFilterKey' | 'value' | 'isNegated' | 'autoFocus' | 'onChange'>;
+type TextInputFilterStateProps = Pick<TextInputFilterContentProps, 'baseFilterKey' | 'value' | 'isNegated' | 'autoFocus' | 'onChange'> & {
+    /** Skips a submit that would apply the same value and negation as the last one, for a variant whose input and Confirm button can both submit on one Enter */
+    shouldSkipRepeatedSubmit?: boolean;
+};
 
 type TextInputFilterInputOptions = {
     autoGrowHeight?: boolean;
@@ -67,7 +70,7 @@ function shouldTextFilterGrow(baseFilterKey: TextInputFilterContentProps['baseFi
     return baseFilterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.DESCRIPTION || baseFilterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.TITLE;
 }
 
-function useTextInputFilterState({baseFilterKey, value: initialValue, isNegated: initialIsNegated, autoFocus, onChange}: TextInputFilterStateProps) {
+function useTextInputFilterState({baseFilterKey, value: initialValue, isNegated: initialIsNegated, autoFocus, onChange, shouldSkipRepeatedSubmit = false}: TextInputFilterStateProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const [value, setValue] = useState(initialValue);
@@ -81,14 +84,21 @@ function useTextInputFilterState({baseFilterKey, value: initialValue, isNegated:
 
     // On native, a hardware Enter in the growing input reaches both its submit handler and the Confirm button's Enter shortcut. Apply a value
     // only once, so a page that goes back on apply does not go back twice. A content that stays mounted can still apply after an edit.
+    // Only the growing variant submits from its input. A compact content can apply state that lives outside this hook, such as the merchant
+    // match type, so it must apply the same value again.
     const lastAppliedRef = useRef<{value: string | undefined; isNegated: boolean} | null>(null);
 
     const submit = () => {
-        const lastApplied = lastAppliedRef.current;
-        if (error || (lastApplied?.value === normalizedValue && lastApplied?.isNegated === isNegated)) {
+        if (error) {
             return;
         }
-        lastAppliedRef.current = {value: normalizedValue, isNegated};
+        if (shouldSkipRepeatedSubmit) {
+            const lastApplied = lastAppliedRef.current;
+            if (lastApplied?.value === normalizedValue && lastApplied?.isNegated === isNegated) {
+                return;
+            }
+            lastAppliedRef.current = {value: normalizedValue, isNegated};
+        }
         onChange(normalizedValue, isNegated);
     };
 
@@ -226,6 +236,7 @@ function TextInputFilterContentFillHeight({
         isNegated: initialIsNegated,
         autoFocus,
         onChange,
+        shouldSkipRepeatedSubmit: true,
     });
 
     return (
