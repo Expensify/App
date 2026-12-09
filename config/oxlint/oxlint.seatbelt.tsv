@@ -1580,7 +1580,6 @@
 "../../tests/ui/TagSelectorTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	5
 "../../tests/ui/TalkToHumanPageTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	4
 "../../tests/ui/UnreadIndicatorsTest.tsx"	"no-restricted-imports"	1
-"../../tests/ui/WorkArrangementPageTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/ui/WorkspaceInviteMessageDEWApproverRowTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/ui/WorkspaceInviteMessageFastEditSaveTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/ui/WorkspaceInvoiceVBASectionTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
