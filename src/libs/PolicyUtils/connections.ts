@@ -90,9 +90,7 @@ function hasIntegrationAutoSync(policy: Policy | undefined, connectedIntegration
 }
 
 function hasUnsupportedIntegration(policy: Policy | undefined) {
-    // Unsupported integrations are not part of the Connections type, so connections are looked up by any name here
-    const connections: Record<string, unknown> | undefined = policy?.connections;
-    return Object.values(CONST.POLICY.CONNECTIONS.UNSUPPORTED_NAMES).some((integration) => !!connections?.[integration]);
+    return Object.values(CONST.POLICY.CONNECTIONS.UNSUPPORTED_NAMES).some((integration) => !!policy?.connections?.[integration]);
 }
 
 function hasSupportedOnlyOnOldDotIntegration(policy: Policy | undefined) {
