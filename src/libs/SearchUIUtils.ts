@@ -221,7 +221,6 @@ import {
     getTransactionDisplayAmount,
     getTransactionPolicyConvertedDisplayAmount,
     hasHeldExpenses,
-    hasInvoiceReports,
     hasReportBeenRejectedToSubmitter,
     isAllowedToApproveExpenseReport as isAllowedToApproveExpenseReportUtils,
     isApproverAllowedToApprove,
@@ -980,6 +979,8 @@ function getSuggestedSearchesVisibility(
             [CONST.SEARCH.SEARCH_KEYS.VIOLATIONS_BY_SUBMITTER]: shouldShowViolationsBySubmitterSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.SPEND_OVER_TIME]: shouldShowSpendOverTimeSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.TRIPS]: shouldShowTripsSuggestion,
+            // The Invoices search lists only invoices the current user sent, so a user who only receives them doesn't see it.
+            [CONST.SEARCH.SEARCH_KEYS.INVOICES]: canSendInvoice(policies, currentUserEmail),
         },
         hasEligibleGroupPolicies,
         shouldShowExpensifyCard: shouldShowExpensifyCardSuggestion,
@@ -5359,6 +5360,7 @@ const SEARCH_TYPE_MENU_TAB_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearchK
     [CONST.SEARCH.SEARCH_KEYS.SPEND_OVER_TIME]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.SPEND_OVER_TIME,
     [CONST.SEARCH.SEARCH_KEYS.VIOLATIONS_BY_SUBMITTER]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.VIOLATIONS_BY_SUBMITTER,
     [CONST.SEARCH.SEARCH_KEYS.TRIPS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TRIPS,
+    [CONST.SEARCH.SEARCH_KEYS.INVOICES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.INVOICES,
 };
 
 /** Saved searches share one label, because their keys come from user data. */
@@ -5387,6 +5389,7 @@ const SEARCH_TYPE_MENU_ITEM_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearch
     [CONST.SEARCH.SEARCH_KEYS.SPEND_OVER_TIME]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.SPEND_OVER_TIME,
     [CONST.SEARCH.SEARCH_KEYS.VIOLATIONS_BY_SUBMITTER]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.VIOLATIONS_BY_SUBMITTER,
     [CONST.SEARCH.SEARCH_KEYS.TRIPS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TRIPS,
+    [CONST.SEARCH.SEARCH_KEYS.INVOICES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.INVOICES,
 };
 
 /** Saved searches share one label, because their keys come from user data. */
@@ -5537,6 +5540,8 @@ const insightsPageMenuKeys = new Set<SearchKey>([...SPEND_INSIGHT_KEYS, CONST.SE
 
 const travelApprovalMenuKeys = new Set<SearchKey>([CONST.SEARCH.SEARCH_KEYS.TRIPS]);
 
+const flatNavOnlyMenuKeys = new Set<SearchKey>([CONST.SEARCH.SEARCH_KEYS.INVOICES]);
+
 type TypeMenuSectionsParams = {
     currentUserEmail: string | undefined;
     currentUserAccountID: number | undefined;
@@ -5643,6 +5648,14 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         if (expenseReportsSection.menuItems.length > 0) {
             typeMenuSections.push(expenseReportsSection);
         }
+    }
+
+    // Only users who can send invoices get this section, since type:invoice returns only sent invoices
+    if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.INVOICES]) {
+        typeMenuSections.push({
+            translationPath: 'search.tabs.invoices',
+            menuItems: [suggestedSearches[CONST.SEARCH.SEARCH_KEYS.INVOICES]],
+        });
     }
 
     // Travel section
@@ -5782,6 +5795,16 @@ function omitInsightsPageMenuItems(sections: SearchTypeMenuSection[]): SearchTyp
 /** Removes the Travel items for users without the TravelApproval beta */
 function omitTravelApprovalMenuItems(sections: SearchTypeMenuSection[]): SearchTypeMenuSection[] {
     return omitMenuItems(sections, travelApprovalMenuKeys);
+}
+
+/** Removes the items that exist only for the flatNav beta */
+function omitFlatNavOnlyMenuItems(sections: SearchTypeMenuSection[]): SearchTypeMenuSection[] {
+    return omitMenuItems(sections, flatNavOnlyMenuKeys);
+}
+
+/** Whether the search exists only for the flatNav beta */
+function isFlatNavOnlySearchKey(searchKey: SearchKey): boolean {
+    return flatNavOnlyMenuKeys.has(searchKey);
 }
 
 /**
@@ -6113,7 +6136,11 @@ function getViolationsForTransaction(
     return formatTransactionViolationNames(getViolationNamesForTransaction(reportActions, transactionID, has), translate);
 }
 
-function getTypeOptions(translate: LocalizedTranslate, policies: OnyxCollection<OnyxTypes.Policy>, currentUserLogin?: string) {
+/**
+ * @param hasSentInvoiceReport - Keeps the invoice option for a user who sent invoices but can't send them anymore, so they
+ * can still filter for the invoices they sent. Received invoices don't count, since a `type:invoice` search never returns them.
+ */
+function getTypeOptions(translate: LocalizedTranslate, policies: OnyxCollection<OnyxTypes.Policy>, currentUserLogin?: string, hasSentInvoiceReport = false) {
     const typeOptions: Array<SingleSelectItem<SearchDataTypes>> = [
         {text: translate('common.expense'), value: CONST.SEARCH.DATA_TYPES.EXPENSE},
         {text: translate('common.expenseReport'), value: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT},
@@ -6122,7 +6149,7 @@ function getTypeOptions(translate: LocalizedTranslate, policies: OnyxCollection<
         {text: translate('common.trip'), value: CONST.SEARCH.DATA_TYPES.TRIP},
         {text: translate('common.task'), value: CONST.SEARCH.DATA_TYPES.TASK},
     ];
-    const shouldHideInvoiceOption = !canSendInvoice(policies, currentUserLogin) && !hasInvoiceReports();
+    const shouldHideInvoiceOption = !hasSentInvoiceReport && !canSendInvoice(policies, currentUserLogin);
 
     // Remove the invoice option if the user is not allowed to send invoices
     return shouldHideInvoiceOption ? typeOptions.filter((typeOption) => typeOption.value !== CONST.SEARCH.DATA_TYPES.INVOICE) : typeOptions;
@@ -8865,6 +8892,8 @@ export {
     createTypeMenuSections,
     omitInsightsPageMenuItems,
     omitTravelApprovalMenuItems,
+    omitFlatNavOnlyMenuItems,
+    isFlatNavOnlySearchKey,
     formatBadgeText,
     getSectionBadgeText,
     getItemBadgeText,

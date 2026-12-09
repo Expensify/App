@@ -4144,6 +4144,10 @@ ${amount} para ${merchant} - ${date}`,
             incorrectSecurityCode: 'Código de seguridad incorrecto o no válido. Inténtalo de nuevo o solicita un código nuevo.',
             pleaseFillTwoFactorAuth: 'Por favor, introduce tu código de autenticación de dos factores.',
         },
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: 'Solicita un nuevo código en 1 segundo',
+            other: `Solicita un código nuevo en ${count} segundos`,
+        }),
     },
     passwordForm: {
         pleaseFillOutAllFields: 'Por favor, completa todos los campos',
@@ -10957,6 +10961,12 @@ ${reportName}`,
         removedMaxExpenseAge: (oldValue) => `eliminó la antigüedad máxima del gasto (anteriormente "${oldValue}" días)`,
         updateDefaultBillable: (oldValue, newValue) => `actualizó "Volver a facturar gastos a clientes" a "${newValue}" (previamente "${oldValue}")`,
         updateDefaultReimbursable: (oldValue, newValue) => `actualizó "Valor predeterminado para gastos en efectivo" a "${newValue}" (previamente "${oldValue}")`,
+        updateSecondSemiMonthlyOffset: (oldValue, newValue) => {
+            if (!oldValue) {
+                return `establecer la segunda fecha de envío del informe semimensual a "${newValue}"`;
+            }
+            return `actualizar la segunda fecha de envío del informe semimensual a "${newValue}" (previamente "${oldValue}")`;
+        },
         updateMonthlyOffset: (oldValue, newValue) => {
             if (!oldValue) {
                 return `establecer la fecha de envío del informe mensual a "${newValue}"`;
@@ -11500,6 +11510,7 @@ ${reportName}`,
             violationsBySubmitter: 'Infracciones por remitente',
             travel: 'Viajes',
             trips: 'Viajes',
+            invoices: 'Facturas',
             monthEndClose: 'Cierre de fin de mes',
         },
         resultsAreLimited: 'Los resultados de búsqueda están limitados.',

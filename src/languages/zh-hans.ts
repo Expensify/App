@@ -4017,6 +4017,10 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             incorrectSecurityCode: '安全码不正确或无效。请重试或请求新代码。',
             pleaseFillTwoFactorAuth: '请输入您的双重身份验证代码',
         },
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: '1 秒后可重新获取验证码',
+            other: `${count} 秒后可再次请求验证码`,
+        }),
     },
     passwordForm: {
         pleaseFillOutAllFields: '请填写所有字段',
@@ -10466,6 +10470,12 @@ ${reportName}`,
         deleteReportField: ({fieldType, fieldName}: {fieldType: string; fieldName?: string}) => `已移除 ${fieldType} 报告字段“${fieldName}”`,
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `已将“禁止自我审批”更新为“${newValue === 'true' ? '已启用' : '已禁用'}”（之前为“${oldValue === 'true' ? '已启用' : '已禁用'}”）`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `将每月两次的报告提交安排中的第二次提交日期设置为“${newValue}”`;
+            }
+            return `将每月两次的报告提交安排中的第二次提交日期更新为“${newValue}”（之前为“${oldValue}”）`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `将月度报告提交日期设置为“${newValue}”`;
@@ -11439,6 +11449,7 @@ ${reportName}`,
             violationsBySubmitter: '提交人违规',
             travel: '差旅',
             trips: '行程',
+            invoices: '发票',
             monthEndClose: '月末关账',
         },
         mergeReports: {
