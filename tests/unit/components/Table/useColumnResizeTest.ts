@@ -6,6 +6,7 @@ import {
     RESIZE_INDICATOR_HEIGHT_VARIABLE,
     RESIZE_INDICATOR_OPACITY_VARIABLE,
     SCROLL_EXTENT_FLOOR_VARIABLE,
+    TABLE_COLUMN_CONTENT_OVERHANG_DATA_KEY,
     TABLE_COLUMN_SCROLLER_DATA_SET,
     getColumnWidthVariableName,
 } from '@components/Table/columnResize/columnWidthExpressions';
@@ -514,16 +515,14 @@ describe('useColumnResize', () => {
     });
 
     it('holds the scroll position when the content starts before its scroller', () => {
-        // Given a table scrolled fully right in a scroller whose content starts 20px before it, as the Spend list's does to hide its page margin
+        // Given a table scrolled fully right, whose scroller declares its content starts 20px early (like the Spend list's margin)
         const {scopeElement, handleElement, getHandleProps} = renderColumnResize();
         const scroller = document.createElement('div');
-        const content = document.createElement('div');
-        Object.assign(scroller.dataset, TABLE_COLUMN_SCROLLER_DATA_SET);
-        scroller.appendChild(content);
-        content.appendChild(scopeElement);
+        Object.assign(scroller.dataset, TABLE_COLUMN_SCROLLER_DATA_SET, {[TABLE_COLUMN_CONTENT_OVERHANG_DATA_KEY]: '20'});
+        scroller.appendChild(scopeElement);
+
         // jsdom has no layout.
         Object.defineProperties(scroller, {scrollLeft: {value: 910}, clientWidth: {value: 1073}});
-        Object.defineProperty(content, 'offsetLeft', {value: -20});
 
         // When a column's edge is dragged past the slop
         act(() => {
@@ -531,7 +530,7 @@ describe('useColumnResize', () => {
             getHandleProps().onPointerMove?.(createPointerEvent(handleElement, {clientX: 40}));
         });
 
-        // Then the content is held wide enough to reach the viewport's right edge from where it starts, so the browser has no scroll to take back
+        // Then the content stays wide enough that the browser doesn't pull the scroll back
         expect(scopeElement.style.getPropertyValue(SCROLL_EXTENT_FLOOR_VARIABLE)).toBe('2003px');
     });
 

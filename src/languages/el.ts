@@ -235,6 +235,7 @@ const translations: TranslationDeepObject<typeof en> = {
         conjunctionAt: 'στις',
         conjunctionTo: 'σε',
         genericErrorMessage: 'Ουπς... κάτι πήγε στραβά και το αίτημά σας δεν μπόρεσε να ολοκληρωθεί. Παρακαλούμε δοκιμάστε ξανά αργότερα.',
+        genericErrorMessageWithoutRetry: 'Ουπς... κάτι πήγε στραβά και το αίτημά σας δεν μπόρεσε να ολοκληρωθεί.',
         percentage: 'Ποσοστό',
         converted: 'Μετατράπηκε',
         off: 'Ανενεργό',
@@ -261,7 +262,7 @@ const translations: TranslationDeepObject<typeof en> = {
             pleaseCompleteForm: 'Συμπληρώστε τη φόρμα παραπάνω για να συνεχίσετε',
             pleaseSelectOne: 'Παρακαλώ επιλέξτε μια από τις παραπάνω επιλογές',
             invalidRateError: 'Παρακαλούμε εισαγάγετε έγκυρο συντελεστή',
-            lowRateError: 'Το ποσοστό πρέπει να είναι μεγαλύτερο από 0',
+            lowRateError: 'Το ποσοστό δεν μπορεί να είναι αρνητικό',
             email: 'Παρακαλούμε εισαγάγετε μια έγκυρη διεύθυνση email',
             login: 'Προέκυψε σφάλμα κατά τη σύνδεση. Παρακαλούμε δοκιμάστε ξανά.',
         },
@@ -531,8 +532,6 @@ const translations: TranslationDeepObject<typeof en> = {
         restrictions: 'Περιορισμοί',
         tagGLCode: 'Ετικέτα κωδικού GL',
         concierge: {
-            greeting: 'Γεια σας, πώς μπορώ να σας βοηθήσω;',
-            showHistory: 'Εμφάνιση ιστορικού',
             subtitle: 'Ο προσωπικός σας βοηθός AI',
             welcomeDescription: 'Ο Concierge μπορεί να απαντήσει σε ερωτήσεις, να ενημερώσει δαπάνες και άλλα.',
             viewChatHistory: 'Προβολή ιστορικού συνομιλιών',
@@ -592,6 +591,12 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Ποσό',
         submitter: 'Υποβάλλων',
         clearField: (fieldName: string) => `Εκκαθαρίστε το πεδίο ${fieldName}`,
+        merchants: 'Έμποροι',
+        spenders: 'Δαπανώντες',
+        previousExpense: 'Προηγούμενη δαπάνη',
+        nextExpense: 'Επόμενη δαπάνη',
+        previousReport: 'Προηγούμενη αναφορά',
+        nextReport: 'Επόμενη αναφορά',
     },
     socials: {
         podcast: 'Ακολουθήστε μας στο Podcast',
@@ -736,6 +741,16 @@ const translations: TranslationDeepObject<typeof en> = {
             reviewFailed: 'Η αναθεώρηση απέτυχε',
             alreadyReviewedSubtitle:
                 'Έχετε ήδη ελέγξει αυτή τη συναλλαγή. Παρακαλούμε ελέγξτε το <transaction-history-link>ιστορικό συναλλαγών</transaction-history-link> σας ή επικοινωνήστε με το <concierge-link>Concierge</concierge-link> για να αναφέρετε τυχόν προβλήματα.',
+        },
+        fraudReview: {
+            doYouRecognizeTransaction: 'Αναγνωρίζετε αυτή τη συναλλαγή;',
+            weDeclinedSuspiciousTransaction: 'Απορρίψαμε μια ύποπτη συναλλαγή στην Κάρτα Expensify σας. Ελέγξτε τις λεπτομέρειες και ενημερώστε μας αν την αναγνωρίζετε.',
+            unrecognizedButton: 'Όχι, δεν ήμουν εγώ',
+            recognizedButton: 'Ναι, την αναγνωρίζω',
+            tryAgain: 'Δοκιμάστε ξανά',
+            giveItAnotherTry: 'Κάντε άλλη μια προσπάθεια',
+            thankYouForConfirming: 'Σας ευχαριστούμε που επιβεβαιώσατε ότι πραγματοποιήσατε εσείς τη συναλλαγή. Δοκιμάστε ξανά στον έμπορο.',
+            ifYouCloseWeWillFreezeCard: 'Αν κλείσετε αυτή την οθόνη, θα πρέπει να παγώσουμε την κάρτα σας. Θα χρειαστεί να την ξεμπλοκάρετε για να τη χρησιμοποιήσετε ξανά.',
         },
         unsupportedDevice: {
             unsupportedDevice: 'Μη υποστηριζόμενη συσκευή',
@@ -1182,6 +1197,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: 'Ελέγξτε 1 αίτημα διαχειριστή τομέα',
                 other: `Ελέγξτε ${count} αιτήματα διαχειριστή τομέα`,
             }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: 'Έγκριση 1 αιτήματος συγχώνευσης λογαριασμού',
+                other: `Εγκρίνετε ${count} αιτήματα συγχώνευσης λογαριασμών`,
+            }),
             submit: ({count}: {count: number}) => ({
                 one: 'Υποβολή 1 αναφοράς',
                 other: `Υποβολή ${count} αναφορών`,
@@ -1231,6 +1250,17 @@ const translations: TranslationDeepObject<typeof en> = {
                 f1FlagsTitle: 'Είστε καλυμμένος',
                 f1FlagsDescription: 'Έχετε ολοκληρώσει όλες τις εκκρεμείς εργασίες.',
             },
+            reportSubmitted: 'Η αναφορά υποβλήθηκε',
+            reportApproved: 'Η αναφορά εγκρίθηκε',
+            reportPaid: 'Η έκθεση πληρώθηκε',
+            reportExported: 'Η αναφορά εξαχθεί',
+            allDone: 'Όλα έτοιμα!',
+            allReportsSubmitted: 'Ολοκληρώσατε όλες τις εκκρεμότητες υποβολής σας. Μπράβο.',
+            allReportsApproved: 'Ολοκληρώσατε όλες τις εκκρεμότητες έγκρισής σας. Μπράβο.',
+            allReportsPaid: 'Ολοκληρώσατε όλες τις εκκρεμότητες πληρωμής σας. Μπράβο.',
+            allReportsExported: 'Ολοκληρώσατε όλες τις εκκρεμότητες εξαγωγής σας. Μπράβο.',
+            reportMarkedAsDone: 'Η αναφορά σημειώθηκε ως ολοκληρωμένη',
+            allReportsMarkedAsDone: 'Μαρκάρατε όλες τις αναφορές σας ως ολοκληρωμένες, μπράβο.',
         },
         recentlyAddedSection: {
             title: 'Προστέθηκαν πρόσφατα',
@@ -1291,10 +1321,6 @@ const translations: TranslationDeepObject<typeof en> = {
             }),
             today: 'Σήμερα',
         },
-        insightsSection: {
-            chartUnavailable: 'Το γράφημα δεν είναι διαθέσιμο',
-            notEnoughData: 'Δεν έχουμε ακόμη αρκετά δεδομένα για να συμπληρώσουμε αυτό το γράφημα',
-        },
         conciergePrompt: {
             goodMorning: ({name}: {name?: string}) => (name ? `Καλημέρα, ${name}.` : 'Καλημέρα.'),
             goodAfternoon: ({name}: {name?: string}) => (name ? `Καλησπέρα σας, ${name}.` : 'Καλό απόγευμα.'),
@@ -1304,9 +1330,16 @@ const translations: TranslationDeepObject<typeof en> = {
         },
     },
     insightsPage: {
+        headline: {
+            averageExpense: (amount: string) => `${amount} ανά δαπάνη`,
+            flaggedExpenses: ({formattedCount}) => ({one: `Σε ${formattedCount} έξοδο`, other: `Σε ${formattedCount} έξοδα`}),
+            violationCount: ({formattedCount}) => ({one: `${formattedCount} παράβαση`, other: `${formattedCount} παραβάσεις`}),
+            timeToSubmit: (time) => `${time} μέχρι την υποβολή`,
+            timeToApprove: (time) => `${time} μέχρι την έγκριση`,
+            timeToPay: (time) => `${time} μέχρι την πληρωμή`,
+            vsPreviousPeriod: (change) => `${change} σε σχέση με την προηγούμενη περίοδο`,
+        },
         tagLevel: (level: string) => `Επίπεδο ετικέτας ${level}`,
-        noTaggedExpenses: 'Δεν υπάρχουν δαπάνες με ετικέτες',
-        noExpensesForTagLevel: (tagLevelName: string) => `Δεν υπάρχουν δαπάνες για ${tagLevelName} σε αυτό το εύρος ημερομηνιών.`,
         tagLevelLabel: 'Επίπεδο ετικέτας',
         parent: 'Γονέας',
         shareOfTotal: 'Μερίδιο του συνόλου (%)',
@@ -1340,6 +1373,11 @@ const translations: TranslationDeepObject<typeof en> = {
             allApproverAverage: 'Μέσος όρος όλων των εγκριτών',
             allPayerAverage: 'Μέσος όρος όλων των πληρωτών',
             allStageAverage: 'Μέσος όρος όλων των σταδίων',
+            dailyAverageValue: (amount: string) => `${amount} μέσος όρος ημερησίως`,
+            weeklyAverageValue: (amount: string) => `${amount} μέσο εβδομαδιαίο ποσό`,
+            monthlyAverageValue: (amount: string) => `${amount} μέσος όρος μηνιαίως`,
+            quarterlyAverageValue: (amount: string) => `μέσος όρος τριμήνου ${amount}`,
+            yearlyAverageValue: (amount: string) => `${amount} μέσος ετήσιος`,
         },
         compliance: 'Συμμόρφωση',
         runningTotal: 'Τρέχον σύνολο',
@@ -1372,7 +1410,6 @@ const translations: TranslationDeepObject<typeof en> = {
             over: (percentage: string) => `${percentage} πάνω από`,
             under: (percentage: string) => `${percentage} κάτω από`,
             versusMerchantAverage: (amount: string) => `${amount} σε σύγκριση με τον μέσο όρο αυτού του εμπόρου`,
-            versusMemberAverage: (amount: string) => `${amount} σε σύγκριση με τον μέσο όρο αυτού του μέλους`,
             versusCategoryAverage: (amount: string) => `${amount} σε σύγκριση με τον μέσο όρο αυτής της κατηγορίας`,
             versusAverageDay: (amount: string) => `${amount} έναντι μέσης ημέρας`,
             versusAverageWeek: (amount: string) => `${amount} σε σύγκριση με μέση εβδομάδα`,
@@ -1389,6 +1426,7 @@ const translations: TranslationDeepObject<typeof en> = {
             monthAverage: (count: number) => `μέσος όρος ${count} μηνών`,
             quarterAverage: (count: number) => `μέσος όρος ${count} τριμήνων`,
             shareOfTotal: 'Ποσοστό επί του συνόλου',
+            versusSpenderAverage: (amount: string) => `${amount} έναντι του μέσου όρου αυτού του δαπανώντα`,
         },
         generatingAIInsights: 'Δημιουργία AI Insights...',
         generatingAIInsightsSubtitle: 'Αυτό δεν θα πάρει πάνω από ένα λεπτό',
@@ -1402,6 +1440,8 @@ const translations: TranslationDeepObject<typeof en> = {
             [CONST.INSIGHTS.VIOLATION_STAGE.APPROVED]: 'Εγκριτές',
             chartTitle: (title: string, stage: string) => `${title} (${stage})`,
         },
+        explainChart: (chartTitle: string) => `Επεξήγηση για το ${chartTitle}`,
+        moreForChart: (chartTitle: string) => `Περισσότερες επιλογές για το ${chartTitle}`,
         recentHistory: {
             title: 'Πρόσφατο ιστορικό',
             dayAverageFor: (count: number, item: string) => `${count}ήμερος μέσος όρος για ${item}`,
@@ -1411,6 +1451,54 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Επισημασμένες δαπάνες',
         noFlaggedExpensesInRange: 'Δεν υπάρχουν επισημασμένες δαπάνες σε αυτό το εύρος',
+        biggestChanges: 'Οι μεγαλύτερες αλλαγές',
+        noSpenderData: 'Δεν υπάρχουν δεδομένα δαπανώντων για αυτήν την περίοδο.',
+        chartEmptyState: {
+            noExpenses: 'Χωρίς δαπάνες',
+            noTaggedExpenses: 'Δεν υπάρχουν δαπάνες με ετικέτα',
+            noSubmittedReports: 'Δεν υπάρχουν υποβληθείσες αναφορές',
+            noApprovedReports: 'Δεν υπάρχουν εγκεκριμένες αναφορές',
+            noPaidReports: 'Χωρίς πληρωμένες αναφορές',
+            noViolations: 'Χωρίς παραβιάσεις',
+            noApprovedViolations: 'Καμία εγκεκριμένη παράβαση',
+            tryDifferentDateOrWorkspace: 'Δοκιμάστε διαφορετική ημερομηνία ή χώρο εργασίας.',
+            tryDifferentDate: 'Δοκιμάστε άλλη ημερομηνία.',
+            noExpensesBrokeRule: 'Καμία δαπάνη δεν παραβίασε κάποιον κανόνα.',
+            noApprovedExpensesBrokeRule: 'Κανείς δεν ενέκρινε έξοδα που παραβίαζαν έναν κανόνα.',
+        },
+        exclude: {
+            title: 'Εξαίρεση',
+            titleWithCount: (count: number) => `Εξαίρεση (${count})`,
+            subtitle: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'Επιλέξτε ποιοι καταναλωτές θα αποκλειστούν. Τα σύνολα στα άλλα γραφήματα δεν αλλάζουν.',
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: 'Επιλέξτε εμπόρους για εξαίρεση. Τα σύνολα στα άλλα γραφήματα δεν αλλάζουν.',
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: 'Επιλέξτε κατηγορίες για εξαίρεση. Τα σύνολα στα άλλα γραφήματα δεν αλλάζουν.',
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: 'Επιλέξτε ετικέτες για εξαίρεση. Τα σύνολα στα άλλα γραφήματα δεν αλλάζουν.',
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Επιλέξτε υποβάλλοντες προς εξαίρεση. Τα σύνολα στα άλλα γραφήματα δεν αλλάζουν.',
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Επιλέξτε εγκρίνοντες προς εξαίρεση. Τα σύνολα στα άλλα γραφήματα δεν αλλάζουν.',
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Επιλέξτε πληρωτές για εξαίρεση. Τα σύνολα στα άλλα γραφήματα δεν αλλάζουν.',
+            },
+            excluding: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({one: 'Εξαιρείται 1 δαπανών', other: `Εξαιρούνται ${count} δαπανώντες`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: ({count}: {count: number}) => ({one: 'Εξαιρείται 1 έμπορος', other: `Εξαιρούνται ${count} έμποροι`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: ({count}: {count: number}) => ({one: 'Εξαιρείται 1 κατηγορία', other: `Εξαιρούνται ${count} κατηγορίες`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: ({count}: {count: number}) => ({one: 'Εξαιρείται 1 ετικέτα', other: `Εξαιρούνται ${count} ετικέτες`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({one: 'Εξαιρείται 1 αποστολέας', other: `Εξαιρούνται ${count} αποστολείς`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({one: 'Εξαιρείται 1 εγκρίνων', other: `Εξαιρούνται ${count} εγκρίνοντες`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({one: 'Εξαιρείται 1 πληρωτής', other: `Εξαιρούνται ${count} πληρωτές`}),
+            },
+            allExcluded: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'Όλοι οι δαπανώντες εξαιρούνται',
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: 'Όλοι οι έμποροι εξαιρούνται',
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: 'Όλες οι κατηγορίες εξαιρούνται',
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: 'Όλες οι ετικέτες εξαιρούνται',
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Όλοι οι αποστολείς έχουν αποκλειστεί',
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Όλοι οι εγκρίνοντες έχουν εξαιρεθεί',
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Όλοι οι πληρωτές είναι εξαιρούμενοι',
+            },
+            removeAnExclusion: 'Αφαιρέστε έναν αποκλεισμό για να τους δείτε εδώ.',
+            editExclusions: 'Επεξεργασία εξαιρέσεων',
+        },
     },
     allSettingsScreen: {
         subscription: 'Συνδρομή',
@@ -1443,14 +1531,19 @@ const translations: TranslationDeepObject<typeof en> = {
         singleFieldMultipleColumns: (fieldName: string) => `Ωχ! Έχετε αντιστοιχίσει ένα μόνο πεδίο («${fieldName}») σε πολλές στήλες. Παρακαλούμε ελέγξτε και δοκιμάστε ξανά.`,
         emptyMappedField: (fieldName: string) => `Ωχ! Το πεδίο («${fieldName}») περιέχει μία ή περισσότερες κενές τιμές. Παρακαλούμε ελέγξτε και δοκιμάστε ξανά.`,
         invalidApprovalLimit: 'Τα όρια έγκρισης πρέπει να είναι έγκυρα ποσά στο νόμισμα του χώρου εργασίας.',
+        invalidOverAmount: 'Τα ποσά υπέρβασης πρέπει να είναι έγκυρα ποσά για το νόμισμα του χώρου εργασίας.',
         approverColumn: (position: number) => `Εγκριτής ${position}`,
-        approverLimitColumn: (position: number) => `Όριο εγκρίνοντα ${position}`,
-        approverOverLimitApproverColumn: (position: number) => `Εγκρίνων ${position} ανώτατος εγκρίνων ορίου`,
+        approverApprovalTypeColumn: (position: number) => `Τύπος έγκρισης υπεύθυνου έγκρισης ${position}`,
+        approverLimitColumn: (position: number) => `Εγκρίνων/ούσα σε θέση ${position} πάνω από το ποσό`,
         approversOutOfOrder: (rowNumber: number) =>
             `Ωχ! Η γραμμή ${rowNumber} δεν έχει εγκρίνων. Παρακαλούμε καταχωρίστε τους εγκρίνοντες με τη σειρά, ξεκινώντας με Εγκρίνων 1, και δοκιμάστε ξανά.`,
         approverRepeated: (rowNumber: number) => `Ουπς! Η γραμμή ${rowNumber} έχει τον ίδιο εγκρίνων πάνω από μία φορά. Παρακαλούμε ελέγξτε και δοκιμάστε ξανά.`,
-        approvalLimitIncomplete: (rowNumber: number) =>
-            `Ουπς! Η γραμμή ${rowNumber} έχει όριο έγκρισης χωρίς υπεύθυνο έγκρισης για υπέρβαση ορίου ή υπεύθυνο έγκρισης για υπέρβαση ορίου χωρίς όριο έγκρισης. Παρακαλούμε ελέγξτε και δοκιμάστε ξανά.`,
+        invalidApprovalType: (rowNumber: number) => `Ωχ! Η γραμμή ${rowNumber} έχει τύπο έγκρισης που δεν είναι «Always» ή «Over limit». Παρακαλούμε ελέγξτε και δοκιμάστε ξανά.`,
+        firstApproverOverLimit: (rowNumber: number) =>
+            `Ουπς! Η γραμμή ${rowNumber} ορίζει τον «Εγκρίνοντα 1» ως «Over limit», αλλά κάθε αναφορά πηγαίνει στον Εγκρίνοντα 1. Παρακαλούμε ελέγξτε και δοκιμάστε ξανά.`,
+        approvalLimitMismatch: `Υπάρχει αναντιστοιχία μεταξύ του τύπου έγκρισης και του ποσού υπέρβασης για αυτά τα άτομα έγκρισης. Οι εγκριτές «Over limit» χρειάζονται ποσό υπέρβασης, και οι εγκριτές «Always» δεν μπορούν να έχουν ποσό υπέρβασης. Διορθώστε το και δοκιμάστε ξανά. <a href="${CONST.IMPORT_SPREADSHEET.APPROVAL_WORKFLOWS_ARTICLE_LINK}">Μάθετε περισσότερα</a>.`,
+        decreasingApprovalLimits: (rowNumber: number) =>
+            `Ωχ! Η γραμμή ${rowNumber} έχει έναν εγκρίνων με «Over limit» με μικρότερο ποσό υπέρβασης από τον εγκρίνοντα με «Over limit» ακριβώς πριν από αυτόν. Παρακαλούμε ελέγξτε και δοκιμάστε ξανά.`,
         fieldValueTooLong: (fieldName: string, limit: number) =>
             `Ωχ! Το πεδίο («${fieldName}») περιέχει μία ή περισσότερες τιμές μεγαλύτερες από ${limit} χαρακτήρες. Παρακαλούμε ελέγξτε και δοκιμάστε ξανά.`,
         importSuccessfulTitle: 'Η εισαγωγή ήταν επιτυχής',
@@ -1556,15 +1649,15 @@ const translations: TranslationDeepObject<typeof en> = {
         allowLocationFromSetting: `Η πρόσβαση στην τοποθεσία μάς βοηθά να διατηρούμε τη ζώνη ώρας και το νόμισμά σας ακριβή όπου κι αν βρίσκεστε. Παρακαλούμε επιτρέψτε την πρόσβαση στην τοποθεσία από τις ρυθμίσεις δικαιωμάτων της συσκευής σας.`,
         dropTitle: 'Άφησέ το να πάει',
         dropMessage: 'Αποθέστε το αρχείο σας εδώ',
-        flash: 'φλας',
-        flipCamera: 'περιστροφή κάμερας',
-        multiScan: 'πολλαπλή σάρωση',
+        flash: 'Φλας',
+        flipCamera: 'Αναστροφή κάμερας',
+        multiScan: 'Πολλαπλή σάρωση',
         receiptEnhancements: 'Βελτιώσεις αποδείξεων',
         receiptEnhancementsEnabled: 'Οι βελτιώσεις αποδείξεων ενεργοποιήθηκαν',
         processingReceipt: 'Επεξεργασία απόδειξης...',
         receiptCaptured: 'Η απόδειξη καταγράφηκε',
-        shutter: 'κλείστρο',
-        gallery: 'συλλογή',
+        shutter: 'Τραβήξτε φωτογραφία',
+        gallery: 'Συλλογή',
         deleteReceipt: 'Διαγραφή απόδειξης',
         deleteConfirmation: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτήν την απόδειξη;',
         addReceipt: 'Προσθήκη απόδειξης',
@@ -1584,6 +1677,7 @@ const translations: TranslationDeepObject<typeof en> = {
             alreadyInLanguage: 'Αυτή η απόδειξη είναι ήδη στη γλώσσα σας.',
             generic: 'Δεν μπορέσαμε να μεταφράσουμε αυτήν την απόδειξη. Δοκιμάστε ξανά.',
         },
+        translationCurrency: ({currency}: {currency: string}) => `Νόμισμα: ${currency}`,
     },
     quickAction: {
         scanReceipt: 'Σαρώστε απόδειξη',
@@ -1639,6 +1733,7 @@ const translations: TranslationDeepObject<typeof en> = {
         totalAmountGreaterThanOriginal: (amount: string) => `Το συνολικό ποσό είναι κατά ${amount} μεγαλύτερο από την αρχική δαπάνη.`,
         totalAmountLessThanOriginal: (amount: string) => `Το συνολικό ποσό είναι κατά ${amount} λιγότερο από την αρχική δαπάνη.`,
         splitExpenseZeroAmount: 'Παρακαλώ εισαγάγετε ένα έγκυρο ποσό πριν συνεχίσετε.',
+        splitExpenseZeroDistance: 'Παρακαλώ εισαγάγετε μια έγκυρη απόσταση πριν συνεχίσετε.',
         splitExpenseOneMoreSplit: 'Δεν προστέθηκαν κατανομές. Προσθέστε τουλάχιστον μία για να αποθηκεύσετε.',
         splitExpenseEditTitle: (amount: string, merchant: string) => `Επεξεργαστείτε ${amount} για ${merchant}`,
         removeSplit: 'Αφαίρεση διαχωρισμού',
@@ -1764,6 +1859,10 @@ const translations: TranslationDeepObject<typeof en> = {
             other: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτές τις αναφορές;',
         }),
         deleteExpenseReportConfirmation: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτήν την αναφορά; Όλες οι δαπάνες σε αυτήν την αναφορά θα γίνουν μη υποβληθείσες.',
+        deleteAllSelectedExpensesConfirmation: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε όλες τις επιλεγμένες δαπάνες, συμπεριλαμβανομένων όσων δεν έχουν φορτωθεί ακόμη;',
+        deleteAllSelectedExpensesSomePendingConfirmation:
+            'Είστε βέβαιοι ότι θέλετε να διαγράψετε όλες τις επιλεγμένες δαπάνες, συμπεριλαμβανομένων όσων δεν έχουν φορτωθεί ακόμη; Μερικές από αυτές εκκρεμούν και ενδέχεται να τις εισαγάγουμε ξανά αν καταχωριστούν.',
+        deleteAllSelectedReportsConfirmation: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε όλες τις επιλεγμένες αναφορές, συμπεριλαμβανομένων όσων δεν έχουν φορτωθεί ακόμη;',
         settledExpensify: 'Πληρωμένο',
         paidStatusMarkedAsPaid: 'Επισημάνθηκε ως πληρωμένο',
         paidStatusWithdrawing: 'Ανάληψη',
@@ -1947,6 +2046,7 @@ const translations: TranslationDeepObject<typeof en> = {
             saveReceipt: 'Αποθήκευση απόδειξης',
             genericDeleteFailureMessage: 'Παρουσιάστηκε απρόσμενο σφάλμα κατά τη διαγραφή αυτής της δαπάνης. Παρακαλούμε δοκιμάστε ξανά αργότερα.',
             genericEditFailureMessage: 'Παρουσιάστηκε απροσδόκητο σφάλμα κατά την επεξεργασία αυτής της δαπάνης. Παρακαλούμε δοκιμάστε ξανά αργότερα.',
+            descriptionTooLong: 'Αυτή η περιγραφή είναι πολύ μεγάλη. Συντομεύστε την ή αφαιρέστε μέρος της μορφοποίησης.',
             genericSplitFailureMessage: 'Παρουσιάστηκε απροσδόκητο σφάλμα κατά τη διαίρεση αυτής της δαπάνης. Παρακαλούμε δοκιμάστε ξανά αργότερα.',
             genericSmartscanFailureMessage: 'Λείπουν πεδία από τη συναλλαγή',
             duplicateWaypointsErrorMessage: 'Παρακαλώ αφαιρέστε τα διπλά σημεία πορείας',
@@ -2020,13 +2120,11 @@ const translations: TranslationDeepObject<typeof en> = {
         confirmPay: 'Επιβεβαιώστε το ποσό πληρωμής',
         wisePaymentSummary: {
             confirmPayment: 'Επιβεβαίωση πληρωμής',
-            reportTotal: 'Σύνολο αναφοράς',
             employeeWillReceive: 'Ο υπάλληλος θα λάβει',
             companyWillPay: 'Η εταιρεία θα πληρώσει',
             totalFees: 'Συνολικές χρεώσεις',
             fxRate: 'Συναλλαγματική ισοτιμία',
             paymentDetails: 'Στοιχεία πληρωμής',
-            debitedAmount: 'Χρεωμένο ποσό',
             employeeReceived: 'Ο υπάλληλος έλαβε',
             paymentDisclosure: ({buttonText}: {buttonText: string}) =>
                 `<muted-text-micro>Ο παραλήπτης ενδέχεται να λάβει λιγότερα λόγω χρεώσεων της τράπεζάς του και ξένων φόρων. Κάνοντας κλικ στο ${buttonText}, αποδέχομαι τους <a href="${CONST.WISE.TERMS_URL}">Όρους χρήσης</a> και την <a href="${CONST.WISE.PRIVACY_URL}">Πολιτική απορρήτου</a> της Wise.</muted-text-micro>`,
@@ -2041,6 +2139,20 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: '1 αναφορά',
                 other: `${count} αναφορές`,
             }),
+            amountAboveWiseMaximum: ({limit}: {limit: string}) =>
+                `Το μέγιστο ποσό που μπορείτε να πληρώσετε μέσω Wise είναι ${limit}. Πληρώστε με άλλο τρόπο και σημειώστε την αναφορά ως πληρωμένη.`,
+            amountBelowWiseMinimum: ({limit}: {limit: string}) =>
+                `Το ελάχιστο ποσό που μπορείτε να πληρώσετε μέσω Wise είναι ${limit}. Πληρώστε με άλλον τρόπο και σημειώστε την αναφορά ως πληρωμένη.`,
+            amountTooSmallForWise: 'Το ποσό αυτό είναι πολύ μικρό για να πληρωθεί μέσω Wise. Πληρώστε με άλλο τρόπο και σημειώστε την αναφορά ως πληρωμένη.',
+            paymentUnavailable: ({currency}: {currency: string}) =>
+                `Δεν μπορέσαμε να ρυθμίσουμε αυτήν την πληρωμή. Ο συνεργάτης μας πληρωμών δεν μπορεί προς το παρόν να στείλει χρήματα σε τραπεζικό λογαριασμό σε ${currency}, και έχουμε ενημερωθεί σχετικά. Για να πληρώσετε τώρα, χρησιμοποιήστε άλλον τρόπο πληρωμής και σημειώστε την αναφορά ως πληρωμένη.`,
+            downloadReceipt: 'Λήψη απόδειξης',
+            paymentServicesProvidedByWise: 'Υπηρεσίες πληρωμών που παρέχονται από τη Wise',
+            companyPaid: 'Πληρωμή από την εταιρεία',
+            vet: 'VET (πραγματική ισοτιμία)',
+            floatingRateNote: ({currency}: {currency: string}) => `Η ισοτιμία ${currency} δεν είναι εγγυημένη, επομένως το ποσό που θα λάβει ο εργαζόμενος είναι εκτίμηση.`,
+            amountAboveRecipientMaximum: ({limit}: {limit: string}) => `Το μέγιστο ποσό που μπορείτε να στείλετε σε αυτόν τον παραλήπτη είναι ${limit}.`,
+            amountAboveReportLimit: ({limit}: {limit: string}) => `Το όριο αποζημίωσης για μία μόνο αναφορά είναι ${limit}. Χωρίστε την αναφορά σε μικρότερες αναφορές για να την πληρώσετε.`,
         },
         confirmPayAmount: 'Πληρώστε ό,τι δεν είναι σε αναμονή ή πληρώστε ολόκληρη την αναφορά.',
         confirmPayAllHoldAmount: () => ({
@@ -2581,6 +2693,7 @@ const translations: TranslationDeepObject<typeof en> = {
             validateSecondaryLogin: 'Εσφαλμένος ή μη έγκυρος κωδικός ασφαλείας. Δοκιμάστε ξανά ή ζητήστε έναν νέο κωδικό.',
             deleteContactMethod: 'Δεν ήταν δυνατή η διαγραφή της μεθόδου επικοινωνίας. Παρακαλούμε επικοινωνήστε με το Concierge για βοήθεια.',
             setDefaultContactMethod: 'Αποτυχία ορισμού νέας προεπιλεγμένης μεθόδου επικοινωνίας. Παρακαλούμε επικοινωνήστε με το Concierge για βοήθεια.',
+            setAlertContactMethod: 'Σφάλμα κατά την ενημέρωση της μεθόδου επικοινωνίας. Παρακαλούμε δοκιμάστε ξανά.',
             addContactMethod: 'Αποτυχία προσθήκης αυτής της μεθόδου επικοινωνίας. Παρακαλούμε επικοινωνήστε με το Concierge για βοήθεια.',
             enteredMethodIsAlreadySubmitted: 'Αυτή η μέθοδος επικοινωνίας υπάρχει ήδη',
             passwordRequired: 'απαιτείται κωδικός πρόσβασης.',
@@ -2588,6 +2701,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: 'Μη έγκυρη μέθοδος επικοινωνίας',
         },
         newContactMethod: 'Νέος τρόπος επικοινωνίας',
+        yourContactMethods: 'Οι τρόποι επικοινωνίας σας',
+        alerts: 'Προειδοποιήσεις',
+        usedForNotifications: 'Χρησιμοποιείται για ειδοποιήσεις',
+        usedForAlerts: `Χρησιμοποιείται για <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">επείγουσες προειδοποιήσεις</a>`,
+        usedForNotificationsAndAlerts: `Χρησιμοποιείται για ειδοποιήσεις και <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">επείγουσες προειδοποιήσεις</a>`,
+        useForAlerts: 'Χρήση για προειδοποιήσεις',
         goBackContactMethods: 'Επιστρέψτε στις μεθόδους επικοινωνίας',
         integrationServerLogin: {
             title: 'Ενσωματώσεις',
@@ -2851,6 +2970,7 @@ const translations: TranslationDeepObject<typeof en> = {
         lockAccount: 'Κλείδωμα λογαριασμού',
         lockMyAccount: 'Κλείδωμα του λογαριασμού μου',
         unlockAccount: 'Ξεκλειδώστε τον λογαριασμό',
+        pendingUnlockRequest: 'Εκκρεμεί αίτημα ξεκλειδώματος',
         unlockTitle: 'Λάβαμε το αίτημά σας',
         unlockDescription: 'Θα εξετάσουμε τον λογαριασμό για να επιβεβαιώσουμε ότι είναι ασφαλές να ξεκλειδωθεί και θα επικοινωνήσουμε μέσω Concierge για τυχόν ερωτήσεις.',
         findYourSituation: 'Τα περισσότερα προβλήματα δεν απαιτούν κλείδωμα του λογαριασμού σας. Βρείτε την περίπτωσή σας παρακάτω:',
@@ -2901,7 +3021,6 @@ const translations: TranslationDeepObject<typeof en> = {
             Αν χάσετε την πρόσβαση στην εφαρμογή ελέγχου ταυτότητας και δεν έχετε αυτούς τους κωδικούς, θα αποκλειστείτε από τον λογαριασμό σας.<br><br>
             <strong>Σημείωση</strong>: Η ενεργοποίηση του 2FA σάς αποσυνδέει από όλες τις άλλες συνεδρίες.
         `),
-        errorStepCodes: 'Παρακαλούμε αντιγράψτε ή κατεβάστε τους κωδικούς πριν συνεχίσετε',
         stepVerify: 'Επιβεβαίωση',
         scanCode: 'Σαρώστε τον κωδικό QR χρησιμοποιώντας το',
         authenticatorApp: 'εφαρμογή ελέγχου ταυτότητας',
@@ -3632,6 +3751,7 @@ ${amount} για ${merchant} - ${date}`,
         approverFromProvider: ({provider}: {provider: string}) => `από ${provider}`,
         ifReportIsOver: ({amount}: {amount: string}) => `Αν η αναφορά υπερβαίνει τα ${amount}`,
         finalApprover: 'Τελικός εγκρίνων',
+        approvalForkTooltip: 'Υπάρχει πρόβλημα με αυτήν τη ροή εργασίας. Κάντε κλικ για προβολή.',
         manager: 'Διαχειριστής',
         makeOrTrackPaymentsTitle: 'Πληρωμές',
         makeOrTrackPaymentsDescription: 'Προσθέστε ένα εξουσιοδοτημένο πρόσωπο πληρωμής για πληρωμές που γίνονται στο Expensify ή παρακολουθήστε πληρωμές που έγιναν αλλού.',
@@ -3758,9 +3878,6 @@ ${amount} για ${merchant} - ${date}`,
         title: 'Επεξεργασία ροής έγκρισης',
         deleteTitle: 'Διαγραφή ροής έγκρισης',
         deletePrompt: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτή τη ροή έγκρισης; Όλα τα μέλη θα ακολουθούν στη συνέχεια την προεπιλεγμένη ροή.',
-        hiddenRoutesTitle: 'Ορισμένες αναφορές θα δρομολογηθούν διαφορετικά',
-        hiddenRoutesPrompt:
-            'Αυτή η ροή εργασίας ρυθμίστηκε με εγκρίνοντες που στέλνουν ορισμένες αναφορές σε άλλους εγκρίνοντες, ανάλογα με το σύνολο της αναφοράς. Η αποθήκευση διατηρεί μόνο τους εγκρίνοντες που εμφανίζονται εδώ, οπότε κάθε αναφορά θα περνά από αυτούς.',
     },
     workflowsExpensesFromPage: {
         title: 'Έξοδα από',
@@ -3788,6 +3905,32 @@ ${amount} για ${merchant} - ${date}`,
         removeApprover: 'Αφαίρεση εγκρίνοντα',
         next: 'Επόμενο',
         enterAmountError: 'Παρακαλούμε εισαγάγετε ένα έγκυρο ποσό',
+    },
+    workflowsApprovalForkPage: {
+        title: 'Διακλάδωση έγκρισης',
+        description: () => ({
+            one: 'Αυτή η ροή εργασίας έχει κληρονομήσει μια διακλάδωση στη ροή έγκρισης από το Expensify Classic, η οποία διαφέρει από τη ρυθμισμένη ροή εργασίας.',
+            other: 'Αυτή η ροή εργασίας έχει κληρονομήσει διακλαδώσεις στη ροή έγκρισης από το Expensify Classic, οι οποίες διαφέρουν από τη ρυθμισμένη ροή εργασίας.',
+        }),
+        forkNumber: ({number}: {number: number}) => `Διακλάδωση ${number}`,
+        approvesReportsInWorkflow: ({approver}: {approver: string}) => `Ο/Η <strong>${approver}</strong> εγκρίνει αναφορές σε αυτή τη ροή εργασίας.`,
+        approvesReportsOverAmountInWorkflow: ({approver, amount}: {approver: string; amount: string}) =>
+            `Ο/Η <strong>${approver}</strong> εγκρίνει αναφορές άνω των ${amount} σε αυτήν τη ροή εργασίας.`,
+        approvesReportsFrom: ({approver, sender, range}: {approver: string; sender: string; range?: string}) =>
+            range
+                ? `Ο/Η <strong>${approver}</strong> εγκρίνει αναφορές από τον/την <strong>${sender}</strong> ${range}.`
+                : `Ο/Η <strong>${approver}</strong> εγκρίνει αναφορές από τον/την <strong>${sender}</strong>.`,
+        finalApprovesReports: ({approver, range}: {approver: string; range?: string}) =>
+            range ? `Ο/Η <strong>${approver}</strong> εγκρίνει οριστικά τις αναφορές ${range}.` : `Ο/Η <strong>${approver}</strong> εγκρίνει οριστικά τις αναφορές.`,
+        finalApprovesReportsFrom: ({approver, sender, range}: {approver: string; sender: string; range?: string}) =>
+            range
+                ? `Ο/Η <strong>${approver}</strong> εγκρίνει οριστικά τις αναφορές από τον/την <strong>${sender}</strong> ${range}.`
+                : `Ο/Η <strong>${approver}</strong> εγκρίνει οριστικά τις αναφορές από τον/την <strong>${sender}</strong>.`,
+        underAmount: ({amount}: {amount: string}) => `κάτω από ${amount}`,
+        overAmount: ({amount}: {amount: string}) => `πάνω από ${amount}`,
+        betweenAmounts: ({lowerAmount, upperAmount}: {lowerAmount: string; upperAmount: string}) => `μεταξύ ${lowerAmount} και ${upperAmount}`,
+        removeFork: 'Κατάργηση διακλάδωσης',
+        removeForks: 'Κατάργηση διακλαδώσεων',
     },
     workflowsPayerPage: {
         title: 'Εξουσιοδοτημένος πληρωτής',
@@ -3826,6 +3969,7 @@ ${amount} για ${merchant} - ${date}`,
         error: {
             thatDidNotMatch: 'Αυτό δεν ταίριαζε με τα τελευταία 4 ψηφία της κάρτας σας. Παρακαλούμε δοκιμάστε ξανά.',
         },
+        fillInAllDetails: 'Παρακαλούμε συμπληρώστε όλα τα παρακάτω στοιχεία',
     },
     getPhysicalCard: {
         header: 'Αποκτήστε φυσική κάρτα',
@@ -4578,6 +4722,10 @@ ${amount} για ${merchant} - ${date}`,
         subtitle: `Δεν ήταν δυνατή η φόρτωση όλων των δεδομένων σας. Έχουμε ειδοποιηθεί και εξετάζουμε το πρόβλημα. Αν αυτό συνεχιστεί, επικοινωνήστε με`,
         refreshAndTryAgain: 'Ανανεώστε και δοκιμάστε ξανά',
     },
+    cloudflareChallengeModal: {
+        title: 'Έλεγχος ασφαλείας',
+        body: 'Ολοκληρώστε τον έλεγχο για να συνεχίσετε',
+    },
     smsDeliveryFailurePage: {
         smsDeliveryFailureMessage: (login: string) =>
             `Δεν ήταν δυνατή η αποστολή SMS μηνυμάτων στο ${login}, οπότε το έχουμε αναστείλει προσωρινά. Δοκιμάστε να επαληθεύσετε τον αριθμό σας:`,
@@ -4666,6 +4814,10 @@ ${amount} για ${merchant} - ${date}`,
             willClearOn: (date: string) => `Ο εκπρόσωπος διακοπών θα καταργηθεί στις ${date}`,
             until: (date: string) => `Έως ${date}`,
             removeDelegate: 'Κατάργηση εκπροσώπου διακοπών',
+            unsupportedTimezone:
+                'Δεν είναι δυνατός ο ορισμός ημερομηνίας εκκαθάρισης επειδή η ζώνη ώρας του προφίλ δεν αναγνωρίζεται. Ενημερώστε τη ζώνη ώρας στο Προφίλ και δοκιμάστε ξανά.',
+            unsupportedMemberTimezone:
+                'Δεν είναι δυνατός ο ορισμός ημερομηνίας εκκαθάρισης επειδή η ζώνη ώρας του προφίλ αυτού του μέλους δεν αναγνωρίζεται. Ζητήστε του να ενημερώσει τη ζώνη ώρας στο Προφίλ του ή αφαιρέστε την ημερομηνία εκκαθάρισης.',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}, ολοκληρώθηκε`,
@@ -5897,6 +6049,7 @@ ${amount} για ${merchant} - ${date}`,
                 other: 'Διαγραφή τιμών',
             }),
             deletePerDiemRate: 'Διαγραφή ημερήσιου επιδόματος',
+            deleteRatesError: 'Δεν ήταν δυνατή η διαγραφή των ημερήσιων επιδομάτων σας. Δοκιμάστε ξανά.',
             findPerDiemRate: 'Εύρεση ημερήσιου επιδόματος',
             areYouSureDelete: () => ({
                 one: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτή την τιμή;',
@@ -6965,7 +7118,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 },
             },
             syncReimbursedReports: 'Συγχρονισμός αποζημιωμένων αναφορών',
-            syncReimbursedReportsDescription: 'Όταν μια αναφορά πληρωθεί μέσω ACH, θα δημιουργηθεί μια πληρωμή σε αυτόν τον λογαριασμό.',
+            syncReimbursedReportsDescription: 'Όταν μια αναφορά πληρώνεται μέσω ACH ή σημειώνεται ως πληρωμένη, θα δημιουργηθεί μια πληρωμή σε αυτόν τον λογαριασμό.',
             syncExpensifyCardSettlements: 'Συγχρονισμός διακανονισμών Κάρτας Expensify',
             settlementAccount: {
                 label: 'Λογαριασμός διακανονισμού κάρτας Expensify',
@@ -7121,8 +7274,10 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Οι εκτός τσέπης δαπάνες θα εξαχθούν όταν εξοφληθούν',
                 },
             },
+            autoCreateVendor: 'Αυτόματη δημιουργία προμηθευτών',
+            autoCreateVendorDescription: 'Η Expensify θα δημιουργεί αυτόματα προμηθευτές στο DualEntry, αν δεν υπάρχουν ήδη.',
             syncReimbursedReports: 'Συγχρονισμός εξοφλημένων αναφορών',
-            syncReimbursedReportsDescription: 'Όταν μια αναφορά πληρώνεται μέσω ACH, θα δημιουργηθεί πληρωμή λογαριασμού σε αυτόν τον λογαριασμό.',
+            syncReimbursedReportsDescription: 'Όταν μια αναφορά πληρωθεί μέσω ACH ή σημειωθεί ως πληρωμένη, θα δημιουργηθεί πληρωμή λογαριασμού σε αυτόν τον λογαρια​σμό.',
             billPaymentAccount: {label: 'Λογαριασμός πληρωμής λογαριασμών', description: 'Επιλέξτε από πού θα πληρώνετε λογαριασμούς και θα δημιουργήσουμε την πληρωμή στο DualEntry.'},
             fxExpenseAccount: {
                 label: 'Λογαριασμός προμήθειας μετατροπής νομίσματος DualEntry',
@@ -7131,6 +7286,19 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             },
             syncExpensifyCardSettlements: 'Συγχρονισμός διακανονισμών κάρτας Expensify',
             settlementAccount: {label: 'λογαριασμός διακανονισμού κάρτας Expensify', description: 'Επιλέξτε τον λογαριασμό εκκαθάρισης και θα δημιουργήσουμε την πληρωμή στο DualEntry.'},
+            settlementStream: {
+                sync: (currency: string) => `Συγχρονισμός διακανονισμών κάρτας Expensify σε ${currency}`,
+                description: (currency: string) => `Θα δημιουργούμε κάθε διακανονισμό σε ${currency} στο DualEntry ως μεταφορά μεταξύ των δύο παρακάτω λογαριασμών.`,
+                selectAccountsFirst: 'Επιλέξτε και τους δύο λογαριασμούς για να το ενεργοποιήσετε.',
+                bankAccount: {
+                    label: (currency: string) => `Λογαριασμός διακανονισμού σε ${currency}`,
+                    description: (currency: string) => `Επιλέξτε τον τραπεζικό λογαριασμό σε ${currency} από τον οποίο πληρώνονται οι διακανονισμοί της κάρτας Expensify.`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `Λογαριασμός κάρτας Expensify σε ${currency}`,
+                    description: (currency: string) => `Επιλέξτε τον λογαριασμό σε ${currency} που παρακολουθεί το υπόλοιπο της κάρτας Expensify στο DualEntry.`,
+                },
+            },
             syncTravelBillingSettlements: 'Συγχρονισμός διακανονισμών ενοποιημένης χρέωσης ταξιδιών',
             travelBillingSettlementAccount: {
                 label: 'λογαριασμός εκκαθάρισης συγκεντρωτικής χρέωσης ταξιδιών',
@@ -7301,7 +7469,6 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             commercialFeed: 'Εμπορική ροή',
             feedName: (feedName: string) => `κάρτες ${feedName}`,
             deletedFeed: 'Διαγραμμένη ροή',
-            deletedCard: 'Διαγραμμένη κάρτα',
             directFeed: 'Άμεση ροή',
             whoNeedsCardAssigned: 'Ποιος χρειάζεται να του ανατεθεί κάρτα;',
             chooseTheCardholder: 'Επιλέξτε τον κατόχο κάρτας',
@@ -7359,6 +7526,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 currentBalanceDescriptionNoTimestamp: 'Το τρέχον υπόλοιπο αναφέρεται από την τράπεζά σας.',
                 remainingLimitDescriptionNoTimestamp: 'Το υπόλοιπο ορίου αναφέρεται από την τράπεζά σας.',
             },
+            unavailableCard: 'Μη διαθέσιμη κάρτα',
         },
         expensifyCard: {
             issueAndManageCards: 'Έκδοση και διαχείριση των Καρτών Expensify',
@@ -8029,7 +8197,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 deleteFailureMessage: 'Προέκυψε σφάλμα κατά τη διαγραφή του φορολογικού συντελεστή. Δοκιμάστε ξανά ή ζητήστε βοήθεια από το Concierge.',
                 updateFailureMessage: 'Προέκυψε σφάλμα κατά την ενημέρωση του φορολογικού συντελεστή. Δοκιμάστε ξανά ή ζητήστε βοήθεια από το Concierge.',
                 createFailureMessage: 'Προέκυψε σφάλμα κατά τη δημιουργία του φορολογικού συντελεστή. Προσπαθήστε ξανά ή ζητήστε βοήθεια από το Concierge.',
-                updateTaxClaimableFailureMessage: 'Το ανακτήσιμο μέρος πρέπει να είναι μικρότερο από το ποσό του τιμολογίου ανά απόσταση',
+                updateTaxClaimableFailureMessage: 'Το ανακτήσιμο μέρος δεν μπορεί να είναι μεγαλύτερο από το ποσό του συντελεστή απόστασης',
             },
             deleteTaxConfirmation: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτόν τον φόρο;',
             deleteMultipleTaxConfirmation: (taxAmount: number) => `Είστε βέβαιοι ότι θέλετε να διαγράψετε ${taxAmount} φόρους;`,
@@ -8339,6 +8507,15 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 createNew: 'Δημιουργία νέου',
                 spendRulesEmptyStateTitle: 'Δεν υπάρχουν κανόνες προς επιλογή',
                 spendRulesEmptyStateSubtitle: 'Δεν υπάρχουν ακόμη κανόνες. Μπορείτε να δημιουργήσετε έναν από την προηγούμενη οθόνη.',
+                enterShippingAddress: 'Εισαγάγετε τη διεύθυνση αποστολής',
+                shippingAddressDescription: 'Πείτε μας πού πρέπει να στείλουμε τη νέα κάρτα.',
+                promptCardholder: 'Προτροπή κατόχου κάρτας',
+                promptCardholderDescription: 'Θα ζητηθεί από τον κάτοχο της κάρτας να εισαγάγει ή να επιβεβαιώσει τη διεύθυνση αποστολής του.',
+                enterAddress: 'Εισαγάγετε διεύθυνση',
+                enterAddressDescription: 'Εισαγάγετε μια ταχυδρομική διεύθυνση για την κάρτα (π.χ. την οικιακή διεύθυνση του κατόχου της κάρτας ή μια διεύθυνση γραφείου).',
+                shippingAddress: 'Διεύθυνση αποστολής',
+                enterPhoneNumber: 'Εισαγάγετε τον αριθμό τηλεφώνου',
+                phoneNumberDescription: 'Ο κάτοχος της κάρτας δεν έχει ακόμη αριθμό τηλεφώνου και χρειαζόμαστε έναν για να στείλουμε την κάρτα.',
             },
             deactivateCardModal: {
                 deactivate: 'Απενεργοποίηση',
@@ -8384,6 +8561,8 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+                        return 'COUNT';
                     default: {
                         return '';
                     }
@@ -8631,6 +8810,14 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                             return 'Γίνεται συγχρονισμός προμηθευτών';
                         case 'odooSyncConnection':
                             return 'Γίνεται προετοιμασία σύνδεσης με το Odoo';
+                        case 'countSyncTitle':
+                            return 'Γίνεται συγχρονισμός δεδομένων COUNT';
+                        case 'countSyncConnection':
+                            return 'Γίνεται αρχικοποίηση σύνδεσης με το COUNT';
+                        case 'countSyncImportData':
+                            return 'Φόρτωση δεδομένων';
+                        case 'countSyncPayments':
+                            return 'Συγχρονισμός πληρωμών προμηθευτών';
                         case 'campfireSyncImportData':
                             return 'Φόρτωση δεδομένων';
                         case 'campfireSyncPayments':
@@ -8705,6 +8892,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 '<muted-text-label>Η συνεχής συμφωνία είναι ρυθμισμένη ανά ροή καρτών. Επιλέξτε μια ροή για να αλλάξετε ποια ρυθμίζετε.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `Η σύνδεσή σας με το QuickBooks Online λήγει στις ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `Η σύνδεσή σας με το QuickBooks Online έληξε στις ${date}.`,
             netSuiteOAuthMigrationRequired: 'Αναβαθμίστε τη σύνδεσή σας με το NetSuite σε OAuth 2.0 έως τον Φεβρουάριο 2027.',
@@ -9016,6 +9204,8 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 nameRequired: 'Απαιτείται όνομα.',
                 amountRequired: 'Το ποσό είναι υποχρεωτικό.',
                 startDateMustBeBeforeEndDate: 'Η ημερομηνία έναρξης πρέπει να είναι πριν από την ημερομηνία λήξης',
+                taxReclaimableRequired: 'Απαιτείται το ποσό για το οποίο μπορεί να γίνει επιστροφή φόρου.',
+                taxReclaimableMoreThanRate: (rate: string) => `Ο ανακτήσιμος φόρος δεν μπορεί να είναι μεγαλύτερος από το ποσό ανά μονάδα απόστασης (${rate}).`,
             },
             autoGeneratedRateTooltip: 'Αυτός ο συντελεστής δημιουργείται αυτόματα.',
             taxReclaimableOnAmount: (amount: string) => `Ποσό φόρου που μπορεί να ανακτηθεί σε ${amount}`,
@@ -9094,6 +9284,16 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 },
                 governmentRateIndexedQuarterly: (date: string) => `Δεικτοποιείται κάθε τρίμηνο. Αυτό είναι το επιτόκιο από ${date}`,
                 governmentRatePerSwedishMil: (amount: string) => `Η Σουηδική Εφορία δημοσιεύει ανά σουηδικό μίλι (10 χλμ): ${amount} ανά μίλι για αυτοκίνητο`,
+                tax: 'Φόρος',
+                reclaimVATOnFuel: 'Ανάκτηση ΦΠΑ στα καύσιμα',
+                fuelType: 'Τύπος καυσίμου',
+                taxOnlyReclaimableOnFuel: 'Ο φόρος μπορεί να ανακτηθεί μόνο στα καύσιμα',
+                savingTurnsOnTaxes: 'Η αποθήκευση ενεργοποιεί τους φόρους για τον συγκεκριμένο χώρο εργασίας και προσθέτει έναν τυπικό συντελεστή ΦΠΑ (20%).',
+                savingTurnsOffTrackTax: 'Η αποθήκευση θα απενεργοποιήσει την παρακολούθηση φόρου για όλες τις χρεώσεις απόστασης σε αυτόν τον χώρο εργασίας.',
+                addTaxRateInIntegration: (integrationName: string) =>
+                    `Προσθέστε συντελεστή φόρου 20% στο ${integrationName} για να μπορέσετε να ανακτήσετε τον ΦΠΑ. Θα τον συνδέσουμε αυτόματα με αυτά τα ποσοστά.`,
+                savingTurnsOnTaxesOnly: 'Η αποθήκευση ενεργοποιεί τους φόρους για αυτόν τον χώρο εργασίας.',
+                savingAddsUKFuelVATTaxRate: 'Αποθηκεύοντας προστίθεται ένας τυπικός συντελεστής ΦΠΑ (20%).',
             },
         },
         editor: {
@@ -9215,6 +9415,25 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             successDescription: 'Είστε πλέον ο ιδιοκτήτης αυτού του χώρου εργασίας.',
             errorTitle: 'Ουπς! Όχι τόσο γρήγορα...',
             errorDescription: `<muted-text><centered-text>Παρουσιάστηκε πρόβλημα κατά τη μεταφορά της ιδιοκτησίας αυτού του χώρου εργασίας. Δοκιμάστε ξανά ή <concierge-link>επικοινωνήστε με το Concierge</concierge-link> για βοήθεια.</centered-text></muted-text>`,
+            takeOverAllWorkspacesTitle: 'Αναλάβετε χώρους εργασίας',
+            takeOverAllWorkspacesText: ({ownerName}: {ownerName: string}) => ({
+                one: `Ο/Η ${ownerName} είναι κάτοχος 1 χώρου εργασίας όπου είστε διαχειριστής. Θέλετε να τον αναλάβετε;`,
+                other: (count: number) => `Ο/Η ${ownerName} είναι κάτοχος ${count} χώρων εργασίας στους οποίους είστε διαχειριστής. Θέλετε να αναλάβετε όλους ή μόνο αυτόν;`,
+            }),
+            takeOverAllWorkspacesButtonText: () => ({
+                one: 'Ναι, αναλάβετέ τον',
+                other: (count: number) => `Ναι, και τους ${count}`,
+            }),
+            takeOverThisWorkspaceButtonText: 'Όχι, μόνο αυτόν',
+            successAllWorkspacesDescription: () => ({
+                one: 'Θα γίνετε ο κάτοχος αυτού του χώρου εργασίας σε λίγα λεπτά.',
+                other: (count: number) => `Θα γίνετε ο κάτοχος και των ${count} χώρων εργασίας σε λίγα λεπτά.`,
+            }),
+            takeOverAllWorkspacesSubscriptionText: ({finalCount}: {finalCount: number}) => ({
+                one: `Αν τους αναλάβετε όλους, η ετήσια συνδρομή του κατόχου θα συγχωνευτεί με τη δική σας. Αυτό θα αυξήσει το μέγεθος της συνδρομής σας κατά 1 μέλος, κάνοντας το νέο μέγεθος της συνδρομής σας ${finalCount}.`,
+                other: (count: number) =>
+                    `Αν τους αναλάβετε όλους, η ετήσια συνδρομή του κατόχου θα συγχωνευτεί με τη δική σας. Αυτό θα αυξήσει το μέγεθος της συνδρομής σας κατά ${count} μέλη, κάνοντας το νέο μέγεθος της συνδρομής σας ${finalCount}.`,
+            }),
         },
         exportAgainModal: {
             title: 'Προσοχή!',
@@ -9845,6 +10064,13 @@ ${reportName}`,
                 amountMatchTypeEqualTo: 'Ίσο με',
                 amountMatchTypeGreaterThan: 'Μεγαλύτερο από',
                 amountMatchTypeLessThan: 'Μικρότερο από',
+                cardClearsAmountTitle: 'Κατάργηση προεπιλεγμένου ποσού;',
+                cardClearsAmountPrompt: 'Οι δαπάνες κάρτας έχουν ήδη ποσό. Αν επιλέξετε κάρτα, θα αφαιρεθεί η προεπιλεγμένη τιμή ποσού από αυτόν τον κανόνα.',
+                removeAmount: 'Αφαίρεση ποσού',
+                amountClearsCardTitle: 'Κατάργηση προϋπόθεσης κάρτας;',
+                amountClearsCardPrompt: 'Οι δαπάνες κάρτας έχουν ήδη ποσό. Αν ορίσετε ποσό, θα αφαιρεθεί η προϋπόθεση κάρτας από αυτόν τον κανόνα.',
+                removeCard: 'Αφαίρεση κάρτας',
+                savingClearsAmountPrompt: 'Οι δαπάνες κάρτας έχουν ήδη ποσό. Αν αποθηκεύσετε αυτόν τον κανόνα, θα καταργηθεί η προεπιλεγμένη τιμή ποσού από αυτές.',
             },
             newRule: {
                 title: 'Νέος κανόνας',
@@ -9878,9 +10104,9 @@ ${reportName}`,
                     historyLimit: 'Οι κανόνες δεν μπορούν να ανατρέξουν τόσο πίσω.',
                     useSuggestion: 'Χρήση πρότασης',
                     explanationWithSuggestion: (explanation: string) => `${explanation} Δοκιμάστε αντ’ αυτού την παρακάτω πρόταση:`,
-                    quotedSuggestion: (suggestedPrompt: string) => `«${suggestedPrompt}»`,
-                    createAnyway: 'Δημιουργία ούτως ή άλλως',
                 },
+                quotedText: (text: string) => `«${text}»`,
+                createAnyway: 'Δημιουργία ούτως ή άλλως',
             },
             expenseDefaultsTable: {
                 tableColumnType: 'Τύπος',
@@ -10179,6 +10405,8 @@ ${reportName}`,
                 createRule: 'Δημιουργία κανόνα',
                 saveAnyway: 'Αποθήκευση ούτως ή άλλως',
                 checkingRule: 'Γίνεται έλεγχος του κανόνα σας...',
+                standardRuleExplanation: 'Ένας τυπικός κανόνας μπορεί να το κάνει αυτό χωρίς πράκτορα, και μπορείτε να τον ελέγξετε πριν τον αποθηκεύσετε.',
+                useStandardRule: 'Χρήση τυπικού κανόνα',
                 fallbackBanner:
                     'Αυτός δεν είναι τυπικός κανόνας, οπότε συντάξαμε έναν κανόνα πράκτορα. Οι κανόνες πράκτορα εκτελούνται όταν δημιουργείται ή ενημερώνεται ένα έξοδο ή μια αναφορά.',
                 fallbackBannerWithExplanation: (explanation: string) =>
@@ -10388,7 +10616,7 @@ ${reportName}`,
                 },
             },
             syncReimbursedReports: 'Συγχρονισμός αποζημιωμένων αναφορών',
-            syncReimbursedReportsDescription: 'Όταν μια αναφορά πληρώνεται μέσω ACH, θα δημιουργηθεί μια πληρωμή λογαριασμού σε αυτόν τον λογαριασμό.',
+            syncReimbursedReportsDescription: 'Όταν μια αναφορά πληρωθεί μέσω ACH ή σημειωθεί ως πληρωμένη, θα δημιουργηθεί πληρωμή λογαριασμού σε αυτόν τον λογαρια​σμό.',
             billPaymentAccount: {label: 'Λογαριασμός πληρωμής λογαριασμών', description: 'Επιλέξτε από πού θα πληρώνονται οι λογαριασμοί και θα δημιουργήσουμε την πληρωμή στο Digits.'},
             syncExpensifyCardSettlements: 'Συγχρονισμός διακανονισμών κάρτας Expensify',
             settlementAccount: {label: 'λογαριασμός διακανονισμού κάρτας Expensify', description: 'Επιλέξτε τον λογαριασμό διακανονισμού σας και θα δημιουργήσουμε την πληρωμή στο Digits.'},
@@ -10399,6 +10627,35 @@ ${reportName}`,
             },
             travelBillingPayableAccount: {label: 'Λογαριασμός πληρωτέων για ενοποιημένη χρέωση ταξιδιών'},
             missingSettlementAccount: (accountName: string) => `Οι διακανονισμοί δεν θα συγχρονιστούν μέχρι να επιλέξετε τον/την ${accountName}.`,
+            exportToMultipleAccounts: 'Ρυθμίστε την εξαγωγή σε πολλούς λογαριασμούς',
+            cardProgramAccount: {
+                label: 'Λογαριασμός προγράμματος κάρτας',
+                description: 'Παρακάμψτε τον λογαριασμό του χώρου εργασίας για αυτά τα προγράμματα καρτών.',
+                descriptionLevel2: 'Παράκαμψη του λογαριασμού χώρου εργασίας για αυτό το πρόγραμμα καρτών.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Όλα τα προγράμματα χρησιμοποιούν τον προεπιλεγμένο λογαριασμό';
+                    }
+                    return {
+                        one: `${count} πρόγραμμα με προσαρμοσμένο λογαριασμό`,
+                        other: `${count} προγράμματα με προσαρμοσμένους λογαριασμούς`,
+                    };
+                },
+            },
+            cardAccount: {
+                label: 'Λογαριασμός ανά κάρτα',
+                description: 'Παρακάμψτε τον λογαριασμό προγράμματος για μεμονωμένες κάρτες.',
+                descriptionLevel2: 'Παράκαμψη του λογαριασμού προγράμματος για αυτές τις κάρτες.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Όλες οι κάρτες χρησιμοποιούν λογαριασμούς προγράμματος';
+                    }
+                    return {
+                        one: `${count} κάρτα με προσαρμοσμένο λογαριασμό`,
+                        other: `${count} κάρτες με προσαρμοσμένους λογαριασμούς`,
+                    };
+                },
+            },
         },
         odoo: {
             odooSetup: 'Ρύθμιση Odoo',
@@ -10410,6 +10667,15 @@ ${reportName}`,
             odooURL: 'URL Odoo',
             odooURLHint: 'Για παράδειγμα, https://acme.odoo.com',
             invalidURL: 'Παρακαλούμε εισαγάγετε ένα έγκυρο URL Odoo, όπως https://acme.odoo.com',
+            company: 'Εταιρεία',
+            companySelectDescription: 'Επιλέξτε την εταιρεία στο Odoo από την οποία θέλετε να εισαγάγετε δεδομένα.',
+            noCompaniesFound: 'Δεν βρέθηκαν εταιρείες',
+            noCompaniesFoundDescription: 'Παρακαλούμε προσθέστε μια εταιρεία στο Odoo και συγχρονίστε ξανά τη σύνδεση',
+            importDescription: 'Επιλέξτε ποιες ρυθμίσεις κωδικοποίησης θέλετε να εισαγάγετε από το Odoo.',
+            accountTypesDescription: 'Οι λογαριασμοί εξόδων, κυκλοφορούντος ενεργητικού και παγίου ενεργητικού του Odoo θα εισαχθούν ως κατηγορίες.',
+            enableNewAccountsTitle: 'Ενεργοποίηση νέων εισαγόμενων λογαριασμών',
+            enableNewAccountsDescription: 'Οι νέοι λογαριασμοί Odoo θα είναι διαθέσιμοι ως κατηγορίες.',
+            analyticPlansImport: 'Τα αναλυτικά πλάνα του Odoo που ενεργοποιείτε εισάγονται ως ετικέτες',
         },
         zohoBooks: {
             organization: 'Οργανισμός Zoho Books',
@@ -10981,6 +11247,12 @@ ${reportName}`,
         },
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `ενημερώθηκε το «αποτροπή αυτοέγκρισης» σε «${newValue === 'true' ? 'Ενεργοποιημένο' : 'Απενεργοποιημένο'}» (προηγουμένως «${oldValue === 'true' ? 'Ενεργοποιημένο' : 'Απενεργοποιημένο'}»)`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `όρισε τη δεύτερη ημερομηνία υποβολής αναφοράς για δύο υποβολές τον μήνα σε «${newValue}»`;
+            }
+            return `ενημέρωσε τη δεύτερη ημερομηνία υποβολής αναφοράς για δύο υποβολές τον μήνα σε «${newValue}» (προηγουμένως «${oldValue}»)`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `ορίστε την ημερομηνία υποβολής της μηνιαίας αναφοράς σε «${newValue}»`;
@@ -11523,6 +11795,7 @@ ${reportName}`,
             violationsBySubmitter: 'Παραβάσεις από τον υποβάλλοντα',
             travel: 'Ταξίδι',
             trips: 'Ταξίδια',
+            monthEndClose: 'Κλείσιμο μήνα',
         },
         resultsAreLimited: 'Τα αποτελέσματα αναζήτησης είναι περιορισμένα.',
         viewResults: 'Προβολή αποτελεσμάτων',
@@ -11623,6 +11896,13 @@ ${reportName}`,
             }),
             editMultipleDescription: 'Οι αλλαγές θα εφαρμοστούν σε όλες τις επιλεγμένες δαπάνες και θα αντικαταστήσουν τυχόν προηγουμένως ορισμένες τιμές.',
             approve: 'Έγκριση',
+            unapprove: 'Ανακαλέστε έγκριση',
+            unapproveExportedReportsWarning: ({count}: {count: number}) => ({
+                one: '1 από αυτές τις αναφορές έχει ήδη εξαχθεί σε μια λογιστική ενοποίηση. Η αλλαγή της μπορεί να οδηγήσει σε αναντιστοιχίες δεδομένων. Είστε βέβαιοι ότι θέλετε να άρετε την έγκρισή της;',
+                other: `${count} από αυτές τις αναφορές έχουν ήδη εξαχθεί σε μια λογιστική ενοποίηση. Η αλλαγή τους μπορεί να οδηγήσει σε αναντιστοιχίες δεδομένων. Είστε βέβαιοι ότι θέλετε να άρετε την έγκρισή τους;`,
+            }),
+            unapproveMayIncludeExportedReportsWarning:
+                'Ορισμένες από αυτές τις αναφορές μπορεί να έχουν ήδη εξαχθεί σε μια λογιστική ενοποίηση. Η αλλαγή τους μπορεί να οδηγήσει σε αναντιστοιχίες δεδομένων. Είστε βέβαιοι ότι θέλετε να άρετε την έγκρισή τους;',
             pay: 'Πληρωμή',
             delete: 'Διαγραφή',
             hold: 'Σε αναμονή',
@@ -11641,6 +11921,8 @@ ${reportName}`,
         },
         filtersHeader: 'Φίλτρα',
         filters: {
+            requiredWithViolationFilter: 'Απαιτείται με φίλτρο παραβάσεων',
+            notAvailableWithViolationFilter: 'Δεν είναι διαθέσιμο με φίλτρο παραβάσεων',
             date: {
                 before: (date?: string) => `Πριν από ${date ?? ''}`,
                 after: (date?: string) => `Μετά από ${date ?? ''}`,
@@ -11781,6 +12063,28 @@ ${reportName}`,
             searchFilters: 'Φίλτρα αναζήτησης',
             noFiltersSelected: 'Δεν έχουν επιλεγεί φίλτρα',
             anySubmission: 'Οποιαδήποτε υποβολή',
+            travelType: {
+                label: 'Τύπος ταξιδιού',
+                [CONST.SEARCH.TRAVEL_TYPE.FLIGHT]: 'Πτήση',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL]: 'Ξενοδοχείο',
+                [CONST.SEARCH.TRAVEL_TYPE.CAR]: 'Ενοικίαση αυτοκινήτου',
+                [CONST.SEARCH.TRAVEL_TYPE.TRAIN]: 'Σιδηρόδρομος',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL_BLOCK]: 'Δεσμευμένο μπλοκ δωματίων ξενοδοχείου',
+            },
+            travelPlatform: {
+                label: 'Πλατφόρμα ταξιδιών',
+                [CONST.SEARCH.TRAVEL_PLATFORM.EXPENSIFY_TRAVEL]: 'Expensify Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.AMEX_GBT]: 'Amex GBT/Egencia',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CONCUR]: 'SAP Concur',
+                [CONST.SEARCH.TRAVEL_PLATFORM.NAVAN]: 'Navan',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FCM]: 'FCM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FLIGHT_CENTRE]: 'Flight Centre',
+                [CONST.SEARCH.TRAVEL_PLATFORM.SERKO]: 'Serko',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CTM]: 'CTM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.BCD_TRAVEL]: 'BCD Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
+                [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Άλλο',
+            },
         },
         display: {
             label: 'Εμφάνιση',
@@ -11860,6 +12164,12 @@ ${reportName}`,
             description: 'Ουάου, αυτά είναι πολλά στοιχεία! Θα τα συγκεντρώσουμε και ο Concierge θα σας στείλει σύντομα ένα αρχείο.',
         },
         exportedTo: 'Εξήχθη σε',
+        exportIntegrationAccessibilityLabel: (name: string) => `${name}, ενσωμάτωση`,
+        exportTemplateAccessibilityLabel: (name: string) => `${name}, πρότυπο εξαγωγής`,
+        groupsSelected: () => ({
+            one: '1 ομάδα επιλεγμένη',
+            other: (count: number) => `Έχουν επιλεγεί ${count} ομάδες`,
+        }),
         exportAll: {
             selectAllMatchingItems: 'Επιλέξτε όλα τα στοιχεία που ταιριάζουν',
             allMatchingItemsSelected: 'Έχουν επιλεγεί όλα τα στοιχεία που ταιριάζουν',
@@ -11892,7 +12202,6 @@ ${reportName}`,
             updateExisting: 'Ενημέρωση υπάρχοντος',
         },
         chartValueUnavailable: 'Μη διαθέσιμο',
-        seriesInPeriod: ({series, period}: {series: string; period: string}) => `${series} ${period}`,
     },
     genericErrorPage: {
         title: 'Ωχ, κάτι πήγε στραβά!',
@@ -11930,6 +12239,8 @@ ${reportName}`,
         confirmed: 'Επιβεβαιώθηκε',
     },
     reportLayout: {
+        switchToTableView: 'Μετάβαση σε προβολή πίνακα',
+        switchToExpenseView: 'Μετάβαση σε προβολή εξόδου',
         reportLayout: 'Διάταξη αναφοράς',
         groupByLabel: 'Ομαδοποίηση κατά:',
         selectGroupByOption: 'Επιλέξτε πώς θα ομαδοποιηθούν οι δαπάνες αναφοράς',
@@ -12233,6 +12544,8 @@ ${reportName}`,
         selectAllMembers: 'Επιλέξτε όλα τα μέλη',
         selectAllValues: 'Επιλέξτε όλες τις τιμές',
         selectAllRules: 'Επιλέξτε όλους τους κανόνες',
+        openConciergeActionsMenu: 'Άνοιγμα μενού ενεργειών του Concierge',
+        chatDetails: (chatName: string) => `Λεπτομέρειες ${chatName}`,
     },
     parentReportAction: {
         deletedReport: 'Διαγραμμένη αναφορά',
@@ -12774,6 +13087,7 @@ ${reportName}`,
             nonDefaultReimbursable: 'Μη προεπιλεγμένη ρυθμίση επιστρεφόμενων εξόδων',
             nonDefaultTag: 'Μη προεπιλεγμένη ετικέτα',
             nonDefaultTax: 'Μη προεπιλεγμένος φόρος',
+            nonDefaultVendor: 'Προμηθευτής εκτός προεπιλογής',
         },
         ruleViolation: {
             fallback: 'Παραβιάζει την πολιτική εξόδων',
@@ -12817,6 +13131,7 @@ ${reportName}`,
         nonDefaultReimbursable: 'Η δυνατότητα αποζημίωσης διαφέρει από την προεπιλογή του χώρου εργασίας',
         nonDefaultTag: 'Η ετικέτα διαφέρει από την προεπιλογή του χώρου εργασίας',
         nonDefaultTax: 'Ο φόρος διαφέρει από την προεπιλογή του χώρου εργασίας',
+        nonDefaultVendor: 'Ο προμηθευτής διαφέρει από την προεπιλογή του χώρου εργασίας',
     },
     reportViolations: {
         [CONST.REPORT_VIOLATIONS.FIELD_REQUIRED]: (fieldName: string) => `Απαιτείται το πεδίο ${fieldName}`,
@@ -13338,6 +13653,7 @@ ${reportName}`,
             completeHrSetup: 'Ολοκληρώστε τη ρύθμιση HR',
             theresAProblemWithAnHRConnection: 'Υπάρχει πρόβλημα με μια σύνδεση HR',
             theresAProblemWithYourAgent: 'Υπάρχει πρόβλημα με τον/τους εκπρόσωπό σας',
+            theresAProblemWithAGmailConnection: 'Υπάρχει πρόβλημα με μια σύνδεση Gmail',
         },
     },
     emptySearchView: {
@@ -13729,6 +14045,7 @@ ${reportName}`,
     },
     bulkAction: {
         approvingTitle: 'Γίνεται έγκριση αναφορών...',
+        unapprovingTitle: 'Γίνεται άρση έγκρισης αναφορών...',
         submittingTitle: 'Υποβολή αναφορών...',
         payingTitle: 'Σημειώνονται οι αναφορές ως πληρωμένες...',
         payingWithBankTitle: 'Πληρώνονται αναφορές...',
@@ -13746,6 +14063,10 @@ ${reportName}`,
         approvedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Εγκρίθηκαν ${doneCount} από ${count} αναφορά`,
             other: `Εγκρίθηκαν ${doneCount} από ${count} αναφορές`,
+        }),
+        unapprovedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `Άρση έγκρισης για ${doneCount} από ${count} αναφορά`,
+            other: `Άρση έγκρισης για ${doneCount} από ${count} αναφορές`,
         }),
         submittedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Υποβλήθηκαν ${doneCount} από ${count} αναφορά`,
@@ -13786,11 +14107,16 @@ ${reportName}`,
         noReportsTitle: 'Δεν υπάρχουν αντιστοιχίες αναφορών',
         noReportsBody: 'Καμία από τις αναφορές που επιλέξατε δεν χρειαζόταν αυτή την ενέργεια.',
         viewFailedReports: 'Προβολή αναφορών',
+        viewUnreportedExpenses: 'Προβολή μη καταγεγραμμένων δαπανών',
         failedTitle: 'Κάτι πήγε στραβά',
         failedBody: 'Αυτή η ενέργεια δεν μπόρεσε να ξεκινήσει. Παρακαλούμε δοκιμάστε ξανά αργότερα.',
         notApprovedBody: ({count}: {count: number}) => ({
             one: '1 αναφορά δεν μπόρεσε να εγκριθεί.',
             other: `${count} αναφορές δεν ήταν δυνατό να εγκριθούν.`,
+        }),
+        notUnapprovedBody: ({count}: {count: number}) => ({
+            one: 'Δεν ήταν δυνατή η άρση έγκρισης για 1 αναφορά.',
+            other: `Δεν ήταν δυνατή η άρση έγκρισης για ${count} αναφορές.`,
         }),
         notSubmittedBody: ({count}: {count: number}) => ({
             one: '1 αναφορά δεν μπόρεσε να υποβληθεί.',
@@ -13907,6 +14233,43 @@ ${reportName}`,
         toMarkAsDone: 'να επισημάνετε ως ολοκληρωμένο',
         receivedPayment: 'λάβατε πληρωμή',
         markedAsManuallyExported: (label: string) => `σήμανε αυτήν την αναφορά ως μη αυτόματα εξαχθείσα σε ${label}`,
+    },
+    connectionsPage: {
+        title: 'Συνδέσεις',
+        gmail: {
+            title: 'Gmail',
+            description: 'Αντλήστε αποδείξεις email απευθείας από τα εισερχόμενά σας.',
+            active: 'Ενεργό',
+            inactive: 'Ανενεργό',
+            notSyncedYet: 'Δεν συγχρονίστηκε ποτέ',
+            notSynced: 'Μη συγχρονισμένο',
+            removeConnection: 'Κατάργηση σύνδεσης',
+            removeConnectionTitle: 'Κατάργηση σύνδεσης Gmail',
+            removeConnectionPrompt: (email: string) => `Είστε βέβαιοι ότι θέλετε να σταματήσετε την εισαγωγή αποδείξεων για ${email}; Αυτή η ενέργεια δεν μπορεί να αναιρεθεί.`,
+            error: {
+                [CONST.OAUTH_CONNECTIONS.ERROR.INVALID_GRANT]: 'Αδυναμία σύνδεσης στο Gmail λόγω λανθασμένων διαπιστευτηρίων.',
+                [CONST.OAUTH_CONNECTIONS.ERROR.ADMIN_RESTRICTED]: 'Ο διαχειριστής του Google Workspace σας πρέπει να εγκρίνει το Expensify.',
+            },
+        },
+    },
+    reimbursementIntentStep: {
+        title: 'Πώς θέλετε συνήθως να πληρώνετε;',
+        subtitle: 'Μην ανησυχείτε, μπορείτε να ρυθμίσετε και τους δύο τρόπους αργότερα.',
+        payViaExpensify: 'Πληρωμή μέσω Expensify',
+        payViaExpensifyDescription: 'Γρήγορο, ασφαλές και εύκολο',
+        payViaABAFile: 'Πληρωμή αλλού μέσω αρχείου ABA',
+        payViaABAFileDescription: 'Για χειροκίνητες πληρωμές',
+    },
+    abaWithdrawalDetailsStep: {
+        title: 'Ποια είναι τα στοιχεία του λογαριασμού σας;',
+        bsbNumber: 'BSB',
+        bankUserIdentificationNumber: 'Αριθμός ταυτοποίησης χρήστη τράπεζας',
+        companyName: 'Επωνυμία εταιρείας',
+        includeSelfBalancingTransaction: 'Να συμπεριληφθεί η αυτοσυμψηφιζόμενη συναλλαγή στο αρχείο ABA',
+        error: {
+            bsbNumber: 'Παρακαλούμε εισαγάγετε ένα έγκυρο BSB, όπως 123-456',
+            bankUserIdentificationNumber: 'Παρακαλούμε εισαγάγετε έναν έγκυρο αριθμό ταυτοποίησης χρήστη τράπεζας έως 6 ψηφίων',
+        },
     },
 };
 export default translations;

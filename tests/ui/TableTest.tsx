@@ -3,6 +3,7 @@ import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/
 import ComposeProviders from '@components/ComposeProviders';
 import HorizontalSafeAreaContext, {HORIZONTAL_SAFE_AREA_PLACEMENT} from '@components/HorizontalSafeArea/HorizontalSafeAreaContext';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import MessagesRow from '@components/MessagesRow';
 import {ModalActions, ModalProvider} from '@components/Modal/Global/ModalContext';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ScreenWrapperStatusContext from '@components/ScreenWrapper/ScreenWrapperStatusContext';
@@ -41,6 +42,7 @@ import Onyx from 'react-native-onyx';
 import waitForBatchedUpdatesWithAct from 'tests/utils/waitForBatchedUpdatesWithAct';
 
 import createMock from '../utils/createMock';
+import {getViewPrototype} from '../utils/ReactNativeMockUtils';
 
 type TestInstance = ReturnType<typeof screen.getByTestId>;
 
@@ -207,6 +209,7 @@ jest.mock('@components/withNavigationFallback', () => (Component: React.Componen
 
 jest.mock('@userActions/Session', () => ({
     callIfAuthenticated: <TCallback extends ((...args: never[]) => unknown) | undefined>(callback: TCallback) => callback,
+    getLinkRouteIfAuthenticated: (route: unknown) => route,
 }));
 
 jest.mock('@shopify/flash-list', () => {
@@ -679,6 +682,48 @@ describe('Table', () => {
         mockShouldUseNarrowLayout = false;
         jest.mocked(useMobileSelectionMenuModal).mockReturnValue({showMobileSelectionMenuModal: jest.fn().mockResolvedValue({action: ModalActions.CLOSE})});
         jest.mocked(useMobileSelectionMode).mockReturnValue(false);
+    });
+
+    it.each([undefined, -8])('preserves row error spacing overrides without changing defaults (marginTop=%s)', (marginTop) => {
+        // Given a row error with either the default spacing or a consumer-specific spacing override.
+        const props = createDefaultProps();
+        const onClose = jest.fn();
+        render(
+            <Table
+                {...props}
+                data={mockData.slice(0, 1)}
+                renderItem={({item, index}) => (
+                    <Table.Row
+                        interactive={false}
+                        accessibilityLabel={item.name}
+                        rowIndex={index}
+                        sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
+                        offlineWithFeedback={{errors: {error: 'Row error'}, onClose, errorRowStyles: marginTop === undefined ? undefined : {marginTop}}}
+                    >
+                        <Text>{item.name}</Text>
+                    </Table.Row>
+                )}
+            >
+                <Table.Body />
+            </Table>,
+        );
+
+        // When the inline error is rendered, its container receives the override without duplicating the message.
+        const errorContainer = screen
+            .UNSAFE_getByType(MessagesRow)
+            .findAll((node) => node.type === View)
+            .at(0);
+        const containerStyle: unknown = StyleSheet.flatten(errorContainer?.props.style);
+        if (marginTop === undefined) {
+            expect(containerStyle).not.toHaveProperty('marginTop');
+        } else {
+            expect(containerStyle).toEqual(expect.objectContaining({marginTop}));
+        }
+        expect(screen.getAllByText('Row error')).toHaveLength(1);
+        fireEvent.press(screen.getByRole('button', {name: 'common.dismiss'}));
+
+        // Then the smaller gap leaves the existing dismiss action working.
+        expect(onClose).toHaveBeenCalledTimes(1);
     });
 
     describe('mobile long-press selection', () => {
@@ -3454,11 +3499,12 @@ describe('Table', () => {
         beforeAll(() => {
             Onyx.init({keys: ONYXKEYS});
             // Opening the menu measures its trigger, which jest's View doesn't support.
-            View.prototype.getBoundingClientRect = () => ({x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, toJSON: () => ({})});
+            const emptyRect = {x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0};
+            getViewPrototype().getBoundingClientRect = () => ({...emptyRect, toJSON: () => emptyRect});
         });
 
         afterAll(() => {
-            Reflect.deleteProperty(View.prototype, 'getBoundingClientRect');
+            Reflect.deleteProperty(getViewPrototype(), 'getBoundingClientRect');
         });
 
         afterEach(async () => {
@@ -4033,6 +4079,39 @@ describe('Table', () => {
             pressRow(2);
             fireEvent.changeText(screen.getByTestId('search-input'), 'no matching row');
             expect(screen.getByTestId('selected-keys')).toHaveTextContent(/^$/);
+        });
+
+        it('should not report a selection change when the search string changes with nothing selected', () => {
+            // Given a controlled table with no selected rows, where each selection callback would hand the page a new array
+            const onRowSelectionChange = jest.fn();
+            function EmptySelectionTable() {
+                const props = createDefaultProps();
+                return (
+                    <Table<TestItem, TestColumnKey>
+                        data={mockData}
+                        columns={props.columns}
+                        renderItem={renderSelectableRow}
+                        keyExtractor={props.keyExtractor}
+                        compareItems={props.compareItems}
+                        selectionEnabled
+                        selectedKeys={[]}
+                        isItemInSearch={props.isItemInSearch}
+                        onRowSelectionChange={onRowSelectionChange}
+                    >
+                        <Table.FilterBar label="Search" />
+                        <Table.Header />
+                        <Table.Body />
+                    </Table>
+                );
+            }
+            render(<EmptySelectionTable />);
+            onRowSelectionChange.mockClear();
+
+            // When the user types in the search
+            fireEvent.changeText(screen.getByTestId('search-input'), 'veg');
+
+            // Then the page is not handed a new empty array, which would render the table a second time per keystroke
+            expect(onRowSelectionChange).not.toHaveBeenCalled();
         });
 
         it('should clear a Select All made inside a search once the search string is cleared', () => {

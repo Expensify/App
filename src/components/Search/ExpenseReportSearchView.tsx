@@ -2,6 +2,7 @@ import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/typ
 
 import useCopySelectionEvent from '@hooks/useCopySelectionEvent';
 
+import {NO_PINNED_COLUMNS} from '@libs/SearchPinnedColumnsUtils';
 import {isTransactionReportGroupListItemType} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -12,16 +13,20 @@ import React from 'react';
 
 import type {SearchListItem} from './SearchList/ListItem/types';
 import type {CommonSearchViewProps} from './searchViewProps';
-import type {SelectedTransactions} from './types';
+import type {SearchColumnType, SelectedTransactions} from './types';
 
 import useSearchListViewState from './hooks/useSearchListViewState';
+import {PinnedColumnsContext} from './PinnedColumnsContext';
 import AnimatedExitRow from './primitives/AnimatedExitRow';
 import SelectionTopBar from './primitives/SelectionTopBar';
 import BaseSearchList from './SearchList/BaseSearchList';
 import ExpenseReportListItem from './SearchList/ListItem/ExpenseReportListItem';
 import SearchListViewLayout from './SearchListViewLayout';
 
-type ExpenseReportSearchViewProps = CommonSearchViewProps;
+type ExpenseReportSearchViewProps = CommonSearchViewProps & {
+    /** Shown left-pinned columns. Only views whose rows can hold pins get them, so a new two-axis view doesn't hold pins by accident. */
+    leftPinnedColumns?: SearchColumnType[];
+};
 
 const keyExtractor = (item: SearchListItem, index: number) => item.keyForList ?? `${index}`;
 
@@ -46,6 +51,7 @@ function ExpenseReportSearchView({
     canSelectMultiple,
     isActionColumnWide,
     columnSizeOptions,
+    leftPinnedColumns = NO_PINNED_COLUMNS.left,
     isMobileSelectionModeEnabled,
     SearchTableHeader: searchTableHeader,
     tableHeaderVisible,
@@ -141,40 +147,43 @@ function ExpenseReportSearchView({
     ) : undefined;
 
     return (
-        <SearchListViewLayout
-            shouldListScrollBothAxes
-            columns={columns}
-            type={type}
-            isActionColumnWide={isActionColumnWide}
-            columnSizeOptions={columnSizeOptions}
-            isHeaderVisible={!!searchTableHeader}
-            dataKey={data}
-            data={data}
-            isKeyboardShown={isKeyboardShown}
-            safeAreaPaddingBottomStyle={safeAreaPaddingBottomStyle}
-            containerStyle={containerStyle}
-        >
-            <BaseSearchList
-                selectionTopBar={selectionTopBar}
+        <PinnedColumnsContext.Provider value={leftPinnedColumns}>
+            <SearchListViewLayout
+                shouldListScrollBothAxes
+                // A report row only shows its checkbox while reports can be selected.
+                columns={[...(canSelectMultiple ? [CONST.SEARCH.TABLE_ROW_SLOTS.SELECTION] : []), ...columns, CONST.SEARCH.TABLE_ROW_SLOTS.ARROW]}
+                type={type}
+                isActionColumnWide={isActionColumnWide}
+                columnSizeOptions={columnSizeOptions}
+                isHeaderVisible={!!searchTableHeader}
+                dataKey={data}
                 data={data}
-                renderItem={renderItem}
-                onSelectRow={handleSelectRow}
-                keyExtractor={keyExtractor}
-                onScroll={onScroll}
-                onViewableItemsChanged={onViewableItemsChanged}
-                showsVerticalScrollIndicator={false}
-                ref={listRef}
-                columns={columns}
-                scrollToIndex={scrollToListIndex}
-                flattenedItemsLength={data.length}
-                onEndReached={onEndReached}
-                onEndReachedThreshold={0.75}
-                ListFooterComponent={ListFooterComponent}
-                onLayout={onLayout}
-                contentContainerStyle={contentContainerStyle}
-                newTransactions={newTransactions}
-            />
-        </SearchListViewLayout>
+                isKeyboardShown={isKeyboardShown}
+                safeAreaPaddingBottomStyle={safeAreaPaddingBottomStyle}
+                containerStyle={containerStyle}
+            >
+                <BaseSearchList
+                    selectionTopBar={selectionTopBar}
+                    data={data}
+                    renderItem={renderItem}
+                    onSelectRow={handleSelectRow}
+                    keyExtractor={keyExtractor}
+                    onScroll={onScroll}
+                    onViewableItemsChanged={onViewableItemsChanged}
+                    showsVerticalScrollIndicator={false}
+                    ref={listRef}
+                    columns={columns}
+                    scrollToIndex={scrollToListIndex}
+                    flattenedItemsLength={data.length}
+                    onEndReached={onEndReached}
+                    onEndReachedThreshold={0.75}
+                    ListFooterComponent={ListFooterComponent}
+                    onLayout={onLayout}
+                    contentContainerStyle={contentContainerStyle}
+                    newTransactions={newTransactions}
+                />
+            </SearchListViewLayout>
+        </PinnedColumnsContext.Provider>
     );
 }
 

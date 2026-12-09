@@ -1,7 +1,7 @@
 import {useEditingCellState} from '@components/EditableCell';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
-import PinnedRowCover from '@components/Search/PinnedCovers';
+import {PinnedGroupBackgroundContext} from '@components/Search/PinnedColumnsContext';
 import type {TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
 import {useRowSelection} from '@components/Search/SearchSelectionProvider';
 import type {ListItem} from '@components/SelectionList/types';
@@ -26,6 +26,8 @@ import React, {useEffect, useRef, useState} from 'react';
 
 import type {TransactionListItemWideProps} from './types';
 
+import getSelectableRowAccessibilityState from './getSelectableRowAccessibilityState';
+
 function TransactionListItemWide<TItem extends ListItem>({
     item,
     isDeletedTransaction,
@@ -45,7 +47,6 @@ function TransactionListItemWide<TItem extends ListItem>({
     transactionViolations,
     handleActionButtonPress,
     shouldDisableActionPointerEvents,
-    transactionPreviewData,
     reportActions,
     policyCategories,
     policyTagLists,
@@ -122,7 +123,7 @@ function TransactionListItemWide<TItem extends ListItem>({
             }
             return;
         }
-        onSelectRow(item, transactionPreviewData, event);
+        onSelectRow(item, true, event);
     };
 
     const handleOnMouseDown = (e?: React.MouseEvent) => {
@@ -159,6 +160,12 @@ function TransactionListItemWide<TItem extends ListItem>({
 
     const canShowHoverStyle = !item.isDisabled && !shouldDisableHoverStyle;
 
+    // Shared by the row and its pinned group, so both match in every state.
+    const getRowStateBackgroundStyle = (isActive: boolean) =>
+        StyleUtils.getItemBackgroundColorStyle(isSelected, isActive, !!item.isDisabled, theme.activeComponentBG, theme.hoverComponentBG);
+    const getPinnedGroupBackground = (hovered: boolean) =>
+        getRowStateBackgroundStyle(!!isFocused || (hovered && canShowHoverStyle)).backgroundColor ?? StyleUtils.getSearchRowBackgroundStyle(isSelected).backgroundColor;
+
     return (
         <OfflineWithFeedback pendingAction={item.pendingAction}>
             <PressableWithFeedback
@@ -172,6 +179,7 @@ function TransactionListItemWide<TItem extends ListItem>({
                 onPress={handleOnPress}
                 disabled={!!isDisabled && !isSelected}
                 accessibilityLabel={item.text ?? ''}
+                accessibilityState={getSelectableRowAccessibilityState(canSelectMultiple, isSelected)}
                 role={!isDeletedTransaction ? CONST.ROLE.BUTTON : 'none'}
                 isNested
                 shouldAllowTextSelection
@@ -184,11 +192,7 @@ function TransactionListItemWide<TItem extends ListItem>({
                 dataSet={{...COPYABLE_ROW_DATA_SET, [CONST.INNER_BOX_SHADOW_ELEMENT]: true}}
                 id={item.keyForList ?? ''}
                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.TRANSACTION_LIST_ITEM}
-                style={[
-                    pressableStyle,
-                    isFocused && StyleUtils.getItemBackgroundColorStyle(isSelected, !!isFocused, !!item.isDisabled, theme.activeComponentBG, theme.hoverComponentBG),
-                    isDeletedTransaction && styles.cursorDefault,
-                ]}
+                style={[pressableStyle, isFocused && getRowStateBackgroundStyle(true), isDeletedTransaction && styles.cursorDefault]}
                 onFocus={(event) => {
                     if (shouldSuppressCopyableTextRowFocus()) {
                         return;
@@ -200,18 +204,11 @@ function TransactionListItemWide<TItem extends ListItem>({
                     styles.flex1,
                     StyleUtils.getSearchRowBackgroundStyle(isSelected),
                     styles.userSelectNone,
-                    // `clip`, since `hidden` makes a scroller the pinned cells would stick to.
                     isLastItem && [styles.tableBottomRadius, styles.overflowClip],
                 ]}
             >
                 {({hovered}) => (
-                    <>
-                        {/* Beside the row, since only the pressable stretches its children to its full height. */}
-                        <PinnedRowCover
-                            isSelected={isSelected}
-                            // The same states the row's own hover background shows for.
-                            isHovered={isFocused || (hovered && canShowHoverStyle)}
-                        />
+                    <PinnedGroupBackgroundContext.Provider value={getPinnedGroupBackground(hovered)}>
                         <TransactionItemRow
                             transactionItem={transactionItem}
                             report={transactionItem.report}
@@ -244,7 +241,7 @@ function TransactionListItemWide<TItem extends ListItem>({
                             checkboxSentryLabel={CONST.SENTRY_LABEL.SEARCH.TRANSACTION_LIST_ITEM_CHECKBOX}
                             style={[styles.ph3, isLastItem ? styles.tableBottomRadius : styles.noBorderRadius]}
                             violations={transactionViolations}
-                            onArrowRightPress={isDeletedTransaction ? undefined : (event) => onSelectRow(item, transactionPreviewData, event)}
+                            onArrowRightPress={isDeletedTransaction ? undefined : (event) => onSelectRow(item, true, event)}
                             isHover={hovered}
                             nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}
                             reportActions={reportActions}
@@ -262,7 +259,7 @@ function TransactionListItemWide<TItem extends ListItem>({
                             canEditAmount={canEditAmount}
                             canEditTag={canEditTag}
                         />
-                    </>
+                    </PinnedGroupBackgroundContext.Provider>
                 )}
             </PressableWithFeedback>
         </OfflineWithFeedback>

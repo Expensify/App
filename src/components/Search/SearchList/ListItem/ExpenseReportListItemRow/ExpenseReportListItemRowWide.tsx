@@ -1,7 +1,8 @@
 import Checkbox from '@components/Checkbox';
 import Icon from '@components/Icon';
 import {ReportSubmitToPopoverMeasurableAnchor} from '@components/ReportSubmitToPopoverAnchor';
-import {PinnedLeadingView, usePinnedColumnStyles} from '@components/Search/PinnedColumnsContext';
+import {usePinnedColumnSplit} from '@components/Search/PinnedColumnsContext';
+import PinnedGroup from '@components/Search/PinnedGroup';
 import {useSearchColumnStyles} from '@components/Search/SearchColumnWidthsContext';
 import DeferredActionCell from '@components/Search/SearchList/ListItem/ActionCell/DeferredActionCell';
 import DateCell from '@components/Search/SearchList/ListItem/DateCell';
@@ -13,8 +14,8 @@ import UserInfoCell from '@components/Search/SearchList/ListItem/UserInfoCell';
 import WorkspaceCell from '@components/Search/SearchList/ListItem/WorkspaceCell';
 import YesNoCell from '@components/Search/SearchList/ListItem/YesNoCell';
 import {useRowSelection} from '@components/Search/SearchSelectionProvider';
+import type {SearchColumnType} from '@components/Search/types';
 import {useListItemContext, useListItemHovered} from '@components/SelectionList/ListItemContext';
-import {TABLE_ROW_DATA_SET} from '@components/Table/columnResize/columnWidthExpressions';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useTheme from '@hooks/useTheme';
@@ -51,7 +52,6 @@ function ExpenseReportListItemRowWide({
     shouldShowMarkAsDoneCopy,
 }: ExpenseReportListItemRowWideProps) {
     const getSearchColumnStyles = useSearchColumnStyles();
-    const {cellContainerStyle: pinnedCellContainerStyle} = usePinnedColumnStyles();
     const styles = useThemeStyles();
     const theme = useTheme();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['ArrowRight']);
@@ -65,18 +65,31 @@ function ExpenseReportListItemRowWide({
     const submitterPayrollID = item.submitterPayrollID;
     const orderDealNumbers = item.orderDealNumbers;
     const {debitedAmount, debitedCurrency, creditedAmount, creditedCurrency, paid: paidDate = ''} = item;
+    // How every cell is sized, so the pinned group's basis and its cells can't disagree.
+    const columnStyleOptions = {
+        isDateColumnWide: item.shouldShowYear,
+        isDateColumnCreated: true,
+        isSubmittedColumnWide: item.shouldShowYearSubmitted,
+        isApprovedColumnWide: item.shouldShowYearApproved,
+        isPaidColumnWide: item.shouldShowYearPaid,
+        isExportedColumnWide: item.shouldShowYearExported,
+        isAmountColumnWide: item.isAmountColumnWide,
+        shouldRemoveTotalColumnFlex: true,
+    };
+    // The row's `ph3` padding, which the pinned group covers.
+    const rowPaddingHorizontal = styles.ph3.paddingHorizontal;
+    const {pinnedColumns, otherColumns, pinnedGroupFlexStyle} = usePinnedColumnSplit({
+        columns,
+        getColumnName: (column) => column,
+        edgeInset: rowPaddingHorizontal,
+        hasCheckbox: !!canSelectMultiple,
+        columnStyleOptions,
+    });
 
     const columnComponents = {
         [CONST.SEARCH.TABLE_COLUMNS.AVATAR]: <ExpenseReportListItemAvatar item={item} />,
         [CONST.SEARCH.TABLE_COLUMNS.DATE]: (
-            <View
-                style={[
-                    getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.DATE, {
-                        isDateColumnWide: item.shouldShowYear,
-                        isDateColumnCreated: true,
-                    }),
-                ]}
-            >
+            <View style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.DATE, columnStyleOptions)]}>
                 <DateCell
                     date={item.created ?? ''}
                     showTooltip
@@ -85,13 +98,7 @@ function ExpenseReportListItemRowWide({
             </View>
         ),
         [CONST.SEARCH.TABLE_COLUMNS.SUBMITTED]: (
-            <View
-                style={[
-                    getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.SUBMITTED, {
-                        isSubmittedColumnWide: item.shouldShowYearSubmitted,
-                    }),
-                ]}
-            >
+            <View style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.SUBMITTED, columnStyleOptions)]}>
                 <DateCell
                     date={item.submitted ?? ''}
                     showTooltip
@@ -101,13 +108,7 @@ function ExpenseReportListItemRowWide({
             </View>
         ),
         [CONST.SEARCH.TABLE_COLUMNS.APPROVED]: (
-            <View
-                style={[
-                    getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.APPROVED, {
-                        isApprovedColumnWide: item.shouldShowYearApproved,
-                    }),
-                ]}
-            >
+            <View style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.APPROVED, columnStyleOptions)]}>
                 <DateCell
                     date={item.approved ?? ''}
                     showTooltip
@@ -138,7 +139,7 @@ function ExpenseReportListItemRowWide({
             </View>
         ),
         [CONST.SEARCH.TABLE_COLUMNS.PAID]: (
-            <View style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.PAID, {isPaidColumnWide: item.shouldShowYearPaid})]}>
+            <View style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.PAID, columnStyleOptions)]}>
                 <DateCell
                     date={paidDate}
                     showTooltip
@@ -160,13 +161,7 @@ function ExpenseReportListItemRowWide({
             </View>
         ),
         [CONST.SEARCH.TABLE_COLUMNS.EXPORTED]: (
-            <View
-                style={[
-                    getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.EXPORTED, {
-                        isExportedColumnWide: item.shouldShowYearExported,
-                    }),
-                ]}
-            >
+            <View style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.EXPORTED, columnStyleOptions)]}>
                 <DateCell
                     date={item.exported ?? ''}
                     showTooltip
@@ -235,14 +230,7 @@ function ExpenseReportListItemRowWide({
             </View>
         ),
         [CONST.SEARCH.TABLE_COLUMNS.REIMBURSABLE_TOTAL]: (
-            <View
-                style={[
-                    getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.REIMBURSABLE_TOTAL, {
-                        isAmountColumnWide: item.isAmountColumnWide,
-                        shouldRemoveTotalColumnFlex: true,
-                    }),
-                ]}
-            >
+            <View style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.REIMBURSABLE_TOTAL, columnStyleOptions)]}>
                 <TotalCell
                     total={reimbursableSpend}
                     currency={currency}
@@ -251,14 +239,7 @@ function ExpenseReportListItemRowWide({
             </View>
         ),
         [CONST.SEARCH.TABLE_COLUMNS.NON_REIMBURSABLE_TOTAL]: (
-            <View
-                style={[
-                    getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.NON_REIMBURSABLE_TOTAL, {
-                        isAmountColumnWide: item.isAmountColumnWide,
-                        shouldRemoveTotalColumnFlex: true,
-                    }),
-                ]}
-            >
+            <View style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.NON_REIMBURSABLE_TOTAL, columnStyleOptions)]}>
                 <TotalCell
                     total={nonReimbursableSpend}
                     currency={currency}
@@ -267,14 +248,7 @@ function ExpenseReportListItemRowWide({
             </View>
         ),
         [CONST.SEARCH.TABLE_COLUMNS.TOTAL]: (
-            <View
-                style={[
-                    getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.TOTAL, {
-                        isAmountColumnWide: item.isAmountColumnWide,
-                        shouldRemoveTotalColumnFlex: true,
-                    }),
-                ]}
-            >
+            <View style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.TOTAL, columnStyleOptions)]}>
                 <TotalCell
                     total={totalDisplaySpend}
                     currency={currency}
@@ -370,15 +344,16 @@ function ExpenseReportListItemRowWide({
         ),
     };
 
+    const renderColumn = (column: SearchColumnType) => <Fragment key={column}>{columnComponents[column as keyof typeof columnComponents]}</Fragment>;
+
     return (
-        <View
-            style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.gap3, pinnedCellContainerStyle]}
-            // The resize line reads this marker to find the rows it spans.
-            dataSet={TABLE_ROW_DATA_SET}
-        >
-            <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.gap3, pinnedCellContainerStyle]}>
-                {!!canSelectMultiple && (
-                    <PinnedLeadingView>
+        <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.gap3]}>
+            <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.gap3]}>
+                <PinnedGroup
+                    edgeInset={rowPaddingHorizontal}
+                    style={[styles.alignItemsCenter, pinnedGroupFlexStyle]}
+                >
+                    {!!canSelectMultiple && (
                         <Checkbox
                             onPress={(event) => onCheckboxPress(getShiftKeyFromEvent(event))}
                             isChecked={isSelectAllChecked}
@@ -390,12 +365,10 @@ function ExpenseReportListItemRowWide({
                             style={[styles.cursorUnset, isDisabledCheckbox && styles.cursorDisabled]}
                             sentryLabel={CONST.SENTRY_LABEL.SEARCH.EXPENSE_REPORT_CHECKBOX}
                         />
-                    </PinnedLeadingView>
-                )}
-                {columns.map((column) => {
-                    const CellComponent = columnComponents[column as keyof typeof columnComponents];
-                    return <Fragment key={column}>{CellComponent}</Fragment>;
-                })}
+                    )}
+                    {pinnedColumns.map(renderColumn)}
+                </PinnedGroup>
+                {otherColumns.map(renderColumn)}
             </View>
             <Icon
                 src={expensifyIcons.ArrowRight}

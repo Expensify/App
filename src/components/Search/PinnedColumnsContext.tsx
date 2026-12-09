@@ -1,101 +1,143 @@
-/** Which Spend columns are pinned left, and the sticky styles their cells get. */
+/** Left-pinned Spend columns and how rows group them. */
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import type {StyleProp, TextStyle, ViewStyle} from 'react-native';
+import {NO_PINNED_COLUMNS} from '@libs/SearchPinnedColumnsUtils';
+
+import type {GetReportTableColumnStylesParams} from '@styles/utils';
+import variables from '@styles/variables';
+
+import type {ColorValue, ViewStyle} from 'react-native';
 
 import React, {createContext, useContext} from 'react';
-import {View} from 'react-native';
 
 import type {SearchColumnType} from './types';
 
-import {getPinnedColumnStyle, getPinnedStartLineStyle, PINNED_CELL_CONTAINER_STYLE, PINNED_LEAD_STYLE, PINNED_START_LINE_TEXT_STYLE} from './pinnedCellStyles';
-import {PINNED_HEADING_DATA_SET} from './pinnedCellStyles/pinnedScrollVariables';
+import {getPinnedGroupFlexStyle, getPinnedLineStyle} from './pinnedCellStyles';
 import {useIsListScrollingBothAxes} from './primitives/ListScrollAxesContext';
+import {useSearchColumnStyles} from './SearchColumnWidthsContext';
 
-const NO_PINNED_COLUMNS: SearchColumnType[] = [];
+const PinnedColumnsContext = createContext<SearchColumnType[]>(NO_PINNED_COLUMNS.left);
 
-const PinnedColumnsContext = createContext<SearchColumnType[]>(NO_PINNED_COLUMNS);
+/** Group background, provided by each part of a table that holds pins: a row its state color, the header its own background. Context, so rows don't pass it down. */
+const PinnedGroupBackgroundContext = createContext<ColorValue | undefined>(undefined);
 
-type PinnedColumnsProviderProps = React.PropsWithChildren<{
-    /** The shown columns pinned to the table's start, in their order. */
-    leftPinned: SearchColumnType[];
-}>;
+/**
+ * Header select-all checkbox, moved into the group while pins hold.
+ * The header rendered under it must put `usePinnedHeaderLeading()` in its group, or the checkbox is lost. `SortableTableHeader` does.
+ */
+const PinnedHeaderLeadingContext = createContext<React.ReactNode>(null);
 
-function PinnedColumnsProvider({leftPinned, children}: PinnedColumnsProviderProps) {
-    return <PinnedColumnsContext.Provider value={leftPinned}>{children}</PinnedColumnsContext.Provider>;
-}
+type PinnedColumnSplit<Column> = {
+    /** Leading pinned columns that go into the group. Empty while pins don't hold. */
+    pinnedColumns: Column[];
+
+    /** Columns after the group. */
+    otherColumns: Column[];
+
+    /** Group size, `undefined` without pins. */
+    pinnedGroupFlexStyle: ViewStyle | undefined;
+};
 
 function useLeftPinnedColumns(): SearchColumnType[] {
     return useContext(PinnedColumnsContext);
 }
 
-/** Pins stick to their nearest scroller, so they only hold inside a list that scrolls both ways. */
+/** Pins stick to the nearest scroller, so they hold only in a two-axis list. */
 function useShouldHoldPins(): boolean {
     const leftPinned = useLeftPinnedColumns();
     const isListScrollingBothAxes = useIsListScrollingBothAxes();
     return leftPinned.length > 0 && isListScrollingBothAxes;
 }
 
-type PinnedColumnStyles = {
-    getPinnedColumnStyle: (columnName: SearchColumnType) => ViewStyle | undefined;
+type PinnedColumnSplitOptions<Column> = {
+    /** Shown columns, in order. */
+    columns: Column[];
 
-    getPinnedHeadingDataSet: (columnName: SearchColumnType) => Record<string, string | undefined> | undefined;
+    /** Reads a column's name from a column config. */
+    getColumnName: (column: Column) => SearchColumnType;
 
-    leadingStyle: ViewStyle | undefined;
+    /** Row or header padding the group covers. */
+    edgeInset: number;
 
-    leadingLineStyle: ViewStyle | undefined;
+    /** Group starts with the checkbox. */
+    hasCheckbox: boolean;
 
-    leadingLineTextStyle: TextStyle | undefined;
-
-    /** For every view between a row and its cells, so pinned cells can stack above the row's cover. */
-    cellContainerStyle: ViewStyle | undefined;
+    /** The options the cells are styled with, so the group matches their widths. */
+    columnStyleOptions: GetReportTableColumnStylesParams;
 };
 
-function usePinnedColumnStyles(): PinnedColumnStyles {
-    const styles = useThemeStyles();
+/**
+ * Splits columns into the pinned group and the rest, the same way for the header and every row.
+ *
+ * The group is sized from its columns' bases and growth, not its content, so every row's group matches the header's.
+ */
+function usePinnedColumnSplit<Column>({columns, getColumnName, edgeInset, hasCheckbox, columnStyleOptions}: PinnedColumnSplitOptions<Column>): PinnedColumnSplit<Column> {
     const leftPinned = useLeftPinnedColumns();
     const shouldHoldPins = useShouldHoldPins();
+    const getSearchColumnStyles = useSearchColumnStyles();
 
-    const getPinnedColumnStyleByName = (columnName: SearchColumnType) => {
-        const pinIndex = shouldHoldPins ? leftPinned.indexOf(columnName) : -1;
-        return pinIndex === -1 ? undefined : getPinnedColumnStyle(pinIndex);
-    };
-
-    const getPinnedHeadingDataSet = (columnName: SearchColumnType) => (leftPinned.includes(columnName) ? PINNED_HEADING_DATA_SET : undefined);
-
-    return {
-        getPinnedColumnStyle: getPinnedColumnStyleByName,
-        getPinnedHeadingDataSet,
-        leadingStyle: shouldHoldPins ? PINNED_LEAD_STYLE : undefined,
-        // Spend rows are padded by `ph3`, which the covers reach across.
-        leadingLineStyle: shouldHoldPins ? getPinnedStartLineStyle(styles.ph3.paddingHorizontal) : undefined,
-        leadingLineTextStyle: shouldHoldPins ? PINNED_START_LINE_TEXT_STYLE : undefined,
-        cellContainerStyle: shouldHoldPins ? PINNED_CELL_CONTAINER_STYLE : undefined,
-    };
-}
-
-type PinnedViewProps = React.PropsWithChildren<{
-    style?: StyleProp<ViewStyle>;
-}>;
-
-/**
- * A sticky box sticks only within its parent, and the checkbox's wrapper is only as big as the checkbox, so the pin goes on this View.
- */
-function PinnedLeadingView({style, children}: PinnedViewProps) {
-    const {leadingStyle} = usePinnedColumnStyles();
-
-    if (!leadingStyle) {
-        return children;
+    // Pinned columns come first.
+    let pinnedCount = 0;
+    if (shouldHoldPins) {
+        for (const column of columns) {
+            if (!leftPinned.includes(getColumnName(column))) {
+                break;
+            }
+            pinnedCount++;
+        }
+    }
+    const pinnedColumns = columns.slice(0, pinnedCount);
+    const otherColumns = columns.slice(pinnedCount);
+    if (!pinnedCount) {
+        return {pinnedColumns, otherColumns, pinnedGroupFlexStyle: undefined};
     }
 
-    return <View style={[style, leadingStyle]}>{children}</View>;
+    const basisParts: Array<number | string> = hasCheckbox ? [edgeInset, variables.tableCheckboxColumnWidth] : [edgeInset];
+    let flexGrow = 0;
+    let canShrink = false;
+    for (const [index, column] of pinnedColumns.entries()) {
+        const {flex, flexGrow: columnFlexGrow, flexShrink, flexBasis, width} = getSearchColumnStyles(getColumnName(column), columnStyleOptions);
+        const flexValue = typeof flex === 'number' ? flex : 0;
+        flexGrow += columnFlexGrow ?? flexValue;
+        canShrink ||= (flexShrink ?? flexValue) > 0;
+        if (index > 0 || hasCheckbox) {
+            basisParts.push(variables.searchTableColumnGap);
+        }
+        // On web a numeric `flex` expands to a zero basis, which discards a `width` declared beside it, so the cell starts from 0.
+        const fallbackBasis = flexValue > 0 ? 0 : width;
+        const basis = flexBasis !== undefined && flexBasis !== 'auto' ? flexBasis : fallbackBasis;
+        basisParts.push(typeof basis === 'number' || typeof basis === 'string' ? basis : 0);
+    }
+    return {pinnedColumns, otherColumns, pinnedGroupFlexStyle: getPinnedGroupFlexStyle(basisParts, flexGrow, canShrink)};
 }
 
-/** Lets the pinned cells stack above the row's cover. */
-function PinnedCellContainerView({style, children}: PinnedViewProps) {
-    const {cellContainerStyle} = usePinnedColumnStyles();
-
-    return <View style={[style, cellContainerStyle]}>{children}</View>;
+/**
+ * Error line style while pins hold, else `undefined`. Ends at the group's edge with its border.
+ *
+ * @param rowPaddingHorizontal Row padding, the same `edgeInset` the row's group covers.
+ */
+function usePinnedLineStyle(rowPaddingHorizontal: number): ViewStyle | undefined {
+    const styles = useThemeStyles();
+    const shouldHoldPins = useShouldHoldPins();
+    return shouldHoldPins ? {...getPinnedLineStyle(rowPaddingHorizontal), ...styles.borderRight} : undefined;
 }
 
-export {PinnedColumnsProvider, PinnedLeadingView, PinnedCellContainerView, useLeftPinnedColumns, usePinnedColumnStyles, useShouldHoldPins};
+function usePinnedGroupBackground(): ColorValue | undefined {
+    return useContext(PinnedGroupBackgroundContext);
+}
+
+function usePinnedHeaderLeading(): React.ReactNode {
+    return useContext(PinnedHeaderLeadingContext);
+}
+
+export {
+    PinnedColumnsContext,
+    PinnedGroupBackgroundContext,
+    PinnedHeaderLeadingContext,
+    useLeftPinnedColumns,
+    usePinnedColumnSplit,
+    usePinnedGroupBackground,
+    usePinnedHeaderLeading,
+    usePinnedLineStyle,
+    useShouldHoldPins,
+};
