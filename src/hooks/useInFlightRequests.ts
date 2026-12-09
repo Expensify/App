@@ -277,7 +277,7 @@ function useIsReportLoadPending(reportID: string | undefined): boolean {
     return hasPendingRequest || (!!reportID && reportIDsWithPendingOpenReportFlush.has(reportID) && isLoadingInitialReportActions === true);
 }
 
-/** Whether any request relevant to the top-of-screen loading bar is in the queue, or being sent for the ones that only count then. */
+/** Whether a request relevant to the top-of-screen loading bar is queued or being sent. ReadNewestAction counts only while it is being sent. */
 function useIsLoadingBarPending(): boolean {
     return useIsPendingInternal('loadingBar');
 }

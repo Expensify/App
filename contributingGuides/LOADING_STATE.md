@@ -90,7 +90,7 @@ Do not call these hooks once per list row. Read the hook at screen or list level
 
 ## Adding a new pending group
 
-New groups are declared in the `PENDING_REQUEST_GROUPS` registry in `useInFlightRequests.ts`. A group config has one required field and two optional ones:
+New groups are declared in the `PENDING_REQUEST_GROUPS` registry in `useInFlightRequests.ts`. A group config has one required field and three optional ones:
 
 ```ts
 const PENDING_REQUEST_GROUPS = {
