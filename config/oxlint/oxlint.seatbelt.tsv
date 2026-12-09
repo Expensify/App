@@ -673,7 +673,6 @@
 "../../src/libs/ComposerFocusManager.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/ComposerUtils/index.ts"	"no-restricted-syntax"	1
 "../../src/libs/computeReportName.ts"	"@typescript-eslint/no-unsafe-type-assertion"	2
-"../../src/libs/CurrencyUtils.ts"	"rulesdir/no-onyx-connect"	1
 "../../src/libs/DateUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/libs/DateUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	3
 "../../src/libs/DebugUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
