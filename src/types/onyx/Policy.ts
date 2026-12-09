@@ -4526,10 +4526,7 @@ type Policy = OnyxCommon.OnyxValueWithOfflineFeedback<
         chatReportIDAnnounce?: string | number;
 
         /** All the integration connections attached to the policy */
-        connections?: Partial<Connections> & {
-            /** unknown on purpose: the app only checks that this connection exists and never reads inside it, so its shape is not known here */
-            [CONST.POLICY.CONNECTIONS.UNSUPPORTED_NAMES.GENERIC_INDIRECT_CONNECTION]?: unknown;
-        };
+        connections?: Partial<Connections>;
 
         /** Why a connect flow that left the app (e.g. an OAuth window) failed, keyed by the integration that failed to connect */
         connectErrors?: Partial<Record<ConnectionName, string | null>>;

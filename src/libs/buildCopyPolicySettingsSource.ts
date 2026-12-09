@@ -2,13 +2,10 @@
 import type {Policy} from '@src/types/onyx';
 
 import buildDuplicateSettingSnapshot, {buildDuplicateSettingCollection} from './buildDuplicateSettingSnapshot';
-import {isRecord} from './ObjectUtils';
 
 function buildCopyPolicySettingsSource(sourcePolicy: Policy): Policy {
     const taxRates = sourcePolicy.taxRates ? buildDuplicateSettingSnapshot(sourcePolicy.taxRates) : undefined;
-    // generic_indirect_connection is typed unknown, so connections are copied as plain records; every real connection is an object
-    const sourceConnections = Object.fromEntries(Object.entries(sourcePolicy.connections ?? {}).filter((entry): entry is [string, Record<string, unknown>] => isRecord(entry[1])));
-    const connections = buildDuplicateSettingCollection(sourceConnections);
+    const connections = buildDuplicateSettingCollection(sourcePolicy.connections);
     return {
         ...sourcePolicy,
         employeeList: sourcePolicy.employeeList ? buildDuplicateSettingCollection(sourcePolicy.employeeList) : undefined,
@@ -19,7 +16,7 @@ function buildCopyPolicySettingsSource(sourcePolicy: Policy): Policy {
             ? Object.fromEntries(
                   Object.entries(connections).map(([name, connection]) => [
                       name,
-                      {...connection, config: isRecord(connection.config) ? buildDuplicateSettingSnapshot(connection.config) : connection.config},
+                      {...connection, config: connection.config ? buildDuplicateSettingSnapshot(connection.config) : connection.config},
                   ]),
               )
             : undefined,

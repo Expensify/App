@@ -90,7 +90,10 @@ function hasIntegrationAutoSync(policy: Policy | undefined, connectedIntegration
 }
 
 function hasUnsupportedIntegration(policy: Policy | undefined) {
-    return Object.values(CONST.POLICY.CONNECTIONS.UNSUPPORTED_NAMES).some((integration) => !!policy?.connections?.[integration]);
+    // Unsupported integrations are not part of the Connections type, so connections are looked up by any name here.
+    // Adding generic_indirect_connection to Policy.connections reaches 6 files, including the Home time-sensitive selector and the copy-policy flow, so it is a separate change.
+    const connections: Record<string, unknown> | undefined = policy?.connections;
+    return Object.values(CONST.POLICY.CONNECTIONS.UNSUPPORTED_NAMES).some((integration) => !!connections?.[integration]);
 }
 
 function hasSupportedOnlyOnOldDotIntegration(policy: Policy | undefined) {
