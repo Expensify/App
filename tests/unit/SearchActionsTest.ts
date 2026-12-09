@@ -860,6 +860,19 @@ describe('SearchActions', () => {
             expect(conversionUpdate?.value).toEqual({sources, failedCurrencies: {EUR: null}});
         });
 
+        it('clears the search total it re-stamps until the request answers', () => {
+            // Given a whole-search total stamped against new source figures, while an earlier answer is still cached
+            const sources = {searchTotals: {hash1: {EUR: 600}}};
+
+            // When the conversion is requested
+            getFooterConvertedAmounts({queryJSON: getQueryJSON(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES, targetCurrency: 'EUR', sources});
+
+            // Then the earlier answer is cleared with the new stamp, so neither the request in flight nor a failed one leaves it looking fresh
+            const {optimisticData} = getReadOptions();
+            const conversionUpdate = optimisticData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
+            expect(conversionUpdate?.value).toEqual({sources, searchTotals: {hash1: {EUR: null}}, failedCurrencies: {EUR: null}});
+        });
+
         it('marks the target currency as failed on failureData', () => {
             getFooterConvertedAmounts({queryJSON: getQueryJSON(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES as SearchKey, targetCurrency: 'EUR'});
 
@@ -872,12 +885,48 @@ describe('SearchActions', () => {
 
     describe('openSearchPage', () => {
         it('does not persist a completion flag that a failed request could strand', () => {
+            // Given the Search page needs its bank account and workspace data
+            // When it asks for that data without a stale error to clear
             openSearch({includePartiallySetupBankAccounts: false, includeLockedBankAccounts: false});
 
-            expect(mockRead).toHaveBeenCalledWith(READ_COMMANDS.OPEN_SEARCH_PAGE, {
-                includePartiallySetupBankAccounts: false,
-                includeLockedBankAccounts: false,
-            });
+            // Then only a success marks the data fresh, and only in memory, so a failed request leaves nothing behind
+            // that could hide a loading state or stop the next focus from asking again
+            expect(mockRead).toHaveBeenCalledWith(
+                READ_COMMANDS.OPEN_SEARCH_PAGE,
+                {includePartiallySetupBankAccounts: false, includeLockedBankAccounts: false},
+                {
+                    successData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: true}],
+                    failureData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: null}],
+                },
+            );
+        });
+
+        it('clears the fresh flag when a later refresh fails', () => {
+            // Given data that already loaded once, so the fresh flag is set
+            // When a refresh, such as the one after reconnecting, asks for the data again
+            openSearch();
+
+            // Then a failure of that refresh clears the flag, so the next focus retries instead of keeping the old data
+            expect(mockRead).toHaveBeenCalledWith(
+                READ_COMMANDS.OPEN_SEARCH_PAGE,
+                expect.anything(),
+                expect.objectContaining({failureData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: null}]}),
+            );
+        });
+
+        it('marks the data fresh after a request that also clears a stale error', () => {
+            // Given a snapshot left errored by an earlier session
+            const hashWithStaleError = 123;
+
+            // When the Search page asks for its data and clears that error
+            openSearch(undefined, hashWithStaleError);
+
+            // Then a success also marks the data fresh, so later focuses don't download it again
+            expect(mockRead).toHaveBeenCalledWith(
+                READ_COMMANDS.OPEN_SEARCH_PAGE,
+                {includePartiallySetupBankAccounts: true, includeLockedBankAccounts: true},
+                expect.objectContaining({successData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: true}]}),
+            );
         });
     });
 

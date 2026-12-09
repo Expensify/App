@@ -528,8 +528,6 @@ const translations: TranslationDeepObject<typeof en> = {
         vacationDelegate: 'Delegado de férias',
         expensifyLogo: 'Logo da Expensify',
         concierge: {
-            greeting: 'Oi, como posso ajudar?',
-            showHistory: 'Mostrar histórico',
             subtitle: 'Seu assistente de IA pessoal',
             welcomeDescription: 'O Concierge pode responder perguntas, atualizar despesas e muito mais.',
             viewChatHistory: 'Ver histórico do chat',
@@ -595,6 +593,8 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Valor',
         submitter: 'Remetente',
         clearField: (fieldName: string) => `Limpar ${fieldName}`,
+        merchants: 'Comerciantes',
+        spenders: 'Gastadores',
         previousExpense: 'Despesa anterior',
         nextExpense: 'Próxima despesa',
         previousReport: 'Relatório anterior',
@@ -1369,7 +1369,6 @@ const translations: TranslationDeepObject<typeof en> = {
             over: (percentage: string) => `${percentage} acima`,
             under: (percentage: string) => `${percentage} abaixo`,
             versusMerchantAverage: (amount: string) => `${amount} vs a média deste estabelecimento`,
-            versusMemberAverage: (amount: string) => `${amount} vs a média deste membro`,
             versusCategoryAverage: (amount: string) => `${amount} vs média desta categoria`,
             versusAverageDay: (amount: string) => `${amount} vs dia médio`,
             versusAverageWeek: (amount: string) => `${amount} vs semana média`,
@@ -1386,6 +1385,7 @@ const translations: TranslationDeepObject<typeof en> = {
             monthAverage: (count: number) => `média de ${count} meses`,
             quarterAverage: (count: number) => `média de ${count} trimestres`,
             shareOfTotal: 'Parcela do total',
+            versusSpenderAverage: (amount: string) => `${amount} vs média deste gastador`,
         },
         generatingAIInsights: 'Gerando insights de IA...',
         generatingAIInsightsSubtitle: 'Isso não deve levar mais de um minuto',
@@ -1410,6 +1410,8 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Despesas sinalizadas',
         noFlaggedExpensesInRange: 'Nenhuma despesa sinalizada neste intervalo',
+        biggestChanges: 'Maiores mudanças',
+        noSpenderData: 'Nenhum dado de gastadores para este período.',
         chartEmptyState: {
             noExpenses: 'Nenhuma despesa',
             noTaggedExpenses: 'Nenhuma despesa etiquetada',
@@ -2631,6 +2633,7 @@ const translations: TranslationDeepObject<typeof en> = {
             validateSecondaryLogin: 'Código de segurança incorreto ou inválido. Tente novamente ou solicite um novo código.',
             deleteContactMethod: 'Falha ao excluir método de contato. Entre em contato com o Concierge para obter ajuda.',
             setDefaultContactMethod: 'Falha ao definir um novo método de contato padrão. Entre em contato com o Concierge para obter ajuda.',
+            setAlertContactMethod: 'Erro ao atualizar o método de contato. Tente novamente.',
             addContactMethod: 'Falha ao adicionar este método de contato. Entre em contato com o Concierge para obter ajuda.',
             enteredMethodIsAlreadySubmitted: 'Este método de contato já existe',
             passwordRequired: 'senha obrigatória.',
@@ -2638,6 +2641,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: 'Método de contato inválido',
         },
         newContactMethod: 'Novo método de contato',
+        yourContactMethods: 'Seus métodos de contato',
+        alerts: 'Alertas',
+        usedForNotifications: 'Usado para notificações',
+        usedForAlerts: `Usado para <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">alertas urgentes</a>`,
+        usedForNotificationsAndAlerts: `Usado para notificações e <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">alertas urgentes</a>`,
+        useForAlerts: 'Usar para alertas',
         goBackContactMethods: 'Voltar para métodos de contato',
         integrationServerLogin: {
             title: 'Integrações',
@@ -4166,6 +4175,10 @@ ${amount} para ${merchant} - ${date}`,
             incorrectSecurityCode: 'Código de segurança incorreto ou inválido. Tente novamente ou solicite um novo código.',
             pleaseFillTwoFactorAuth: 'Insira seu código de autenticação de dois fatores',
         },
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: 'Solicitar um novo código em 1 segundo',
+            other: `Solicitar um novo código em ${count} segundos`,
+        }),
     },
     passwordForm: {
         pleaseFillOutAllFields: 'Por favor, preencha todos os campos',
@@ -4740,6 +4753,9 @@ ${amount} para ${merchant} - ${date}`,
             willClearOn: (date: string) => `O delegado de férias será removido em ${date}`,
             until: (date: string) => `Até ${date}`,
             removeDelegate: 'Remover delegado de férias',
+            unsupportedTimezone: 'Não é possível definir uma data de limpeza porque o fuso horário do perfil não foi reconhecido. Atualize o fuso horário no Perfil e tente novamente.',
+            unsupportedMemberTimezone:
+                'Não é possível definir uma data de limpeza porque o fuso horário do perfil deste membro não foi reconhecido. Peça que ele atualize o fuso horário no Perfil ou remova a data de limpeza.',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}, concluído`,
@@ -7146,6 +7162,19 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
             },
             syncExpensifyCardSettlements: 'Sincronizar liquidações do Cartão Expensify',
             settlementAccount: {label: 'Conta de liquidação do Cartão Expensify', description: 'Escolha sua conta de liquidação e nós criaremos o pagamento no DualEntry.'},
+            settlementStream: {
+                sync: (currency: string) => `Sincronizar liquidações do Cartão Expensify em ${currency}`,
+                description: (currency: string) => `Criaremos cada liquidação em ${currency} no DualEntry como uma transferência entre as duas contas abaixo.`,
+                selectAccountsFirst: 'Selecione as duas contas para ativar esta opção.',
+                bankAccount: {
+                    label: (currency: string) => `Conta de liquidação em ${currency}`,
+                    description: (currency: string) => `Escolha a conta bancária em ${currency} da qual as liquidações do seu Cartão Expensify são pagas.`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `Conta do Cartão Expensify em ${currency}`,
+                    description: (currency: string) => `Escolha a conta em ${currency} que acompanha o saldo do seu Cartão Expensify no DualEntry.`,
+                },
+            },
             syncTravelBillingSettlements: 'Sincronizar liquidações de Faturamento Consolidado de Viagem',
             travelBillingSettlementAccount: {
                 label: 'Conta de liquidação de faturamento consolidado de viagens',
@@ -9869,6 +9898,8 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                 createRule: 'Criar regra',
                 saveAnyway: 'Salvar mesmo assim',
                 checkingRule: 'Verificando sua regra...',
+                standardRuleExplanation: 'Uma regra padrão pode fazer isso sem um agente, e você pode revisá-la antes de salvar.',
+                useStandardRule: 'Usar regra padrão',
                 fallbackBanner:
                     'Esta não é uma regra padrão, então criamos uma regra de agente. As regras de agente são executadas quando uma despesa ou um relatório é criado ou atualizado.',
                 fallbackBannerWithExplanation: (explanation: string) =>
@@ -9964,9 +9995,9 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                     historyLimit: 'As regras não conseguem olhar tão para trás.',
                     useSuggestion: 'Usar sugestão',
                     explanationWithSuggestion: (explanation: string) => `${explanation} Experimente a sugestão abaixo:`,
-                    quotedSuggestion: (suggestedPrompt: string) => `"${suggestedPrompt}"`,
-                    createAnyway: 'Criar mesmo assim',
                 },
+                quotedText: (text: string) => `"${text}"`,
+                createAnyway: 'Criar mesmo assim',
             },
             expenseDefaultsTable: {
                 tableColumnType: 'Tipo',
@@ -10885,6 +10916,12 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         deleteReportField: ({fieldType, fieldName}: {fieldType: string; fieldName?: string}) => `removeu o campo de relatório ${fieldType} "${fieldName}"`,
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `atualizou "Impedir autoaprovação" para "${newValue === 'true' ? 'Ativado' : 'Desativado'}" (anteriormente "${oldValue === 'true' ? 'Ativado' : 'Desativado'}")`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `definir a segunda data de envio do relatório semimensal para "${newValue}"`;
+            }
+            return `atualizou a segunda data de envio do relatório semimensal para "${newValue}" (anteriormente "${oldValue}")`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `definir a data de envio do relatório mensal para "${newValue}"`;
@@ -11827,6 +11864,10 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         exportedTo: 'Exportado para',
         exportIntegrationAccessibilityLabel: (name: string) => `${name}, integração`,
         exportTemplateAccessibilityLabel: (name: string) => `${name}, modelo de exportação`,
+        groupsSelected: () => ({
+            one: '1 grupo selecionado',
+            other: (count: number) => `${count} grupos selecionados`,
+        }),
         exportAll: {
             selectAllMatchingItems: 'Selecionar todos os itens correspondentes',
             allMatchingItemsSelected: 'Todos os itens correspondentes selecionados',
@@ -11892,6 +11933,8 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             violationsBySubmitter: 'Violações por quem enviou',
             travel: 'Viagem',
             trips: 'Viagens',
+            invoices: 'Faturas',
+            monthEndClose: 'Fechamento de fim de mês',
         },
         mergeReports: {
             title: 'Mesclar relatórios',

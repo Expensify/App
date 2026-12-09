@@ -37,7 +37,7 @@ jest.mock('@hooks/useSingleRHPWidth', () => () => ({width: mockSavedWidth, bound
 
 const WIDTH_VARIABLE = '--rhp-width';
 
-type PointerEventName = 'pointerEnter' | 'pointerDown' | 'pointerMove' | 'pointerUp' | 'pointerCancel' | 'lostPointerCapture';
+type PointerEventName = 'pointerEnter' | 'pointerLeave' | 'pointerDown' | 'pointerMove' | 'pointerUp' | 'pointerCancel' | 'lostPointerCapture';
 
 const DEFAULT_WIDTH = variables.rhpWidth;
 
@@ -59,7 +59,7 @@ function renderHandle() {
     const screen = render(<RHPResizeHandle />, {createNodeMock: (element) => (element.type === 'div' ? lineElement : null)});
 
     const getHandle = () => {
-        // The first div is the handle; the indicator line is a second one, rendered while hovered or dragging.
+        // The first div is the handle; the indicator line is a second one, faded out while the edge is idle.
         const handle = screen.UNSAFE_root.findAll((node) => node.type === 'div').at(0);
 
         if (!handle) {
@@ -98,21 +98,45 @@ function renderHandle() {
 
     const readHandleProps = (): Record<string, unknown> => getHandle().props;
 
-    const isLineShown = () => screen.UNSAFE_root.findAll((node) => node.type === 'div').length > 1;
+    const readLineStyle = (property: 'width' | 'opacity' | 'transition'): unknown => {
+        const lineStyle: unknown = screen.UNSAFE_root.findAll((node) => node.type === 'div').at(1)?.props.style;
+        return lineStyle && typeof lineStyle === 'object'
+            ? Object.entries(lineStyle)
+                  .find(([key]) => key === property)
+                  ?.at(1)
+            : undefined;
+    };
+
+    const isLineShown = () => readLineStyle('opacity') === 1;
 
     const readLiveWidth = () => document.documentElement.style.getPropertyValue(WIDTH_VARIABLE);
 
     const rerenderHandle = () => screen.rerender(<RHPResizeHandle />);
 
-    const readLineWidth = () => {
-        const lineStyle: unknown = screen.UNSAFE_root.findAll((node) => node.type === 'div').at(1)?.props.style;
-        return lineStyle && typeof lineStyle === 'object' && 'width' in lineStyle ? lineStyle.width : undefined;
-    };
+    const readLineWidth = () => readLineStyle('width');
+
+    /** Whether the line waits before fading in, rather than showing at once. */
+    const isLineRevealDelayed = () => String(readLineStyle('transition')).endsWith(`${CONST.RESIZE_HANDLE.HOVER_REVEAL_DELAY}ms`);
 
     /** Reads the width set on the line's DOM node mid-drag, which overrides the one React renders. */
     const readPaintedLineWidth = () => lineElement.style.width;
 
-    return {...screen, handleElement, firePointer, fireKey, pressKey, fireFocus, fireBlur, readHandleProps, isLineShown, readLineWidth, readPaintedLineWidth, readLiveWidth, rerenderHandle};
+    return {
+        ...screen,
+        handleElement,
+        firePointer,
+        fireKey,
+        pressKey,
+        fireFocus,
+        fireBlur,
+        readHandleProps,
+        isLineShown,
+        isLineRevealDelayed,
+        readLineWidth,
+        readPaintedLineWidth,
+        readLiveWidth,
+        rerenderHandle,
+    };
 }
 
 describe('RHPResizeHandle', () => {
@@ -311,6 +335,33 @@ describe('RHPResizeHandle', () => {
         // Then nothing is reset, since only a release counts as a click
         expect(resetPaneWidth).not.toHaveBeenCalled();
         expect(setPaneWidth).not.toHaveBeenCalled();
+    });
+
+    it('waits before fading the line in on hover, but shows it at once on a press', () => {
+        // Given a single RHP whose edge isn't hovered
+        const {firePointer, isLineShown, isLineRevealDelayed} = renderHandle();
+        expect(isLineShown()).toBe(false);
+
+        // When the pointer comes onto its edge
+        firePointer('pointerEnter', 1000);
+
+        // Then the line fades in only after a delay, so a pointer sweeping past the edge doesn't flash it
+        expect(isLineShown()).toBe(true);
+        expect(isLineRevealDelayed()).toBe(true);
+
+        // When the edge is pressed before the delay is over
+        firePointer('pointerDown', 1000);
+
+        // Then the line shows straight away, since the user is grabbing the edge
+        expect(isLineRevealDelayed()).toBe(false);
+
+        // When it is released and the pointer moves off
+        firePointer('pointerUp', 1000);
+        firePointer('pointerLeave', 1000);
+
+        // Then the line hides straight away
+        expect(isLineShown()).toBe(false);
+        expect(isLineRevealDelayed()).toBe(false);
     });
 
     it('widens the line by a pixel while the edge is pressed', () => {

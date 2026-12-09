@@ -284,7 +284,7 @@ describe('DescribeRuleModal', () => {
         expect(onClose).not.toHaveBeenCalled();
         expect(screen.getByText(`workspace.rules.newRule.impossible.explanationWithSuggestion ${IMPOSSIBLE_ANSWER.explanation}`)).toBeOnTheScreen();
         expect(screen.queryByText('workspace.rules.newRule.impossible.noCapability')).toBeNull();
-        expect(screen.getByText(`workspace.rules.newRule.impossible.quotedSuggestion ${IMPOSSIBLE_ANSWER.suggestedPrompt}`)).toBeOnTheScreen();
+        expect(screen.getByText(`workspace.rules.newRule.quotedText ${IMPOSSIBLE_ANSWER.suggestedPrompt}`)).toBeOnTheScreen();
 
         // And Use suggestion is the suggested action, so Next turns neutral
         expect(screen.getByText('workspace.rules.newRule.impossible.useSuggestion')).toBeOnTheScreen();
