@@ -14,6 +14,7 @@ import updateSessionAuthTokens from '@userActions/Session/updateSessionAuthToken
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {OnyxUpdatesFromServer} from '@src/types/onyx';
+import type {OnyxServerUpdate} from '@src/types/onyx/OnyxUpdatesFromServer';
 import {isValidOnyxUpdateFromServer} from '@src/types/onyx/OnyxUpdatesFromServer';
 
 import type {OnyxEntry, OnyxKey, OnyxUpdate} from 'react-native-onyx';
@@ -375,7 +376,7 @@ function handleMissingOnyxUpdates<TKey extends OnyxKey>(onyxUpdatesFromServer: O
 
 function updateAuthTokenIfNecessary<TKey extends OnyxKey>(onyxUpdatesFromServer: OnyxEntry<OnyxUpdatesFromServer<TKey>>): void {
     // Consolidate all of the given Onyx updates
-    const onyxUpdates: Array<OnyxUpdate<TKey>> = [];
+    const onyxUpdates: Array<OnyxServerUpdate<TKey> | OnyxUpdate<TKey>> = [];
     if (onyxUpdatesFromServer?.updates) {
         for (const updateEvent of onyxUpdatesFromServer.updates) {
             onyxUpdates.push(...updateEvent.data);
