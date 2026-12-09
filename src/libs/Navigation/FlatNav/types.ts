@@ -6,6 +6,7 @@ import type {getSavedSearchIconName} from '@libs/SearchUIUtils';
 
 import type CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
+import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 
 import type {ValueOf} from 'type-fest';
 
@@ -33,6 +34,24 @@ type FlatNavSectionDefinition = {
     searchKeys: readonly FlatNavCannedSearchKey[];
 };
 
+type AccountingSubtabID = ValueOf<typeof FLAT_NAV.ACCOUNTING_SUBTAB>;
+
+/** A group of Accounting searches that share one subnav row and show as tabs on one page */
+type AccountingSubtabDefinition = {
+    id: AccountingSubtabID;
+    translationPath: TranslationPaths;
+    iconName: ExpensifyIconName;
+
+    /** In tab order */
+    searchKeys: readonly FlatNavCannedSearchKey[];
+};
+
+/** A subtab with only the searches the user can see, never empty */
+type AccountingSubtab = {
+    definition: AccountingSubtabDefinition;
+    items: FlatNavCannedSearchItem[];
+};
+
 type FlatNavCannedSearchItem = {
     type: typeof FLAT_NAV.ITEM_TYPE.CANNED_SEARCH;
     key: FlatNavCannedSearchKey;
@@ -40,6 +59,7 @@ type FlatNavCannedSearchItem = {
 
     /** Label as it reads inside its section, e.g. `reports` reads "My reports" under Reports */
     translationPath: TranslationPaths;
+
     iconName: SearchTypeMenuItem['icon'];
 
     /** Default query. Navigation prefers the last valid query the user left this search with. */
@@ -65,6 +85,9 @@ type FlatNavSavedSearchItem = {
     query: string;
     iconName: FlatNavSavedSearchIconName;
 
+    /** Offline change not yet synced (add, rename or delete), so the row can be greyed out like in the Spend column */
+    pendingAction?: PendingAction | null;
+
     /** Pending delete */
     isDisabled: boolean;
 };
@@ -89,7 +112,15 @@ type ActiveFlatNavItem = {
     itemKey: SearchKey | undefined;
 };
 
+/** Heights of the subnav's rows, which are fixed so the marker's position can be worked out without measuring */
+type FlatNavSubnavRowHeights = {
+    item: number;
+    marker: number;
+};
+
 export type {
+    AccountingSubtab,
+    AccountingSubtabDefinition,
     ActiveFlatNavItem,
     FlatNavCannedSearchItem,
     FlatNavCannedSearchKey,
@@ -99,4 +130,5 @@ export type {
     FlatNavSection,
     FlatNavSectionDefinition,
     FlatNavSectionID,
+    FlatNavSubnavRowHeights,
 };

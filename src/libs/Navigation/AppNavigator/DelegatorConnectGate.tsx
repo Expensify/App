@@ -12,6 +12,16 @@ import React, {Suspense, use} from 'react';
 
 let connectPromise: Promise<boolean | undefined> | null = null;
 
+/**
+ * Starts connect() once and hands back the same promise afterwards. The cache lives at module level so it survives
+ * the unmount/remount cycles caused by Onyx.clear() inside connect(). It is called during render, but it writes only
+ * the first time, so every render gets the same promise for use().
+ */
+function getConnectPromise(params: Parameters<typeof connect>[0]): Promise<boolean | undefined> {
+    connectPromise ??= connect(params) ?? Promise.resolve(undefined);
+    return connectPromise;
+}
+
 type DelegatorConnectGateProps = {
     delegatorEmail: string;
     children: React.ReactNode;
@@ -28,17 +38,15 @@ function DelegatorConnectGate({children, delegatorEmail}: DelegatorConnectGatePr
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
 
-    // Module-level cache survives unmount/remount cycles caused by Onyx.clear() inside connect().
-    connectPromise ??=
-        connect({
+    use(
+        getConnectPromise({
             email: delegatorEmail,
             delegatedAccess: account?.delegatedAccess,
             credentials,
             session,
             activePolicyID,
-        }) ?? Promise.resolve(undefined);
-
-    use(connectPromise);
+        }),
+    );
 
     return children;
 }

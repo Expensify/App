@@ -5,6 +5,9 @@ import {
     RESIZE_GRIP_HOVER_VARIABLE,
     RESIZE_INDICATOR_HEIGHT_VARIABLE,
     RESIZE_INDICATOR_OPACITY_VARIABLE,
+    SCROLL_EXTENT_FLOOR_VARIABLE,
+    TABLE_COLUMN_CONTENT_OVERHANG_DATA_KEY,
+    TABLE_COLUMN_SCROLLER_DATA_SET,
     getColumnWidthVariableName,
 } from '@components/Table/columnResize/columnWidthExpressions';
 import type UseColumnResize from '@components/Table/columnResize/useColumnResize';
@@ -116,6 +119,7 @@ function renderColumnResize(params?: Partial<UseColumnResizeParams>) {
         getStoredTableColumnWidths,
         getTargetColumnWidth,
         columnGap: 12,
+        hasStoredColumnWidths: false,
         ...params,
     };
     const hook = renderHook((props: UseColumnResizeParams) => useColumnResize(props), {initialProps});
@@ -186,6 +190,7 @@ describe('useColumnResize', () => {
             resolvedColumnWidths,
             getStoredTableColumnWidths,
             columnGap: 12,
+            hasStoredColumnWidths: false,
         };
 
         // When the hook runs
@@ -204,6 +209,7 @@ describe('useColumnResize', () => {
             resolvedColumnWidths: {},
             getStoredTableColumnWidths,
             columnGap: 12,
+            hasStoredColumnWidths: false,
         };
 
         // When the hook runs
@@ -213,6 +219,27 @@ describe('useColumnResize', () => {
         // don't remount once the table is measured, while no column gets a handle yet
         expect(result.current).toBeDefined();
         expect(result.current?.getHandleProps(NAME_COLUMN_KEY)).toBeUndefined();
+    });
+
+    it('offers no reset while no column has been resized', () => {
+        // Given a resizable table with no saved layout
+        const {result} = renderColumnResize({hasStoredColumnWidths: false});
+
+        // Then there is nothing to reset, so menus leave the reset item out
+        expect(result.current?.resetColumnWidths).toBeUndefined();
+    });
+
+    it('drops the saved layout when the columns are reset', () => {
+        // Given a resizable table with a saved layout
+        const {result} = renderColumnResize({hasStoredColumnWidths: true});
+
+        // When its columns are reset
+        act(() => {
+            result.current?.resetColumnWidths?.();
+        });
+
+        // Then the table's layout is cleared, so every column sizes from its content again
+        expect(setTableColumnWidths).toHaveBeenCalledWith(COLUMN_RESIZING_ID, null);
     });
 
     it('paints a drag onto the scope and stores the dragged column on release', () => {
@@ -485,6 +512,26 @@ describe('useColumnResize', () => {
 
         // Then it follows the pointer with no upper bound, since the table scrolls to reach later columns
         expect(readWidth(NAME_COLUMN_KEY)).toBe('5100px');
+    });
+
+    it('holds the scroll position when the content starts before its scroller', () => {
+        // Given a table scrolled fully right, whose scroller declares its content starts 20px early (like the Spend list's margin)
+        const {scopeElement, handleElement, getHandleProps} = renderColumnResize();
+        const scroller = document.createElement('div');
+        Object.assign(scroller.dataset, TABLE_COLUMN_SCROLLER_DATA_SET, {[TABLE_COLUMN_CONTENT_OVERHANG_DATA_KEY]: '20'});
+        scroller.appendChild(scopeElement);
+
+        // jsdom has no layout.
+        Object.defineProperties(scroller, {scrollLeft: {value: 910}, clientWidth: {value: 1073}});
+
+        // When a column's edge is dragged past the slop
+        act(() => {
+            getHandleProps().onPointerDown?.(createPointerEvent(handleElement, {clientX: 100}));
+            getHandleProps().onPointerMove?.(createPointerEvent(handleElement, {clientX: 40}));
+        });
+
+        // Then the content stays wide enough that the browser doesn't pull the scroll back
+        expect(scopeElement.style.getPropertyValue(SCROLL_EXTENT_FLOOR_VARIABLE)).toBe('2003px');
     });
 
     it('ignores the secondary button', () => {

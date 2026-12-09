@@ -12,6 +12,7 @@ import {
 
 import CONST from '@src/CONST';
 import INPUT_IDS from '@src/types/form/ReimbursementAccountForm';
+import type {ReimbursementAccountForm} from '@src/types/form/ReimbursementAccountForm';
 import type {Corpay} from '@src/types/onyx/ReimbursementAccount';
 
 import {Str} from 'expensify-common';
@@ -20,6 +21,36 @@ import {BUSINESS_ACTIVITY_FIELDS} from './getBusinessActivityAnswers';
 import isOtherCorpayPicklistSelection from './isOtherCorpayPicklistSelection';
 
 const BUSINESS_INFO_STEP_KEYS = INPUT_IDS.ADDITIONAL_DATA.CORPAY;
+
+type BusinessInfoData = Pick<
+    ReimbursementAccountForm,
+    | typeof BUSINESS_INFO_STEP_KEYS.COMPANY_NAME
+    | typeof BUSINESS_INFO_STEP_KEYS.COMPANY_WEBSITE
+    | typeof BUSINESS_INFO_STEP_KEYS.COMPANY_STREET
+    | typeof BUSINESS_INFO_STEP_KEYS.COMPANY_CITY
+    | typeof BUSINESS_INFO_STEP_KEYS.COMPANY_POSTAL_CODE
+    | typeof BUSINESS_INFO_STEP_KEYS.COMPANY_STATE
+    | typeof BUSINESS_INFO_STEP_KEYS.COMPANY_COUNTRY_CODE
+    | typeof BUSINESS_INFO_STEP_KEYS.BUSINESS_CONTACT_NUMBER
+    | typeof BUSINESS_INFO_STEP_KEYS.BUSINESS_CONFIRMATION_EMAIL
+    | typeof BUSINESS_INFO_STEP_KEYS.BUSINESS_REGISTRATION_INCORPORATION_NUMBER
+    | typeof BUSINESS_INFO_STEP_KEYS.TAX_ID_EIN_NUMBER
+    | typeof BUSINESS_INFO_STEP_KEYS.FORMATION_INCORPORATION_COUNTRY_CODE
+    | typeof BUSINESS_INFO_STEP_KEYS.FORMATION_INCORPORATION_STATE
+    | typeof BUSINESS_INFO_STEP_KEYS.BUSINESS_CATEGORY
+    | typeof BUSINESS_INFO_STEP_KEYS.APPLICANT_TYPE_ID
+    | typeof BUSINESS_INFO_STEP_KEYS.ANNUAL_VOLUME
+    | typeof BUSINESS_INFO_STEP_KEYS.TRADE_VOLUME
+    | typeof BUSINESS_INFO_STEP_KEYS.SOURCE_OF_FUNDS
+    | typeof BUSINESS_INFO_STEP_KEYS.OTHER_SOURCE_OF_FUNDS
+    | typeof BUSINESS_INFO_STEP_KEYS.OTHER_BUSINESS_LEGAL_STRUCTURE
+    | typeof BUSINESS_INFO_STEP_KEYS.NUMBER_OF_MONTHLY_TRANSACTION
+    | typeof BUSINESS_INFO_STEP_KEYS.EXPECTED_FREQUENCY_OF_TRANSACTIONS
+    | typeof BUSINESS_INFO_STEP_KEYS.CLIENT_INTENDS_TO_USE_CORPAY_ACCOUNT_TO
+    | typeof BUSINESS_INFO_STEP_KEYS.DBA_OR_REGISTERED_TRADE_NAME
+    | typeof BUSINESS_INFO_STEP_KEYS.DATE_OF_INCORPORATION
+>;
+type BusinessCountry = ReimbursementAccountForm[typeof BUSINESS_INFO_STEP_KEYS.COMPANY_COUNTRY_CODE];
 
 function isMissingValidCompanyName(companyName: string) {
     return companyName === '' || !isValidCompanyName(companyName);
@@ -46,18 +77,18 @@ function isMissingValidBusinessContactInformation(contactNumber: string, contact
     return contactNumber === '' || contactEmail === '' || !isValidPhoneInternational(contactNumber) || !isValidEmail(contactEmail);
 }
 
-function isMissingValidRegistrationNumber(registrationNumber: string, country: string) {
-    return registrationNumber === '' || !isValidRegistrationNumber(registrationNumber, country as keyof typeof CONST.COUNTRY);
+function isMissingValidRegistrationNumber(registrationNumber: string, country: BusinessCountry) {
+    return registrationNumber === '' || !isValidRegistrationNumber(registrationNumber, country);
 }
 
-function isMissingValidTaxIDEINNumber(taxIDEINNumber: string, country: string) {
-    return taxIDEINNumber === '' || !isValidTaxIDEINNumber(taxIDEINNumber, country as keyof typeof CONST.COUNTRY);
+function isMissingValidTaxIDEINNumber(taxIDEINNumber: string, country: BusinessCountry) {
+    return taxIDEINNumber === '' || !isValidTaxIDEINNumber(taxIDEINNumber, country);
 }
 
 /**
  * Returns the initial subStep for the Business info step based on already existing data
  */
-function getInitialSubStepForBusinessInfoStep(data: Record<string, string>, isAustralianBusiness = false, activityAnswers: Partial<Corpay> = {}): number {
+function getInitialSubStepForBusinessInfoStep(data: BusinessInfoData, isAustralianBusiness = false, activityAnswers: Partial<Corpay> = {}): number {
     if (isMissingValidCompanyName(data[BUSINESS_INFO_STEP_KEYS.COMPANY_NAME])) {
         return 0;
     }

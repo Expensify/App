@@ -1,12 +1,13 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import Button from '@components/Button';
+import ImageLoadEventContext from '@components/ImageLoadEventContext';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ReceiptCropView from '@components/ReceiptCropView';
 import type {CropRect} from '@components/ReceiptCropView';
 import ReceiptScanningLine from '@components/ReceiptScanningLine';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
-import TranslatedReceiptCard from '@components/TranslatedReceiptCard';
+import TranslatedReceiptCard, {TranslatedReceiptCurrency} from '@components/TranslatedReceiptCard';
 
 import useAllTransactions from '@hooks/useAllTransactions';
 import useConfirmModal from '@hooks/useConfirmModal';
@@ -22,21 +23,25 @@ import useReceiptTranslation from '@hooks/useReceiptTranslation';
 import useRestartOnOdometerImagesFailure from '@hooks/useRestartOnOdometerImagesFailure';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {setDraftHasUserEdits} from '@libs/actions/IOU/MoneyRequest';
 import {detachReceipt, navigateToStartStepIfScanFileCannotBeRead, replaceReceipt, setMoneyRequestReceipt} from '@libs/actions/IOU/Receipt';
 import {removeMoneyRequestOdometerImage, setMoneyRequestOdometerImage} from '@libs/actions/OdometerTransactionUtils';
 import {showOriginalReceipt} from '@libs/actions/ReceiptTranslation';
 import {openReport} from '@libs/actions/Report';
 import cropOrRotateImage from '@libs/cropOrRotateImage';
+import type {CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types';
 import fetchImage from '@libs/fetchImage';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import getPlatform from '@libs/getPlatform';
+import {shouldUseTransactionDraft} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import {getThumbnailAndImageURIs} from '@libs/ReceiptUtils';
 import {resolveTransactionThreadReport, isTrackExpenseAction} from '@libs/ReportActionsUtils';
 import {canEditFieldOfMoneyRequest, isMoneyRequestReport, isTrackExpenseReport} from '@libs/ReportUtils';
-import {logReceiptAdoptFailed} from '@libs/telemetry/ReceiptObservability';
+import {createReceiptImageLoadReporter} from '@libs/telemetry/ReceiptImageLoadLog';
+import {logReceiptAdoptFailed, logReceiptImageEditFailed} from '@libs/telemetry/ReceiptObservability';
 import {
     getRequestType,
     hasEReceipt,
@@ -70,6 +75,20 @@ import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
 import useDownloadAttachment from './hooks/useDownloadAttachment';
+
+/** Each press turns the PDF a quarter turn counter-clockwise. */
+function getNextPdfRotation(rotation: RotationDegrees): RotationDegrees {
+    switch (rotation) {
+        case 0:
+            return 270;
+        case 270:
+            return 180;
+        case 180:
+            return 90;
+        default:
+            return 0;
+    }
+}
 
 function TransactionReceiptModalContent({navigation, route}: AttachmentModalScreenProps<typeof SCREENS.TRANSACTION_RECEIPT>) {
     const {reportID, transactionID, action, iouType: iouTypeParam, readonly: readonlyParam, mergeTransactionID, imageType, isEditingConfirmation, backToReport} = route.params;
@@ -143,7 +162,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     const odometerFile = typeof odometerImage !== 'string' ? odometerImage : undefined;
     const odometerFilename = odometerFile?.name ?? (typeof odometerImage === 'string' ? odometerImage.split('/').pop() : undefined);
     const odometerUriExtension = odometerFilename?.split('.').pop()?.toLowerCase();
-    const odometerFileType = (odometerFile as Partial<File>)?.type ?? (odometerUriExtension ? `image/${odometerUriExtension}` : CONST.IMAGE_FILE_FORMAT.JPEG);
+    const odometerFileType = odometerFile?.type ?? (odometerUriExtension ? `image/${odometerUriExtension}` : CONST.IMAGE_FILE_FORMAT.JPEG);
     const [odometerImageSource, setOdometerImageSource] = useState<string | undefined>(undefined);
 
     useEffect(() => {
@@ -217,7 +236,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     const [isCropSaving, setIsCropSaving] = useState(false);
     const [cropRect, setCropRect] = useState<CropRect | null>(null);
     const styles = useThemeStyles();
-    const {canTranslate, isTranslateDisabled, isTranslating, translatedReceiptRows, startTranslation, showOriginal} = useReceiptTranslation(transaction);
+    const {canTranslate, isTranslateDisabled, isTranslating, translatedReceiptRows, translatedReceiptCurrency, startTranslation, showOriginal} = useReceiptTranslation(transaction);
     const shouldShowTranslateButton = canTranslate && !isDraftTransaction && !isOdometerImage && !isReceiptScanBlockingEdit(transaction);
 
     // Every visit starts on the original receipt
@@ -345,6 +364,9 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
             return;
         }
         removeMoneyRequestOdometerImage(transaction, imageType, isDraftTransaction, !isEditingConfirmation);
+        if (shouldUseTransactionDraft(action)) {
+            setDraftHasUserEdits(transaction.transactionID);
+        }
         const odometerGoBackRoute =
             isOdometerImage &&
             (isEditingConfirmation === true
@@ -360,7 +382,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
 
     const allowDownload = !isEReceipt;
 
-    const applyDurableReceipt = (imageUri: string, filename: string, file: File, isSameReceipt?: boolean) => {
+    const applyDurableReceipt = (imageUri: string, filename: string, file: File | CustomRNImageManipulatorResult, isSameReceipt?: boolean) => {
         if (!transaction?.transactionID) {
             return Promise.resolve();
         }
@@ -371,9 +393,16 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                 return imageUri;
             })
             .then((durableUri) => {
-                const durableFile = Object.assign(new File([file], file.name || filename, {type: file.type}), {uri: durableUri, source: durableUri});
+                // Native image manipulation returns a plain result that points at a file URI, so only a web `File` can be copied into a new `File`.
+                const durableFile =
+                    file instanceof File
+                        ? Object.assign(new File([file], file.name || filename, {type: file.type}), {uri: durableUri, source: durableUri})
+                        : {...file, uri: durableUri, source: durableUri};
                 if (isOdometerImage) {
                     setMoneyRequestOdometerImage(transaction, imageType, durableFile, isDraftTransaction, !isEditingConfirmation);
+                    if (shouldUseTransactionDraft(action)) {
+                        setDraftHasUserEdits(transaction.transactionID);
+                    }
                 } else if (isDraftTransaction) {
                     setMoneyRequestReceipt(transaction.transactionID, durableUri, filename, isDraftTransaction, fileType);
                 } else {
@@ -397,12 +426,12 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     };
 
     const rotateReceipt = () => {
-        if (!transaction?.transactionID || !sourceUri || !isImage) {
+        if (!transaction?.transactionID || typeof sourceUri !== 'string' || !sourceUri || !isImage) {
             return;
         }
 
         setIsRotating(true);
-        cropOrRotateImage(sourceUri as string, [{rotate: -90}], {
+        cropOrRotateImage(sourceUri, [{rotate: -90}], {
             compress: 1,
             name: fileName,
             type: fileType,
@@ -410,24 +439,32 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
             .then((rotatedImage) => {
                 if (!rotatedImage) {
                     setIsRotating(false);
+                    logReceiptImageEditFailed({step: 'rotate'});
                     return Promise.resolve();
                 }
 
                 const imageUriResult = 'uri' in rotatedImage && rotatedImage.uri ? rotatedImage.uri : undefined;
                 if (!imageUriResult) {
                     setIsRotating(false);
+                    logReceiptImageEditFailed({step: 'rotate'});
                     return Promise.resolve();
                 }
 
-                const file = rotatedImage as File;
+                // The edit is still applied so the flow behaves as before, but the receipt the user sees is unchanged
+                if ('isOriginalFallback' in rotatedImage && rotatedImage.isOriginalFallback) {
+                    logReceiptImageEditFailed({step: 'rotate', reason: 'originalFallback'});
+                }
+
+                const file = rotatedImage;
                 const rotatedFilename = file.name ?? receiptFilename;
 
                 return applyDurableReceipt(imageUriResult, rotatedFilename, file, true).then(() => {
                     setIsRotating(false);
                 });
             })
-            .catch(() => {
+            .catch((error: unknown) => {
                 setIsRotating(false);
+                logReceiptImageEditFailed({step: 'rotate', error});
             });
     };
 
@@ -454,14 +491,14 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     };
 
     const saveCrop = () => {
-        if (!transaction?.transactionID || !sourceUri || !isImage || !cropRect || cropRect.width < 1 || cropRect.height < 1) {
+        if (!transaction?.transactionID || typeof sourceUri !== 'string' || !sourceUri || !isImage || !cropRect || cropRect.width < 1 || cropRect.height < 1) {
             exitCropMode();
             return;
         }
 
         setIsCropSaving(true);
         cropOrRotateImage(
-            sourceUri as string,
+            sourceUri,
             [
                 {
                     crop: {
@@ -481,16 +518,23 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
             .then((croppedImage) => {
                 if (!croppedImage) {
                     setIsCropSaving(false);
+                    logReceiptImageEditFailed({step: 'crop'});
                     return Promise.resolve();
                 }
 
                 const imageUriResult = 'uri' in croppedImage && croppedImage.uri ? croppedImage.uri : undefined;
                 if (!imageUriResult) {
                     setIsCropSaving(false);
+                    logReceiptImageEditFailed({step: 'crop'});
                     return Promise.resolve();
                 }
 
-                const file = croppedImage as File;
+                // The edit is still applied so the flow behaves as before, but the receipt the user sees is unchanged
+                if ('isOriginalFallback' in croppedImage && croppedImage.isOriginalFallback) {
+                    logReceiptImageEditFailed({step: 'crop', reason: 'originalFallback'});
+                }
+
+                const file = croppedImage;
                 const croppedFilename = file.name ?? receiptFilename;
 
                 return applyDurableReceipt(imageUriResult, croppedFilename, file, true).then(() => {
@@ -498,8 +542,9 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                     exitCropMode();
                 });
             })
-            .catch(() => {
+            .catch((error: unknown) => {
                 setIsCropSaving(false);
+                logReceiptImageEditFailed({step: 'crop', error});
             });
     };
 
@@ -559,6 +604,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                 <Button
                     sentryLabel={CONST.SENTRY_LABEL.RECEIPT_MODAL.CROP_CANCEL}
                     onPress={exitCropMode}
+                    isDisabled={isCropSaving}
                     style={styles.transactionReceiptButton}
                 >
                     <Button.Icon src={expensifyIcons.Close} />
@@ -639,7 +685,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                 {isPDF && !isNative && (
                     <Button
                         sentryLabel={CONST.SENTRY_LABEL.RECEIPT_MODAL.ROTATE_PDF}
-                        onPress={() => setPdfRotation((prev) => ((prev + 270) % 360) as RotationDegrees)}
+                        onPress={() => setPdfRotation(getNextPdfRotation)}
                         style={styles.transactionReceiptButton}
                     >
                         <Button.Icon src={expensifyIcons.Rotate} />
@@ -690,7 +736,9 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
 
     let customAttachmentContent;
     if (translatedReceiptRows && !isCropping) {
-        customAttachmentContent = <TranslatedReceiptCard rows={translatedReceiptRows} />;
+        customAttachmentContent = (
+            <TranslatedReceiptCard rows={translatedReceiptRows}>{!!translatedReceiptCurrency && <TranslatedReceiptCurrency currency={translatedReceiptCurrency} />}</TranslatedReceiptCard>
+        );
     } else if (shouldShowScanningLine) {
         customAttachmentContent = (
             <ReceiptScanningLine
@@ -699,12 +747,12 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                 onLoad={() => setLoadedScanningImageUri(displayedImageUri)}
             />
         );
-    } else if (!isCropping || (!sourceUri && !source)) {
+    } else if (!isCropping || typeof displayedImageUri !== 'string' || !displayedImageUri) {
         customAttachmentContent = null;
     } else {
         customAttachmentContent = (
             <ReceiptCropView
-                imageUri={(sourceUri || source) as string}
+                imageUri={displayedImageUri}
                 onCropChange={handleCropChange}
                 isAuthTokenRequired={sourceUri ? false : isAuthTokenRequired}
             />
@@ -733,10 +781,12 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     };
 
     return (
-        <AttachmentModalContainer
-            navigation={navigation}
-            contentProps={contentProps}
-        />
+        <ImageLoadEventContext.Provider value={isOdometerImage ? undefined : createReceiptImageLoadReporter(transaction, 'modal')}>
+            <AttachmentModalContainer
+                navigation={navigation}
+                contentProps={contentProps}
+            />
+        </ImageLoadEventContext.Provider>
     );
 }
 

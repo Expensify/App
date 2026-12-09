@@ -62,8 +62,11 @@ type AmountFormFieldInputProps = {
     | 'onSubmitEditing'
     | 'prefixCharacter'
     | 'prefixContainerStyle'
+    | 'sentryLabel'
+    | 'readOnly'
     | 'shouldApplyPaddingToContainer'
     | 'shouldUseDefaultLineHeightForPrefix'
+    | 'submitBehavior'
     | 'testID'
     | 'touchableInputWrapperStyle'
 >;

@@ -1,8 +1,12 @@
-import {render} from '@testing-library/react-native';
+import {render, waitFor} from '@testing-library/react-native';
 
 import ConnectToDigitsFlow from '@components/ConnectToDigitsFlow';
+import {ModalActions} from '@components/Modal/Global/ModalContext';
 
+import {getDigitsSetupLink} from '@libs/actions/connections/Digits';
 import Navigation from '@libs/Navigation/Navigation';
+
+import type {StartAccountingOAuthParams} from '@pages/workspace/accounting/useStartAccountingOAuth/types';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
@@ -12,6 +16,7 @@ import React from 'react';
 const POLICY_ID = '123';
 
 const mockStartDigitsOAuth = jest.fn();
+let mockStartOAuthParams: StartAccountingOAuthParams | undefined;
 const mockShowConfirmModal = jest.fn(() => Promise.resolve({action: 'CLOSE'}));
 let mockOutputCurrency: string = CONST.CURRENCY.USD;
 let mockHasReusablePolicies = false;
@@ -26,8 +31,14 @@ jest.mock('@hooks/useOnyx', () => (key: string, options?: {selector?: (policy: u
 });
 jest.mock('@hooks/useHasReusablePoliciesConnectedTo', () => () => mockHasReusablePolicies);
 jest.mock('@hooks/useShouldBlockCurrencyChange', () => () => false);
-jest.mock('@pages/workspace/accounting/digits/useStartDigitsOAuth', () => () => mockStartDigitsOAuth);
+// Keeps the setup link and route the flow hands the shared sign-in starter, so the tests can check it starts the Digits sign-in
+jest.mock('@pages/workspace/accounting/useStartAccountingOAuth', () => (params: StartAccountingOAuthParams) => {
+    mockStartOAuthParams = params;
+    return mockStartDigitsOAuth;
+});
 jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn()}));
+// The flow starts from the Connections page, so the currency page has to open on top of it
+jest.mock('@libs/Navigation/helpers/getActiveRoute', () => () => 'workspaces/123/connections');
 
 const mockedNavigate = jest.mocked(Navigation.navigate);
 
@@ -45,6 +56,7 @@ describe('ConnectToDigitsFlow', () => {
         mockOutputCurrency = CONST.CURRENCY.USD;
         mockHasReusablePolicies = false;
         mockIsConnectedToDigits = false;
+        mockStartOAuthParams = undefined;
     });
 
     it('should open the Digits sign-in once when Strict Mode replays the mount effect', () => {
@@ -57,6 +69,16 @@ describe('ConnectToDigitsFlow', () => {
         expect(mockStartDigitsOAuth).toHaveBeenCalledWith(POLICY_ID);
     });
 
+    it('should start the Digits sign-in rather than the one of another integration', () => {
+        // Given a USD workspace with no other Digits connection to copy
+        // When the flow mounts
+        renderInStrictMode();
+
+        // Then it hands the shared sign-in starter the Digits setup link and route, because the starter only opens what it is given
+        expect(mockStartOAuthParams?.getSetupLink).toBe(getDigitsSetupLink);
+        expect(mockStartOAuthParams?.getOAuthRoute(POLICY_ID)).toBe(ROUTES.POLICY_ACCOUNTING_DIGITS_OAUTH.getRoute(POLICY_ID));
+    });
+
     it('should show the currency prompt once for a workspace that is not in USD', () => {
         // Given a workspace in EUR, which Digits can't connect to
         mockOutputCurrency = CONST.CURRENCY.EUR;
@@ -67,6 +89,18 @@ describe('ConnectToDigitsFlow', () => {
         // Then a single currency prompt shows and the sign-in never opens
         expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
         expect(mockStartDigitsOAuth).not.toHaveBeenCalled();
+    });
+
+    it('should open the currency page on top of the Connections page when the admin agrees to change the currency', async () => {
+        // Given a workspace in EUR whose admin agrees to update the workspace currency
+        mockOutputCurrency = CONST.CURRENCY.EUR;
+        mockShowConfirmModal.mockResolvedValueOnce({action: ModalActions.CONFIRM});
+
+        // When the flow mounts and the admin confirms the prompt
+        renderInStrictMode();
+
+        // Then the currency page opens on top of the Connections page instead of on Overview's route, so a reload keeps Connections under it
+        await waitFor(() => expect(mockedNavigate).toHaveBeenCalledWith('workspaces/123/connections/workspace-currency'));
     });
 
     it('should navigate to the existing connections once when another workspace is connected to Digits', () => {

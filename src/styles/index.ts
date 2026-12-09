@@ -5,13 +5,15 @@ import {animatedReceiptPaneRHPWidth, animatedWideRHPWidth} from '@components/Wid
 
 import {getBrowser, isMobile, isMobileSafari, isSafari} from '@libs/Browser';
 import getPlatform from '@libs/getPlatform';
-import RHP_FLOATING_CARD_INSET from '@libs/Navigation/helpers/rhpFloatingCardInset';
+import RHP_FLOATING_CARD_INSET, {RHP_FLOATING_CARD_BORDERS_WIDTH} from '@libs/Navigation/helpers/rhpFloatingCardInset';
 import {getSidePanelWidthStyleValue} from '@libs/Navigation/helpers/sidePanelWidth';
 import {getSingleRHPWidthStyleValue} from '@libs/Navigation/helpers/singleRHPWidth';
+import {toTextStyle, toViewStyle} from '@libs/WebOnlyStyleUtils';
 
 import CONST from '@src/CONST';
 import type {Dimensions} from '@src/types/utils/Layout';
 
+import type {MixedStyleDeclaration, MixedStyleRecord} from '@native-html/render';
 /* eslint-disable max-lines */
 /* eslint-disable @typescript-eslint/naming-convention */
 import type {LineLayerStyle as LineLayerStyleProps} from '@rnmapbox/maps';
@@ -20,7 +22,6 @@ import type {LineLayerSpecification} from 'react-map-gl/mapbox';
 import type {Animated, DimensionValue, ImageStyle, TextStyle, ViewStyle} from 'react-native';
 import type {PickerStyle} from 'react-native-picker-select';
 import type {SharedValue} from 'react-native-reanimated';
-import type {MixedStyleDeclaration, MixedStyleRecord} from 'react-native-render-html';
 import type {ValueOf} from 'type-fest';
 
 import lodashClamp from 'lodash/clamp';
@@ -129,9 +130,16 @@ type WebViewStyle = {
 
 type CustomPickerStyle = PickerStyle & {icon?: ViewStyle};
 
-type OverlayStylesParams = Animated.AnimatedInterpolation<string | number> | Animated.Value;
+// Accepts both an Animated.Value and the card's progress interpolation. Calling .interpolate()
+// on a union of the two is a type error, because their signatures differ.
+type OverlayStylesParams = Pick<Animated.Value, 'interpolate'>;
 
-type OverlayPositionValue = number | Animated.Value | Animated.AnimatedAddition<number> | Animated.AnimatedSubtraction<string | number>;
+// React Native 0.88 drops the <T> from AnimatedAddition and AnimatedSubtraction, so no direct
+// spelling compiles on both 0.86 and 0.88. The return types of Animated.add/subtract do.
+type OverlayPositionValue = number | Animated.Value | ReturnType<typeof Animated.add> | ReturnType<typeof Animated.subtract>;
+
+/** A strip along the container's top or bottom edge, `height` px tall */
+type OverlayEdgeBand = {edge: 'top' | 'bottom'; height: number};
 
 type TwoFactorAuthCodesBoxParams = {isExtraSmallScreenWidth: boolean; isSmallScreenWidth: boolean};
 type WorkspaceUpgradeIntroBoxParams = {isExtraSmallScreenWidth: boolean};
@@ -142,7 +150,17 @@ type MapDirectionStyle = Pick<LineLayerStyleProps, 'lineColor' | 'lineWidth' | '
 
 type MapDirectionLayerStyle = Pick<LineLayerSpecification, 'layout' | 'paint'>;
 
-type StyleObject = ViewStyle | TextStyle | ImageStyle | WebViewStyle | OfflineFeedbackStyle | MapDirectionStyle | MapDirectionLayerStyle | AnchorPosition | CustomPickerStyle;
+type StyleObject =
+    | ViewStyle
+    | Animated.WithAnimatedValue<ViewStyle>
+    | TextStyle
+    | ImageStyle
+    | WebViewStyle
+    | OfflineFeedbackStyle
+    | MapDirectionStyle
+    | MapDirectionLayerStyle
+    | AnchorPosition
+    | CustomPickerStyle;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type StyleFunction = (...args: any[]) => StyleObject;
 
@@ -159,6 +177,16 @@ const lineHeightBadge: Pick<TextStyle, 'lineHeight'> = isSafari() ? {lineHeight:
 // bar's own padding and its tallest item, a small button, rather than written down a second time: a written height
 // silently stops matching when either of those changes, and it cannot follow `componentSizeSmall` across pixel ratios.
 const bulkActionBarHeight = variables.componentSizeSmall + variables.bulkActionBarPaddingVertical * 2;
+
+// A subnav row's label lines up with the label of the row above: the row's padding, the icon and the icon-label gap.
+const flatNavigationBarSubnavIndent = variables.flatNavigationBarRowPadding + variables.iconSizeNormal + variables.flatNavigationBarItemGap;
+
+// The subnav rule runs under the centre of the icons above it: the row's inset, padding and half the icon.
+const flatNavigationBarSubnavRuleLeft = variables.flatNavigationBarRowInset + variables.flatNavigationBarRowPadding + variables.iconSizeNormal / 2;
+
+// Space the landscape tab bar leaves on its right for the column of floating buttons beside it: the buttons' offset
+// from the screen edge, their width and the same gap the bar keeps from the left edge.
+const floatingTabBarLandscapeRightMargin = variables.floatingActionButtonRightOffset + variables.componentSizeLarge + variables.floatingTabBarHorizontalInset;
 
 const picker = (theme: ThemeColors) =>
     ({
@@ -215,16 +243,9 @@ const headlineItalicFont = {
     ...FontUtils.fontFamily.platform.EXP_NEW_KANSAS_MEDIUM_ITALIC,
 } satisfies TextStyle;
 
-const modalNavigatorContainer = (isSmallScreenWidth: boolean) =>
-    ({
-        position: 'absolute',
-        width: isSmallScreenWidth ? '100%' : variables.rhpWidth,
-        height: '100%',
-    }) satisfies ViewStyle;
-
 const webViewStyles = (theme: ThemeColors) =>
     ({
-        // As of react-native-render-html v6, don't declare distinct styles for
+        // Since react-native-render-html v6 (now @native-html/render), don't declare distinct styles for
         // custom renderers, the API for custom renderers has changed. Declare the
         // styles in the below "tagStyles" instead. If you need to reuse those
         // styles from the renderer, just pass the "style" prop to the underlying
@@ -245,7 +266,7 @@ const webViewStyles = (theme: ThemeColors) =>
             ol: {
                 maxWidth: '100%',
                 whiteSpace: 'normal',
-            },
+            } satisfies ViewStyle & MixedStyleDeclaration,
 
             li: {
                 flexShrink: 1,
@@ -459,14 +480,6 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.appBG,
         },
 
-        reportLayoutGroupHeader: {
-            paddingHorizontal: 12,
-            marginTop: 16,
-            marginBottom: 8,
-            backgroundColor: theme.appBG,
-            justifyContent: 'center',
-        },
-
         fontSizeLabel: {
             fontSize: variables.fontSizeLabel,
         },
@@ -506,9 +519,9 @@ const staticStyles = (theme: ThemeColors) =>
             whiteSpace: 'nowrap',
         },
 
-        verticalAlignTopText: {
+        verticalAlignTopText: toTextStyle({
             verticalAlign: 'text-top',
-        },
+        }),
         verticalAlignTop: {
             verticalAlign: 'top',
         },
@@ -696,10 +709,6 @@ const staticStyles = (theme: ThemeColors) =>
             fontWeight: FontUtils.fontWeight.bold,
         },
 
-        textItalic: {
-            ...FontUtils.fontFamily.platform.MONOSPACE_ITALIC,
-        },
-
         textMono: {
             ...FontUtils.fontFamily.platform.MONOSPACE,
         },
@@ -760,17 +769,13 @@ const staticStyles = (theme: ThemeColors) =>
             borderRadius: 999,
         },
 
-        bottomTabBarSpacer: {
-            height: variables.bottomTabHeight,
-        },
-
         tabNavigatorBarContainer: {
             marginRight: -variables.sideBarWithLHBWidth,
             overflow: 'visible',
         },
 
         // Only the mobile web bar uses this; iOS and Android draw native tab bars.
-        navigationTabBarContainer: {
+        navigationTabBarContainer: toViewStyle({
             // Grows every tab by the same amount until its label fits, then shares what is left between them, so a long
             // label gets the room it needs and, once the labels no longer all fit, the long ones truncate to the same
             // width while the short ones keep theirs.
@@ -790,10 +795,12 @@ const staticStyles = (theme: ThemeColors) =>
             paddingHorizontal: spacing.p1.padding + variables.floatingTabBarSelectedOverhang,
             // Clips each item's hover and press background to the capsule's rounded ends.
             overflow: 'hidden',
-        },
+        }),
 
         navigationTabBarContainerLandscape: {
             height: variables.floatingTabBarLandscapeHeight,
+            alignSelf: 'flex-start',
+            marginRight: floatingTabBarLandscapeRightMargin,
         },
 
         // A grid item is otherwise never narrower than its label, so the label could not truncate.
@@ -871,6 +878,10 @@ const staticStyles = (theme: ThemeColors) =>
             paddingHorizontal: 4,
         },
 
+        leftNavigationTabBarItemCompact: {
+            height: variables.navigationTabBarCompactItemHeight,
+        },
+
         leftNavigationTabBarFAB: {
             display: 'flex',
             justifyContent: 'center',
@@ -885,11 +896,35 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.appBG,
         },
 
+        // Drawn as its own layer so the shadow can fade on its own, and only while a collapsed bar peeks over the content.
+        flatNavigationBarPeekShadow: {
+            ...StyleSheet.absoluteFill,
+            boxShadow: theme.shadow,
+        },
+
         flatNavigationBarHeader: {
             flexDirection: 'row',
             alignItems: 'center',
+            justifyContent: 'flex-end',
             height: variables.flatNavigationBarHeaderHeight,
             paddingLeft: variables.flatNavigationBarRowInset + variables.flatNavigationBarRowPadding,
+            paddingRight: variables.flatNavigationBarHeaderPaddingRight,
+            // The logo fades out in place while the toggle stays, so the header has to clip the logo as the bar narrows.
+            overflow: 'hidden',
+        },
+
+        // Lets the wordmark fade out in place while the toggle is the only thing left in the header.
+        flatNavigationBarLogoContainer: {
+            position: 'absolute',
+            left: variables.flatNavigationBarRowInset + variables.flatNavigationBarRowPadding,
+            top: 0,
+            bottom: 0,
+            justifyContent: 'center',
+        },
+
+        // The "y" at the end of the wordmark already leaves empty space on its right, so the badge sits closer than the default badge margin
+        flatNavigationBarEnvironmentBadge: {
+            marginLeft: 6,
         },
 
         flatNavigationBarCreateButtonContainer: {
@@ -902,18 +937,81 @@ const staticStyles = (theme: ThemeColors) =>
             minHeight: variables.flatNavigationBarCreateButtonHeight,
         },
 
+        // Collapsed, the button narrows with its container: rail width minus both insets equals its height, so the pill ends as a circle.
+        flatNavigationBarCreateButtonCompact: {
+            paddingHorizontal: 0,
+        },
+
         flatNavigationBarItem: {
             flexDirection: 'row',
             alignItems: 'center',
-            gap: 12,
+            gap: variables.flatNavigationBarItemGap,
             height: variables.flatNavigationBarItemHeight,
             paddingHorizontal: variables.flatNavigationBarRowPadding,
             marginHorizontal: variables.flatNavigationBarRowInset,
             borderRadius: variables.componentBorderRadiusNormal,
+            // Labels stay mounted while they fade, so a collapsed row has to clip what no longer fits.
+            overflow: 'hidden',
         },
 
         flatNavigationBarAccountItem: {
             height: variables.flatNavigationBarAccountItemHeight,
+        },
+
+        // The row has no padding of its own: the link carries it, so the link can be pressed across the whole row.
+        flatNavigationBarSubnavItem: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: variables.spacing2,
+            height: variables.flatNavigationBarSubnavItemHeight,
+            marginHorizontal: variables.flatNavigationBarRowInset,
+            borderRadius: variables.componentBorderRadiusNormal,
+            overflow: 'hidden',
+        },
+
+        // The label lines up with the label of the destination row above the subnav.
+        // The link fills the rounded row, so it is rounded too, or the row would clip the corners of its focus ring.
+        flatNavigationBarSubnavItemLink: {
+            paddingLeft: flatNavigationBarSubnavIndent,
+            borderRadius: variables.componentBorderRadiusNormal,
+        },
+
+        // Whatever sits at the row's end, as a three-dot menu, keeps the row's padding after it.
+        flatNavigationBarSubnavItemRowEnd: {
+            paddingRight: variables.flatNavigationBarRowPadding,
+        },
+
+        // Absolute, so the label keeps its full width whether or not the accessory is shown, rather than reflowing when the row is hovered.
+        flatNavigationBarSubnavItemAccessory: {
+            position: 'absolute',
+            // Clear of the 1px focus ring web/index.html draws inside the link, so the backdrop never paints over it.
+            top: 1,
+            bottom: 1,
+            right: variables.flatNavigationBarRowPadding,
+            // Wider than the icon, so the fade behind it has room to ramp up before the icon itself.
+            width: variables.flatNavigationBarSubnavItemAccessoryWidth,
+            alignItems: 'flex-end',
+            justifyContent: 'center',
+        },
+
+        // The active row's marker slides along this rule.
+        flatNavigationBarSubnavRule: {
+            position: 'absolute',
+            top: 0,
+            bottom: 0,
+            left: flatNavigationBarSubnavRuleLeft,
+            width: 1,
+            backgroundColor: theme.border,
+        },
+
+        flatNavigationBarSubnavMarker: {
+            position: 'absolute',
+            top: 0,
+            left: flatNavigationBarSubnavRuleLeft - Math.floor(variables.flatNavigationBarSubnavMarkerWidth / 2),
+            width: variables.flatNavigationBarSubnavMarkerWidth,
+            height: variables.flatNavigationBarSubnavMarkerHeight,
+            borderRadius: variables.componentBorderRadiusRounded,
+            backgroundColor: theme.success,
         },
 
         flatNavigationBarDivider: {
@@ -1000,11 +1098,6 @@ const staticStyles = (theme: ThemeColors) =>
         buttonSmallText: {
             fontSize: variables.fontSizeSmall,
             ...FontUtils.fontFamily.platform.EXP_NEUE_BOLD,
-            textAlign: 'center',
-        },
-
-        buttonExtraSmallText: {
-            ...textVariants.finePrintStrong,
             textAlign: 'center',
         },
 
@@ -1148,10 +1241,6 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.activeComponentBG,
         },
 
-        messagesRowHeight: {
-            height: variables.componentSizeXSmall,
-        },
-
         threeDotsMenuIconWidth: {
             width: variables.componentSizeXSmall,
         },
@@ -1172,10 +1261,6 @@ const staticStyles = (theme: ThemeColors) =>
 
         visibilityHidden: {
             ...visibility.hidden,
-        },
-
-        visibilityVisible: {
-            ...visibility.visible,
         },
 
         // Visually invisible but kept in the accessibility tree — opacity:0 (not `visibility:hidden`) so screen-reader linear navigation can still reach it.
@@ -1506,6 +1591,10 @@ const staticStyles = (theme: ThemeColors) =>
             height: '100%',
             minHeight: 0,
             fontSize: variables.fontSizeNormal,
+        },
+
+        editableCellMultilineInputStyle: {
+            height: 'auto',
         },
 
         editableCellSymbolStyle: {
@@ -1949,9 +2038,9 @@ const staticStyles = (theme: ThemeColors) =>
             lineHeight: 20,
         },
 
-        lh140Percent: {
+        lh140Percent: toTextStyle({
             lineHeight: '140%',
-        },
+        }),
 
         formHelp: {
             color: theme.textSupporting,
@@ -2089,13 +2178,25 @@ const staticStyles = (theme: ThemeColors) =>
             boxShadow: theme.shadow,
         },
 
-        floatingSecondaryActionButton: {
-            backgroundColor: theme.buttonDefaultBG,
-            height: variables.componentSizeLarge,
-            width: variables.componentSizeLarge,
-            borderRadius: variables.componentBorderRadiusCircle,
-            alignItems: 'center',
-            justifyContent: 'center',
+        // The view of a button in the vertical bar. UIKit pads it above and below, so it is shorter than the button by that
+        // padding: the button spills into it and two buttons keep the same gap they have when they float.
+        verticalBarItem: {
+            width: variables.iosVerticalBarItemSize,
+            height: variables.iosVerticalBarItemSize - 2 * variables.iosVerticalBarItemViewPadding,
+        },
+
+        // A modal's bar: full height along the vertical bar's edge, over the content.
+        modalVerticalBar: {
+            position: 'absolute',
+            top: 0,
+            bottom: 0,
+            zIndex: variables.modalVerticalBarZIndex,
+        },
+
+        // A floating button is larger than the items UIKit draws in the vertical bar, so there it takes their size. Its icon keeps its own.
+        verticalBarItemButton: {
+            width: variables.iosVerticalBarItemSize,
+            height: variables.iosVerticalBarItemSize,
         },
 
         floatingActionButtonSmall: {
@@ -2119,15 +2220,39 @@ const staticStyles = (theme: ThemeColors) =>
             // floatingActionButton top property value (componentSizeLarge + 16) +
             // + floatingCameraButton height (componentSizeLarge) + gap (12) = 2 * componentSizeLarge + 28
             top: 2 * -variables.componentSizeLarge - 28,
-            right: 16,
+            right: variables.floatingActionButtonRightOffset,
             zIndex: 10,
         },
 
         floatingActionButtonPosition: {
             position: 'absolute',
             top: -variables.componentSizeLarge - 16,
-            right: 16,
+            right: variables.floatingActionButtonRightOffset,
             zIndex: 10,
+        },
+
+        // Lines the button's bottom up with the bottom of the landscape tab bar it sits beside.
+        floatingActionButtonPositionLandscape: {
+            top: variables.floatingTabBarLandscapeHeight - variables.componentSizeLarge,
+        },
+
+        // Keeps the same 12px gap above the floating action button as in portrait.
+        floatingCameraButtonLandscape: {
+            top: variables.floatingTabBarLandscapeHeight - 2 * variables.componentSizeLarge - 12,
+        },
+
+        // Takes the debug row out of the flow, so the floating buttons beside the landscape bar stay anchored to the
+        // bar's top, and keeps it from reaching under them.
+        debugTabViewMobileWebLandscape: {
+            position: 'absolute',
+            bottom: '100%',
+            marginRight: floatingTabBarLandscapeRightMargin,
+        },
+
+        // Keeps the footer's content clear of the floating (+) button, which sits over its right end on narrow layouts.
+        searchPageFooterFABClearance: {
+            // The button's offset from the edge, its width and a 12px gap before the footer content.
+            paddingRight: variables.floatingActionButtonRightOffset + variables.componentSizeLarge + 12,
         },
 
         floatingGpsButton: {
@@ -2229,13 +2354,6 @@ const staticStyles = (theme: ThemeColors) =>
             width: variables.componentSizeNormal,
             justifyContent: 'center',
             alignItems: 'center',
-        },
-
-        popoverIconCircle: {
-            backgroundColor: theme.buttonDefaultBG,
-            borderRadius: variables.buttonBorderRadius,
-            height: variables.h40,
-            width: variables.w46,
         },
 
         rightLabelMenuItem: {
@@ -2340,11 +2458,6 @@ const staticStyles = (theme: ThemeColors) =>
 
         optionRow: {
             minHeight: variables.optionRowHeight,
-            paddingTop: 12,
-            paddingBottom: 12,
-        },
-
-        optionRowWithPadding: {
             paddingTop: 12,
             paddingBottom: 12,
         },
@@ -2519,10 +2632,6 @@ const staticStyles = (theme: ThemeColors) =>
             maxWidth: '100%',
             ...whiteSpace.preWrap,
             ...wordBreak.breakWord,
-        },
-
-        chatItemComposeWithFirstRow: {
-            minHeight: 90,
         },
 
         chatItemFullComposeRow: {
@@ -2859,15 +2968,6 @@ const staticStyles = (theme: ThemeColors) =>
             right: -4,
         },
 
-        secondAvatarInline: {
-            bottom: -3,
-            right: -25,
-            borderWidth: 3,
-            borderRadius: 18,
-            borderColor: theme.cardBorder,
-            backgroundColor: theme.appBG,
-        },
-
         avatarInnerText: {
             color: theme.text,
             fontSize: variables.fontSizeSmall,
@@ -2923,10 +3023,6 @@ const staticStyles = (theme: ThemeColors) =>
             marginRight: variables.avatarChatSpacing - 12,
         },
 
-        emptyAvatarMarginSmall: {
-            marginRight: variables.avatarChatSpacing - 4,
-        },
-
         emptyAvatarMarginXSmall: {
             marginRight: variables.avatarChatSpacing - 4,
         },
@@ -2953,6 +3049,10 @@ const staticStyles = (theme: ThemeColors) =>
         tableTopRadius: {
             borderTopLeftRadius: variables.componentBorderRadius,
             borderTopRightRadius: variables.componentBorderRadius,
+        },
+
+        tableTopLeftRadius: {
+            borderTopLeftRadius: variables.componentBorderRadius,
         },
 
         tableBottomRadius: {
@@ -3067,11 +3167,6 @@ const staticStyles = (theme: ThemeColors) =>
             borderColor: theme.border,
         },
 
-        borderBottomHovered: {
-            borderBottomWidth: 1,
-            borderColor: theme.buttonHoveredBG,
-        },
-
         borderNone: {
             borderWidth: 0,
             borderBottomWidth: 0,
@@ -3109,11 +3204,6 @@ const staticStyles = (theme: ThemeColors) =>
             display: 'flex',
             width: '100%',
             height: 40,
-        },
-
-        searchResultsHeaderBar: {
-            display: 'flex',
-            position: 'relative',
         },
 
         headerBarHeight: {
@@ -3211,11 +3301,6 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: 'transparent',
         },
 
-        confirmModalPromptScrollable: {
-            maxHeight: 300,
-            paddingRight: 8,
-        },
-
         modalBackdrop: {
             position: 'absolute',
             top: 0,
@@ -3236,7 +3321,7 @@ const staticStyles = (theme: ThemeColors) =>
             width: 28,
             ...flex.alignItemsCenter,
             ...flex.justifyContentCenter,
-            ...{borderRadius: variables.buttonBorderRadius},
+            borderRadius: variables.buttonBorderRadius,
         },
 
         reportActionSystemMessageContainer: {
@@ -3564,10 +3649,6 @@ const staticStyles = (theme: ThemeColors) =>
             flex: 1,
         },
 
-        detailsPageSectionContainer: {
-            alignSelf: 'flex-start',
-        },
-
         transactionsCarouselGap: {
             width: variables.spacing2,
         },
@@ -3778,10 +3859,6 @@ const staticStyles = (theme: ThemeColors) =>
             width: '100%',
         },
 
-        amountSplitPadding: {
-            paddingTop: 2,
-        },
-
         moneyRequestPreviewBoxAvatar: {
             // This should "hide" the outer border of the first and last avatar, which matches the card background
             marginLeft: -variables.avatarBorderWidthSmall,
@@ -3840,6 +3917,12 @@ const staticStyles = (theme: ThemeColors) =>
             ...spacing.pr5,
         },
 
+        growlNotificationNativeContent: {
+            width: '100%',
+            maxWidth: variables.growlNotificationMaxWidth,
+            alignSelf: 'center',
+        },
+
         growlNotificationDesktopContainer: {
             maxWidth: variables.sideBarWidth,
             right: 0,
@@ -3879,6 +3962,26 @@ const staticStyles = (theme: ThemeColors) =>
         // Roomier padding preserved for action-less growls (e.g. Onfido errors), matching the original p5.
         growlNotificationBoxWithoutAction: {
             ...spacing.p5,
+        },
+
+        // Square growl for finishing a whole list of work, parked with CONST.GROWL.CELEBRATION_OFFSCREEN_OFFSET.
+        growlNotificationCelebrationBox: {
+            width: variables.growlNotificationCelebrationSize,
+            minHeight: variables.growlNotificationCelebrationSize,
+            flexDirection: 'column',
+            justifyContent: 'center',
+            ...spacing.p5,
+            ...spacing.gap1,
+        },
+
+        growlNotificationCelebrationAnimation: {
+            width: variables.growlNotificationCelebrationAnimationSize,
+            height: variables.growlNotificationCelebrationAnimationSize,
+            marginBottom: 0,
+        },
+
+        growlNotificationSupportingText: {
+            color: theme.tooltipSupportingText,
         },
 
         growlNotificationText: {
@@ -3945,41 +4048,6 @@ const staticStyles = (theme: ThemeColors) =>
             justifyContent: 'center',
         },
 
-        primaryMediumText: {
-            fontSize: variables.iconSizeNormal,
-        },
-
-        workspaceOwnerSectionTitle: {
-            marginLeft: 6,
-        },
-
-        workspaceOwnerSectionMinWidth: {
-            minWidth: 180,
-        },
-
-        workspaceTypeWrapper: {
-            margin: 3,
-        },
-
-        workspaceTypeSectionTitle: {
-            marginLeft: 3,
-        },
-
-        workspaceRightColumn: {
-            marginLeft: 124,
-        },
-
-        workspaceThreeDotMenu: {
-            justifyContent: 'flex-end',
-            width: 124,
-        },
-
-        workspaceListRBR: {
-            flexDirection: 'column',
-            justifyContent: 'flex-start',
-            marginTop: 10,
-        },
-
         peopleRow: {
             width: '100%',
             flexDirection: 'row',
@@ -4016,10 +4084,6 @@ const staticStyles = (theme: ThemeColors) =>
         locationErrorLinkText: {
             textAlignVertical: 'center',
             fontSize: variables.fontSizeLabel,
-        },
-
-        sidebarPopover: {
-            width: variables.sideBarWidth - 68,
         },
 
         shortTermsBorder: {
@@ -4141,11 +4205,6 @@ const staticStyles = (theme: ThemeColors) =>
             borderColor: theme.bordersBold,
         },
 
-        searchAutocompleteInputResultsFocused: {
-            borderWidth: 1,
-            borderColor: theme.success,
-        },
-
         searchInputSkeleton: {
             height: 46,
             justifyContent: 'center',
@@ -4169,8 +4228,8 @@ const staticStyles = (theme: ThemeColors) =>
             zIndex: 1,
         },
 
-        height4: {
-            height: 16,
+        zIndex0: {
+            zIndex: 0,
         },
 
         searchListHeaderContainerStyle: {
@@ -4196,10 +4255,6 @@ const staticStyles = (theme: ThemeColors) =>
             zIndex: 10,
         },
 
-        groupSubHeaderBorderOverlap: {
-            marginTop: -1,
-        },
-
         groupSearchListTableContainerStyle: {
             minHeight: variables.h28,
             paddingBottom: 0,
@@ -4212,11 +4267,6 @@ const staticStyles = (theme: ThemeColors) =>
             position: 'absolute',
             zIndex: variables.searchTopBarZIndex,
             backgroundColor: theme.appBG,
-        },
-
-        iPhoneXSafeArea: {
-            backgroundColor: theme.appBG,
-            flex: 1,
         },
 
         transferBalancePayment: {
@@ -4361,6 +4411,21 @@ const staticStyles = (theme: ThemeColors) =>
             right: 16,
             flexDirection: 'row',
             gap: 8,
+        },
+
+        receiptEnhancementToastContainer: {
+            ...positioning.pAbsolute,
+            ...positioning.l0,
+            ...positioning.r0,
+            bottom: 32,
+            alignItems: 'center',
+        },
+
+        capturedReceiptCard: {
+            overflow: 'hidden',
+            borderRadius: variables.componentBorderRadiusNormal,
+            backgroundColor: theme.cardBG,
+            boxShadow: theme.shadow,
         },
 
         // Float above the receipt to avoid zooming with it.
@@ -4710,13 +4775,6 @@ const staticStyles = (theme: ThemeColors) =>
             textAlign: 'center',
         },
 
-        transferBalance: {
-            width: 'auto',
-            borderRadius: 0,
-            height: 64,
-            alignItems: 'center',
-        },
-
         paymentMethod: {
             paddingHorizontal: 20,
             minHeight: variables.optionRowHeight,
@@ -4870,6 +4928,10 @@ const staticStyles = (theme: ThemeColors) =>
             color: theme.textReversed,
             lineHeight: variables.lineHeightLarge,
             flexShrink: 1,
+        },
+
+        interactiveTooltipPortal: {
+            zIndex: variables.tooltipZIndex,
         },
 
         merchantRuleCalloutContainer: {
@@ -5101,24 +5163,6 @@ const staticStyles = (theme: ThemeColors) =>
             textAlign: 'center',
         },
 
-        linkPreviewWrapper: {
-            marginTop: 16,
-            borderLeftWidth: 4,
-            borderLeftColor: theme.border,
-            paddingLeft: 12,
-        },
-
-        linkPreviewImage: {
-            flex: 1,
-            borderRadius: 8,
-            marginTop: 8,
-        },
-
-        linkPreviewLogoImage: {
-            height: 16,
-            width: 16,
-        },
-
         contextMenuItemPopoverMaxWidth: {
             minWidth: variables.compactPopoverMenuWidth,
             maxWidth: variables.compactPopoverMenuWidth,
@@ -5192,6 +5236,11 @@ const staticStyles = (theme: ThemeColors) =>
             borderWidth: 2,
         },
 
+        shareCodeContainerWideLayout: {
+            maxWidth: variables.rhpWidth - spacing.ph5.paddingHorizontal * 2,
+            alignSelf: 'center',
+        },
+
         shareCodeContainerDownloadPadding: {
             paddingHorizontal: 12,
             paddingVertical: 12,
@@ -5211,15 +5260,10 @@ const staticStyles = (theme: ThemeColors) =>
         },
 
         headerEnvBadge: {
-            position: 'absolute',
-            bottom: -8,
-            left: -8,
             height: 12,
-            width: 22,
             paddingLeft: 4,
             paddingRight: 4,
             alignItems: 'center',
-            zIndex: -1,
         },
 
         headerEnvBadgeText: {
@@ -5272,12 +5316,6 @@ const staticStyles = (theme: ThemeColors) =>
             height: 40,
             width: 300,
             overflow: 'hidden',
-        },
-
-        thirdPartyLoadingContainer: {
-            alignItems: 'center',
-            justifyContent: 'center',
-            height: 450,
         },
 
         tabSelectorButton: {
@@ -5593,10 +5631,6 @@ const staticStyles = (theme: ThemeColors) =>
             paddingTop: 0,
         },
 
-        settlementButtonShortFormWidth: {
-            minWidth: 90,
-        },
-
         moneyRequestViewImage: {
             ...spacing.mh5,
             overflow: 'hidden',
@@ -5698,7 +5732,6 @@ const staticStyles = (theme: ThemeColors) =>
             borderWidth: variables.componentBorderWidth,
             borderColor: theme.appBG,
         },
-        currentPositionDot: {backgroundColor: colors.blue400, width: 16, height: 16, borderRadius: 16},
 
         mapViewOverlay: {
             flex: 1,
@@ -5799,12 +5832,6 @@ const staticStyles = (theme: ThemeColors) =>
             paddingHorizontal: 12,
         },
 
-        tableHeaderIconSpacing: {
-            marginRight: variables.iconSizeExtraSmall,
-            marginBottom: 1,
-            marginTop: 1,
-        },
-
         cardItemSecondaryIconStyle: {
             position: 'absolute',
             bottom: -4,
@@ -5812,12 +5839,6 @@ const staticStyles = (theme: ThemeColors) =>
             borderWidth: 2,
             borderRadius: 2,
             backgroundColor: theme.componentBG,
-        },
-
-        baseListHeaderWrapperStyle: {
-            ...spacing.ph9,
-            ...spacing.pv3,
-            ...spacing.pb5,
         },
 
         selectionListStickyHeader: {
@@ -5880,21 +5901,6 @@ const staticStyles = (theme: ThemeColors) =>
             ...flex.alignItemsCenter,
             ...flex.justifyContentCenter,
             ...objectFit.oFCover,
-        },
-
-        holdRequestInline: {
-            ...headlineFont,
-            ...whiteSpace.preWrap,
-            color: theme.textLight,
-            fontSize: variables.fontSizeXLarge,
-            lineHeight: variables.lineHeightXXLarge,
-
-            backgroundColor: colors.red,
-            borderRadius: variables.componentBorderRadiusMedium,
-            overflow: 'hidden',
-
-            paddingHorizontal: 8,
-            paddingVertical: 4,
         },
 
         headerStatusBarContainer: {
@@ -6046,11 +6052,6 @@ const staticStyles = (theme: ThemeColors) =>
             height: 180,
         },
 
-        walletCardLimit: {
-            color: theme.text,
-            fontSize: variables.fontSizeNormal,
-        },
-
         walletCard: {
             borderRadius: variables.componentBorderRadiusLarge,
             position: 'relative',
@@ -6088,13 +6089,6 @@ const staticStyles = (theme: ThemeColors) =>
         walletCardNumber: {
             color: theme.text,
             fontSize: variables.fontSizeNormal,
-        },
-
-        walletCardMenuItem: {
-            ...FontUtils.fontFamily.platform.EXP_NEUE_BOLD,
-            color: theme.text,
-            fontSize: variables.fontSizeNormal,
-            lineHeight: variables.lineHeightXLarge,
         },
 
         walletCardHolder: {
@@ -6629,13 +6623,6 @@ const staticStyles = (theme: ThemeColors) =>
             // it's a temporary solution while we are working on a permanent fix
             opacity: Platform.OS === 'ios' ? 0.99 : undefined,
         },
-        offlineFeedbackError: {
-            flexDirection: 'row',
-            alignItems: 'center',
-        },
-        offlineFeedbackContainer: {
-            ...spacing.pv2,
-        },
         offlineFeedbackTextContainer: {
             flexDirection: 'column',
             flex: 1,
@@ -6654,11 +6641,6 @@ const staticStyles = (theme: ThemeColors) =>
             width: 1,
             marginLeft: 19,
             backgroundColor: theme.border,
-        },
-
-        workflowApprovalLimitText: {
-            marginLeft: 32,
-            paddingBottom: 0,
         },
 
         userPillsContainer: {
@@ -6699,6 +6681,23 @@ const staticStyles = (theme: ThemeColors) =>
         integrationIcon: {
             overflow: 'hidden',
             borderRadius: variables.buttonBorderRadius,
+        },
+
+        connectionOrbitRing: {
+            position: 'absolute',
+            top: variables.connectionOrbitBadgeSize / 2,
+            left: variables.connectionOrbitBadgeSize / 2,
+        },
+
+        // Badges start at the ring's center and are moved onto the ring by the animation
+        connectionOrbitBadge: {
+            position: 'absolute',
+            top: variables.connectionOrbitDiameter / 2,
+            left: variables.connectionOrbitDiameter / 2,
+            width: variables.connectionOrbitBadgeSize,
+            height: variables.connectionOrbitBadgeSize,
+            borderRadius: variables.connectionOrbitBadgeSize / 2,
+            overflow: 'hidden',
         },
 
         importColumnCard: {
@@ -6889,11 +6888,7 @@ const staticStyles = (theme: ThemeColors) =>
             aspectRatio: 1.7,
         },
 
-        topBarWrapper: {
-            zIndex: 15,
-        },
-
-        receiptPreview: {
+        receiptPreview: toViewStyle({
             position: 'absolute',
             // Fallback corner; ReceiptPreview overrides left/top to sit beside the hovered thumbnail.
             left: 60,
@@ -6906,22 +6901,12 @@ const staticStyles = (theme: ThemeColors) =>
             overflow: 'hidden',
             boxShadow: theme.shadow,
             backgroundColor: theme.appBG,
-        },
+        }),
 
         receiptPreviewEReceiptsContainer: {
             ...sizing.w100,
             ...sizing.h100,
             backgroundColor: colors.green800,
-        },
-
-        wideRHPExtendedCardInterpolatorStyles: {
-            ...getRHPExtendedCardFrame(theme),
-            width: animatedWideRHPWidth,
-        },
-
-        singleRHPExtendedCardInterpolatorStyles: {
-            ...getRHPExtendedCardFrame(theme),
-            width: variables.rhpWidth,
         },
 
         // The floating card is the containing block (translateZ0), so a resizable single RHP's card fills it at whatever width
@@ -6943,21 +6928,8 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.activeComponentBG,
         },
 
-        wideRHPMoneyRequestReceiptViewContainer: {
-            backgroundColor: theme.appBG,
-            width: animatedReceiptPaneRHPWidth,
-            height: '100%',
-            borderRightWidth: 1,
-            borderColor: theme.border,
-        },
-
-        wideRHPDropZoneContainer: {
-            width: animatedReceiptPaneRHPWidth,
-            height: '100%',
-        },
-
         wideRHPMoneyRequestReceiptViewScrollViewContainer: {
-            ...spacing.pt3,
+            ...spacing.pt4,
             ...spacing.pb2,
             minHeight: '100%',
         },
@@ -6979,6 +6951,16 @@ const staticStyles = (theme: ThemeColors) =>
             width: 12,
             zIndex: 10,
         },
+        searchDisplayIndicator: {
+            right: -5,
+            top: -5,
+        },
+        searchDisplayIndicatorSmall: {
+            height: 10,
+            width: 10,
+            right: -4,
+            top: -4,
+        },
         navigationTabBarStatusIndicator: {
             borderColor: theme.sidebar,
             borderRadius: 8,
@@ -6990,17 +6972,11 @@ const staticStyles = (theme: ThemeColors) =>
             width: 12,
             zIndex: 10,
         },
-        modalStackNavigatorContainer: {
+        modalStackNavigatorContainer: toViewStyle({
             height: '100%',
             right: 0,
             position: Platform.OS === 'web' ? 'fixed' : 'absolute',
-        },
-        animatedRHPNavigatorContainer: {
-            height: '100%',
-            right: 0,
-            position: 'absolute',
-            overflow: 'hidden',
-        },
+        }),
         twoFactorAuthCodesBox: {
             alignItems: 'center',
             justifyContent: 'center',
@@ -7058,7 +7034,7 @@ const staticStyles = (theme: ThemeColors) =>
             width: CONST.RESIZE_HANDLE.PANE_HIT_WIDTH,
         } satisfies ViewStyle,
 
-        sidePanelContent: {
+        sidePanelContent: toViewStyle({
             position: Platform.OS === 'web' ? 'fixed' : 'absolute',
             top: 0,
             bottom: 0,
@@ -7066,7 +7042,7 @@ const staticStyles = (theme: ThemeColors) =>
             height: '100%',
             backgroundColor: theme.modalBackground,
             borderLeftColor: theme.border,
-        },
+        }),
         searchBarMargin: {
             marginHorizontal: 20,
             marginBottom: 20,
@@ -7145,6 +7121,10 @@ const staticStyles = (theme: ThemeColors) =>
         helpStaticIllustration: {
             width: 174,
             height: 156,
+        },
+        connectionsStaticIllustration: {
+            width: 364,
+            height: 166,
         },
         copilotsIllustration: {
             width: 272,
@@ -7314,13 +7294,6 @@ const staticStyles = (theme: ThemeColors) =>
             borderWidth: 2,
             borderRadius: '50%',
         },
-        homeWidgetIconContainer: {
-            width: variables.iconSizeExtraLarge,
-            height: variables.iconSizeExtraLarge,
-            borderRadius: 8,
-            alignItems: 'center',
-            justifyContent: 'center',
-        },
     }) satisfies StaticStyles;
 
 const dynamicStyles = (theme: ThemeColors) =>
@@ -7337,7 +7310,15 @@ const dynamicStyles = (theme: ThemeColors) =>
                   }
                 : flex.flex1) satisfies ViewStyle,
 
-        // Straddles the left edge of the single RHP card (RHPFloatingCard), which shares its containing block.
+        // Sized like the lone floating card, so a drag paints its width through the CSS variable and the handle sits on its left edge.
+        singleRHPExtendedCardInterpolatorStyles: (singleRHPWidth: number) =>
+            ({
+                ...getRHPExtendedCardFrame(theme),
+                // Border-box card, so the border is added back on top of the width or the content gets clipped.
+                width: getSingleRHPWidthStyleValue(singleRHPWidth, RHP_FLOATING_CARD_BORDERS_WIDTH),
+            }) satisfies ViewStyle,
+
+        // Straddles the left edge of the single RHP card, whether floating alone (RHPFloatingCard) or stacked on a wide card, both flush with the same right margin.
         rhpResizeHandle: (singleRHPWidth: number) =>
             ({
                 ...positioning.pAbsolute,
@@ -7396,12 +7377,12 @@ const dynamicStyles = (theme: ThemeColors) =>
 
         // Zero-height strip anchored above the native tab bar, so the floating buttons can be positioned
         // against it without taking part in the tab screen's layout.
-        nativeTabBarFloatingButtons: (bottom: number) =>
+        nativeTabBarFloatingButtons: (bottom: number, left: number, right: number) =>
             ({
                 position: 'absolute',
-                right: 0,
+                right,
                 bottom,
-                left: 0,
+                left,
                 height: 0,
             }) satisfies ViewStyle,
 
@@ -7416,7 +7397,7 @@ const dynamicStyles = (theme: ThemeColors) =>
                 boxShadow: theme.androidTabBarShadow,
             }) satisfies ViewStyle,
 
-        getSplitListItemAmountStyle: (inputMarginLeft: number, amountWidth: number | string) => ({
+        getSplitListItemAmountStyle: (inputMarginLeft: number, amountWidth: DimensionValue) => ({
             marginLeft: inputMarginLeft,
             width: amountWidth,
             marginRight: 4,
@@ -7425,11 +7406,11 @@ const dynamicStyles = (theme: ThemeColors) =>
         // The width is shrunk by the Side Panel offset at the call site (passed in), so the super wide
         // sheet's left edge stays put instead of being pushed off-screen while the Side Panel is open.
         // See https://github.com/Expensify/App/issues/99035
-        getSuperWideRHPExtendedCardInterpolatorStyles: (width: Animated.AnimatedSubtraction<number>) =>
+        getSuperWideRHPExtendedCardInterpolatorStyles: (width: ReturnType<typeof Animated.subtract>) =>
             ({
                 ...getRHPExtendedCardFrame(theme),
                 width,
-            }) satisfies ViewStyle,
+            }) satisfies Animated.WithAnimatedValue<ViewStyle>,
 
         uploadFileViewBorderWidth: (isSmallScreenWidth: boolean) =>
             ({
@@ -7475,11 +7456,6 @@ const dynamicStyles = (theme: ThemeColors) =>
                 backgroundColor,
             }) satisfies ViewStyle,
 
-        RHPNavigatorContainer: (isSmallScreenWidth: boolean) =>
-            ({
-                ...modalNavigatorContainer(isSmallScreenWidth),
-            }) satisfies ViewStyle,
-
         modalStackNavigatorContainerWidth: (isSmallScreenWidth: boolean) =>
             ({
                 width: isSmallScreenWidth ? '100%' : variables.rhpWidth,
@@ -7500,41 +7476,35 @@ const dynamicStyles = (theme: ThemeColors) =>
                 vertical: windowHeight - 16 - variables.componentSizeNormal - 8,
             }) satisfies AnchorPosition,
 
-        createMenuPositionSearchBar: (windowHeight: number) =>
-            ({
-                horizontal: 18,
-                // Menu should be displayed 12px above the floating action button.
-                // To achieve that sidebar must be moved by: distance from the bottom of the sidebar to the fab (variables.fabBottom) + fab height on a wide layout (variables.componentSizeNormal) + distance above the fab (12px)
-                vertical: windowHeight - (variables.fabBottom + variables.componentSizeNormal + 12),
-            }) satisfies AnchorPosition,
-
         overlayStyles: ({
             progress,
             positionLeftValue,
             positionRightValue,
-            positionTopValue,
-            positionBottomValue,
+            edgeBand,
             maxOpacity,
         }: {
             progress: OverlayStylesParams;
             positionLeftValue: OverlayPositionValue;
             positionRightValue: OverlayPositionValue;
-            positionTopValue: number;
-            positionBottomValue: number;
+            edgeBand?: OverlayEdgeBand;
             maxOpacity: number;
         }) =>
             ({
                 // We need to stretch the overlay to cover the sidebar and the translate animation distance.
                 left: positionLeftValue,
                 right: positionRightValue,
-                top: positionTopValue,
-                bottom: positionBottomValue,
+                // A band takes a height instead of an inset from the opposite edge. That inset would come from the window height, which
+                // on iOS shrinks to the visible area when the keyboard opens while this fixed overlay still spans the page, so the band
+                // would grow over the content it borders.
+                top: edgeBand?.edge === 'bottom' ? undefined : 0,
+                bottom: edgeBand?.edge === 'top' ? undefined : 0,
+                height: edgeBand?.height,
                 opacity: progress.interpolate({
                     inputRange: [0, 0.5],
                     outputRange: [0, maxOpacity],
                     extrapolate: 'clamp',
                 }),
-            }) satisfies ViewStyle,
+            }) satisfies Animated.WithAnimatedValue<ViewStyle>,
 
         getPDFPasswordFormStyle: (isSmallScreenWidth: boolean) =>
             ({
@@ -7600,8 +7570,6 @@ const dynamicStyles = (theme: ThemeColors) =>
         rootNavigatorContainerStyles: (isSmallScreenWidth: boolean, sidebarWidth: number = variables.sideBarWithLHBWidth) =>
             ({marginLeft: isSmallScreenWidth ? 0 : sidebarWidth, flex: 1}) satisfies ViewStyle,
 
-        RHPNavigatorContainerNavigatorContainerStyles: (isSmallScreenWidth: boolean) => ({marginLeft: isSmallScreenWidth ? 0 : variables.sideBarWidth, flex: 1}) satisfies ViewStyle,
-
         activeDropzoneDashedBorder: (borderColor: string, isActive: boolean) => {
             const browser = getBrowser();
             const isSafariOrChromeBrowser = getPlatform() === CONST.PLATFORM.WEB && (browser === CONST.BROWSER.SAFARI || browser === CONST.BROWSER.CHROME);
@@ -7646,7 +7614,7 @@ const dynamicStyles = (theme: ThemeColors) =>
             fontSize: variables.fontSizeLabel,
         }),
 
-        tabBackground: (hovered: boolean, isFocused: boolean, isDisabled: boolean, background: string | Animated.AnimatedInterpolation<string>) => {
+        tabBackground: (hovered: boolean, isFocused: boolean, isDisabled: boolean, background: string | Animated.AnimatedInterpolation<string>): ViewStyle => {
             if (isDisabled) {
                 return {backgroundColor: undefined};
             }
@@ -7723,11 +7691,6 @@ const dynamicStyles = (theme: ThemeColors) =>
             top: 0,
             bottom: 0,
             width,
-        }),
-
-        getSplashScreenHiderPosition: (left: number, right: number): ViewStyle => ({
-            left: -left,
-            right: -right,
         }),
 
         getSelectionListPopoverHeight: ({
@@ -7869,6 +7832,24 @@ const dynamicStyles = (theme: ThemeColors) =>
 // Styles that cannot be wrapped in StyleSheet.create because they eg. must be passed to 3rd party libraries as JS objects
 const plainStyles = (theme: ThemeColors) =>
     ({
+        // These widths are Animated.Values, which StyleSheet.create's types reject. They are only passed
+        // to Animated components, which ignore what StyleSheet.create prepares, so plain objects behave the same.
+        wideRHPExtendedCardInterpolatorStyles: {
+            ...getRHPExtendedCardFrame(theme),
+            width: animatedWideRHPWidth,
+        } satisfies Animated.WithAnimatedValue<ViewStyle>,
+        wideRHPMoneyRequestReceiptViewContainer: {
+            backgroundColor: theme.appBG,
+            width: animatedReceiptPaneRHPWidth,
+            height: '100%',
+            borderRightWidth: 1,
+            borderColor: theme.border,
+        } satisfies Animated.WithAnimatedValue<ViewStyle>,
+        wideRHPDropZoneContainer: {
+            width: animatedReceiptPaneRHPWidth,
+            height: '100%',
+        } satisfies Animated.WithAnimatedValue<ViewStyle>,
+
         webViewStyles: webViewStyles(theme),
         textInputDesktop: addOutlineWidth(theme, {}, 0),
         noOutline: addOutlineWidth(theme, {}, 0),
@@ -8147,6 +8128,70 @@ const plainStyles = (theme: ThemeColors) =>
             width: variables.insightsAICardWidth,
         } satisfies ViewStyle,
 
+        insightsDataTableSkeletonTopOffset: (topOffset: number) =>
+            ({
+                marginTop: topOffset,
+            }) satisfies ViewStyle,
+
+        insightsRankingTableShareColumn: {
+            flex: 1.5,
+            minWidth: 0,
+            alignSelf: 'stretch',
+            paddingRight: variables.insightsRankingTableShareLabelSpace,
+        } satisfies ViewStyle,
+
+        insightsRankingTableNumberColumn: {
+            width: variables.w130,
+        } satisfies ViewStyle,
+
+        insightsRankingTableChangeColumn: {
+            width: variables.w96,
+            alignItems: 'flex-end',
+        } satisfies ViewStyle,
+
+        insightsRankingTableBar: (widthPercent: number) =>
+            ({
+                width: `${widthPercent}%`,
+                minWidth: variables.insightsRankingTableBarMinWidth,
+                height: variables.insightsRankingTableBarHeight,
+                borderRadius: variables.insightsRankingTableBarHeight / 2,
+                backgroundColor: colors.green400,
+                flexShrink: 0,
+            }) satisfies ViewStyle,
+
+        insightsRankingTableBarTrack: {
+            flexDirection: 'row',
+            height: variables.insightsRankingTableBarHeight,
+            borderRadius: variables.insightsRankingTableBarHeight / 2,
+            backgroundColor: theme.border,
+        } satisfies ViewStyle,
+
+        insightsRankingTableAverageLineAnchor: (leftPercent: number, overhangTop = 0, overhangBottom?: number) =>
+            ({
+                position: 'absolute',
+                top: -overhangTop,
+                bottom: -(overhangBottom ?? overhangTop),
+                left: `${leftPercent}%`,
+                width: 0,
+                alignItems: 'center',
+            }) satisfies ViewStyle,
+
+        insightsRankingTableAverageDashedLine: (width: number) =>
+            ({
+                width,
+            }) satisfies ViewStyle,
+
+        insightsRankingTableAverageLegendMark: {
+            height: variables.insightsRankingTableBarHeight + variables.insightsRankingTableAverageMarkerOverhang * 2,
+        } satisfies ViewStyle,
+
+        insightsRankingTableAveragePill: {
+            backgroundColor: theme.heading,
+            borderRadius: variables.componentBorderRadiusSmall,
+            paddingHorizontal: VictoryTheme.averageLine.pillPaddingHorizontal,
+            paddingVertical: VictoryTheme.averageLine.pillPaddingVertical,
+        } satisfies ViewStyle,
+
         insightsEmptyStateIllustration: {
             width: variables.insightsEmptyStateIllustrationSize,
             height: variables.insightsEmptyStateIllustrationSize,
@@ -8163,4 +8208,4 @@ const styles = (theme: ThemeColors) =>
 type ThemeStyles = ReturnType<typeof styles>;
 
 export default styles;
-export type {ThemeStyles, StatusBarStyle, ColorScheme, AnchorPosition, AnchorDimensions, OverlayStylesParams, OverlayPositionValue};
+export type {ThemeStyles, StatusBarStyle, ColorScheme, AnchorPosition, AnchorDimensions, OverlayStylesParams, OverlayPositionValue, OverlayEdgeBand};

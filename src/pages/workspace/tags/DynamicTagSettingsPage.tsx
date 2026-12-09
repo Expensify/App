@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Icon from '@components/Icon';
 import MenuItem from '@components/MenuItem';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
@@ -19,6 +19,7 @@ import usePermissions from '@hooks/usePermissions';
 import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
 import usePolicyData from '@hooks/usePolicyData';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
+import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -71,6 +72,7 @@ function DynamicTagSettingsPage({route, navigation}: DynamicTagSettingsPageProps
     const {isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
     const {showConfirmModal} = useConfirmModal();
+    const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
     const policyData = usePolicyData(policyID);
     const {policy, tags: policyTags} = policyData;
     const {canWrite: canWriteTags, withReadOnlyFallback} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.TAGS);
@@ -112,7 +114,13 @@ function DynamicTagSettingsPage({route, navigation}: DynamicTagSettingsPageProps
             });
             return;
         }
-        setWorkspaceTagEnabled(policyData, {[currentPolicyTag.name]: {name: currentPolicyTag.name, enabled: value}}, policyTag.orderWeight, isVendorMatchingBetaEnabled);
+        setWorkspaceTagEnabled(
+            policyData,
+            {[currentPolicyTag.name]: {name: currentPolicyTag.name, enabled: value}},
+            policyTag.orderWeight,
+            isVendorMatchingBetaEnabled,
+            getReviewWorkspaceSettingsTaskCompletion(),
+        );
     };
 
     const navigateToEditTag = () => {
@@ -171,9 +179,8 @@ function DynamicTagSettingsPage({route, navigation}: DynamicTagSettingsPageProps
                 style={[styles.defaultModalContainer]}
                 testID="DynamicTagSettingsPage"
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={getCleanedTagName(tagName)}
-                    shouldSetModalVisibility={false}
                     onBackButtonPress={() => Navigation.goBack(isQuickSettingsFlow ? backPath : undefined)}
                 />
 
@@ -278,7 +285,7 @@ function DynamicTagSettingsPage({route, navigation}: DynamicTagSettingsPageProps
                                     if (!currentPolicyTag?.name) {
                                         return;
                                     }
-                                    deletePolicyTags(policyData, [currentPolicyTag.name], isVendorMatchingBetaEnabled);
+                                    deletePolicyTags(policyData, [currentPolicyTag.name], isVendorMatchingBetaEnabled, getReviewWorkspaceSettingsTaskCompletion());
                                     Navigation.goBack(isQuickSettingsFlow ? backPath : undefined);
                                 }
                             }}

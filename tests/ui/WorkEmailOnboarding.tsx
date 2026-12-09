@@ -11,7 +11,7 @@ import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 
 import {openOldDotLink} from '@libs/actions/Link';
-import {AddWorkEmail} from '@libs/actions/Session';
+import {addWorkEmail} from '@libs/actions/Session';
 import * as SessionActions from '@libs/actions/Session';
 import * as TaskActions from '@libs/actions/Task';
 import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
@@ -238,7 +238,7 @@ function AddWorkEmailShouldValidateFailure() {
         // Return a Promise that resolves with the mocked response
         return Promise.resolve(mockedResponse);
     });
-    AddWorkEmail(workEmail);
+    addWorkEmail(workEmail);
     return waitForBatchedUpdates().then(() => (HttpUtils.xhr = originalXhr));
 }
 
@@ -261,7 +261,7 @@ function AddWorkEmailShouldValidate() {
         // Return a Promise that resolves with the mocked response
         return Promise.resolve(mockedResponse);
     });
-    AddWorkEmail(workEmail);
+    addWorkEmail(workEmail);
     return waitForBatchedUpdates().then(() => (HttpUtils.xhr = originalXhr));
 }
 
@@ -276,7 +276,7 @@ function AddWorkEmailWith2FAError() {
 
         return Promise.resolve(mockedResponse);
     });
-    AddWorkEmail(workEmail);
+    addWorkEmail(workEmail);
     return waitForBatchedUpdates().then(() => (HttpUtils.xhr = originalXhr));
 }
 
@@ -292,7 +292,7 @@ function AddWorkEmailWithSingleSignOnError() {
 
         return Promise.resolve(mockedResponse);
     });
-    AddWorkEmail(workEmail);
+    addWorkEmail(workEmail);
     return waitForBatchedUpdates().then(() => (HttpUtils.xhr = originalXhr));
 }
 
@@ -307,7 +307,7 @@ function AddWorkEmailWithValidatedAccountError() {
 
         return Promise.resolve(mockedResponse);
     });
-    AddWorkEmail(workEmail, {reportID: '123'});
+    addWorkEmail(workEmail, {reportID: '123'});
     return waitForBatchedUpdates().then(() => (HttpUtils.xhr = originalXhr));
 }
 
@@ -322,7 +322,7 @@ function AddWorkEmailWithDomainControlledError() {
 
         return Promise.resolve(mockedResponse);
     });
-    AddWorkEmail(workEmail);
+    addWorkEmail(workEmail);
     return waitForBatchedUpdates().then(() => (HttpUtils.xhr = originalXhr));
 }
 
@@ -801,24 +801,24 @@ describe('OnboardingWorkEmail Page', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('should skip Onboarding private domain for a validated public-domain user after guided setup is complete', async () => {
+    it('should not move a completed user forward from work-email', async () => {
+        // Given a validated user whose guided setup was completed elsewhere while this onboarding step was open
         await TestHelper.signInWithTestUser();
 
         await act(async () => {
             await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {
                 hasCompletedGuidedSetupFlow: true,
             });
-            // Validated public-domain user (original bug case): PRIVATE_DOMAIN would say "people on gmail.com" — skip to PURPOSE.
             await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: true, isFromPublicDomain: true});
         });
 
+        // When the work-email page renders
         const {unmount} = renderOnboardingWorkEmailPage(SCREENS.ONBOARDING.WORK_EMAIL, undefined);
 
         await waitForBatchedUpdatesWithAct();
 
-        await waitFor(() => {
-            expect(navigate).toHaveBeenCalledWith(ROUTES.ONBOARDING_PURPOSE.getRoute(), {forceReplace: true});
-        });
+        // Then it does not advance to another onboarding step, leaving the onboarding router to dismiss the finished flow
+        expect(navigate).not.toHaveBeenCalled();
 
         unmount();
         await waitForBatchedUpdatesWithAct();

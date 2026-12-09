@@ -13,11 +13,12 @@ import useOnyx from '@hooks/useOnyx';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import hasRenderableChildren from '@libs/hasRenderableChildren';
 
-import {callIfAuthenticated} from '@userActions/Session';
+import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Session';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {PropsWithChildren, ReactNode} from 'react';
+import type {DistributedOmit} from 'type-fest';
 
 import {authTokenTypeSelector} from '@selectors/Session';
 import React from 'react';
@@ -30,6 +31,9 @@ type MenuItemFieldRowProps = PropsWithChildren<
         /** Value the field holds. Omit it, or pass an empty string, for a field not filled in yet */
         value?: string;
 
+        /** How many lines the name may take. Defaults to 2, and `0` lets it grow unbounded */
+        numberOfLinesName?: number;
+
         /** How many lines the value may take. Defaults to 1, and `0` lets it grow unbounded */
         numberOfLinesValue?: number;
 
@@ -38,11 +42,14 @@ type MenuItemFieldRowProps = PropsWithChildren<
     }
 >;
 
-type MenuItemFieldProps = Omit<MenuItemRootProps, 'accessibilityLabel'> & Omit<MenuItemFieldRowProps, 'children'>;
+type MenuItemFieldProps = DistributedOmit<MenuItemRootProps, 'accessibilityLabel'> & Omit<MenuItemFieldRowProps, 'children'>;
 
 type MenuItemFieldContentProps = {
     /** Name of the field */
     name: string;
+
+    /** How many lines the name may take. Defaults to 2, and `0` lets it grow unbounded */
+    numberOfLinesName?: number;
 
     /** The value leaf, e.g. `MenuItem.FieldValue` or `MenuItem.FieldValueHTML`. Leave it out for a field not filled in yet */
     children?: ReactNode;
@@ -52,16 +59,16 @@ type MenuItemFieldContentProps = {
  * The content cell of a field: its name over its value, or the name alone standing in for a missing value.
  * Reach for it when the value needs a leaf other than `MenuItem.FieldValue`.
  */
-function MenuItemFieldContent({name, children}: MenuItemFieldContentProps) {
+function MenuItemFieldContent({name, numberOfLinesName, children}: MenuItemFieldContentProps) {
     return (
         <MenuItemContent>
             {hasRenderableChildren(children) ? (
                 <>
-                    <MenuItemFieldName>{name}</MenuItemFieldName>
+                    <MenuItemFieldName numberOfLines={numberOfLinesName}>{name}</MenuItemFieldName>
                     {children}
                 </>
             ) : (
-                <MenuItemFieldNamePlaceholder>{name}</MenuItemFieldNamePlaceholder>
+                <MenuItemFieldNamePlaceholder numberOfLines={numberOfLinesName}>{name}</MenuItemFieldNamePlaceholder>
             )}
         </MenuItemContent>
     );
@@ -72,10 +79,13 @@ function MenuItemFieldContent({name, children}: MenuItemFieldContentProps) {
  * `MenuItemField` preset when the row needs siblings inside the same `Root` (an error or a hint
  * line under the row).
  */
-function MenuItemFieldRow({name, value, numberOfLinesValue, isValueSelectable = false, forwardedFSClass, children}: MenuItemFieldRowProps) {
+function MenuItemFieldRow({name, value, numberOfLinesName, numberOfLinesValue, isValueSelectable = false, forwardedFSClass, children}: MenuItemFieldRowProps) {
     return (
         <MenuItemRow>
-            <MenuItemFieldContent name={name}>
+            <MenuItemFieldContent
+                name={name}
+                numberOfLinesName={numberOfLinesName}
+            >
                 {!!value && (
                     <MenuItemFieldValue
                         numberOfLines={numberOfLinesValue}
@@ -102,6 +112,7 @@ function MenuItemFieldPreset({
     isValueSelectable = false,
     children,
     onPress,
+    linkRoute,
     isDisabled = false,
     sentryLabel,
     testID,
@@ -109,14 +120,17 @@ function MenuItemFieldPreset({
     forwardedFSClass,
 }: MenuItemFieldProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
+    // Built in one object so TypeScript keeps sentryLabel tied to onPress, which MenuItemRoot requires together.
+    const pressProps = onPress ? {onPress: callIfAuthenticated(onPress, session), sentryLabel} : {sentryLabel};
     return (
         <MenuItemRoot
-            onPress={onPress ? callIfAuthenticated(onPress, session) : undefined}
+            {...pressProps}
+            linkRoute={getLinkRouteIfAuthenticated(linkRoute, session)}
             isDisabled={isDisabled}
-            sentryLabel={sentryLabel}
             testID={testID}
             accessibilityLabel={[name, value].filter(Boolean).join(', ')}
             shouldAllowTextSelection={shouldAllowTextSelection}
+            forwardedFSClass={forwardedFSClass}
         >
             <MenuItemFieldRow
                 name={name}

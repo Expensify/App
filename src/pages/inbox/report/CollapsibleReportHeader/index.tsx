@@ -55,8 +55,8 @@ function MobileWebCollapsibleReportHeader({children}: CollapsibleReportHeaderPro
                 return;
             }
 
-            // Always show the header at the oldest end so it covers the spacer. < 1 for iOS Safari's fractional scrollTop.
-            if (distanceToOldestEnd < 1) {
+            // Show the header whenever any of the spacer it left at the oldest end is in view. Floor of 1 handles iOS Safari's fractional scrollTop.
+            if (distanceToOldestEnd < Math.max(collapsedHeaderHeightSV.get(), 1)) {
                 anchorOffset.set(offset);
                 isHiddenByScroll.set(false);
                 return;
@@ -98,8 +98,11 @@ function MobileWebCollapsibleReportHeader({children}: CollapsibleReportHeaderPro
             }
 
             if (current.hide) {
-                if (previous?.hide !== true) {
+                // A rotation re-measures the header mid-collapse, and the new size can reset it to shown
+                if (previous?.hide !== true || current.height !== previous.height) {
                     collapseHeaderTo(animatedHeight, 0);
+                }
+                if (previous?.hide !== true) {
                     scheduleOnRN(setIsHidden, true);
                 }
                 return;

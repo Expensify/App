@@ -1,3 +1,5 @@
+import Button from '@components/Button';
+import FixedFooter from '@components/FixedFooter';
 import Header from '@components/Header';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
@@ -11,6 +13,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
+import {usePersonalDetail, usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setEmployeeWorkArrangement} from '@libs/actions/Policy/DistanceRate';
@@ -29,11 +32,9 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
-import type {PersonalDetailsList} from '@src/types/onyx';
+import {loginSelector} from '@src/selectors/PersonalDetails';
 
-import type {OnyxEntry} from 'react-native-onyx';
-
-import React from 'react';
+import React, {useState} from 'react';
 import {View} from 'react-native';
 
 type WorkArrangementOption = ListItem & {
@@ -51,11 +52,9 @@ type WorkArrangementPageProps = Omit<WithPolicyAndFullscreenLoadingProps, 'route
     (
         | PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.MEMBER_WORK_ARRANGEMENT>
         | PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.INVITE_WORK_ARRANGEMENT>
-    ) & {
-        personalDetails: OnyxEntry<PersonalDetailsList>;
-    };
+    );
 
-function WorkArrangementPage({policy, personalDetails, route}: WorkArrangementPageProps) {
+function WorkArrangementPage({policy, route}: WorkArrangementPageProps) {
     const isInviteFlow = route.name === SCREENS.WORKSPACE.INVITE_WORK_ARRANGEMENT;
     const inviteBackPath = useDynamicBackPath(DYNAMIC_ROUTES.WORKSPACE_INVITE_WORK_ARRANGEMENT.path, isInviteFlow);
     const policyID = route.params.policyID;
@@ -68,10 +67,12 @@ function WorkArrangementPage({policy, personalDetails, route}: WorkArrangementPa
     const [inviteWorkArrangementDraft] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_WORK_ARRANGEMENT_DRAFT}${policyID}`);
     // Only an existing member has an account ID here. The invite flow reads its own arrangement draft and never looks up a member.
     const accountID = route.name === SCREENS.WORKSPACE.MEMBER_WORK_ARRANGEMENT ? Number(route.params.accountID) : CONST.DEFAULT_NUMBER_ID;
-    const memberLogin = personalDetails?.[accountID]?.login ?? getMemberLoginByAccountID(policy, accountID);
+    const [memberLoginFromDetails] = usePersonalDetail(accountID, loginSelector);
+    const memberLogin = memberLoginFromDetails ?? getMemberLoginByAccountID(policy, accountID);
     const member = policy?.employeeList?.[memberLogin];
     const memberPersonalDetails = usePersonalDetailByLogin(memberLogin);
     const memberAccountID = memberPersonalDetails?.accountID ?? accountID;
+    const [personalDetails] = usePersonalDetailsByIDs([memberAccountID]);
     const canWriteMembers = canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.MEMBERS);
     const isHomeAndOfficeWorkspace = policy?.commuterExclusions?.method === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE;
     const canAccessWorkArrangementPage =
@@ -79,6 +80,8 @@ function WorkArrangementPage({policy, personalDetails, route}: WorkArrangementPa
 
     // The member-level setting wins; otherwise use the workspace default and the server's office-based fallback.
     const currentIsOffice = getEffectiveWorkArrangement(isInviteFlow ? inviteWorkArrangementDraft : member?.hasOfficeWorkArrangement, policy?.commuterExclusions?.isOfficeWorkArrangement);
+    const [chosenIsOffice, setChosenIsOffice] = useState<boolean>();
+    const isOffice = chosenIsOffice ?? currentIsOffice;
 
     const navigateBackToDetails = () => {
         if (isInviteFlow) {
@@ -88,16 +91,18 @@ function WorkArrangementPage({policy, personalDetails, route}: WorkArrangementPa
         Navigation.goBack(ROUTES.WORKSPACE_MEMBER_DETAILS.getRoute(policyID, memberAccountID));
     };
 
-    const changeWorkArrangement = ({value}: WorkArrangementOption) => {
-        if (value === currentIsOffice || !canAccessWorkArrangementPage) {
+    const changeWorkArrangement = () => {
+        if (!canAccessWorkArrangementPage) {
             return;
         }
-        if (isInviteFlow) {
-            setWorkspaceInviteWorkArrangementDraft(policyID, value);
-            navigateBackToDetails();
-            return;
+        // Preserve inheritance from the workspace default when the effective arrangement is unchanged.
+        if (isOffice !== currentIsOffice) {
+            if (isInviteFlow) {
+                setWorkspaceInviteWorkArrangementDraft(policyID, isOffice);
+            } else {
+                setEmployeeWorkArrangement(policy, [memberAccountID], isOffice, personalDetails);
+            }
         }
-        setEmployeeWorkArrangement(policy, [memberAccountID], value, personalDetails);
         navigateBackToDetails();
     };
 
@@ -106,14 +111,14 @@ function WorkArrangementPage({policy, personalDetails, route}: WorkArrangementPa
             value: true,
             text: getWorkArrangementLabel(translate, true),
             alternateText: translate('workspace.people.workArrangementPage.optionOfficeBasedHelp'),
-            isSelected: currentIsOffice,
+            isSelected: isOffice,
             keyForList: 'office-based',
         },
         {
             value: false,
             text: getWorkArrangementLabel(translate, false),
             alternateText: translate('workspace.people.workArrangementPage.optionNoRegularWorkspaceHelp'),
-            isSelected: !currentIsOffice,
+            isSelected: !isOffice,
             keyForList: 'no-regular-workspace',
         },
     ];
@@ -137,8 +142,7 @@ function WorkArrangementPage({policy, personalDetails, route}: WorkArrangementPa
                     <SelectionList
                         ListItem={SingleSelectListItem}
                         data={options}
-                        onSelectRow={changeWorkArrangement}
-                        shouldSingleExecuteRowSelect
+                        onSelectRow={({value}) => setChosenIsOffice(value)}
                         shouldUpdateFocusedIndex
                         alternateNumberOfSupportedLines={2}
                         disableKeyboardShortcuts
@@ -147,6 +151,17 @@ function WorkArrangementPage({policy, personalDetails, route}: WorkArrangementPa
                         <Text style={[styles.textLabelSupporting]}>{translate('workspace.people.workArrangementPage.futureOnlyNote')}</Text>
                     </View>
                 </View>
+                <FixedFooter addBottomSafeAreaPadding>
+                    <Button
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_WORK_ARRANGEMENT_CONFIRM}
+                        variant={CONST.BUTTON_VARIANT.SUCCESS}
+                        size={CONST.BUTTON_SIZE.LARGE}
+                        onPress={changeWorkArrangement}
+                    >
+                        <Button.KeyboardShortcut />
+                        <Button.Text>{translate('common.confirm')}</Button.Text>
+                    </Button>
+                </FixedFooter>
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>
     );
