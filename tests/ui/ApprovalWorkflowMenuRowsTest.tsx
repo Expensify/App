@@ -160,8 +160,8 @@ describe('Approval workflow composed rows', () => {
         // Then the row includes its description and navigation icons, and pressing it still starts a new workflow
         expect(screen.getByText('Add a new workflow for Moving Member with First Approver as the first approver.')).toBeOnTheScreen();
         expect(view.UNSAFE_getAllByType(MenuItem.Icon)).toHaveLength(1);
-        expect(view.UNSAFE_queryAllByType(MenuItem.Chevron)).toHaveLength(0);
-        expect(view.UNSAFE_getByType(InlineIcon).props.size).toBe(CONST.ICON_SIZE.MEDIUM);
+        expect(view.UNSAFE_getAllByType(MenuItem.Chevron)).toHaveLength(1);
+        expect(view.UNSAFE_queryAllByType(InlineIcon)).toHaveLength(0);
         fireEvent.press(screen.getByText('workflowsEditApprovalsPage.createNewWorkflow'), pressEvent);
         expect(onSelect).toHaveBeenCalledTimes(1);
         expect(onSelect).toHaveBeenCalledWith();

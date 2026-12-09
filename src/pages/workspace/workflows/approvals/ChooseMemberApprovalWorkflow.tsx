@@ -102,8 +102,7 @@ function MemberApprovalWorkflowRow({workflow, currency, onSelect}: MemberApprova
 function ChooseMemberApprovalWorkflow({matches, currency = CONST.CURRENCY.USD, approverName, memberName, onSelect, onBack}: ChooseMemberApprovalWorkflowProps) {
     const {translate, formatPhoneNumber} = useLocalize();
     const styles = useThemeStyles();
-    const theme = useTheme();
-    const icons = useMemoizedLazyExpensifyIcons(['Plus', 'ArrowRight']);
+    const icons = useMemoizedLazyExpensifyIcons(['Plus']);
     const createTitle = translate('workflowsEditApprovalsPage.createNewWorkflow');
     const createDescription = translate('workflowsEditApprovalsPage.createNewWorkflowDescription', {member: formatPhoneNumber(memberName), approver: formatPhoneNumber(approverName)});
     return (
@@ -116,7 +115,7 @@ function ChooseMemberApprovalWorkflow({matches, currency = CONST.CURRENCY.USD, a
                 <Header.Title title={translate('workflowsEditApprovalsPage.chooseWorkflow')} />
             </Header>
             <ScrollView>
-                <Text style={[styles.textSupporting, styles.mt3, styles.ph5]}>
+                <Text style={[styles.textSupporting, styles.mt3, styles.mb3, styles.ph5]}>
                     {translate('workflowsEditApprovalsPage.chooseWorkflowDescription', {approver: formatPhoneNumber(approverName), member: formatPhoneNumber(memberName)})}
                 </Text>
                 {matches.map((workflow) => (
@@ -142,15 +141,11 @@ function ChooseMemberApprovalWorkflow({matches, currency = CONST.CURRENCY.USD, a
                         </MenuItem.Leading>
                         <MenuItem.Content>
                             <MenuItem.Title>{createTitle}</MenuItem.Title>
-                            <Text style={[styles.textLabelSupporting, styles.breakWord, styles.textLineHeightNormal]}>
-                                {createDescription}{' '}
-                                <InlineIcon
-                                    src={icons.ArrowRight}
-                                    size={CONST.ICON_SIZE.MEDIUM}
-                                    fill={theme.icon}
-                                />
-                            </Text>
+                            <MenuItem.Description numberOfLines={0}>{createDescription}</MenuItem.Description>
                         </MenuItem.Content>
+                        <MenuItem.Trailing>
+                            <MenuItem.Chevron />
+                        </MenuItem.Trailing>
                     </MenuItem.Row>
                 </MenuItem.Root>
             </ScrollView>
