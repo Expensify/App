@@ -198,7 +198,7 @@ describe('useReportActionsNewActionLiveTail', () => {
         expect(mockOpenReport).toHaveBeenCalledWith(expect.objectContaining({reportID: '1'}));
     });
 
-    it('keeps the old message link when another request finishes before the send loads the newest page', async () => {
+    it('keeps the old message link while another request finishes first, then shows the cached newest messages when the send request fails', async () => {
         // Given two sends from a historical message while another request for this chat is in flight.
         const params = buildParams({linkedReportActionID: 'old'});
         const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
@@ -214,9 +214,13 @@ describe('useReportActionsNewActionLiveTail', () => {
         expect(params.setTreatAsNoPaginationAnchor).not.toHaveBeenCalled();
         rerender({...params, liveTailRequestResults: {[firstID]: {settled: true}}});
 
-        // Then the link stays open and a subsequent send can request the page again.
-        expect(mockNavigationSetParams).not.toHaveBeenCalled();
-        expect(result.current.isScrollToBottomEnabled).toBe(false);
+        // Then the chat leaves the link for the cached newest messages, so the send and its error are visible, and a subsequent send can request the page again.
+        expect(params.setTreatAsNoPaginationAnchor).toHaveBeenLastCalledWith(true);
+        expect(mockNavigationSetParams.mock.calls).toEqual([[{reportActionID: ''}]]);
+        await waitFor(() => expect(result.current.isScrollToBottomEnabled).toBe(true));
+        act(() => result.current.completeLiveTailPruneAfterScrollToBottom());
+        expect(params.setTreatAsNoPaginationAnchor).toHaveBeenLastCalledWith(false);
+        rerender({...params, linkedReportActionID: undefined, liveTailRequestResults: undefined});
         sendComment(11);
         await waitForBatchedUpdates();
         expect(mockOpenReport).toHaveBeenCalledTimes(2);

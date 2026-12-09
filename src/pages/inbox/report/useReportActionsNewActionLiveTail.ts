@@ -198,6 +198,16 @@ function useReportActionsNewActionLiveTail({
     });
 
     useEffect(() => {
+        const leaveLinkForNewestActions = () => {
+            clearLinkedActionParam();
+            liveTailJumpRef.current = {stage: 'await_prune'};
+            setIsFloatingMessageCounterVisible(false);
+            // Defer so this effect does not synchronously chain a second render from setState (eslint react-hooks/set-state-in-effect).
+            queueMicrotask(() => {
+                setIsScrollToBottomEnabled(true);
+            });
+        };
+
         if (liveTailJumpRef.current.stage === 'open_report') {
             const {requestID, expiresAt} = liveTailJumpRef.current;
             const result = liveTailRequestResults?.[requestID];
@@ -214,11 +224,9 @@ function useReportActionsNewActionLiveTail({
                 return;
             }
             if (!result.newestActionID) {
-                // Keep the historical route when this request failed or the update manager discarded its page.
-                liveTailJumpRef.current = {stage: 'idle'};
-                if (treatAsNoPaginationAnchor) {
-                    setTreatAsNoPaginationAnchor(false);
-                }
+                // The request failed or the update manager discarded its page. Show the cached newest actions, as offline, so the send and its error stay visible.
+                setTreatAsNoPaginationAnchor(true);
+                leaveLinkForNewestActions();
                 return;
             }
 
@@ -242,13 +250,7 @@ function useReportActionsNewActionLiveTail({
             return;
         }
 
-        clearLinkedActionParam();
-        liveTailJumpRef.current = {stage: 'await_prune'};
-        setIsFloatingMessageCounterVisible(false);
-        // Defer so this effect does not synchronously chain a second render from setState (eslint react-hooks/set-state-in-effect).
-        queueMicrotask(() => {
-            setIsScrollToBottomEnabled(true);
-        });
+        leaveLinkForNewestActions();
     }, [
         hasNewestReportAction,
         isOffline,
