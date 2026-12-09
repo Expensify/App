@@ -3348,7 +3348,7 @@ describe('Lazily loaded group selection', () => {
                     });
 
                     // Then the row stays excluded, marked with the count it was deleted at, so the count still reads four rather than five
-                    expect(result.current.excludedTransactions[firstRow.keyForList]?.deletedAtGroupCount).toBe(5);
+                    expect(result.current.excludedTransactions[firstRow.keyForList]?.leftAtGroupCount).toBe(5);
                     expect(result.current.selectedTransactions[secondRow.keyForList]?.isSelectedViaGroup).toBe(true);
                     const mergedSelection = mergeRowsIntoPartlyLoadedGroups(result.current.selectedTransactions, searchData, false);
                     expect(Object.keys(getRowsExcludedFromGroupClaims(mergedSelection, result.current.excludedTransactions, false))).toEqual([firstRow.keyForList]);
@@ -3403,7 +3403,7 @@ describe('Lazily loaded group selection', () => {
                     await refreshRows(rerender, [{...firstRow, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}, secondRow]);
 
                     // Then the row stays excluded, now measured against the count of four that still holds it
-                    expect(result.current.excludedTransactions[firstRow.keyForList]?.deletedAtGroupCount).toBe(4);
+                    expect(result.current.excludedTransactions[firstRow.keyForList]?.leftAtGroupCount).toBe(4);
 
                     // And once the delete goes through and the count falls again, the exclusion goes
                     pagingSearchResults = {...makeFlatSearchResults(undefined), data: searchDataWithCount(3)};
@@ -3434,8 +3434,51 @@ describe('Lazily loaded group selection', () => {
 
                     // Then the row is still in the group and still unchecked, so it stays excluded as an ordinary unchecked row rather than going back under the check
                     expect(result.current.excludedTransactions[firstRow.keyForList]?.groupKey).toBe(groupKey);
-                    expect(result.current.excludedTransactions[firstRow.keyForList]?.deletedAtGroupCount).toBeUndefined();
+                    expect(result.current.excludedTransactions[firstRow.keyForList]?.leftAtGroupCount).toBeUndefined();
                     expect(result.current.selectedTransactions[firstRow.keyForList]).toBeUndefined();
+                });
+
+                it('keeps a row that stopped matching the search off the count while the group-by count still holds it', async () => {
+                    pagingSearchResults = {...makeFlatSearchResults(undefined), data: searchData};
+                    pagingGroup = {...buildCategoryGroup(groupKey, firstPage), count: 5};
+                    const {result, rerender} = renderSelection(PagingWrapper);
+
+                    // Given a group of five with two rows loaded, checked from its header, then one of those rows unchecked
+                    await pressHeader(result, firstPage);
+                    await pressRow(result, firstRow);
+
+                    // When that row is submitted under a drafts filter, so the list hides it while the group-by count stays at five until the group-by search runs again
+                    pagingGroup = {...pagingGroup, hiddenTransactionIDs: [firstRow.transactionID]};
+                    await refreshRows(rerender, [secondRow]);
+
+                    // Then the row stays excluded, marked with the count it left at, so the count still reads four rather than five
+                    expect(result.current.excludedTransactions[firstRow.keyForList]?.leftAtGroupCount).toBe(5);
+                    expect(result.current.selectedTransactions[secondRow.keyForList]?.isSelectedViaGroup).toBe(true);
+                    const mergedSelection = mergeRowsIntoPartlyLoadedGroups(result.current.selectedTransactions, searchData, false);
+                    expect(Object.keys(getRowsExcludedFromGroupClaims(mergedSelection, result.current.excludedTransactions, false))).toEqual([firstRow.keyForList]);
+                });
+
+                it('drops the exclusion of a row that stopped matching the search once the group-by count no longer holds it', async () => {
+                    pagingSearchResults = {...makeFlatSearchResults(undefined), data: searchData};
+                    pagingGroup = {...buildCategoryGroup(groupKey, firstPage), count: 5};
+                    const {result, rerender} = renderSelection(PagingWrapper);
+
+                    // Given a group of five with two rows loaded, checked from its header, then one of those rows unchecked and submitted under a drafts filter, which hides it
+                    await pressHeader(result, firstPage);
+                    await pressRow(result, firstRow);
+                    pagingGroup = {...pagingGroup, hiddenTransactionIDs: [firstRow.transactionID]};
+                    await refreshRows(rerender, [secondRow]);
+
+                    // When the group-by search runs again, so the group holds four
+                    const searchDataAfterSubmit: SearchResultDataType = {};
+                    searchDataAfterSubmit[`${CONST.SEARCH.GROUP_PREFIX}advertising`] = {category: groupKey, count: 4, total: 400, currency: CONST.CURRENCY.USD};
+                    pagingSearchResults = {...makeFlatSearchResults(undefined), data: searchDataAfterSubmit};
+                    pagingGroup = {...pagingGroup, count: 4};
+                    await refreshRows(rerender, [secondRow]);
+
+                    // Then nothing is excluded any more, so the count is not taken down a second time, and the header check still stands
+                    expect(result.current.excludedTransactions).toEqual({});
+                    expect(result.current.selectedTransactions[secondRow.keyForList]?.isSelectedViaGroup).toBe(true);
                 });
 
                 it('keeps the figures of the row current, so the total takes off what the row is worth now', async () => {

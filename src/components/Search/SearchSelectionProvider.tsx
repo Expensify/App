@@ -308,14 +308,14 @@ function createSelectionActions(setSelectionState: React.Dispatch<React.SetState
             if (hasExcludedTransactions) {
                 const newExcludedTransactions = {...prevState.excludedTransactions};
                 const exclusion = newExcludedTransactions[transactionID];
-                const deletedAtGroupCount =
+                const leftAtGroupCount =
                     !prevState.areAllMatchingItemsSelected && isDeleted && exclusion?.groupKey
                         ? getGroupClaimCount(prevState.selectedTransactions, exclusion.groupKey, getGroupClaims(prevState.selectedTransactions))
                         : undefined;
                 // Without Select all, an excluded row that stays in its group stays out of the header check, or dropping its exclusion would select it.
                 // A deleted row stays out too while the group's count still holds it, and the exclusion goes once that count falls.
-                if (exclusion && deletedAtGroupCount !== undefined) {
-                    newExcludedTransactions[transactionID] = {...exclusion, deletedAtGroupCount};
+                if (exclusion && leftAtGroupCount !== undefined) {
+                    newExcludedTransactions[transactionID] = {...exclusion, leftAtGroupCount};
                 } else if (prevState.areAllMatchingItemsSelected || isDeleted) {
                     delete newExcludedTransactions[transactionID];
                 }

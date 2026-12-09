@@ -139,10 +139,10 @@ type SelectedTransactionInfo = {
     isKeptOffPage?: boolean;
 
     /**
-     * Set on a row unchecked inside a header check and then deleted: the group-by count when it was deleted. That count still holds the row until
-     * the group-by search runs again, so the row stays excluded until the count falls below this.
+     * Set on a row unchecked inside a header check that then left the group, by a delete or by no longer matching the search: the group-by count
+     * when it left. That count still holds the row until the group-by search runs again, so the row stays excluded until the count falls below this.
      */
-    deletedAtGroupCount?: number;
+    leftAtGroupCount?: number;
 };
 
 /** Model of selected transactions */
