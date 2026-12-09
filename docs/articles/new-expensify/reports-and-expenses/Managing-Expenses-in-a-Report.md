@@ -147,9 +147,9 @@ Apart from a Workspace Admin attaching or replacing a receipt, Approved and Paid
 
 1. Open the report.
 2. Click **More > Cancel payment** (if Paid).
-3. Then select **More > Unapprove**.
+3. If the report is Approved, select **More (⋮) > Unapprove**.
 
-**Cancel payment** is only offered to the report’s **Payer**, or — on a workspace that tracks payments made elsewhere — to a member with edit access to the **Payments** section of **Workflows**. Learn more about [who can cancel a payment on a report](articles/new-expensify/reports-and-expenses/Expense-and-Report-Actions#who-can-cancel-a-payment-on-a-report).
+**Cancel payment** is offered to the report’s **Payer** or, on a workspace that tracks payments made elsewhere, to a member with edit access to the **Payments** section of **Workflows**. On a Submit workspace, the submitter can also undo their own **Received payment** confirmation, provided the report has no uncanceled payment from someone else. Learn more about [who can cancel a payment on a report](articles/new-expensify/reports-and-expenses/Expense-and-Report-Actions#who-can-cancel-a-payment-on-a-report).
 
 After it’s unapproved:
   - The member can select **More** > **Undo Submit**.

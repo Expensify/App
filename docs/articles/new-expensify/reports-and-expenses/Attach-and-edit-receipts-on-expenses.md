@@ -140,11 +140,11 @@ Apart from a Workspace Admin attaching or replacing a receipt, Approved and Paid
 
 1. Open the report.
 2. Click **More > Cancel payment** (if Paid).
-3. Then click **More > Unapprove**.
+3. If the report is Approved, select **More (⋮) > Unapprove**.
 4. The member can then click **More > Undo Submit**.
 5. Now the expense and receipt can be updated.
 
-**Cancel payment** is only offered to the report’s **Payer**, or — on a workspace that tracks payments made elsewhere — to a member with edit access to the **Payments** section of **Workflows**. Learn more about [who can cancel a payment on a report](articles/new-expensify/reports-and-expenses/Expense-and-Report-Actions#who-can-cancel-a-payment-on-a-report).
+**Cancel payment** is offered to the report’s **Payer** or, on a workspace that tracks payments made elsewhere, to a member with edit access to the **Payments** section of **Workflows**. On a Submit workspace, the submitter can also undo their own **Received payment** confirmation, provided the report has no uncanceled payment from someone else. Learn more about [who can cancel a payment on a report](articles/new-expensify/reports-and-expenses/Expense-and-Report-Actions#who-can-cancel-a-payment-on-a-report).
 
 **Note:** If the report was exported to accounting, delete the export before resubmitting.
 
