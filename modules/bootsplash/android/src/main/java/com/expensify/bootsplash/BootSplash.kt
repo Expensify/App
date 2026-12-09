@@ -15,14 +15,14 @@ import java.util.concurrent.ConcurrentLinkedQueue
 /** Native boot splash shared by the standalone and HybridApp builds. */
 object BootSplash {
     private const val TAG = "BootSplash"
+    private const val HIDE_RETRY_DELAY_MS = 100L
 
     private val promiseQueue = ConcurrentLinkedQueue<Promise>()
     private var shouldKeepOnScreen = true
     private var dialog: BootSplashDialog? = null
 
     @Volatile
-    @JvmStatic
-    var dialogGeneration = 0
+    internal var dialogGeneration = 0
         private set
 
     /** Shows the splash over the activity until JS (or the host app) hides it. */
@@ -61,7 +61,6 @@ object BootSplash {
     }
 
     /** Hides the splash without the exit animation. */
-    @JvmStatic
     fun hide() {
         hideAndResolvePromises(animated = false)
     }
@@ -86,14 +85,10 @@ object BootSplash {
         dialog = null
     }
 
-    /**
-     * A dialog dies with its activity. Without this, a splash whose activity was destroyed before it was hidden would
-     * block every later init() and keep hide() retrying forever.
-     */
+    /** A dialog dies with its activity. Without this, a splash whose activity was destroyed before it was hidden would block every later init(). */
     private fun dropDialogIfOwnerIsGone() {
         val currentDialog = dialog ?: return
-        val owner = currentDialog.ownerActivity
-        if (owner != null && !owner.isFinishing && !owner.isDestroyed) {
+        if (!currentDialog.isOwnerGone()) {
             return
         }
 
@@ -158,21 +153,22 @@ object BootSplash {
     private fun resolvePromises() {
         while (true) {
             val promise = promiseQueue.poll() ?: return
-            promise.resolve(true)
+            promise.resolve(null)
         }
     }
 
     private fun hideAndResolvePromises(animated: Boolean) {
         UiThreadUtil.runOnUiThread {
-            dropDialogIfOwnerIsGone()
             val currentDialog = dialog
             if (currentDialog == null) {
                 resolvePromises()
                 return@runOnUiThread
             }
 
-            if (shouldKeepOnScreen) {
-                UiThreadUtil.runOnUiThread({ hideAndResolvePromises(animated) }, 100)
+            // A destroyed activity is usually recreated, and its init() shows a new splash that this hide has to
+            // dismiss. Resolving now would leave JS thinking the splash is gone while the new one stays up.
+            if (shouldKeepOnScreen || currentDialog.isOwnerGone()) {
+                UiThreadUtil.runOnUiThread({ hideAndResolvePromises(animated) }, HIDE_RETRY_DELAY_MS)
                 return@runOnUiThread
             }
 
@@ -181,6 +177,11 @@ object BootSplash {
                 resolvePromises()
             }
         }
+    }
+
+    private fun BootSplashDialog.isOwnerGone(): Boolean {
+        val owner = ownerActivity
+        return owner == null || owner.isFinishing || owner.isDestroyed
     }
 
     private fun BootSplashDialog.dismissQuietly() {
