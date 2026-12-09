@@ -252,10 +252,11 @@ const createTimeSensitiveAdminPoliciesSelector =
                 continue;
             }
 
-            // Check if there's a sync in progress for this policy using the proper check that handles JOB_DONE and timeout
             const syncProgress = connectionSyncProgress?.[`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${policy.id}`];
 
             for (const [connectionName] of ObjectUtils.typedEntries(policyConnections)) {
+                // Merge reports sync status in the connection's lastSync record, while accounting integrations
+                // use the separate sync-progress key with JOB_DONE and timeout handling.
                 const isThisConnectionSyncing = isMergeConnectionName(connectionName) ? isMergeSyncing(policy, connectionName) : isConnectionInProgress(syncProgress, policy, connectionName);
                 if (!hasSynchronizationErrorMessage(policy, connectionName, isThisConnectionSyncing)) {
                     continue;
