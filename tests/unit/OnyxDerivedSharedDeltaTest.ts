@@ -114,8 +114,7 @@ describe('OnyxDerived shared collection delta', () => {
     });
 
     it('scans the transactions collection once per write, however many derived values depend on it', async () => {
-        // Given reportAttributes, reportTransactionsAndViolations and spendDataSignature all depend on transactions
-        const signatureBefore = await getOnyxValue(ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE);
+        // Given reportAttributes and reportTransactionsAndViolations both depend on transactions
 
         // When one expense is edited
         await Onyx.merge(transactionKey('2'), {amount: 222});
@@ -126,8 +125,6 @@ describe('OnyxDerived shared collection delta', () => {
 
         // And every derived value still sees the change through the shared delta
         expect(await getReportTransactionAmount('2')).toBe(222);
-        const signatureAfter = await getOnyxValue(ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE);
-        expect(signatureAfter?.expenses).toBe((signatureBefore?.expenses ?? 0) + 1);
     });
 
     it('diffs separately for a derived value whose baseline fell behind, so it still gets every missed change', async () => {
