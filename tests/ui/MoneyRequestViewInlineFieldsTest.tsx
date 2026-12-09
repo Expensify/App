@@ -11,6 +11,7 @@ import DateInputField from '@components/ReportActionItem/MoneyRequestViewFields/
 import DescriptionInputField from '@components/ReportActionItem/MoneyRequestViewFields/DescriptionInputField';
 import MerchantInputField from '@components/ReportActionItem/MoneyRequestViewFields/MerchantInputField';
 import TaxAmountInputField from '@components/ReportActionItem/MoneyRequestViewFields/TaxAmountInputField';
+import ScrollView from '@components/ScrollView';
 import TextInput from '@components/TextInput';
 
 import type {DuplicateTransactionsAndViolations} from '@hooks/useDuplicateTransactionsAndViolations';
@@ -18,6 +19,8 @@ import useMoneyRequestUpdateParams from '@hooks/useMoneyRequestUpdateParams';
 import type {MoneyRequestUpdateParams} from '@hooks/useMoneyRequestUpdateParams';
 import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 import useUpdateTransactionDate from '@hooks/useUpdateTransactionDate';
+
+import variables from '@styles/variables';
 
 import {
     updateMoneyRequestAmountAndCurrency,
@@ -32,6 +35,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report, Transaction} from '@src/types/onyx';
 
 import React from 'react';
+import {StyleSheet} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
@@ -92,6 +96,9 @@ jest.mock('@pages/iou/request/step/IOURequestStepCurrencyModal', () => ({onInput
     mockPickCurrency = onInputChange;
     return null;
 });
+// The test renderer is in portrait; a test turns this on to stand in for a phone held in landscape.
+let mockIsInLandscapeMode = false;
+jest.mock('@hooks/useIsInLandscapeMode', () => () => mockIsInLandscapeMode);
 jest.mock('@hooks/useCurrencyList', () => ({
     useCurrencyListActions: jest.fn(() => ({
         // Yen has no decimals, unlike the dollar the expenses here start in
@@ -144,6 +151,13 @@ describe('saved expense inline fields', () => {
         const {result} = renderHook(() => useMoneyRequestUpdateParams(TRANSACTION_ID, threadReport), {wrapper: Providers});
         await waitForBatchedUpdatesWithAct();
         updateParams = result.current;
+    });
+
+    // Reset here rather than in the tests that change them, so a test that fails early can't leave the rest of the file
+    // running on a landscape phone or a device without a touch screen
+    afterEach(() => {
+        mockIsInLandscapeMode = false;
+        mockCanUseTouchScreen = true;
     });
 
     describe('MerchantInputField', () => {
@@ -269,6 +283,28 @@ describe('saved expense inline fields', () => {
             expect(updateMoneyRequestMerchant).not.toHaveBeenCalled();
         });
 
+        it('keeps the error and the refused merchant when the input is focused and left again without typing', async () => {
+            // Given a saved expense whose merchant was replaced by one the field refused
+            renderMerchant();
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByLabelText('Merchant');
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT);
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // When the input is focused and left again without typing
+            fireEvent(input, 'focus');
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the error and the refused merchant stay until a valid merchant is typed, rather than the saved merchant
+            // coming back as if the edit had gone through
+            expect(screen.getByText('Please enter a valid merchant')).toBeOnTheScreen();
+            expect(screen.getByLabelText('Merchant').props.value).toBe(CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT);
+            expect(updateMoneyRequestMerchant).not.toHaveBeenCalled();
+        });
+
         it('shows the violation it is handed while the typed value is fine', async () => {
             // Given a saved expense with a merchant violation
             // When the field renders
@@ -300,6 +336,34 @@ describe('saved expense inline fields', () => {
             fireEvent.press(screen.getByRole('button', {name: /^Description/}), {nativeEvent: {}});
             return screen.getByLabelText('Description');
         };
+
+        it('focuses the input when the row is pressed in landscape', async () => {
+            // Given a saved description on a phone held in landscape, where inputs do not take focus on their own
+            mockIsInLandscapeMode = true;
+            renderDescription();
+            await waitForBatchedUpdatesWithAct();
+
+            // When the row is pressed
+            const input = editDescription();
+
+            // Then the input still asks for focus, since the press is the user asking to edit. Left unfocused it would
+            // show the description's markdown with no keyboard until the user tapped into it.
+            expect(input.props.autoFocus).toBe(true);
+        });
+
+        it('shows four lines of a long description and scrolls the rest inside the field', async () => {
+            // Given a saved description much longer than four lines
+            render(descriptionField(undefined, Array.from({length: 20}, (_, index) => `Line ${index + 1}`).join('<br />')));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the row renders
+            // Then its value sits in a scroller no taller than four lines, so the rest of the expense stays in view, and the
+            // scroller takes part in nested scrolling, which Android needs before a scroller inside the report's list moves
+            const scroller = screen.UNSAFE_getByType(ScrollView);
+            expect(StyleSheet.flatten(scroller.props.style)).toEqual(expect.objectContaining({maxHeight: 4 * variables.fontSizeNormalHeight}));
+            expect(scroller.props.nestedScrollEnabled).toBe(true);
+            expect(screen.getByText(/Line 20/)).toBeOnTheScreen();
+        });
 
         it.each([
             ['google.com', '<a href="https://google.com">google.com</a>', '[google.com](https://google.com)'],
@@ -369,7 +433,6 @@ describe('saved expense inline fields', () => {
             // When the input shows
             // Then Enter blurs it, which saves on blur, the way the description page saves on Enter
             const {submitBehavior} = editDescription().props;
-            mockCanUseTouchScreen = true;
             expect(submitBehavior).toBe('blurAndSubmit');
         });
 
@@ -470,6 +533,29 @@ describe('saved expense inline fields', () => {
             // Then the field reports it under the input and the expense keeps its description
             expect(screen.getByLabelText('Description').props.value).toBe('a'.repeat(CONST.DESCRIPTION_LIMIT + 1));
             expect(screen.getByText(/This description is too long/)).toBeOnTheScreen();
+            expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
+        });
+
+        it('keeps the error and the refused description when the input is focused and left again without typing', async () => {
+            // Given a saved expense whose description was replaced by one over the length limit, which the field refused
+            renderDescription();
+            await waitForBatchedUpdatesWithAct();
+            const input = editDescription();
+            const tooLongDescription = 'a'.repeat(CONST.DESCRIPTION_LIMIT + 1);
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, tooLongDescription);
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // When the input is focused and left again without typing
+            fireEvent(input, 'focus');
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the error and the refused description stay until a valid one is typed, rather than the saved
+            // description coming back as if the edit had gone through
+            expect(screen.getByText(/This description is too long/)).toBeOnTheScreen();
+            expect(screen.getByLabelText('Description').props.value).toBe(tooLongDescription);
             expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
         });
 
@@ -670,6 +756,15 @@ describe('saved expense inline fields', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then the field reports it under the input and the expense keeps its amount
+            expect(screen.getByText('Please enter a valid amount before continuing')).toBeOnTheScreen();
+            expect(updateMoneyRequestAmountAndCurrency).not.toHaveBeenCalled();
+
+            // When the input is focused and left again without typing
+            fireEvent(input, 'focus');
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the error stays until a valid amount is typed
             expect(screen.getByText('Please enter a valid amount before continuing')).toBeOnTheScreen();
             expect(updateMoneyRequestAmountAndCurrency).not.toHaveBeenCalled();
         });

@@ -10,8 +10,7 @@ import type {DimensionValue, TextStyle, ViewStyle} from 'react-native';
 
 /** Types a size that may be a CSS expression such as `calc()`, `min()` or a `var()` reference, which react-native-web passes through */
 function toDimensionValue(size: number | string): DimensionValue {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- react-native-web renders CSS size expressions, React Native's DimensionValue doesn't declare them
-    return size as DimensionValue;
+    return size;
 }
 
 /** Returns the style unchanged, typed as a ViewStyle so react-native-web can render its web-only values */
