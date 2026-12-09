@@ -72,6 +72,8 @@ const buildDropdown = (onClose = jest.fn(), isVisible = true, action: IOUAction 
 const renderDropdown = (onClose = jest.fn()) => render(buildDropdown(onClose));
 
 describe('AttendeeFieldDropdown', () => {
+    const dismissKeyboard = jest.spyOn(Keyboard, 'dismiss');
+
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
     });
@@ -81,7 +83,7 @@ describe('AttendeeFieldDropdown', () => {
         jest.mocked(setMoneyRequestAttendees).mockClear();
         jest.mocked(updateMoneyRequestAttendees).mockClear();
         jest.mocked(setDraftHasUserEdits).mockClear();
-        jest.spyOn(Keyboard, 'dismiss').mockClear();
+        dismissKeyboard.mockClear();
         await Onyx.clear();
         // The expense sits on a report the creator owns, which is where the list finds the creator to start from.
         await Onyx.multiSet({
@@ -207,7 +209,7 @@ describe('AttendeeFieldDropdown', () => {
         expect(mockModalProps?.attendees).toEqual([]);
 
         // And the keyboard stays up with the list, so the user can keep searching
-        expect(Keyboard.dismiss).not.toHaveBeenCalled();
+        expect(dismissKeyboard).not.toHaveBeenCalled();
     });
 
     it('saves the selection to a saved expense through the API when the expense is edited', async () => {
@@ -255,8 +257,8 @@ describe('AttendeeFieldDropdown', () => {
 
         // Then the keyboard is dismissed and the list closed in that order, so both go away together. Left to the search
         // input's unmount, Android keeps the keyboard up until the sheet's closing animation has ended.
-        expect(Keyboard.dismiss).toHaveBeenCalledTimes(1);
+        expect(dismissKeyboard).toHaveBeenCalledTimes(1);
         expect(onClose).toHaveBeenCalledTimes(1);
-        expect(jest.mocked(Keyboard.dismiss).mock.invocationCallOrder.at(0)).toBeLessThan(onClose.mock.invocationCallOrder.at(0) ?? 0);
+        expect(dismissKeyboard.mock.invocationCallOrder.at(0)).toBeLessThan(onClose.mock.invocationCallOrder.at(0) ?? 0);
     });
 });
