@@ -369,6 +369,29 @@ describe('InboxTabButton', () => {
         expect(mockStartOpenReportSpan).not.toHaveBeenCalled();
     });
 
+    it('still navigates to Inbox when finding the last accessed report throws', async () => {
+        // Given a preloaded Reports tab whose report left Onyx, and a lookup that throws
+        mockOnyxEntry = undefined;
+        mockRootState = buildRootState(['reports-route']);
+        mockFindLastAccessedReport.mockImplementation(() => {
+            throw new Error('bad report entry');
+        });
+
+        render(
+            <InboxTabButton
+                selectedTab={NAVIGATION_TABS.HOME}
+                isWideLayout
+            />,
+        );
+
+        // When the user taps Inbox
+        fireEvent.press(screen.getByTestId('inbox-tab-button'));
+
+        // Then the tap still lands on the Inbox route instead of doing nothing
+        await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(ROUTES.INBOX));
+        expect(mockDispatch).not.toHaveBeenCalled();
+    });
+
     it('reveals the preloaded tab as before when the missing report is the own workspace chat', () => {
         // Given a preloaded Reports tab built on the user's own workspace chat
         mockRootState = buildRootState(['reports-route']);

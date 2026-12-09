@@ -17,6 +17,7 @@ import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import type {Route} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Report, ReportActions} from '@src/types/onyx';
 
@@ -32,6 +33,24 @@ import getStringParam from './getStringParam';
 
 function markNavigateToInboxTabWaitedOnOpenReport() {
     getSpan(CONST.TELEMETRY.SPAN_NAVIGATE_TO_INBOX_TAB)?.setAttribute(CONST.TELEMETRY.ATTRIBUTE_WAITED_ON_OPEN_REPORT, true);
+}
+
+function jumpToReportInTab(
+    tabNavigatorStateKey: string,
+    reportRoute: Route,
+    params: {reportID: string; reportActionID?: string; referrer?: string; backTo?: string},
+    shouldDeferInitialReportActions = false,
+) {
+    markNavigateToInboxTabWaitedOnOpenReport();
+    startOpenReportSpan(reportRoute);
+    navigationRef.dispatch({
+        ...TabActions.jumpTo(NAVIGATORS.REPORTS_SPLIT_NAVIGATOR, {
+            screen: SCREENS.REPORT,
+            ...(shouldDeferInitialReportActions ? {shouldDeferInitialReportActions: true} : {}),
+            params,
+        }),
+        target: tabNavigatorStateKey,
+    });
 }
 
 function lastReportSelector(report: OnyxEntry<Report>): Pick<Report, 'reportID' | 'isOwnPolicyExpenseChat'> | undefined {
@@ -109,15 +128,7 @@ function useWideInboxNavigation(isInboxSelected: boolean) {
             return;
         }
 
-        markNavigateToInboxTabWaitedOnOpenReport();
-        startOpenReportSpan(ROUTES.REPORT_WITH_ID.getRoute(lastAccessedReportID));
-        navigationRef.dispatch({
-            ...TabActions.jumpTo(NAVIGATORS.REPORTS_SPLIT_NAVIGATOR, {
-                screen: SCREENS.REPORT,
-                params: {reportID: lastAccessedReportID},
-            }),
-            target: tabNavigatorStateKey,
-        });
+        jumpToReportInTab(tabNavigatorStateKey, ROUTES.REPORT_WITH_ID.getRoute(lastAccessedReportID), {reportID: lastAccessedReportID});
     };
 
     const navigateToInbox = () => {
@@ -160,21 +171,17 @@ function useWideInboxNavigation(isInboxSelected: boolean) {
                     return;
                 }
                 if (tabNavigatorStateKey && reportID) {
-                    markNavigateToInboxTabWaitedOnOpenReport();
-                    startOpenReportSpan(reportRoute);
-                    navigationRef.dispatch({
-                        ...TabActions.jumpTo(NAVIGATORS.REPORTS_SPLIT_NAVIGATOR, {
-                            screen: SCREENS.REPORT,
-                            ...(shouldDeferReportActions ? {shouldDeferInitialReportActions: true} : {}),
-                            params: {
-                                reportID,
-                                reportActionID: doesLastReportActionExist ? reportActionID : undefined,
-                                referrer,
-                                backTo,
-                            },
-                        }),
-                        target: tabNavigatorStateKey,
-                    });
+                    jumpToReportInTab(
+                        tabNavigatorStateKey,
+                        reportRoute,
+                        {
+                            reportID,
+                            reportActionID: doesLastReportActionExist ? reportActionID : undefined,
+                            referrer,
+                            backTo,
+                        },
+                        shouldDeferReportActions,
+                    );
                     return;
                 }
                 markNavigateToInboxTabWaitedOnOpenReport();
@@ -188,7 +195,7 @@ function useWideInboxNavigation(isInboxSelected: boolean) {
             const tabNavigatorStateKey = getTabNavigatorStateKey(rootState);
             // A delegate split wipes the own workspace chat only until it is fetched again (#84248), so it keeps the old reveal.
             if (isReportsTabPreloaded(rootState) && tabNavigatorStateKey && !isLastReportOwnWorkspaceChatRef.current) {
-                openLastAccessedReportInPreloadedTab(lastReportRouteReportID, tabNavigatorStateKey);
+                openLastAccessedReportInPreloadedTab(lastReportRouteReportID, tabNavigatorStateKey).catch(() => Navigation.navigate(ROUTES.INBOX));
                 return;
             }
             Navigation.navigate(ROUTES.INBOX);
