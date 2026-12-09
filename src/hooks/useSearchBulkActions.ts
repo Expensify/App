@@ -119,6 +119,7 @@ import {
     canPolicyAdminChangeApprover,
     getAllMatchingExpenseActionQuery,
     getAllMatchingExportQueryAndExclusions,
+    getChatReportForBulkPay,
     getColumnsToShow,
     getSearchColumnTranslationKey,
     getSelectedGroupFilterEntry,
@@ -563,20 +564,6 @@ function shouldShowBulkDuplicateOption({
 
         return true;
     });
-}
-
-function getChatReportForBulkPay(
-    iouReport: Report,
-    chatReportID: string | undefined,
-    searchData: SearchResultDataType | undefined,
-    allReports: OnyxCollection<Report> | undefined,
-): OnyxEntry<Report> {
-    const resolvedChatReportID = chatReportID ?? iouReport.chatReportID ?? iouReport.parentReportID;
-    if (!resolvedChatReportID) {
-        return undefined;
-    }
-
-    return getReportFromSearchSnapshot(resolvedChatReportID, searchData, allReports) ?? getReportOrDraftReport({reportID: resolvedChatReportID});
 }
 
 /**
