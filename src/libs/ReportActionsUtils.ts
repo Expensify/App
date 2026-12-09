@@ -42,6 +42,7 @@ import type ReportAction from '@src/types/onyx/ReportAction';
 import type {Message, OldDotReportAction, PolicyChangeLogCopyReportActionNames, ReportActions} from '@src/types/onyx/ReportAction';
 import type ReportActionName from '@src/types/onyx/ReportActionName';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
+import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
 import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxKey, OnyxUpdate} from 'react-native-onyx';
@@ -2317,9 +2318,15 @@ function getLatestConciergeFeedbackActionID(
  * @param customAgentAccountIDs - accountIDs of the custom agents that wrote in the report
  */
 function getFeedbackPromptActionIDs(sortedVisibleReportActions: ReportAction[], persistedReportActionIDs: string[], customAgentAccountIDs: number[]): string[] {
-    return [CONST.ACCOUNT_ID.CONCIERGE, ...customAgentAccountIDs]
-        .map((authorAccountID) => getLatestConciergeFeedbackActionID(sortedVisibleReportActions, persistedReportActionIDs, authorAccountID))
-        .filter((reportActionID): reportActionID is string => !!reportActionID);
+    const actionIDs: string[] = [];
+    for (const authorAccountID of [CONST.ACCOUNT_ID.CONCIERGE, ...customAgentAccountIDs]) {
+        const actionID = getLatestConciergeFeedbackActionID(sortedVisibleReportActions, persistedReportActionIDs, authorAccountID);
+        if (actionID) {
+            actionIDs.push(actionID);
+        }
+    }
+    // Most reports have nothing to rate. Sharing one empty list keeps the report list from rendering every row again.
+    return actionIDs.length > 0 ? actionIDs : getEmptyArray<string>();
 }
 
 /** Whether the comment can carry the inline feedback prompt, which needs a comment the server knows about */
