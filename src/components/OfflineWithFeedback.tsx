@@ -1,5 +1,4 @@
 import useNetwork from '@hooks/useNetwork';
-import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import mapChildrenFlat from '@libs/mapChildrenFlat';
@@ -66,7 +65,7 @@ type OfflineWithFeedbackProps = Partial<ChildrenProps> & {
     onRetryReceiptUpload?: () => void | Promise<void>;
 };
 
-type StrikethroughProps = Partial<ChildrenProps> & {style: AllStyles[]};
+type StrikethroughProps = Partial<ChildrenProps> & {style: StyleProp<AllStyles>};
 
 function OfflineWithFeedback({
     pendingAction,
@@ -88,7 +87,6 @@ function OfflineWithFeedback({
     ...restProps
 }: OfflineWithFeedbackProps) {
     const styles = useThemeStyles();
-    const StyleUtils = useStyleUtils();
     const {isOffline} = useNetwork();
 
     const hasErrors = !isEmptyValueObject(errors ?? {});
@@ -106,7 +104,7 @@ function OfflineWithFeedback({
      * This method applies the strikethrough to all the children passed recursively
      */
     const applyStrikeThrough = (childrenProp: React.ReactNode): React.ReactNode => {
-        type ChildComponentProps = ChildrenProps & {style?: AllStyles | AllStyles[]};
+        type ChildComponentProps = ChildrenProps & {style?: StyleProp<AllStyles>};
         const strikeThroughChildren = mapChildrenFlat(childrenProp, (child) => {
             if (!React.isValidElement<ChildComponentProps>(child) || child.type === ImageSVG) {
                 return child;
@@ -116,8 +114,10 @@ function OfflineWithFeedback({
                 return React.createElement(React.Fragment, {key: child.key}, applyStrikeThrough(child.props.children));
             }
 
+            // Keeps the array one level flat with the child's own entries first, because Badge and MenuItem look for `offlineFeedbackDeleted` in it.
+            const childStyle = child.props.style ?? [];
             const props: StrikethroughProps = {
-                style: StyleUtils.combineStyles(child.props.style ?? [], styles.offlineFeedbackDeleted, styles.userSelectNone),
+                style: [...(Array.isArray(childStyle) ? childStyle : [childStyle]), styles.offlineFeedbackDeleted, styles.userSelectNone],
             };
 
             if (child.props.children) {
