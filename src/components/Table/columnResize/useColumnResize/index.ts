@@ -161,7 +161,7 @@ function useColumnResize({
         keyboardResizeRef,
         isDragging: () => !!dragRef.current,
         readSize: readColumnWidth,
-        // Columns have no widest width, and a range input's maximum otherwise defaults to 100.
+        // Columns have no widest width.
         getBounds: (columnKey) => ({min: getMinWidth(columnKey), max: Number.MAX_SAFE_INTEGER}),
         paintSize: (columnKey, width) => writeColumnWidths(getResizedColumnWidths(columnKey, width)),
         settleSize: ({target, startSize}) => settlePaintedWidth(target, startSize),

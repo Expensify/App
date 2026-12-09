@@ -7,14 +7,13 @@ function createInput(type: string) {
 }
 
 describe('FormElementUtils', () => {
-    it('counts every input but a range input and a textarea, and contenteditable only in the editable check', () => {
+    it('counts a textarea and every input but a range input, and contenteditable only in the editable check', () => {
         // Given a range input, a text input, a checkbox, a textarea and a contenteditable div
         const editable = document.createElement('div');
         editable.contentEditable = 'true';
 
-        // When the shortcut and focus checks ask whether each of them takes typing
-        // Then the text input, the textarea and the checkbox count, as every input did before sliders were told apart,
-        // but not the slider, which takes no typing, nor contenteditable
+        // When each of them is checked
+        // Then every element but the range input counts, and contenteditable doesn't
         expect(isNonRangeInputOrTextarea(createInput('text'))).toBe(true);
         expect(isNonRangeInputOrTextarea(document.createElement('textarea'))).toBe(true);
         expect(isNonRangeInputOrTextarea(createInput('checkbox'))).toBe(true);

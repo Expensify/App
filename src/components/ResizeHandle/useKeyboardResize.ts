@@ -74,7 +74,7 @@ type KeyboardResizeInputProps = Pick<
 >;
 
 type KeyboardResizeController<Target> = {
-    /** Props for the range input inside the handle, which takes keyboard focus and holds `size` within `getBounds`. The caller adds its label. */
+    /** Props for the range input inside the handle, which takes keyboard focus and holds `size`. The caller adds its label. */
     getKeyboardInputProps: (target: Target, size: number) => KeyboardResizeInputProps;
 };
 
