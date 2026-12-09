@@ -322,6 +322,9 @@ function useDateSegmentInput({value, isEnabled, minDate, maxDate, onCommit, onLe
 
     /** The one place segments are written, so the calendar cannot fall out of step with them */
     const writeSegments = (newSegments: DateSegments) => {
+        // Changing the entry makes the verdict a settle left behind out of date, and a message about digits the user
+        // has already moved on from is one they cannot answer. The next settle says whether the new entry is usable.
+        setHasInvalidEntry(false);
         setSegments(newSegments);
         assertViewDate(getViewDateFromSegments(newSegments, viewDate ?? new Date(), minDate, maxDate));
         commitSegments(newSegments);
@@ -665,8 +668,11 @@ function useDateSegmentInput({value, isEnabled, minDate, maxDate, onCommit, onLe
         const hasUnusableEntry = hasAnySegment(completedSegments) && !settledDate;
         setHasInvalidEntry(hasUnusableEntry);
 
+        // A submit finishes the entry the way leaving the field does, so a segment it settled is written in the form
+        // the date reports rather than the digits it was typed as. The next digit then starts that segment over
+        // instead of extending a number the field has already acted on.
         if (shouldKeepEditing) {
-            setSegments(completedSegments);
+            setSegments(settledDate ? getSegmentsFromISODate(settledDate) : completedSegments);
             return hasUnusableEntry;
         }
 

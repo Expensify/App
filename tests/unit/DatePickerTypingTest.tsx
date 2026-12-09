@@ -425,15 +425,37 @@ describe('DatePicker typing', () => {
         await waitForBatchedUpdatesWithAct();
         expect(onInputChange).toHaveBeenLastCalledWith('1990-05-02');
 
-        // When the second digit of that day is typed
+        // When another digit is typed into that day
         pressKeys(SEGMENT_LABELS.day, ['3']);
         await waitForBatchedUpdatesWithAct();
 
-        // Then it extends the day the submit settled on, rather than starting a date over from nothing
-        expect(onInputChange).toHaveBeenLastCalledWith('1990-05-23');
+        // Then it starts the settled day over, the same as returning to the field would, rather than being dropped.
+        // The day it holds is one digit again, so the date waits for the digit that finishes it.
+        expect(onInputChange).toHaveBeenLastCalledWith('1990-05-02');
         expect(screen.getByLabelText(SEGMENT_LABELS.year)).toHaveDisplayValue('1990');
         expect(screen.getByLabelText(SEGMENT_LABELS.month)).toHaveDisplayValue('05');
-        expect(screen.getByLabelText(SEGMENT_LABELS.day)).toHaveDisplayValue('23');
+        expect(screen.getByLabelText(SEGMENT_LABELS.day)).toHaveDisplayValue('03');
+    });
+
+    it('stops blocking the form once a submit has finished a one digit segment', async () => {
+        // Given a day left holding one digit, which the field blocks the form over while it could still grow
+        const onInputChange = jest.fn();
+        const onValidationErrorChange = jest.fn();
+        await renderDatePicker({value: '2026-12-09', onInputChange, onValidationErrorChange, minDate: new Date('1900-01-01'), maxDate: new Date('2100-12-31')});
+        focusSegment(SEGMENT_LABELS.day);
+        pressKeys(SEGMENT_LABELS.day, ['2']);
+        await waitForBatchedUpdatesWithAct();
+        expect(onValidationErrorChange).toHaveBeenLastCalledWith('Please select a valid date');
+
+        // When the form is submitted from the field
+        const finishingPress = pressEnter(SEGMENT_LABELS.day);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the day is finished for good, so the press that follows has nothing left holding it back
+        expect(finishingPress.wasSubmitReached).toBe(false);
+        expect(onInputChange).toHaveBeenLastCalledWith('2026-12-02');
+        expect(onValidationErrorChange).toHaveBeenLastCalledWith('');
+        expect(pressEnter(SEGMENT_LABELS.day).wasSubmitReached).toBe(true);
     });
 
     it('carries an entry on after a submit has called it unusable', async () => {
@@ -454,6 +476,26 @@ describe('DatePicker typing', () => {
         // Then the year it was taken out of is whole again, and the date is handed over
         expect(screen.getByLabelText(SEGMENT_LABELS.year)).toHaveDisplayValue('2026');
         expect(onInputChange).toHaveBeenLastCalledWith('2026-12-08');
+    });
+
+    it('takes back an unusable verdict as soon as the entry changes', async () => {
+        // Given a year a digit has been taken out of, which a submit has already called unusable
+        const onInputChange = jest.fn();
+        await renderDatePicker({value: '2026-12-09', onInputChange, minDate: new Date('1900-01-01'), maxDate: new Date('2100-12-31')});
+        focusSegment(SEGMENT_LABELS.year);
+        pressKeys(SEGMENT_LABELS.year, [CONST.KEYBOARD_SHORTCUTS.BACKSPACE.shortcutKey]);
+        await waitForBatchedUpdatesWithAct();
+        pressEnter(SEGMENT_LABELS.year);
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByText('Please select a valid date')).toBeOnTheScreen();
+
+        // When the digit is typed back in, which lands on the date the field already held
+        pressKeys(SEGMENT_LABELS.year, ['6']);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the message goes with the entry it was about, rather than waiting for another submit
+        expect(screen.getByLabelText(SEGMENT_LABELS.year)).toHaveDisplayValue('2026');
+        expect(screen.queryByText('Please select a valid date')).not.toBeOnTheScreen();
     });
 
     it('says a typed date is out of range rather than repeating the form rule it broke', async () => {
