@@ -258,7 +258,8 @@ function canOpenOldDotLinkSignedIn(href: string): boolean {
 
     // PHP decodes query param names and drops their leading spaces, so an encoded `command` param would replace the command in the path
     const hasCommandParam = [...url.searchParams.keys()].some((key) => key.trimStart().startsWith('command'));
-    return firstSegment === 'api' && OLD_DOT_INTEGRATION_SETUP_COMMANDS.has(command) && !hasCommandParam;
+    // The web server passes everything after `api/` to PHP as the command, so a path like `api/<command>/&command=X` would run X
+    return firstSegment === 'api' && segments.length === 2 && OLD_DOT_INTEGRATION_SETUP_COMMANDS.has(command) && !hasCommandParam;
 }
 
 function getInternalExpensifyPath(href: string) {
