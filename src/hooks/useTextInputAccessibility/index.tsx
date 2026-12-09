@@ -1,4 +1,4 @@
-import type {UseTextInputAccessibility} from './type';
+import type UseTextInputAccessibility from './type';
 
 /**
  * Default (iOS) implementation: sets accessibilityValue so VoiceOver announces the entered value on re-focus, unless the

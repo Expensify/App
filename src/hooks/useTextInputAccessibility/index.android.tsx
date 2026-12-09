@@ -6,7 +6,7 @@ import type {ReactNode} from 'react';
 
 import React, {useId} from 'react';
 
-import type {UseTextInputAccessibility} from './type';
+import type UseTextInputAccessibility from './type';
 
 /**
  * Android implementation: omits accessibilityValue (Android's EditText natively exposes its text to TalkBack)

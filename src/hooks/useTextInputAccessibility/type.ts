@@ -19,4 +19,4 @@ type TextInputAccessibilityResult = {
  */
 type UseTextInputAccessibility = (value: string | undefined, accessibilityLabel: string, shouldHideValue?: boolean) => TextInputAccessibilityResult;
 
-export type {TextInputAccessibilityResult, UseTextInputAccessibility};
+export default UseTextInputAccessibility;
