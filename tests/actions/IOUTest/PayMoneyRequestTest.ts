@@ -2527,6 +2527,41 @@ describe('actions/IOU/PayMoneyRequest', () => {
             }
         });
 
+        it('restores the status and next step of a bill whose payment waits on the vendor when canceling fails', () => {
+            // Given a bill whose ACH payment waits on the vendor's bank account, so it isn't reimbursed yet
+            const policy: Policy = {...createRandomPolicy(102), approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC};
+            const nextStep = {messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_PAY, icon: CONST.NEXT_STEP.ICONS.HOURGLASS, actorAccountID: CARLOS_ACCOUNT_ID};
+            const waitingBill = createMock<Report>({
+                ...createRandomReport(102, undefined),
+                type: CONST.REPORT.TYPE.BILL,
+                policyID: policy.id,
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+                isWaitingOnBankAccount: true,
+                canCancelReimbursement: true,
+                total: -amount,
+                nonReimbursableTotal: 0,
+                nextStep,
+            });
+            const writeSpy = jest.spyOn(APIActions, 'write').mockImplementation(jest.fn());
+            try {
+                // When the payer cancels the payment
+                cancelPayment(waitingBill, undefined, policy, false, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, false, false, undefined);
+
+                // Then a failed cancellation puts back the bill's status and next step instead of showing it as paid
+                const reportRollback = getRequiredOnyxUpdate(
+                    getRequiredWriteCall(writeSpy.mock.calls, 0)[2],
+                    'failureData',
+                    `${ONYXKEYS.COLLECTION.REPORT}${waitingBill.reportID}`,
+                    Onyx.METHOD.MERGE,
+                    true,
+                ).value;
+                expect(reportRollback).toMatchObject({statusNum: CONST.REPORT.STATUS_NUM.APPROVED, isWaitingOnBankAccount: true, nextStep});
+            } finally {
+                writeSpy.mockRestore();
+            }
+        });
+
         it.each([
             ['a bill', CONST.REPORT.TYPE.BILL, CONST.POLICY.APPROVAL_MODE.OPTIONAL, CONST.REPORT.STATE_NUM.SUBMITTED, CONST.REPORT.STATUS_NUM.CLOSED],
             ['a bill', CONST.REPORT.TYPE.BILL, CONST.POLICY.APPROVAL_MODE.BASIC, CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.APPROVED],

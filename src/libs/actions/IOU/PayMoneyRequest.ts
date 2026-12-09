@@ -847,20 +847,13 @@ function cancelPayment(
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`,
             value: {
+                // A payment that waits on the vendor's bank account isn't reimbursed yet, so restore the report's own status and next step.
                 stateNum: expenseReport.stateNum,
-                statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+                statusNum: expenseReport.statusNum,
                 isWaitingOnBankAccount: expenseReport.isWaitingOnBankAccount,
                 canCancelReimbursement: expenseReport.canCancelReimbursement,
                 isCancelledIOU: false,
-                // A paid report has no next approver, so personalDetailsByLogins isn't needed.
-                nextStep:
-                    buildOptimisticNextStep({
-                        report: expenseReport,
-                        predictedNextStatus: CONST.REPORT.STATUS_NUM.REIMBURSED,
-                        isTrackIntentUser,
-                        rules,
-                        personalDetailsByLogins: undefined,
-                    }) ?? null,
+                nextStep: expenseReport.nextStep ?? null,
                 pendingFields: {
                     nextStep: null,
                 },
