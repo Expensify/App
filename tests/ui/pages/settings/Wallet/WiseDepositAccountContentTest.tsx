@@ -1,11 +1,11 @@
-import {act, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react-native';
 
 import getAddressInputKeys from '@components/DynamicForm/utils/getAddressInputKeys';
 import {getPages} from '@components/DynamicForm/utils/paginate';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import * as API from '@libs/API';
-import {WRITE_COMMANDS} from '@libs/API/types';
+import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
@@ -20,6 +20,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
+import type {WiseVerificationOfPayee} from '@src/types/form/InternationalBankAccountForm';
 
 import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
@@ -30,12 +31,12 @@ import getOnyxValue from '../../../../utils/getOnyxValue';
 import * as TestHelper from '../../../../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../../../../utils/waitForBatchedUpdatesWithAct';
 
-jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
+jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string, param?: unknown) => (typeof param === 'string' ? `${key} ${param}` : key)})));
 // The terms label is HTML, whose renderer needs an engine this screen stack does not provide
 jest.mock('@components/RenderHTML', () => () => null);
 
-// The real picker opens a modal list that needs the app's currency list, so these tests get its row plus a button per currency they pick
-jest.mock('@components/CurrencyPicker', () => {
+// The real dropdown opens an anchored list that needs the app's currency list, so these tests get its row plus a button per currency they pick
+jest.mock('@components/FormDropdownField/CurrencyDropdownAdapter', () => {
     const {Pressable, Text, View} = jest.requireActual<Record<string, React.ComponentType<Record<string, unknown>>>>('react-native');
     return ({label, disabled, onInputChange}: {label: string; disabled?: boolean; onInputChange?: (value: string) => void}) => (
         <View>
@@ -62,9 +63,10 @@ const Stack = createPlatformStackNavigator<SettingsNavigatorParamList>();
 
 // The flow names its pages by the schema's keys in lower case, so a page opens only under that name
 const FIRST_PAGE_NAME = getPages(wiseBankAccountFieldsGB.schema).at(0)?.key;
+const HOLDER_PAGE_NAME = getPages(wiseBankAccountFieldsGB.schema).at(1)?.key;
 
-async function renderScreen(subPage?: string, backTo?: Route, action?: 'edit') {
-    await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.WISE_REIMBURSEMENTS]);
+/** Mounts the screen right away, as navigation does, without waiting for what Onyx has queued */
+function mountScreen(subPage?: string, backTo?: Route, action?: 'edit') {
     render(
         <OnyxListItemProvider>
             <NavigationContainer ref={navigationRef}>
@@ -78,6 +80,11 @@ async function renderScreen(subPage?: string, backTo?: Route, action?: 'edit') {
             </NavigationContainer>
         </OnyxListItemProvider>,
     );
+}
+
+async function renderScreen(subPage?: string, backTo?: Route, action?: 'edit') {
+    await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.WISE_REIMBURSEMENTS]);
+    mountScreen(subPage, backTo, action);
     await waitForBatchedUpdatesWithAct();
 }
 
@@ -369,6 +376,166 @@ describe('WiseDepositAccountContent', () => {
             // Then the same page opens outside edit mode, so its button goes on to the holder page instead of back to a confirmation page with every answer gone
             expect(navigateSpy).toHaveBeenCalledWith(ROUTES.SETTINGS_ADD_BANK_ACCOUNT.getRoute(undefined, FIRST_PAGE_NAME), {forceReplace: true});
         });
+
+        describe('and the refresh fails', () => {
+            /** Fails the refresh the pick sent, as the server's failure data would */
+            async function failRefresh() {
+                await Onyx.merge(ONYXKEYS.RAM_ONLY_WISE_BANK_ACCOUNT_FIELDS, {isLoading: false, errors: {refreshError: 'The form could not be refreshed'}});
+                await waitForBatchedUpdatesWithAct();
+            }
+
+            /** The requests for a form the screen sent, read from what reached the network */
+            function getFieldsRequests() {
+                return TestHelper.getFetchMockCalls(READ_COMMANDS.GET_WISE_BANK_ACCOUNT_FIELDS).map(([, init]) => (init?.body instanceof FormData ? Object.fromEntries(init.body) : {}));
+            }
+
+            it('asks for the new currency form again when the user tries again', async () => {
+                await renderScreen(FIRST_PAGE_NAME);
+
+                // Given a pick of EUR whose refresh failed, which left the form on GBP
+                await pickCurrency('EUR');
+                await failRefresh();
+                const requestCountBeforeRetry = getFieldsRequests().length;
+
+                // When the user presses Try again next to the error, since picking EUR again would do nothing
+                fireEvent.press(screen.getByText('common.tryAgain'), {preventDefault: jest.fn()});
+                await waitForBatchedUpdatesWithAct();
+
+                // Then the EUR form is asked for again with only the currency, since a new currency starts the form over
+                const requests = getFieldsRequests();
+                expect(requests).toHaveLength(requestCountBeforeRetry + 1);
+                expect(requests.at(-1)).toMatchObject({country: 'GB', currency: 'EUR'});
+                const inputs = requests.at(-1)?.inputs;
+                expect(typeof inputs === 'string' ? JSON.parse(inputs) : undefined).toEqual({currency: 'EUR'});
+            });
+
+            it('asks for the form again from a screen opened after the failure', async () => {
+                await renderScreen(FIRST_PAGE_NAME);
+
+                // Given a pick of EUR whose refresh failed
+                await pickCurrency('EUR');
+                await failRefresh();
+
+                // And a new screen in its place, as when a pick from the confirmation page replaces the screen or Back shows an earlier one, which never sent that refresh
+                cleanup();
+                await renderScreen(FIRST_PAGE_NAME);
+                const requestCountBeforeRetry = getFieldsRequests().length;
+
+                // When the user presses Try again there
+                fireEvent.press(screen.getByText('common.tryAgain'), {preventDefault: jest.fn()});
+                await waitForBatchedUpdatesWithAct();
+
+                // Then the EUR form the failed refresh asked for is asked for again, read from the draft rather than from what the screen sent
+                const requests = getFieldsRequests();
+                expect(requests).toHaveLength(requestCountBeforeRetry + 1);
+                expect(requests.at(-1)).toMatchObject({country: 'GB', currency: 'EUR'});
+            });
+
+            it('asks for the new currency form again after a pick from the confirmation page', async () => {
+                // Given the bank details page opened from the confirmation page, whose pick replaces the screen with the page outside edit mode
+                await renderScreen(FIRST_PAGE_NAME, undefined, 'edit');
+
+                // And a pick of EUR whose refresh failed, with the new screen mounted as soon as the pick navigates, before Onyx applies what the pick queued
+                fireEvent.press(screen.getByText('pick-EUR'));
+                cleanup();
+                mountScreen(FIRST_PAGE_NAME);
+                await waitForBatchedUpdatesWithAct();
+                await failRefresh();
+                const requestCountBeforeRetry = getFieldsRequests().length;
+
+                // When the user presses Try again
+                fireEvent.press(screen.getByText('common.tryAgain'), {preventDefault: jest.fn()});
+                await waitForBatchedUpdatesWithAct();
+
+                // Then the EUR form is asked for again, since the new screen keeps the pick instead of the server's GBP
+                const requests = getFieldsRequests();
+                expect(requests).toHaveLength(requestCountBeforeRetry + 1);
+                expect(requests.at(-1)).toMatchObject({country: 'GB', currency: 'EUR'});
+            });
+
+            it('sends the answers the user has now when the user tries again', async () => {
+                await renderScreen(FIRST_PAGE_NAME);
+
+                // Given a pick of GBP, which keeps the answers, whose refresh failed
+                await pickCurrency('GBP');
+                await failRefresh();
+                const requestCountBeforeRetry = getFieldsRequests().length;
+
+                // And a holder's name the user changed after the failure
+                await Onyx.merge(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM_DRAFT, {accountHolderName: 'John Doe'});
+                await waitForBatchedUpdatesWithAct();
+
+                // When the user presses Try again
+                fireEvent.press(screen.getByText('common.tryAgain'), {preventDefault: jest.fn()});
+                await waitForBatchedUpdatesWithAct();
+
+                // Then the refresh is sent again with the current answers, so the new form matches what the user has answered
+                const requests = getFieldsRequests();
+                expect(requests).toHaveLength(requestCountBeforeRetry + 1);
+                const inputs = requests.at(-1)?.inputs;
+                expect(typeof inputs === 'string' ? JSON.parse(inputs) : undefined).toMatchObject({currency: 'GBP', sortCode: '403020', accountHolderName: 'John Doe'});
+            });
+
+            it('sends one request when the user taps Try again twice before the error clears', async () => {
+                await renderScreen(FIRST_PAGE_NAME);
+
+                // Given a failed refresh with Try again shown
+                await pickCurrency('GBP');
+                await failRefresh();
+                const requestCountBeforeRetry = getFieldsRequests().length;
+
+                // When the user taps Try again twice in a row, before the request clears the error on screen
+                const retryButton = screen.getByText('common.tryAgain');
+                fireEvent.press(retryButton, {preventDefault: jest.fn()});
+                fireEvent.press(retryButton, {preventDefault: jest.fn()});
+                await waitForBatchedUpdatesWithAct();
+
+                // Then only one refresh is sent, so two answers cannot race to replace the form
+                expect(getFieldsRequests()).toHaveLength(requestCountBeforeRetry + 1);
+            });
+
+            it('keeps the user on the page until the form is refreshed', async () => {
+                await renderScreen(FIRST_PAGE_NAME);
+
+                // Given a pick of GBP whose refresh failed, which left fields that do not match the pick
+                await pickCurrency('GBP');
+                await failRefresh();
+
+                // Then Next is disabled, so the user cannot go on with the old fields
+                expect(screen.getByRole('button', {name: 'common.next'})).toBeDisabled();
+
+                // When the user tries again and the refresh goes through
+                fireEvent.press(screen.getByText('common.tryAgain'), {preventDefault: jest.fn()});
+                await Onyx.merge(ONYXKEYS.RAM_ONLY_WISE_BANK_ACCOUNT_FIELDS, {isLoading: false, errors: null});
+                await waitForBatchedUpdatesWithAct();
+
+                // Then Next is enabled again
+                expect(screen.getByRole('button', {name: 'common.next'})).not.toBeDisabled();
+            });
+
+            it('hides Try again offline, since the request could not be answered', async () => {
+                await renderScreen(FIRST_PAGE_NAME);
+
+                // Given a failed refresh with Try again shown
+                await pickCurrency('GBP');
+                await failRefresh();
+
+                // When the connection drops
+                await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+                await waitForBatchedUpdatesWithAct();
+
+                // Then Try again is gone while the error stays, as the fields that refresh cannot be changed, so the form never waits on a request that cannot get through
+                expect(screen.queryByText('common.tryAgain')).not.toBeOnTheScreen();
+                expect(screen.getByText('The form could not be refreshed')).toBeOnTheScreen();
+
+                // When the connection comes back
+                await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: false});
+                await waitForBatchedUpdatesWithAct();
+
+                // Then the user can try again
+                expect(screen.getByText('common.tryAgain')).toBeOnTheScreen();
+            });
+        });
     });
 
     it('locks the currency offline while the bank details stay editable', async () => {
@@ -404,15 +571,15 @@ describe('WiseDepositAccountContent', () => {
         await Onyx.merge(ONYXKEYS.RAM_ONLY_WISE_BANK_ACCOUNT_FIELDS, {errors: {refreshError: 'The form could not be refreshed'}});
         await waitForBatchedUpdatesWithAct();
 
-        // Then the user sees why the fields did not change, on the page they are on
-        expect(screen.getByText('The form could not be refreshed')).toBeOnTheScreen();
+        // Then the user sees why the fields did not change, on the page they are on, next to Try again
+        expect(screen.getByText('The form could not be refreshed', {exact: false})).toBeOnTheScreen();
 
         // When the user tries again, which clears the error while the request runs
         await Onyx.merge(ONYXKEYS.RAM_ONLY_WISE_BANK_ACCOUNT_FIELDS, {isLoading: true, errors: null});
         await waitForBatchedUpdatesWithAct();
 
         // Then the old error is gone
-        expect(screen.queryByText('The form could not be refreshed')).not.toBeOnTheScreen();
+        expect(screen.queryByText('The form could not be refreshed', {exact: false})).not.toBeOnTheScreen();
     });
 
     it('opens the new form instead of the success screen after a success from an earlier visit', async () => {
@@ -475,6 +642,208 @@ describe('WiseDepositAccountContent', () => {
         // Then they land on the wallet, as the Corpay flow does, since the purpose page was only a step on the way in
         expect(goBackSpy).toHaveBeenCalledWith(ROUTES.SETTINGS_WALLET);
         goBackSpy.mockRestore();
+    });
+
+    describe("when the bank's name check needs the user's acceptance", () => {
+        const addressKeys = getAddressInputKeys('address');
+        const NAME_ON_ACCOUNT = 'Todd A Clyde';
+        function getCreateRequests() {
+            return TestHelper.getFetchMockCalls(WRITE_COMMANDS.CREATE_WISE_BANK_ACCOUNT).map(([, init]) => (init?.body instanceof FormData ? Object.fromEntries(init.body) : {}));
+        }
+
+        function mockNameCheck(verificationOfPayee: WiseVerificationOfPayee) {
+            global.fetch = TestHelper.getGlobalFetchMock({
+                json: () =>
+                    Promise.resolve(
+                        getCreateRequests().at(-1)?.confirmVerificationOfPayee
+                            ? {jsonCode: 200}
+                            : {jsonCode: 400, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM, value: {verificationOfPayee}}]},
+                    ),
+            });
+        }
+
+        async function openConfirmationPage() {
+            await renderScreen(CONST.DYNAMIC_FORM.CONFIRMATION_PAGE_KEY);
+            fireEvent.press(screen.getByRole('checkbox'));
+        }
+
+        async function pressConfirm() {
+            fireEvent.press(screen.getByRole('button', {name: 'common.confirm'}));
+            await waitForBatchedUpdatesWithAct();
+        }
+
+        async function saveHolderPage(accountHolderName?: string) {
+            cleanup();
+            await renderScreen(HOLDER_PAGE_NAME, undefined, 'edit');
+            if (accountHolderName) {
+                fireEvent.changeText(screen.getByLabelText('Account holder full name', {exact: false}), accountHolderName);
+            }
+            await pressConfirm();
+            cleanup();
+            await openConfirmationPage();
+        }
+
+        beforeEach(async () => {
+            await Onyx.set(ONYXKEYS.RAM_ONLY_WISE_BANK_ACCOUNT_FIELDS, wiseBankAccountFieldsGB);
+            await Onyx.merge(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM_DRAFT, {
+                currency: 'GBP',
+                accountNumber: '12345678',
+                sortCode: '403020',
+                accountHolderName: 'Todd Clyde',
+                [addressKeys.street]: '1 High Street',
+                [addressKeys.city]: 'London',
+                [addressKeys.zipCode]: 'SW1A 1AA',
+                [addressKeys.country]: 'GB',
+            });
+        });
+
+        it('flags the checked answer with the name the bank holds', async () => {
+            // Given a bank that holds the account under another name
+            mockNameCheck({status: 'PARTIAL_FAILURE', field: 'accountHolderName', nameOnAccount: NAME_ON_ACCOUNT, canConfirm: true});
+            await openConfirmationPage();
+
+            // When the user confirms
+            await pressConfirm();
+
+            // Then the holder's row shows the bank's name, without the generic failure or a request to fix the form
+            expect(within(screen.getByTestId('accountHolderName')).getByText(`addPersonalBankAccount.nameCheckMismatch ${NAME_ON_ACCOUNT}`)).toBeOnTheScreen();
+            expect(screen.queryByText('walletPage.addBankAccountFailure')).not.toBeOnTheScreen();
+            expect(screen.queryByText('common.fixTheErrors')).not.toBeOnTheScreen();
+        });
+
+        it('adds the account when the user confirms the same answers again', async () => {
+            // Given a name check the user may accept
+            mockNameCheck({status: 'PARTIAL_FAILURE', field: 'accountHolderName', nameOnAccount: NAME_ON_ACCOUNT, canConfirm: true});
+            await openConfirmationPage();
+            await pressConfirm();
+
+            // When the user confirms again
+            await pressConfirm();
+
+            // Then only the second request accepts the check, and the account is added
+            expect(getCreateRequests()).toHaveLength(2);
+            expect(getCreateRequests().at(0)).not.toHaveProperty('confirmVerificationOfPayee');
+            expect(getCreateRequests().at(1)).toMatchObject({confirmVerificationOfPayee: 'true', inputs: getCreateRequests().at(0)?.inputs});
+            expect(screen.getByText('addPersonalBankAccountPage.bankAccountAddedTitle')).toBeOnTheScreen();
+        });
+
+        it('checks the answers again when the user changes one', async () => {
+            // Given a name check the user may accept
+            mockNameCheck({status: 'PARTIAL_FAILURE', field: 'accountHolderName', nameOnAccount: NAME_ON_ACCOUNT, canConfirm: true});
+            await openConfirmationPage();
+            await pressConfirm();
+
+            // When the user fixes the name
+            await saveHolderPage(NAME_ON_ACCOUNT);
+
+            // Then the old result no longer shows
+            expect(screen.queryByText(`addPersonalBankAccount.nameCheckMismatch ${NAME_ON_ACCOUNT}`)).not.toBeOnTheScreen();
+
+            // And the next Confirm drops it and sends the new answers without accepting anything
+            global.fetch = TestHelper.getGlobalFetchMock();
+            await pressConfirm();
+            expect((await getOnyxValue(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM))?.verificationOfPayee).toBeUndefined();
+            expect(getCreateRequests()).toHaveLength(1);
+            expect(getCreateRequests().at(0)).not.toHaveProperty('confirmVerificationOfPayee');
+            const inputs = getCreateRequests().at(0)?.inputs;
+            expect(typeof inputs === 'string' ? JSON.parse(inputs) : undefined).toMatchObject({accountHolderName: NAME_ON_ACCOUNT});
+        });
+
+        it('keeps the result when the user saves a page without changing it', async () => {
+            // Given a name check the user may accept
+            mockNameCheck({status: 'PARTIAL_FAILURE', field: 'accountHolderName', nameOnAccount: NAME_ON_ACCOUNT, canConfirm: true});
+            await openConfirmationPage();
+            await pressConfirm();
+
+            // When the user opens the holder page and saves it as it is
+            await saveHolderPage();
+
+            // Then the row is still flagged, and Confirm accepts the check
+            expect(screen.getByText(`addPersonalBankAccount.nameCheckMismatch ${NAME_ON_ACCOUNT}`)).toBeOnTheScreen();
+            await pressConfirm();
+            expect(getCreateRequests().at(1)).toMatchObject({confirmVerificationOfPayee: 'true'});
+        });
+
+        it("shows the name the bank holds on the flagged answer's page while the user fixes it", async () => {
+            // Given a flagged holder name
+            mockNameCheck({status: 'PARTIAL_FAILURE', field: 'accountHolderName', nameOnAccount: NAME_ON_ACCOUNT, canConfirm: true});
+            await openConfirmationPage();
+            await pressConfirm();
+
+            // When the user opens the holder page and starts typing another name
+            cleanup();
+            await renderScreen(HOLDER_PAGE_NAME, undefined, 'edit');
+            expect(screen.getByText(`addPersonalBankAccount.nameCheckMismatch ${NAME_ON_ACCOUNT}`)).toBeOnTheScreen();
+            fireEvent.changeText(screen.getByLabelText('Account holder full name', {exact: false}), 'Todd A');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the bank's name stays under the input, since it is what they are typing towards
+            expect(screen.getByText(`addPersonalBankAccount.nameCheckMismatch ${NAME_ON_ACCOUNT}`)).toBeOnTheScreen();
+        });
+
+        it("hides the bank's name on the flagged answer's page once another answer changes", async () => {
+            // Given a flagged holder name
+            mockNameCheck({status: 'PARTIAL_FAILURE', field: 'accountHolderName', nameOnAccount: NAME_ON_ACCOUNT, canConfirm: true});
+            await openConfirmationPage();
+            await pressConfirm();
+
+            // When the user changes the sort code, which can mean another account
+            cleanup();
+            await renderScreen(FIRST_PAGE_NAME, undefined, 'edit');
+            fireEvent.changeText(screen.getByLabelText('Sort code', {exact: false}), '403021');
+            await pressConfirm();
+            cleanup();
+            await renderScreen(HOLDER_PAGE_NAME, undefined, 'edit');
+
+            // Then the holder page no longer shows a name the bank gave for the earlier details
+            expect(screen.queryByText(`addPersonalBankAccount.nameCheckMismatch ${NAME_ON_ACCOUNT}`)).not.toBeOnTheScreen();
+        });
+
+        it('shows the result as the form error when it names no answer', async () => {
+            // Given a result without a field or a name
+            mockNameCheck({status: 'FAILURE', field: '', nameOnAccount: '', canConfirm: true});
+            await openConfirmationPage();
+
+            // When the user confirms
+            await pressConfirm();
+
+            // Then the message replaces the generic failure above Confirm, and no row is flagged
+            expect(screen.getByText('addPersonalBankAccount.nameCheckUnmatched')).toBeOnTheScreen();
+            expect(within(screen.getByTestId('accountHolderName')).queryByText('addPersonalBankAccount.nameCheckUnmatched')).not.toBeOnTheScreen();
+            expect(screen.queryByText('walletPage.addBankAccountFailure')).not.toBeOnTheScreen();
+        });
+
+        it('does not accept a result the user may not confirm', async () => {
+            // Given a name check the user has to fix
+            mockNameCheck({status: 'FAILURE', field: 'accountHolderName', nameOnAccount: NAME_ON_ACCOUNT, canConfirm: false});
+            await openConfirmationPage();
+            await pressConfirm();
+
+            // When the user confirms again
+            await pressConfirm();
+
+            // Then the row stays flagged and nothing is accepted
+            expect(getCreateRequests()).toHaveLength(2);
+            expect(getCreateRequests().at(1)).not.toHaveProperty('confirmVerificationOfPayee');
+            expect(screen.getByText(`addPersonalBankAccount.nameCheckMismatch ${NAME_ON_ACCOUNT}`)).toBeOnTheScreen();
+        });
+
+        it('drops the result when the user leaves the flow', async () => {
+            // Given a flagged row
+            const goBackSpy = jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
+            mockNameCheck({status: 'PARTIAL_FAILURE', field: 'accountHolderName', nameOnAccount: NAME_ON_ACCOUNT, canConfirm: true});
+            await openConfirmationPage();
+            await pressConfirm();
+
+            // When the user adds the account and continues
+            await pressConfirm();
+            fireEvent.press(screen.getByText('common.continue'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then nothing of the check is left for the next account
+            expect((await getOnyxValue(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM))?.verificationOfPayee).toBeUndefined();
+            goBackSpy.mockRestore();
+        });
     });
 
     it('asks for the Terms of Service before it sends the bank account', async () => {

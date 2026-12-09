@@ -3,7 +3,7 @@ import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView
 import Button from '@components/Button';
 import ConfirmationPageDefault from '@components/ConfirmationPage/composed/ConfirmationPageDefault';
 import FixedFooter from '@components/FixedFooter';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ReportActionsSkeletonView from '@components/ReportActionsSkeletonView';
 import ReportHeaderSkeletonView from '@components/ReportHeaderSkeletonView';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -18,6 +18,7 @@ import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useParentReportAction from '@hooks/useParentReportAction';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -30,7 +31,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {TransactionDuplicateNavigatorParamList} from '@libs/Navigation/types';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
-import {getLinkedTransactionID, getReportAction} from '@libs/ReportActionsUtils';
+import {getLinkedTransactionID} from '@libs/ReportActionsUtils';
 import {doesDeleteNavigateBackUrlIncludeSpecificDuplicatesReview, getParentReportActionDeletionStatus, hasLoadedReportActions, isThreadReportDeleted} from '@libs/TransactionNavigationUtils';
 import {getReviewNavigationRoute} from '@libs/TransactionPreviewUtils';
 import type {TransactionThreadNavigationDescriptor} from '@libs/TransactionThreadNavigationUtils';
@@ -95,7 +96,7 @@ function DynamicReviewPage() {
     } | null>(null);
 
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
-    const reportAction = getReportAction(report?.parentReportID, report?.parentReportActionID);
+    const reportAction = useParentReportAction(report);
     const transactionID = getLinkedTransactionID(reportAction);
     const transactionViolations = useTransactionViolations(transactionID);
     const duplicateTransactionIDs = transactionViolations?.find((violation) => violation.name === CONST.VIOLATIONS.DUPLICATED_TRANSACTION)?.data?.duplicates ?? [];
@@ -288,7 +289,7 @@ function DynamicReviewPage() {
     if (!shouldShowNotFound && transactionID && duplicateTransactionIDs.length === 0) {
         return (
             <ScreenWrapper testID="DynamicReviewPage">
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('iou.reviewDuplicates')}
                     onBackButtonPress={() => Navigation.goBack(backPath, {compareParams: false})}
                 />
@@ -306,7 +307,7 @@ function DynamicReviewPage() {
     if (!shouldShowNotFound && isLoadingDuplicates) {
         return (
             <ScreenWrapper testID="DynamicReviewPage">
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('iou.reviewDuplicates')}
                     onBackButtonPress={() => Navigation.goBack(backPath, {compareParams: false})}
                 />
@@ -324,7 +325,7 @@ function DynamicReviewPage() {
             includeSafeAreaPaddingBottom
         >
             <FullPageNotFoundView shouldShow={shouldShowNotFound}>
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('iou.reviewDuplicates')}
                     onBackButtonPress={() => Navigation.goBack(backPath, {compareParams: false})}
                 />

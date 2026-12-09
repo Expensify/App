@@ -1,3 +1,4 @@
+import useContinueOfflineModal from '@components/DynamicForm/hooks/useContinueOfflineModal';
 import type {DynamicFormSubPageProps} from '@components/DynamicForm/types';
 import getConfirmationItems from '@components/DynamicForm/utils/getConfirmationItems';
 import getServerPageErrors from '@components/DynamicForm/utils/getServerPageErrors';
@@ -28,12 +29,16 @@ function DynamicFormConfirmationPage({
     isSavingPages,
     isRefreshingRequirements,
     submitError,
+    submitFieldError,
     onOpenListItemEditor,
     shouldShowFieldErrors = false,
+    onSaveForLater,
+    markUnfinishedForm,
     children,
 }: DynamicFormSubPageProps) {
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
+    const {showContinueOfflineModal} = useContinueOfflineModal();
     const [formState] = useOnyx(formID);
     // The server can reject one answer, such as a SWIFT code for a country it does not pay to, so its row shows why and the alert opens its page
     const serverPageErrors = getServerPageErrors(pages, values, allFields, formState?.errorFields);
@@ -42,20 +47,39 @@ function DynamicFormConfirmationPage({
     const hasServerFieldError = serverPageErrors.some((errors) => !isEmptyObject(errors));
     const firstPageWithErrorsIndex = pageErrors.findIndex((errors) => !isEmptyObject(errors));
     const fieldErrors = Object.fromEntries(pageErrors.flatMap((errors) => Object.entries(errors)));
+    const groups = getConfirmationItems(pages, allFields, values, translate, onMove, onOpenListItemEditor, isOffline, {
+        ...(submitFieldError ? {[submitFieldError.inputID]: submitFieldError.message} : {}),
+        ...fieldErrors,
+    });
+    // A validation or server error on the same answer takes the row, so the message is looked up in the rows rather than by its key
+    const hasSubmitFieldErrorRow = !!submitFieldError && groups.some((group) => group.rows.some((row) => 'errorText' in row && row.errorText === submitFieldError.message));
+    const submitFieldErrorWithoutRow = hasSubmitFieldErrorRow ? undefined : submitFieldError?.message;
 
     return (
         <ConfirmationStep
             isEditing={isEditing}
-            // The flow submits whatever onNext carries, and the press event is not answers
-            onNext={() => onNext()}
+            // The flow submits whatever onNext carries, and the press event is not answers. Offline, the flow marks the rows to fix first, as it does online, so
+            // the modal opens only when the connection alone stops the user.
+            onNext={() => {
+                if (!isOffline || !onSaveForLater) {
+                    onNext();
+                    return;
+                }
+                if (markUnfinishedForm()) {
+                    return;
+                }
+                showContinueOfflineModal({onSaveForLater, onContinue: () => onNext()});
+            }}
+            isConfirmEnabledWhenOffline={!!onSaveForLater}
             onMove={onMove}
             pageTitle={confirmationTitle}
             pageSubtitle={confirmationSubtitle}
-            groups={getConfirmationItems(pages, allFields, values, translate, onMove, onOpenListItemEditor, isOffline, fieldErrors)}
+            groups={groups}
             showOnfidoLinks={false}
             isLoading={!!isSubmitting || !!isSavingPages || !!isRefreshingRequirements}
             // The generic failure only repeats what the marked row and the alert say
-            error={hasServerFieldError ? undefined : submitError}
+            error={submitFieldError || hasServerFieldError ? submitFieldErrorWithoutRow : submitError}
+            errorFSClass={submitFieldError?.forwardedFSClass}
             isFixErrorsAlertVisible={firstPageWithErrorsIndex !== -1}
             onFixTheErrorsLinkPressed={() => onMove(firstPageWithErrorsIndex)}
             shouldMarkTitleAsHeading
