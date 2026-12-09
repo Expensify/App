@@ -181,26 +181,33 @@ type ReportActionItemProps = {
     onExpandedSystemMessageReady?: (target: ComponentRef<typeof View> | null) => void;
 };
 
+type MessageErrorEntry = {key: string; error: string | null | TranslationKeyError};
+
 /**
  * Report action errors can also hold receipt errors, which the receipt view shows, and per-field error maps, which are not messages.
- * Keep only the newest message error. A translation-key error becomes its text, the same way the error row shows it, and only the newest one is translated.
+ * Find the newest message error, untranslated, so checks that do not show it never translate it.
  */
-function getLatestMessageError(errors: OnyxTypes.ReportAction['errors'], translate: LocalizedTranslate): Errors {
-    let latestKey: string | undefined;
-    let latestError: string | null | TranslationKeyError = null;
+function getLatestMessageErrorEntry(errors: OnyxTypes.ReportAction['errors']): MessageErrorEntry | undefined {
+    let latestEntry: MessageErrorEntry | undefined;
     for (const [key, error] of Object.entries<unknown>(errors ?? {})) {
         if (typeof error !== 'string' && error !== null && !isTranslationKeyError(error)) {
             continue;
         }
         // Error keys are timestamps, so the largest key is the newest error
-        if (latestKey === undefined || key > latestKey) {
-            latestKey = key;
-            latestError = error;
+        if (latestEntry === undefined || key > latestEntry.key) {
+            latestEntry = {key, error};
         }
     }
-    if (latestKey === undefined) {
+    return latestEntry;
+}
+
+/** Keep only the newest message error. A translation-key error becomes its text, the same way the error row shows it, and only the newest one is translated. */
+function getLatestMessageError(errors: OnyxTypes.ReportAction['errors'], translate: LocalizedTranslate): Errors {
+    const latestEntry = getLatestMessageErrorEntry(errors);
+    if (latestEntry === undefined) {
         return {};
     }
+    const {key: latestKey, error: latestError} = latestEntry;
     if (!isTranslationKeyError(latestError)) {
         return {[latestKey]: latestError};
     }
@@ -475,9 +482,9 @@ function ReportActionItem({
 
     // Only the message error that the error row would show, with its Dismiss, blocks the menu.
     // Receipt upload errors are not messages, so they still allow the context menu and the user can access "Delete expense".
-    const latestMessageError = getLatestMessageError(visibleActionErrors, translate);
+    const latestMessageErrorEntry = getLatestMessageErrorEntry(visibleActionErrors);
 
-    const isContextMenuDisabled = hasDraft || !isEmptyValueObject(latestMessageError) || !shouldDisplayContextMenu;
+    const isContextMenuDisabled = hasDraft || (!!latestMessageErrorEntry && latestMessageErrorEntry.error !== null) || !shouldDisplayContextMenu;
 
     /**
      * Show the ReportActionContextMenu modal popover.
@@ -683,7 +690,11 @@ function ReportActionItem({
                                                     hasDraft ? undefined : (action.pendingAction ?? (action.isOptimisticAction ? CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD : undefined))
                                                 }
                                                 shouldHideOnDelete={!isDeletedParentAction}
-                                                errors={(linkedTransactionRouteError ?? !isOnSearch) ? getLatestErrorMessageField({errors: latestMessageError}) : {}}
+                                                errors={
+                                                    (linkedTransactionRouteError ?? !isOnSearch)
+                                                        ? getLatestErrorMessageField({errors: getLatestMessageError(visibleActionErrors, translate)})
+                                                        : {}
+                                                }
                                                 errorRowStyles={styles.ml10}
                                                 needsOffscreenAlphaCompositing={isMoneyRequestAction(action)}
                                                 shouldDisableStrikeThrough

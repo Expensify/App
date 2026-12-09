@@ -256,7 +256,7 @@ describe('ClearReportActionErrors UI', () => {
             const measureCallsBeforePress = countMeasureInWindowCalls();
 
             // When the user long presses the message
-            fireEvent(screen.getByText('hey'), 'longPress', {preventDefault: () => {}});
+            fireEvent(screen.getByHintText('Chat message'), 'longPress', {preventDefault: () => {}});
             await waitForBatchedUpdatesWithAct();
 
             // Then the menu starts to open by measuring its anchor, which a blocked menu never does, so the action is not left without a menu or a Dismiss
