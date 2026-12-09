@@ -4,6 +4,7 @@ import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import {PressableWithFeedback} from '@components/Pressable';
 import type {SearchColumnType, TableColumnSize} from '@components/Search/types';
 import TransactionItemRow from '@components/TransactionItemRow';
+import getContextMenuAccessibilityProps from '@components/utils/getContextMenuAccessibilityProps';
 
 import useCopyableTextRowPress, {isPressStartOnCopyableText} from '@hooks/useCopyableTextRowPress';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -19,7 +20,7 @@ import useTransactionInlineEdit from '@hooks/useTransactionInlineEdit';
 import {getCardDescription} from '@libs/CardUtils';
 import ControlSelection from '@libs/ControlSelection';
 import canUseTouchScreen from '@libs/DeviceCapabilities/canUseTouchScreen';
-import {getLatestErrorMessageField} from '@libs/ErrorUtils';
+import {getLatestErrorMessageField, isReceiptError} from '@libs/ErrorUtils';
 import {
     EMPTY_CARDS,
     getReportRowCards,
@@ -30,7 +31,7 @@ import {
 } from '@libs/MoneyRequestReportUtils';
 import {hasFlexColumn} from '@libs/SearchUIUtils';
 import {COPYABLE_ROW_DATA_SET} from '@libs/SelectionScraper';
-import {getTransactionPendingAction} from '@libs/TransactionUtils';
+import {getTransactionAccessibilityName, getTransactionPendingAction} from '@libs/TransactionUtils';
 
 import variables from '@styles/variables';
 
@@ -181,9 +182,8 @@ function MoneyRequestReportTransactionItemBody({
 
     // `Transaction.errors` also carries receipt errors, which are objects rendered by their own save/delete UI, so
     // keep only the plain message errors here.
-    const messageErrors: Errors = Object.fromEntries(
-        Object.entries(transaction.errors ?? {}).filter((entry): entry is [string, string | null] => typeof entry[1] === 'string' || entry[1] === null),
-    );
+    const messageErrorEntries = Object.entries(transaction.errors ?? {}).filter((entry): entry is [string, string | null] => typeof entry[1] === 'string' || entry[1] === null);
+    const messageErrors: Errors = Object.fromEntries(messageErrorEntries);
 
     const rejectErrorKey = getTransactionRejectErrorKey(transaction);
     const rejectError: TranslationKeyErrors = rejectErrorKey ? {[rejectErrorKey]: {translationKey: 'iou.rejectReport.couldNotRejectExpense'}} : {};
@@ -191,12 +191,27 @@ function MoneyRequestReportTransactionItemBody({
     const isSelectable = isSelectableReportTransaction(transaction);
 
     // A reject error is terminal for this row, so it replaces any other message rather than stacking with it.
-    const transactionErrors: Errors | TranslationKeyErrors = rejectErrorKey ? rejectError : getLatestErrorMessageField({errors: messageErrors});
+    const latestMessageErrors = rejectErrorKey ? undefined : getLatestErrorMessageField({errors: messageErrors});
+    const transactionErrors: Errors | TranslationKeyErrors = latestMessageErrors ?? rejectError;
     const hasTransactionErrors = Object.keys(transactionErrors).length > 0;
+    const coveredErrorMessages = new Set(
+        [...messageErrorEntries.map((entry) => entry[1]), ...Object.values(latestMessageErrors ?? {})]
+            .filter((error): error is string => typeof error === 'string')
+            .map((error) => error.trim())
+            .filter(Boolean),
+    );
 
-    // The error row below already shows the message errors, so the row's own red line keeps only the receipt errors
+    // The error row below owns transaction.errors messages, so the row's own red line keeps only receipt errors
+    // whose message isn't already represented in messageErrors.
     const receiptErrors: ReceiptErrors = Object.fromEntries(
-        Object.entries(transaction.errors ?? {}).filter((entry): entry is [string, ReceiptError] => typeof entry[1] === 'object' && entry[1] !== null),
+        Object.entries(transaction.errors ?? {}).filter((entry): entry is [string, ReceiptError] => {
+            const errorValue: unknown = entry[1];
+            if (!isReceiptError(errorValue)) {
+                return false;
+            }
+            const receiptMessage = errorValue.message?.trim();
+            return !receiptMessage || !coveredErrorMessages.has(receiptMessage);
+        }),
     );
     const rowTransaction = hasTransactionErrors && !rejectErrorKey ? {...transaction, errors: receiptErrors} : transaction;
 
@@ -280,6 +295,13 @@ function MoneyRequestReportTransactionItemBody({
         queueMicrotask(() => setShouldDisableHoverStyle(true));
     }, [wasRecentlyEditingCell]);
 
+    const transactionAccessibilityName = getTransactionAccessibilityName(transaction, translate);
+    // Web has no accessibility hint, so "View details" is read at the end of the row's name there
+    const {accessibilityLabel: rowAccessibilityLabel, accessibilityHint: rowAccessibilityHint} = getContextMenuAccessibilityProps({
+        accessibilityLabel: transactionAccessibilityName || translate('iou.viewDetails'),
+        accessibilityHint: transactionAccessibilityName ? translate('iou.viewDetails') : undefined,
+    });
+
     return (
         <OfflineWithFeedback
             pendingAction={pendingAction}
@@ -290,7 +312,8 @@ function MoneyRequestReportTransactionItemBody({
             <PressableWithFeedback
                 key={transaction.transactionID}
                 onPress={handlePress}
-                accessibilityLabel={translate('iou.viewDetails')}
+                accessibilityLabel={rowAccessibilityLabel}
+                accessibilityHint={rowAccessibilityHint}
                 sentryLabel={CONST.SENTRY_LABEL.REPORT.MONEY_REQUEST_REPORT_TRANSACTION_ITEM}
                 role={CONST.ROLE.BUTTON}
                 isNested

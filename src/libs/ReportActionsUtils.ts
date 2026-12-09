@@ -42,6 +42,7 @@ import type ReportAction from '@src/types/onyx/ReportAction';
 import type {Message, OldDotReportAction, PolicyChangeLogCopyReportActionNames, ReportActions} from '@src/types/onyx/ReportAction';
 import type ReportActionName from '@src/types/onyx/ReportActionName';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
+import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
 import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxKey, OnyxUpdate} from 'react-native-onyx';
@@ -436,11 +437,6 @@ const deprecatedOldDotReportActions = new Set<ReportActionName>([
 
 function isCreatedAction(reportAction: OnyxInputOrEntry<ReportAction>): boolean {
     return reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED;
-}
-
-/** The current user's optimistic, not-yet-synced comment — a message just sent in the current session. */
-function isCurrentUserPendingAddAction(reportAction: OnyxInputOrEntry<ReportAction>, currentUserAccountID?: number): boolean {
-    return !!currentUserAccountID && reportAction?.actorAccountID === currentUserAccountID && reportAction?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD;
 }
 
 function hasDeletedMessage(reportAction: OnyxInputOrEntry<ReportAction | OptimisticIOUReportAction>): boolean {
@@ -2009,13 +2005,13 @@ function getLastVisibleAction(
         reportActions = Object.values(reportActionsParam?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`] ?? {});
     }
 
-    // O(n) scan to find the newest visible action, avoiding O(n log n) sort
+    // Skip visibility work for older actions, but keep forward traversal so equal actions retain the first match.
     let newest: ReportAction | undefined;
     for (const action of reportActions) {
-        if (!action || !isReportActionVisibleAsLastAction(action, canUserPerformWriteAction, visibleReportActionsData, reportID, currentUserAccountID)) {
+        if (!action || (newest && !isNewerReportAction(action, newest))) {
             continue;
         }
-        if (!newest || isNewerReportAction(action, newest)) {
+        if (isReportActionVisibleAsLastAction(action, canUserPerformWriteAction, visibleReportActionsData, reportID, currentUserAccountID)) {
             newest = action;
         }
     }
@@ -2211,18 +2207,7 @@ function getSortedReportActionsForDisplay(
     if (shouldIncludeInvisibleActions) {
         filteredReportActions = Object.values(reportActions).filter(Boolean);
     } else {
-        filteredReportActions = Object.entries(reportActions)
-            .filter(([collectionKey, reportAction]) => {
-                if (isReportActionDeprecated(reportAction, collectionKey)) {
-                    return false;
-                }
-                const actionReportID = reportAction?.reportID ?? reportID;
-                if (!actionReportID) {
-                    return false;
-                }
-                return isReportActionVisible(reportAction, actionReportID, canUserPerformWriteAction, visibleReportActionsData);
-            })
-            .map(([, reportAction]) => reportAction);
+        filteredReportActions = getVisibleReportActionsForDisplay(reportActions, canUserPerformWriteAction, visibleReportActionsData, reportID);
     }
 
     const baseURLAdjustedReportActions = filteredReportActions.map((reportAction) => replaceBaseURLInPolicyChangeLogAction(reportAction));
@@ -2232,6 +2217,33 @@ function getSortedReportActionsForDisplay(
         sortedReportActionsWithInvisibleCache.set(reportActions, {environmentURL, actions: sortedActions});
     }
     return sortedActions;
+}
+
+/** Returns display-visible stored actions without sorting or adding synthetic workflow actions. */
+function getVisibleReportActionsForDisplay(
+    reportActions: NonNullable<OnyxEntry<ReportActions>> | ReportAction[],
+    canUserPerformWriteAction?: boolean,
+    visibleReportActionsData?: VisibleReportActionsDerivedValue,
+    reportID?: string,
+): ReportAction[] {
+    const visibleReportActions: ReportAction[] = [];
+
+    for (const [collectionKey, reportAction] of Object.entries(reportActions)) {
+        if (isReportActionDeprecated(reportAction, collectionKey)) {
+            continue;
+        }
+
+        const actionReportID = reportAction?.reportID ?? reportID;
+        if (!actionReportID) {
+            continue;
+        }
+
+        if (isReportActionVisible(reportAction, actionReportID, canUserPerformWriteAction, visibleReportActionsData)) {
+            visibleReportActions.push(reportAction);
+        }
+    }
+
+    return visibleReportActions;
 }
 
 /**
@@ -2278,7 +2290,7 @@ function isOlderReportAction(a: ReportAction, b: ReportAction): boolean {
 
 /**
  * Returns the ID of the author's newest comment that can show the feedback prompt.
- * The comment has to be in Onyx because the Concierge greeting and the streaming draft are built on the client and cannot hold a reaction.
+ * The comment has to be in Onyx because the streaming draft is built on the client and cannot hold a reaction.
  *
  * @param sortedVisibleReportActions - visible report actions sorted newest first
  * @param persistedReportActionIDs - IDs of the report actions stored in Onyx
@@ -2306,9 +2318,15 @@ function getLatestConciergeFeedbackActionID(
  * @param customAgentAccountIDs - accountIDs of the custom agents that wrote in the report
  */
 function getFeedbackPromptActionIDs(sortedVisibleReportActions: ReportAction[], persistedReportActionIDs: string[], customAgentAccountIDs: number[]): string[] {
-    return [CONST.ACCOUNT_ID.CONCIERGE, ...customAgentAccountIDs]
-        .map((authorAccountID) => getLatestConciergeFeedbackActionID(sortedVisibleReportActions, persistedReportActionIDs, authorAccountID))
-        .filter((reportActionID): reportActionID is string => !!reportActionID);
+    const actionIDs: string[] = [];
+    for (const authorAccountID of [CONST.ACCOUNT_ID.CONCIERGE, ...customAgentAccountIDs]) {
+        const actionID = getLatestConciergeFeedbackActionID(sortedVisibleReportActions, persistedReportActionIDs, authorAccountID);
+        if (actionID) {
+            actionIDs.push(actionID);
+        }
+    }
+    // Most reports have nothing to rate. Sharing one empty list keeps the report list from rendering every row again.
+    return actionIDs.length > 0 ? actionIDs : getEmptyArray<string>();
 }
 
 /** Whether the comment can carry the inline feedback prompt, which needs a comment the server knows about */
@@ -2981,7 +2999,7 @@ function getMessageOfOldDotLegacyAction(legacyAction: PartialReportAction) {
 function formatReimbursementDate(date: string): string {
     // getMessageOfOldDotReportAction is also called outside React (LHN text, report names), so the date-fns locale
     // comes from IntlStore instead of useLocalize
-    return DateUtils.formatWithUTCTimeZone(date, CONST.DATE.MONTH_DAY_YEAR_FORMAT, IntlStore.getDateFnsLocale(IntlStore.getCurrentLocale()));
+    return DateUtils.formatToLongDateInUTC(date, IntlStore.getDateFnsLocale(IntlStore.getCurrentLocale()));
 }
 
 /**
@@ -3875,6 +3893,7 @@ function getExportIntegrationActionFragments(
                 case CONST.EXPORT_LABELS.CAMPFIRE:
                 case CONST.EXPORT_LABELS.DIGITS:
                 case CONST.EXPORT_LABELS.ZOHO_BOOKS:
+                case CONST.EXPORT_LABELS.ODOO:
                     url = nonReimbursableUrls.at(0)?.substring(0, nonReimbursableUrls.at(0)?.lastIndexOf('/')) ?? '';
                     break;
                 default:
@@ -4540,6 +4559,8 @@ function getWorkspaceCustomUnitRateUpdatedMessage(translate: LocalizedTranslate,
         currency,
         newTaxPercentage,
         oldTaxPercentage,
+        newTaxRateName,
+        oldTaxRateName,
         newStartDate,
         newEndDate,
         oldStartDate,
@@ -4568,8 +4589,9 @@ function getWorkspaceCustomUnitRateUpdatedMessage(translate: LocalizedTranslate,
     }
 
     if (customUnitRateName && updatedField === RATE_CHANGELOG_UPDATED_FIELD.TAX_RATE_EXTERNAL_ID && typeof newValue === 'string' && newTaxPercentage) {
-        const oldTaxRate = oldTaxPercentage && typeof oldValue === 'string' && oldValue ? formatTaxRateName(oldValue, oldTaxPercentage) : undefined;
-        return translate('workspaceActions.updatedCustomUnitTaxRateExternalID', customUnitRateName, formatTaxRateName(newValue, newTaxPercentage), oldTaxRate);
+        // The name is empty when the tax rate isn't in the workspace's tax rates (e.g. it was deleted) and missing from older logs, so show the tax code then
+        const oldTaxRate = oldTaxPercentage && typeof oldValue === 'string' && oldValue ? formatTaxRateName(oldTaxRateName || oldValue, oldTaxPercentage) : undefined;
+        return translate('workspaceActions.updatedCustomUnitTaxRateExternalID', customUnitRateName, formatTaxRateName(newTaxRateName || newValue, newTaxPercentage), oldTaxRate);
     }
 
     if (customUnitRateName && updatedField === RATE_CHANGELOG_UPDATED_FIELD.TAX_CLAIMABLE_PERCENTAGE && typeof newValue === 'number' && customUnitRateName) {
@@ -4730,13 +4752,17 @@ function getWorkspaceUpdateFieldMessage(translate: LocalizedTranslate, action: R
     }
     if (
         updatedField &&
-        updatedField === CONST.POLICY.COLLECTION_KEYS.AUTOREPORTING_OFFSET &&
-        (typeof oldValue === 'string' || typeof oldValue === 'number') &&
+        (updatedField === CONST.POLICY.COLLECTION_KEYS.AUTOREPORTING_OFFSET || updatedField === CONST.POLICY.COLLECTION_KEYS.AUTOREPORTING_OFFSET_SECOND_SEMI_MONTHLY) &&
+        (typeof oldValue === 'string' || typeof oldValue === 'number' || oldValue === undefined || oldValue === null) &&
         (typeof newValue === 'string' || typeof newValue === 'number')
     ) {
         const getAutoReportingOffsetToDisplay = (autoReportingOffset: string | number) =>
             getAutoReportingOffsetDisplayName(parseAutoReportingOffset(autoReportingOffset), translate, (day) => toLocaleOrdinal(IntlStore.getCurrentLocale(), day));
-        return translate('workspaceActions.updateMonthlyOffset', getAutoReportingOffsetToDisplay(oldValue), getAutoReportingOffsetToDisplay(newValue));
+        const translationKey =
+            updatedField === CONST.POLICY.COLLECTION_KEYS.AUTOREPORTING_OFFSET_SECOND_SEMI_MONTHLY
+                ? 'workspaceActions.updateSecondSemiMonthlyOffset'
+                : 'workspaceActions.updateMonthlyOffset';
+        return translate(translationKey, getAutoReportingOffsetToDisplay(oldValue ?? ''), getAutoReportingOffsetToDisplay(newValue));
     }
     if (updatedField && updatedField === CONST.POLICY.COLLECTION_KEYS.TIME_ZONE && (typeof oldValue === 'string' || typeof oldValue === 'undefined') && typeof newValue === 'string') {
         return translate('workspaceActions.updateWorkspaceTimezone', oldValue ?? '', newValue);
@@ -5549,9 +5575,9 @@ function getActionableCardFraudAlertMessage(
     const merchant = fraudMessage?.triggerMerchant ?? '';
     const formattedAmount = convertToDisplayString(fraudMessage?.triggerAmount ?? 0, fraudMessage?.currency ?? CONST.CURRENCY.USD);
     const resolution = fraudMessage?.resolution;
-    const formattedDate = reportAction?.created
-        ? format(getLocalDateFromDatetime(reportAction?.created), 'MMM. d - h:mma', {locale: dateFnsLocale}).replaceAll(/am|pm/gi, (match) => match.toUpperCase())
-        : '';
+    // `PPp` is date-fns' medium localized date and time, so each language keeps its own date order and clock. A
+    // hand-written `MMM. d - h:mma` forced the US order and a 12-hour clock on every language.
+    const formattedDate = reportAction?.created ? format(getLocalDateFromDatetime(reportAction?.created), 'PPp', {locale: dateFnsLocale}) : '';
 
     if (resolution === CONST.CARD_FRAUD_ALERT_RESOLUTION.RECOGNIZED) {
         return translate('cardPage.cardFraudAlert.clearedMessage', {cardLastFour});
@@ -6577,6 +6603,7 @@ export {
     getSystemMessageDisplayState,
     getSortedReportActions,
     getSortedReportActionsForDisplay,
+    getVisibleReportActionsForDisplay,
     replaceBaseURLInPolicyChangeLogAction,
     isCardBrokenConnectionAction,
     getCardConnectionBrokenMessage,
@@ -6609,7 +6636,6 @@ export {
     isExportedToIntegrationAction,
     hasNextActionMadeBySameActor,
     isCreatedAction,
-    isCurrentUserPendingAddAction,
     isCreatedTaskReportAction,
     isCreatedSupportTicketReportAction,
     isCurrentActionUnread,

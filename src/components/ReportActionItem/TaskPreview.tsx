@@ -70,7 +70,7 @@ function TaskPreview({action, chatReportID, currentUserPersonalDetails, isHovere
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
     const theme = useTheme();
-    const {originalReportID, anchor: contextMenuAnchorRef, shouldDisplayContextMenu = true} = useShowContextMenuState();
+    const {originalReportID, anchor: contextMenuAnchorRef, shouldDisplayContextMenu = true, isInSidePanel} = useShowContextMenuState();
     const {checkIfContextMenuActive, onShowContextMenu} = useShowContextMenuActions();
     const originalMessage = getOriginalMessage(action);
     const taskReportIDFromOriginalMessage = originalMessage && 'taskReportID' in originalMessage ? originalMessage.taskReportID : undefined;
@@ -163,7 +163,7 @@ function TaskPreview({action, chatReportID, currentUserPersonalDetails, isHovere
                         if (!shouldDisplayContextMenu) {
                             return;
                         }
-                        return showContextMenuForReport(event, contextMenuAnchorRef, chatReportID, action, checkIfContextMenuActive, originalReportID);
+                        return showContextMenuForReport(event, contextMenuAnchorRef, chatReportID, action, checkIfContextMenuActive, originalReportID, isInSidePanel);
                     })
                 }
                 shouldUseHapticsOnLongPress
@@ -206,7 +206,7 @@ function TaskPreview({action, chatReportID, currentUserPersonalDetails, isHovere
                                     if (!shouldDisplayContextMenu) {
                                         return;
                                     }
-                                    return showContextMenuForReport(event, contextMenuAnchorRef, chatReportID, action, checkIfContextMenuActive, originalReportID);
+                                    return showContextMenuForReport(event, contextMenuAnchorRef, chatReportID, action, checkIfContextMenuActive, originalReportID, isInSidePanel);
                                 })
                             }
                             shouldUseHapticsOnLongPress

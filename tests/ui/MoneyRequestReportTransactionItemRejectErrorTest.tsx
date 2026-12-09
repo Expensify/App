@@ -39,6 +39,8 @@ const mockedCanUseTouchScreen = jest.mocked(canUseTouchScreen);
 const REPORT_ID = '12345';
 const TRANSACTION_ID = '67890';
 const ERROR_TIMESTAMP = '1770000000000000';
+const RECEIPT_ERROR_TIMESTAMP = '1770000000000001';
+const LATER_ERROR_TIMESTAMP = '1770000000000002';
 
 // The exact copy Web-Expensify returns for this case (Web-Expensify/lib/ReportAPI.php). It is English-only,
 // so it must never reach the screen.
@@ -66,6 +68,24 @@ function buildTransaction(overrides: Partial<Transaction> = {}): Transaction {
 /** A transaction the server reported as already moved, which lands under its own `reject` error field. */
 function buildTransactionWithRejectError(): Transaction {
     return buildTransaction({errorFields: {reject: {[ERROR_TIMESTAMP]: SERVER_REJECT_MESSAGE}}});
+}
+
+function buildTransactionWithReceiptAndServerError(serverRejection: string, receiptMessage?: string, laterError?: string): Transaction {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Onyx.merge combines server string errors and client ReceiptError entries on the same errors map at runtime.
+    const mixedErrors = {
+        [ERROR_TIMESTAMP]: serverRejection,
+        [RECEIPT_ERROR_TIMESTAMP]: {
+            error: CONST.IOU.RECEIPT_ERROR,
+            source: 'https://expensify.com/receipt.jpg',
+            filename: 'receipt.jpg',
+            action: CONST.IOU.ACTION_PARAMS.MONEY_REQUEST,
+            retryParams: '{}',
+            ...(receiptMessage !== undefined ? {message: receiptMessage} : {}),
+        },
+        ...(laterError !== undefined ? {[LATER_ERROR_TIMESTAMP]: laterError} : {}),
+    } as unknown as Transaction['errors'];
+
+    return buildTransaction({errors: mixedErrors});
 }
 
 describe('MoneyRequestReportTransactionItem - reject errors', () => {
@@ -144,6 +164,15 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
         expect(screen.queryByTestId('TransactionItemRowRBR')).not.toBeOnTheScreen();
     });
 
+    it('names the row after its expense, so rows in the report can be told apart', async () => {
+        // Given: An ordinary expense whose merchant was not edited
+        // When: Its row renders in the report
+        await renderTransactionItem(buildTransaction({modifiedMerchant: ''}));
+
+        // Then: The row is named after the merchant, and "View details" says what pressing it does
+        expect(screen.getByLabelText('Test Merchant')).toBe(screen.getByHintText('View details'));
+    });
+
     it('should show an edit error once, not again inside the row', async () => {
         // Given: An expense whose move to another report failed, so it carries a plain message error
         await renderTransactionItem(buildTransaction({errors: {[ERROR_TIMESTAMP]: translateLocal('iou.error.genericEditFailureMessage')}}));
@@ -153,12 +182,57 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
         expect(screen.queryByTestId('TransactionItemRowRBR')).not.toBeOnTheScreen();
     });
 
+    it('should show a scanned expense server rejection error once when ReceiptError carries the same message', async () => {
+        const serverRejection = 'New expenses cannot be added to this report.';
+
+        // Given: A scanned expense rejected by the server, carrying both the server string error and a ReceiptError with that message
+        const transaction = buildTransactionWithReceiptAndServerError(serverRejection, serverRejection);
+
+        // When: The report transaction row renders the failed expense
+        await renderTransactionItem(transaction);
+
+        // Then: Only the dismissible error row shows the message, and TransactionItemRowRBR does not duplicate it
+        expect(screen.getAllByText(serverRejection)).toHaveLength(1);
+        expect(screen.queryByTestId('TransactionItemRowRBR')).not.toBeOnTheScreen();
+    });
+
+    it('should not show an older ReceiptError message in the row when a newer message error supersedes it', async () => {
+        const serverRejection = 'New expenses cannot be added to this report.';
+        const laterError = 'Unable to find that request';
+
+        // Given: A failed scanned expense followed by a failed edit that added a newer string error
+        const transaction = buildTransactionWithReceiptAndServerError(serverRejection, serverRejection, laterError);
+
+        // When: The report transaction row renders the transaction errors
+        await renderTransactionItem(transaction);
+
+        // Then: Only the latest message error shows in ErrorMessageRow, and ReceiptError does not re-surface the older rejection in TransactionItemRowRBR
+        expect(screen.getByText(laterError)).toBeOnTheScreen();
+        expect(screen.queryByText(serverRejection)).not.toBeOnTheScreen();
+        expect(screen.queryByTestId('TransactionItemRowRBR')).not.toBeOnTheScreen();
+    });
+
+    it('should still show the receipt failure message in the row when ReceiptError has no message', async () => {
+        const serverRejection = 'New expenses cannot be added to this report.';
+
+        // Given: A transaction with a string error and an ordinary ReceiptError without a server message
+        const transaction = buildTransactionWithReceiptAndServerError(serverRejection);
+
+        // When: The report transaction row renders both the message error and the receipt error
+        await renderTransactionItem(transaction);
+
+        // Then: Both the message error row and the row's receipt failure indicator are shown
+        expect(screen.getAllByText(serverRejection)).toHaveLength(1);
+        expect(screen.getByTestId('TransactionItemRowRBR')).toBeOnTheScreen();
+        expect(screen.getByText(translateLocal('iou.error.receiptFailureMessageShort'))).toBeOnTheScreen();
+    });
+
     it('should not let the expense be opened while it carries a reject error', async () => {
         // Given: An expense showing a reject error, so the server no longer has it on this report
         await renderTransactionItem(buildTransactionWithRejectError());
 
         // Then: The row cannot be opened, because the RHP would immediately dismiss itself
-        expect(screen.getByLabelText('View details')).toBeDisabled();
+        expect(screen.getByHintText('View details')).toBeDisabled();
     });
 
     it('should still open an expense that has no reject error', async () => {
@@ -166,8 +240,8 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
         const {handleOnPress} = await renderTransactionItem(buildTransaction());
 
         // When: The user presses the row
-        expect(screen.getByLabelText('View details')).toBeEnabled();
-        fireEvent.press(screen.getByLabelText('View details'));
+        expect(screen.getByHintText('View details')).toBeEnabled();
+        fireEvent.press(screen.getByHintText('View details'));
         await waitForBatchedUpdatesWithAct();
 
         // Then: The expense opens as usual
@@ -181,7 +255,7 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
         const copyableCell = document.createElement('span');
         copyableCell.setAttribute(`data-${CONST.COPYABLE_TEXT_ELEMENT}`, 'true');
         const {handleLongPress} = await renderTransactionItem(buildTransaction());
-        const row = screen.getByLabelText('View details');
+        const row = screen.getByHintText('View details');
 
         // When the user long-presses the cell element outside the text glyphs
         fireEvent(row, 'touchStart', {target: copyableCell});
