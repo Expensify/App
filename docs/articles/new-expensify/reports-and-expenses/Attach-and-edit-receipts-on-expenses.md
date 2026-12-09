@@ -2,7 +2,7 @@
 title: Attach and edit receipts on expenses
 description: Learn how to properly attach, verify, and troubleshoot receipts on expenses in New Expensify for audits and accounting.
 keywords: [New Expensify, attach receipt, verify receipt, missing receipt, expense attachments, audit trail, receipt not showing, crop receipt, rotate receipt, trim receipt, receipt upload failed, receipt upload error, save receipt, delete expense, ereceipt, ereceipts, e-receipt, electronic receipt, digital receipt, auto-generated receipt, add additional receipt, who can add a receipt, add additional receipt icon missing, expand receipt, receipt on approved report, add receipt after approval, admin add receipt approved expense, added a receipt, receipt system message, receipt history, who added a receipt]
-internalScope: Audience is Expensify members and Workspace Admins. Covers attaching, replacing, and cropping receipts on expenses, the system message posted when a receipt is added, who is allowed to add a receipt versus only view one, and the Workspace Admin exception that allows attaching or replacing a receipt on an Approved report. Does not cover SmartScan configuration or receipt forwarding via email.
+internalScope: Audience is Expensify members and workspace admins. Covers attaching, replacing, cropping, and translating receipts on expenses, the system message posted when a receipt is added, who is allowed to add a receipt versus only view one, and the workspace admin exception that allows attaching or replacing a receipt on an approved report. Does not cover SmartScan configuration or receipt forwarding via email.
 ---
 
 Make sure your receipts are attached correctly to individual expenses for audit and accounting compliance. This guide explains how to attach, verify, and troubleshoot receipts in New Expensify — and when to use report comments for additional documentation.
@@ -67,6 +67,16 @@ You can rotate a receipt to correct its orientation. Rotation is available for u
 2. Click **Rotate**.
 3. Each click rotates the receipt 90° counter-clockwise.
 
+## How to translate a receipt
+
+Receipt translation is available in beta to eligible reviewers on Collect and Control workspaces, including workspace admins and report approvers. Your account must have access to the beta; creating an expense alone does not grant access to translation.
+
+1. Open the expense and select its receipt.
+2. Select **Translate** to view the receipt in your preferred app language.
+3. Select **View original** to return to the original receipt.
+
+AI can make mistakes, so double-check the original receipt. Translating does not replace the original receipt. New translations require an internet connection, and generated distance and per diem receipts cannot be translated.
+
 ---
 
 ## What system message appears when you add a receipt to an expense
@@ -81,7 +91,7 @@ Cropping or rotating a receipt doesn't post a system message. An expense created
 
 Each expense has one primary receipt, but you can attach additional receipt images directly on the expense for situations where multiple receipts are needed — for example, the front and back of a paper receipt, or both the credit card slip and the itemized breakdown.
 
-The **Add additional receipt** icon is only shown to members who can edit the expense: the member who created it, a Workspace Admin, or the current approver. Everyone else who can see the expense is shown only the **Expand** icon, which opens the receipt full screen to view it.
+The **Add additional receipt** icon is only shown to members who can edit the expense: the member who created it, a workspace admin, or the current approver. Members who cannot edit the expense can still select the **Expand** icon to view the receipt full screen. Eligible reviewers can also use **Translate**.
 
 **On web:**
 
