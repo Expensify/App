@@ -488,6 +488,8 @@ function WorkspacesListPage() {
             />
         );
 
+    const isNarrowSelectionMode = shouldUseNarrowLayout && isMobileSelectionModeEnabled;
+
     const exitSelectionMode = () => {
         clearSelection();
         turnOffMobileSelectionMode();
@@ -503,14 +505,14 @@ function WorkspacesListPage() {
             activeTabKey="workspaces"
             headerButton={newWorkspaceButton}
             headerComponent={headerComponent}
-            scrollHeaderWithTable
+            scrollHeaderWithTable={!isNarrowSelectionMode}
             isSelectionModeEnabled={isMobileSelectionModeEnabled}
             onExitSelectionMode={exitSelectionMode}
         >
             <>
                 {shouldShowLoadingIndicator ? (
                     <>
-                        {headerComponent}
+                        {!isNarrowSelectionMode && headerComponent}
                         <View style={[styles.flex1, styles.fullScreenLoading]}>
                             <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
                         </View>
@@ -519,7 +521,7 @@ function WorkspacesListPage() {
                     <WorkspaceListTable
                         ref={tableRef}
                         workspaces={workspaceRows}
-                        headerComponent={headerComponent}
+                        headerComponent={isNarrowSelectionMode ? undefined : headerComponent}
                         selectedKeys={selectedPolicyIDs}
                         onRowSelectionChange={setSelectedPolicyIDs}
                         bulkActionOptions={bulkActionOptions}
