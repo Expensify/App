@@ -33,8 +33,8 @@ import {emailSelector} from '@selectors/Session';
 const SUGGESTION_EXPENSE_THRESHOLD = 5;
 
 /** Each platform is a separate bundle, so this never changes at runtime */
-const IS_IOS_APP = getPlatform() === CONST.PLATFORM.IOS;
-const IS_MOBILE_APP = IS_IOS_APP || getPlatform() === CONST.PLATFORM.ANDROID;
+const PLATFORM = getPlatform();
+const IS_MOBILE_APP = PLATFORM === CONST.PLATFORM.IOS || PLATFORM === CONST.PLATFORM.ANDROID;
 
 type SuggestedItemKey = 'addToWallet' | 'downloadApp' | 'addDisplayName' | 'connectCard';
 
@@ -93,7 +93,7 @@ type WalletSuggestion = {
 
 /** An Expensify Card page whose Add to wallet button is ready, i.e. the card it offers is open. Virtual cards come first, as on that page. */
 function walletSuggestionSelector(cardList: OnyxEntry<CardList>): WalletSuggestion | undefined {
-    if (!IS_IOS_APP) {
+    if (!IS_MOBILE_APP) {
         return undefined;
     }
     const expensifyCardList = filterOutPersonalCards(cardList);

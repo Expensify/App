@@ -21,7 +21,7 @@ type SuggestedSectionProps = {
 
 /** Optional suggestions for features that would help the user, shown one at a time with paging. */
 function SuggestedSection({isGettingStartedVisible}: SuggestedSectionProps) {
-    // The suggestions read several Onyx keys and, on iOS, the device wallet, so skip them while Getting started shows
+    // The suggestions read several Onyx keys and, in the mobile apps, the device wallet, so skip them while Getting started shows
     if (isGettingStartedVisible !== false) {
         return null;
     }
