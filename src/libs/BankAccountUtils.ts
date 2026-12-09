@@ -522,10 +522,7 @@ function isUserAddressVerificationRequired(
           }>
         | undefined,
 ): boolean {
-    return (
-        status !== CONST.BANK_ACCOUNT.KYB_STATUS.PASS &&
-        !!CONST.BANK_ACCOUNT.KYB_REQUESTOR_IDENTITY_ERROR.ADDRESS.find((error) => qualifiers?.map((qualifier) => qualifier.key).includes(error))
-    );
+    return status !== CONST.BANK_ACCOUNT.KYB_STATUS.PASS && CONST.BANK_ACCOUNT.KYB_REQUESTOR_IDENTITY_ERROR.ADDRESS.some((error) => qualifiers?.some((qualifier) => qualifier.key === error));
 }
 
 /** Compares error keys and searches for overlap. Based on the result we decide whether to gather extra file
@@ -542,9 +539,7 @@ function isUserDOBVerificationRequired(
           }>
         | undefined,
 ): boolean {
-    return (
-        status !== CONST.BANK_ACCOUNT.KYB_STATUS.PASS && !!CONST.BANK_ACCOUNT.KYB_REQUESTOR_IDENTITY_ERROR.DOB.find((error) => qualifiers?.map((qualifier) => qualifier.key).includes(error))
-    );
+    return status !== CONST.BANK_ACCOUNT.KYB_STATUS.PASS && CONST.BANK_ACCOUNT.KYB_REQUESTOR_IDENTITY_ERROR.DOB.some((error) => qualifiers?.some((qualifier) => qualifier.key === error));
 }
 
 /** Builds the list of KYB document inputIDs the user must upload, based on which verification checks did not pass.
