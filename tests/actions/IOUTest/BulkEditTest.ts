@@ -3551,5 +3551,62 @@ describe('actions/IOU/BulkEdit', () => {
             const draft = await getDraft('3');
             expect(draft).toMatchObject({merchant: 'Hotel', isMerchantSet: true, receipt: {state: CONST.IOU.RECEIPT_STATE.OPEN}});
         });
+
+        const taxPolicy = {
+            ...createRandomPolicy(1),
+            outputCurrency: CONST.CURRENCY.USD,
+            taxRates: {
+                name: 'Tax',
+                defaultExternalID: 'DOMESTIC',
+                foreignTaxDefault: 'FOREIGN',
+                defaultValue: '10%',
+                foreignTaxDefaultValue: '20%',
+                taxes: {
+                    DOMESTIC: {name: 'Domestic', value: '10%'},
+                    FOREIGN: {name: 'Foreign', value: '20%'},
+                    REDUCED: {name: 'Reduced', value: '5%'},
+                },
+            },
+        } as Policy;
+
+        it('moves a draft on the default tax rate to the default for the new currency when only the currency changes', async () => {
+            // Given a $100 expense on the workspace's default rate, which holds the tax for USD
+            const transaction: Transaction = {...createScanDraft('4', 'Cafe'), amount: 10000, currency: CONST.CURRENCY.USD, taxCode: 'DOMESTIC', taxValue: '10%', taxAmount: 909};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}4`, transaction);
+
+            // When the user bulk sets only the currency to EUR
+            updateMultipleDraftMoneyRequests({
+                transactions: [transaction],
+                changes: {currency: CONST.CURRENCY.EUR},
+                policy: taxPolicy,
+                policyTags: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the expense takes the workspace's foreign currency default and its tax is worked out at that rate
+            const draft = await getDraft('4');
+            expect(draft).toMatchObject({currency: CONST.CURRENCY.EUR, taxCode: 'FOREIGN', taxValue: '20%', taxAmount: 1667});
+        });
+
+        it('keeps a tax rate the user picked when only the currency changes', async () => {
+            // Given a $100 expense on a rate the user chose, not the workspace default
+            const transaction: Transaction = {...createScanDraft('5', 'Cafe'), amount: 10000, currency: CONST.CURRENCY.USD, taxCode: 'REDUCED', taxValue: '5%', taxAmount: 476};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}5`, transaction);
+
+            // When the user bulk sets only the currency to EUR
+            updateMultipleDraftMoneyRequests({
+                transactions: [transaction],
+                changes: {currency: CONST.CURRENCY.EUR},
+                policy: taxPolicy,
+                policyTags: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the chosen rate stays
+            const draft = await getDraft('5');
+            expect(draft).toMatchObject({currency: CONST.CURRENCY.EUR, taxCode: 'REDUCED', taxValue: '5%', taxAmount: 476});
+        });
     });
 });

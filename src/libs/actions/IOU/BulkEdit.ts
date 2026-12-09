@@ -32,6 +32,7 @@ import {
     getAmount,
     getClearedPendingFields,
     getCurrency,
+    getDefaultTaxCode,
     getTaxValue,
     getUpdatedTransaction,
     hasReceipt,
@@ -959,6 +960,19 @@ type UpdateMultipleDraftMoneyRequestsParams = {
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
 };
 
+/** The tax code a draft should have after a bulk edit that didn't pick a rate. Returns undefined when the tax needs no update. */
+function getDraftTaxCodeAfterBulkEdit(transaction: OnyxTypes.Transaction, changes: TransactionChanges, policy: OnyxEntry<OnyxTypes.Policy>) {
+    if (!transaction.taxCode) {
+        return undefined;
+    }
+    const isCurrencyChanged = !!changes.currency && changes.currency !== getCurrency(transaction);
+    // A workspace has a separate default rate for foreign currencies, so a draft still on the old currency's default moves to the new one
+    if (isCurrencyChanged && transaction.taxCode === getDefaultTaxCode(policy, transaction)) {
+        return getDefaultTaxCode(policy, transaction, changes.currency) ?? transaction.taxCode;
+    }
+    return isCurrencyChanged || changes.amount !== undefined ? transaction.taxCode : undefined;
+}
+
 /**
  * Applies a bulk edit to expenses that are still being created. Each value goes through the same draft write as
  * picking it on the confirmation page, so it counts as the user's choice and SmartScan leaves it alone.
@@ -1007,8 +1021,8 @@ function updateMultipleDraftMoneyRequests({transactions, changes, bulkEditTagCha
             setMoneyRequestTag(transactionID, tag);
         }
 
-        // The tax amount follows the amount, so it is worked out again when either the rate or the amount changes
-        const taxCode = changes.taxCode ?? (changes.amount !== undefined ? transaction.taxCode : undefined);
+        // The tax amount follows the amount and the currency's decimals, so it is worked out again when the rate, the amount or the currency changes
+        const taxCode = changes.taxCode ?? getDraftTaxCodeAfterBulkEdit(transaction, changes, policy);
         const taxValue = taxCode ? getTaxValue(policy, transaction, taxCode) : undefined;
         if (taxCode && taxValue) {
             const amount = Math.abs(changes.amount ?? getAmount(transaction));
