@@ -3325,7 +3325,6 @@ const translations = {
                 testTool: 'Test tool',
                 description: 'Make the Wise sandbox act on this account now. This screen changes by itself when it does.',
                 skipHostedPage: "Skip Wise's page",
-                requestMoreInfo: 'Request more info',
                 disconnectDirectDebit: 'Disconnect direct debit',
             },
             confirmationTitle: "Let's double check that everything looks right",

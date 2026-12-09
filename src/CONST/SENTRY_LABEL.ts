@@ -196,7 +196,6 @@ const SENTRY_LABEL = {
         CHAT_WITH_CONCIERGE: 'WiseOnboardingInReview-ChatWithConcierge',
         DONE: 'WiseOnboardingInReview-Done',
         SANDBOX_APPROVE: 'WiseOnboardingInReview-SandboxApprove',
-        SANDBOX_REQUEST_MORE_INFO: 'WiseOnboardingInReview-SandboxRequestMoreInfo',
     },
     WISE_SANDBOX_PANEL: {
         OPEN: 'WiseSandboxPanel-Open',

@@ -92,7 +92,6 @@ describe('WiseOnboardingStatusPage', () => {
         [CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, 'walletPage.wiseOnboarding.sandbox.skipHostedPage', CONST.WISE.SIMULATION_ONBOARDING_EVENT.SKIP_HOSTED_PAGE],
         [CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, 'common.approve', CONST.WISE.SIMULATION_ONBOARDING_EVENT.APPROVE],
         [CONST.WISE.ONBOARDING_STATUS.IN_REVIEW, 'common.approve', CONST.WISE.SIMULATION_ONBOARDING_EVENT.APPROVE],
-        [CONST.WISE.ONBOARDING_STATUS.IN_REVIEW, 'walletPage.wiseOnboarding.sandbox.requestMoreInfo', CONST.WISE.SIMULATION_ONBOARDING_EVENT.REQUEST_MORE_INFO],
         [CONST.WISE.ONBOARDING_STATUS.APPROVED, 'walletPage.wiseOnboarding.sandbox.disconnectDirectDebit', CONST.WISE.SIMULATION_ONBOARDING_EVENT.DISCONNECT_DIRECT_DEBIT],
     ])('asks the Wise sandbox to act on the %s onboarding from the test tool card', async (onboardingStatus, buttonText, simulationEvent) => {
         // Given a tester outside production on a status the sandbox can move on from

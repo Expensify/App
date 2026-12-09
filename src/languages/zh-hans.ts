@@ -3130,7 +3130,6 @@ const translations: TranslationDeepObject<typeof en> = {
                 testTool: '测试工具',
                 description: '让 Wise 沙盒立即处理此账户。处理完成后，此屏幕会自动更新。',
                 skipHostedPage: '跳过 Wise 页面',
-                requestMoreInfo: '请求更多信息',
                 disconnectDirectDebit: '断开直接扣款',
             },
             confirmationTitle: '请确认所有信息无误',

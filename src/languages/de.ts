@@ -3261,7 +3261,6 @@ const translations: TranslationDeepObject<typeof en> = {
                 testTool: 'Testwerkzeug',
                 description: 'Lass die Wise-Sandbox jetzt auf dieses Konto reagieren. Dieser Bildschirm ändert sich von selbst, sobald das passiert.',
                 skipHostedPage: 'Wise-Seite überspringen',
-                requestMoreInfo: 'Weitere Infos anfordern',
                 disconnectDirectDebit: 'Lastschrift trennen',
             },
             confirmationTitle: 'Lassen Sie uns prüfen, ob alles stimmt',

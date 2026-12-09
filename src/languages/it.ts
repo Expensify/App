@@ -3243,7 +3243,6 @@ const translations: TranslationDeepObject<typeof en> = {
                 testTool: 'Strumento di test',
                 description: 'Fai agire ora la sandbox di Wise su questo conto. Questa schermata cambia da sola quando succede.',
                 skipHostedPage: 'Salta la pagina di Wise',
-                requestMoreInfo: 'Richiedi altre informazioni',
                 disconnectDirectDebit: 'Disconnetti addebito diretto',
             },
             confirmationTitle: 'Verifichiamo che sia tutto corretto',

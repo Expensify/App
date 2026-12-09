@@ -1146,7 +1146,6 @@ const CONST = {
         SIMULATION_ONBOARDING_EVENT: {
             APPROVE: 'approve',
             SKIP_HOSTED_PAGE: 'skip_hosted_page',
-            REQUEST_MORE_INFO: 'request_more_info',
             DISCONNECT_DIRECT_DEBIT: 'disconnect_direct_debit',
         },
 

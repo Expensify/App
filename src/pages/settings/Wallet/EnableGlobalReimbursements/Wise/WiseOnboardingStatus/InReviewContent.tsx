@@ -45,13 +45,6 @@ function InReviewContent({bankAccountID, onDone}: InReviewContentProps) {
                 >
                     <Button.Text>{translate('common.approve')}</Button.Text>
                 </Button>
-                <Button
-                    size={CONST.BUTTON_SIZE.SMALL}
-                    sentryLabel={CONST.SENTRY_LABEL.WISE_ONBOARDING_IN_REVIEW.SANDBOX_REQUEST_MORE_INFO}
-                    onPress={() => simulateWiseOnboardingEvent(bankAccountID, CONST.WISE.SIMULATION_ONBOARDING_EVENT.REQUEST_MORE_INFO)}
-                >
-                    <Button.Text>{translate('walletPage.wiseOnboarding.sandbox.requestMoreInfo')}</Button.Text>
-                </Button>
             </WiseSandboxTestToolCard>
             <FixedFooter>
                 <ConfirmationPage.SecondaryButton

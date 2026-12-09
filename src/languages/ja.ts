@@ -3219,7 +3219,6 @@ const translations: TranslationDeepObject<typeof en> = {
                 testTool: 'テストツール',
                 description: 'Wise サンドボックスにこの口座を今すぐ処理させます。処理されると、この画面は自動的に切り替わります。',
                 skipHostedPage: 'Wise のページをスキップ',
-                requestMoreInfo: '追加情報をリクエスト',
                 disconnectDirectDebit: '口座引き落としを解除',
             },
             confirmationTitle: '内容に間違いがないか確認しましょう',

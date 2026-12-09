@@ -3310,7 +3310,6 @@ const translations: TranslationDeepObject<typeof en> = {
                 testTool: 'Εργαλείο δοκιμών',
                 description: 'Κάντε το sandbox της Wise να ενεργήσει τώρα σε αυτόν τον λογαριασμό. Αυτή η οθόνη αλλάζει από μόνη της όταν γίνει.',
                 skipHostedPage: 'Παράλειψη της σελίδας της Wise',
-                requestMoreInfo: 'Αίτημα περισσότερων πληροφοριών',
                 disconnectDirectDebit: 'Αποσύνδεση άμεσης χρέωσης',
             },
             confirmationTitle: 'Ας ελέγξουμε ότι όλα είναι σωστά',

@@ -3335,7 +3335,6 @@ const translations: TranslationDeepObject<typeof en> = {
                 testTool: 'Narzędzie testowe',
                 description: 'Spraw, aby piaskownica Wise zadziałała teraz na tym koncie. Ten ekran zmieni się sam, gdy to nastąpi.',
                 skipHostedPage: 'Pomiń stronę Wise',
-                requestMoreInfo: 'Poproś o więcej informacji',
                 disconnectDirectDebit: 'Odłącz polecenie zapłaty',
             },
             confirmationTitle: 'Sprawdźmy, czy wszystko się zgadza',
