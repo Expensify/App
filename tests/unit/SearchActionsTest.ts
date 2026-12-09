@@ -1,6 +1,7 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import type {SelectedReports, SelectedTransactions} from '@components/Search/types';
 
+import {rejectExpenseReport} from '@libs/actions/IOU/RejectMoneyRequest';
 import {
     deleteSavedSearch,
     exportSearchItemsToCSV,
@@ -13,6 +14,7 @@ import {
     openSearchUserFiltersPage,
     queueExportSearchItemsToCSV,
     queueExportSearchWithTemplate,
+    rejectExpenseReportsOnSearch,
     rejectMoneyRequestsOnSearch,
     saveSearch,
     saveSearchFilters,
@@ -24,6 +26,7 @@ import type {OpenSearchTagFiltersPageResponse, OpenSearchUserFiltersPageResponse
 import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import fileDownload from '@libs/fileDownload';
 import {translate} from '@libs/Localize';
+import Log from '@libs/Log';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
@@ -36,6 +39,7 @@ import type {ExportTemplate, Policy, Report, SearchTagFilterItem, SearchUserFilt
 import type {ReportTransactionsAndViolationsDerivedValue} from '@src/types/onyx/DerivedValues';
 import type {AnyOnyxUpdate} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
+import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 
 import Onyx from 'react-native-onyx';
 
@@ -63,6 +67,7 @@ jest.mock('@libs/Network/enhanceParameters', () => ({
 jest.mock('@libs/actions/IOU/RejectMoneyRequest', () => ({
     rejectMoneyRequest: jest.fn(),
     prepareRejectMoneyRequestData: jest.fn(),
+    rejectExpenseReport: jest.fn(),
 }));
 
 const mockWrite = jest.mocked(write);
@@ -505,6 +510,101 @@ describe('SearchActions', () => {
         });
     });
 
+    describe('rejectExpenseReportsOnSearch', () => {
+        const mockRejectExpenseReport = jest.mocked(rejectExpenseReport);
+        const comment = 'Missing receipts';
+        const LIVE_REPORT_ID = 'liveReport';
+        const SNAPSHOT_ONLY_REPORT_ID = 'snapshotOnlyReport';
+        const liveReport: Report = {...createRandomReport(1, undefined), reportID: LIVE_REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: 11};
+
+        function rejectReports(reportIDs: string[], searchData?: SearchResultDataType, currentSearchKey?: SearchKey) {
+            rejectExpenseReportsOnSearch({
+                hash: 123,
+                currentSearchKey,
+                reportIDs,
+                comment,
+                searchData,
+                allReports: {[`${ONYXKEYS.COLLECTION.REPORT}${LIVE_REPORT_ID}`]: liveReport},
+                currentUserAccountID: 1,
+                currentUserDisplayName: 'Approver',
+                currentUserAvatarSource: undefined,
+                isTrackIntentUser: false,
+                delegateAccountID: undefined,
+                rules: undefined,
+            });
+        }
+
+        it('rejects each selected report back to its submitter with the same reason', () => {
+            // Given two selected reports, one the user has opened and one that only the search results hold
+            const searchData: SearchResultDataType = {};
+            searchData[`${ONYXKEYS.COLLECTION.REPORT}${SNAPSHOT_ONLY_REPORT_ID}`] = {reportID: SNAPSHOT_ONLY_REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: 22};
+
+            // When both reports are rejected
+            rejectReports([LIVE_REPORT_ID, SNAPSHOT_ONLY_REPORT_ID], searchData);
+
+            // Then each report gets its own reject call to its submitter, so a report the server fails to reject doesn't roll back the other
+            expect(mockRejectExpenseReport.mock.calls.map(([report, targetAccountID, rejectComment]) => [report.reportID, targetAccountID, rejectComment])).toEqual([
+                [LIVE_REPORT_ID, 11, comment],
+                [SNAPSHOT_ONLY_REPORT_ID, 22, comment],
+            ]);
+        });
+
+        it('rejects the live report rather than its search snapshot', () => {
+            // Given a report whose search snapshot is older than the live report, e.g. its approver changed after the search ran
+            const searchData: SearchResultDataType = {};
+            searchData[`${ONYXKEYS.COLLECTION.REPORT}${LIVE_REPORT_ID}`] = {reportID: LIVE_REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: 11, managerID: 99};
+
+            // When the report is rejected
+            rejectReports([LIVE_REPORT_ID], searchData);
+
+            // Then the live report is used, so a failed reject restores the values the report really has
+            const [rejectedReport] = mockRejectExpenseReport.mock.calls.at(0) ?? [];
+            expect(rejectedReport).toBe(liveReport);
+        });
+
+        it('skips a report it cannot find and still rejects the others', () => {
+            // Given a selection where one report is neither in Onyx nor in the search results
+            const logSpy = jest.spyOn(Log, 'info');
+
+            // When the reports are rejected
+            rejectReports(['missingReport', LIVE_REPORT_ID]);
+
+            // Then the missing report is logged and skipped, because there is no submitter to send it back to, and the other report is still rejected
+            expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('[BulkRejectReports]'), false, {reportID: 'missingReport'});
+            expect(mockRejectExpenseReport.mock.calls.map(([report]) => report.reportID)).toEqual([LIVE_REPORT_ID]);
+            logSpy.mockRestore();
+        });
+
+        it('removes a rejected report from the Approve to-do only after the server confirms it', () => {
+            // Given the user is on the Approve to-do, where a rejected report no longer waits on them
+
+            // When a report is rejected
+            rejectReports([LIVE_REPORT_ID], undefined, CONST.SEARCH.SEARCH_KEYS.APPROVE);
+
+            // Then the row shows a loading state right away and leaves the snapshot on success, so a failed reject keeps the row with its error
+            const [, , , , , , , , , additionalOnyxData] = mockRejectExpenseReport.mock.calls.at(0) ?? [];
+            const loadingKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${LIVE_REPORT_ID}`;
+            expect(additionalOnyxData?.optimisticData).toContainEqual({onyxMethod: Onyx.METHOD.MERGE, key: loadingKey, value: {isActionLoading: true}});
+            expect(additionalOnyxData?.successData).toContainEqual({
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.SNAPSHOT}123`,
+                value: {data: {[`${ONYXKEYS.COLLECTION.REPORT}${LIVE_REPORT_ID}`]: null}},
+            });
+            expect(additionalOnyxData?.failureData).not.toContainEqual(expect.objectContaining({key: `${ONYXKEYS.COLLECTION.SNAPSHOT}123`}));
+        });
+
+        it('keeps a rejected report in the snapshot of a search that still lists it', () => {
+            // Given the user is on the Reports search, which still lists a rejected report under its new status
+
+            // When a report is rejected
+            rejectReports([LIVE_REPORT_ID], undefined, CONST.SEARCH.SEARCH_KEYS.REPORTS);
+
+            // Then nothing removes the report from the snapshot
+            const [, , , , , , , , , additionalOnyxData] = mockRejectExpenseReport.mock.calls.at(0) ?? [];
+            expect(additionalOnyxData?.successData).not.toContainEqual(expect.objectContaining({key: `${ONYXKEYS.COLLECTION.SNAPSHOT}123`}));
+        });
+    });
+
     describe('queueExportSearchWithTemplate', () => {
         it('sets optimistic Onyx data with state preparing and returns exportID when tracking progress', () => {
             const exportID = queueExportSearchWithTemplate(
@@ -760,6 +860,19 @@ describe('SearchActions', () => {
             expect(conversionUpdate?.value).toEqual({sources, failedCurrencies: {EUR: null}});
         });
 
+        it('clears the search total it re-stamps until the request answers', () => {
+            // Given a whole-search total stamped against new source figures, while an earlier answer is still cached
+            const sources = {searchTotals: {hash1: {EUR: 600}}};
+
+            // When the conversion is requested
+            getFooterConvertedAmounts({queryJSON: getQueryJSON(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES, targetCurrency: 'EUR', sources});
+
+            // Then the earlier answer is cleared with the new stamp, so neither the request in flight nor a failed one leaves it looking fresh
+            const {optimisticData} = getReadOptions();
+            const conversionUpdate = optimisticData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
+            expect(conversionUpdate?.value).toEqual({sources, searchTotals: {hash1: {EUR: null}}, failedCurrencies: {EUR: null}});
+        });
+
         it('marks the target currency as failed on failureData', () => {
             getFooterConvertedAmounts({queryJSON: getQueryJSON(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES as SearchKey, targetCurrency: 'EUR'});
 
@@ -772,12 +885,48 @@ describe('SearchActions', () => {
 
     describe('openSearchPage', () => {
         it('does not persist a completion flag that a failed request could strand', () => {
+            // Given the Search page needs its bank account and workspace data
+            // When it asks for that data without a stale error to clear
             openSearch({includePartiallySetupBankAccounts: false, includeLockedBankAccounts: false});
 
-            expect(mockRead).toHaveBeenCalledWith(READ_COMMANDS.OPEN_SEARCH_PAGE, {
-                includePartiallySetupBankAccounts: false,
-                includeLockedBankAccounts: false,
-            });
+            // Then only a success marks the data fresh, and only in memory, so a failed request leaves nothing behind
+            // that could hide a loading state or stop the next focus from asking again
+            expect(mockRead).toHaveBeenCalledWith(
+                READ_COMMANDS.OPEN_SEARCH_PAGE,
+                {includePartiallySetupBankAccounts: false, includeLockedBankAccounts: false},
+                {
+                    successData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: true}],
+                    failureData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: null}],
+                },
+            );
+        });
+
+        it('clears the fresh flag when a later refresh fails', () => {
+            // Given data that already loaded once, so the fresh flag is set
+            // When a refresh, such as the one after reconnecting, asks for the data again
+            openSearch();
+
+            // Then a failure of that refresh clears the flag, so the next focus retries instead of keeping the old data
+            expect(mockRead).toHaveBeenCalledWith(
+                READ_COMMANDS.OPEN_SEARCH_PAGE,
+                expect.anything(),
+                expect.objectContaining({failureData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: null}]}),
+            );
+        });
+
+        it('marks the data fresh after a request that also clears a stale error', () => {
+            // Given a snapshot left errored by an earlier session
+            const hashWithStaleError = 123;
+
+            // When the Search page asks for its data and clears that error
+            openSearch(undefined, hashWithStaleError);
+
+            // Then a success also marks the data fresh, so later focuses don't download it again
+            expect(mockRead).toHaveBeenCalledWith(
+                READ_COMMANDS.OPEN_SEARCH_PAGE,
+                {includePartiallySetupBankAccounts: true, includeLockedBankAccounts: true},
+                expect.objectContaining({successData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: true}]}),
+            );
         });
     });
 
