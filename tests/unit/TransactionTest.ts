@@ -2837,6 +2837,22 @@ describe('Transaction', () => {
                 expect(unreportedTransaction?.modifiedAmount).toBe(getExpectedAmount(10));
             });
 
+            it('keeps a home and office exclusion when the expense leaves its report', async () => {
+                // Given a 10 mi expense that reimburses 8 mi under a home and office exclusion, which only the backend can measure again
+                // When it is removed from its report
+                const unreportedTransaction = await moveDistanceExpense(FAKE_OLD_REPORT_ID, {
+                    commuterExclusion: 2,
+                    reimbursableDistance: 8,
+                    commuterExclusionMethod: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE,
+                });
+
+                // Then it keeps the exclusion, as the server does
+                expect(unreportedTransaction?.reportID).toBe(CONST.REPORT.UNREPORTED_REPORT_ID);
+                expect(unreportedTransaction?.comment?.customUnit?.commuterExclusion).toBe(2);
+                expect(unreportedTransaction?.comment?.customUnit?.reimbursableDistance).toBe(8);
+                expect(unreportedTransaction?.comment?.customUnit?.commuterExclusionMethod).toBe(CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE);
+            });
+
             it("applies the workspace's exclusion when an unreported expense returns to the workspace that has its rate", async () => {
                 // Given an unreported 10 mi expense on the workspace's rate, which reimburses its full distance while unreported
                 // When it is added to a report on that workspace

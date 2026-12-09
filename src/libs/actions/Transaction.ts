@@ -959,7 +959,8 @@ function getDistanceRepricingForMove({
     const currentRateID = transaction.comment?.customUnit?.customUnitRateID;
     const sourcePolicyID = oldReport?.policyID;
     if (isUnreporting) {
-        if (!hasAppliedCommuterExclusion(transaction)) {
+        // Only the backend can measure a home and office exclusion again when the expense returns, so the expense keeps it
+        if (!hasAppliedCommuterExclusion(transaction) || transaction.comment?.customUnit?.commuterExclusionMethod === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE) {
             return undefined;
         }
 
