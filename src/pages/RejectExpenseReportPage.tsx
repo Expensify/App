@@ -16,13 +16,14 @@ import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
-import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
+import {useAllPersonalDetails, usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {isBillReport} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
+import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {MoneyRequestNavigatorParamList} from '@libs/Navigation/types';
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
 import {isClosedReport} from '@libs/ReportUtils';
@@ -30,6 +31,7 @@ import {isClosedReport} from '@libs/ReportUtils';
 import variables from '@styles/variables';
 
 import {rejectExpenseReport} from '@userActions/IOU/RejectMoneyRequest';
+import {navigateToConciergeChat} from '@userActions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -38,7 +40,7 @@ import {currentCycleForwardedActorAccountIDsSelector, submitterAndLastForwardedA
 import INPUT_IDS from '@src/types/form/ReportRejectForm';
 import {getEmptyObject} from '@src/types/utils/EmptyObject';
 
-import {isTrackIntentUserSelector} from '@selectors/Onboarding';
+import {guidedSetupAndTourStatusSelector, isTrackIntentUserSelector} from '@selectors/Onboarding';
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
@@ -74,6 +76,10 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
     const [selectionError, setSelectionError] = useState<string>('');
     const isSubmitAttempt = useRef(false);
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
+    const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
+    const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
+    const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
+    const [conciergePersonalDetails] = usePersonalDetailsByIDs([CONST.ACCOUNT_ID.CONCIERGE]);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const lastForwardedActorDetails = usePersonalDetailByLogin(lastForwardedActorEmail);
@@ -158,10 +164,29 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
                 rules,
             );
 
-        // Rejecting a bill back to the start deletes it. Close the reject modal first, so the bill screen is focused
-        // when the bill is removed and ReportNavigateAwayHandler navigates away from it like from any deleted report.
+        // Rejecting a bill back to the start deletes it, so leave the bill before it is removed and open Concierge, like
+        // ReportNavigateAwayHandler does for a deleted report. The handler can't do it here, because the report screen
+        // mounts again when the report disappears, so the handler never sees the removal.
         if (isBill && targetAccountID === submitterAccountID) {
-            Navigation.dismissModal({afterTransition: reject});
+            Navigation.dismissModal({
+                afterTransition: () => {
+                    if (Navigation.getTopmostReportId() === report.reportID) {
+                        Navigation.popToSidebar();
+                    }
+                    navigateToConciergeChat({
+                        conciergeReportID,
+                        introSelected,
+                        currentUserAccountID: currentUserPersonalDetails.accountID,
+                        delegateAccountID,
+                        isSelfTourViewed: guidedSetupAndTourStatus?.isSelfTourViewed,
+                        hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
+                        conciergePersonalDetails,
+                    });
+
+                    // The reject doesn't wait for Concierge to open, because it must be sent even when that navigation stalls.
+                    TransitionTracker.runAfterTransitions({callback: reject, waitForUpcomingTransition: true});
+                },
+            });
             return;
         }
 
