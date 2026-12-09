@@ -241,6 +241,7 @@ function TripRoomPreview({action, containerStyles, isHovered = false}: TripRoomP
           );
 
     const navigateToTrip = () => {
+        // Like an expense report preview, open the trip room in the RHP (SEARCH_REPORT shows trip rooms wide). Narrow layouts don't have the wide RHP, so they keep the full-screen report.
         if (shouldUseNarrowLayout || !chatReportID) {
             Navigation.navigate(getReportRouteForCurrentContext({reportID: chatReportID}));
             return;
