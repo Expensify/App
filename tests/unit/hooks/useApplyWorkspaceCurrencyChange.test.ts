@@ -47,11 +47,11 @@ jest.mock('@userActions/Policy/Policy', () => {
 const POLICY_ID = '1';
 const BANK_ACCOUNT_ID = 123;
 
-const policy = {
+const policy = createMock<Policy>({
     id: POLICY_ID,
     name: 'Workspace',
     outputCurrency: 'NOK',
-} as Policy;
+});
 
 const CORPAY_NOK_BANK_ACCOUNT_LIST = createMock<BankAccountList>({
     [`${BANK_ACCOUNT_ID}`]: {
