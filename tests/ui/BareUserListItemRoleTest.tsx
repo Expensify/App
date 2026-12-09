@@ -3,6 +3,7 @@ import {render, screen} from '@testing-library/react-native';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import BareUserListItem from '@components/SelectionList/ListItem/BareUserListItem';
 import type {ListItem} from '@components/SelectionList/ListItem/types';
+import {ListItemOptionRoleContext} from '@components/SelectionList/ListItemContext';
 
 import CONST from '@src/CONST';
 
@@ -17,26 +18,26 @@ jest.mock('@components/SelectionList/ListItemComposed/primitives/ListItemRightCa
 
 const item: ListItem = {text: 'Audit Tester', keyForList: 'recipient'};
 
-function renderRow(shouldUseOptionRole?: boolean) {
-    return render(
+function renderRow(listShouldUseOptionRole?: boolean) {
+    const row = (
         <OnyxListItemProvider>
             <BareUserListItem
                 item={item}
                 showTooltip={false}
                 onSelectRow={jest.fn()}
-                shouldUseOptionRole={shouldUseOptionRole}
             />
-        </OnyxListItemProvider>,
+        </OnyxListItemProvider>
     );
+    return render(listShouldUseOptionRole === undefined ? row : <ListItemOptionRoleContext.Provider value={listShouldUseOptionRole}>{row}</ListItemOptionRoleContext.Provider>);
 }
 
 describe('BareUserListItem role', () => {
-    it('keeps the button role for a row that opens another page', () => {
-        // Given a row that navigates, like the recipient on the expense confirmation, which Android cannot announce as an option
-        // When it renders with the option role turned off
+    it('keeps the button role in a list whose rows are not choices', () => {
+        // Given a row that navigates, like the recipient on the expense confirmation, in a list that is not a listbox
+        // When it renders
         renderRow(false);
 
-        // Then it stays a button, so screen readers say it can be activated
+        // Then it stays a button, so screen readers say it can be activated instead of reading it as "1 of 1"
         expect(screen.getByRole(CONST.ROLE.BUTTON)).toBeOnTheScreen();
     });
 
