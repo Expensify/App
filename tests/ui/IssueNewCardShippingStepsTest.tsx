@@ -433,6 +433,8 @@ describe('Issue card shipping steps', () => {
         it('shows the name the admin entered as the cardholder, or the member when the cardholder is prompted', async () => {
             // Given an admin who entered a name and address for the card
             await setFlow({...confirmationFlow, data: {...confirmationFlow.data, shippingAddress: {...shippingAddress, phoneNumber: '+14155550123'}}});
+
+            // When the confirmation opens
             const {unmount} = renderStep(ConfirmationStep);
             await waitForBatchedUpdatesWithAct();
 
@@ -442,6 +444,8 @@ describe('Issue card shipping steps', () => {
 
             // Given an admin who prompted the cardholder
             await setFlow(confirmationFlow);
+
+            // When the confirmation opens
             renderStep(ConfirmationStep);
             await waitForBatchedUpdatesWithAct();
 
