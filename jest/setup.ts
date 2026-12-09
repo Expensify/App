@@ -129,7 +129,7 @@ if (!isVerbose) {
         info: jest.fn(),
         debug: jest.fn(),
         warn: jest.fn(),
-    } as Console;
+    };
 }
 
 // This mock is required for mocking file systems when running tests
@@ -385,7 +385,7 @@ jest.mock('victory-native', () => ({
 
 // Provide a default global fetch mock for tests that do not explicitly set it up
 // This avoids ReferenceError: fetch is not defined in CI when coverage is enabled
-const globalWithOptionalFetch: typeof globalThis & {fetch?: unknown} = globalThis as typeof globalThis & {fetch?: unknown};
+const globalWithOptionalFetch: typeof globalThis & {fetch?: unknown} = globalThis;
 if (typeof globalWithOptionalFetch.fetch !== 'function') {
     const mockResponse = {
         ok: true,

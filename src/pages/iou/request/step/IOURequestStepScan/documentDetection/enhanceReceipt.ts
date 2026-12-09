@@ -9,10 +9,9 @@ import CONST from '@src/CONST';
 import type {Image} from 'react-native-nitro-image';
 import type {ValueOf} from 'type-fest';
 
-import {getDocumentDetectorNitroModule} from '@expensify/nitro-utils';
-
 import type {QuadPoint} from './types';
 
+import getDocumentDetector from './getDocumentDetector';
 import getReceiptCropQuad from './getReceiptCropQuad';
 
 const ENHANCE_TIMEOUT_MS = 1000;
@@ -38,7 +37,7 @@ type EnhancedReceipt = {
 type CropResult = Omit<EnhancedReceipt, 'sourceReleased'>;
 
 function enhanceReceipt(image: Image, minConfidence: number, timeoutMs = ENHANCE_TIMEOUT_MS, outline?: QuadPoint[]): Promise<EnhancedReceipt> {
-    const detector = getDocumentDetectorNitroModule();
+    const detector = getDocumentDetector();
     if (!detector) {
         return Promise.resolve({image, outcome: CONST.TELEMETRY.ENHANCE_OUTCOME.SKIPPED, sourceReleased: Promise.resolve()});
     }

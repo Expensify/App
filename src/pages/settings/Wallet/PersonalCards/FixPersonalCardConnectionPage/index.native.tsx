@@ -110,7 +110,8 @@ function FixPersonalCardConnectionPage({route}: FixPersonalCardConnectionPagePro
         }
     };
 
-    const handlePlaidLinkError = (error: ErrorEvent | null) => {
+    // Only the message is read, so the error is typed by that instead of the DOM's ErrorEvent, which has no type on iOS and Android.
+    const handlePlaidLinkError = (error: {message: string} | null) => {
         Log.hmmm('[PlaidLink] Fix personal card error: ', error?.message);
     };
 
