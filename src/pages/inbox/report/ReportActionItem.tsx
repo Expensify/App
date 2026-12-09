@@ -184,21 +184,27 @@ type ReportActionItemProps = {
 type MessageErrorEntry = {key: string; error: string | null | TranslationKeyError};
 
 /**
- * Report action errors can also hold receipt errors, which the receipt view shows, and per-field error maps, which are not messages.
- * Find the newest message error, untranslated, so checks that do not show it never translate it.
+ * Find the newest error that is not a receipt error, the one the error row shows, untranslated, so checks that do not show it never translate it.
+ * Receipt errors are left out because the receipt view shows them. Report action errors can also hold per-field error maps, which are not messages:
+ * when the newest error is not a text, null or translation-key error, there is no message, and an older error stays hidden behind it.
  */
 function getLatestMessageErrorEntry(errors: OnyxTypes.ReportAction['errors']): MessageErrorEntry | undefined {
-    let latestEntry: MessageErrorEntry | undefined;
-    for (const [key, error] of Object.entries<unknown>(errors ?? {})) {
-        if (typeof error !== 'string' && error !== null && !isTranslationKeyError(error)) {
-            continue;
-        }
+    let latestEntry: [string, unknown] | undefined;
+    for (const entry of Object.entries<unknown>(errors ?? {})) {
         // Error keys are timestamps, so the largest key is the newest error
-        if (latestEntry === undefined || key > latestEntry.key) {
-            latestEntry = {key, error};
+        if (!isReceiptError(entry[1]) && (latestEntry === undefined || entry[0] > latestEntry[0])) {
+            latestEntry = entry;
         }
     }
-    return latestEntry;
+    if (latestEntry === undefined) {
+        return undefined;
+    }
+    const [key, error] = latestEntry;
+    // An empty key is not a timestamp, so it is not shown
+    if (!key || (typeof error !== 'string' && error !== null && !isTranslationKeyError(error))) {
+        return undefined;
+    }
+    return {key, error};
 }
 
 /** Keep only the newest message error. A translation-key error becomes its text, the same way the error row shows it, and only the newest one is translated. */
@@ -411,7 +417,8 @@ function ReportActionItem({
     };
 
     const onClose = () => {
-        const errors = linkedTransactionRouteError ?? getLatestErrorMessageField({errors: getLatestMessageError(action.errors, translate)});
+        // The action's own message errors never hold receipt errors, so only the linked route errors can need the receipt error modal
+        const errors = linkedTransactionRouteError ?? {};
         const errorEntries = Object.entries(errors ?? {});
         const errorMessages = mapValues(Object.fromEntries(errorEntries), (error) => error);
         const hasReceiptError = Object.values(errorMessages).some((error) => isReceiptError(error));
