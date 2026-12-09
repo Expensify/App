@@ -25,7 +25,7 @@ export default function usePermissions(): UsePermissions {
             isBetaEnabled: (beta: Beta) => Permissions.isBetaEnabled(beta, betas ?? undefined, betaConfiguration ?? undefined, betaOverrides ?? undefined, environment),
 
             // Prefer isBetaEnabled. This exists for the consumers that must tell "off" apart from "not loaded yet",
-            // currently the inactive vendor violation, the approval mode next steps, the experience cookie repair and the My expenses seed
+            // currently the inactive vendor violation, the approval mode next steps, the experience cookie repair, the My expenses seed and the search keys
             isBetaEnabledOrUnknown: (beta: Beta) =>
                 betas === undefined ? undefined : Permissions.isBetaEnabled(beta, betas ?? undefined, betaConfiguration ?? undefined, betaOverrides ?? undefined, environment),
         };

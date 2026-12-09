@@ -46,6 +46,7 @@ import type {CardFeedForDisplay} from '@src/libs/CardFeedUtils';
 import {getCardDescriptionForSearchTable} from '@src/libs/CardUtils';
 import DateUtils from '@src/libs/DateUtils';
 import getTransactionFromTransactionListItem, {SEARCH_TRANSACTION_ROW_ONLY_FIELD_NAMES} from '@src/libs/getTransactionFromTransactionListItem';
+import {isSubmitterAndApprover} from '@src/libs/PolicyUtils';
 import * as ReportActionsUtils from '@src/libs/ReportActionsUtils';
 import {findSelfDMReportID} from '@src/libs/ReportUtils';
 import {getCustomColumns} from '@src/libs/SearchColumnsUtils';
@@ -12663,6 +12664,91 @@ describe('SearchUIUtils', () => {
 
             // Then it does, as a sort change does not make it another search
             expect(matchesChangedSort).toBe(true);
+        });
+    });
+
+    describe('My expenses visibility parity with isSubmitterAndApprover', () => {
+        const email = 'user@test.com';
+        const otherEmail = 'other@test.com';
+        const teamPolicy = (id: string, overrides: Partial<OnyxTypes.Policy> = {}): OnyxTypes.Policy => ({
+            ...createRandomPolicy(Number(id), CONST.POLICY.TYPE.TEAM),
+            id,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+            approver: undefined,
+            employeeList: {},
+            ...overrides,
+        });
+
+        // Onyx collections can hold a null entry at runtime even though the type does not allow it, and both implementations guard for it
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- This entry deliberately exercises the runtime guard for a null policy.
+        const nullPolicy = null as unknown as OnyxTypes.Policy;
+        const cases: Array<[string, OnyxCollection<OnyxTypes.Policy> | undefined, string | undefined]> = [
+            ['no policies', undefined, email],
+            ['an empty collection', {}, email],
+            ['a personal policy only', {p1: {...createRandomPolicy(1, CONST.POLICY.TYPE.PERSONAL), approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC, approver: email}}, email],
+            ['a team policy with optional approval', {p1: teamPolicy('1', {approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL, approver: email})}, email],
+            ['a team policy with basic approval where the user is the approver', {p1: teamPolicy('1', {approver: email})}, email],
+            ['a team policy with basic approval where another person is the approver', {p1: teamPolicy('1', {approver: otherEmail})}, email],
+            ['an approver through an employee submitsTo', {p1: teamPolicy('1', {employeeList: {[otherEmail]: {email: otherEmail, submitsTo: email}}})}, email],
+            ['an approver through an employee forwardsTo', {p1: teamPolicy('1', {employeeList: {[otherEmail]: {email: otherEmail, forwardsTo: email}}})}, email],
+            [
+                'a submitter on one workspace and the approver on another',
+                {p1: teamPolicy('1', {approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL}), p2: teamPolicy('2', {approver: email})},
+                email,
+            ],
+            ['a null entry next to a dual role policy', {p0: nullPolicy, p1: teamPolicy('1', {approver: email})}, email],
+            ['only a null entry', {p0: nullPolicy}, email],
+            [
+                'a corporate policy with advanced approval where an employee submitsTo the user',
+                {
+                    p1: {
+                        ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
+                        id: '1',
+                        approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                        approver: undefined,
+                        employeeList: {[otherEmail]: {email: otherEmail, submitsTo: email}},
+                    },
+                },
+                email,
+            ],
+            [
+                'a corporate policy with advanced approval where an employee forwardsTo the user',
+                {
+                    p1: {
+                        ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
+                        id: '1',
+                        approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                        approver: undefined,
+                        employeeList: {[otherEmail]: {email: otherEmail, forwardsTo: email}},
+                    },
+                },
+                email,
+            ],
+            [
+                'a corporate policy with advanced approval where the user is not an approver',
+                {
+                    p1: {
+                        ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
+                        id: '1',
+                        approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                        approver: otherEmail,
+                        employeeList: {[email]: {email, submitsTo: otherEmail}},
+                    },
+                },
+                email,
+            ],
+            ['an undefined email', {p1: teamPolicy('1', {approver: email})}, undefined],
+        ];
+
+        it.each(cases)('should show My expenses exactly when isSubmitterAndApprover is true for %s', (_name, policies, currentUserEmail) => {
+            // Given policies for a user, as the Submit and Approve rule and the seeded saved search cleanup see them
+            const expected = isSubmitterAndApprover(policies, currentUserEmail);
+
+            // When the suggested searches visibility is computed, which folds the same rule into its per policy loop
+            const {visibility} = SearchUIUtils.getSuggestedSearchesVisibility(currentUserEmail, {}, policies, undefined);
+
+            // Then both agree, otherwise the cleanup would delete the saved search of a user who does not see the fixed item or leave a duplicate
+            expect(visibility[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBe(expected);
         });
     });
 

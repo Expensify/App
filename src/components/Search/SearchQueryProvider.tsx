@@ -16,7 +16,6 @@ import {getSuggestedSearches, getSuggestedSearchesVisibility, omitFlatNavOnlySug
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {defaultExpensifyCardSelector} from '@src/selectors/Card';
-import {createIsSubmitterAndApproverSelector} from '@src/selectors/Policy';
 
 import type {NavigationState} from '@react-navigation/routers';
 
@@ -74,27 +73,36 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
 
     const {defaultCardFeed, activeExpensifyCardFeedID} = useCardFeedsForDisplay();
     const [defaultExpensifyCardID] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST, {selector: (card) => defaultExpensifyCardSelector(card)?.id});
-    const [shouldShowExpensifyCard = false] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
-        selector: (policies) => getSuggestedSearchesVisibility(email, {}, policies, undefined).shouldShowExpensifyCard,
+    const [suggestedSearchesFlags] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
+        selector: (policies) => {
+            const {visibility, shouldShowExpensifyCard: shouldShowCard} = getSuggestedSearchesVisibility(email, {}, policies, undefined);
+            return {shouldShowExpensifyCard: shouldShowCard, isSubmitterAndApprover: visibility[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]};
+        },
     });
+    const shouldShowExpensifyCard = suggestedSearchesFlags?.shouldShowExpensifyCard ?? false;
+    const [hasFreshSearchPageData = false] = useOnyx(ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA);
+    const isSubmitterAndApproverUser = suggestedSearchesFlags?.isSubmitterAndApprover;
     const defaultCardFeedID = defaultCardFeed?.id;
-    const {isBetaEnabled} = usePermissions();
-    const [isSubmitterAndApproverUser] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: createIsSubmitterAndApproverSelector(email)});
+    const {isBetaEnabledOrUnknown} = usePermissions();
     const allSuggestedSearches = getSuggestedSearches(accountID, defaultCardFeedID ?? defaultExpensifyCardID, shouldShowExpensifyCard, activeExpensifyCardFeedID);
-    const isFlatNavEnabled = isBetaEnabled(CONST.BETAS.FLAT_NAV);
+    // Unknown betas keep My expenses, so a My expenses link opened meanwhile doesn't get the Expenses key for good
+    const isFlatNavEnabled = isBetaEnabledOrUnknown(CONST.BETAS.FLAT_NAV);
     let suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>> = allSuggestedSearches;
-    if (!isFlatNavEnabled) {
+    if (isFlatNavEnabled === false) {
         suggestedSearches = omitFlatNavOnlySuggestedSearches(allSuggestedSearches, FLAT_NAV_ONLY_SEARCH_KEYS);
-    } else if (isSubmitterAndApproverUser === false) {
-        // Without the dual role the user keeps the saved search of this name, and a query that matches the search must resolve to that one.
-        // While the role is still loading My expenses stays, so a query of the user opened by then isn't given the Expenses key for good.
+    } else if (isSubmitterAndApproverUser === false && hasFreshSearchPageData) {
+        // Cached policies, or the workspaces OpenApp sends without their members, can wrongly show no dual role. Pruning then would move a My expenses link to another key for good,
+        // so prune only once OpenSearchPage (all workspaces with members) has returned. Pruning later is safe: a key that no longer exists is re-derived from the query.
         suggestedSearches = omitFlatNavOnlySuggestedSearches(allSuggestedSearches, new Set([CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]));
     }
 
     const currentSearchHash = currentSearchQueryJSON?.hash ?? -1;
     const currentSimilarSearchHash = currentSearchQueryJSON?.similarSearchHash ?? -1;
 
-    const {currentSearchKey, currentDefaultSearchQueryJSON, getSearchKeyForQuery} = useSearchKeyParam(currentSearchQueryJSON, suggestedSearches);
+    const {currentSearchKey, currentDefaultSearchQueryJSON, getSearchKeyForQuery} = useSearchKeyParam(currentSearchQueryJSON, suggestedSearches, {
+        // A false role may still be stale. A My expenses link keeps its key, but a plain query isn't resolved to it, as that would show a tab for a search the user may not have.
+        shouldResolveMyExpensesFromQuery: isSubmitterAndApproverUser !== false,
+    });
     const currentDefaultSearchQueryFilterKeys = new Set(currentDefaultSearchQueryJSON?.flatFilters.map((filter) => filter.key));
 
     const [shouldResetSearchQuery, setShouldResetSearchQuery] = useState(false);

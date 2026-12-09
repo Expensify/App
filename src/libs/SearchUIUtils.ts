@@ -165,6 +165,7 @@ import {
     hasDynamicExternalWorkflow,
     isArchivedOrPendingDeletePolicy,
     isControlPolicy,
+    hasApprovalFlow,
     isGroupPolicy,
     isPaidGroupPolicy,
     getPolicyRole,
@@ -173,7 +174,6 @@ import {
     isPolicyPayer,
     isPreferredExporter,
     isSubmitPolicy,
-    isSubmitterAndApprover,
     isWorkspaceProvisionedForTravel,
 } from './PolicyUtils';
 import {
@@ -884,6 +884,8 @@ function getSuggestedSearchesVisibility(
     let hasEligibleGroupPolicies = false;
     let shouldShowSpendOverTimeSuggestion = false;
     let shouldShowTripsSuggestion = false;
+    let isSubmitter = false;
+    let isApprover = false;
 
     const hasCardFeed = Object.values(cardFeedsByPolicy ?? {}).some((feeds) => feeds.length > 0);
     const hasAnyPolicyWithWorkflowsEnabled = Object.values(policies ?? {}).some((policy) => policy?.areWorkflowsEnabled);
@@ -934,6 +936,10 @@ function getSuggestedSearchesVisibility(
             arePolicyRulesEnabled(policy, policy.id ? policyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy.id}`] : undefined) &&
             memberCount >= 2;
 
+        // Same rule as isSubmitterAndApprover, folded into this loop so the policies are not scanned a second time.
+        // Both use hasApprovalFlow and a test keeps their results equal, so change them together.
+        isSubmitter ||= isGroupPolicyEligible;
+        isApprover ||= hasApprovalFlow(policy) && isUserApprover;
         shouldShowSubmitSuggestion ||= isEligibleForSubmitSuggestion;
         shouldShowPaySuggestion ||= isEligibleForPaySuggestion;
         shouldShowApproveSuggestion ||= isPolicyEligibleForApproveSuggestion;
@@ -961,7 +967,7 @@ function getSuggestedSearchesVisibility(
         visibility: {
             [CONST.SEARCH.SEARCH_KEYS.EXPENSES]: true,
             // The same users the saved search of this name was seeded for
-            [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]: isSubmitterAndApprover(policies, currentUserEmail),
+            [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]: isSubmitter && isApprover,
             [CONST.SEARCH.SEARCH_KEYS.REPORTS]: true,
             [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: shouldShowSubmitSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.PAY]: shouldShowPaySuggestion,
