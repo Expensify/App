@@ -2513,15 +2513,18 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 expect(parameters).toMatchObject({iouReportID: billReport.reportID});
                 expect(parameters).not.toHaveProperty('chatReportID');
 
-                // And a failed cancellation restores the bill's state as well as its status
-                const reportRollback = getRequiredOnyxUpdate(
-                    getRequiredWriteCall(writeSpy.mock.calls, 0)[2],
-                    'failureData',
-                    `${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`,
-                    Onyx.METHOD.MERGE,
-                    true,
-                ).value;
-                expect(reportRollback).toMatchObject({stateNum: billReport.stateNum, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED});
+                // And pendingFields.reimbursed stays set until the cancellation succeeds or fails
+                const onyxData = getRequiredWriteCall(writeSpy.mock.calls, 0)[2];
+                const optimisticReport = getRequiredOnyxUpdate(onyxData, 'optimisticData', `${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`, Onyx.METHOD.MERGE, true).value;
+                const successReport = getRequiredOnyxUpdate(onyxData, 'successData', `${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`, Onyx.METHOD.MERGE, true).value;
+                const reportRollback = getRequiredOnyxUpdate(onyxData, 'failureData', `${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`, Onyx.METHOD.MERGE, true).value;
+                expect(optimisticReport).toMatchObject({pendingFields: {reimbursed: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}});
+                expect(successReport).toMatchObject({pendingFields: {reimbursed: null}});
+                expect(reportRollback).toMatchObject({
+                    stateNum: billReport.stateNum,
+                    statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+                    pendingFields: {reimbursed: null},
+                });
             } finally {
                 writeSpy.mockRestore();
             }

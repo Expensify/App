@@ -164,4 +164,31 @@ describe('useLifecycleActions', () => {
         // Then only the bill's payment is canceled, because an expense report needs its chat report to cancel the payment
         expect(jest.mocked(cancelPayment).mock.calls.length > 0).toBe(shouldCancel);
     });
+
+    it('disables Cancel payment while a payment or cancellation request is pending', async () => {
+        // Given a paid bill with a pending reimbursement request
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.BILL,
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+            pendingFields: {reimbursed: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+        });
+        await waitForBatchedUpdates();
+
+        // When the lifecycle actions are built
+        const {result} = renderHook(() =>
+            useLifecycleActions({
+                reportID: REPORT_ID,
+                startApprovedAnimation: jest.fn(),
+                startAnimation: jest.fn(),
+                startSubmittingAnimation: jest.fn(),
+                onHoldMenuOpen: jest.fn(),
+            }),
+        );
+        await waitForBatchedUpdates();
+
+        // Then Cancel payment is disabled until the pending request settles
+        expect(result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT].disabled).toBe(true);
+    });
 });

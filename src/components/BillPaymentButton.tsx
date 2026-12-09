@@ -4,6 +4,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -42,25 +43,32 @@ type BillPaymentButtonProps = {
 };
 
 /**
- * An ACH payment debits the payer's account in USD, so only open USD accounts that allow debits can pay. The
- * Expensify Card settlement account only settles card spend.
+ * An ACH bill payment moves USD between US bank accounts from a verified business bank account. The Expensify Card
+ * settlement account only settles card spend.
  */
 function payableBankAccountsSelector(bankAccounts: OnyxEntry<BankAccountList>): BankAccountList {
     return Object.fromEntries(
-        Object.entries(bankAccounts ?? {}).filter(
-            ([, bank]) =>
-                bank.accountData?.allowDebit &&
+        Object.entries(bankAccounts ?? {}).filter(([, bank]) => {
+            // Legacy US accounts can omit the country, and some accounts store it only on bankCountry.
+            const bankCountry = bank.accountData?.additionalData?.country || bank.bankCountry || CONST.COUNTRY.US;
+            return (
+                bank.accountData?.type === CONST.BANK_ACCOUNT.TYPE.BUSINESS &&
+                bank.accountData.allowDebit &&
                 bank.accountData.state === CONST.BANK_ACCOUNT.STATE.OPEN &&
+                bank.accountData.riskChecked &&
                 bank.bankCurrency === CONST.CURRENCY.USD &&
+                bankCountry === CONST.COUNTRY.US &&
                 !bank.isExpensifyCardSettlementAccount &&
-                !bank.accountData?.isExpensifyCardSettlementAccount &&
-                !!bank.methodID,
-        ),
+                !bank.accountData.isExpensifyCardSettlementAccount &&
+                !!bank.methodID
+            );
+        }),
     );
 }
 
 function BillPaymentButton({report, isDisabled = false}: BillPaymentButtonProps) {
     const {translate} = useLocalize();
+    const {isOffline} = useNetwork();
     const styles = useThemeStyles();
     const icons = useMemoizedLazyExpensifyIcons(['Bank', 'CheckCircle']);
     const {convertToDisplayString, getCurrencyDecimals} = useCurrencyListActions();
@@ -183,7 +191,7 @@ function BillPaymentButton({report, isDisabled = false}: BillPaymentButtonProps)
                 isSplitButton={false}
                 shouldAlwaysShowDropdownMenu
                 isDisabled={isDisabled || !!report?.pendingFields?.reimbursed}
-                isLoading={!!report?.pendingFields?.reimbursed}
+                isLoading={!isOffline && !!report?.pendingFields?.reimbursed}
                 sentryLabel={CONST.SENTRY_LABEL.REPORT.PAY_BILL_BUTTON}
                 // shouldAlwaysShowDropdownMenu opens the menu on every press, so the button has no action of its own
                 onPress={() => {}}

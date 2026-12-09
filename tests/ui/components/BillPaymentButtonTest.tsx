@@ -63,8 +63,9 @@ const businessBankAccount: BankAccountList = {
         methodID: 7992,
         title: 'Citibank',
         bankCurrency: CONST.CURRENCY.USD,
+        bankCountry: CONST.COUNTRY.US,
         accountType: CONST.PAYMENT_METHODS.PERSONAL_BANK_ACCOUNT,
-        accountData: {bankAccountID: 7992, allowDebit: true, state: CONST.BANK_ACCOUNT.STATE.OPEN, accountNumber: '0000007992', type: CONST.BANK_ACCOUNT.TYPE.BUSINESS},
+        accountData: {bankAccountID: 7992, allowDebit: true, riskChecked: true, state: CONST.BANK_ACCOUNT.STATE.OPEN, accountNumber: '0000007992', type: CONST.BANK_ACCOUNT.TYPE.BUSINESS},
     }),
 };
 
@@ -77,7 +78,7 @@ async function renderOptions(report: Report) {
     await waitForBatchedUpdates();
     const props = jest.mocked(ButtonWithDropdownMenu).mock.calls.at(-1)?.at(0);
     const options = props?.options ?? [];
-    return {customText: props?.customText, texts: options.map((option) => option.text), options};
+    return {customText: props?.customText, isDisabled: props?.isDisabled, isLoading: props?.isLoading, texts: options.map((option) => option.text), options};
 }
 
 describe('BillPaymentButton', () => {
@@ -128,6 +129,45 @@ describe('BillPaymentButton', () => {
 
         // Then the settlement account isn't a payment source, so the payer starts adding a business bank account instead
         expect(texts).toEqual(['Pay with business account', 'Mark as paid']);
+    });
+
+    it.each([
+        ['held outside the US in bankCountry', {bankCountry: CONST.COUNTRY.GB}],
+        ['held outside the US in additionalData', {accountData: {...businessBankAccount['7992'].accountData, additionalData: {country: CONST.COUNTRY.CA}}}],
+        ['a personal account', {accountData: {...businessBankAccount['7992'].accountData, type: CONST.BANK_ACCOUNT.TYPE.PERSONAL}}],
+        ['not risk checked', {accountData: {...businessBankAccount['7992'].accountData, riskChecked: false}}],
+    ])('does not offer a USD bank account that is %s', async (_, overrides) => {
+        // Given a USD bank account that fails Auth ACH eligibility checks
+        const ineligibleAccount = {...businessBankAccount['7992'], ...overrides};
+        await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {
+            // eslint-disable-next-line @typescript-eslint/naming-convention -- Bank account lists are keyed by bankAccountID
+            '7992': ineligibleAccount,
+        });
+
+        // When the Pay button renders for a USD bill
+        const {texts} = await renderOptions(makeBill(CONST.CURRENCY.USD));
+
+        // Then the ineligible account is omitted and the payer still sees the setup option
+        expect(texts).toEqual(['Pay with business account', 'Mark as paid']);
+    });
+
+    it('disables Pay while a payment or cancellation is pending and omits the spinner while offline', async () => {
+        // Given a USD bill with a pending reimbursement change
+        const pendingBill = createMock<Report>({
+            ...makeBill(CONST.CURRENCY.USD),
+            pendingFields: {reimbursed: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+        });
+
+        // When the Pay button renders online and then offline
+        const onlineResult = await renderOptions(pendingBill);
+        await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+        const offlineResult = await renderOptions(pendingBill);
+
+        // Then Pay is disabled in both states, and only shows a loading spinner while online
+        expect(onlineResult.isDisabled).toBe(true);
+        expect(onlineResult.isLoading).toBe(true);
+        expect(offlineResult.isDisabled).toBe(true);
+        expect(offlineResult.isLoading).toBe(false);
     });
 
     it('only offers Mark as paid on a bill that is not in USD', async () => {

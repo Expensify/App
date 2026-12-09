@@ -791,6 +791,7 @@ function cancelPayment(
                 isCancelledIOU: true,
                 nextStep: optimisticNextStep,
                 pendingFields: {
+                    reimbursed: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                     nextStep: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                 },
             },
@@ -818,6 +819,7 @@ function cancelPayment(
             key: `${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`,
             value: {
                 pendingFields: {
+                    reimbursed: null,
                     nextStep: null,
                 },
             },
@@ -855,6 +857,7 @@ function cancelPayment(
                 isCancelledIOU: false,
                 nextStep: expenseReport.nextStep ?? null,
                 pendingFields: {
+                    reimbursed: null,
                     nextStep: null,
                 },
             },

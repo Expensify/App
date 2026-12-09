@@ -549,6 +549,11 @@ function isCancelPaymentAction(
         return false;
     }
 
+    // Auth clears the optimistic Pay action when it queues a bill payment, so use its cancellation flag directly.
+    if (isBillReport(report) && report.isWaitingOnBankAccount) {
+        return !!report.canCancelReimbursement;
+    }
+
     if (isExpenseReportUtils(report) && canSubmitterUndoPaymentReceived(report, policy, currentAccountID)) {
         return true;
     }

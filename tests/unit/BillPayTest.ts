@@ -450,6 +450,40 @@ describe('Bill Pay', () => {
         expect(actions).not.toContain(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT);
     });
 
+    it('uses canCancelReimbursement directly when a bill waits on the vendor bank account', () => {
+        // Given a bill waiting on the vendor bank account after Auth cleared the optimistic Pay action, viewed by a bill owner who is not a policy payer
+        const waitingBill: Report = {
+            ...approvedBill,
+            ownerAccountID: accountID,
+            isWaitingOnBankAccount: true,
+        };
+        const memberPolicy: Policy = {...policy, role: CONST.POLICY.ROLE.USER, reimburser: 'reimburser@example.com'};
+        const getMemberActions = (report: Report) =>
+            getSecondaryReportActions({
+                currentUserLogin: email,
+                currentUserAccountID: accountID,
+                submitterLogin: email,
+                managerLogin: undefined,
+                report,
+                chatReport: undefined,
+                reportTransactions: [createTransaction(report)],
+                originalTransaction: undefined,
+                violations: {},
+                bankAccountList: {},
+                policy: memberPolicy,
+                reportActions: [createIOUAction(report)],
+                policies: {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: memberPolicy},
+                policyApprovalRules: undefined,
+                rules: undefined,
+                cardList: undefined,
+            });
+
+        // When the bill owner opens the More menu before and after Auth allows cancellation
+        // Then Cancel payment follows Auth canCancelReimbursement directly
+        expect(getMemberActions({...waitingBill, canCancelReimbursement: true})).toContain(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT);
+        expect(getMemberActions({...waitingBill, canCancelReimbursement: false})).not.toContain(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT);
+    });
+
     it('hides Reject on a submitted bill', () => {
         // Given a submitted bill and an expense report in the same state, both waiting on the current user's approval
         // When the approver checks whether they can reject them
