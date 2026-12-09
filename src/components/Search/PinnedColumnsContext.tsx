@@ -115,7 +115,7 @@ function usePinnedColumnSplit<Column>({columns, getColumnName, edgeInset, hasChe
  * Error line style while pins hold, else `undefined`. Ends at the group's edge with its border.
  *
  * @param rowPaddingHorizontal Row padding, the same `edgeInset` the row's group covers.
- * @param isSelected Row is selected, so the border matches the group's.
+ * @param isSelected Row is selected, so the line's right border uses `borderSelected`, like the group's, and stays visible on the selected background.
  */
 function usePinnedLineStyle(rowPaddingHorizontal: number, isSelected?: boolean): ViewStyle | undefined {
     const StyleUtils = useStyleUtils();
