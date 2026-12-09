@@ -41,5 +41,4 @@ function setTableColumns(tableID: WorkspaceCustomColumnsTableID, columns: string
     write(WRITE_COMMANDS.SET_TABLE_COLUMNS, {table: tableID, columns: JSON.stringify(columns)}, {optimisticData, failureData});
 }
 
-// eslint-disable-next-line import/prefer-default-export -- the action file for one NVP, with room for more table actions
-export {setTableColumns};
+export default setTableColumns;

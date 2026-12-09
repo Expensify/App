@@ -58,7 +58,7 @@ type ColumnsSettingsListProps<TColumnID extends string> = {
     /** Columns that cannot be deselected by the user */
     requiredColumns: Set<TColumnID>;
 
-    /** Returns a column's translated label. The search input matches it too. */
+    /** Returns a column's translated label */
     getColumnLabel: (columnID: TColumnID) => string;
 
     /** The active group-by field (e.g. category, tag) */

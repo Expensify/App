@@ -1,5 +1,3 @@
-/** Helpers for workspace tables whose columns each user can choose */
-
 type VisibleTableColumnsParams<TColumn extends string> = {
     /** Columns the workspace supports in their default order */
     availableColumns: TColumn[];
@@ -41,11 +39,10 @@ function getVisibleTableColumns<TColumn extends string>({availableColumns, defau
 }
 
 /**
- * Returns the columns to save, or undefined when the pick matches what the table shows. Saving an unchanged pick would
- * stop default columns from following the data, such as a custom field that appears once a member has a value.
- * Saved columns this workspace doesn't offer are kept for other workspaces, each after the column it followed.
+ * Returns the columns to save, or undefined when the user changed nothing.
+ * It keeps previously saved columns that this workspace doesn't offer, since other workspaces may offer them.
  *
- * @param currentColumns - what the table shows
+ * @param currentColumns - what the table already shows
  */
 function getTableColumnsToSave(
     selectedColumns: readonly string[],

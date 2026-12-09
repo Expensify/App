@@ -65,7 +65,7 @@ type WorkspaceMembersTableProps = {
     canSelectMembers: boolean;
     selectedKeys: string[];
 
-    /** Columns the wide layout shows. They also set the Sort by options on every layout. */
+    /** Columns the wide layout shows */
     visibleColumns: WorkspaceMembersColumn[];
 
     shouldUseOrdinalApproverLabel: boolean;

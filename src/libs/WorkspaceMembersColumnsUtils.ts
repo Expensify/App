@@ -1,4 +1,3 @@
-/** Columns the workspace Members table offers and shows by default */
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
 import CONST from '@src/CONST';
@@ -50,6 +49,7 @@ function getWorkspaceMembersColumnLabel(
     shouldUseOrdinalApproverLabel: boolean,
 ): string {
     if (column === CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.APPROVER) {
+        // One header for the whole table. It follows the deepest workflow in the workspace.
         return getFirstApproverLabel(shouldUseOrdinalApproverLabel, translate, toLocaleOrdinalWithWords);
     }
     return translate(WORKSPACE_MEMBERS_COLUMN_TRANSLATION_KEYS[column]);

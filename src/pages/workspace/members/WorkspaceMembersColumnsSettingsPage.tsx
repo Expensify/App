@@ -1,4 +1,3 @@
-/** Columns settings page for the workspace Members table */
 import ColumnsSettingsList from '@components/ColumnsSettingsList';
 
 import useApprovalWorkflows from '@hooks/useApprovalWorkflows';
@@ -43,7 +42,6 @@ function WorkspaceMembersColumnsSettingsPage({route}: WorkspaceMembersColumnsSet
     const availableColumns = getAvailableWorkspaceMembersColumns(columnsParams);
     // Only the wide layout offers this page, so use the wide table's defaults
     const defaultColumns = getDefaultWorkspaceMembersColumns(columnsParams, {shouldUseNarrowLayout: false, isMediumScreenWidth: false});
-
     const visibleColumns = getVisibleTableColumns({availableColumns, defaultColumns, requiredColumns: WORKSPACE_MEMBERS_REQUIRED_COLUMNS, savedColumns, isWideLayout: true});
 
     return (
