@@ -37,6 +37,10 @@ jest.mock('@hooks/useOnyx', () => jest.fn());
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 jest.mock('@hooks/usePaginatedReportActions', () => jest.fn());
 jest.mock('@hooks/useReportTransactionsCollection', () => jest.fn());
+jest.mock('@react-navigation/native', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@react-navigation/native'),
+    useRoute: () => ({key: 'route-key', name: 'route', params: {}}),
+}));
 jest.mock('@hooks/useInFlightRequests', () => ({
     useIsAppLoadPending: jest.fn(),
     useIsReportLoadPending: jest.fn(),

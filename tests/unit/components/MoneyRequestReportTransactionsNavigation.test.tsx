@@ -110,6 +110,9 @@ jest.mock('@react-navigation/native', () => ({
     useIsFocused: () => true,
 }));
 
+// The Home review content swap reads the screen's route, and these tests render the arrows outside a navigator.
+jest.mock('@hooks/usePlayHomeTodoContentSwap', () => () => jest.fn());
+
 type ReactActual = {createElement: typeof React.createElement; Fragment: typeof React.Fragment};
 type ReactNativeActual = {
     Pressable: React.ComponentType<{testID?: string; accessibilityState?: {disabled?: boolean}; onPress?: () => void}>;
@@ -166,7 +169,9 @@ jest.mock('@libs/actions/Report', () => ({
 }));
 
 jest.mock('@libs/actions/TransactionThreadNavigation', () => ({
+    CAROUSEL_SOURCE: jest.requireActual<{CAROUSEL_SOURCE: unknown}>('@libs/actions/TransactionThreadNavigation').CAROUSEL_SOURCE,
     clearActiveTransactionIDs: jest.fn(),
+    getActiveTransactionIDs: jest.fn(() => ({})),
 }));
 
 jest.mock('@libs/TransactionThreadNavigationUtils', () => ({
