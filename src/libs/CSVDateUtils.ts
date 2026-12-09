@@ -83,16 +83,21 @@ function parseCSVDateValue(input: string, shouldOnlyValidateCalendar = false): s
     }
 
     // Native month-name formats extend beyond CSV_DATE_FORMATS. Check rollover on the date alone so time zones cannot change its month.
-    const dateWithoutWeekday = trimmedInput.replace(/^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+/i, '');
+    const dateWithoutWeekday = trimmedInput
+        .replace(/^(?:monday|mon|mo|tuesday|tues|tue|tu|wednesday|wed|we|thursday|thurs|thur|thu|th|friday|fri|fr|saturday|sat|sa|sunday|sun|su)(?=[.,\s])\.?,?\s*/i, '')
+        .replaceAll(/(\d{1,2})(?:st|nd|rd|th)\b/gi, '$1');
     const monthNameDate =
         dateWithoutWeekday.match(/^(?:\d{1,4}[\s,./-]*)?[a-z]+\.?[\s,./-]*\d{1,4}(?:[\s,./-]+\d{1,4})?(?![\d:])/i)?.[0] ??
         dateWithoutWeekday.match(/^\d{1,4}[\s,./-]+\d{1,4}[\s,./-]+[a-z]+(?=\W|$)/i)?.[0];
     const monthNameNumbers = monthNameDate?.match(/\d+/g) ?? [];
     // Preserve native month/year dates such as "March 2032", where the lone number cannot be a day.
-    // Later digits may supply a day or time, so those inputs still need rollover validation.
-    const isMonthAndYear = monthNameNumbers.length === 1 && Number(monthNameNumbers[0]) > 31 && !/\d/.test(dateWithoutWeekday.slice(monthNameDate?.length));
-    if (monthNameDate && !isMonthAndYear) {
-        const monthName = monthNameDate.match(/[a-z]+/i)?.[0] ?? '';
+    // A trailing clock does not add a day to a month/year date.
+    const remainingDate = dateWithoutWeekday.slice(monthNameDate?.length).replace(/^\s+\d{1,2}:\d{2}.*$/, '');
+    const isMonthAndYear = monthNameNumbers.length === 1 && Number(monthNameNumbers[0]) > 31 && !/\d/.test(remainingDate);
+    const monthName = (monthNameDate?.match(/[a-z]+/i)?.[0] ?? '').replace(/^sept$/i, 'Sep');
+    // Unrecognized month names remain the backend's responsibility for company-card imports.
+    const isEnglishMonth = (['wide', 'abbreviated'] as const).some((width) => enUS.match.month(monthName, {width})?.rest === '');
+    if (monthNameDate && isEnglishMonth && !isMonthAndYear) {
         const [firstNumber = '', lastNumber] = monthNameNumbers;
         const nativeDate = new Date(trimmedInput);
         // Keep the legacy date-prefix fallback when the full timestamp is unreadable.

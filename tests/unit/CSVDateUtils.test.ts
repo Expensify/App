@@ -1,6 +1,14 @@
 import parseCSVDate, {hasInvalidCSVCalendarDate} from '@libs/CSVDateUtils';
 
 describe('CSVDateUtils', () => {
+    it.each(['15 Okt 2024', '15 Mai 2024', '15 Okt. 2024', 'Q1 2024'])('leaves %s to company-card backend validation', (input) => {
+        // Given an unrecognized month or non-date label that was previously sent unchanged.
+        // When the company-card guard checks only recognized impossible calendar dates.
+        const isInvalid = hasInvalidCSVCalendarDate(input);
+        // Then a local parser limitation does not reject the entire upload.
+        expect(isInvalid).toBe(false);
+    });
+
     it('leaves unrecognized company-card formats to backend validation', () => {
         // Given formats that the native engine may not support, backend validation must remain reachable.
         const dates = ['unrecognized format', 'Thu Feb 29 13:00:00 2024', 'Feb 28 2026 23:30:00 GMT-1200'];
@@ -11,6 +19,37 @@ describe('CSVDateUtils', () => {
         expect(hasInvalidCSVCalendarDate('Mon Feb 30 2026 12:00:00 GMT+0000')).toBe(true);
     });
     describe('parseCSVDate', () => {
+        it.each([
+            ['Tue. 28 Feb 2026', '2026-02-28'],
+            ['Sa 28 Feb 2026', '2026-02-28'],
+            ['Mo 2 Mar 2026', '2026-03-02'],
+            ['Jan 2026 10:00', '2026-01-01'],
+            ['March 2026 00:00:00', '2026-03-01'],
+            ['Feb 29th 2024', '2024-02-29'],
+            ['Thursday, February 29th, 2024', '2024-02-29'],
+            ['Tues. 28 Feb 2026', '2026-02-28'],
+            ['Thurs., 28 Feb 2026', '2026-02-28'],
+            ['Sept 28, 2026', '2026-09-28'],
+        ])('preserves the valid calendar date in %s', (input, expected) => {
+            // Given valid legacy weekday, month/year or ordinal-day input.
+            // When parsing it and checking whether a company-card file must be rejected.
+            const date = parseCSVDate(input);
+            const isInvalid = hasInvalidCSVCalendarDate(input);
+            // Then valid rows are retained rather than skipped or causing the whole file to fail.
+            expect(date).toBe(expected);
+            expect(isInvalid).toBe(false);
+        });
+
+        it.each(['Feb 29th 2026', 'February 30th 2026', 'Sept 31, 2026', 'Tues. 30 Feb 2026', 'Thurs., 30 Feb 2026'])('rejects impossible dates in %s', (input) => {
+            // Given the same legacy syntax with an impossible calendar day.
+            // When checking both personal and company-card date validation.
+            const date = parseCSVDate(input);
+            const isInvalid = hasInvalidCSVCalendarDate(input);
+            // Then syntax normalization cannot allow rollover into another month.
+            expect(date).toBeNull();
+            expect(isInvalid).toBe(true);
+        });
+
         it('parses common date formats to yyyy-MM-dd', () => {
             // `2024-01-15` is the canary for the UTC-midnight regression: a buggy
             // implementation that runs `new Date('2024-01-15')` before the explicit
