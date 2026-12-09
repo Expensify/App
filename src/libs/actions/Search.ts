@@ -2618,10 +2618,6 @@ function queueExportSearchItemsToCSV({
     exportColumnLabels,
     exportName,
     isGroupsOnly,
-    exportMode,
-    entryIDs,
-    feedCountry,
-    policyID,
 }: ExportSearchItemsToCSVParams): string {
     const exportID = rand64();
     const onyxKey = `${ONYXKEYS.COLLECTION.EXPORT_DOWNLOAD}${exportID}` as const;
@@ -2658,9 +2654,6 @@ function queueExportSearchItemsToCSV({
         exportName,
         exportID,
         isGroupsOnly,
-        ...(exportMode === CONST.EXPORT_MODE.EXPENSIFY_CARD_SETTLEMENTS
-            ? {exportMode, entryIDs: entryIDs ?? [], ...(feedCountry ? {feedCountry} : {}), ...(policyID ? {policyID} : {})}
-            : {}),
     };
 
     markExportInitiatedLocally(exportID);

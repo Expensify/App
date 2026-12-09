@@ -2815,6 +2815,20 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 addSeparatorBefore: true,
             });
 
+            if (isGroupedSearch) {
+                exportOptions.push({
+                    text: translate('export.currentViewGroupsOnly'),
+                    value: CONST.SEARCH.BULK_ACTION_TYPES.EXPORT,
+                    sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_EXPORT_MENU.CURRENT_VIEW_GROUPS_ONLY,
+                    icon: expensifyIcons.Table,
+                    onSelected: () => {
+                        handleExportCurrentView(true);
+                    },
+                    shouldCloseModalOnSelect: true,
+                    shouldCallAfterModalHide: true,
+                });
+            }
+
             // The settlement CSV is a strict whole-settlement export, offered only for an explicit selection of eligible settlements.
             if (expensifyCardStatementSelection && !areAllMatchingItemsSelected) {
                 exportOptions.push({
@@ -2824,20 +2838,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     icon: expensifyIcons.Table,
                     onSelected: () => {
                         exportExpensifyCardSettlementsCSV();
-                    },
-                    shouldCloseModalOnSelect: true,
-                    shouldCallAfterModalHide: true,
-                });
-            }
-
-            if (isGroupedSearch) {
-                exportOptions.push({
-                    text: translate('export.currentViewGroupsOnly'),
-                    value: CONST.SEARCH.BULK_ACTION_TYPES.EXPORT,
-                    sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_EXPORT_MENU.CURRENT_VIEW_GROUPS_ONLY,
-                    icon: expensifyIcons.Table,
-                    onSelected: () => {
-                        handleExportCurrentView(true);
                     },
                     shouldCloseModalOnSelect: true,
                     shouldCallAfterModalHide: true,
