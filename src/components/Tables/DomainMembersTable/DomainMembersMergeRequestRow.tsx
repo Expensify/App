@@ -65,7 +65,7 @@ export default function DomainMembersMergeRequestRow({item, rowIndex, shouldUseN
 
     return (
         <Table.Row
-            interactive={false}
+            interactive
             rowIndex={rowIndex}
             accessibilityLabel={accessibilityLabel}
             sentryLabel={CONST.SENTRY_LABEL.DOMAIN.MEMBERS.MERGE_REQUEST_ROW}

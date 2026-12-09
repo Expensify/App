@@ -57,7 +57,7 @@ import {
     memberPendingActionSelector,
     selectSecurityGroupForAccount,
 } from '@selectors/Domain';
-import React, {useState} from 'react';
+import {useState} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
