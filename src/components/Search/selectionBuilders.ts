@@ -1430,7 +1430,6 @@ export {
     getSelectedGroupKeys,
     getSearchGroupCountByKey,
     getClaimedGroupKeys,
-    getGroupCheckCount,
     getOtherGroupChecksExcept,
     getSharedGroupKeysLookup,
     getOtherGroupChecksField,
