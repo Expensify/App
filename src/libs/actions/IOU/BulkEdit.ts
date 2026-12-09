@@ -369,8 +369,9 @@ function updateMultipleMoneyRequests({
             // Use the editable amount for tax even if it matched the current value and was omitted from the update.
             const effectiveAmount = Math.abs(editableAmount ?? getAmount(transaction));
             const taxAmount = convertToBackendAmount(calculateTaxAmount(taxValue, effectiveAmount, decimals));
-            // The server gives a currency change sent without a tax rate the new currency's default rate, so a picked rate is
-            // sent along with the currency even when the expense already has it. The currency is only in the changes when it differs.
+            // When the server receives a currency change with no tax rate, it applies the new currency's default rate.
+            // So if a rate was picked, send it alongside the currency even when the expense already has that rate.
+            // The currency is only in the changes when it differs from the expense's current one.
             if (transactionChanges.currency) {
                 transactionChanges.taxCode = changes.taxCode;
                 transactionChanges.taxValue = taxValue;

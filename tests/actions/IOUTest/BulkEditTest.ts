@@ -2127,13 +2127,14 @@ describe('actions/IOU/BulkEdit', () => {
                 amount: -1000,
                 currency: CONST.CURRENCY.USD,
                 taxCode,
+                taxValue: '0%',
                 taxAmount: 0,
             };
             const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockImplementation((...args: unknown[]) => {
                 const [options] = args;
                 return canEditTaxRate || !isObject(options) || options.fieldToEdit !== CONST.EDIT_REQUEST_FIELD.TAX_RATE;
             });
-            // eslint-disable-next-line rulesdir/no-multiple-api-calls
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to assert exactly one command and its incremental payload.
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             // When the expense is bulk edited with a currency and, in some cases, the exempt rate it already has
@@ -2166,9 +2167,7 @@ describe('actions/IOU/BulkEdit', () => {
             expect(updates.currency).toBe(currency === CONST.CURRENCY.USD ? undefined : currency);
             expect(updates.taxCode).toBe(shouldSendTaxRate ? taxCode : undefined);
             expect(updates.taxAmount).toBe(shouldSendTaxRate ? 0 : undefined);
-            if (shouldSendTaxRate) {
-                expect(updates.taxValue).toBe('0%');
-            }
+            expect(updates.taxValue).toBe(shouldSendTaxRate ? '0%' : undefined);
         });
 
         it('recalculates taxAmount when bulk-editing only amount on a taxed expense', () => {
