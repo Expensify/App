@@ -13,7 +13,6 @@
  * </FormSection>
  * ```
  */
-import Divider from '@components/Divider';
 import Text from '@components/Text';
 
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -50,7 +49,7 @@ function FormSection({title, children, shouldShowDivider = true}: FormSectionPro
     return (
         <View>
             {/* The form's own padding already insets the fields, so the line spans their width instead of adding its side inset */}
-            {shouldShowDivider && <Divider style={[styles.mh0, formSpacingStyles.sectionDivider]} />}
+            {shouldShowDivider && <View style={[styles.dividerLine, styles.mh0, formSpacingStyles.sectionDivider]} />}
             <Text
                 variant="labelStrong"
                 style={formSpacingStyles.sectionLabel}
