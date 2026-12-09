@@ -73,12 +73,6 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
         searchKeys: [CONST.SEARCH.SEARCH_KEYS.REPORTS, CONST.SEARCH.SEARCH_KEYS.SUBMIT, CONST.SEARCH.SEARCH_KEYS.APPROVE, CONST.SEARCH.SEARCH_KEYS.PAY],
     },
     {
-        id: FLAT_NAV.SECTION.ACCOUNTING,
-        translationPath: 'search.tabs.accounting',
-        iconName: 'Book',
-        searchKeys: ACCOUNTING_SUBTAB_DEFINITIONS.flatMap((definition) => definition.searchKeys),
-    },
-    {
         id: FLAT_NAV.SECTION.TRAVEL,
         translationPath: 'search.tabs.travel',
         iconName: 'LuggageWithLines',
@@ -89,6 +83,12 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
         translationPath: SAVED_SEARCHES_TRANSLATION_PATH,
         iconName: 'Bookmark',
         searchKeys: [],
+    },
+    {
+        id: FLAT_NAV.SECTION.ACCOUNTING,
+        translationPath: 'search.tabs.accounting',
+        iconName: 'Book',
+        searchKeys: ACCOUNTING_SUBTAB_DEFINITIONS.flatMap((definition) => definition.searchKeys),
     },
 ];
 

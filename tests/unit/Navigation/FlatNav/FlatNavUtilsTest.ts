@@ -89,8 +89,8 @@ describe('FlatNavUtils', () => {
             // When we read their ids
             const ids = FLAT_NAV_SECTION_DEFINITIONS.map((definition) => definition.id);
 
-            // Then the order is the one the bars render: Saved comes after Accounting and Travel
-            expect(ids).toEqual([FLAT_NAV.SECTION.EXPENSES, FLAT_NAV.SECTION.REPORTS, FLAT_NAV.SECTION.ACCOUNTING, FLAT_NAV.SECTION.TRAVEL, FLAT_NAV.SECTION.SAVED]);
+            // Then the order is the one the bars render: Accounting comes last, directly above Insights
+            expect(ids).toEqual([FLAT_NAV.SECTION.EXPENSES, FLAT_NAV.SECTION.REPORTS, FLAT_NAV.SECTION.TRAVEL, FLAT_NAV.SECTION.SAVED, FLAT_NAV.SECTION.ACCOUNTING]);
         });
 
         it('should not list a search key under two sections', () => {
