@@ -419,7 +419,7 @@ function startCurrentDateUpdater() {
 function getCurrentTimezone(timezone: Timezone): Required<Timezone> {
     const automatic = timezone.automatic ?? false;
     // The device can report any IANA name, including ones missing from TIMEZONES such as `UTC`, and today those are kept as they are.
-    // Typing them truthfully means widening `Timezone.selected`, which every timezone reader shares: `SelectedTimezone` has 98 uses in 25 files, and 22 files read `timezone.selected`.
+    // Typing them truthfully means widening `Timezone.selected`, which every timezone reader shares: `SelectedTimezone` has 65 uses in 19 source files, and 22 files read `timezone.selected`.
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     const currentTimezone = automatic ? formatToSupportedTimezone({selected: Intl.DateTimeFormat().resolvedOptions().timeZone as SelectedTimezone}).selected : undefined;
     return {selected: currentTimezone ?? timezone.selected ?? (CONST.DEFAULT_TIME_ZONE.selected as SelectedTimezone), automatic};
