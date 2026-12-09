@@ -2,7 +2,19 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
 import DateUtils from '@libs/DateUtils';
 import {translate as translateWithLocale} from '@libs/Localize';
-import {doesMoneyRequestDraftHaveUserInput, shouldShowBrokenConnectionViolation, shouldShowBrokenConnectionViolationForMultipleTransactions} from '@libs/TransactionUtils';
+import {
+    doesMoneyRequestDraftHaveUserInput,
+    isDistanceTypeRequest,
+    isGPSDistanceRequest,
+    isManualDistanceRequest,
+    isMapDistanceRequest,
+    isOdometerDistanceRequest,
+    isPerDiemRequest,
+    isScanRequest,
+    isTimeRequest,
+    shouldShowBrokenConnectionViolation,
+    shouldShowBrokenConnectionViolationForMultipleTransactions,
+} from '@libs/TransactionUtils';
 import hasDistanceRouteErrors from '@libs/TransactionUtils/hasDistanceRouteErrors';
 
 import CONST from '@src/CONST';
@@ -19,11 +31,11 @@ import type {Routes, TransactionCustomUnit} from '../../src/types/onyx/Transacti
 import type {TransactionViolation} from '../../src/types/onyx/TransactionViolation';
 
 import * as TransactionUtils from '../../src/libs/TransactionUtils';
-import createRandomPolicy, {createCategoryTaxRulesCollection} from '../utils/collections/policies';
+import createRandomPolicy, {createCategoryTaxExpenseRules} from '../utils/collections/policies';
 import {createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
-import {formatPhoneNumber, getCurrencyDecimalsLocal, getCurrencySymbolLocal} from '../utils/TestHelper';
+import {formatPhoneNumber, getCurrencyDecimalsLocal, getCurrencySymbolLocal, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 function generateTransaction(values: Partial<Transaction> = {}): Transaction {
@@ -334,54 +346,84 @@ describe('TransactionUtils', () => {
         });
     });
 
-    describe('getCategoryTaxCode', () => {
-        const POLICY_ID = '0';
-
-        it('should return the associated tax when the category matches a category rule', () => {
-            // Given a policy with an expense default that sets a tax for a category
+    describe('getCategoryTaxDetails', () => {
+        it('should return the associated tax when the category matches the tax expense rules', () => {
+            // Given a policy with tax expense rules associated with a category
             const category = 'Advertising';
-            const fakePolicy: Policy = {...createRandomPolicy(0), id: POLICY_ID, taxRates: CONST.DEFAULT_TAX};
-            const rules = createCategoryTaxRulesCollection(POLICY_ID, category, 'id_TAX_RATE_1');
+            const fakePolicy: Policy = {
+                ...createRandomPolicy(0),
+                taxRates: CONST.DEFAULT_TAX,
+                rules: {expenseRules: createCategoryTaxExpenseRules(category, 'id_TAX_RATE_1')},
+            };
+            const transaction = generateTransaction();
 
             // When retrieving the tax from the associated category
-            const categoryTaxCode = TransactionUtils.getCategoryTaxCode(category, generateTransaction(), fakePolicy, rules);
+            const {categoryTaxCode, categoryTaxAmount, categoryTaxValue} = TransactionUtils.getCategoryTaxDetails(category, transaction, fakePolicy, getCurrencyDecimalsLocal);
 
-            // Then it should return the tax code the rule sets
+            // Then it should return the associated tax code, amount, and value
             expect(categoryTaxCode).toBe('id_TAX_RATE_1');
+            expect(categoryTaxAmount).toBe(5);
+            expect(categoryTaxValue).toBe('5%');
         });
 
-        it("should return undefined when the category doesn't match any category rule", () => {
-            // Given an expense default that sets a tax for a different category
-            const fakePolicy: Policy = {...createRandomPolicy(0), id: POLICY_ID, taxRates: CONST.DEFAULT_TAX};
-            const rules = createCategoryTaxRulesCollection(POLICY_ID, 'Advertising', 'id_TAX_RATE_1');
+        it("should return the default tax when the category doesn't match the tax expense rules", () => {
+            // Given a policy with tax expense rules associated with a category
+            const ruleCategory = 'Advertising';
+            const selectedCategory = 'Benefits';
+            const fakePolicy: Policy = {
+                ...createRandomPolicy(0),
+                taxRates: CONST.DEFAULT_TAX,
+                rules: {expenseRules: createCategoryTaxExpenseRules(ruleCategory, 'id_TAX_RATE_1')},
+            };
+            const transaction = generateTransaction();
 
-            // When retrieving the tax for a category no rule matches
-            const categoryTaxCode = TransactionUtils.getCategoryTaxCode('Benefits', generateTransaction(), fakePolicy, rules);
+            // When retrieving the tax from a category that is not associated with the tax expense rules
+            const {categoryTaxCode, categoryTaxAmount, categoryTaxValue} = TransactionUtils.getCategoryTaxDetails(selectedCategory, transaction, fakePolicy, getCurrencyDecimalsLocal);
 
-            // Then no rule applies, so the caller is left to fall back to the workspace default
-            expect(categoryTaxCode).toBeUndefined();
+            // Then it should return the default tax code, amount, and value
+            expect(categoryTaxCode).toBe('id_TAX_EXEMPT');
+            expect(categoryTaxAmount).toBe(0);
+            expect(categoryTaxValue).toBe('0%');
         });
 
-        it('should ignore a rule that also matches on a merchant', () => {
-            // Given a rule matching on a category and a merchant, which is narrower than the category alone
-            const category = 'Advertising';
-            const fakePolicy: Policy = {...createRandomPolicy(0), id: POLICY_ID, taxRates: CONST.DEFAULT_TAX};
-            const rules = createCategoryTaxRulesCollection(POLICY_ID, category, 'id_TAX_RATE_1', 'Starbucks');
+        it("should return the foreign default tax when the category doesn't match the tax expense rules and using a foreign currency", () => {
+            // Given a policy with tax expense rules associated with a category and a transaction with a foreign currency
+            const ruleCategory = 'Advertising';
+            const selectedCategory = 'Benefits';
+            const fakePolicy: Policy = {
+                ...createRandomPolicy(0),
+                taxRates: {
+                    ...CONST.DEFAULT_TAX,
+                    foreignTaxDefault: 'id_TAX_RATE_2',
+                    taxes: {
+                        ...CONST.DEFAULT_TAX.taxes,
+                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        id_TAX_RATE_2: {
+                            name: 'Tax rate 2',
+                            value: '10%',
+                        },
+                    },
+                },
+                outputCurrency: 'IDR',
+                rules: {expenseRules: createCategoryTaxExpenseRules(ruleCategory, 'id_TAX_RATE_1')},
+            };
+            const transaction = generateTransaction();
 
-            // When retrieving the tax for that category
-            const categoryTaxCode = TransactionUtils.getCategoryTaxCode(category, generateTransaction(), fakePolicy, rules);
+            // When retrieving the tax from a category that is not associated with the tax expense rules
+            const {categoryTaxCode, categoryTaxAmount, categoryTaxValue} = TransactionUtils.getCategoryTaxDetails(selectedCategory, transaction, fakePolicy, getCurrencyDecimalsLocal);
 
-            // Then the rule is skipped, because applying it would tax every expense in the category rather than the ones it matches
-            expect(categoryTaxCode).toBeUndefined();
+            // Then it should return the default tax code, amount, and value
+            expect(categoryTaxCode).toBe('id_TAX_RATE_2');
+            expect(categoryTaxAmount).toBe(9);
+            expect(categoryTaxValue).toBe('10%');
         });
 
         describe('distance expenses', () => {
             const distanceRateID = 'DISTANCE_RATE_ID';
 
-            function buildDistancePolicy(taxEnabled: boolean, rateTaxRateExternalID?: string, isRateTaxDisabled = false): Policy {
+            function buildDistancePolicy(category: string, taxEnabled: boolean, rateTaxRateExternalID?: string, isRateTaxDisabled = false): Policy {
                 return {
                     ...createRandomPolicy(0),
-                    id: POLICY_ID,
                     taxRates: {
                         ...CONST.DEFAULT_TAX,
                         taxes: {
@@ -390,6 +432,7 @@ describe('TransactionUtils', () => {
                             id_TAX_RATE_2: {name: 'Tax Rate 2', value: '8%', isDisabled: isRateTaxDisabled},
                         },
                     },
+                    rules: {expenseRules: createCategoryTaxExpenseRules(category, 'id_TAX_RATE_1')},
                     customUnits: {
                         DISTANCE_CUSTOM_UNIT: {
                             attributes: {taxEnabled, unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
@@ -421,48 +464,56 @@ describe('TransactionUtils', () => {
                 };
             }
 
-            const category = 'Advertising';
-
             it('should apply the category rule when distance tax tracking is on and the rate has no tax rate of its own', () => {
                 // Given a policy whose distance rates track tax, where the selected rate has no tax rate of its own
-                const fakePolicy = buildDistancePolicy(true);
-                const rules = createCategoryTaxRulesCollection(POLICY_ID, category, 'id_TAX_RATE_1');
+                const category = 'Advertising';
+                const fakePolicy = buildDistancePolicy(category, true);
 
                 // When retrieving the tax from the associated category
-                const categoryTaxCode = TransactionUtils.getCategoryTaxCode(category, buildDistanceTransaction(), fakePolicy, rules);
+                const {categoryTaxCode, categoryTaxValue} = TransactionUtils.getCategoryTaxDetails(category, buildDistanceTransaction(), fakePolicy, getCurrencyDecimalsLocal);
 
                 // Then the category rule fills the slot the rate left empty, rather than the workspace default
                 expect(categoryTaxCode).toBe('id_TAX_RATE_1');
+                expect(categoryTaxValue).toBe('5%');
             });
 
             it('should keep the rate tax rate when distance tax tracking is on and the rate has its own tax rate', () => {
                 // Given a policy whose distance rates track tax, where the selected rate carries its own tax rate
-                const fakePolicy = buildDistancePolicy(true, 'id_TAX_RATE_2');
-                const rules = createCategoryTaxRulesCollection(POLICY_ID, category, 'id_TAX_RATE_1');
+                const category = 'Advertising';
+                const fakePolicy = buildDistancePolicy(category, true, 'id_TAX_RATE_2');
 
                 // When retrieving the tax from the associated category
-                const categoryTaxCode = TransactionUtils.getCategoryTaxCode(category, buildDistanceTransaction(), fakePolicy, rules);
+                const {categoryTaxCode, categoryTaxAmount, categoryTaxValue} = TransactionUtils.getCategoryTaxDetails(
+                    category,
+                    buildDistanceTransaction(),
+                    fakePolicy,
+                    getCurrencyDecimalsLocal,
+                );
 
                 // Then the category rule is skipped, because the rate's own tax rate takes precedence over it
                 expect(categoryTaxCode).toBeUndefined();
+                expect(categoryTaxAmount).toBeUndefined();
+                expect(categoryTaxValue).toBeUndefined();
             });
 
             it('should apply the category rule when the rate points at a tax rate that was disabled', () => {
                 // Given a distance rate that still points at a tax rate the admin has since disabled
-                const fakePolicy = buildDistancePolicy(true, 'id_TAX_RATE_2', true);
-                const rules = createCategoryTaxRulesCollection(POLICY_ID, category, 'id_TAX_RATE_1');
+                const category = 'Advertising';
+                const fakePolicy = buildDistancePolicy(category, true, 'id_TAX_RATE_2', true);
 
                 // When retrieving the tax from the associated category
-                const categoryTaxCode = TransactionUtils.getCategoryTaxCode(category, buildDistanceTransaction(), fakePolicy, rules);
+                const {categoryTaxCode, categoryTaxValue} = TransactionUtils.getCategoryTaxDetails(category, buildDistanceTransaction(), fakePolicy, getCurrencyDecimalsLocal);
 
                 // Then the rate counts as having no tax rate, so the category rule applies no matter which of the two the user picked first
                 expect(categoryTaxCode).toBe('id_TAX_RATE_1');
+                expect(categoryTaxValue).toBe('5%');
             });
 
             it('should fall back to the workspace default when the category rule points at a disabled tax rate', () => {
                 // Given a category rule pointing at a tax rate the admin has since disabled, on a rate with no tax rate of its own
+                const category = 'Advertising';
                 const fakePolicy: Policy = {
-                    ...buildDistancePolicy(true),
+                    ...buildDistancePolicy(category, true),
                     taxRates: {
                         ...CONST.DEFAULT_TAX,
                         taxes: {
@@ -472,37 +523,57 @@ describe('TransactionUtils', () => {
                         },
                     },
                 };
-                const rules = createCategoryTaxRulesCollection(POLICY_ID, category, 'id_TAX_RATE_1');
 
                 // When retrieving the tax from the associated category
-                const categoryTaxCode = TransactionUtils.getCategoryTaxCode(category, buildDistanceTransaction(), fakePolicy, rules);
+                const {categoryTaxCode, categoryTaxValue} = TransactionUtils.getCategoryTaxDetails(category, buildDistanceTransaction(), fakePolicy, getCurrencyDecimalsLocal);
 
                 // Then the rule is skipped, because the expense cannot carry a tax rate the user is no longer offered
                 expect(categoryTaxCode).toBe('id_TAX_EXEMPT');
-            });
-
-            it('should return undefined when distance tax tracking is disabled', () => {
-                // Given a category rule on a policy whose distance rates do not track tax
-                const fakePolicy = buildDistancePolicy(false);
-                const rules = createCategoryTaxRulesCollection(POLICY_ID, category, 'id_TAX_RATE_1');
-
-                // When retrieving the tax from the associated category
-                const categoryTaxCode = TransactionUtils.getCategoryTaxCode(category, buildDistanceTransaction(), fakePolicy, rules);
-
-                // Then no tax is resolved, because the Tax field is hidden and a value written there would be invisible
-                expect(categoryTaxCode).toBeUndefined();
+                expect(categoryTaxValue).toBe('0%');
             });
         });
 
-        it('should return undefined when the policy has no expense defaults', () => {
-            // Given a policy with no rules at all
-            const fakePolicy: Policy = {...createRandomPolicy(0), id: POLICY_ID, taxRates: CONST.DEFAULT_TAX};
+        describe('should return undefined tax', () => {
+            it('if the transaction type is distance and distance tax tracking is disabled', () => {
+                // Given a policy with tax expense rules associated with a category, and no distance rates tracking tax
+                const category = 'Advertising';
+                const fakePolicy: Policy = {
+                    ...createRandomPolicy(0),
+                    taxRates: CONST.DEFAULT_TAX,
+                    rules: {expenseRules: createCategoryTaxExpenseRules(category, 'id_TAX_RATE_1')},
+                };
+                const transaction: Transaction = {
+                    ...generateTransaction(),
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
+                };
 
-            // When retrieving the tax for a category
-            const categoryTaxCode = TransactionUtils.getCategoryTaxCode('Advertising', generateTransaction(), fakePolicy, {});
+                // When retrieving the tax from the associated category
+                const {categoryTaxCode, categoryTaxAmount, categoryTaxValue} = TransactionUtils.getCategoryTaxDetails(category, transaction, fakePolicy, getCurrencyDecimalsLocal);
 
-            // Then no rule applies
-            expect(categoryTaxCode).toBeUndefined();
+                // Then it should return undefined for the tax code, amount, and value
+                expect(categoryTaxCode).toBe(undefined);
+                expect(categoryTaxAmount).toBe(undefined);
+                expect(categoryTaxValue).toBe(undefined);
+            });
+
+            it('if there are no policy tax expense rules', () => {
+                // Given a policy without tax expense rules
+                const category = 'Advertising';
+                const fakePolicy: Policy = {
+                    ...createRandomPolicy(0),
+                    taxRates: CONST.DEFAULT_TAX,
+                    rules: {},
+                };
+                const transaction = generateTransaction();
+
+                // When retrieving the tax from a category
+                const {categoryTaxCode, categoryTaxAmount, categoryTaxValue} = TransactionUtils.getCategoryTaxDetails(category, transaction, fakePolicy, getCurrencyDecimalsLocal);
+
+                // Then it should return undefined for the tax code, amount, and value
+                expect(categoryTaxCode).toBe(undefined);
+                expect(categoryTaxAmount).toBe(undefined);
+                expect(categoryTaxValue).toBe(undefined);
+            });
         });
     });
 
@@ -586,15 +657,14 @@ describe('TransactionUtils', () => {
             });
 
             // When computing the tax for the full trip, the excluded trip, and a trip of only the reimbursable part
-            const fullTrip = TransactionUtils.getDistanceRateTaxUpdates(policy, buildTrip({quantity: 30}), RATE_ID, {}, getCurrencyDecimalsLocal);
+            const fullTrip = TransactionUtils.getDistanceRateTaxUpdates(policy, buildTrip({quantity: 30}), RATE_ID, getCurrencyDecimalsLocal);
             const excludedTrip = TransactionUtils.getDistanceRateTaxUpdates(
                 policy,
                 buildTrip({quantity: 30, commuterExclusion: 10, reimbursableDistance: 20}),
                 RATE_ID,
-                {},
                 getCurrencyDecimalsLocal,
             );
-            const shortTrip = TransactionUtils.getDistanceRateTaxUpdates(policy, buildTrip({quantity: 20}), RATE_ID, {}, getCurrencyDecimalsLocal);
+            const shortTrip = TransactionUtils.getDistanceRateTaxUpdates(policy, buildTrip({quantity: 20}), RATE_ID, getCurrencyDecimalsLocal);
 
             // Then the commute is left out of the tax, so the expense is taxed as if it were only the reimbursable 20 miles
             expect(excludedTrip.taxAmount).toBe(shortTrip.taxAmount);
@@ -606,7 +676,7 @@ describe('TransactionUtils', () => {
             const policy = buildDistancePolicy({rateTaxCode: 'id_TAX_RATE_1', isRateTaxDisabled: true});
 
             // When computing the tax updates for that distance rate
-            const {taxCode} = TransactionUtils.getDistanceRateTaxUpdates(policy, distanceTransaction, RATE_ID, {}, getCurrencyDecimalsLocal);
+            const {taxCode} = TransactionUtils.getDistanceRateTaxUpdates(policy, distanceTransaction, RATE_ID, getCurrencyDecimalsLocal);
 
             // Then the disabled tax code is not used
             expect(taxCode).toBe('id_TAX_EXEMPT');
@@ -630,6 +700,7 @@ describe('TransactionUtils', () => {
                 isFromExpenseReport: true,
                 transactionChanges: {merchant: 'Zero Scan edited'},
                 personalPolicyOutputCurrency: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,
             });
             updatedTransaction.pendingFields = {merchant: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE};
@@ -655,6 +726,7 @@ describe('TransactionUtils', () => {
                 isFromExpenseReport: true,
                 transactionChanges: {merchant: 'Failed Scan edited'},
                 personalPolicyOutputCurrency: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,
             });
             updatedTransaction.pendingFields = {merchant: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE};
@@ -662,6 +734,94 @@ describe('TransactionUtils', () => {
             // Then the edit does not incorrectly confirm the missing amount
             expect(updatedTransaction.isAmountSet).not.toBe(true);
             expect(TransactionUtils.isFailedScanAmountPlaceholder(updatedTransaction)).toBe(true);
+        });
+
+        it('should return updated category and tax when updating category with a category tax rules', () => {
+            // Given a policy with tax expense rules associated with a category
+            const category = 'Advertising';
+            const taxCode = 'id_TAX_RATE_1';
+            const fakePolicy: Policy = {
+                ...createRandomPolicy(0),
+                taxRates: CONST.DEFAULT_TAX,
+                rules: {expenseRules: createCategoryTaxExpenseRules(category, taxCode)},
+            };
+            const transaction = generateTransaction();
+
+            // When updating the transaction category to the category associated with the rule
+            const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                transaction,
+                isFromExpenseReport: true,
+                policy: fakePolicy,
+                transactionChanges: {category},
+                personalPolicyOutputCurrency: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+            });
+
+            // Then the updated transaction should contain the tax from the matched rule
+            expect(updatedTransaction.category).toBe(category);
+            expect(updatedTransaction.taxCode).toBe(taxCode);
+            expect(updatedTransaction.taxAmount).toBe(5);
+            expect(updatedTransaction.taxValue).toBe('5%');
+        });
+
+        it('should keep the existing tax when clearing the category on a server backed edit', () => {
+            // Given an expense carrying the tax of a category that has its own rule
+            const category = 'Advertising';
+            const taxCode = 'id_TAX_RATE_1';
+            const fakePolicy: Policy = {
+                ...createRandomPolicy(0),
+                taxRates: CONST.DEFAULT_TAX,
+                rules: {expenseRules: createCategoryTaxExpenseRules(category, taxCode)},
+            };
+            const transaction = generateTransaction({category, taxCode, taxAmount: 5, taxValue: '5%'});
+
+            // When the category is cleared
+            const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                transaction,
+                isFromExpenseReport: true,
+                policy: fakePolicy,
+                transactionChanges: {category: ''},
+                personalPolicyOutputCurrency: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+            });
+
+            // Then the tax is left untouched, because the API is not told to change it and the server keeps its own
+            expect(updatedTransaction.category).toBe('');
+            expect(updatedTransaction.taxCode).toBe(taxCode);
+            expect(updatedTransaction.taxAmount).toBe(5);
+            expect(updatedTransaction.taxValue).toBe('5%');
+        });
+
+        it('should reset to the workspace default tax when clearing the category on a split draft', () => {
+            // Given a split draft carrying the tax of a category that has its own rule
+            const category = 'Advertising';
+            const taxCode = 'id_TAX_RATE_1';
+            const fakePolicy: Policy = {
+                ...createRandomPolicy(0),
+                taxRates: CONST.DEFAULT_TAX,
+                rules: {expenseRules: createCategoryTaxExpenseRules(category, taxCode)},
+            };
+            const transaction = generateTransaction({category, taxCode, taxAmount: 5, taxValue: '5%'});
+
+            // When the category is cleared on the draft
+            const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                transaction,
+                isFromExpenseReport: false,
+                isSplitTransaction: true,
+                policy: fakePolicy,
+                transactionChanges: {category: ''},
+                personalPolicyOutputCurrency: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+            });
+
+            // Then the draft falls back to the workspace default, since the draft tax is what gets sent
+            expect(updatedTransaction.category).toBe('');
+            expect(updatedTransaction.taxCode).toBe('id_TAX_EXEMPT');
+            expect(updatedTransaction.taxAmount).toBe(0);
+            expect(updatedTransaction.taxValue).toBe('0%');
         });
 
         it('should update transaction when distance is changed', () => {
@@ -705,6 +865,7 @@ describe('TransactionUtils', () => {
                 policy: fakePolicy,
                 transactionChanges: {distance: newDistance},
                 personalPolicyOutputCurrency: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,
             });
 
@@ -768,6 +929,7 @@ describe('TransactionUtils', () => {
                 policy: undefined,
                 transactionChanges: {distance: 20},
                 personalPolicyOutputCurrency: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,
             });
 
@@ -814,6 +976,7 @@ describe('TransactionUtils', () => {
                 policy: fakePolicy,
                 transactionChanges: {customUnitRateID: 'rate2'},
                 personalPolicyOutputCurrency: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,
             });
 
@@ -861,6 +1024,7 @@ describe('TransactionUtils', () => {
                 policy: fakePolicy,
                 transactionChanges: {customUnitRateID: 'rate2'},
                 personalPolicyOutputCurrency: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,
             });
 
@@ -923,6 +1087,7 @@ describe('TransactionUtils', () => {
                 policy: fakePolicy,
                 transactionChanges: {customUnitRateID: 'rate2'},
                 personalPolicyOutputCurrency: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,
             });
 
@@ -988,6 +1153,7 @@ describe('TransactionUtils', () => {
                         ...(rateUnitChanged ? {customUnitRateID: 'ID2'} : {}),
                     },
                     personalPolicyOutputCurrency: undefined,
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
                     getCurrencySymbol: getCurrencySymbolLocal,
                 });
 
@@ -1053,6 +1219,7 @@ describe('TransactionUtils', () => {
                 policy: fakePolicy,
                 transactionChanges: {distance: 20},
                 personalPolicyOutputCurrency: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,
             });
 
@@ -1130,6 +1297,7 @@ describe('TransactionUtils', () => {
                 policy: fakePolicy,
                 transactionChanges: {selectedRouteKey: 'route1'},
                 personalPolicyOutputCurrency: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,
             });
 
@@ -1201,6 +1369,7 @@ describe('TransactionUtils', () => {
                     policies,
                     transactionChanges: {customUnitRateID: 'ID2'},
                     personalPolicyOutputCurrency: undefined,
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
                     getCurrencySymbol: getCurrencySymbolLocal,
                 });
 
@@ -1279,6 +1448,7 @@ describe('TransactionUtils', () => {
                     policy: undefined,
                     transactionChanges: {distance: 20},
                     personalPolicyOutputCurrency: 'EUR',
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
                     getCurrencySymbol: getCurrencySymbolLocal,
                 });
 
@@ -1333,6 +1503,7 @@ describe('TransactionUtils', () => {
                         },
                     },
                     personalPolicyOutputCurrency: 'EUR',
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
                     getCurrencySymbol: getCurrencySymbolLocal,
                 });
 
@@ -1393,6 +1564,7 @@ describe('TransactionUtils', () => {
                     },
                 },
                 personalPolicyOutputCurrency: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,
             });
 
@@ -1442,6 +1614,7 @@ describe('TransactionUtils', () => {
                     routes: {route0: {distance: 32186.88, geometry: {coordinates: [[0, 0]], type: 'LineString'}}},
                 },
                 personalPolicyOutputCurrency: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,
             });
 
@@ -1496,6 +1669,7 @@ describe('TransactionUtils', () => {
                     routes: {route0: {distance: 32186.88, geometry: {coordinates: [[0, 0]], type: 'LineString'}}},
                 },
                 personalPolicyOutputCurrency: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,
             });
 
@@ -1515,6 +1689,7 @@ describe('TransactionUtils', () => {
                 isFromExpenseReport: true,
                 transactionChanges: {amount: newAmount},
                 personalPolicyOutputCurrency: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,
             });
 
@@ -1530,6 +1705,7 @@ describe('TransactionUtils', () => {
                 isFromExpenseReport: false,
                 transactionChanges: {amount: newAmount},
                 personalPolicyOutputCurrency: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,
             });
 
@@ -1544,6 +1720,7 @@ describe('TransactionUtils', () => {
                 isFromExpenseReport: true,
                 transactionChanges: {taxCode: 'id_TAX_RATE_1', taxAmount: 50, taxValue: '5%'},
                 personalPolicyOutputCurrency: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,
             });
 
@@ -1560,6 +1737,7 @@ describe('TransactionUtils', () => {
                 isFromExpenseReport: false,
                 transactionChanges: {taxValue: '5%'},
                 personalPolicyOutputCurrency: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,
             });
 
@@ -3208,7 +3386,7 @@ describe('TransactionUtils', () => {
                 reportID: undefined,
             });
 
-            const result = TransactionUtils.getReportOwnerAccountIDAsAttendee(transaction, currentUserPersonalDetails.accountID);
+            const result = TransactionUtils.getReportOwnerAccountIDAsAttendee(transaction, currentUserPersonalDetails.accountID, SECOND_USER_ID);
 
             expect(result).toBeUndefined();
         });
@@ -3218,7 +3396,7 @@ describe('TransactionUtils', () => {
                 reportID: FAKE_OPEN_REPORT_SECOND_USER_ID,
             });
 
-            const result = TransactionUtils.getReportOwnerAccountIDAsAttendee(transaction, currentUserPersonalDetails.accountID);
+            const result = TransactionUtils.getReportOwnerAccountIDAsAttendee(transaction, currentUserPersonalDetails.accountID, secondUserOpenReport.ownerAccountID);
 
             expect(result).toBe(SECOND_USER_ID);
         });
@@ -3228,7 +3406,7 @@ describe('TransactionUtils', () => {
                 reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
             });
 
-            const result = TransactionUtils.getReportOwnerAccountIDAsAttendee(transaction, currentUserPersonalDetails.accountID);
+            const result = TransactionUtils.getReportOwnerAccountIDAsAttendee(transaction, currentUserPersonalDetails.accountID, SECOND_USER_ID);
 
             expect(result).toBe(CURRENT_USER_ID);
         });
@@ -4213,7 +4391,7 @@ describe('TransactionUtils', () => {
                 taxValue: '5%',
             });
 
-            const result = TransactionUtils.getTaxRateTitle(policy, transaction, false, undefined);
+            const result = TransactionUtils.getTaxRateTitle(translateLocal, policy, transaction, false, undefined);
 
             expect(result).toBe('Tax Rate 1 (5%)');
         });
@@ -4224,7 +4402,7 @@ describe('TransactionUtils', () => {
                 taxValue: '15%',
             });
 
-            const result = TransactionUtils.getTaxRateTitle(policy, transaction, true, policyForMovingExpenses);
+            const result = TransactionUtils.getTaxRateTitle(translateLocal, policy, transaction, true, policyForMovingExpenses);
 
             expect(result).toBe('Tax Rate 1 - Default Policy (15%)');
         });
@@ -4235,7 +4413,7 @@ describe('TransactionUtils', () => {
                 taxValue: '5%',
             });
 
-            const result = TransactionUtils.getTaxRateTitle(policy, transaction, true, policyForMovingExpenses);
+            const result = TransactionUtils.getTaxRateTitle(translateLocal, policy, transaction, true, policyForMovingExpenses);
 
             expect(result).toBe('Tax Rate 1 (5%)');
         });
@@ -4246,7 +4424,7 @@ describe('TransactionUtils', () => {
                 taxValue: undefined,
             });
 
-            const result = TransactionUtils.getTaxRateTitle(policy, transaction, false, undefined);
+            const result = TransactionUtils.getTaxRateTitle(translateLocal, policy, transaction, false, undefined);
 
             expect(result).toBe('Tax exempt (0%) • Default');
         });
@@ -4262,7 +4440,7 @@ describe('TransactionUtils', () => {
                 taxValue: undefined,
             });
 
-            const result = TransactionUtils.getTaxRateTitle(policyWithTrackingDisabled, transaction, false, undefined);
+            const result = TransactionUtils.getTaxRateTitle(translateLocal, policyWithTrackingDisabled, transaction, false, undefined);
 
             expect(result).toBe('');
         });
@@ -4273,7 +4451,7 @@ describe('TransactionUtils', () => {
                 taxValue: '10%',
             });
 
-            const result = TransactionUtils.getTaxRateTitle(undefined, transaction, false, undefined);
+            const result = TransactionUtils.getTaxRateTitle(translateLocal, undefined, transaction, false, undefined);
 
             expect(result).toBe('');
         });
@@ -5054,9 +5232,11 @@ describe('TransactionUtils', () => {
             });
 
             it('should force reimbursable to false and not show the step when the reviewing (kept) transaction is a managed card', () => {
+                // Given a company card expense imported with a forced non-reimbursable restriction
                 const managedCardTransaction = generateTransaction({
                     reimbursable: false,
                     managedCard: true,
+                    comment: {forceReimbursable: false},
                 });
 
                 const duplicates = [
@@ -5066,29 +5246,37 @@ describe('TransactionUtils', () => {
                     }),
                 ];
 
+                // When duplicates with different reimbursable values are compared
                 const result = TransactionUtils.compareDuplicateTransactionFields({}, managedCardTransaction, duplicates, mockReport, undefined, mockPolicy, undefined);
 
+                // Then duplicate resolution preserves the restriction without offering a choice
                 expect(result.keep.reimbursable).toBe(false);
                 expect(result.change.reimbursable).toBeUndefined();
             });
 
             it('should preserve an imported reimbursable=true value when the kept transaction is a managed card', () => {
-                const managedCardTransaction = generateTransaction({reimbursable: true, managedCard: true});
+                // Given a company card expense imported with a forced reimbursable restriction
+                const managedCardTransaction = generateTransaction({reimbursable: true, managedCard: true, comment: {forceReimbursable: true}});
                 const duplicates = [generateTransaction({reimbursable: false, managedCard: false})];
 
+                // When duplicates with different reimbursable values are compared
                 const result = TransactionUtils.compareDuplicateTransactionFields({}, managedCardTransaction, duplicates, mockReport, undefined, mockPolicy, undefined);
 
+                // Then the forced reimbursable value survives duplicate resolution
                 expect(result.keep.reimbursable).toBe(true);
                 expect(result.change.reimbursable).toBeUndefined();
             });
 
             it('should default reimbursable to false when the kept managed card has no reimbursable value', () => {
-                const managedCardTransaction = generateTransaction({managedCard: true});
+                // Given a locked company card expense with an absent reimbursable value
+                const managedCardTransaction = generateTransaction({managedCard: true, comment: {forceReimbursable: false}});
                 delete managedCardTransaction.reimbursable;
                 const duplicates = [generateTransaction({reimbursable: true, managedCard: false})];
 
+                // When the expense is kept during duplicate resolution
                 const result = TransactionUtils.compareDuplicateTransactionFields({}, managedCardTransaction, duplicates, mockReport, undefined, mockPolicy, undefined);
 
+                // Then the missing value still defaults to non-reimbursable
                 expect(result.keep.reimbursable).toBe(false);
             });
 
@@ -5114,7 +5302,7 @@ describe('TransactionUtils', () => {
             });
 
             it('should force reimbursable to false when the selected (kept) transaction is a managed card, even though the reviewing transaction is a cash expense', () => {
-                // Reproduces the back-navigation bug: the Review* pages recompute the step list from the thread's cash
+                // Given the back-navigation bug: the Review* pages recompute the step list from the thread's cash
                 // transaction (reviewingTransaction) while the kept transaction is the managed card (selectedTransactionID).
                 const managedCardTransactionID = 'managed-card-1';
                 const reviewingCashTransaction = generateTransaction({
@@ -5128,11 +5316,14 @@ describe('TransactionUtils', () => {
                         transactionID: managedCardTransactionID,
                         reimbursable: false,
                         managedCard: true,
+                        comment: {forceReimbursable: false},
                     }),
                 ];
 
+                // When navigating back with the locked company card still selected
                 const result = TransactionUtils.compareDuplicateTransactionFields({}, reviewingCashTransaction, duplicates, mockReport, managedCardTransactionID, mockPolicy, undefined);
 
+                // Then the reimbursable step stays hidden
                 expect(result.keep.reimbursable).toBe(false);
                 expect(result.change.reimbursable).toBeUndefined();
             });
@@ -5157,6 +5348,70 @@ describe('TransactionUtils', () => {
 
                 expect(result.keep.reimbursable).toBeUndefined();
                 expect(result.change.reimbursable).toEqual(expect.arrayContaining([true, false]));
+            });
+
+            it('should keep a "Force Yes" company card expense reimbursable and not show the step', () => {
+                // Given a kept company card expense whose feed forces it to be reimbursable, and a non-reimbursable duplicate
+                const companyCardTransaction = generateTransaction({
+                    reimbursable: true,
+                    managedCard: true,
+                    comment: {forceReimbursable: true},
+                });
+                const duplicates = [generateTransaction({reimbursable: false, managedCard: false})];
+
+                // When the duplicate fields are compared
+                const result = TransactionUtils.compareDuplicateTransactionFields({}, companyCardTransaction, duplicates, mockReport, undefined, mockPolicy, undefined);
+
+                // Then the forced value is kept, so resolving duplicates can't silently make the expense non-reimbursable
+                expect(result.keep.reimbursable).toBe(true);
+                expect(result.change.reimbursable).toBeUndefined();
+            });
+
+            it('should surface the reimbursable step when the kept company card expense uses a "Do Not Force" setting', () => {
+                // Given a kept company card expense whose reimbursable value the user can change
+                const companyCardTransaction = generateTransaction({
+                    reimbursable: true,
+                    managedCard: true,
+                    comment: {forceReimbursable: null},
+                });
+                const duplicates = [generateTransaction({reimbursable: false, managedCard: false})];
+
+                // When the duplicate fields are compared
+                const result = TransactionUtils.compareDuplicateTransactionFields({}, companyCardTransaction, duplicates, mockReport, undefined, mockPolicy, undefined);
+
+                // Then the user picks the reimbursable value in the review step
+                expect(result.keep.reimbursable).toBeUndefined();
+                expect(result.change.reimbursable).toEqual(expect.arrayContaining([true, false]));
+            });
+
+            it('should show the reimbursable step for a company card expense with no stamped restriction', () => {
+                // Given a kept company card expense with no stamped value, and a non-reimbursable duplicate
+                const companyCardTransaction = generateTransaction({reimbursable: true, managedCard: true});
+                const duplicates = [generateTransaction({reimbursable: false, managedCard: false})];
+
+                // When the duplicate fields are compared
+                const result = TransactionUtils.compareDuplicateTransactionFields({}, companyCardTransaction, duplicates, mockReport, undefined, mockPolicy, undefined);
+
+                // Then the user can choose, because a missing restriction means "Do Not Force"
+                expect(result.keep.reimbursable).toBeUndefined();
+                expect(result.change.reimbursable).toEqual(expect.arrayContaining([true, false]));
+            });
+
+            it('should force reimbursable to false when the kept transaction is an Expensify Card expense', () => {
+                // Given a kept Expensify Card expense and a reimbursable duplicate
+                const expensifyCardTransaction = generateTransaction({
+                    reimbursable: false,
+                    managedCard: true,
+                    bank: CONST.EXPENSIFY_CARD.BANK,
+                });
+                const duplicates = [generateTransaction({reimbursable: true, managedCard: false})];
+
+                // When the duplicate fields are compared
+                const result = TransactionUtils.compareDuplicateTransactionFields({}, expensifyCardTransaction, duplicates, mockReport, undefined, mockPolicy, undefined);
+
+                // Then Expensify Card expenses stay non-reimbursable
+                expect(result.keep.reimbursable).toBe(false);
+                expect(result.change.reimbursable).toBeUndefined();
             });
         });
 
@@ -5983,26 +6238,26 @@ describe('TransactionUtils', () => {
     });
 
     describe.each([
-        {fn: 'isDistanceTypeRequest', match: CONST.IOU.REQUEST_TYPE.DISTANCE, other: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP},
-        {fn: 'isMapDistanceRequest', match: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP, other: CONST.IOU.REQUEST_TYPE.DISTANCE_GPS},
-        {fn: 'isGPSDistanceRequest', match: CONST.IOU.REQUEST_TYPE.DISTANCE_GPS, other: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP},
-        {fn: 'isManualDistanceRequest', match: CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL, other: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP},
-        {fn: 'isOdometerDistanceRequest', match: CONST.IOU.REQUEST_TYPE.DISTANCE_ODOMETER, other: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP},
-        {fn: 'isScanRequest', match: CONST.IOU.REQUEST_TYPE.SCAN, other: CONST.IOU.REQUEST_TYPE.MANUAL},
-        {fn: 'isPerDiemRequest', match: CONST.IOU.REQUEST_TYPE.PER_DIEM, other: CONST.IOU.REQUEST_TYPE.TIME},
-        {fn: 'isTimeRequest', match: CONST.IOU.REQUEST_TYPE.TIME, other: CONST.IOU.REQUEST_TYPE.PER_DIEM},
-    ] as const)('$fn', ({fn, match, other}) => {
+        {name: 'isDistanceTypeRequest', fn: isDistanceTypeRequest, match: CONST.IOU.REQUEST_TYPE.DISTANCE, other: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP},
+        {name: 'isMapDistanceRequest', fn: isMapDistanceRequest, match: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP, other: CONST.IOU.REQUEST_TYPE.DISTANCE_GPS},
+        {name: 'isGPSDistanceRequest', fn: isGPSDistanceRequest, match: CONST.IOU.REQUEST_TYPE.DISTANCE_GPS, other: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP},
+        {name: 'isManualDistanceRequest', fn: isManualDistanceRequest, match: CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL, other: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP},
+        {name: 'isOdometerDistanceRequest', fn: isOdometerDistanceRequest, match: CONST.IOU.REQUEST_TYPE.DISTANCE_ODOMETER, other: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP},
+        {name: 'isScanRequest', fn: isScanRequest, match: CONST.IOU.REQUEST_TYPE.SCAN, other: CONST.IOU.REQUEST_TYPE.MANUAL},
+        {name: 'isPerDiemRequest', fn: isPerDiemRequest, match: CONST.IOU.REQUEST_TYPE.PER_DIEM, other: CONST.IOU.REQUEST_TYPE.TIME},
+        {name: 'isTimeRequest', fn: isTimeRequest, match: CONST.IOU.REQUEST_TYPE.TIME, other: CONST.IOU.REQUEST_TYPE.PER_DIEM},
+    ] as const)('$name', ({fn, match, other}) => {
         describe(`when iouRequestType matches`, () => {
             it('returns true', () => {
                 const transaction = generateTransaction({iouRequestType: match});
-                expect(TransactionUtils[fn](transaction)).toBe(true);
+                expect(fn(transaction)).toBe(true);
             });
         });
 
         describe('when iouRequestType is a different request type', () => {
             it('returns false', () => {
                 const transaction = generateTransaction({iouRequestType: other});
-                expect(TransactionUtils[fn](transaction)).toBe(false);
+                expect(fn(transaction)).toBe(false);
             });
         });
 
@@ -6010,14 +6265,14 @@ describe('TransactionUtils', () => {
             it('returns false', () => {
                 const transaction = {...generateTransaction(), iouRequestType: null};
                 // @ts-expect-error -- null intentionally models a legacy runtime value.
-                expect(TransactionUtils[fn](transaction)).toBe(false);
+                expect(fn(transaction)).toBe(false);
             });
         });
 
         describe('when iouRequestType is undefined', () => {
             it('returns false', () => {
                 const transaction = generateTransaction({iouRequestType: undefined});
-                expect(TransactionUtils[fn](transaction)).toBe(false);
+                expect(fn(transaction)).toBe(false);
             });
         });
     });
@@ -6399,6 +6654,59 @@ describe('isTransactionSubmittable', () => {
         const transaction = generateTransaction();
 
         expect(TransactionUtils.isTransactionSubmittable(transaction, undefined, undefined, undefined, undefined, undefined, undefined)).toBe(true);
+    });
+});
+
+describe('isCardTransactionReimbursableEditable', () => {
+    it('returns true for a cash expense', () => {
+        // Given a cash expense, which follows the workspace cash expense rules instead of a card feed
+        const transaction = generateTransaction();
+
+        // When checking whether the card restriction permits editing
+        const isEditable = TransactionUtils.isCardTransactionReimbursableEditable(transaction);
+
+        // Then the reimbursable value can be changed
+        expect(isEditable).toBe(true);
+    });
+
+    it('returns false for an Expensify Card expense', () => {
+        // Given an Expensify Card expense, which can never be reimbursable, even with a "Do Not Force" value
+        const transaction = generateTransaction({managedCard: true, bank: CONST.EXPENSIFY_CARD.BANK, comment: {forceReimbursable: null}});
+
+        // When checking whether the card restriction permits editing
+        const isEditable = TransactionUtils.isCardTransactionReimbursableEditable(transaction);
+
+        // Then the reimbursable value can't be changed
+        expect(isEditable).toBe(false);
+    });
+
+    it.each([
+        [null, true],
+        [undefined, true],
+        [true, false],
+        [false, false],
+    ])('uses the stamped %s value of a company card expense', (forceReimbursable, expected) => {
+        // Given a company card expense stamped with the feed setting at import
+        const transaction = generateTransaction({managedCard: true, comment: {forceReimbursable}});
+
+        // When checking whether the card restriction permits editing
+        const isEditable = TransactionUtils.isCardTransactionReimbursableEditable(transaction);
+
+        // Then either boolean locks the value, while null and missing restrictions allow changes
+        expect(isEditable).toBe(expected);
+    });
+
+    it('returns true for a company card expense with no comment', () => {
+        // Given a company card expense with no stamped value. The current feed setting is ignored, because feed changes only affect new expenses
+        const transaction = generateTransaction({managedCard: true});
+
+        delete transaction.comment;
+
+        // When checking whether the card restriction permits editing
+        const isEditable = TransactionUtils.isCardTransactionReimbursableEditable(transaction);
+
+        // Then the absent comment does not introduce a restriction
+        expect(isEditable).toBe(true);
     });
 });
 
