@@ -12004,6 +12004,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             violationsBySubmitter: 'Naruszenia przez zgłaszającego',
             travel: 'Podróże',
             trips: 'Podróże',
+            invoices: 'Faktury',
             monthEndClose: 'Zamknięcie miesiąca',
         },
         mergeReports: {
