@@ -224,7 +224,6 @@ const OLD_DOT_INTEGRATION_SETUP_COMMANDS = new Set<string>([
     READ_COMMANDS.CONNECT_POLICY_TO_MERGE,
     READ_COMMANDS.CONNECT_POLICY_TO_DIGITS,
     READ_COMMANDS.CONNECT_POLICY_TO_ZOHO_BOOKS,
-    READ_COMMANDS.CONNECT_POLICY_TO_COUNT,
     READ_COMMANDS.CONNECT_POLICY_TO_FINANCIAL_FORCE,
 ]);
 
@@ -233,19 +232,33 @@ const OLD_DOT_INTEGRATION_SETUP_COMMANDS = new Set<string>([
  * write commands as the user, so links that run commands open without it, except the integration setup ones App itself opens.
  */
 function canOpenOldDotLinkSignedIn(href: string): boolean {
-    let pathname: string;
+    let url: URL;
+    let decodedPathname: string;
     try {
-        // Classic's web server decodes the path and resolves repeated slashes and dot segments before routing it, so read it the same way
-        pathname = new URL(decodeURIComponent(new URL(href).pathname).replaceAll(/\/+/g, '/'), CONFIG.EXPENSIFY.EXPENSIFY_URL).pathname;
+        url = new URL(href);
+        decodedPathname = decodeURIComponent(url.pathname);
     } catch {
         // A link we can't read could still reach a command, so it opens without the token
         return false;
     }
-    const [firstSegment = '', command = ''] = pathname.substring(1).split('/');
+
+    // Classic's web server decodes the path and resolves repeated slashes and dot segments before routing it, so read it the same way
+    const segments: string[] = [];
+    for (const segment of decodedPathname.split('/')) {
+        if (segment === '..') {
+            segments.pop();
+        } else if (segment && segment !== '.') {
+            segments.push(segment);
+        }
+    }
+    const [firstSegment = '', command = ''] = segments;
     if (!OLD_DOT_COMMAND_PATHS.has(firstSegment)) {
         return true;
     }
-    return firstSegment === 'api' && OLD_DOT_INTEGRATION_SETUP_COMMANDS.has(command);
+
+    // PHP decodes query param names and drops their leading spaces, so an encoded `command` param would replace the command in the path
+    const hasCommandParam = [...url.searchParams.keys()].some((key) => key.trimStart().startsWith('command'));
+    return firstSegment === 'api' && OLD_DOT_INTEGRATION_SETUP_COMMANDS.has(command) && !hasCommandParam;
 }
 
 function getInternalExpensifyPath(href: string) {

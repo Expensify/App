@@ -591,6 +591,9 @@ describe('Link.openLink', () => {
         '/api/DeleteReport?reportID=1',
         'inbox%2F..%2F%61pi/DeleteReport?reportID=1',
         'api/ConnectPolicyToXero/../DeleteReport?reportID=1',
+        '%23%2F..%2F%61pi/DeleteReport?reportID=1',
+        'api/ConnectPolicyToXero?%63%6F%6D%6D%61%6E%64=DeleteReport&reportID=1',
+        'api/ConnectPolicyToXero?%20command=DeleteReport&reportID=1',
         '_support/awardCredits.php',
     ])('opens the Expensify Classic endpoint %s without signing the user in', async (path) => {
         // Given a link to a Classic endpoint that runs a command, which anyone can post in a chat
