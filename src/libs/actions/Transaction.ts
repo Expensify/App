@@ -1462,13 +1462,14 @@ function getChangeTransactionsReportOnyxData({
                 },
             };
 
-            // Update distanceUnit if the new rate has a different unit, and convert distance if needed
+            // The server stores the distance in the unit of the rate it prices the expense on, even a matching rate, so a distance
+            // saved in another unit, such as before the workspace switched units, is converted to it
             const existingDistanceUnit = transaction.comment?.customUnit?.distanceUnit;
             const newDistanceUnit = DistanceRequestUtils.getUpdatedDistanceUnit({transaction: updatedTransaction, policy: ratePolicy});
-            if (!rateSelection.isMatchingRate && updatedTransaction.comment?.customUnit) {
+            if (updatedTransaction.comment?.customUnit) {
                 updatedTransaction.comment.customUnit.distanceUnit = newDistanceUnit;
             }
-            if (!rateSelection.isMatchingRate && existingDistanceUnit && newDistanceUnit !== existingDistanceUnit && !isOdometerDistanceRequest(transaction)) {
+            if (existingDistanceUnit && newDistanceUnit !== existingDistanceUnit && !isOdometerDistanceRequest(transaction)) {
                 const conversionFactor = existingDistanceUnit === CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES ? CONST.CUSTOM_UNITS.MILES_TO_KILOMETERS : CONST.CUSTOM_UNITS.KILOMETERS_TO_MILES;
                 const distance = roundToTwoDecimalPlaces((transaction.comment?.customUnit?.quantity ?? 0) * conversionFactor);
                 if (updatedTransaction.comment?.customUnit) {

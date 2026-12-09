@@ -2838,6 +2838,22 @@ describe('Transaction', () => {
                 expect(unreportedTransaction?.modifiedAmount).toBe(getExpectedAmount(10));
             });
 
+            it("converts a distance saved in another unit to the workspace's unit when the expense leaves its report", async () => {
+                // Given a 10 km expense with a 2 km exclusion, saved before its workspace switched to miles
+                // When it is removed from its report
+                const unreportedTransaction = await moveDistanceExpense(FAKE_OLD_REPORT_ID, {
+                    distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS,
+                    commuterExclusion: 2,
+                    reimbursableDistance: 8,
+                    commuterExclusionMethod: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE,
+                });
+
+                // Then its 10 km become the workspace's 6.21 mi, all priced on the workspace's per-mile rate, as the server does
+                expect(unreportedTransaction?.comment?.customUnit?.distanceUnit).toBe(CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES);
+                expect(unreportedTransaction?.comment?.customUnit?.quantity).toBe(6.21);
+                expect(unreportedTransaction?.modifiedAmount).toBe(getExpectedAmount(6.21));
+            });
+
             it('releases the hold of a held expense that leaves its report', async () => {
                 // Given a held 10 mi expense that reimburses 8 mi under its workspace's 2 mi commuter exclusion
                 // When it is removed from its report
