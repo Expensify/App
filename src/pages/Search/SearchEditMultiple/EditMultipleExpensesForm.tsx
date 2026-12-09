@@ -668,4 +668,3 @@ function EditMultipleExpensesForm({
 }
 
 export default EditMultipleExpensesForm;
-export type {EditMultipleExpensesFormProps};
