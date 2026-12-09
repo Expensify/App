@@ -84,11 +84,15 @@ export type {default as UpdateDualEntryExportToMultipleAccountsParams} from './U
 export type {default as UpdateDualEntryCardProgramAccountParams} from './UpdateDualEntryCardProgramAccountParams';
 export type {default as UpdateDualEntryAutoSyncParams} from './UpdateDualEntryAutoSyncParams';
 export type {default as UpdateDualEntryAccountingMethodParams} from './UpdateDualEntryAccountingMethodParams';
+export type {default as UpdateDualEntryAutoCreateVendorParams} from './UpdateDualEntryAutoCreateVendorParams';
 export type {default as UpdateDualEntrySyncReimbursedReportsParams} from './UpdateDualEntrySyncReimbursedReportsParams';
 export type {default as UpdateDualEntryBillPaymentAccountParams} from './UpdateDualEntryBillPaymentAccountParams';
 export type {default as UpdateDualEntryFxExpenseAccountParams} from './UpdateDualEntryFxExpenseAccountParams';
 export type {default as UpdateDualEntrySyncExpensifyCardSettlementsParams} from './UpdateDualEntrySyncExpensifyCardSettlementsParams';
 export type {default as UpdateDualEntrySettlementsAccountParams} from './UpdateDualEntrySettlementsAccountParams';
+export type {default as UpdateDualEntrySettlementStreamEnabledParams} from './UpdateDualEntrySettlementStreamEnabledParams';
+export type {default as UpdateDualEntrySettlementStreamBankAccountParams} from './UpdateDualEntrySettlementStreamBankAccountParams';
+export type {default as UpdateDualEntrySettlementStreamCardAccountParams} from './UpdateDualEntrySettlementStreamCardAccountParams';
 export type {default as UpdateDualEntrySyncTravelBillingSettlementsParams} from './UpdateDualEntrySyncTravelBillingSettlementsParams';
 export type {default as UpdateDualEntryTravelBillingSettlementsAccountParams} from './UpdateDualEntryTravelBillingSettlementsAccountParams';
 export type {default as UpdateDualEntryTravelBillingPayableAccountParams} from './UpdateDualEntryTravelBillingPayableAccountParams';
@@ -248,6 +252,7 @@ export type {default as SearchForRoomsToMentionParams} from './SearchForRoomsToM
 export type {default as SearchForUsersParams} from './SearchForUsersParams';
 export type {default as GraphiteParams} from './GraphiteParams';
 export type {default as SetContactMethodAsDefaultParams} from './SetContactMethodAsDefaultParams';
+export type {default as SetAlertContactMethodParams} from './SetAlertContactMethodParams';
 export type {default as SignInUserWithLinkParams} from './SignInUserWithLinkParams';
 export type {default as SignInWithShortLivedAuthTokenParams} from './SignInWithShortLivedAuthTokenParams';
 export type {default as SignInWithSupportAuthTokenParams} from './SignInWithSupportAuthTokenParams';
@@ -544,6 +549,7 @@ export type {default as ExportReportCSVParams} from './ExportReportCSVParams';
 export type {default as UpdateExpensifyCardLimitParams} from './UpdateExpensifyCardLimitParams';
 export type {CreateWorkspaceApprovalParams, UpdateWorkspaceApprovalParams, RemoveWorkspaceApprovalParams} from './WorkspaceApprovalParams';
 export type {default as StartIssueNewCardFlowParams} from './StartIssueNewCardFlowParams';
+export type {default as OpenIssueNewCardShippingAddressStepParams} from './OpenIssueNewCardShippingAddressStepParams';
 export type {default as ConnectAsDelegateParams} from './ConnectAsDelegateParams';
 export type {default as SetPolicyRulesEnabledParams} from './SetPolicyRulesEnabledParams';
 export type {default as SetPolicyDefaultReportTitleParams} from './SetPolicyDefaultReportTitle';
@@ -642,6 +648,7 @@ export type {default as BulkUpdateCardTransactionStartDateParams} from './BulkUp
 export type {default as SetPersonalCardReimbursableParams} from './SetPersonalCardReimbursableParams';
 export type {default as SetCompanyCardExportAccountParams} from './SetCompanyCardExportAccountParams';
 export type {default as SetPersonalDetailsAndShipExpensifyCardsParams} from './SetPersonalDetailsAndShipExpensifyCardsParams';
+export type {default as SetPersonalDetailsAndActivateExpensifyCardParams} from './SetPersonalDetailsAndActivateExpensifyCardParams';
 export type {default as SetPersonalDetailsAndRevealExpensifyCardParams} from './SetPersonalDetailsAndRevealExpensifyCardParams';
 export type {default as SetPersonalDetailsAndRevealExpensifyCardWithSCAParams} from './SetPersonalDetailsAndRevealExpensifyCardWithSCAParams';
 export type {default as SetPersonalDetailsAndShipExpensifyCardsWithPINParams} from './SetPersonalDetailsAndShipExpensifyCardsWithPINParams';
@@ -727,6 +734,7 @@ export type {default as QueueExportSearchItemsToCSVParams} from './QueueExportSe
 export type {default as QueueExportSearchWithTemplateParams} from './QueueExportSearchWithTemplateParams';
 export type {default as QueueBulkPayReportsParams} from './QueueBulkPayReportsParams';
 export type {default as QueueBulkApproveReportsParams} from './QueueBulkApproveReportsParams';
+export type {default as QueueBulkUnapproveReportParams} from './QueueBulkUnapproveReportParams';
 export type {default as QueueBulkSubmitReportsParams} from './QueueBulkSubmitReportsParams';
 export type {default as QueueBulkHoldExpensesParams} from './QueueBulkHoldExpensesParams';
 export type {default as QueueBulkUnholdExpensesParams} from './QueueBulkUnholdExpensesParams';

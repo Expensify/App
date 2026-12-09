@@ -44,7 +44,7 @@ function FocusTrapForScreen({children, focusTrapSettings}: FocusTrapProps) {
     } else {
         isActive =
             !isSidebarScreenName(route.name) &&
-            (TOP_TAB_SCREENS.find((screen) => screen === route.name) ? isFocused : !(WIDE_LAYOUT_INACTIVE_SCREENS.includes(route.name) && !shouldUseNarrowLayout) && isFocused);
+            (TOP_TAB_SCREENS.some((screen) => screen === route.name) ? isFocused : !(WIDE_LAYOUT_INACTIVE_SCREENS.includes(route.name) && !shouldUseNarrowLayout) && isFocused);
     }
 
     const customContainerElements = focusTrapSettings?.containerElements?.length ? focusTrapSettings.containerElements : undefined;

@@ -214,9 +214,7 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         reportPolicyID: realPolicyID ?? draftPolicyID,
         action,
         iouType,
-        // Forward the draft policy so a freshly created draft workspace (e.g. "Submit to my employer" with no existing
-        // workspace) resolves here. Without it `policy` is undefined for drafts, `isDraftPolicy` is false, and the submit
-        // is routed to ConvertTrackedExpenseToRequest (which needs a real payer) instead of AddTrackedExpenseToPolicy.
+        // Categorizing can still create a draft workspace, so policy resolution needs the draft fallback.
         policyDraft,
         isPerDiemRequest,
     });
@@ -417,12 +415,6 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
             formHasBeenSubmitted,
         });
 
-    // "Submit to my employer" with no existing workspace creates a draft Submit (submit2026) workspace. Route it
-    // through trackExpense (AddTrackedExpenseToPolicy) so the workspace is created and the expense submitted
-    // atomically, instead of requestMoney/ConvertTrackedExpenseToRequest which can't create a workspace.
-    // Scoped to submit2026 drafts only so other (team/corporate) draft flows keep their existing behavior.
-    const isSubmittingExpenseToDraftWorkspace = action === CONST.IOU.ACTION.SUBMIT && isDraftPolicy && policy?.type === CONST.POLICY.TYPE.SUBMIT;
-
     const submissionParams: ConfirmationSubmissionParams = {
         reportDrafts,
         transaction,
@@ -448,7 +440,6 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         isSharingTrackExpense,
         isPolicyExpenseChat,
         isSelfDMDestination,
-        isSubmittingExpenseToDraftWorkspace,
         draftTransactionIDs,
         privateIsArchivedMap,
         backToReport,
@@ -466,7 +457,6 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         isSelfDMDestination,
         isMovingTransactionFromTrackExpense,
         isUnreported,
-        isSubmittingExpenseToDraftWorkspace,
     });
 
     // handleSearchDismiss doesn't pre-insert - it just dismisses the modal when search is
@@ -516,18 +506,10 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
                 Navigation.goBack();
                 return;
             }
-            Navigation.goBack(
-                createDynamicRoute(
-                    DYNAMIC_ROUTES.MONEY_REQUEST_STEP_SUBRATE.getRoute(),
-                    createDynamicRoute(
-                        DYNAMIC_ROUTES.MONEY_REQUEST_STEP_TIME.path,
-                        createDynamicRoute(
-                            DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DESTINATION.path,
-                            ROUTES.MONEY_REQUEST_CREATE.getRoute(action, iouType, initialTransactionID, reportID, backToReport),
-                        ),
-                    ),
-                ),
-            );
+            // The standalone per diem confirmation is only reached from the workspace selector on the create page, so it
+            // sits right on top of it. Matching that route by params would miss, since its reportID is still the one
+            // global create started with rather than the workspace chat this page was opened with.
+            Navigation.goBack();
             return;
         }
 

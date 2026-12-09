@@ -7,6 +7,7 @@ import type {FormInputErrors, FormOnyxValues, FormRef} from '@components/Form/ty
 import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import TextInput from '@components/TextInput';
 
+import useFocusWithoutPan from '@hooks/useFocusWithoutPan';
 import useKeyboardDrivenScroll from '@hooks/useKeyboardDrivenScroll';
 import type {KeyboardScrollable} from '@hooks/useKeyboardDrivenScroll/types';
 import useLocalize from '@hooks/useLocalize';
@@ -14,7 +15,7 @@ import useOnyx from '@hooks/useOnyx';
 import useScrollOnKeyboardReopen from '@hooks/useScrollOnKeyboardReopen';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getDecodedCategoryName} from '@libs/CategoryUtils';
+import {getGeneratedRuleDraft} from '@libs/GeneratedRuleUtils';
 import Log from '@libs/Log';
 
 import {
@@ -30,12 +31,11 @@ import {
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/NewRulePromptForm';
-import type {PolicyCategories, PolicyCategory} from '@src/types/onyx';
+import type {PolicyCategory} from '@src/types/onyx';
 import type {GeneratedRuleState, GeneratedRuleType, GeneratedRuleValues} from '@src/types/onyx/GeneratedRule';
 
 import type {ReactNode} from 'react';
 import type {StyleProp, TextInputKeyPressEvent, ViewStyle} from 'react-native';
-import type {OnyxEntry} from 'react-native-onyx';
 
 import {useFocusEffect} from '@react-navigation/native';
 import React, {useEffect, useRef, useState} from 'react';
@@ -102,24 +102,9 @@ type PendingGeneration = {
     prompt: string;
 };
 
-const GENERATED_RULE_TYPES = new Set<string>(Object.values(CONST.GENERATED_RULE.RULE_TYPE));
-
 /** Returns whether a description with this answer can become an agent rule */
 function isAgentRuleFallbackState(state: GeneratedRuleState): boolean {
     return state === CONST.GENERATED_RULE.STATE.UNSUPPORTED || state === CONST.GENERATED_RULE.STATE.MULTIPLE_RULES || state === CONST.GENERATED_RULE.STATE.AGENT_RULE;
-}
-
-/** Replaces the generated categories with the workspace's own spelling of them, and drops any the workspace has no enabled category for */
-function withPolicyCategories(values: GeneratedRuleValues, policyCategories: OnyxEntry<PolicyCategories>): GeneratedRuleValues {
-    const {category, categoriesToMatch, ...rest} = values;
-    const findPolicyCategoryName = (categoryName: string) =>
-        Object.values(policyCategories ?? {}).find((candidate) => candidate.enabled && getDecodedCategoryName(candidate.name) === getDecodedCategoryName(categoryName))?.name;
-    const policyCategoryName = category ? findPolicyCategoryName(category) : undefined;
-    return {
-        ...rest,
-        ...(policyCategoryName ? {category: policyCategoryName} : {}),
-        ...(categoriesToMatch ? {categoriesToMatch: categoriesToMatch.flatMap((categoryName) => findPolicyCategoryName(categoryName) ?? [])} : {}),
-    };
 }
 
 function DescribeRuleForm({
@@ -196,25 +181,18 @@ function DescribeRuleForm({
             clearGeneratedRule();
             return;
         }
-        // Concierge picks the rule type itself. It can answer with a rule type other than `ruleType`, or with a rule type
-        // that this app version does not know.
-        const canApplyRuleType = ruleType ? generatedRuleType === ruleType : GENERATED_RULE_TYPES.has(generatedRuleType ?? '');
-        if (!generatedRuleType || !canApplyRuleType) {
+        const {draft, error} = getGeneratedRuleDraft(generatedRuleType, generatedRuleValues, {policyCategories, ruleType, isCategoryEligible});
+        if (error === CONST.GENERATED_RULE.STATE.UNSUPPORTED) {
             setNewRulePromptError(CONST.GENERATED_RULE.STATE.UNSUPPORTED);
             clearGeneratedRule();
             return;
         }
-        const values = withPolicyCategories(generatedRuleValues ?? {}, policyCategories);
-        const hasCategoryWithRule = [values.category, ...(values.categoriesToMatch ?? [])].some((categoryName) => {
-            const policyCategory = categoryName ? policyCategories?.[categoryName] : undefined;
-            return !!policyCategory && !!isCategoryEligible && !isCategoryEligible(policyCategory, generatedRuleType);
-        });
-        if (hasCategoryWithRule) {
+        if (!draft) {
             setNewRulePromptErrorMessage('workspace.rules.newRule.promptErrors.categoryHasRule');
             clearGeneratedRule();
             return;
         }
-        onRuleGenerated(values, generatedRuleType);
+        onRuleGenerated(draft.values, draft.ruleType);
         finish();
     }, [
         finish,
@@ -288,6 +266,9 @@ function DescribeRuleForm({
         describeRule(prompt);
     };
 
+    // The form scrolls to the input itself, so Safari mustn't pan the page too
+    useFocusWithoutPan(inputRef, isActive && shouldUseScrollView);
+
     // The keyboard reopens for an input that kept focus, so a drag since that focus must not cancel the scroll
     const resetScrollOnKeyboardReopen = useScrollOnKeyboardReopen(inputRef, () => scrollWithKeyboard(inputTopOffsetRef.current, {shouldIgnoreEarlierDrag: true}), isActive);
 
@@ -314,7 +295,7 @@ function DescribeRuleForm({
             formID={ONYXKEYS.FORMS.NEW_RULE_PROMPT_FORM}
             validate={validate}
             onSubmit={submit}
-            submitButtonText={canCreateAnyway ? translate('workspace.rules.newRule.impossible.createAnyway') : submitButtonText}
+            submitButtonText={canCreateAnyway ? translate('workspace.rules.newRule.createAnyway') : submitButtonText}
             style={style}
             addBottomSafeAreaPadding={addBottomSafeAreaPadding}
             shouldUseScrollView={shouldUseScrollView}

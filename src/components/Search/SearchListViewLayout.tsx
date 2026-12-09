@@ -9,6 +9,7 @@ import useVerticalScrollbarWidth from '@hooks/useVerticalScrollbarWidth';
 import getSearchColumnContentToMeasure from '@libs/getSearchColumnContentToMeasure';
 import {canMeasureText} from '@libs/measureTextWidth';
 import {getSearchColumnResizingID} from '@libs/SearchKeyUtils';
+import {isSearchTableRowSlot, SEARCH_TABLE_ROW_SLOT_WIDTHS} from '@libs/SearchUIUtils';
 
 import type {GetReportTableColumnStylesParams} from '@styles/utils';
 
@@ -23,7 +24,7 @@ import React from 'react';
 import {View} from 'react-native';
 
 import type {SearchListItem} from './SearchList/ListItem/types';
-import type {SearchColumnType, SearchQueryJSON} from './types';
+import type {SearchQueryJSON, SearchTableColumn} from './types';
 
 import useSearchTableSizing from './hooks/useSearchTableSizing';
 import HorizontalTableScroll from './primitives/HorizontalTableScroll';
@@ -31,8 +32,11 @@ import SearchColumnResizeScope from './SearchColumnResizeScope';
 import {useSearchQueryContext} from './SearchContext';
 
 type SearchListViewLayoutProps = {
-    /** Columns rendered in the table (drives the min-width for horizontal scroll). */
-    columns: SearchColumnType[];
+    /**
+     * Every child of the table's rows, in order: the data columns, plus the checkbox and the arrow when the rows render
+     * them. The table is sized and scrolled to exactly this.
+     */
+    columns: SearchTableColumn[];
 
     /** Search data type (sizes the action column). */
     type: SearchQueryJSON['type'];
@@ -75,10 +79,7 @@ type SearchListViewLayoutProps = {
     /** The list and any header/modal blocks, composed by the view (e.g. SelectionTopBar, BaseSearchList, long-press menu). */
     children: React.ReactNode;
 
-    /**
-     * Lets the list scroll sideways itself instead of inside an outer ScrollView. Only on web, behind the pinned columns beta, and when
-     * the table is wider than its space.
-     */
+    /** Lets the list scroll sideways itself. Only on web, behind the pinned columns beta, and with a table header. */
     shouldListScrollBothAxes?: boolean;
 };
 
@@ -128,7 +129,7 @@ function SearchListViewLayoutContent({
         columnResizingID,
         storedTableColumnWidths,
     });
-    const {columnWidths, resizableLayout, measuredTableWidth} = tableSizing;
+    const {columnWidths, resizableLayout, tableWidth} = tableSizing;
 
     // The scroller decides whether to scroll by summing what each column refuses to shrink below, which it otherwise has
     // to estimate. Every minimum it can be told exactly is resolved here instead: a dynamic column measured its own, and
@@ -142,13 +143,19 @@ function SearchListViewLayoutContent({
     // branch isn't yet answering for them moves their columns for no gain.
     const isSizingColumns = Object.keys(columnWidths).length > 0;
 
-    const columnMinWidths: Partial<Record<SearchColumnType, number>> = {};
+    const columnMinWidths: Partial<Record<SearchTableColumn, number>> = {};
 
     // What each column would rather have than its minimum. Only the dynamic columns differ between the two: everything
     // else is held at one width, so it wants exactly what it is never squeezed below.
-    const columnContentWidths: Partial<Record<SearchColumnType, number>> = {};
+    const columnContentWidths: Partial<Record<SearchTableColumn, number>> = {};
 
     for (const column of columns) {
+        if (isSearchTableRowSlot(column)) {
+            columnMinWidths[column] = SEARCH_TABLE_ROW_SLOT_WIDTHS[column];
+            columnContentWidths[column] = SEARCH_TABLE_ROW_SLOT_WIDTHS[column];
+            continue;
+        }
+
         const sizing = columnWidths[column];
 
         if (sizing) {
@@ -180,8 +187,8 @@ function SearchListViewLayoutContent({
                 dataKey={dataKey}
                 columnMinWidths={isSizingColumns ? columnMinWidths : undefined}
                 columnContentWidths={isSizingColumns ? columnContentWidths : undefined}
-                // The list hides its vertical scrollbar until it scrolls sideways, so the bar doesn't count here.
-                availableWidth={isSizingColumns ? measuredTableWidth : undefined}
+                // Without the scrollbar, which the list shows whether or not the table fits.
+                availableWidth={isSizingColumns ? tableWidth : undefined}
                 resizableScrollWidth={resizableLayout?.scrollWidth}
                 shouldListScrollBothAxes={shouldListScrollBothAxes}
                 measureScrollbarRef={measureScrollbarRef}

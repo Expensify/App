@@ -7,8 +7,9 @@ import ReceiptStorage from '@libs/ReceiptStorage';
 import registerReportActionsPagination from '@libs/registerReportActionsPagination';
 
 import {setDeviceID} from '@userActions/Device';
+import {restoreHomeTodoReview} from '@userActions/HomeTodoReview';
 import initOnyxDerivedValues from '@userActions/OnyxDerived';
-import {clearActiveTransactionIDs} from '@userActions/TransactionThreadNavigation';
+import {resetActiveTransactionIDsAfterReload} from '@userActions/TransactionThreadNavigation';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -95,6 +96,7 @@ export default function () {
             ONYXKEYS.RAM_ONLY_IS_AUTHENTICATING_WITH_SHORT_LIVED_TOKEN,
             ONYXKEYS.RAM_ONLY_WALLET_ONFIDO,
             ONYXKEYS.RAM_ONLY_HAS_FRESH_WALLET_DATA,
+            ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA,
             ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA,
             ONYXKEYS.RAM_ONLY_IS_LOADING_SEARCH_FILTERS_CARD_DATA,
             ONYXKEYS.RAM_ONLY_IS_LOADING_SEARCH_FILTERS_CATEGORY_DATA,
@@ -104,6 +106,7 @@ export default function () {
             ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_ROW_FOCUS,
             ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE,
             ONYXKEYS.COLLECTION.RAM_ONLY_IS_LOADING_DUPLICATE_TRANSACTION_DETAILS,
+            ONYXKEYS.COLLECTION.RAM_ONLY_IS_LOADING_PER_DIEM_RATES,
             ONYXKEYS.COLLECTION.RAM_ONLY_IS_LOADING_RECEIPT_PARTNERS,
             ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_LOADING_STATE,
             ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_PAGE_LOADING_STATE,
@@ -128,6 +131,7 @@ export default function () {
             ONYXKEYS.RAM_ONLY_WORKSPACE_CATEGORIES_SELECTED_FOR_BULK_EDIT,
             ONYXKEYS.RAM_ONLY_HAS_DISMISSED_CONCIERGE_NOTIFICATION_BANNER,
             ONYXKEYS.RAM_ONLY_ENABLE_GLOBAL_REIMBURSEMENTS_MODAL,
+            ONYXKEYS.RAM_ONLY_WISE_QUOTE_REQUIRED,
             ONYXKEYS.RAM_ONLY_MEMBERS_NEED_CATEGORY_MODAL,
             ONYXKEYS.RAM_ONLY_WISE_ONBOARDING_PENDING_SAVES,
             ONYXKEYS.RAM_ONLY_WISE_INTRO_READ_BANK_ACCOUNT_ID,
@@ -139,11 +143,10 @@ export default function () {
 
     ReceiptStorage.sweepLeftovers();
 
-    // The carousel's sibling list belongs to the screen that seeded it, and that ownership lives in module state
-    // which dies with the JS runtime. A list that survives in storage is therefore orphaned the moment the app
-    // reloads: no mounted screen can refresh or release it, and an expense opened straight from a deeplink would
-    // pick it up and page through whatever the user last saw. Drop it before anything can read it.
-    clearActiveTransactionIDs();
+    // Runs before anything can read the carousel, so no screen sees the list left over from before the reload
+    resetActiveTransactionIDsAfterReload();
+
+    restoreHomeTodoReview();
 
     // Register the commands after Onyx is initialized so every JS runtime can process paginated
     // responses. Initial snapshots remain asynchronous and gate only pagination, not app startup.

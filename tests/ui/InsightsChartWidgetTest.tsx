@@ -31,6 +31,7 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import currencyList from '../unit/currencyList.json';
+import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@components/WidgetHeaderMenu', () => jest.fn(() => null));
@@ -72,7 +73,7 @@ function renderWidget({
     supportsDrillIn,
     queryJSON = QUERY,
     asOfDate,
-    tagLevelName,
+    isWorkspaceControlShown = true,
     isAwaitingData,
     eligiblePolicyIDs,
     controls,
@@ -83,7 +84,7 @@ function renderWidget({
     supportsDrillIn?: boolean;
     queryJSON?: typeof QUERY;
     asOfDate?: string;
-    tagLevelName?: string;
+    isWorkspaceControlShown?: boolean;
     isAwaitingData?: boolean;
     eligiblePolicyIDs?: string[];
     controls?: React.ReactNode;
@@ -106,7 +107,7 @@ function renderWidget({
                 supportsDrillIn={supportsDrillIn}
                 onRetry={jest.fn()}
                 asOfDate={asOfDate}
-                tagLevelName={tagLevelName}
+                isWorkspaceControlShown={isWorkspaceControlShown}
             >
                 {!!controls && <InsightsChartWidget.Controls>{controls}</InsightsChartWidget.Controls>}
                 {children}
@@ -126,6 +127,16 @@ describe('Insights chart CSV action', () => {
     });
 
     afterEach(() => Onyx.clear());
+
+    it("names the chart's menu after the chart, so each card's menu can be told apart", async () => {
+        // Given a ready chart
+        // When its header renders
+        renderWidget();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then its three-dots menu says which chart it belongs to instead of a bare "More"
+        expect(jest.mocked(WidgetHeaderMenu).mock.lastCall?.[0].accessibilityLabel).toBe(translateLocal('insightsPage.moreForChart', translateLocal(CHART.titleKey)));
+    });
 
     it('offers a local CSV below View on Spend and exports only the current period', async () => {
         // Given a ready chart compared against a different set of totals
@@ -255,21 +266,32 @@ describe('Insights chart view and press', () => {
         expect(useInsightsChartData).toHaveBeenLastCalledWith(expect.objectContaining({isAwaitingData: true}), FILTERS);
     });
 
-    it('names the selected tag level when Top tags has no data', async () => {
-        // Given an empty ranking for the Location tag level
-        const chart = INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND].supportingCharts.find(({graphKey}) => graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS);
+    it.each([
+        {graphKey: CONST.INSIGHTS.GRAPH.TOP_TAGS, isWorkspaceControlShown: true, title: 'No tagged expenses', description: 'Try a different date or workspace.'},
+        {graphKey: CONST.INSIGHTS.GRAPH.TOP_MERCHANTS, isWorkspaceControlShown: false, title: 'No expenses', description: 'Try a different date.'},
+        {
+            graphKey: CONST.INSIGHTS.GRAPH.VIOLATIONS_BY_APPROVER,
+            isWorkspaceControlShown: true,
+            title: 'No approved violations',
+            description: 'No one approved expenses that broke a rule.',
+        },
+    ])('names what $graphKey is missing when it has nothing to plot', async ({graphKey, isWorkspaceControlShown, title, description}) => {
+        // Given an empty chart, with or without a workspace control the user can change
+        const chart = Object.values(INSIGHTS_DASHBOARD_SPECS)
+            .flatMap(({headlineChart, supportingCharts}) => [headlineChart, ...supportingCharts])
+            .find((spec) => spec.graphKey === graphKey);
         if (!chart) {
-            throw new Error('Missing Top tags chart');
+            throw new Error(`Missing ${graphKey} chart`);
         }
         jest.mocked(useInsightsChartData).mockReturnValue({data: [], state: INSIGHTS_CHART_STATE.EMPTY, comparison: undefined});
 
         // When the widget renders
-        renderWidget({chart, tagLevelName: 'Location'});
+        renderWidget({chart, isWorkspaceControlShown});
         await waitForBatchedUpdatesWithAct();
 
-        // Then the empty chart explains that there are no tagged expenses for that level
-        expect(screen.getByText('No tagged expenses')).toBeOnTheScreen();
-        expect(screen.getByText('No expenses for Location in this date range.')).toBeOnTheScreen();
+        // Then the empty state names what's missing and only suggests controls the user can see, while Compliance states the result instead
+        expect(screen.getByText(title)).toBeOnTheScreen();
+        expect(screen.getByText(description)).toBeOnTheScreen();
     });
 
     it.each([
