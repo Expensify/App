@@ -83,8 +83,6 @@ type VerifiedBankAccountFlowEntryPointProps = {
 
 const bankInfoStepKeys = INPUT_IDS.BANK_INFO_STEP;
 
-const policyOutputCurrencySelector = (policy: OnyxEntry<OnyxTypes.Policy>) => policy?.outputCurrency;
-
 function VerifiedBankAccountFlowEntryPoint({
     policyName = '',
     policyID = '',
@@ -120,8 +118,7 @@ function VerifiedBankAccountFlowEntryPoint({
     // The "Change bank account" option is only offered when opening a partially setup account from the Workflows > Payments section
     const isComingFromWorkflowsPayments = !!policyID && backTo === ROUTES.WORKSPACE_WORKFLOWS.getRoute(policyID);
     const shouldShowChangeBankAccount = shouldShowContinueSetupButton === true && isComingFromWorkflowsPayments;
-    const [policyCurrency] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: policyOutputCurrencySelector});
-    const handleChangeBankAccount = useChangeBankAccount(policyID, policyCurrency, reimbursementAccount?.achData?.bankAccountID);
+    const handleChangeBankAccount = useChangeBankAccount(policyID, currency, reimbursementAccount?.achData?.bankAccountID);
 
     const removeExistingBankAccountDetails = () => {
         // In a "change bank account" flow, start a completely fresh setup so the new account's steps aren't prefilled.

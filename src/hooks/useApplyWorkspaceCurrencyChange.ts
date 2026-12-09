@@ -17,7 +17,6 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
-import usePermissions from './usePermissions';
 import useReviewWorkspaceSettingsTaskCompletion from './useReviewWorkspaceSettingsTaskCompletion';
 
 type ApplyWorkspaceCurrencyChangeOptions = {
@@ -37,7 +36,6 @@ type ApplyWorkspaceCurrencyChangeOptions = {
  */
 function useApplyWorkspaceCurrencyChange(policy: OnyxEntry<Policy>) {
     const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
-    const {isBetaEnabled} = usePermissions();
 
     return async (
         currencyCode: string,
@@ -78,8 +76,7 @@ function useApplyWorkspaceCurrencyChange(policy: OnyxEntry<Policy>) {
 
         const isSupportedForGlobalReimbursement = isCurrencySupportedForGlobalReimbursement(currencyCode);
         if (isForcedToChangeCurrency && isSupportedForGlobalReimbursement) {
-            const hasValidExistingAccounts =
-                getEligibleExistingBusinessBankAccounts(bankAccountList, currencyCode, true, undefined, isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY)).length > 0;
+            const hasValidExistingAccounts = getEligibleExistingBusinessBankAccounts(bankAccountList, currencyCode, true).length > 0;
             if (hasValidExistingAccounts) {
                 Navigation.navigate(ROUTES.BANK_ACCOUNT_CONNECT_EXISTING_BUSINESS_BANK_ACCOUNT.getRoute(policy.id, ROUTES.WORKSPACE_WORKFLOWS.getRoute(policy.id)));
                 return;

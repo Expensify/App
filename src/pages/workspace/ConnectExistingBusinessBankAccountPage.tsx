@@ -7,7 +7,6 @@ import Text from '@components/Text';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import usePermissions from '@hooks/usePermissions';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -44,8 +43,6 @@ function ConnectExistingBusinessBankAccountPage({route}: ConnectExistingBusiness
     const backTo = route.params?.backTo;
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
     const [connectedBankAccountID] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: connectedBankAccountIDSelector(policyID)});
-    const {isBetaEnabled} = usePermissions();
-    const isMismatchedReimbursementCurrencyBetaEnabled = isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY);
     const policyName = policy?.name ?? '';
     const policyCurrency = policy?.outputCurrency ?? '';
     const {shouldUseNarrowLayout} = useResponsiveLayout();
@@ -95,7 +92,6 @@ function ConnectExistingBusinessBankAccountPage({route}: ConnectExistingBusiness
                 addressName: accountData?.addressName,
                 bankName: accountData?.additionalData?.bankName,
                 state: accountData?.state,
-                bankCurrency: bankAccountList[methodID]?.bankCurrency,
                 lastPaymentMethod: lastPaymentMethod?.[policyID],
                 shouldUpdateLastPaymentMethod: accountData?.state === CONST.BANK_ACCOUNT.STATE.OPEN,
                 bankAccountList,
@@ -143,7 +139,6 @@ function ConnectExistingBusinessBankAccountPage({route}: ConnectExistingBusiness
                         itemIconRight={icons.ArrowRight}
                         filterType={CONST.BANK_ACCOUNT.TYPE.BUSINESS}
                         filterCurrency={policyCurrency}
-                        isMismatchedReimbursementCurrencyBetaEnabled={isMismatchedReimbursementCurrencyBetaEnabled}
                         excludeStates={[CONST.BANK_ACCOUNT.STATE.LOCKED]}
                         excludeBankAccountID={isChangingBankAccount ? connectedAccountBankAccountID : undefined}
                         shouldHideDefaultBadge

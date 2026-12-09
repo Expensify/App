@@ -97,7 +97,6 @@ function usePaymentOptions({
     const {isBetaEnabled} = usePermissions();
     const isPayInvoiceViaExpensifyBetaEnabled = isBetaEnabled(CONST.BETAS.PAY_INVOICE_VIA_EXPENSIFY);
     const isPayViaABABetaEnabled = isBetaEnabled(CONST.BETAS.PAY_VIA_ABA);
-    const isMismatchedReimbursementCurrencyBetaEnabled = isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY);
     const lastPaymentMethodRef = useRef(lastPaymentMethod);
 
     const isInvoiceReport = (!isEmptyObject(iouReport) && isInvoiceReportUtil(iouReport)) || false;
@@ -156,9 +155,7 @@ function usePaymentOptions({
         if (
             isExpenseReport &&
             shouldShowPayWithExpensifyOption &&
-            (!shouldShowPayViaABAOption ||
-                getBusinessBankAccountOptions(formatPaymentMethods(bankAccountList, fundList, styles, translate), currency, undefined, isMismatchedReimbursementCurrencyBetaEnabled).length >
-                    0)
+            (!shouldShowPayViaABAOption || getBusinessBankAccountOptions(formatPaymentMethods(bankAccountList, fundList, styles, translate), currency).length > 0)
         ) {
             buttonOptions.push(paymentMethods[CONST.IOU.PAYMENT_TYPE.VBBA]);
         }
@@ -288,7 +285,6 @@ function usePaymentOptions({
         hasPersonalBankAccount,
         policy,
         isPayViaABABetaEnabled,
-        isMismatchedReimbursementCurrencyBetaEnabled,
         isOffline,
         bankAccountList,
         fundList,

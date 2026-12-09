@@ -182,35 +182,6 @@ describe('usePaymentOptions', () => {
             expect(paymentOptions.some((option) => option.value === CONST.PAYMENT_METHODS.ABA)).toBe(true);
         });
 
-        it.each([
-            ['offers', true],
-            ['does not offer', false],
-        ])('%s paying with an open EUR Corpay account on an AUD workspace that can pay via ABA when the beta is %s', async (_label, isBetaOn) => {
-            // Given an AUD workspace that can pay via ABA, whose admin has an open non-US Corpay business account in EUR
-            await act(async () => {
-                await Onyx.merge(ONYXKEYS.BETAS, isBetaOn ? [CONST.BETAS.PAY_VIA_ABA, CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY] : [CONST.BETAS.PAY_VIA_ABA]);
-                await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {
-                    [CORPAY_BANK_ACCOUNT_ID]: {
-                        methodID: CORPAY_BANK_ACCOUNT_ID,
-                        bankCurrency: CONST.CURRENCY.EUR,
-                        bankCountry: 'DE',
-                        accountData: {
-                            bankAccountID: CORPAY_BANK_ACCOUNT_ID,
-                            type: CONST.BANK_ACCOUNT.TYPE.BUSINESS,
-                            state: CONST.BANK_ACCOUNT.STATE.OPEN,
-                            additionalData: {globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY},
-                        },
-                    },
-                });
-            });
-
-            // When its payment options are built
-            const paymentOptions = await renderAllPaymentOptions();
-
-            // Then only the beta keeps "Pay with business account", because the EUR account passes the currency check only with the beta
-            expect(paymentOptions.some((option) => option.value === CONST.IOU.PAYMENT_TYPE.VBBA)).toBe(isBetaOn);
-        });
-
         it('disables paying via ABA while offline', async () => {
             // Given the user is offline
             await act(async () => {
