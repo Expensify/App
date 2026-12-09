@@ -20,6 +20,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
+import {reportLastVisibleActionCreatedSelector} from '@src/selectors/Report';
 import type * as OnyxTypes from '@src/types/onyx';
 import {isEmptyValueObject} from '@src/types/utils/EmptyObject';
 
@@ -174,12 +175,14 @@ function useReportActionsScroll({
     const [reportActionPages] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${getNonEmptyStringOnyxID(reportID)}`);
     const [isComposerFullSize = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_IS_COMPOSER_FULL_SIZE}${reportID}`);
     const conciergePageReportID = useConciergePageReportID();
+    // The list holds the stable report, which leaves out the last action time
+    const [reportLastVisibleAction] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: reportLastVisibleActionCreatedSelector});
     const prevIsLoadingInitialReportActions = usePrevious(reportLoadingState?.isLoadingInitialReportActions);
 
     const [actionIdToHighlight, setActionIdToHighlight] = useState('');
 
     const lastAction = sortedVisibleReportActions.at(0);
-    const lastVisibleActionCreated = getReportLastVisibleActionCreated(report, transactionThreadReport);
+    const lastVisibleActionCreated = getReportLastVisibleActionCreated(reportLastVisibleAction, transactionThreadReport);
     const hasNewestReportAction = lastAction?.created === lastVisibleActionCreated || isReportPreviewAction(lastAction);
 
     const sortedVisibleReportActionsObjects: OnyxTypes.ReportActions = Object.fromEntries(sortedVisibleReportActions.map((action) => [action.reportActionID, action]));

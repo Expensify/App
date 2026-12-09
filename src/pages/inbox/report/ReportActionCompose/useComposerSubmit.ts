@@ -57,6 +57,7 @@ function useComposerSubmit(reportID: string) {
 
     const reportAncestors = useAncestors(report);
     const targetReportAncestors = useAncestors(targetReport);
+    const openThreadInSidePanel = isInSidePanel ? (threadReportID: string) => openSidePanel({reportID: threadReportID}) : undefined;
 
     /**
      * Add or edit a comment in the composer
@@ -101,11 +102,8 @@ function useComposerSubmit(reportID: string) {
                 sidePanelContext,
                 conciergeReportID,
                 conciergeThreadReportID,
-                shouldNavigateToConciergeThread: !isInSidePanel,
+                openInSidePanel: openThreadInSidePanel,
             });
-            if (conciergeThreadReportID && isInSidePanel) {
-                openSidePanel({reportID: conciergeThreadReportID});
-            }
             attachmentFileRef.current = null;
             return;
         }
@@ -123,7 +121,7 @@ function useComposerSubmit(reportID: string) {
                 onTaskCreated: shouldOpenTask ? openConciergeConversation : undefined,
             })
         ) {
-            if (shouldRespondInThread && !isInSidePanel && !isInConciergePage) {
+            if (shouldRespondInThread && !isInConciergePage) {
                 setShowFullHistory(true);
             }
             return;
@@ -161,11 +159,8 @@ function useComposerSubmit(reportID: string) {
             delegateAccountID,
             conciergeReportID,
             conciergeThreadReportID,
-            shouldNavigateToConciergeThread: !isInSidePanel,
+            openInSidePanel: openThreadInSidePanel,
         });
-        if (conciergeThreadReportID && isInSidePanel) {
-            openSidePanel({reportID: conciergeThreadReportID});
-        }
     };
 
     const submitDraftAndClearComposer = () => {

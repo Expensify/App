@@ -5,7 +5,7 @@ import parseRawLabelStyle from '@components/HTMLEngineProvider/HTMLRenderers/Vic
 import parseTextAnchor from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/parseTextAnchor';
 import unescapeVictoryChartText from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/unescapeVictoryChartText';
 
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 
 /**
  * Parse label config from a `<victorylabel>` node.

@@ -1,6 +1,7 @@
 import ScrollView from '@components/ScrollView';
 
 import useIsInConciergePage from '@hooks/useIsInConciergePage';
+import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -28,6 +29,7 @@ type AskConciergeWelcomeProps = {
 function AskConciergeWelcome({reportID, onShowPreviousMessages}: AskConciergeWelcomeProps) {
     const styles = useThemeStyles();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const isInSidePanel = useIsInSidePanel();
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const isInConciergePage = useIsInConciergePage();
     const {syncScrollSharedValues} = useActionListContext();
@@ -40,7 +42,7 @@ function AskConciergeWelcome({reportID, onShowPreviousMessages}: AskConciergeWel
 
     return (
         <ScrollView
-            style={!shouldUseNarrowLayout && styles.flexGrow0}
+            style={!shouldUseNarrowLayout && !isInSidePanel && styles.flexGrow0}
             // Without a history button under the welcome text, the text keeps the same gap from the composer on its own
             contentContainerStyle={[styles.flexGrow1, styles.justifyContentCenter, isInConciergePage && styles.pb8]}
             keyboardShouldPersistTaps="handled"

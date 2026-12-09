@@ -16,6 +16,7 @@ import {useRoute} from '@react-navigation/native';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useIsConciergeInboxDM from './useIsConciergeInboxDM';
 import useIsInConciergePage from './useIsInConciergePage';
+import useIsInSidePanel from './useIsInSidePanel';
 import useOnyx from './useOnyx';
 import useResponsiveLayout from './useResponsiveLayout';
 
@@ -38,6 +39,7 @@ function useConciergeAskState(reportID: string | undefined): ConciergeAskState {
     // The Concierge chat on the Concierge page only starts new conversations, so it shows the welcome screen instead of its history
     const isInConciergePage = useIsInConciergePage();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const isInSidePanel = useIsInSidePanel();
     const {showFullHistory, isHistoryCollapsedByUser} = useConciergeChatHistoryState();
     const route = useRoute<PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
@@ -66,7 +68,7 @@ function useConciergeAskState(reportID: string | undefined): ConciergeAskState {
     return {
         isHistoryExpanded,
         shouldShowWelcome,
-        shouldCenterWelcomeWithComposer: shouldShowWelcome && !shouldUseNarrowLayout,
+        shouldCenterWelcomeWithComposer: shouldShowWelcome && !shouldUseNarrowLayout && !isInSidePanel,
         hasUnreadMessageFromOthers,
     };
 }

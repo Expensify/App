@@ -5148,6 +5148,29 @@ describe('getRBRMessages', () => {
         // Then both the receipt failure message and the failed thread comment message are returned.
         expect(result).toBe(`${translateLocal('iou.error.receiptFailureMessageShort')} ${commentError}`);
     });
+
+    it('should prefer the latest error for a shared key and show numeric keys in order', () => {
+        // Given thread actions replace an expense error and the later action also adds a lower numeric key.
+        const sharedErrorKey = '10';
+        const receiptErrorKey = '20';
+        const attachmentErrorKey = '2';
+        const transaction: Transaction = {...mockTransaction, errors: {[sharedErrorKey]: 'Expense update failed.', [receiptErrorKey]: 'Receipt update failed.'}};
+        const firstAction = createMock<ReportAction>({errors: {[sharedErrorKey]: 'First comment failed.'}});
+        const laterAction = createMock<ReportAction>({errors: {[attachmentErrorKey]: 'Attachment failed.', [sharedErrorKey]: 'Latest comment failed.'}});
+
+        // When the report table builds its message from the expense and thread errors.
+        const result = ViolationsUtils.getRBRMessages({
+            dateFnsLocale: undefined,
+            transaction,
+            transactionViolations: [],
+            translate: translateLocal,
+            convertToDisplayString,
+            transactionThreadActions: [firstAction, laterAction],
+        });
+
+        // Then users see the latest error for the shared key, with the lower key first even though it arrived later.
+        expect(result).toBe('Attachment failed. Latest comment failed. Receipt update failed.');
+    });
 });
 
 describe('hasVisibleViolationsForUser', () => {
