@@ -4,6 +4,7 @@ import type {TupleToUnion, ValueOf} from 'type-fest';
 
 const MORE_MENU = {
     ITEM: {
+        INVOICES: FLAT_NAV.SECTION.INVOICES,
         ACCOUNTING: FLAT_NAV.SECTION.ACCOUNTING,
         SAVED: FLAT_NAV.SECTION.SAVED,
         INSIGHTS: 'insights',
@@ -11,7 +12,7 @@ const MORE_MENU = {
     },
 
     /** The entries that open a flat nav section, in the order the More menu lists them. */
-    SECTION_ITEMS: [FLAT_NAV.SECTION.ACCOUNTING, FLAT_NAV.SECTION.SAVED],
+    SECTION_ITEMS: [FLAT_NAV.SECTION.INVOICES, FLAT_NAV.SECTION.ACCOUNTING, FLAT_NAV.SECTION.SAVED],
 } as const;
 
 /** An entry of the More menu of the flat nav tab bar. */
