@@ -67,11 +67,6 @@ type OfflineWithFeedbackProps = Partial<ChildrenProps> & {
 
 type StrikethroughProps = Partial<ChildrenProps> & {style: StyleProp<AllStyles>};
 
-// Array.isArray doesn't narrow a readonly array out of a union
-function isStyleList(style: StyleProp<AllStyles>): style is ReadonlyArray<StyleProp<AllStyles>> {
-    return Array.isArray(style);
-}
-
 function OfflineWithFeedback({
     pendingAction,
     contentContainerStyle,
@@ -121,9 +116,11 @@ function OfflineWithFeedback({
 
             // Keeps the array one level flat with the child's own entries first, because Badge and MenuItem look for `offlineFeedbackDeleted` in it.
             const childStyle = child.props.style ?? [];
+            // Typed `boolean` so the check does not narrow the style to `any[]`.
+            const childStyleIsArray: boolean = Array.isArray(childStyle);
             const strikeThroughStyle: Array<StyleProp<AllStyles>> = [];
             const props: StrikethroughProps = {
-                style: strikeThroughStyle.concat(isStyleList(childStyle) ? childStyle : [childStyle], styles.offlineFeedbackDeleted, styles.userSelectNone),
+                style: strikeThroughStyle.concat(childStyleIsArray ? childStyle : [childStyle], styles.offlineFeedbackDeleted, styles.userSelectNone),
             };
 
             if (child.props.children) {
