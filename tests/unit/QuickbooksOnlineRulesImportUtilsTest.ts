@@ -289,8 +289,9 @@ describe('QuickbooksOnlineRulesImportUtils', () => {
             // When the file is converted
             const result = convertRows(TEST_FILE_ROWS);
 
-            // Then 14 merchant rules come out, 8 file rules are skipped, and rows 12, 15 and 20 lose some settings
-            expect(result).toMatchObject({fileRuleCount: 21, skippedRuleCount: 8, partiallyImportedRuleCount: 3, duplicateRuleCount: 0, reportFieldOnlyRuleCount: 0});
+            // Then 13 file rules import as 14 merchant rules, since the HILTON or MARRIOTT rule becomes two, 8 file rules are skipped,
+            // and rows 12, 15 and 20 lose some settings, so the counts add up to the 21 rules found
+            expect(result).toMatchObject({fileRuleCount: 21, importedRuleCount: 13, skippedRuleCount: 8, partiallyImportedRuleCount: 3, duplicateRuleCount: 0, reportFieldOnlyRuleCount: 0});
             expect(result.reportFieldRuleCounts).toEqual({class: 0, customer: 0, location: 0});
             expect(result.dimensionMappings).toEqual({
                 class: {type: 'tag', tagListName: 'Classes'},
@@ -348,7 +349,7 @@ describe('QuickbooksOnlineRulesImportUtils', () => {
             expect(result.reportFieldRuleCounts).toEqual({class: 0, customer: 0, location: 0});
         });
 
-        it('counts the settings left out on each merchant rule an Any rule creates', () => {
+        it('counts an Any rule once, with its left out settings, however many merchant rules it creates', () => {
             // Given a workspace that imports classes as report fields, and an Any rule with two merchants that sets a category, a class and a product
             const {ACTION_TYPE, RULE_TYPE} = CONST.QUICKBOOKS_ONLINE_RULES_IMPORT;
             const row = buildRow(
@@ -367,10 +368,34 @@ describe('QuickbooksOnlineRulesImportUtils', () => {
             // When the file is converted
             const result = convertRows([row], {policy: buildPolicy(REPORT_FIELD)});
 
-            // Then the summary counts merchant rules throughout, so both rules are counted as missing the product and the class
+            // Then two merchant rules are created, but the counts are of QuickBooks Online rules, so one rule is imported without the
+            // product and the class
             expect(result.rules).toHaveLength(2);
-            expect(result.partiallyImportedRuleCount).toBe(2);
-            expect(result.reportFieldRuleCounts).toEqual({class: 2, customer: 0, location: 0});
+            expect(result.importedRuleCount).toBe(1);
+            expect(result.partiallyImportedRuleCount).toBe(1);
+            expect(result.reportFieldRuleCounts).toEqual({class: 1, customer: 0, location: 0});
+        });
+
+        it('counts an Any rule as imported when only some of its merchant rules already exist', () => {
+            // Given a workspace that already holds the HILTON rule, and an Any rule for HILTON or MARRIOTT with the same category
+            const {ACTION_TYPE, RULE_TYPE} = CONST.QUICKBOOKS_ONLINE_RULES_IMPORT;
+            const existingRules = buildExistingRules(convertRows([buildRow([[RULE_TYPE.CONTAINS, 'HILTON']], [[ACTION_TYPE.CATEGORY, 'Travel']])]).rules);
+            const row = buildRow(
+                [
+                    [RULE_TYPE.CONTAINS, 'HILTON'],
+                    [RULE_TYPE.CONTAINS, 'MARRIOTT'],
+                ],
+                [[ACTION_TYPE.CATEGORY, 'Travel']],
+                false,
+            );
+
+            // When the file is converted
+            const result = convertRows([row], {existingRules});
+
+            // Then only the MARRIOTT rule is created, and the QuickBooks Online rule counts as imported because it adds a rule
+            expect(result.rules.map((rule) => rule.filters.right)).toEqual(['MARRIOTT']);
+            expect(result.importedRuleCount).toBe(1);
+            expect(result.duplicateRuleCount).toBe(0);
         });
 
         it('drops the payee when the workspace has no vendor matching', () => {
@@ -390,9 +415,11 @@ describe('QuickbooksOnlineRulesImportUtils', () => {
             // When the test file is converted again
             const result = convertRows(TEST_FILE_ROWS, {existingRules});
 
-            // Then every merchant rule is a duplicate, and nothing counts as partly imported a second time
+            // Then every file rule imported before already exists, including the one that became two merchant rules, and nothing counts as
+            // partly imported a second time
             expect(result.rules).toHaveLength(0);
-            expect(result.duplicateRuleCount).toBe(14);
+            expect(result.importedRuleCount).toBe(0);
+            expect(result.duplicateRuleCount).toBe(13);
             expect(result.partiallyImportedRuleCount).toBe(0);
             expect(result.skippedRuleCount).toBe(8);
         });

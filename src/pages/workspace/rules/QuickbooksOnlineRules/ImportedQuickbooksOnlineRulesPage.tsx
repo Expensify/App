@@ -158,7 +158,7 @@ function ImportedQuickbooksOnlineRulesPage({route}: ImportedQuickbooksOnlineRule
                                 <Text>{translate('workspace.rules.quickbooksOnlineRulesImport.rulesFound', {count: result.fileRuleCount})}</Text>
                                 <QuickbooksOnlineRulesImportCount
                                     icon={icons.Checkmark}
-                                    text={translate('workspace.rules.quickbooksOnlineRulesImport.rulesToImport', {count: result.rules.length})}
+                                    text={translate('workspace.rules.quickbooksOnlineRulesImport.rulesToImport', {count: result.importedRuleCount})}
                                 />
                                 {result.skippedRuleCount > 0 && (
                                     <QuickbooksOnlineRulesImportCount

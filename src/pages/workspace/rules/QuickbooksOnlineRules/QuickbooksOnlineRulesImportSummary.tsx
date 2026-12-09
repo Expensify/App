@@ -17,12 +17,12 @@ type QuickbooksOnlineRulesImportSummaryProps = {
 function QuickbooksOnlineRulesImportSummary({result}: QuickbooksOnlineRulesImportSummaryProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    const {rules, skippedRuleCount, partiallyImportedRuleCount, duplicateRuleCount, reportFieldRuleCounts, reportFieldOnlyRuleCount} = result;
+    const {importedRuleCount, skippedRuleCount, partiallyImportedRuleCount, duplicateRuleCount, reportFieldRuleCounts, reportFieldOnlyRuleCount} = result;
     const unsupportedRuleCount = skippedRuleCount - reportFieldOnlyRuleCount;
 
     return (
         <View style={styles.gap3}>
-            <Text variant="textStrong">{translate('workspace.rules.quickbooksOnlineRulesImport.rulesImported', {count: rules.length})}</Text>
+            <Text variant="textStrong">{translate('workspace.rules.quickbooksOnlineRulesImport.rulesImported', {count: importedRuleCount})}</Text>
             {unsupportedRuleCount > 0 && <Text>{translate('workspace.rules.quickbooksOnlineRulesImport.rulesSkipped', {count: unsupportedRuleCount})}</Text>}
             {reportFieldOnlyRuleCount > 0 && <Text>{translate('workspace.rules.quickbooksOnlineRulesImport.rulesSkippedForReportFields', {count: reportFieldOnlyRuleCount})}</Text>}
             {partiallyImportedRuleCount > 0 && <Text>{translate('workspace.rules.quickbooksOnlineRulesImport.rulesImportedWithoutSomeSettings', {count: partiallyImportedRuleCount})}</Text>}

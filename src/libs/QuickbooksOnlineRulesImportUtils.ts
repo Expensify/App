@@ -70,19 +70,22 @@ type QuickbooksOnlineRulesImportResult = {
     /** How many rules the file holds, one per row */
     fileRuleCount: number;
 
-    /** The merchant rules to create, in the order QuickBooks Online checks the rules they come from */
+    /** The merchant rules to create, in the order QuickBooks Online checks the rules they come from. An "Any" file rule creates one per text condition, so this can be longer than `importedRuleCount`. */
     rules: ImportedMerchantRule[];
+
+    /** File rules that create at least one merchant rule. The admin is shown file rules, not the merchant rules they become. */
+    importedRuleCount: number;
 
     /** File rules that produce no merchant rule, because Expensify can't match or set what they do */
     skippedRuleCount: number;
 
-    /** Merchant rules to create whose file rule has some of its conditions or outputs left out */
+    /** Imported file rules that have some of their conditions or outputs left out */
     partiallyImportedRuleCount: number;
 
-    /** Merchant rules left out because the workspace already has the same rule */
+    /** File rules left out because the workspace, or a rule above them in the file, already has every merchant rule they create */
     duplicateRuleCount: number;
 
-    /** Merchant rules to create whose file rule sets a dimension the workspace imports as a report field, so the value is left out */
+    /** Imported file rules that set a dimension the workspace imports as a report field, so the value is left out */
     reportFieldRuleCounts: Record<QuickbooksOnlineDimension, number>;
 
     /** Skipped file rules that only set dimensions the workspace imports as report fields, which the admin can switch to tags */
@@ -515,6 +518,7 @@ function convertQuickbooksOnlineRules(fileRules: Array<QuickbooksOnlineRule | un
     const result: QuickbooksOnlineRulesImportResult = {
         fileRuleCount: fileRules.length,
         rules: [],
+        importedRuleCount: 0,
         skippedRuleCount: 0,
         partiallyImportedRuleCount: 0,
         duplicateRuleCount: 0,
@@ -545,7 +549,6 @@ function convertQuickbooksOnlineRules(fileRules: Array<QuickbooksOnlineRule | un
         for (const match of conditions.matches) {
             const ruleKey = getMerchantRuleContentKey({merchantToMatch: match.value, matchType: match.operator, ...actions.formValues});
             if (seenRuleKeys.has(ruleKey)) {
-                result.duplicateRuleCount++;
                 continue;
             }
             seenRuleKeys.add(ruleKey);
@@ -553,13 +556,17 @@ function convertQuickbooksOnlineRules(fileRules: Array<QuickbooksOnlineRule | un
             result.rules.push(buildImportedRule(match, actions.formValues));
         }
 
-        // The summary counts the merchant rules it imported, so a setting left out is counted on each new one. Merchant rules that
-        // already existed were reported when they were first imported.
+        // A file rule counts as imported when it adds a new merchant rule, even if others it creates already exist. One whose merchant rules all exist counts as existing, and its left out settings aren't counted again, since they were reported when it was first imported.
+        if (newRuleCount === 0) {
+            result.duplicateRuleCount++;
+            continue;
+        }
+        result.importedRuleCount++;
         if (conditions.hasDroppedCondition || actions.hasDroppedAction) {
-            result.partiallyImportedRuleCount += newRuleCount;
+            result.partiallyImportedRuleCount++;
         }
         for (const dimension of actions.reportFieldDimensions) {
-            result.reportFieldRuleCounts[dimension] += newRuleCount;
+            result.reportFieldRuleCounts[dimension]++;
         }
     }
 

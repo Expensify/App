@@ -73,12 +73,19 @@ type RulesImportResult = NonNullable<RulesImport['result']>;
 const RESULT: RulesImportResult = {
     fileRuleCount: 1,
     rules: [{filters: {left: CONST.RULES.EXPENSE_DEFAULT.FIELD.MERCHANT, operator: CONST.SEARCH.SYNTAX_OPERATORS.CONTAINS, right: 'UBER'}, comment: 'Ride'}],
+    importedRuleCount: 1,
     skippedRuleCount: 0,
     partiallyImportedRuleCount: 0,
     duplicateRuleCount: 0,
     reportFieldRuleCounts: {class: 0, customer: 0, location: 0},
     reportFieldOnlyRuleCount: 0,
     dimensionMappings: {class: {type: 'notImported'}, customer: {type: 'notImported'}, location: {type: 'notImported'}},
+};
+
+/** The second merchant rule an Any rule matching UBER or LYFT creates */
+const LYFT_RULE: RulesImportResult['rules'][number] = {
+    filters: {left: CONST.RULES.EXPENSE_DEFAULT.FIELD.MERCHANT, operator: CONST.SEARCH.SYNTAX_OPERATORS.CONTAINS, right: 'LYFT'},
+    comment: 'Ride',
 };
 
 const NO_DIMENSIONS = {class: false, customer: false, location: false};
@@ -185,7 +192,9 @@ describe('ImportedQuickbooksOnlineRulesPage', () => {
 
     it('counts the rules that already exist before the admin imports', async () => {
         // Given a file imported before, whose two importable rules are already in the workspace and whose third can't be imported
-        mockUseQuickbooksOnlineRulesImport.mockReturnValue(buildRulesImport(MEMO_OUTPUTS, {result: {...RESULT, fileRuleCount: 3, rules: [], skippedRuleCount: 1, duplicateRuleCount: 2}}));
+        mockUseQuickbooksOnlineRulesImport.mockReturnValue(
+            buildRulesImport(MEMO_OUTPUTS, {result: {...RESULT, fileRuleCount: 3, rules: [], importedRuleCount: 0, skippedRuleCount: 1, duplicateRuleCount: 2}}),
+        );
 
         // When the review screen shows the file
         await renderPage();
@@ -209,11 +218,25 @@ describe('ImportedQuickbooksOnlineRulesPage', () => {
         expect(screen.queryByText(/already exist/)).not.toBeOnTheScreen();
     });
 
+    it('counts an Any rule once, however many merchant rules it becomes', async () => {
+        // Given a file with one Any rule that matches two merchants, so it becomes two merchant rules
+        mockUseQuickbooksOnlineRulesImport.mockReturnValue(buildRulesImport(MEMO_OUTPUTS, {result: {...RESULT, rules: [...RESULT.rules, LYFT_RULE]}}));
+
+        // When the review screen shows the file
+        await renderPage();
+
+        // Then the review counts the QuickBooks Online rule the admin sees in their file, so the counts add up to the rules found
+        expect(screen.getByText('We found 1 rule in your file.')).toBeOnTheScreen();
+        expect(screen.getByText('1 rule will be imported')).toBeOnTheScreen();
+    });
+
     it('keeps Import on offline when every rule already exists, and shows the summary without sending anything', async () => {
         // Given an offline review of a file whose only rule already exists, so the import has nothing to send
         const importSpy = jest.spyOn(Rules, 'importMerchantRules');
         try {
-            mockUseQuickbooksOnlineRulesImport.mockReturnValue(buildRulesImport(MEMO_OUTPUTS, {isOffline: true, result: {...RESULT, rules: [], duplicateRuleCount: 1}}));
+            mockUseQuickbooksOnlineRulesImport.mockReturnValue(
+                buildRulesImport(MEMO_OUTPUTS, {isOffline: true, result: {...RESULT, rules: [], importedRuleCount: 0, duplicateRuleCount: 1}}),
+            );
 
             // When the review screen shows the file
             await renderPage();
@@ -265,5 +288,17 @@ describe('QuickbooksOnlineRulesImportSummary', () => {
         expect(screen.queryByText(/skipped/)).not.toBeOnTheScreen();
         expect(screen.queryByText(/without some settings/)).not.toBeOnTheScreen();
         expect(screen.queryByText(/Customer not set|Location not set/)).not.toBeOnTheScreen();
+    });
+
+    it('counts the QuickBooks Online rules imported, not the merchant rules they became', async () => {
+        // Given an import of one Any rule that became two merchant rules
+        const result: RulesImportResult = {...RESULT, rules: [...RESULT.rules, LYFT_RULE]};
+
+        // When the summary is shown
+        renderWithProviders(<QuickbooksOnlineRulesImportSummary result={result} />);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it reports one imported rule, matching the review
+        expect(screen.getByText('1 rule imported.')).toBeOnTheScreen();
     });
 });

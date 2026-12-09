@@ -45,9 +45,9 @@ If **Rules** isn't enabled yet, [learn how to enable Rules on a workspace](/arti
 If the file isn't a QuickBooks Online rules export, Expensify asks you to export your rules from QuickBooks Online and upload that file instead.
 
 <!-- SCREENSHOT:
-Suggestion: The Import QuickBooks Online rules review page showing "We found 21 rules in your file.", "14 rules will be imported", "8 rules can't be imported", and the How fields map list
+Suggestion: The Import QuickBooks Online rules review page showing "We found 21 rules in your file.", "13 rules will be imported", "8 rules can't be imported", and the How fields map list
 Location: After step 5 of "How to import QuickBooks Online rules into Expensify"
-Purpose: Shows admins that "can't be imported" counts rules from the file while "will be imported" counts merchant rules, so the two numbers can add up to more than the rules in the file
+Purpose: Shows admins that every count is of rules in their QuickBooks Online file, so the counts add up to the rules found
 -->
 
 ---
@@ -57,7 +57,7 @@ Purpose: Shows admins that "can't be imported" counts rules from the file while 
 Each QuickBooks Online rule becomes a merchant rule that matches on the expense merchant:
 
 - **Contains** and **Is exactly** conditions become merchant conditions with the **Contains** and **Exactly matches** match types.
-- A rule set to match **any** of its conditions becomes one merchant rule for each text condition, so the review page can show more rules to import than the file holds.
+- A rule set to match **any** of its conditions becomes one merchant rule for each text condition. The review page and the confirmation message still count it as one rule, so the **Expense defaults** tab can gain more rules than were imported.
 
 The settings each rule applies map to these expense fields:
 
