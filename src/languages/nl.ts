@@ -8844,8 +8844,8 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                 other: 'Weet je zeker dat je deze tarieven wilt verwijderen?',
             }),
             areYouSureDeleteGovernmentRate: () => ({
-                one: 'Als je dit tarief verwijdert, wordt het automatisch bijwerken van overheidspercentages uitgeschakeld. Weet je het zeker?',
-                other: 'Als je deze tarieven verwijdert, wordt het automatisch bijwerken van overheidspercentages uitgeschakeld. Weet je het zeker?',
+                one: 'Als je dit tarief verwijdert, wordt het automatisch bijwerken van overheidstarieven uitgeschakeld. Weet je het zeker?',
+                other: 'Als je deze tarieven verwijdert, wordt de automatische update voor overheidstarieven uitgeschakeld. Weet je het zeker?',
             }),
             errors: {
                 rateNameRequired: 'Tariefnaam is verplicht',

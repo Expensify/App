@@ -8859,8 +8859,8 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
                 other: 'Tem certeza de que deseja excluir essas tarifas?',
             }),
             areYouSureDeleteGovernmentRate: () => ({
-                one: 'Excluir esta tarifa desativará a atualização automática das taxas governamentais. Tem certeza?',
-                other: 'Excluir estas tarifas desativará a atualização automática das taxas governamentais. Tem certeza?',
+                one: 'Excluir esta taxa vai desativar a atualização automática para taxas governamentais. Tem certeza?',
+                other: 'Excluir essas taxas vai desativar a atualização automática das taxas governamentais. Tem certeza?',
             }),
             errors: {
                 rateNameRequired: 'Nome da tarifa é obrigatório',
