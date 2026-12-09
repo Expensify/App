@@ -321,5 +321,5 @@ function downloadExpensifyCardStatementPDF(
     fileDownload(translate, addEncryptedAuthTokenToURL(pdfURL, encryptedAuthToken, true), downloadFileName, '');
 }
 
-export type {ExpensifyCardStatementParams};
+export type {ExpensifyCardStatementParams, ExpensifyCardStatementSelection};
 export {downloadExpensifyCardStatementPDF, getExpensifyCardSettlementsCSVParams, getExpensifyCardStatementParamsFromFeed, getExpensifyCardStatementSelection, isExpensifyCardStatementSearch};
