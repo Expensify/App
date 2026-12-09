@@ -19,9 +19,7 @@ const EMPTY_SIGNATURE: SpendDataSignature = {expenses: 0, cardExpenses: 0};
 /** A first-seen expense the server stored this recently is new, like a Pusher push or a statement import. */
 const NEW_EXPENSE_WINDOW_MS = 10 * 60 * 1000;
 
-// The counters move on a change between two snapshots, so the last snapshot read is kept here and shared by every
-// consumer: the first one to read a new snapshot counts the change, and the rest get the same object. A single slot
-// is enough because the hook always reads live data, even on a Search screen, so snapshots only ever move forward.
+// Shared by every consumer so a change is counted once. One slot is enough because the hook only reads live data.
 let previousTransactions: NonNullable<OnyxCollection<Transaction>> | undefined;
 let previousKeyCount = 0;
 let previousAccountID: number | undefined;
@@ -130,13 +128,9 @@ function getNextSignature(
     };
 }
 
-/**
- * The first read for an account only records the snapshot, so loading data doesn't look like a change. The consumers
- * refresh on mount anyway, so the value they mount with doesn't matter, only that it moves afterwards.
- */
+/** The first read for an account only records the snapshot, since consumers refresh on mount anyway. */
 function getSpendDataSignature(transactions: OnyxCollection<Transaction>, cardList: OnyxEntry<CardList>, accountID: number | undefined): SpendDataSignature {
-    // With no session, Onyx is either still loading from disk, where the collection reads as empty, or was cleared on
-    // sign-out. Neither is a snapshot to compare with, and dropping it frees the previous account's expenses.
+    // No session means Onyx is still loading (the collection reads empty) or was cleared on sign-out, so start over.
     if (!accountID || !transactions) {
         previousTransactions = undefined;
         previousAccountID = undefined;
