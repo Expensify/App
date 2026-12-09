@@ -38,10 +38,11 @@ function requestInsights<TKey extends OnyxKey>(
     storeFailedResponse: (jsonCode: number) => Promise<void>,
     onyxData: OnyxData<TKey>,
     snapshotHashes: number[],
+    shouldWaitForWrites = true,
 ): Promise<Response<TKey> | undefined> {
     trackSearchSnapshotAccess(snapshotHashes);
 
-    return waitForWrites(command).then(() =>
+    return (shouldWaitForWrites ? waitForWrites(command) : Promise.resolve()).then(() =>
         // API.read() hides the response code and network rejections, which are needed to tell backend errors from failed requests, same as Search
         makeRequestWithSideEffects(command, {jsonQuery}, onyxData)
             .then((result) => {
@@ -146,7 +147,7 @@ function getInsights(
     const requestedAt = Date.now();
     latestTagLevelsRequestIDs.set(responseTagLevelsKey, requestID);
     const storeFailedResponse = (jsonCode: number) => Onyx.merge(key, {responseJsonCode: jsonCode});
-    requestInsights(READ_COMMANDS.GET_INSIGHTS, jsonQuery, storeFailedResponse, {optimisticData, successData, failureData, isHomeInsightsRequest: isHome}, snapshotHashes).then(
+    requestInsights(READ_COMMANDS.GET_INSIGHTS, jsonQuery, storeFailedResponse, {optimisticData, successData, failureData, isHomeInsightsRequest: isHome}, snapshotHashes, !isHome).then(
         (response) => {
             if (!response || latestTagLevelsRequestIDs.get(responseTagLevelsKey) !== requestID) {
                 return;
