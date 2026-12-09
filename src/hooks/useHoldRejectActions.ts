@@ -3,6 +3,7 @@ import type {SecondaryActionEntry} from '@components/MoneyReportHeaderActions/ty
 import {useMoneyReportTransactionThread} from '@components/MoneyReportTransactionThreadContext';
 
 import {changeMoneyRequestHoldStatus} from '@libs/actions/IOU/Hold';
+import {isBillReport} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
 import {isCurrentUserSubmitter, isDM} from '@libs/ReportUtils';
@@ -154,7 +155,8 @@ function useHoldRejectActions({reportID, onHoldEducationalOpen, onRejectModalOpe
                     return;
                 }
 
-                if (dismissedRejectUseExplanation || shouldSuppressPromotionalUI) {
+                // The explanation is about holding expenses, which bills don't support, so bills go straight to the reject page.
+                if (dismissedRejectUseExplanation || shouldSuppressPromotionalUI || isBillReport(moneyRequestReport)) {
                     Navigation.navigate(ROUTES.REJECT_EXPENSE_REPORT.getRoute(moneyRequestReport.reportID));
                 } else {
                     onRejectModalOpen(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.REJECT_REPORT);

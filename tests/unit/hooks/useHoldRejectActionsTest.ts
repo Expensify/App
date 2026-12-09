@@ -149,6 +149,21 @@ describe('useHoldRejectActions - report-level reject', () => {
         expect(onRejectModalOpen).not.toHaveBeenCalled();
     });
 
+    it('navigates straight to the reject page for a bill even when the reject explanation has not been dismissed', async () => {
+        // Given a bill and a user who has not dismissed the hold or reject explanation
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${TEST_REPORT_ID}`, {type: CONST.REPORT.TYPE.BILL});
+        await Onyx.merge(ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION, false);
+        await waitForBatchedUpdates();
+
+        // When the user selects Reject on the bill
+        const {result, onRejectModalOpen} = renderRejectActions();
+        result.current[CONST.REPORT.SECONDARY_ACTIONS.REJECT].onSelected?.();
+
+        // Then the explanation is skipped, because it is about holding expenses and bills don't support hold
+        expect(mockNavigate).toHaveBeenCalledWith(ROUTES.REJECT_EXPENSE_REPORT.getRoute(TEST_REPORT_ID));
+        expect(onRejectModalOpen).not.toHaveBeenCalled();
+    });
+
     it('shows the delegate no-access modal and does nothing else when delegate access is restricted', async () => {
         getMockUseDelegateNoAccessState().mockReturnValue({isDelegateAccessRestricted: true});
         await Onyx.merge(ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION, false);
