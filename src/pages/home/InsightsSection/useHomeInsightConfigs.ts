@@ -74,13 +74,13 @@ function buildInsightConfigFromChart(chart: HomeInsightChartSpec, filters: Insig
  * Builds the configs for the Home insights the current user should see, in display order.
  * Home's supported charts use the Insights dashboard filters and visibility.
  */
-function useHomeInsightConfigs(): {configs: HomeInsightConfig[]; date: InsightsFilters['date']; isResolved: boolean; shouldShowRunningTotal: boolean} {
+function useHomeInsightConfigs(): {configs: HomeInsightConfig[]; date: InsightsFilters['date']; shouldShowRunningTotal: boolean} {
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     // Home has no tag level picker, so it leaves out the workspaces that would make the filters load and check tag lists.
     // That takes one request per workspace, which large accounts cannot afford on every Home load. Home uses the saved
     // tag level as is, and the Insights page corrects a level that no longer exists.
-    const {filters, isResolved: areFiltersResolved} = useInsightsFilters(CONST.INSIGHTS.DASHBOARD.SPEND);
+    const {filters} = useInsightsFilters(CONST.INSIGHTS.DASHBOARD.SPEND);
 
     const {headlineChart, supportingCharts} = INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND];
     const configs = getVisibleCharts([headlineChart, ...supportingCharts], getPoliciesInScope(policies, filters.policyIDs), session?.email)
@@ -89,7 +89,6 @@ function useHomeInsightConfigs(): {configs: HomeInsightConfig[]; date: InsightsF
     return {
         configs,
         date: filters.date,
-        isResolved: areFiltersResolved,
         shouldShowRunningTotal: isShowingRunningTotal(filters),
     };
 }

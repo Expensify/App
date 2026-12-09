@@ -5,8 +5,10 @@ import NavigationBar from '@components/NavigationBar';
 import {PressableWithoutFeedback} from '@components/Pressable';
 import RHPResizeHandle from '@components/RHPResizeHandle';
 import ScreenWrapperOfflineIndicatorContext from '@components/ScreenWrapper/ScreenWrapperOfflineIndicatorContext';
+import ScreenWrapperTopInsetHeaderContext from '@components/ScreenWrapper/ScreenWrapperTopInsetHeaderContext';
 import ScrollView from '@components/ScrollView';
 
+import useHasVerticalBar from '@hooks/useHasVerticalBar';
 import useKeyboardState from '@hooks/useKeyboardState';
 import useLocalize from '@hooks/useLocalize';
 import usePrevious from '@hooks/usePrevious';
@@ -82,6 +84,7 @@ function BaseModal({
     swipeThreshold = 150,
     swipeDirection,
     shouldPreventScrollOnFocus = false,
+    shouldDeactivateFocusTrapOnOutsideInteraction = true,
     enableEdgeToEdgeBottomSafeAreaPadding,
     shouldApplySidePanelOffset: shouldApplySidePanelOffsetProp,
     hasBackdrop,
@@ -118,6 +121,7 @@ function BaseModal({
     const [modalHeight, setModalHeight] = useState(0);
 
     const insets = useSafeAreaInsets();
+    const hasVerticalBar = useHasVerticalBar();
 
     const shouldCallHideModalOnUnmount = useRef(false);
     const hideModalCallbackRef = useRef<(callHideCallback: boolean) => void>(undefined);
@@ -314,6 +318,7 @@ function BaseModal({
         shouldAddTopSafeAreaPadding,
         modalContainerStyle,
         insets,
+        hasVerticalBar,
     });
     const modalPaddingStyles = shouldUseModalPaddingStyle ? paddings : {paddingLeft: paddings.paddingLeft, paddingRight: paddings.paddingRight};
 
@@ -388,6 +393,7 @@ function BaseModal({
                         onSwipeComplete={onClose}
                         swipeDirection={swipeDirection}
                         shouldPreventScrollOnFocus={shouldPreventScrollOnFocus}
+                        shouldDeactivateFocusTrapOnOutsideInteraction={shouldDeactivateFocusTrapOnOutsideInteraction}
                         initialFocus={modalInitialFocus}
                         swipeThreshold={swipeThreshold}
                         isVisible={isVisible}
@@ -446,7 +452,11 @@ function BaseModal({
                             )}
                             <FSClassContext.Provider value={forwardedFSClass}>
                                 <HorizontalSafeAreaContext.Provider value={HORIZONTAL_SAFE_AREA_PLACEMENT.BOX}>
-                                    <ColorSchemeWrapper>{shouldWrapChildrenInScrollView ? <ScrollView>{children}</ScrollView> : children}</ColorSchemeWrapper>
+                                    {/* A header in the modal must not take the top inset over from the screen behind it, which keeps its own padding.
+                                        A ScreenWrapper inside the modal provides this context again for its own header. */}
+                                    <ScreenWrapperTopInsetHeaderContext.Provider value={undefined}>
+                                        <ColorSchemeWrapper>{shouldWrapChildrenInScrollView ? <ScrollView>{children}</ScrollView> : children}</ColorSchemeWrapper>
+                                    </ScreenWrapperTopInsetHeaderContext.Provider>
                                 </HorizontalSafeAreaContext.Provider>
                             </FSClassContext.Provider>
                         </Animated.View>

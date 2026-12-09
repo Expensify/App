@@ -14,7 +14,7 @@ function useReceiptPreviewsSizes(isInLandscapeMode: boolean) {
 
         const submitButtonHeight = styles.singleAvatarXLarge.height;
         const tabSelectorButtonHeight = variables.tabSelectorButtonHeight + styles.pb4.paddingBottom;
-        const initialReceiptsAmount = (windowHeight - submitButtonHeight - tabSelectorButtonHeight - contentHeaderHeight) / previewItemSize;
+        const initialReceiptsAmount = Math.max(0, (windowHeight - submitButtonHeight - tabSelectorButtonHeight - contentHeaderHeight) / previewItemSize);
 
         return {
             previewsSize: styles.receiptPlaceholderLandscape.width + styles.ph6.paddingHorizontal * 2,
@@ -24,7 +24,7 @@ function useReceiptPreviewsSizes(isInLandscapeMode: boolean) {
     }
 
     const previewItemSize = styles.receiptPlaceholder.width + styles.receiptPlaceholder.marginRight;
-    const initialReceiptsAmount = (windowWidth - styles.ph4.paddingHorizontal * 2 - styles.singleAvatarXLarge.width) / previewItemSize;
+    const initialReceiptsAmount = Math.max(0, (windowWidth - styles.ph4.paddingHorizontal * 2 - styles.singleAvatarXLarge.width) / previewItemSize);
 
     return {
         previewsSize: styles.receiptPlaceholder.height + styles.pv2.paddingVertical * 2,

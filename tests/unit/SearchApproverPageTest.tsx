@@ -206,6 +206,20 @@ describe('SearchApproverPage', () => {
             expect.objectContaining({allApprovers: [expect.objectContaining({login: APPROVER_EMAIL, value: APPROVER_ACCOUNT_ID})]}),
             undefined,
         );
+        // Given a selected approver who still needs to take over the second report.
+        const props = mockApproverSelectionList.mock.calls.at(-1)?.[0];
+        act(() => props?.onSelectApprover?.(props.allApprovers ?? []));
+        await waitForBatchedUpdates();
+        const footer = () => mockApproverSelectionList.mock.calls.at(-1)?.[0].footerContent;
+        expect(footer()).toHaveProperty('props.isDisabled', false);
+        // When another admin assigns the remaining report to that person while the picker is open.
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${SECOND_REPORT_ID}`, {managerID: APPROVER_ACCOUNT_ID});
+            await waitForBatchedUpdates();
+        });
+        // Then the unavailable selection cannot leave an enabled, ineffective Save action.
+        expect(footer()).toHaveProperty('props.isDisabled', true);
+        expect(mockApproverSelectionList.mock.calls.at(-1)?.[0].allApprovers).toEqual([]);
     });
 
     it('excludes a member who is pending deletion in any selected workspace', async () => {

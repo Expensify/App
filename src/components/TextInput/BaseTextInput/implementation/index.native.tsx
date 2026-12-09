@@ -99,6 +99,7 @@ function BaseTextInput({
     sentryLabel = CONST.SENTRY_LABEL.TEXT_INPUT.FIELD,
     rightHandSideComponent,
     shouldAllowFocusInLandscapeMode = false,
+    shouldIgnorePasswordManager: _shouldIgnorePasswordManager,
     ...props
 }: BaseTextInputProps) {
     const InputComponent = InputComponentMap.get(type) ?? RNTextInput;
@@ -478,6 +479,7 @@ function BaseTextInput({
                                         onClearInput?.();
                                     }}
                                     iconSize={clearButtonIconSize}
+                                    fieldLabel={label}
                                     style={[StyleUtils.getTextInputIconContainerStyles(hasLabel, false, verticalPaddingDiff), clearButtonStyle]}
                                     sentryLabel={clearButtonSentryLabel}
                                 />

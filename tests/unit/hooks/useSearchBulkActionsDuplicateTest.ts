@@ -219,7 +219,6 @@ function makeSelectedTransaction(overrides: Partial<SelectedTransactions[string]
         canHold: false,
         canSplit: false,
         hasBeenSplit: false,
-        canChangeReport: false,
         isHeld: false,
         canUnhold: false,
         action: CONST.SEARCH.ACTION_TYPES.VIEW,
@@ -249,6 +248,7 @@ function makeSelectedReport(overrides: Partial<SelectedReports> = {}): SelectedR
         canApprove: false,
         canSubmit: false,
         canChangeApprover: false,
+        canReject: false,
         total: 100,
         currency: 'USD',
         chatReportID: undefined,
@@ -350,6 +350,22 @@ describe('useSearchBulkActions - duplicate option', () => {
             expect(opt).toBeDefined();
             expect(opt?.text).toBe('search.bulkActions.duplicateExpense');
         });
+    });
+
+    it('should not show duplicate option for an expense on a bill', async () => {
+        // Given a cash expense that belongs to a bill owned by the current user
+        const transactionID = '150';
+        const transaction = {...createRandomTransaction(1), transactionID, managedCard: false};
+        mockSelectedTransactions = {[transactionID]: makeSelectedTransaction()};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}report1`, {type: CONST.REPORT.TYPE.BILL});
+
+        // When Search checks whether to show Bulk Duplicate
+        const {result} = renderHookWithProvider(() => useSearchBulkActions({queryJSON: baseQueryJSON}));
+        await waitFor(() => expect(result.current.headerButtonsOptions.length).toBeGreaterThan(0));
+
+        // Then it hides Duplicate, because copying the vendor's expense would make it the owner's expense
+        expect(result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)).toBeUndefined();
     });
 
     it('should not show duplicate option for a card expense', async () => {

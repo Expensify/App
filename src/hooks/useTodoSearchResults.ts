@@ -2,11 +2,12 @@ import type {SearchFooterTotal} from '@components/Search/types';
 
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {doesTransactionMatchFooterTotal} from '@libs/SearchUIUtils';
-import {getTodoReportsForSearchKey} from '@libs/TodosUtils';
+import {getTodoReportsForSearchKey, peekTodosReportsAndTransactions} from '@libs/TodosUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PersonalDetailsList, Policy, Report, ReportActions, ReportNameValuePairs, SearchResults, Transaction, TransactionViolations} from '@src/types/onyx';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
@@ -195,6 +196,7 @@ function useTodoSearchResults(
     const [personalDetailsList, personalDetailsResult] = useAllPersonalDetailsWithoutSnapshots();
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const [rules, rulesResult] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
     const [seenReportIDsBySearchKey, setSeenReportIDsBySearchKey] = useState<SeenReportIDsBySearchKey>({});
 
     if (!searchKey) {
@@ -204,21 +206,23 @@ function useTodoSearchResults(
     const userAccountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
     const login = personalDetailsList?.[userAccountID]?.login ?? session?.email ?? '';
     const areTransactionsLoaded = transactionsMetadata.status === 'loaded';
-    // Every input of getTodoReportsForSearchKey must be listed here, or a report still loading counts as left.
-    const isLoaded = !isLoadingOnyxValue(
-        reportsResult,
-        policiesResult,
-        reportNameValuePairsResult,
-        transactionsMetadata,
-        reportActionsResult,
-        reportMetadataResult,
-        bankAccountListResult,
-        sessionResult,
-        personalDetailsResult,
-        rulesResult,
-    );
+    // Every input of the to-do classification must be listed here, or a report still loading counts as left.
+    const isLoaded =
+        (approvalRulesByPolicyID !== undefined || isEmptyObject(rules)) &&
+        !isLoadingOnyxValue(
+            reportsResult,
+            policiesResult,
+            reportNameValuePairsResult,
+            transactionsMetadata,
+            reportActionsResult,
+            reportMetadataResult,
+            bankAccountListResult,
+            sessionResult,
+            personalDetailsResult,
+            rulesResult,
+        );
 
-    const {reports, transactionsByReportID} = getTodoReportsForSearchKey(searchKey, {
+    const todoParams = {
         allReports,
         allTransactions,
         allPolicies,
@@ -230,8 +234,20 @@ function useTodoSearchResults(
         currentUserAccountID: userAccountID,
         login,
         areTransactionsLoaded,
-        rules,
-    });
+        approvalRulesByPolicyID,
+    };
+
+    // Reuse the classification the to-do counts already computed for this data; otherwise classify only this search's bucket.
+    const cachedTodos = peekTodosReportsAndTransactions(todoParams);
+    const reportsBySearchKey: Partial<Record<SearchKey, Report[]>> = {
+        [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: cachedTodos?.reportsToSubmit,
+        [CONST.SEARCH.SEARCH_KEYS.APPROVE]: cachedTodos?.reportsToApprove,
+        [CONST.SEARCH.SEARCH_KEYS.PAY]: cachedTodos?.reportsToPay,
+        [CONST.SEARCH.SEARCH_KEYS.EXPORT]: cachedTodos?.reportsToExport,
+    };
+    const {reports, transactionsByReportID} = cachedTodos
+        ? {reports: reportsBySearchKey[searchKey] ?? [], transactionsByReportID: cachedTodos.transactionsByReportID}
+        : getTodoReportsForSearchKey(searchKey, todoParams);
 
     const data = buildSearchResultsData(reports, transactionsByReportID, allPolicies, allReportActions, allReportNameValuePairs, personalDetailsList, allTransactionViolations);
     const {count, total, currency} = computeMetadata(reports, transactionsByReportID, footerTotal);

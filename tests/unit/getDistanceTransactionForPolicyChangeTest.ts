@@ -1,0 +1,246 @@
+import getDistanceTransactionForPolicyChange from '@libs/getDistanceTransactionForPolicyChange';
+
+import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import type {Rule, Transaction} from '@src/types/onyx';
+import type {Unit} from '@src/types/onyx/Policy';
+
+import type {OnyxCollection} from 'react-native-onyx';
+
+import createRandomPolicy, {createCategoryTaxRulesCollection} from '../utils/collections/policies';
+import {getCurrencyDecimalsLocal, getCurrencySymbolLocal} from '../utils/TestHelper';
+
+function createPolicy(id: string, rate: number, currency = 'USD', unit: Unit = CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES) {
+    return {
+        ...createRandomPolicy(1),
+        id,
+        type: CONST.POLICY.TYPE.TEAM,
+        outputCurrency: currency,
+        tax: {trackingEnabled: true},
+        taxRates: {
+            name: 'Tax',
+            defaultExternalID: 'defaultTax',
+            defaultValue: '10%',
+            foreignTaxDefault: 'defaultTax',
+            taxes: {
+                rateTax: {name: 'Rate VAT', value: '20%', isDisabled: false},
+                defaultTax: {name: 'Default VAT', value: '10%', isDisabled: false},
+                categoryTax: {name: 'Category VAT', value: '5%'},
+            },
+        },
+        customUnits: {
+            distance: {
+                customUnitID: 'distance',
+                name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                enabled: true,
+                attributes: {unit, taxEnabled: true},
+                rates: {
+                    [`${id}Rate`]: {
+                        customUnitRateID: `${id}Rate`,
+                        name: 'Distance rate',
+                        enabled: true,
+                        rate,
+                        currency,
+                        attributes: {taxRateExternalID: 'rateTax', taxClaimablePercentage: 1},
+                    },
+                },
+            },
+        },
+    };
+}
+
+function createParams(rate = 80, currency = 'USD', unit: Unit = CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, rules: OnyxCollection<Rule> = undefined) {
+    const sourcePolicy = createPolicy('source', 50);
+    const transaction: Transaction = {
+        transactionID: 'distance',
+        reportID: 'report',
+        created: '2026-03-15',
+        amount: -500,
+        currency: 'USD',
+        merchant: '10.00 mi @ $0.50 / mi',
+        category: 'Mileage',
+        taxCode: 'sourceTax',
+        taxValue: '9%',
+        taxAmount: -41,
+        iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL,
+        comment: {
+            type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT,
+            customUnit: {
+                name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                customUnitRateID: 'sourceRate',
+                quantity: 10,
+                distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+            },
+        },
+    };
+    return {
+        transaction,
+        policy: createPolicy('destination', rate, currency, unit),
+        sourcePolicy,
+        policies: {[`${ONYXKEYS.COLLECTION.POLICY}${sourcePolicy.id}`]: sourcePolicy},
+        rules,
+        getCurrencyDecimals: getCurrencyDecimalsLocal,
+        getCurrencySymbol: getCurrencySymbolLocal,
+        isExpenseReport: true,
+    };
+}
+
+describe('getDistanceTransactionForPolicyChange', () => {
+    it.each(['matching', 'fallback', 'samePrice', 'currency', 'loadingWaypoints'])('selects and prices a %s rate without mutating the source', (scenario) => {
+        // Given an expense whose destination has an equivalent or fallback rate
+        const params = createParams(scenario === 'matching' ? 50 : 80, scenario === 'currency' ? 'EUR' : 'USD');
+        if (scenario === 'matching') {
+            params.transaction.modifiedAmount = -900;
+            params.transaction.modifiedMerchant = 'Edited merchant';
+        }
+        if (scenario === 'samePrice' && params.transaction.comment?.customUnit) {
+            params.transaction.comment.customUnit.customUnitRateID = 'deletedRate';
+            params.transaction.amount = -800;
+            params.transaction.merchant = '10.00 mi @ $0.80 / mi';
+        }
+        if (scenario === 'loadingWaypoints') {
+            params.transaction.pendingFields = {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE};
+        }
+        const original = JSON.stringify(params.transaction);
+
+        // When selecting the destination rate directly, without an Onyx update or request
+        const result = getDistanceTransactionForPolicyChange(params);
+
+        // Then matching edits and loading prices survive, while eligible fallback prices update
+        expect(JSON.stringify(params.transaction)).toBe(original);
+        expect(result.updatedTransaction.comment?.customUnit?.customUnitRateID).toBe('destinationRate');
+        expect(result.isFallback).toBe(scenario !== 'matching');
+        if (scenario === 'matching') {
+            expect(result.updatedTransaction).toMatchObject({amount: -500, modifiedAmount: -900, modifiedMerchant: 'Edited merchant', taxCode: 'sourceTax', taxAmount: -41});
+        } else if (scenario === 'loadingWaypoints') {
+            expect(result.updatedTransaction).toMatchObject({amount: -500, taxCode: 'sourceTax', taxAmount: -41});
+            expect(result.updatedTransaction.modifiedAmount).toBeUndefined();
+        } else {
+            expect(result.updatedTransaction).toMatchObject({amount: -800, modifiedAmount: -800, modifiedCurrency: scenario === 'currency' ? 'EUR' : 'USD'});
+            expect(result.updatedTransaction.modifiedMerchant).toBe(scenario === 'currency' ? '10.00 mi @ €0.80 / mi' : '10.00 mi @ $0.80 / mi');
+        }
+        expect(!!result.repricedTransaction).toBe(scenario === 'fallback' || scenario === 'currency');
+    });
+
+    it.each(['sameRateID', 'ordinary', 'noRates'])('leaves an ineligible %s transaction untouched', (scenario) => {
+        // Given a no-op rate selection or a non-distance expense
+        const params = createParams();
+        if (scenario === 'sameRateID' && params.transaction.comment?.customUnit) {
+            params.transaction.comment.customUnit.customUnitRateID = 'destinationRate';
+        } else if (scenario === 'ordinary') {
+            params.transaction.iouRequestType = undefined;
+            params.transaction.comment = {comment: 'Lunch'};
+        } else if (scenario === 'noRates') {
+            params.policy.customUnits.distance.rates = {};
+        }
+
+        // When checking whether the expense needs repricing
+        const result = getDistanceTransactionForPolicyChange(params);
+
+        // Then no price change or replacement transaction is created
+        expect(result.updatedTransaction).toBe(params.transaction);
+        expect(result.isFallback).toBe(false);
+        expect(result.repricedTransaction).toBeUndefined();
+    });
+
+    it.each(['sourceRate', 'deletedRate', 'knownUnit', 'odometer'])('handles unit conversion for %s', (scenario) => {
+        // Given a kilometer destination and either a legacy missing unit or a known source unit
+        const params = createParams(80, 'EUR', CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS);
+        if ((scenario === 'sourceRate' || scenario === 'deletedRate') && params.transaction.comment?.customUnit) {
+            delete params.transaction.comment.customUnit.distanceUnit;
+            params.transaction.comment.customUnit.customUnitRateID = scenario;
+        }
+        if (scenario === 'odometer') {
+            params.transaction.iouRequestType = CONST.IOU.REQUEST_TYPE.DISTANCE_ODOMETER;
+        }
+
+        // When moving the expense to the kilometer rate
+        const result = getDistanceTransactionForPolicyChange(params);
+
+        // Then only a known non-odometer source unit changes the quantity
+        expect(result.updatedTransaction.comment?.customUnit).toMatchObject({quantity: scenario === 'knownUnit' ? 16.09 : 10, distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS});
+        expect(result.updatedTransaction.modifiedAmount).toBe(scenario === 'knownUnit' ? -1287 : -800);
+    });
+
+    it.each([
+        {scenario: 'rate', code: 'rateTax', value: '20%', amount: -133},
+        {scenario: 'partialClaim', code: 'rateTax', value: '20%', amount: -67},
+        {scenario: 'default', code: 'defaultTax', value: '10%', amount: -73},
+        {scenario: 'category', code: 'categoryTax', value: '5%', amount: -38},
+        {scenario: 'noTax', code: '', value: undefined, amount: 0},
+        {scenario: 'absentSourceTax', code: 'rateTax', value: '20%', amount: -133},
+        {scenario: 'kilometersCurrency', code: 'rateTax', value: '20%', amount: -215},
+        {scenario: 'zeroDecimals', code: 'rateTax', value: '20%', amount: -200},
+    ])('calculates destination taxes for $scenario', ({scenario, code, value, amount}) => {
+        // Given destination tax defaults, rate tax and category rules that can disagree
+        let currency = 'USD';
+        if (scenario === 'zeroDecimals') {
+            currency = 'JPY';
+        } else if (scenario === 'kilometersCurrency') {
+            currency = 'EUR';
+        }
+        const params = createParams(
+            80,
+            currency,
+            scenario === 'kilometersCurrency' || scenario === 'zeroDecimals' ? CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS : CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+            scenario === 'rate' || scenario === 'category' ? createCategoryTaxRulesCollection('destination', 'Mileage', 'categoryTax') : undefined,
+        );
+        if (scenario === 'partialClaim') {
+            params.policy.customUnits.distance.rates.destinationRate.attributes.taxClaimablePercentage = 0.5;
+        }
+        if (scenario === 'default' || scenario === 'category' || scenario === 'noTax') {
+            params.policy.taxRates.taxes.rateTax.isDisabled = true;
+        }
+        if (scenario === 'noTax') {
+            params.policy.taxRates.taxes.defaultTax.isDisabled = true;
+        }
+        if (scenario === 'absentSourceTax') {
+            delete params.transaction.taxCode;
+            delete params.transaction.taxValue;
+            delete params.transaction.taxAmount;
+        }
+        const original = JSON.stringify(params.transaction);
+
+        // When applying the selected fallback rate
+        const result = getDistanceTransactionForPolicyChange(params);
+
+        // Then destination rules, claimable fractions, units and currency precision determine tax
+        expect(result.updatedTransaction.taxCode).toBe(code);
+        expect(result.updatedTransaction.taxValue).toBe(value);
+        expect(result.updatedTransaction.taxAmount).toBeCloseTo(amount);
+        expect(JSON.stringify(params.transaction)).toBe(original);
+    });
+
+    it.each(['matching', 'loadingWaypoints', 'policyDisabled', 'distanceDisabled'])('preserves tax fields for %s', (scenario) => {
+        // Given taxes outside the eligible fallback calculation
+        const params = createParams(scenario === 'matching' ? 50 : 80);
+        if (scenario === 'loadingWaypoints') {
+            params.transaction.pendingFields = {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE};
+        }
+        if (scenario === 'policyDisabled') {
+            params.policy.tax.trackingEnabled = false;
+        }
+        if (scenario === 'distanceDisabled') {
+            params.policy.customUnits.distance.attributes.taxEnabled = false;
+        }
+
+        // When selecting the destination rate
+        const result = getDistanceTransactionForPolicyChange(params);
+
+        // Then tax data is not recalculated or cleared
+        expect(result.updatedTransaction).toMatchObject({taxCode: 'sourceTax', taxValue: '9%', taxAmount: -41});
+    });
+
+    it('uses positive stored amounts and taxes outside an expense report', () => {
+        // Given a personal money request rather than an expense-report transaction
+        const params = createParams();
+        params.isExpenseReport = false;
+        params.transaction.amount = 500;
+
+        // When applying the fallback rate
+        const result = getDistanceTransactionForPolicyChange(params);
+
+        // Then the caller's storage sign is respected
+        expect(result.updatedTransaction).toMatchObject({amount: 800, modifiedAmount: 800, taxAmount: 133});
+    });
+});

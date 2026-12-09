@@ -9,8 +9,10 @@ import Log from '@libs/Log';
 import {setDeepLinkToOpenAfterOnboarding} from '@libs/navigateAfterOnboarding';
 import getStateFromPath from '@libs/Navigation/helpers/getStateFromPath';
 import {hasJoinWorkspaceTaskParam} from '@libs/Navigation/helpers/isJoinWorkspaceTaskPath';
+import isNativeShareLink from '@libs/Navigation/helpers/isNativeShareLink';
 import {isOnboardingFlowName} from '@libs/Navigation/helpers/isNavigatorName';
 import normalizePath from '@libs/Navigation/helpers/normalizePath';
+import {setPendingNativeShare, shouldParkNativeShare} from '@libs/Navigation/helpers/pendingNativeShare';
 import shouldOpenOnAdminRoom from '@libs/Navigation/helpers/shouldOpenOnAdminRoom';
 import swapBackgroundTabForRHPTarget from '@libs/Navigation/helpers/swapBackgroundTabForRHPTarget';
 import willRouteNavigateToRHP from '@libs/Navigation/helpers/willRouteNavigateToRHP';
@@ -518,6 +520,14 @@ function openReportFromDeepLink(
         return;
     }
 
+    // A native share that arrives before it is known whether onboarding comes first is parked, not replayed below.
+    // useOnboardingFlowRouter or the onboarding exit opens it. See #101425.
+    // An anonymous session is not parked: the replay below sends it to sign-in, since it cannot access the share flow.
+    if (isNativeShareLink(route) && shouldParkNativeShare(isAuthenticated) && !isAnonymousUser(currentSession)) {
+        setPendingNativeShare();
+        return;
+    }
+
     // Navigate to the report after sign-in/sign-up.
     waitForUserSignIn().then(() => {
         // A Submit-via-PDF secure access link must reach the report regardless of onboarding status: the report screen
@@ -530,7 +540,7 @@ function openReportFromDeepLink(
                 // (canAnonymousUserAccessRoute would allow it). Force a real sign-in first; the deep link is re-processed
                 // after sign-in. Without this the user lands on /r/:id?secureKey with no join, stuck loading/404.
                 if (isAnonymousUser(currentSession)) {
-                    signOutAndRedirectToSignIn(currentSession, true);
+                    signOutAndRedirectToSignIn(currentSession, {shouldResetToHome: true});
                     return;
                 }
                 // On cold launch the report is already the initial route; navigating again would stack a duplicate
@@ -588,7 +598,7 @@ function openReportFromDeepLink(
                     }
 
                     if (route && isAnonymousUser(currentSession) && !canAnonymousUserAccessRoute(route)) {
-                        signOutAndRedirectToSignIn(currentSession, true);
+                        signOutAndRedirectToSignIn(currentSession, {shouldResetToHome: true});
                         return;
                     }
 

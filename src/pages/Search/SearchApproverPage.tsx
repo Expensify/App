@@ -152,8 +152,8 @@ function SearchApproverPage({isReassignment = false}: SearchApproverPageProps) {
         return !!policy && (isPolicyAdmin(policy) || canReassignCurrentReport) && !isPendingDeletePolicy(policy);
     });
 
+    const employeeAccountID = allApprovers.find((approver) => approver.login === selectedApproverEmail)?.value;
     const addApprover = () => {
-        const employeeAccountID = allApprovers.find((approver) => approver.login === selectedApproverEmail)?.value;
         if (hasSelectedDEWEnabledPolicy || (isReassignment && !canReassignAllReports) || !selectedApproverEmail || !employeeAccountID) {
             return;
         }
@@ -192,7 +192,7 @@ function SearchApproverPage({isReassignment = false}: SearchApproverPageProps) {
     const button = (
         <FormAlertWithSubmitButton
             sentryLabel={CONST.SENTRY_LABEL.SEARCH.APPROVER_SAVE_BUTTON}
-            isDisabled={!selectedApproverEmail}
+            isDisabled={!employeeAccountID}
             buttonText={translate('common.save')}
             onSubmit={addApprover}
             isLoading={isLoading}
