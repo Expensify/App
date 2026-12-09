@@ -258,7 +258,7 @@ function BasePickerImpl({
                             disableHighlight();
                         }),
                     }}
-                    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the picker library types this prop as RefObject<ScrollView>, while the scroll context holds a ForwardedRef that may be null or a callback ref; it is passed through unchanged as before
+                    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the picker library types this prop as a ref to the ScrollView component type, not to its mounted instance, so no scroll view ref matches it; fixing it needs the picker library's type and scroll callback, then a version bump here (BasePicker is the only caller). The context ref is passed through unchanged as before
                     scrollViewRef={context?.scrollViewRef as PickerSelectProps['scrollViewRef']}
                     scrollViewContentOffsetY={context?.contentOffsetY}
                 />
