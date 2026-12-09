@@ -268,7 +268,7 @@ platforms:
       - href: connections
         title: Connections
         icon: /assets/images/simple-illustration__monitor-remotesync.svg
-        description: Connect to accounting software to streamline expense approvals.
+        description: Connect to an integration to streamline expense approvals.
 
       - href: settings
         title: Settings
