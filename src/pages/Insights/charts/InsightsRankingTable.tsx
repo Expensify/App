@@ -1,6 +1,7 @@
 import formatChartCount, {COUNT_COLUMN_TITLE_KEYS} from '@components/Charts/utils/formatChartCount';
 import type {ChartComparison} from '@components/Search/buildChartSeries';
 import {getAverageLabelKey} from '@components/Search/buildChartSeries';
+import CHART_GROUP_BY_CONFIG from '@components/Search/chartGroupByConfig';
 import {SortableHeaderLabel} from '@components/Search/SortableHeaderText';
 import type {GroupedItem, SearchChartCountDimension, SearchGroupBy, SearchQueryJSON} from '@components/Search/types';
 import {
@@ -149,6 +150,7 @@ function InsightsRankingTable({
         getAccessibilityText: (item) => convertToDisplayString(item.total, item.currency),
     };
     const columnIndexes = getRankingTableColumnIndexes(isComparingPreviousPeriod);
+    const {getLabel} = CHART_GROUP_BY_CONFIG[groupBy];
     const renderRows = () =>
         rows.map((row, index) => (
             <InsightsRankingTableRow
@@ -158,13 +160,14 @@ function InsightsRankingTable({
                 countDimension={countDimension}
                 queryJSON={queryJSON}
                 onPress={onRowPress}
-                label={renderLabel?.(row.item)}
                 valueColumn={shownValueColumn}
                 columnIndexes={columnIndexes}
                 isChangeNeutral={isChangeNeutral}
                 averageWidthPercent={averageWidthPercent}
                 rowIndex={index}
-            />
+            >
+                {renderLabel?.(row.item) ?? <Text style={styles.breakWord}>{getLabel(row.item)}</Text>}
+            </InsightsRankingTableRow>
         ));
 
     const formatCount = (count: number) => formatChartCount(count, countDimension, translate, numberFormat);

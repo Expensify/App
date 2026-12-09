@@ -71,13 +71,18 @@ function InsightsHandledBySetupRow({type, stage, policyID, rowIndex, columnIndex
     if (shouldUseNarrowLayout) {
         return (
             <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, cardPaddingHorizontal, styles.tableRowVerticalPaddingCompact, rowIndex > 0 && styles.borderTop]}>
-                <View style={[styles.flex1, styles.mnw0]}>
+                <View style={[styles.flex1, styles.mnw0, styles.gap1]}>
                     <InsightsHandledBySource
                         label={label}
                         iconName={iconName}
-                        description={description}
                         isSetup
                     />
+                    <Text
+                        variant="label"
+                        style={[styles.textSupporting, styles.breakWord]}
+                    >
+                        {description}
+                    </Text>
                 </View>
                 <View style={styles.flexShrink0}>{button}</View>
             </View>

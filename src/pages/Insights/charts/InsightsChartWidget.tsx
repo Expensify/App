@@ -287,6 +287,7 @@ function InsightsChartWidget({
                 insightsScope={{
                     ...insightsScope,
                     ...(explainViolationStage && {violationStage: explainViolationStage}),
+                    ...(handledByStage && {handledByStage}),
                     ...(excludedItemKeys.length > 0 && {exclusions: {[chart.graphKey]: excludedItemKeys}}),
                 }}
             />

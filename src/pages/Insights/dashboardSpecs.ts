@@ -578,7 +578,7 @@ function getScopeEligibility(dashboardID: InsightsDashboardID, policies: OnyxCol
         enabledStages,
         // Only a dashboard that needs Control shows the upsell, so the others leave the list empty and don't render when it changes
         upgradeablePolicyIDs: requiresControlPlan ? getUpgradeablePolicyIDsInScope(policiesInScope, login) : [],
-        handledByStageOptions: supportingCharts.some((chart) => chart.hasHandledByStageControl) ? getHandledByStageOptions(policiesInScope) : [],
+        handledByStageOptions: supportingCharts.some((chart) => chart.hasHandledByStageControl) ? getHandledByStageOptions(policiesInScope, login, isPolicyEligible) : [],
         compliancePolicyIDs: dashboardID === CONST.INSIGHTS.DASHBOARD.COMPLIANCE ? getEligiblePolicyIDs(dashboardID, policiesInScope, login) : undefined,
     };
 }
@@ -621,9 +621,9 @@ function getViolationStage(chart: InsightsChartSpec, violationStages: InsightsVi
     return violationStages[chart.graphKey] ?? CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED;
 }
 
-/** Returns the Handled by stages the workspaces in scope can show. Approve needs a workspace with approvals on, and comes first since it's the default. */
-function getHandledByStageOptions(policiesInScope: Policy[]): InsightsHandledByStage[] {
-    const canApprove = policiesInScope.some((policy) => areApprovalsEnabled(policy));
+/** Returns the Handled by stages the workspaces in scope can show. Approve needs a workspace the dashboard reports on with approvals on, and comes first since it's the default. */
+function getHandledByStageOptions(policiesInScope: Policy[], login: string | undefined, isDashboardPolicyEligible?: PolicyEligibilityCheck): InsightsHandledByStage[] {
+    const canApprove = policiesInScope.some((policy) => areApprovalsEnabled(policy) && (!isDashboardPolicyEligible || isDashboardPolicyEligible(policy, login)));
     return canApprove ? [CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE, CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT] : [CONST.INSIGHTS.HANDLED_BY_STAGE.SUBMIT];
 }
 

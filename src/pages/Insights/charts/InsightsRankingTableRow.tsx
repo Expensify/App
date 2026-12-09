@@ -92,8 +92,8 @@ type InsightsRankingTableRowProps = {
     /** Called with the row's group when pressed. Without it, the row opens on Spend, and without either the row can't be pressed. */
     onPress?: (item: GroupedItem) => void;
 
-    /** Group cell content, the group's label text unless given */
-    label?: React.ReactNode;
+    /** Group cell content */
+    children: React.ReactNode;
 
     valueColumn: InsightsRankingTableColumn;
     columnIndexes: RankingTableColumnIndexes;
@@ -114,7 +114,7 @@ function InsightsRankingTableRow({
     countDimension,
     queryJSON,
     onPress,
-    label,
+    children,
     valueColumn,
     columnIndexes,
     isChangeNeutral,
@@ -133,7 +133,6 @@ function InsightsRankingTableRow({
     const formattedShare = formatRankingTableShare(share, numberFormat);
     const changeLabel = change ? formatRankingTableChange(change, translate, numberFormat).accessibilityLabel : undefined;
     const accessibilityLabel = [labelText, formattedCount, formattedShare, valueColumn.getAccessibilityText(item), changeLabel].filter(Boolean).join(', ');
-    const labelContent = label ?? <Text style={styles.breakWord}>{labelText}</Text>;
     const changeContent = !!change && (
         <InsightsRankingTableChange
             change={change}
@@ -163,7 +162,7 @@ function InsightsRankingTableRow({
             <>
                 <View style={[styles.flexRow, styles.alignItemsStart, styles.gap3]}>
                     <View style={[styles.flex1, styles.mnw0, styles.gap1]}>
-                        {labelContent}
+                        {children}
                         <Text
                             variant="label"
                             style={styles.textSupporting}
@@ -232,7 +231,7 @@ function InsightsRankingTableRow({
                 style={[styles.flex1, styles.mnw0, cellStyle]}
                 {...getCellAccessibilityProps(isTableSemanticsEnabled, columnIndexes.group)}
             >
-                {labelContent}
+                {children}
             </View>
             <View
                 style={styles.insightsRankingTableShareColumn}
