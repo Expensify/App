@@ -10431,6 +10431,32 @@ ${reportName}`,
             defaultCompanyCardVendor: {
                 label: 'Proveedor predeterminado de tarjeta de empresa',
             },
+            noJournalsFound: 'No se encontraron diarios bancarios',
+            noJournalsFoundDescription: 'Añade un diario bancario en Odoo y sincroniza la conexión de nuevo',
+            autoSyncDescription: 'Sincroniza Odoo y Expensify automáticamente todos los días. Los informes se sincronizan en tiempo real.',
+            accountingMethods: {
+                label: 'Método de exportación',
+                description: 'Elige cuándo exportar los gastos.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Devengo',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Efectivo',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Los gastos por cuenta propia se exportarán cuando se aprueben de forma definitiva',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Los gastos por cuenta propia se exportarán cuando se paguen',
+                },
+            },
+            syncReimbursedReports: 'Sincronizar informes reembolsados',
+            syncReimbursedReportsDescription: 'Cuando un informe se paga mediante ACH, se registrará un pago de factura en este diario.',
+            billPaymentJournal: {
+                label: 'Diario de pago de facturas',
+                description: 'Elige el diario bancario en el que Odoo registra los pagos de facturas cuando Expensify paga un informe.',
+            },
+            syncExpensifyCardSettlements: 'Sincronizar liquidaciones de la Tarjeta Expensify',
+            settlementJournal: {label: 'Diario de liquidación de la Tarjeta Expensify', description: 'Elige tu diario de liquidación y crearemos el pago en Odoo.'},
+            syncTravelBillingSettlements: 'Sincronizar liquidaciones de facturación de viajes consolidadas',
+            travelBillingSettlementJournal: {label: 'Diario de liquidación de Facturación de Viajes Consolidada', description: 'Elige tu diario de liquidación y crearemos el pago en Odoo.'},
+            travelBillingPayableAccount: {label: 'Cuenta por pagar de facturación de viajes consolidada'},
         },
         zohoBooks: {
             organization: 'Organización Zoho Books',

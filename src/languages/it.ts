@@ -10480,6 +10480,35 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             defaultCompanyCardVendor: {
                 label: 'Fornitore predefinito della carta aziendale',
             },
+            noJournalsFound: 'Nessun registro bancario trovato',
+            noJournalsFoundDescription: 'Aggiungi un registro bancario in Odoo e sincronizza di nuovo la connessione',
+            autoSyncDescription: 'Sincronizza automaticamente Odoo ed Expensify ogni giorno. I report si sincronizzano in tempo reale.',
+            accountingMethods: {
+                label: 'Metodo di esportazione',
+                description: 'Scegli quando esportare le spese.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Competenza',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Contanti',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Le spese anticipate verranno esportate dopo l’approvazione finale',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Le spese anticipate verranno esportate al momento del pagamento',
+                },
+            },
+            syncReimbursedReports: 'Sincronizza i report rimborsati',
+            syncReimbursedReportsDescription: 'Quando un report viene pagato tramite ACH, verrà registrato un pagamento della fattura in questo registro.',
+            billPaymentJournal: {
+                label: 'Registro pagamenti fatture',
+                description: 'Scegli il registro bancario in cui Odoo registra i pagamenti delle fatture quando Expensify paga un report.',
+            },
+            syncExpensifyCardSettlements: 'Sincronizza le chiusure della Carta Expensify',
+            settlementJournal: {label: 'Registro di regolamento Carta Expensify', description: 'Scegli il tuo registro di regolamento e creeremo il pagamento in Odoo.'},
+            syncTravelBillingSettlements: 'Sincronizza i regolamenti di fatturazione viaggio consolidata',
+            travelBillingSettlementJournal: {
+                label: 'Registro di regolamento della fatturazione viaggi consolidata',
+                description: 'Scegli il tuo registro di regolamento e creeremo il pagamento in Odoo.',
+            },
+            travelBillingPayableAccount: {label: 'Conto passivo per fatturazione di viaggio consolidata'},
         },
         zohoBooks: {
             organization: 'Organizzazione Zoho Books',

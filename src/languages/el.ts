@@ -10699,6 +10699,35 @@ ${reportName}`,
             defaultCompanyCardVendor: {
                 label: 'Προεπιλεγμένος προμηθευτής εταιρικής κάρτας',
             },
+            noJournalsFound: 'Δεν βρέθηκαν τραπεζικά ημερολόγια',
+            noJournalsFoundDescription: 'Προσθέστε ένα τραπεζικό ημερολόγιο στο Odoo και συγχρονίστε ξανά τη σύνδεση',
+            autoSyncDescription: 'Συγχρονίστε αυτόματα κάθε μέρα το Odoo και το Expensify. Οι αναφορές συγχρονίζονται σε πραγματικό χρόνο.',
+            accountingMethods: {
+                label: 'Μέθοδος εξαγωγής',
+                description: 'Επιλέξτε πότε να γίνεται η εξαγωγή των εξόδων.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Δεδουλευμένη βάση',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Μετρητά',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Τα έξοδα από την τσέπη θα εξαχθούν όταν εγκριθούν οριστικά',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Τα έξοδα από την τσέπη θα εξαχθούν όταν πληρωθούν',
+                },
+            },
+            syncReimbursedReports: 'Συγχρονισμός αποζημιωμένων αναφορών',
+            syncReimbursedReportsDescription: 'Όταν μια αναφορά πληρώνεται μέσω ACH, θα καταχωρείται πληρωμή λογαριασμού σε αυτό το ημερολόγιο.',
+            billPaymentJournal: {
+                label: 'Ημερολόγιο πληρωμών λογαριασμών',
+                description: 'Επιλέξτε το τραπεζικό ημερολόγιο στο οποίο το Odoo καταχωρεί τις πληρωμές λογαριασμών όταν το Expensify πληρώνει μια αναφορά.',
+            },
+            syncExpensifyCardSettlements: 'Συγχρονισμός διακανονισμών κάρτας Expensify',
+            settlementJournal: {label: 'Ημερολόγιο διακανονισμού Κάρτας Expensify', description: 'Επιλέξτε το ημερολόγιο διακανονισμού σας και θα δημιουργήσουμε την πληρωμή στο Odoo.'},
+            syncTravelBillingSettlements: 'Συγχρονισμός διακανονισμών ενοποιημένης χρέωσης ταξιδιών',
+            travelBillingSettlementJournal: {
+                label: 'Ημερολόγιο διακανονισμού Ενοποιημένης Τιμολόγησης Ταξιδιών',
+                description: 'Επιλέξτε το ημερολόγιο διακανονισμού σας και θα δημιουργήσουμε την πληρωμή στο Odoo.',
+            },
+            travelBillingPayableAccount: {label: 'Λογαριασμός πληρωτέων για ενοποιημένη χρέωση ταξιδιών'},
         },
         zohoBooks: {
             organization: 'Οργανισμός Zoho Books',

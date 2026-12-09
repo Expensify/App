@@ -10458,6 +10458,35 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             defaultCompanyCardVendor: {
                 label: 'Standaardleverancier voor bedrijfskaarten',
             },
+            noJournalsFound: 'Geen bankdagboeken gevonden',
+            noJournalsFoundDescription: 'Voeg een bankdagboek toe in Odoo en synchroniseer de verbinding opnieuw',
+            autoSyncDescription: 'Synchroniseer Odoo en Expensify automatisch, elke dag. Rapporten worden in realtime gesynchroniseerd.',
+            accountingMethods: {
+                label: 'Exportmethode',
+                description: 'Kies wanneer je onkosten exporteert.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Toerekening',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Contant',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Uit eigen zak betaalde uitgaven worden geëxporteerd zodra ze definitief zijn goedgekeurd',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Persoonlijke uitgaven worden geëxporteerd zodra ze zijn betaald',
+                },
+            },
+            syncReimbursedReports: 'Terugbetaalde rapporten synchroniseren',
+            syncReimbursedReportsDescription: 'Wanneer een rapport via ACH wordt betaald, wordt er in dit dagboek een factuurbetaling geregistreerd.',
+            billPaymentJournal: {
+                label: 'Dagboek voor factuurbetalingen',
+                description: 'Kies het bankdagboek waarin Odoo factuurbetalingen registreert wanneer Expensify een rapport betaalt.',
+            },
+            syncExpensifyCardSettlements: 'Expensify Kaartafwikkelingen synchroniseren',
+            settlementJournal: {label: 'Afwikkelingsdagboek Expensify Kaart', description: 'Kies je afwikkelingsdagboek en we maken de betaling aan in Odoo.'},
+            syncTravelBillingSettlements: 'Consolidated Travel Billing-afrekeningen synchroniseren',
+            travelBillingSettlementJournal: {
+                label: 'Afwikkelingsdagboek voor geconsolideerde reisfacturering',
+                description: 'Kies je afwikkelingsdagboek en we maken de betaling aan in Odoo.',
+            },
+            travelBillingPayableAccount: {label: 'Verzamelrekening te betalen voor reizen'},
         },
         zohoBooks: {
             organization: 'Zoho Books-organisatie',

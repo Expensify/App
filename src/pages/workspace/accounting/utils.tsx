@@ -898,9 +898,18 @@ function getAccountingIntegrationData(
                     CONST.ODOO_CONFIG.DEFAULT_VENDOR_ID,
                     CONST.ODOO_CONFIG.CREDIT_CARD_ACCOUNT_ID,
                 ],
-                // The Advanced page is added in a later release.
-                onAdvancedPagePress: () => null,
-                subscribedAdvancedSettings: [],
+                onAdvancedPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_ODOO_ADVANCED.getRoute(policyID)),
+                subscribedAdvancedSettings: [
+                    CONST.ODOO_CONFIG.AUTO_SYNC,
+                    CONST.ODOO_CONFIG.ACCOUNTING_METHOD,
+                    CONST.ODOO_CONFIG.SYNC_REIMBURSED_REPORTS,
+                    CONST.ODOO_CONFIG.BILL_PAYMENT_JOURNAL_ID,
+                    CONST.ODOO_CONFIG.SYNC_EXPENSIFY_CARD_SETTLEMENTS,
+                    CONST.ODOO_CONFIG.SETTLEMENTS_JOURNAL_ID,
+                    CONST.ODOO_CONFIG.SYNC_TRAVEL_INVOICING_SETTLEMENTS,
+                    CONST.ODOO_CONFIG.TRAVEL_INVOICING_SETTLEMENTS_JOURNAL_ID,
+                    CONST.ODOO_CONFIG.TRAVEL_INVOICING_PAYABLE_ACCOUNT_ID,
+                ],
                 pendingFields: policy?.connections?.odoo?.config?.pendingFields,
                 errorFields: policy?.connections?.odoo?.config?.errorFields,
             };

@@ -10550,6 +10550,35 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             defaultCompanyCardVendor: {
                 label: 'Standardlieferant für Firmenkarten',
             },
+            noJournalsFound: 'Keine Bankjournale gefunden',
+            noJournalsFoundDescription: 'Bitte fügen Sie in Odoo ein Bankjournal hinzu und synchronisieren Sie die Verbindung erneut',
+            autoSyncDescription: 'Odoo und Expensify automatisch jeden Tag synchronisieren. Berichte werden in Echtzeit synchronisiert.',
+            accountingMethods: {
+                label: 'Exportmethode',
+                description: 'Wählen Sie, wann Ausgaben exportiert werden sollen.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Periodenabgrenzung',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Bargeld',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Auslagen werden nach endgültiger Genehmigung exportiert',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Auslagen aus eigener Tasche werden beim Bezahlen exportiert',
+                },
+            },
+            syncReimbursedReports: 'Erstattete Berichte synchronisieren',
+            syncReimbursedReportsDescription: 'Wenn ein Bericht per ACH bezahlt wird, wird in diesem Journal eine Rechnungszahlung erfasst.',
+            billPaymentJournal: {
+                label: 'Journal für Rechnungszahlungen',
+                description: 'Wählen Sie das Bankjournal, in dem Odoo Rechnungszahlungen erfasst, wenn Expensify einen Bericht bezahlt.',
+            },
+            syncExpensifyCardSettlements: 'Abgleiche Expensify Karte-Abrechnungen',
+            settlementJournal: {label: 'Expensify Karte-Abrechnungsjournal', description: 'Wählen Sie Ihr Abrechnungsjournal, und wir erstellen die Zahlung in Odoo.'},
+            syncTravelBillingSettlements: 'Konsolidierte Travel-Billing-Abrechnungen synchronisieren',
+            travelBillingSettlementJournal: {
+                label: 'Abrechnungsjournal für konsolidierte Reiseabrechnung',
+                description: 'Wählen Sie Ihr Abrechnungsjournal, und wir erstellen die Zahlung in Odoo.',
+            },
+            travelBillingPayableAccount: {label: 'Konsolidiertes Reisekosten-Abrechnungskreditorenkonto'},
         },
         zohoBooks: {
             organization: 'Zoho Books-Organisation',
