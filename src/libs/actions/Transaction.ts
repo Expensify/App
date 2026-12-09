@@ -982,9 +982,9 @@ function getDistanceRepricingForMove({
     const isSameWorkspace = sourcePolicyID ? sourcePolicyID === policy.id : !!currentRateID && !!getDistanceRateCustomUnitRate(policy, currentRateID);
     if (isSameWorkspace) {
         // A move between reports of the same workspace changes nothing. An unreported expense reimburses its full distance,
-        // so it is repriced when the workspace excludes commutes, or when it still carries an exclusion from that workspace.
-        const isUnreportedExpenseChangingExclusion = !sourcePolicyID && (!!policy.commuterExclusions?.method || hasAppliedCommuterExclusion(transaction));
-        const currentRate = isUnreportedExpenseChangingExclusion && currentRateID ? DistanceRequestUtils.getRateByCustomUnitRateID({customUnitRateID: currentRateID, policy}) : undefined;
+        // so it is repriced when the workspace excludes commutes.
+        const isUnreportedExpenseTakingExclusion = !sourcePolicyID && !!policy.commuterExclusions?.method;
+        const currentRate = isUnreportedExpenseTakingExclusion && currentRateID ? DistanceRequestUtils.getRateByCustomUnitRateID({customUnitRateID: currentRateID, policy}) : undefined;
         if (!currentRate) {
             return undefined;
         }
