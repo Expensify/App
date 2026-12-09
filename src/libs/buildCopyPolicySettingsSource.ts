@@ -1,9 +1,8 @@
 /** Builds source settings without carrying workspace feedback into either copy flow. */
 import type {Policy} from '@src/types/onyx';
 
-import {isRecord} from './ObjectUtils';
-
 import buildDuplicateSettingSnapshot, {buildDuplicateSettingCollection} from './buildDuplicateSettingSnapshot';
+import {isRecord} from './ObjectUtils';
 
 function buildCopyPolicySettingsSource(sourcePolicy: Policy): Policy {
     const taxRates = sourcePolicy.taxRates ? buildDuplicateSettingSnapshot(sourcePolicy.taxRates) : undefined;

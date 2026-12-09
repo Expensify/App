@@ -49,13 +49,7 @@ const resources = new Map<ReportActionsCollectionKey, OnyxCollection<ReportActio
 // Local cache of Onyx pages objects
 const pages = new Map<ReportActionsPagesKey, OnyxCollection<Pages>>();
 
-function registerPaginationConfig({
-    initialCommand,
-    previousCommand,
-    nextCommand,
-    additionalReadyPromise = Promise.resolve(),
-    ...config
-}: PaginationConfig): Promise<void> {
+function registerPaginationConfig({initialCommand, previousCommand, nextCommand, additionalReadyPromise = Promise.resolve(), ...config}: PaginationConfig): Promise<void> {
     const resourceSnapshot = Promise.withResolvers<void>();
     const pageSnapshot = Promise.withResolvers<void>();
     const readyPromise = Promise.all([resourceSnapshot.promise, pageSnapshot.promise, additionalReadyPromise]).then(() => undefined);
