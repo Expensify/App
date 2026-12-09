@@ -47,6 +47,7 @@ import {setHasRadio} from '@src/libs/NetworkState';
 import * as ReportUtils from '@src/libs/ReportUtils';
 import type * as SearchQueryUtilsType from '@src/libs/SearchQueryUtils';
 import {generateAccountID} from '@src/libs/UserUtils';
+import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
@@ -159,6 +160,10 @@ jest.mock('@libs/Sound', () => ({
 
 jest.mock('@hooks/useCardFeedsForDisplay', () => jest.fn(() => ({defaultCardFeed: null, cardFeedsByPolicy: {}})));
 
+jest.mock('@libs/Navigation/helpers/getTopmostFullScreenRoute', () => ({
+    __esModule: true,
+    default: jest.fn(jest.requireActual<{default: () => unknown}>('@libs/Navigation/helpers/getTopmostFullScreenRoute').default),
+}));
 jest.mock('@libs/Navigation/Navigation', () => ({
     navigate: jest.fn((_route: string, options?: {afterTransition?: () => void}) => {
         options?.afterTransition?.();
@@ -11551,6 +11556,34 @@ describe('actions/Report', () => {
 
             await waitForBatchedUpdates();
             TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.LEAVE_ROOM, 1);
+        });
+
+        it('keeps the user on the Concierge page after leaving a Concierge conversation there', async () => {
+            TestHelper.getGlobalFetchMock();
+            const mockNavigation: {goBack: jest.Mock} = jest.requireMock('@libs/Navigation/Navigation');
+            mockNavigation.goBack.mockClear();
+            const mockGetTopmostFullScreenRoute: jest.Mock = jest.requireMock<{default: jest.Mock}>('@libs/Navigation/helpers/getTopmostFullScreenRoute').default;
+            mockGetTopmostFullScreenRoute.mockReturnValueOnce({name: NAVIGATORS.CONCIERGE_SPLIT_NAVIGATOR}).mockReturnValueOnce({name: NAVIGATORS.CONCIERGE_SPLIT_NAVIGATOR});
+
+            // Given a Concierge conversation open on the Concierge page
+            const threadReport = {
+                ...createRandomReport(Number(ROOM_REPORT_ID), undefined),
+                type: CONST.REPORT.TYPE.CHAT,
+                parentReportID: TEST_CONCIERGE_REPORT_ID,
+                parentReportActionID: PARENT_REPORT_ACTION_ID,
+                participants: {
+                    [TEST_CURRENT_USER_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+                },
+            };
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${ROOM_REPORT_ID}`, threadReport);
+            await waitForBatchedUpdates();
+
+            // When the user leaves it
+            Report.leaveRoom(threadReport, TEST_CURRENT_USER_ACCOUNT_ID, TEST_CONCIERGE_REPORT_ID, TEST_INTRO_SELECTED, undefined, undefined, undefined, false, PARENT_REPORT_ID);
+            await waitForBatchedUpdates();
+
+            // Then a new conversation opens on the Concierge page, because the Inbox chat opened last would take the user off it
+            expect(mockNavigation.goBack).toHaveBeenCalledWith(ROUTES.CONCIERGE_CONVERSATION.getRoute(TEST_CONCIERGE_REPORT_ID));
         });
 
         it('should handle leaving a chat thread correctly', async () => {
