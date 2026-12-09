@@ -5,6 +5,12 @@ import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import createMock from '../../utils/createMock';
 
+// The discard prompt needs a navigator, and these tests only cover what the input holds and saves.
+jest.mock('@hooks/useDiscardChangesConfirmation', () => ({
+    __esModule: true,
+    default: () => ({suppressDiscardPrompt: jest.fn()}),
+}));
+
 describe('useSavedAmountInput', () => {
     it('blurs the input on Enter, so the typed amount is saved the way leaving the input saves it', () => {
         // Given an amount input the user is typing in, which submits rather than blurs on Enter

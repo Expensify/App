@@ -50,6 +50,8 @@ jest.mock('@react-navigation/native', () => ({
     })),
     useIsFocused: jest.fn(() => true),
     useFocusEffect: jest.fn(),
+    // Inline field inputs guard against leaving with an unsaved edit, which needs a navigator these tests don't render
+    usePreventRemove: jest.fn(),
     useRoute: jest.fn(() => ({key: '', name: '', params: {reportID: '1'}})),
 }));
 

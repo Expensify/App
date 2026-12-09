@@ -3,6 +3,7 @@
  * through the same write the merchant page uses.
  */
 import TextInput from '@components/TextInput';
+import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import useLocalize from '@hooks/useLocalize';
 import useMirroredInputValue from '@hooks/useMirroredInputValue';
@@ -19,10 +20,18 @@ import CONST from '@src/CONST';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import type {ReactNode} from 'react';
+import type {BlurEvent} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
+
+import useInlineEditDiscardPrompt from './useInlineEditDiscardPrompt';
+
+/** The merchant page saves the value after its form strips invisible characters, and then trims it. */
+function getNewMerchant(typedMerchant: string) {
+    return StringUtils.removeInvisibleCharacters(typedMerchant).trim();
+}
 
 type MerchantInputFieldProps = {
     /** Expense whose merchant is edited */
@@ -46,17 +55,30 @@ function MerchantInputField({transaction, updateParams, errorText = '', children
     const merchant = getTransactionDetails(transaction)?.merchant;
     const savedMerchant = isInvalidMerchantValue(merchant) ? '' : (merchant ?? '');
     const [inputError, setInputError] = useState('');
-    const {inputValue, setInputValue, startEditing, finishEditing} = useMirroredInputValue(savedMerchant, () => setInputError(''));
+    const {inputValue, setInputValue, isEdited, startEditing, finishEditing} = useMirroredInputValue(savedMerchant, () => setInputError(''));
+    const inputRef = useRef<BaseTextInputRef>(null);
 
-    const saveMerchant = () => {
+    const {shouldKeepEditOnBlur} = useInlineEditDiscardPrompt({
+        hasUnsavedEdit: isEdited && getNewMerchant(inputValue) !== savedMerchant,
+        discardEdit: () => {
+            finishEditing();
+            setInputValue(savedMerchant);
+            setInputError('');
+        },
+        focusInput: () => inputRef.current?.focus(),
+    });
+
+    const saveMerchant = (event: BlurEvent) => {
+        if (shouldKeepEditOnBlur(event)) {
+            return;
+        }
         const typedMerchant = finishEditing();
         // Leaving the input untouched is not an edit, so it neither validates nor saves.
         if (typedMerchant === undefined) {
             setInputError('');
             return;
         }
-        // The merchant page saves the value after its form strips invisible characters, and then trims it.
-        const newMerchant = StringUtils.removeInvisibleCharacters(typedMerchant).trim();
+        const newMerchant = getNewMerchant(typedMerchant);
         const merchantError = getInlineMerchantErrorMessage(translate, newMerchant, isMerchantRequired(updateParams.transactionThreadReport, transaction));
         if (merchantError) {
             setInputError(merchantError);
@@ -73,6 +95,7 @@ function MerchantInputField({transaction, updateParams, errorText = '', children
     return (
         <View style={[styles.mh4, styles.mv2]}>
             <TextInput
+                ref={inputRef}
                 value={inputValue}
                 onChangeText={setInputValue}
                 onFocus={startEditing}

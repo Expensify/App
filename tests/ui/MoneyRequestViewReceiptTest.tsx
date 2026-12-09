@@ -43,8 +43,10 @@ jest.mock('@react-navigation/native', () => ({
         addListener: jest.fn(() => jest.fn()),
     })),
     useIsFocused: jest.fn(() => true),
-    // Inline field inputs subscribe to screen focus, and these tests render the view outside a navigator
+    // Inline field inputs subscribe to screen focus and guard against leaving with an unsaved edit, and these tests
+    // render the view outside a navigator
     useFocusEffect: jest.fn(),
+    usePreventRemove: jest.fn(),
     useRoute: jest.fn(() => ({key: 'central-report', name: '', params: {reportID: '1'}})),
 }));
 
