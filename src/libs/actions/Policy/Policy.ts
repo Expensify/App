@@ -1584,10 +1584,15 @@ function setWorkspaceReimbursement({
     const isForABA = bankAccountID !== undefined && !!bankAccountList?.[bankAccountID]?.accountData?.additionalData?.isForABA;
     const shouldClearBankAccountID = reimbursementChoice === CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO;
 
+    let optimisticBankCurrency: string | null | undefined = bankCurrency;
+    if (optimisticBankCurrency === undefined && currentAchAccount?.bankCurrency) {
+        optimisticBankCurrency = currentAchAccount.bankAccountID === bankAccountID ? currentAchAccount.bankCurrency : null;
+    }
+
     // Expensify can't pay from an ABA account, so the server saves it under reimbursement.countries instead of as the achAccount
     const optimisticAchAccount = isForABA
         ? undefined
-        : {reimburser: reimburserEmail, bankAccountID, accountNumber, addressName, bankName, state, ...(bankCurrency !== undefined && {bankCurrency})};
+        : {reimburser: reimburserEmail, bankAccountID, accountNumber, addressName, bankName, state, ...(optimisticBankCurrency !== undefined && {bankCurrency: optimisticBankCurrency})};
 
     const oldBankAccountID = Object.keys(bankAccountList ?? {}).find((accountID) => {
         const account = bankAccountList?.[accountID];
@@ -1690,7 +1695,7 @@ function setWorkspaceReimbursement({
                           addressName: currentAchAccount?.addressName ?? null,
                           bankName: currentAchAccount?.bankName ?? null,
                           state: currentAchAccount?.state ?? null,
-                          ...(bankCurrency !== undefined && {bankCurrency: currentAchAccount?.bankCurrency ?? null}),
+                          ...(optimisticBankCurrency !== undefined && {bankCurrency: currentAchAccount?.bankCurrency ?? null}),
                       },
                 errorFields: {reimbursementChoice: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
                 pendingFields: {reimbursementChoice: null},

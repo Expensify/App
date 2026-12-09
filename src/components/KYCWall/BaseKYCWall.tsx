@@ -154,7 +154,8 @@ function KYCWall({
 
     const selectPaymentMethod = useCallback(
         (paymentMethod?: PaymentMethod, policy?: Policy, personalBankAccountOnSuccessFallbackRoute?: Route) => {
-            const canLinkExistingBusinessBankAccount = getEligibleExistingBusinessBankAccounts(bankAccountList, policy?.outputCurrency, true).length > 0;
+            const canLinkExistingBusinessBankAccount =
+                getEligibleExistingBusinessBankAccounts(bankAccountList, policy?.outputCurrency, true, undefined, isMismatchedReimbursementCurrencyBetaEnabled).length > 0;
 
             if (paymentMethod) {
                 onSelectPaymentMethod(paymentMethod);
@@ -333,6 +334,7 @@ function KYCWall({
             getCurrencyDecimals,
             delegateAccountID,
             rules,
+            isMismatchedReimbursementCurrencyBetaEnabled,
         ],
     );
 
