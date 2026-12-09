@@ -71,6 +71,21 @@ describe('trackSkippableQueueWait', () => {
         expect(queueWait.finish()).toEqual({commands: '', skippableMs: 0});
     });
 
+    it('reports nothing for writes queued offline, where the READ does not wait for them', async () => {
+        // Given writes queued while offline, which the queue does not send
+        jest.spyOn(NetworkState, 'getIsOffline').mockReturnValue(true);
+        SequentialQueue.push(createWrite('RequestMoney'));
+        SequentialQueue.push(createWrite('AddComment'));
+        await waitForBatchedUpdates();
+
+        // When a READ starts and ends its wait
+        const queueWait = trackSkippableQueueWait(canSkipAddComment);
+        await waitForBatchedUpdates();
+
+        // Then the backlog is not reported, because the READ went without waiting for it
+        expect(queueWait.finish()).toEqual({commands: '', skippableMs: 0});
+    });
+
     it('lists every command the READ waited for, including writes queued during the wait, sorted and without repeats', async () => {
         // Given two writes on the queue when the READ starts waiting
         SequentialQueue.push(createWrite('RequestMoney'));

@@ -1037,6 +1037,11 @@ async function waitForSkippableWrites(canSkipWrite: (command: string) => boolean
     }
 }
 
+/** Whether waitForIdle() would hold a READ that called it now. */
+function isReadGateClosed(): boolean {
+    return isReadyPromisePending || (deferredWriteClaims > 0 && !isOfflineNetwork());
+}
+
 function hasWriteToWaitFor(canSkipWrite: (command: string) => boolean): boolean {
     return isQueuePaused || getAllPersistedRequestsIncludingOngoing().some((request) => !canSkipWrite(request.command));
 }
@@ -1075,6 +1080,7 @@ export {
     sequentialQueueRequestThrottle,
     unpause,
     waitForIdle,
+    isReadGateClosed,
     waitForSkippableWrites,
     whenRequestSettles,
     getQueueFlushedData,
