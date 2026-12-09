@@ -23,7 +23,6 @@ import {
 } from './PolicyUtils';
 import {hasPendingDEWApprove} from './ReportActionsUtils';
 import {
-    canPayBill,
     getMoneyRequestSpendBreakdown,
     getParentReport,
     hasExportError as hasExportErrorUtil,
@@ -155,8 +154,9 @@ function canPay(
     policy?: Policy,
     invoiceReceiverPolicy?: Policy,
 ) {
+    // Older bills can still have a report preview in the policy expense chat. Bills are paid from their header only.
     if (isBillReport(report)) {
-        return canPayBill(report, policy, currentUserLogin);
+        return false;
     }
 
     const isExpense = isExpenseReport(report);

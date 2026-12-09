@@ -227,8 +227,8 @@ describe('Bill Pay', () => {
         // Given an approved bill that the current user can pay
         const transactions = [createTransaction(approvedBill)];
 
-        // When the header and the settlement check look for Pay
-        // Then the bill offers Pay as its primary action only, because only BillPaymentButton pays a bill
+        // When the header, the settlement check and an older report preview look for Pay
+        // Then the header and the settlement check offer Pay, but the preview doesn't, because only BillPaymentButton pays a bill
         expect(getPrimaryAction(approvedBill)).toBe(CONST.REPORT.PRIMARY_ACTIONS.PAY);
         expect(canIOUBePaid(approvedBill, undefined, policy, {}, email, accountID, transactions, false, false)).toBe(true);
         expect(
@@ -244,7 +244,7 @@ describe('Bill Pay', () => {
                 ownerLogin: email,
                 rules: undefined,
             }),
-        ).toBe(CONST.REPORT.REPORT_PREVIEW_ACTIONS.PAY);
+        ).not.toBe(CONST.REPORT.REPORT_PREVIEW_ACTIONS.PAY);
         expect(getSecondaryActions(approvedBill)).not.toContain(CONST.REPORT.SECONDARY_ACTIONS.PAY);
 
         // And the owner can't mark it as a received payment, because the owner pays the vendor
