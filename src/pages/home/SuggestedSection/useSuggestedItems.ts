@@ -9,7 +9,7 @@ import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
 import useShouldSuppressPromotionalUI from '@hooks/useShouldSuppressPromotionalUI';
 
-import {hasAssignedCardMatching, isActiveExpensifyCard, isTravelCard} from '@libs/CardUtils';
+import {hasDisplayableAssignedCards, isActiveExpensifyCard, isTravelCard} from '@libs/CardUtils';
 import getPlatform from '@libs/getPlatform';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -103,10 +103,6 @@ function walletCardSelector(cardList: OnyxEntry<CardList>): Card | undefined {
     return physicalCard;
 }
 
-function hasActiveAssignedCardSelector(cardList: OnyxEntry<CardList>): boolean {
-    return hasAssignedCardMatching(cardList, (card) => CONST.EXPENSIFY_CARD.ACTIVE_STATES.includes(card.state ?? 0));
-}
-
 /** Members see the receipt-only copy. Any other workspace role, an owner or an approver also approves or manages reports. */
 function useIsMemberOnly(): boolean {
     const {accountID} = useCurrentUserPersonalDetails();
@@ -142,7 +138,8 @@ function useSuggestedItems(): SuggestedItem[] {
     // Undefined until personal details load, so the suggestion doesn't flash for a user who has a name
     const [hasFirstName] = usePersonalDetail(accountID, (personalDetail) => (personalDetail ? !!personalDetail.firstName?.trim() : undefined));
 
-    const [hasActiveAssignedCard = true] = useOnyx(ONYXKEYS.CARD_LIST, {selector: hasActiveAssignedCardSelector});
+    // The cards Account settings > Wallet lists, so placeholder, expired and zero-limit cards don't hide the suggestion
+    const [hasActiveAssignedCard = true] = useOnyx(ONYXKEYS.CARD_LIST, {selector: hasDisplayableAssignedCards});
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
     const activePolicy = usePolicy(activePolicyID);
 

@@ -285,7 +285,7 @@ describe('useSuggestedItems', () => {
         it('does not suggest it when the user already has an active card', async () => {
             // Given five matching expenses and an open assigned card
             await setSnapshotExpenses(5, {isReimbursable: false});
-            await Onyx.set(ONYXKEYS.CARD_LIST, {[CARD_ID]: createRandomCard(CARD_ID, {state: CONST.EXPENSIFY_CARD.STATE.OPEN})});
+            await Onyx.set(ONYXKEYS.CARD_LIST, {[CARD_ID]: createRandomCard(CARD_ID, {bank: CONST.EXPENSIFY_CARD.BANK, state: CONST.EXPENSIFY_CARD.STATE.OPEN})});
             await waitForBatchedUpdates();
 
             // When the suggestions are built
@@ -294,6 +294,28 @@ describe('useSuggestedItems', () => {
 
             // Then nothing is suggested
             expect(result.current).toEqual([]);
+        });
+
+        it.each([
+            ['the cash placeholder', {...createRandomCard(CARD_ID, {state: CONST.EXPENSIFY_CARD.STATE.OPEN, domainName: 'company.com'}), cardName: CONST.COMPANY_CARDS.CARD_NAME.CASH}],
+            [
+                'an expired Expensify Card',
+                (() => {
+                    const card = createRandomCard(CARD_ID, {bank: CONST.EXPENSIFY_CARD.BANK, state: CONST.EXPENSIFY_CARD.STATE.OPEN});
+                    return {...card, nameValuePairs: {...card.nameValuePairs, validThru: '2020-01-01 00:00:00'}};
+                })(),
+            ],
+        ])('still suggests it when the only card is %s', async (_label, card) => {
+            // Given five matching expenses and a card Wallet doesn't list
+            await setSnapshotExpenses(5, {isReimbursable: false});
+            await Onyx.set(ONYXKEYS.CARD_LIST, {[CARD_ID]: card});
+            await waitForBatchedUpdates();
+
+            // When the suggestions are built
+            const {result} = renderHook(() => useSuggestedItems());
+
+            // Then the card suggestion shows
+            await waitFor(() => expect(getKeys(result.current)).toEqual(['connectCard']));
         });
 
         it('opens the personal card flow for a user who is not a workspace admin', async () => {
