@@ -115,10 +115,11 @@ None of the status-change actions, such as **Submit**, **Approve**, or **Pay**, 
 
 ## Who can cancel a payment on a report
 
-**Cancel payment** is offered to anyone who could have paid the report:
+**Cancel payment** is available to the following members:
 
 - The **Payer** listed in the **Payments** section of **Workflows**
 - On a workspace that tracks payments made elsewhere, any member with edit access to the **Payments** section of **Workflows**, such as the workspace owner, a workspace admin, or a payments admin
+- On a Submit workspace, the submitter can undo their own **Received payment** confirmation on a Paid report, provided the report has no uncanceled payment from someone else
 
 You do not have to be a workspace admin to cancel a payment. On a workspace that pays through a business bank account, you must be the member listed as **Payer** — no other role can cancel that payment.
 
@@ -166,7 +167,7 @@ Additional report actions are available from **More (⋮)**:
 | **Reject** | Submitted reports | Approver, admin | Sends report back for changes |
 | **Invite member** | Draft and Outstanding reports | All roles | Adds a member to the report |
 | **View details** | Any report | All roles | Opens report details |
-| **Cancel payment** | Before payment processing | Payer, or a payments admin on a workspace that tracks payments made elsewhere | Cancels a pending payment |
+| **Cancel payment** | Before payment processing, for a manual payment, or after your own **Received payment** confirmation on a Submit workspace | Members eligible to cancel the payment (see above) | Cancels a payment or undoes your own **Received payment** confirmation |
 | **Hold** | On draft or submitted reports | Submitter, approver, admin | Marks individual expenses that aren’t yet ready for approval or payment |
 | **Change workspace** | Draft reports | Submitter | Moves the report to a different workspace |
 | **Change workspace** | Before report is exported | Approver, admin | Moves the report to a different workspace |
@@ -184,7 +185,7 @@ Additional report actions are available from **More (⋮)**:
 | **Approve** | For outstanding reports | Admin | Skips current approver  |
 | **View details** | Any report | All roles | Opens details view with options to share, pin, view members |
 | **Received payment** | On approved, closed, or reimbursed expense reports where no bank payment has been initiated | Submitter | Confirms that payment was received outside of Expensify and marks the report as paid |
-| **Cancel payment** | After payment is initiated, but before the payment has been processed, or always for a manual payment | Payer, or a payments admin on a workspace that tracks payments made elsewhere | Cancels pending payment |
+| **Cancel payment** | Before payment processing, for a manual payment, or after your own **Received payment** confirmation on a Submit workspace | Members eligible to cancel the payment (see above) | Cancels a payment or undoes your own **Received payment** confirmation |
 
 ---
 
