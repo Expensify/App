@@ -13878,7 +13878,7 @@ ${reportName}`,
                 other: 'Κλείσιμο λογαριασμών',
             }),
             moveToGroup: 'Μετακίνηση στην ομάδα',
-            noBulkActionsAvailable: 'Δεν υπάρχουν διαθέσιμες επιλογές για τις επιλεγμένες γραμμές.',
+            noBulkActionsAvailable: 'Δεν υπάρχουν διαθέσιμες επιλογές για τις επιλεγμένες σειρές.',
             domainGroup: 'Ομάδα τομέα',
             chooseWhereToMove: ({count}: {count: number}) => ({
                 one: 'Επιλέξτε πού θα μετακινήσετε 1 μέλος.',

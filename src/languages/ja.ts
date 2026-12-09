@@ -13430,7 +13430,7 @@ ${reportName}`,
             reportSuspiciousActivityConfirmationPrompt: 'アカウントが安全にロック解除できることを確認するために審査し、質問がある場合はConciergeを通じてご連絡します。',
             emptyMembers: {title: 'このグループにはメンバーがいません', subtitle: 'メンバーを追加するか、上のフィルターを変更してみてください。'},
             moveToGroup: 'グループへ移動',
-            noBulkActionsAvailable: '選択した行に利用可能なオプションはありません。',
+            noBulkActionsAvailable: '選択した行に利用できるオプションはありません。',
             chooseWhereToMove: ({count}: {count: number}) => ({
                 one: `${count} 人のメンバーを移動する先を選択してください。`,
                 other: `${count} 人のメンバーを移動する先を選択してください。`,

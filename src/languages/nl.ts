@@ -13450,7 +13450,7 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
     },
     domain: {
         notVerified: 'Niet geverifieerd',
-        accountMergeRequests: 'Verzoeken tot samenvoegen van accounts',
+        accountMergeRequests: 'Verzoeken om accounts samen te voegen',
         retry: 'Opnieuw proberen',
         requestSent: 'Aanvraag verzonden',
         requestAccessError: 'We konden je aanvraag niet verzenden. Probeer het opnieuw.',
