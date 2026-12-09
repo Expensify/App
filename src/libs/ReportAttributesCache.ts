@@ -41,8 +41,7 @@ function resetReportAttributesCache() {
 }
 
 function readDependencyValues(state: OnyxStateView): ReportAttributesDependencyValues {
-    // A tuple can't be built by mapping over the keys and keep its per-index types.
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- a tuple built by mapping over the keys loses its per-index types
     const values = REPORT_ATTRIBUTES_DEPENDENCIES.map((key) => state[key]) as unknown as ReportAttributesDependencyValues;
     values[PREFERRED_LOCALE_INDEX] = loadedLocale;
     return values;
@@ -71,10 +70,9 @@ function buildComputeContext(values: ReportAttributesDependencyValues, previousV
         }
         const key = REPORT_ATTRIBUTES_DEPENDENCIES[index];
         if (OnyxKeys.isCollectionKey(key)) {
-            // A collection dependency holds a collection at every collection index.
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- a collection dependency holds a collection at every collection index
             const previousCollection = previousValues[index] as OnyxCollection<unknown>;
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- same collection index as the line above
             const delta = dropUnchangedCollectionMembers(getCollectionDelta(values[index] as OnyxCollection<unknown>, previousCollection), previousCollection);
             // A full ReconnectApp sets every member to a new object, so a collection whose members all kept their value didn't change
             if (delta !== undefined && isEmptyObject(delta)) {
