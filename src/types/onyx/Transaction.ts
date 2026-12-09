@@ -667,6 +667,9 @@ type Transaction = OnyxCommon.OnyxValueWithOfflineFeedback<
          */
         bulkEditPolicyID?: string;
 
+        /** The kind of report the expenses of a bulk edit will be created on, while they are still being created. Undefined when they won't be on a report. */
+        bulkEditReportType?: ValueOf<typeof CONST.REPORT.TYPE>;
+
         /** The transaction tag */
         tag?: string;
 

@@ -1035,11 +1035,12 @@ function updateMultipleDraftMoneyRequests({transactions, changes, bulkEditTagCha
  * then apply those edits to each real transaction later. The placeholder ID is
  * just the storage key and never equals any actual transactionID.
  */
-function initBulkEditDraftTransaction(selectedTransactionIDs: string[], bulkEditPolicyID?: string) {
+function initBulkEditDraftTransaction(selectedTransactionIDs: string[], bulkEditPolicyID?: string, bulkEditReportType?: ValueOf<typeof CONST.REPORT.TYPE>) {
     Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID}`, {
         transactionID: CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID,
         selectedTransactionIDs,
         bulkEditPolicyID,
+        bulkEditReportType,
     });
 }
 

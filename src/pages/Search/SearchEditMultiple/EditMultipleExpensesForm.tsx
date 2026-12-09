@@ -107,11 +107,22 @@ type EditMultipleExpensesFormProps = {
 
     isSaving: boolean;
 
+    onBackButtonPress: () => void;
+
     /** Called with only the fields the user set. It is called with no changes when nothing was set. */
     onSave: (changes: TransactionChanges, startWithLoading?: StartWithLoading) => void | Promise<void>;
 };
 
-function EditMultipleExpensesForm({transactionContexts, reports, policyID, ownerAccountID, description: formDescription, isSaving, onSave}: EditMultipleExpensesFormProps) {
+function EditMultipleExpensesForm({
+    transactionContexts,
+    reports,
+    policyID,
+    ownerAccountID,
+    description: formDescription,
+    isSaving,
+    onBackButtonPress,
+    onSave,
+}: EditMultipleExpensesFormProps) {
     const {translate, localeCompare, formatPhoneNumber, preferredLocale} = useLocalize();
     const {convertToDisplayStringWithoutCurrency, getCurrencyDecimals} = useCurrencyListActions();
     const styles = useThemeStyles();
@@ -130,9 +141,9 @@ function EditMultipleExpensesForm({transactionContexts, reports, policyID, owner
     const hasSplitTransaction = hasSplitExpenseInSelection(transactionContexts.map(({transaction}) => transaction));
 
     const isFieldDisabledForAnyTransaction = (field: ValueOf<typeof CONST.EDIT_REQUEST_FIELD>) =>
-        transactionContexts.some(({transaction, report, reportAction, reportActions, transactionPolicy}) => {
-            // Unreported expenses have no report actions yet but are always editable
-            if (!transaction.reportID || transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID) {
+        transactionContexts.some(({transaction, report, reportAction, reportActions, transactionPolicy, isDraft}) => {
+            // Unreported expenses and expenses still being created have no report actions yet but are always editable
+            if (isDraft || !transaction.reportID || transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID) {
                 return false;
             }
             return !canEditFieldOfMoneyRequest({
@@ -391,7 +402,7 @@ function EditMultipleExpensesForm({transactionContexts, reports, policyID, owner
             includeSafeAreaPaddingBottom
         >
             <Header>
-                <Header.BackButton />
+                <Header.BackButton onPress={onBackButtonPress} />
                 <Header.Title title={translate('search.bulkActions.editMultipleTitle')} />
             </Header>
             <IOURequestStepCurrencyModal

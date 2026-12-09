@@ -152,6 +152,7 @@ function SearchEditMultiplePage() {
             ownerAccountID={selectedExpensesOwnerAccountID}
             description={translate('search.bulkActions.editMultipleDescription')}
             isSaving={isSaving}
+            onBackButtonPress={Navigation.goBack}
             onSave={save}
         />
     );

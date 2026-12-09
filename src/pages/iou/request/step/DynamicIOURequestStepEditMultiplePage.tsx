@@ -23,7 +23,7 @@ import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Transaction} from '@src/types/onyx';
 import type {TransactionChanges} from '@src/types/onyx/Transaction';
 
-import React from 'react';
+import React, {useState} from 'react';
 
 function DynamicIOURequestStepEditMultiplePage() {
     const {translate} = useLocalize();
@@ -39,7 +39,14 @@ function DynamicIOURequestStepEditMultiplePage() {
     const selectedTransactionIDs = new Set(bulkEditDraft?.selectedTransactionIDs ?? []);
     const transactions = draftTransactions.filter((transaction): transaction is Transaction => !!transaction && selectedTransactionIDs.has(transaction.transactionID));
 
+    const [isSaving, setIsSaving] = useState(false);
+
+    const goBack = () => {
+        Navigation.goBack(backPath);
+    };
+
     const save = (changes: TransactionChanges) => {
+        setIsSaving(true);
         if (Object.keys(changes).length > 0) {
             updateMultipleDraftMoneyRequests({
                 transactions,
@@ -51,16 +58,17 @@ function DynamicIOURequestStepEditMultiplePage() {
             });
             Growl.success({bodyText: translate('iou.updatedExpenses', {count: transactions.length})});
         }
-        Navigation.goBack(backPath);
+        goBack();
     };
 
     return (
         <EditMultipleExpensesForm
-            transactionContexts={transactions.map(getDraftTransactionEditContext)}
+            transactionContexts={transactions.map((transaction) => getDraftTransactionEditContext(transaction, policy, bulkEditDraft?.bulkEditReportType))}
             policyID={policyID}
             ownerAccountID={currentUserAccountID}
             description={translate('iou.editMultipleDescription')}
-            isSaving={false}
+            isSaving={isSaving}
+            onBackButtonPress={goBack}
             onSave={save}
         />
     );
