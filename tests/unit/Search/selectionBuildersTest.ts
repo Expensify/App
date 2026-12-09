@@ -64,7 +64,7 @@ describe('selectionBuilders', () => {
                 transaction1: {
                     groupKey,
                     isSelectedViaGroup: true,
-                    transaction: buildTransactionRow(1, 'transaction1', {violations: [{name: CONST.VIOLATIONS.RECEIPT_REQUIRED, type: CONST.VIOLATION_TYPES.VIOLATION}]}),
+                    transaction: buildTransactionRow(1, 'transaction1', {violationNames: [CONST.VIOLATIONS.RECEIPT_REQUIRED]}),
                 },
             });
 

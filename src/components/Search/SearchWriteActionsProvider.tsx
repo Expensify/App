@@ -270,9 +270,9 @@ function useReconcileSelectionWithData({
                 if (!groupKeyByViolationName) {
                     return undefined;
                 }
-                return (transactionItem.violations ?? [])
-                    .map((violation) => groupKeyByViolationName.get(violation.name))
-                    .find((groupKey) => !!groupKey && groupKey !== listingGroupKey && (!!selectedTransactions[groupKey]?.isSelected || groupClaims.has(groupKey)));
+                return getRowViolationGroupKeys(transactionItem, groupKeyByViolationName).find(
+                    (groupKey) => groupKey !== listingGroupKey && (!!selectedTransactions[groupKey]?.isSelected || groupClaims.has(groupKey)),
+                );
             };
             // Claims that groups sharing a row add or end on it, applied once every group has been read, since the group the row is stored under can come later.
             const groupClaimChangesByRowKey = new Map<string, GroupClaimChange>();
@@ -339,7 +339,8 @@ function useReconcileSelectionWithData({
                 const priorCoveredGroupCount = reportKey ? getCoveredGroupCount(selectedTransactions, selectedRowKeysByGroupKey.get(reportKey) ?? []) : undefined;
                 const hasUnselectedRow = () => transactionGroup.transactions.some((transaction) => !isTransactionPendingDelete(transaction) && !getRowSelection(transaction));
                 const groupByCount = reportKey ? getGroupByCount(transactionGroup, searchResultsData, reportKey) : undefined;
-                const claimedGroupCount = groupClaim?.claimedGroupCount ?? (reportKey ? selectedTransactions[reportKey]?.claimedGroupCount : undefined);
+                // A group checked while collapsed keeps its count on its own entry, which a refresh lowers while the rows' claims keep the count they were made at
+                const claimedGroupCount = getLowerCount(groupClaim?.claimedGroupCount, reportKey ? selectedTransactions[reportKey]?.claimedGroupCount : undefined);
                 // A group-by count above the one the header was checked at means an expense joined, which the group's rows can't show once creating one marks its own search complete.
                 const hasGroupGrownSinceClaim = claimedGroupCount !== undefined && (groupByCount ?? 0) > claimedGroupCount;
                 // Rows still loading only arrive through Show more, which reads past the first page, so an unselected row from a read of the first page joined the group.

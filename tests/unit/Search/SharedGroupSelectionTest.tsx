@@ -41,18 +41,22 @@ const RECEIPT_REQUIRED_KEY: SearchGroupKey = `${CONST.SEARCH.GROUP_PREFIX}${CONS
 const X_VIOLATIONS = [CONST.VIOLATIONS.MISSING_CATEGORY, CONST.VIOLATIONS.RECEIPT_REQUIRED];
 const Y_VIOLATIONS = [CONST.VIOLATIONS.MISSING_CATEGORY];
 
-/** A row as a group lists it once loaded, carrying its violations. Both groups list X under the same key, as violation groups do. */
+/** A row as a group lists it once loaded, carrying the violation names its report saved when submitted. Both groups list X under the same key, as violation groups do. */
 const buildRow = (key: 'X' | 'Y', selectionGroupKey: string) =>
     buildTransactionRow(key === 'X' ? 1 : 2, key, {
         currency: 'USD',
         amount: key === 'X' ? -5000 : -1000,
         report: {reportID: '11'},
         selectionGroupKey,
-        violations: (key === 'X' ? X_VIOLATIONS : Y_VIOLATIONS).map((name) => ({name, type: CONST.VIOLATION_TYPES.VIOLATION})),
+        // The violations were saved at submit time and have since been resolved, so the live list is empty while the groups still hold the expense
+        violations: [],
+        violationNames: key === 'X' ? X_VIOLATIONS : Y_VIOLATIONS,
     });
 
 /** Receipt required's count in the search results, which grows when a new expense joins it. */
 let receiptRequiredCount = 1;
+/** Missing category's count in the search results, which falls when an expense leaves it and rises when one joins. */
+let missingCategoryCount = 2;
 let missingCategoryGroup: TransactionCategoryGroupListItemType;
 let receiptRequiredGroup: TransactionCategoryGroupListItemType;
 
@@ -60,7 +64,7 @@ let receiptRequiredGroup: TransactionCategoryGroupListItemType;
 function buildGroups({isMissingCategoryLoaded, isReceiptRequiredLoaded}: {isMissingCategoryLoaded: boolean; isReceiptRequiredLoaded: boolean}) {
     missingCategoryGroup = {
         ...buildCategoryGroup(MISSING_CATEGORY_KEY, isMissingCategoryLoaded ? [buildRow('X', MISSING_CATEGORY_KEY), buildRow('Y', MISSING_CATEGORY_KEY)] : []),
-        count: 2,
+        count: missingCategoryCount,
         hasMoreTransactions: isMissingCategoryLoaded ? false : undefined,
     };
     receiptRequiredGroup = {
@@ -76,7 +80,7 @@ let hasReceiptRequiredGroup = true;
 /** The groups' own figures as the search returns them, which count every expense in each group, loaded or not. */
 function buildSearchData(): SearchResults['data'] {
     const data: SearchResults['data'] = {};
-    data[MISSING_CATEGORY_KEY] = {violation: CONST.VIOLATIONS.MISSING_CATEGORY, count: 2, total: -6000, currency: 'USD'};
+    data[MISSING_CATEGORY_KEY] = {violation: CONST.VIOLATIONS.MISSING_CATEGORY, count: missingCategoryCount, total: -6000, currency: 'USD'};
     if (hasReceiptRequiredGroup) {
         data[RECEIPT_REQUIRED_KEY] = {violation: CONST.VIOLATIONS.RECEIPT_REQUIRED, count: receiptRequiredCount, total: -5000, currency: 'USD'};
     }
@@ -166,8 +170,9 @@ describe('Selecting violation groups that share an expense', () => {
     beforeAll(() => Onyx.init({keys: ONYXKEYS}));
 
     beforeEach(async () => {
-        buildGroups({isMissingCategoryLoaded: true, isReceiptRequiredLoaded: true});
         receiptRequiredCount = 1;
+        missingCategoryCount = 2;
+        buildGroups({isMissingCategoryLoaded: true, isReceiptRequiredLoaded: true});
         hasReceiptRequiredGroup = true;
         await act(async () => {
             await Onyx.clear();
@@ -390,6 +395,24 @@ describe('Selecting violation groups that share an expense', () => {
 
         // Then nothing is left selected
         expect(result.current.selectedTransactions.X).toBeUndefined();
+        expect(getGroupKeysSelectedViaGroup(result.current.selectedTransactions)).toEqual([]);
+    });
+
+    it('ends the check of a collapsed group whose count fell and rose again before it was expanded', async () => {
+        // Given X checked on its own under Receipt required, then the collapsed Missing category checked at a count of 2, which lists its check on X
+        buildGroups({isMissingCategoryLoaded: false, isReceiptRequiredLoaded: true});
+        const {result, rerender} = renderSelection();
+        await toggleRow(result, receiptRequiredGroup.transactions.at(0));
+        await toggleGroup(result, missingCategoryGroup);
+
+        // When an expense leaves the collapsed group and another joins it, bringing its count back to 2, and the group is then expanded
+        missingCategoryCount = 1;
+        await refresh(rerender, {isMissingCategoryLoaded: false, isReceiptRequiredLoaded: true});
+        missingCategoryCount = 2;
+        await refresh(rerender, {isMissingCategoryLoaded: false, isReceiptRequiredLoaded: true});
+        await refresh(rerender, {isMissingCategoryLoaded: true, isReceiptRequiredLoaded: true});
+
+        // Then the expense that joined after the check is seen from the lowered count, so the group's check ends rather than taking the group whole
         expect(getGroupKeysSelectedViaGroup(result.current.selectedTransactions)).toEqual([]);
     });
 });

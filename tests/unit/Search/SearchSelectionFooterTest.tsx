@@ -572,7 +572,7 @@ describe('SearchSelectionFooter', () => {
                 transaction3: {
                     ...buildSelectedTransaction(CONST.CURRENCY.USD),
                     groupKey: missingCategoryKey,
-                    transaction: buildTransactionRow(3, 'transaction3', {violations: [{name: CONST.VIOLATIONS.RECEIPT_REQUIRED, type: CONST.VIOLATION_TYPES.VIOLATION}]}),
+                    transaction: buildTransactionRow(3, 'transaction3', {violationNames: [CONST.VIOLATIONS.RECEIPT_REQUIRED]}),
                 },
             };
 

@@ -135,6 +135,12 @@ type TransactionListItemType = ListItem &
          */
         formattedViolations?: string;
 
+        /**
+         * Names of the violations the expense had when its report was submitted or approved, as the search's `has` filter picks them.
+         * Violation groups hold the expense by these, which stay after the violation itself is resolved.
+         */
+        violationNames?: string[];
+
         /** The original amount of the transaction */
         originalAmount?: number;
 

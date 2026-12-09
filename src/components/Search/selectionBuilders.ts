@@ -387,15 +387,15 @@ function getViolationGroupKeyByName(searchData: SearchResultDataType | undefined
 }
 
 /**
- * The violation groups a row sits in, read from the violations it carries, which a list row has and a selection entry keeps on the row it was checked from.
- * They tell which groups hold the expense, including a group checked while collapsed, whose rows never loaded.
+ * The violation groups a row sits in, read from the violation names saved when its report was submitted or approved, which a list row has and a selection entry
+ * keeps on the row it was checked from. They tell which groups hold the expense, including a group checked while collapsed, whose rows never loaded.
+ * The row's live violations can't tell this, since resolving a violation clears it there while the expense stays in the group.
  */
 function getRowViolationGroupKeys(row: unknown, groupKeyByViolationName: ReadonlyMap<string, SearchGroupKey>): SearchGroupKey[] {
-    const rowViolations: unknown = row && typeof row === 'object' && 'violations' in row ? row.violations : undefined;
-    const violations: unknown[] = Array.isArray(rowViolations) ? rowViolations : [];
+    const rowViolationNames: unknown = row && typeof row === 'object' && 'violationNames' in row ? row.violationNames : undefined;
+    const violationNames: unknown[] = Array.isArray(rowViolationNames) ? rowViolationNames : [];
     const groupKeys = new Set<SearchGroupKey>();
-    for (const violation of violations) {
-        const name: unknown = violation && typeof violation === 'object' && 'name' in violation ? violation.name : undefined;
+    for (const name of violationNames) {
         const groupKey = typeof name === 'string' ? groupKeyByViolationName.get(name) : undefined;
         if (groupKey) {
             groupKeys.add(groupKey);

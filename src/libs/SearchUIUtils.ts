@@ -2148,6 +2148,10 @@ function getTransactionsSections({
             // getSections memo does not recompute when unrelated fields of that policy change.
             const shouldShowAttendees = (isUnreported ? !!isAttendeesEnabledForMovingPolicy : shouldShowAttendeesUtils(CONST.IOU.TYPE.SUBMIT, policy)) && transactionAttendees.length > 0;
 
+            const violationNames = shouldFormatViolations
+                ? getViolationNamesForTransaction(getViolationSnapshotActionsForReport(transactionItem.reportID), transactionItem.transactionID, violationHasValues)
+                : undefined;
+
             const transactionSection: TransactionListItemType = {
                 ...transactionItem,
                 ...(transactionPendingAction ? {pendingAction: transactionPendingAction} : {}),
@@ -2174,16 +2178,7 @@ function getTransactionsSections({
                 formattedTo: shouldShowBlankTo ? '' : formattedTo,
                 formattedTotal,
                 formattedMerchant,
-                ...(shouldFormatViolations
-                    ? {
-                          formattedViolations: getViolationsForTransaction(
-                              getViolationSnapshotActionsForReport(transactionItem.reportID),
-                              transactionItem.transactionID,
-                              violationHasValues,
-                              translate,
-                          ),
-                      }
-                    : {}),
+                ...(violationNames ? {formattedViolations: formatTransactionViolationNames(violationNames, translate), violationNames: [...violationNames]} : {}),
                 date,
                 submitted,
                 approved,
