@@ -71,7 +71,7 @@ const ONYXKEYS = {
     /** The ID of the bank account whose business details the Wise intro page has started reading. RAM-only, since a reload ends the read. */
     RAM_ONLY_WISE_INTRO_READ_BANK_ACCOUNT_ID: 'wiseIntroReadBankAccountID',
 
-    /** The reports a Home to-do row's `Begin` button pages through. RAM-only, since a reload ends the review. */
+    /** The reports a Home to-do row's `Begin` button pages through. RAM-only so each browser tab keeps its own review, and restored from session storage after a refresh. */
     RAM_ONLY_HOME_TODO_REVIEW: 'homeTodoReview',
 
     /** Ordered reportIDs from the latest SearchForReports response, used to display server search results in the tier order Auth returned. */
