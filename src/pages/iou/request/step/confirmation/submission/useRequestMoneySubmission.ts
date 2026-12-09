@@ -362,7 +362,15 @@ function useRequestMoneySubmission({
     function createTransaction({locationPermissionGranted, shouldHandleNavigation, writeBarrier}: CreateTransactionParams) {
         const hasAnyReceiptFile = Object.values(receiptFiles).some((receipt) => !!receipt);
         // A zero amount means the expense came through the "Scan" flow, which needs GPS coordinates attached.
-        const shouldCaptureGpsPoint = hasAnyReceiptFile && !!transaction && transaction.amount === 0 && !isSharingTrackExpense && !isCategorizingTrackExpense && locationPermissionGranted;
+        // Tracked Submit conversions do not send receipt GPS points, so they must not wait for a location read.
+        const shouldCaptureGpsPoint =
+            hasAnyReceiptFile &&
+            !!transaction &&
+            transaction.amount === 0 &&
+            action !== CONST.IOU.ACTION.SUBMIT &&
+            !isSharingTrackExpense &&
+            !isCategorizingTrackExpense &&
+            locationPermissionGranted;
 
         return submitWithGpsPoint({shouldCaptureGpsPoint, shouldHandleNavigation, writeBarrier, write: requestMoney});
     }
