@@ -387,6 +387,7 @@ jest.mock('@hooks/useTheme', () =>
     jest.fn(() => ({
         textSupporting: '#666666',
         icon: '#333333',
+        colorScheme: 'light',
     })),
 );
 

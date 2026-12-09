@@ -17,6 +17,7 @@ import type {ViewableItemsInfo} from '@pages/inbox/report/useReportUnreadMessage
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
+import {reportLastVisibleActionCreatedSelector} from '@src/selectors/Report';
 import type * as OnyxTypes from '@src/types/onyx';
 import {isEmptyValueObject} from '@src/types/utils/EmptyObject';
 
@@ -175,9 +176,11 @@ function useReportActionsScroll({
     const [liveTailRequestResults] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${reportID}`, {selector: (state) => state?.liveTailRequestResults});
     const [reportActionPages] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${getNonEmptyStringOnyxID(reportID)}`);
     const [isComposerFullSize = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_IS_COMPOSER_FULL_SIZE}${reportID}`);
+    // The list holds the stable report, which leaves out the last action time
+    const [reportLastVisibleAction] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: reportLastVisibleActionCreatedSelector});
 
     const lastAction = sortedVisibleReportActions.at(0);
-    const lastVisibleActionCreated = getReportLastVisibleActionCreated(report, transactionThreadReport);
+    const lastVisibleActionCreated = getReportLastVisibleActionCreated(reportLastVisibleAction, transactionThreadReport);
     // A report preview can be the newest loaded action of a historical page. While newer pages are missing, loading
     // the next one must not read as a new message, or each page would scroll to its end and request another.
     const hasNewestReportAction = !hasNewerActions && (lastAction?.created === lastVisibleActionCreated || isReportPreviewAction(lastAction));

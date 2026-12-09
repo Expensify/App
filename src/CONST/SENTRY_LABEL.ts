@@ -205,6 +205,9 @@ const SENTRY_LABEL = {
         PREVIOUS: 'WiseQuoteCarousel-Previous',
         NEXT: 'WiseQuoteCarousel-Next',
     },
+    WISE_PAYMENT_SUMMARY: {
+        NOTICE_LINK: 'WisePaymentSummary-NoticeLink',
+    },
     WISE_PAYMENT_DETAILS: {
         GOT_IT: 'WisePaymentDetails-GotIt',
         DOWNLOAD_RECEIPT: 'WisePaymentDetails-DownloadReceipt',
@@ -2486,6 +2489,10 @@ const SENTRY_LABEL = {
                 ENABLE_NEW_ACCOUNTS_SWITCH: 'WorkspaceAccountingOdoo-EnableNewAccountsSwitch',
                 ANALYTIC_PLAN_SWITCH: 'WorkspaceAccountingOdoo-AnalyticPlanSwitch',
                 TAX_RATES_SWITCH: 'WorkspaceAccountingOdoo-TaxRatesSwitch',
+                PREFERRED_EXPORTER: 'WorkspaceAccountingOdoo-PreferredExporter',
+                EXPORT_DATE: 'WorkspaceAccountingOdoo-ExportDate',
+                DEFAULT_COMPANY_CARD_VENDOR: 'WorkspaceAccountingOdoo-DefaultCompanyCardVendor',
+                COMPANY_CARD_ACCOUNT: 'WorkspaceAccountingOdoo-CompanyCardAccount',
             },
             DIGITS: {
                 ACCOUNTS_SWITCH: 'WorkspaceAccountingDigits-AccountsSwitch',
@@ -3544,6 +3551,7 @@ const SENTRY_LABEL = {
         UPDATE_PERSONAL_BANK_ACCOUNT_SUCCESS_CONTINUE: 'SettingsWallet-UpdatePersonalBankAccountSuccessContinue',
         PERSONAL_CARD_ADDED_CONTINUE: 'SettingsWallet-PersonalCardAddedContinue',
         INTERNATIONAL_DEPOSIT_ACCOUNT_SUCCESS_CONTINUE: 'SettingsWallet-InternationalDepositAccountSuccessContinue',
+        ABA_DEPOSIT_ACCOUNT_SUCCESS_CONTINUE: 'SettingsWallet-ABADepositAccountSuccessContinue',
         COLLECT_DEPOSIT_ACCOUNT_SUCCESS_CONTINUE: 'SettingsWallet-CollectDepositAccountSuccessContinue',
         ADD_PERSONAL_BANK_ACCOUNT_SUCCESS_CONTINUE: 'SettingsWallet-AddPersonalBankAccountSuccessContinue',
         BANK_ACCOUNT_MENU_ENABLE_GLOBAL_REIMBURSEMENTS: 'SettingsWallet-BankAccountMenuEnableGlobalReimbursements',

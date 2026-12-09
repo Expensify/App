@@ -9,6 +9,8 @@ import {useReportActionsListState} from '@pages/inbox/report/ReportActionsListCo
 import useReportActionsPresentation from '@pages/inbox/report/useReportActionsPresentation';
 
 import CONST from '@src/CONST';
+import type * as OnyxTypes from '@src/types/onyx';
+import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import {useEffect, useState} from 'react';
 
@@ -59,7 +61,8 @@ function useReportActionsListData({sortedVisibleReportActions, isOffline, linked
         focusRequestedReportActionID,
         onExpandedSystemMessageReady,
     } = useReportActionsPresentation({
-        visibleReportActions: shouldCollapseSystemMessages ? chronologicalReportActions : [],
+        // Chats collapse nothing. The shared empty list keeps the presentation's maps from being rebuilt on every render.
+        visibleReportActions: shouldCollapseSystemMessages ? chronologicalReportActions : getEmptyArray<OnyxTypes.ReportAction>(),
         linkedReportActionID,
         unreadMarkerReportActionID,
     });

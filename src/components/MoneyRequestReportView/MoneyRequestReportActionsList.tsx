@@ -226,6 +226,7 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout}: Mon
 
     const {
         displayReportActions,
+        canonicalIndexByReportActionID,
         runsByAnchorReportActionID,
         expandedSystemMessageReportActionIDs,
         unreadMarkerReportActionIndex,
@@ -237,11 +238,9 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout}: Mon
         linkedReportActionID,
         unreadMarkerReportActionID,
     });
-    const canonicalIndexByReportActionID = new Map(visibleReportActions.map((action, index) => [action.reportActionID, index]));
 
     const {markNewestActionAsRead, completeSkippedMarkAsRead} = useMarkAsRead({
         reportID: reportID ?? reportIDFromRoute ?? '',
-        report,
         transactionThreadReport,
         sortedVisibleReportActions: visibleReportActionsNewestFirst,
         sortedReportActions: reportActions,
