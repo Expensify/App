@@ -1,3 +1,4 @@
+import isCountryCode from '@components/DynamicForm/utils/isCountryCode';
 import FormProvider from '@components/Form/FormProvider';
 import type {FormInputErrors, FormOnyxKeys, FormOnyxValues, FormRef} from '@components/Form/types';
 import PatriotActLink from '@components/PatriotActLink';
@@ -131,7 +132,7 @@ function AddressStepImpl({
 
         const zipCode = getStringFormValue(values, inputFieldsIDs.zipCode);
         const countryValue = inputFieldsIDs.country ? getStringFormValue(values, inputFieldsIDs.country) : defaultValues.country;
-        const selectedCountry = Object.keys(CONST.ALL_COUNTRIES).find((countryCode): countryCode is Country => countryCode === countryValue) ?? '';
+        const selectedCountry = countryValue && Object.hasOwn(CONST.ALL_COUNTRIES, countryValue) && isCountryCode(countryValue) ? countryValue : '';
         const shouldValidateSelectedCountryZip = shouldDisplayCountrySelector && !!inputFieldsIDs.country;
 
         if (zipCode && shouldValidateSelectedCountryZip && !isValidZipCodeForCountry(zipCode, selectedCountry)) {

@@ -11,7 +11,6 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
-import {isRecord} from '@libs/ObjectUtils';
 import {openTravelDotLink} from '@libs/openTravelDotLink';
 import shouldEnableAttachmentModalKeyboardAvoidance from '@libs/shouldEnableAttachmentModalKeyboardAvoidance';
 import {getRelativeUrl, isTravelLink} from '@libs/TravelUtils';
@@ -108,7 +107,8 @@ function PDFView({
     };
 
     const handleFailureToLoadPDF: NonNullable<PdfProps['onError']> = (error) => {
-        if (isRecord(error) && typeof error.message === 'string' && error.message.match(/password/i)) {
+        const message: unknown = Reflect.get(error, 'message');
+        if (typeof message === 'string' && message.match(/password/i)) {
             initiatePasswordChallenge();
             return;
         }
