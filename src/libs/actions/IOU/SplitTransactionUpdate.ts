@@ -1643,7 +1643,8 @@ function updateSplitTransactions({
             onyxData.optimisticData?.push(...(moneyRequestInformationOnyxData.optimisticData ?? []));
             onyxData.successData?.push(...(moneyRequestInformationOnyxData.successData ?? []));
             onyxData.failureData?.push(...(moneyRequestInformationOnyxData.failureData ?? []));
-            if (isReverseSplitOperation) {
+            // Merging with the cached original can drop `reportID`, and the snapshot update only takes a transaction that has it
+            if (isReverseSplitOperation && Object.hasOwn(transactionOnyxValue, 'reportID')) {
                 revertedOriginalTransaction = transactionOnyxValue;
             }
 
