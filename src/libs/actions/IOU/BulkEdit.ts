@@ -517,12 +517,7 @@ function updateMultipleMoneyRequests({
         const {attendees: updatedAttendees, ...genericChanges} = transactionChanges;
         const hasAttendeesUpdate = !!serializedAttendees;
         const isOptimisticThread = didCreateThreadInThisIteration || transactionThread?.ownerAccountID === CONST.POLICY.OWNER_ACCOUNT_ID_FAKE;
-        // A mixed edit sends two commands, and each one gets its own MODIFIED_EXPENSE so neither message
-        // describes a change the other command owns. A thread seeded by this edit keeps the single combined
-        // action instead: UpdateMoneyRequestAttendees does not create threads, and that thread is retired once
-        // the server answers with its own (see Middleware/ReconcileBulkEditReportAction). Keeping it combined
-        // means the attendees change is never missing from the history, offline included. Self DM threads
-        // come back from the server with ownerAccountID 0, so isOptimisticThread cannot be used here.
+        // UpdateMoneyRequestAttendees does not create threads, so a new thread keeps one combined action.
         const shouldSplitAttendeesAction = hasAttendeesUpdate && hasGenericUpdates && !!transactionThreadReportID && !didCreateThreadInThisIteration;
         const attendeesReportActionID = shouldSplitAttendeesAction ? NumberUtils.rand64() : undefined;
         let attendeesRequestActionID = attendeesReportActionID;
