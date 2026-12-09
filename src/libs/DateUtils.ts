@@ -52,7 +52,6 @@ import {setCurrentDate} from './actions/CurrentDate';
 import {translate as translateLocalize} from './Localize';
 import Log from './Log';
 import memoize from './memoize';
-import {hasKey} from './ObjectUtils';
 
 type CustomStatusTypes = ValueOf<typeof CONST.CUSTOM_STATUS_TYPES>;
 
@@ -1370,11 +1369,14 @@ const formatInTimeZoneWithFallback: typeof formatInTimeZone = (date, timeZone, f
         // On macOs and iOS devices some platform use deprecated old timezone values which results in invalid time string error.
         // Try with backward timezone values on error.
     } catch {
-        if (!hasKey(timezoneNewToBackwardMap, timeZone)) {
+        const backwardTimezones: Partial<Record<string, string>> = timezoneNewToBackwardMap;
+        // Own keys only: a zone name such as `constructor` would otherwise find a built-in object member
+        const backwardTimezone = Object.hasOwn(backwardTimezones, timeZone) ? backwardTimezones[timeZone] : undefined;
+        if (backwardTimezone === undefined) {
             // With no older name for the zone, this formats the way the missing lookup result did before: the time at UTC, with no zone set
             return tzFormat(toZonedTime(date, ''), formatStr, {...options, timeZone: undefined, originalDate: date});
         }
-        return formatInTimeZone(date, timezoneNewToBackwardMap[timeZone], formatStr, options);
+        return formatInTimeZone(date, backwardTimezone, formatStr, options);
     }
 };
 
