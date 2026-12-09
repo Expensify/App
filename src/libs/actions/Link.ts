@@ -6,6 +6,7 @@ import buildOldDotURL from '@libs/buildOldDotURL';
 import {isSharedProductHost, readExperienceCookie} from '@libs/ExperienceCookie';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import Growl from '@libs/Growl';
+import isAppPathOnSharedProductHost from '@libs/isAppPathOnSharedProductHost';
 import isPublicScreenRoute from '@libs/isPublicScreenRoute';
 import {translate} from '@libs/Localize';
 import Log from '@libs/Log';
@@ -23,7 +24,6 @@ import isNativeOAuthCallbackURL from '@libs/Navigation/linkingConfig/isNativeOAu
 import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
-import {isAppPathOnSharedProductHost} from '@libs/NavigationPaths';
 import {getIsOffline} from '@libs/NetworkState';
 import openExternalLink from '@libs/openExternalLink';
 import {findLastAccessedReport, getReportIDFromLink, getReportOrDraftReport, getRouteFromLink, isMoneyRequestReport} from '@libs/ReportUtils';

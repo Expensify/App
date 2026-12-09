@@ -74,6 +74,8 @@ const NEGATABLE_FILTER_KEYS = [
     CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.TRANSACTION_STATUS,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM,
 ] as const;
 
 type SearchNegatableFilterKeys = TupleToUnion<typeof NEGATABLE_FILTER_KEYS>;
@@ -224,6 +226,12 @@ const FILTER_KEYS = {
     RECEIPT_TYPE_NOT: 'receiptTypeNot',
     RECEIPT_TYPE: 'receiptType',
 
+    TRAVEL_TYPE_NOT: 'travelTypeNot',
+    TRAVEL_TYPE: 'travelType',
+
+    TRAVEL_PLATFORM_NOT: 'travelPlatformNot',
+    TRAVEL_PLATFORM: 'travelPlatform',
+
     VIOLATION_NOT: 'violationNameNot',
     VIOLATION: 'violationName',
 
@@ -350,6 +358,10 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.EXPENSE_TYPE_NOT,
         FILTER_KEYS.RECEIPT_TYPE,
         FILTER_KEYS.RECEIPT_TYPE_NOT,
+        FILTER_KEYS.TRAVEL_TYPE,
+        FILTER_KEYS.TRAVEL_TYPE_NOT,
+        FILTER_KEYS.TRAVEL_PLATFORM,
+        FILTER_KEYS.TRAVEL_PLATFORM_NOT,
         FILTER_KEYS.VIOLATION,
         FILTER_KEYS.VIOLATION_NOT,
         FILTER_KEYS.TRANSACTION_STATUS,
@@ -874,6 +886,10 @@ type MerchantMatchType = typeof CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO | typeof 
 type ReceiptTypeValue = ValueOf<typeof CONST.SEARCH.RECEIPT_TYPE>;
 type ReceiptTypeValues = ReceiptTypeValue[];
 type TransactionStatusValue = ValueOf<typeof CONST.SEARCH.TRANSACTION_STATUS>;
+type TravelTypeValue = ValueOf<typeof CONST.SEARCH.TRAVEL_TYPE>;
+type TravelTypeValues = TravelTypeValue[];
+type TravelPlatformValue = ValueOf<typeof CONST.SEARCH.TRAVEL_PLATFORM>;
+type TravelPlatformValues = TravelPlatformValue[];
 
 type SearchAdvancedFiltersForm = Form<
     SearchAdvancedFiltersKey,
@@ -1026,6 +1042,12 @@ type SearchAdvancedFiltersForm = Form<
         [FILTER_KEYS.RECEIPT_TYPE]: ReceiptTypeValues;
         [FILTER_KEYS.RECEIPT_TYPE_NOT]: ReceiptTypeValues;
 
+        [FILTER_KEYS.TRAVEL_TYPE]: TravelTypeValues;
+        [FILTER_KEYS.TRAVEL_TYPE_NOT]: TravelTypeValues;
+
+        [FILTER_KEYS.TRAVEL_PLATFORM]: TravelPlatformValues;
+        [FILTER_KEYS.TRAVEL_PLATFORM_NOT]: TravelPlatformValues;
+
         [FILTER_KEYS.VIOLATION]: ViolationName[];
         [FILTER_KEYS.VIOLATION_NOT]: ViolationName[];
 
@@ -1143,6 +1165,8 @@ export type {
     MerchantMatchType,
     ReceiptTypeValue,
     TransactionStatusValue,
+    TravelTypeValue,
+    TravelPlatformValue,
     SearchNegatableFilterKeys,
 };
 export default FILTER_KEYS;

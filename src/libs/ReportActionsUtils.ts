@@ -438,11 +438,6 @@ function isCreatedAction(reportAction: OnyxInputOrEntry<ReportAction>): boolean 
     return reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED;
 }
 
-/** The current user's optimistic, not-yet-synced comment — a message just sent in the current session. */
-function isCurrentUserPendingAddAction(reportAction: OnyxInputOrEntry<ReportAction>, currentUserAccountID?: number): boolean {
-    return !!currentUserAccountID && reportAction?.actorAccountID === currentUserAccountID && reportAction?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD;
-}
-
 function hasDeletedMessage(reportAction: OnyxInputOrEntry<ReportAction | OptimisticIOUReportAction>): boolean {
     const message = reportAction?.message ?? [];
 
@@ -2294,7 +2289,7 @@ function isOlderReportAction(a: ReportAction, b: ReportAction): boolean {
 
 /**
  * Returns the ID of the author's newest comment that can show the feedback prompt.
- * The comment has to be in Onyx because the Concierge greeting and the streaming draft are built on the client and cannot hold a reaction.
+ * The comment has to be in Onyx because the streaming draft is built on the client and cannot hold a reaction.
  *
  * @param sortedVisibleReportActions - visible report actions sorted newest first
  * @param persistedReportActionIDs - IDs of the report actions stored in Onyx
@@ -2997,7 +2992,7 @@ function getMessageOfOldDotLegacyAction(legacyAction: PartialReportAction) {
 function formatReimbursementDate(date: string): string {
     // getMessageOfOldDotReportAction is also called outside React (LHN text, report names), so the date-fns locale
     // comes from IntlStore instead of useLocalize
-    return DateUtils.formatWithUTCTimeZone(date, CONST.DATE.MONTH_DAY_YEAR_FORMAT, IntlStore.getDateFnsLocale(IntlStore.getCurrentLocale()));
+    return DateUtils.formatToLongDateInUTC(date, IntlStore.getDateFnsLocale(IntlStore.getCurrentLocale()));
 }
 
 /**
@@ -4749,13 +4744,17 @@ function getWorkspaceUpdateFieldMessage(translate: LocalizedTranslate, action: R
     }
     if (
         updatedField &&
-        updatedField === CONST.POLICY.COLLECTION_KEYS.AUTOREPORTING_OFFSET &&
-        (typeof oldValue === 'string' || typeof oldValue === 'number') &&
+        (updatedField === CONST.POLICY.COLLECTION_KEYS.AUTOREPORTING_OFFSET || updatedField === CONST.POLICY.COLLECTION_KEYS.AUTOREPORTING_OFFSET_SECOND_SEMI_MONTHLY) &&
+        (typeof oldValue === 'string' || typeof oldValue === 'number' || oldValue === undefined || oldValue === null) &&
         (typeof newValue === 'string' || typeof newValue === 'number')
     ) {
         const getAutoReportingOffsetToDisplay = (autoReportingOffset: string | number) =>
             getAutoReportingOffsetDisplayName(parseAutoReportingOffset(autoReportingOffset), translate, (day) => toLocaleOrdinal(IntlStore.getCurrentLocale(), day));
-        return translate('workspaceActions.updateMonthlyOffset', getAutoReportingOffsetToDisplay(oldValue), getAutoReportingOffsetToDisplay(newValue));
+        const translationKey =
+            updatedField === CONST.POLICY.COLLECTION_KEYS.AUTOREPORTING_OFFSET_SECOND_SEMI_MONTHLY
+                ? 'workspaceActions.updateSecondSemiMonthlyOffset'
+                : 'workspaceActions.updateMonthlyOffset';
+        return translate(translationKey, getAutoReportingOffsetToDisplay(oldValue ?? ''), getAutoReportingOffsetToDisplay(newValue));
     }
     if (updatedField && updatedField === CONST.POLICY.COLLECTION_KEYS.TIME_ZONE && (typeof oldValue === 'string' || typeof oldValue === 'undefined') && typeof newValue === 'string') {
         return translate('workspaceActions.updateWorkspaceTimezone', oldValue ?? '', newValue);
@@ -5568,9 +5567,9 @@ function getActionableCardFraudAlertMessage(
     const merchant = fraudMessage?.triggerMerchant ?? '';
     const formattedAmount = convertToDisplayString(fraudMessage?.triggerAmount ?? 0, fraudMessage?.currency ?? CONST.CURRENCY.USD);
     const resolution = fraudMessage?.resolution;
-    const formattedDate = reportAction?.created
-        ? format(getLocalDateFromDatetime(reportAction?.created), 'MMM. d - h:mma', {locale: dateFnsLocale}).replaceAll(/am|pm/gi, (match) => match.toUpperCase())
-        : '';
+    // `PPp` is date-fns' medium localized date and time, so each language keeps its own date order and clock. A
+    // hand-written `MMM. d - h:mma` forced the US order and a 12-hour clock on every language.
+    const formattedDate = reportAction?.created ? format(getLocalDateFromDatetime(reportAction?.created), 'PPp', {locale: dateFnsLocale}) : '';
 
     if (resolution === CONST.CARD_FRAUD_ALERT_RESOLUTION.RECOGNIZED) {
         return translate('cardPage.cardFraudAlert.clearedMessage', {cardLastFour});
@@ -6629,7 +6628,6 @@ export {
     isExportedToIntegrationAction,
     hasNextActionMadeBySameActor,
     isCreatedAction,
-    isCurrentUserPendingAddAction,
     isCreatedTaskReportAction,
     isCreatedSupportTicketReportAction,
     isCurrentActionUnread,
