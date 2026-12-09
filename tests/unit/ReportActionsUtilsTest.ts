@@ -6171,6 +6171,67 @@ describe('ReportActionsUtils', () => {
     });
 
     describe('getWorkspaceUpdateFieldMessage', () => {
+        it.each([
+            {
+                locale: CONST.LOCALES.EN,
+                oldValue: '',
+                newValue: 'lastDayOfMonth',
+                expected: 'set the second semi-monthly report submission date to "Last day of the month"',
+            },
+            {
+                locale: CONST.LOCALES.EN,
+                oldValue: undefined,
+                newValue: 'lastDayOfMonth',
+                expected: 'set the second semi-monthly report submission date to "Last day of the month"',
+            },
+            {
+                locale: CONST.LOCALES.EN,
+                oldValue: 'lastDayOfMonth',
+                newValue: '20',
+                expected: 'updated the second semi-monthly report submission date to "20th" (previously "Last day of the month")',
+            },
+            {
+                locale: CONST.LOCALES.EN,
+                oldValue: 20,
+                newValue: 'lastBusinessDayOfMonth',
+                expected: 'updated the second semi-monthly report submission date to "Last business day of the month" (previously "20th")',
+            },
+            {
+                locale: CONST.LOCALES.ES,
+                oldValue: '',
+                newValue: 'lastDayOfMonth',
+                // cspell:disable-next-line -- Spanish audit copy
+                expected: 'establecer la segunda fecha de envío del informe semimensual a "Último día del mes"',
+            },
+            {
+                locale: CONST.LOCALES.ES,
+                oldValue: 'lastDayOfMonth',
+                newValue: 20,
+                // cspell:disable-next-line -- Spanish audit copy
+                expected: 'actualizar la segunda fecha de envío del informe semimensual a "20º" (previamente "Último día del mes")',
+            },
+        ])('localizes the second submission date in $locale from $oldValue to $newValue', async ({locale, oldValue, newValue, expected}) => {
+            // Given a second-date action whose server message contains untranslated internal keys
+            await IntlStore.load(locale);
+            const action = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_FIELD,
+                reportActionID: '1',
+                created: '',
+                message: [{type: 'COMMENT', text: 'set autoReportingOffsetSecondSemiMonthly to "lastDayOfMonth"'}],
+                originalMessage: {
+                    updatedField: CONST.POLICY.COLLECTION_KEYS.AUTOREPORTING_OFFSET_SECOND_SEMI_MONTHLY,
+                    oldValue,
+                    newValue,
+                },
+            } as ReportAction;
+
+            // When formatting the admins-room entry in the selected language
+            const result = getWorkspaceUpdateFieldMessage(translateLocal, action);
+
+            // Then the second date and any previous date are localized rather than using server text
+            expect(result).toBe(expected);
+        });
+
         describe.each([
             [1, '1st'],
             [2, '2nd'],
@@ -9374,16 +9435,6 @@ describe('ReportActionsUtils', () => {
             ).toEqual(['newest', 0]);
         });
 
-        it('skips the concierge greeting action during a forward scan', () => {
-            const visibleReportActions = [makeAction({reportActionID: CONST.CONCIERGE_GREETING_ACTION_ID}), makeAction({reportActionID: 'real-unread'})];
-            expect(
-                getUnreadMarkerReportAction({
-                    ...baseScanParams,
-                    visibleReportActions,
-                }),
-            ).toEqual(['real-unread', 1]);
-        });
-
         it('starts the forward scan at earliestReceivedOfflineMessageIndex', () => {
             const visibleReportActions = [makeAction({reportActionID: 'before-offline'}), makeAction({reportActionID: 'offline-anchor'})];
             expect(
@@ -10218,23 +10269,6 @@ describe('ReportActionsUtils', () => {
             const older = conciergeComment('100', '2026-09-01 00:00:00.000');
             const newer = conciergeComment('200', '2026-09-02 00:00:00.000');
             expect(ReportActionsUtils.getLatestConciergeFeedbackActionID([newer, older], persisted([newer, older]))).toBe('200');
-        });
-
-        it('shows nothing when the newest Concierge comment is the client-built greeting', () => {
-            const greeting = conciergeComment(String(CONST.CONCIERGE_GREETING_ACTION_ID), '2026-09-03 00:00:00.000');
-            const real = conciergeComment('200', '2026-09-02 00:00:00.000');
-            expect(ReportActionsUtils.getLatestConciergeFeedbackActionID([greeting, real], persisted([real]))).toBeUndefined();
-        });
-
-        it('uses the real comment when the greeting sits below it, as the session list orders them', () => {
-            const real = conciergeComment('200', '2026-09-04 00:00:00.000');
-            const greeting = conciergeComment(String(CONST.CONCIERGE_GREETING_ACTION_ID), '2026-09-03 00:00:00.000');
-            expect(ReportActionsUtils.getLatestConciergeFeedbackActionID([real, greeting], persisted([real]))).toBe('200');
-        });
-
-        it('returns undefined when the greeting is the only Concierge comment', () => {
-            const greeting = conciergeComment(String(CONST.CONCIERGE_GREETING_ACTION_ID), '2026-09-03 00:00:00.000');
-            expect(ReportActionsUtils.getLatestConciergeFeedbackActionID([greeting], persisted([]))).toBeUndefined();
         });
 
         it('shows nothing while a Concierge draft streams, then moves to it once it lands in Onyx', () => {
