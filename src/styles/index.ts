@@ -3043,6 +3043,10 @@ const staticStyles = (theme: ThemeColors) =>
             borderTopRightRadius: variables.componentBorderRadius,
         },
 
+        tableTopLeftRadius: {
+            borderTopLeftRadius: variables.componentBorderRadius,
+        },
+
         tableBottomRadius: {
             borderBottomLeftRadius: variables.componentBorderRadius,
             borderBottomRightRadius: variables.componentBorderRadius,
@@ -4214,6 +4218,10 @@ const staticStyles = (theme: ThemeColors) =>
 
         zIndex1: {
             zIndex: 1,
+        },
+
+        zIndex0: {
+            zIndex: 0,
         },
 
         searchListHeaderContainerStyle: {
