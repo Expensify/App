@@ -101,7 +101,7 @@ If you're getting started with Expensify, these articles provide written explana
 **How to join your company’s Workspace**
 
 Learn how to accept an invite and access your Workspace.
-👉 [Join your company’s Workspace](https://help.expensify.com/articles/new-expensify/getting-started/Join-your-company's-workspace)
+👉 [Join your company’s Workspace](https://help.expensify.com/articles/new-expensify/getting-started/use-expensify-for-work/submit-expenses-to-your-company/Join-your-company's-workspace)
 
 **Understand how Concierge works**
 

@@ -55,7 +55,7 @@ The **To-dos** section can show items like:
 - **Time sensitive** always appears above **To-dos**.
 - Within each section, items that need urgent attention appear above items that are simply ready for you to act on.
 
-To learn what belongs in the other section, see [Learn what appears on Home](/articles/new-expensify/getting-started/Expensify-Home-Overview).
+To learn what belongs in the other section, see [Learn what appears on Home](/articles/new-expensify/getting-started/learn-how-expensify-works/Expensify-Home-Overview).
 
 <!-- SCREENSHOT:
 Suggestion: The Home main card with both a Time sensitive row and a To-dos row visible, showing the Time sensitive heading above the To-dos heading.

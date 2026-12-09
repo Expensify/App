@@ -22,7 +22,7 @@ If you'd like a guided walkthrough of the New Expensify experience, explore the 
 - [interactive mobile tour for submitters and approvers](https://expensify.storylane.io/share/em54uaq7wbgk)
 
 
-You can find additional training resources in [How to Access Expensify Training](/articles/new-expensify/getting-started/How-to-Access-Expensify-Training).
+You can find additional training resources in [How to Access Expensify Training](/articles/new-expensify/getting-started/learn-how-expensify-works/How-to-Access-Expensify-Training).
 
 ---
 
@@ -49,7 +49,7 @@ The **Home** tab is the first screen you see when you sign in.
 
 Use **Home** to get oriented and see whether anything needs attention. From the **Home** tab, you can navigate to **Inbox**, **Spend**, or **Workspaces** as needed.
 
-For a full breakdown of what appears on **Home**, see the [Expensify Home overview](/articles/new-expensify/getting-started/Expensify-Home-Overview).
+For a full breakdown of what appears on **Home**, see the [Expensify Home overview](/articles/new-expensify/getting-started/learn-how-expensify-works/Expensify-Home-Overview).
 
 ---
 
@@ -117,7 +117,7 @@ From **Workspaces**, workspace admins can:
 - Connect accounting integrations under **Workspaces > [workspace name] > Connections**
 - Manage categories and tags under **Workspaces > [workspace name] > Categories** or **Workspaces > [workspace name] > Tags**
 
-Learn how to [create and set up a company workspace](/articles/new-expensify/getting-started/Create-a-company-workspace). 
+Learn how to [create and set up a company workspace](/articles/new-expensify/getting-started/use-expensify-for-work/manage-expenses-for-a-team/Create-a-company-workspace). 
 
 ---
 
