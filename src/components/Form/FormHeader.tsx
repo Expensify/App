@@ -39,6 +39,7 @@ function FormHeaderTitle({children}: FormHeaderProps) {
         <Text
             style={styles.textHeadlineLineHeightXXL}
             accessibilityRole={CONST.ROLE.HEADER}
+            aria-level={2}
         >
             {children}
         </Text>

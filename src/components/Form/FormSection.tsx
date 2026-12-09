@@ -54,6 +54,7 @@ function FormSection({title, children, shouldShowDivider = true}: FormSectionPro
                 variant="labelStrong"
                 style={formSpacingStyles.sectionLabel}
                 accessibilityRole={CONST.ROLE.HEADER}
+                aria-level={3}
             >
                 {title}
             </Text>
