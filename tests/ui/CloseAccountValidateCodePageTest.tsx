@@ -20,6 +20,7 @@ import SCREENS from '@src/SCREENS';
 
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
+import {CONST as COMMON_CONST} from 'expensify-common';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -80,8 +81,8 @@ describe('CloseAccountValidateCodePage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the code is requested for closing the account, because the server only accepts a close account code from that reason
-        expect(validateCodeProps?.validateCodeReasonCode).toBe(CONST.CLOSE_ACCOUNT_VALIDATE_CODE_REASON);
+        expect(validateCodeProps?.validateCodeReasonCode).toBe(COMMON_CONST.VALIDATE_CODE_REASONS.CAN_CLOSE_ACCOUNT);
         const body = TestHelper.getFetchMockCalls(WRITE_COMMANDS.RESEND_VALIDATE_CODE).at(-1)?.[1]?.body;
-        expect(body instanceof FormData ? Object.fromEntries(body) : {}).toEqual(expect.objectContaining({reasonCode: CONST.CLOSE_ACCOUNT_VALIDATE_CODE_REASON}));
+        expect(body instanceof FormData ? Object.fromEntries(body) : {}).toEqual(expect.objectContaining({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.CAN_CLOSE_ACCOUNT}));
     });
 });
