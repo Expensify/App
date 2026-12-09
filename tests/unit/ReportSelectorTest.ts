@@ -1,6 +1,13 @@
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import {createMoveExpenseReportNVPSelector, getReportHasParentAccess, getStableReportSelector, policyChatRoomsSelector, policyExpenseChatSelector} from '@src/selectors/Report';
+import {
+    createMoveExpenseReportNVPSelector,
+    getReportHasParentAccess,
+    getStableReportSelector,
+    outstandingReportsByPolicyIDSelector,
+    policyChatRoomsSelector,
+    policyExpenseChatSelector,
+} from '@src/selectors/Report';
 import type {Report} from '@src/types/onyx';
 
 describe('policyChatRoomsSelector', () => {
@@ -125,6 +132,97 @@ describe('createMoveExpenseReportNVPSelector', () => {
             [currentReportNVPKey]: {private_isArchived: archivedAt},
             [outstandingReportNVPKey]: {private_isArchived: archivedAt},
         });
+    });
+});
+
+describe('outstandingReportsByPolicyIDSelector', () => {
+    const policyID = 'policy1';
+    const otherPolicyID = 'policy2';
+    const openReport = {reportID: '1', policyID, type: CONST.REPORT.TYPE.EXPENSE, stateNum: CONST.REPORT.STATE_NUM.OPEN} as Report;
+    const submittedReport = {reportID: '2', policyID, type: CONST.REPORT.TYPE.EXPENSE, stateNum: CONST.REPORT.STATE_NUM.SUBMITTED} as Report;
+    const otherPolicyReport = {reportID: '3', policyID: otherPolicyID, type: CONST.REPORT.TYPE.EXPENSE} as Report;
+    const approvedReport = {reportID: '4', policyID, type: CONST.REPORT.TYPE.EXPENSE, stateNum: CONST.REPORT.STATE_NUM.APPROVED} as Report;
+    const pendingDeleteReport = {
+        reportID: '5',
+        policyID,
+        type: CONST.REPORT.TYPE.EXPENSE,
+        pendingFields: {preview: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+    } as Report;
+    const reportWithoutPolicy = {reportID: '6', type: CONST.REPORT.TYPE.EXPENSE} as Report;
+    const chatReport = {reportID: '7', policyID, type: CONST.REPORT.TYPE.CHAT} as Report;
+
+    const toKey = (report: Report) => `${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`;
+    const toCollection = (...reports: Report[]) => Object.fromEntries(reports.map((report) => [toKey(report), report]));
+
+    it('groups open and submitted workspace expense reports by policy and skips every other report', () => {
+        // Given reports that cover every condition the grouping checks
+        const reports = toCollection(openReport, submittedReport, otherPolicyReport, approvedReport, pendingDeleteReport, reportWithoutPolicy, chatReport);
+
+        // When the reports are grouped
+        const result = outstandingReportsByPolicyIDSelector(reports);
+
+        // Then only the reports that can still take expenses are kept, under the policy they belong to
+        expect(result).toEqual({
+            [policyID]: {[toKey(openReport)]: openReport, [toKey(submittedReport)]: submittedReport},
+            [otherPolicyID]: {[toKey(otherPolicyReport)]: otherPolicyReport},
+        });
+    });
+
+    it('returns an empty result when there are no reports', () => {
+        // Given Onyx has no reports yet
+        // When the missing collection is grouped
+        // Then the result is empty, so consumers read it the same way as an account without outstanding reports
+        expect(outstandingReportsByPolicyIDSelector(undefined)).toEqual({});
+    });
+
+    it('returns the same result for the same report collection', () => {
+        // Given a report collection that was already grouped
+        const reports = toCollection(openReport);
+        const firstResult = outstandingReportsByPolicyIDSelector(reports);
+
+        // When every mounted consumer groups the same collection after one write
+        const secondResult = outstandingReportsByPolicyIDSelector(reports);
+
+        // Then the work is done once and all of them get the same object
+        expect(secondResult).toBe(firstResult);
+    });
+
+    it('keeps the previous result when a write does not change the outstanding reports', () => {
+        // Given the outstanding reports were grouped once
+        const firstResult = outstandingReportsByPolicyIDSelector(toCollection(openReport, otherPolicyReport, chatReport));
+
+        // When a chat report changes, which gives Onyx a new report collection
+        const secondResult = outstandingReportsByPolicyIDSelector(toCollection(openReport, otherPolicyReport, {...chatReport, lastMessageText: 'new'}));
+
+        // Then consumers keep the previous object and do not re-render
+        expect(secondResult).toBe(firstResult);
+    });
+
+    it('gives a new object only to the policy whose outstanding reports changed', () => {
+        // Given outstanding reports on two policies were grouped once
+        const firstResult = outstandingReportsByPolicyIDSelector(toCollection(openReport, otherPolicyReport));
+
+        // When a report on the first policy changes
+        const updatedOpenReport = {...openReport, total: 100};
+        const secondResult = outstandingReportsByPolicyIDSelector(toCollection(updatedOpenReport, otherPolicyReport));
+
+        // Then the first policy gets the new report, while the second policy keeps its object so its consumers skip the update
+        expect(secondResult).not.toBe(firstResult);
+        expect(secondResult[policyID]?.[toKey(openReport)]).toBe(updatedOpenReport);
+        expect(secondResult[otherPolicyID]).toBe(firstResult[otherPolicyID]);
+    });
+
+    it('returns a new result when a policy loses its last outstanding report', () => {
+        // Given outstanding reports on two policies were grouped once
+        const firstResult = outstandingReportsByPolicyIDSelector(toCollection(openReport, otherPolicyReport));
+
+        // When the only report of the second policy is approved
+        const secondResult = outstandingReportsByPolicyIDSelector(toCollection(openReport, {...otherPolicyReport, stateNum: CONST.REPORT.STATE_NUM.APPROVED}));
+
+        // Then the second policy is gone, and the first one keeps its object
+        expect(secondResult).not.toBe(firstResult);
+        expect(secondResult[otherPolicyID]).toBeUndefined();
+        expect(secondResult[policyID]).toBe(firstResult[policyID]);
     });
 });
 

@@ -31,7 +31,6 @@ import type {
     GuideAccountIDsDerivedValue,
     IntroSelected,
     OnyxInputOrEntry,
-    OutstandingReportsByPolicyIDDerivedValue,
     PersonalDetails,
     PersonalDetailsList,
     Policy,
@@ -71,7 +70,7 @@ import type {
 } from '@src/types/onyx/OriginalMessage';
 import type {Status, Timezone} from '@src/types/onyx/PersonalDetails';
 import type {AllConnectionName, ConnectionName} from '@src/types/onyx/Policy';
-import type {NotificationPreference, Participants, Participant as ReportParticipant} from '@src/types/onyx/Report';
+import type {NotificationPreference, OutstandingReportsByPolicyID, Participants, Participant as ReportParticipant} from '@src/types/onyx/Report';
 import type {Message, OldDotReportAction, ReportActions} from '@src/types/onyx/ReportAction';
 import type {PendingChatMember} from '@src/types/onyx/ReportMetadata';
 import type {OnyxData} from '@src/types/onyx/Request';
@@ -6678,7 +6677,7 @@ type CanEditFieldOfMoneyRequestParams = {
     fieldToEdit: EditRequestField;
     isDeleteAction?: boolean;
     isChatReportArchived?: boolean;
-    outstandingReportsByPolicyID?: OutstandingReportsByPolicyIDDerivedValue;
+    outstandingReportsByPolicyID?: OutstandingReportsByPolicyID;
     transaction: OnyxEntry<Transaction>;
     report?: OnyxInputOrEntry<Report>;
     policy?: OnyxEntry<Policy>;
@@ -14290,7 +14289,7 @@ function isSavedThroughMoneyRequestBuilder(action: IOUAction): boolean {
  * @param chatIOUReport - The report the workspace chat's iouReportID points at
  * @param policyID - The workspace the expense is created in
  * @param reportOwnerAccountID - The member the expense is created for
- * @param outstandingReportsForPolicy - The policy's outstanding reports, from the OUTSTANDING_REPORTS_BY_POLICY_ID derived value
+ * @param outstandingReportsForPolicy - The policy's outstanding reports, from outstandingReportsByPolicyIDSelector
  */
 function getMoneyRequestReportCandidate(
     chatIOUReport: OnyxInputOrEntry<Report>,
@@ -14334,7 +14333,7 @@ function getDefaultMoneyRequestReport(
  * Whether the member is the approver of any of the policy's reports that are waiting for their approval.
  * An approver assigned through "Change approver" is only stored in the report's `managerID`, so they are not covered by `isPolicyApprover`.
  * @param accountID - The accountID of the member to check
- * @param outstandingReportsForPolicy - The policy's outstanding reports, from the OUTSTANDING_REPORTS_BY_POLICY_ID derived value
+ * @param outstandingReportsForPolicy - The policy's outstanding reports, from outstandingReportsByPolicyIDSelector
  * @param privateIsArchivedMap - The archived state of every report, from usePrivateIsArchivedMap
  */
 function isApproverOfOutstandingPolicyReports(
