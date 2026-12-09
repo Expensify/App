@@ -467,7 +467,7 @@ function getAllExpensesToHoldIfApplicable(
         const transaction = transactionID ? reportTransactionsByID.get(transactionID) : undefined;
         const holdReportAction = getReportAction(action?.childReportID, `${transaction?.comment?.hold ?? ''}`);
         // Only canUnholdRequest is read here, and whether an expense can be unheld never depends on the report manager's login, so none is passed.
-        return canHoldUnholdReportAction(report, action, holdReportAction, transaction, policy, currentUserAccountID, rules, reportOwnerLogin, undefined).canUnholdRequest;
+        return canHoldUnholdReportAction(report, action, holdReportAction, transaction, policy, currentUserAccountID, rules, reportOwnerLogin, undefined, reportActions).canUnholdRequest;
     });
 }
 
