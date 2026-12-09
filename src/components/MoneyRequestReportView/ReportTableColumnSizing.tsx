@@ -1,6 +1,6 @@
 /**
- * Sizes the report's expense table from its content and lets the user drag its column edges behind the
- * `resizableTableColumns` beta, with the same hooks and scope the Search table uses.
+ * Sizes the report's expense table from its content and lets the user drag its column edges, with the same hooks and
+ * scope the Search table uses.
  */
 import useSearchTableSizing from '@components/Search/hooks/useSearchTableSizing';
 import SearchColumnResizeScope from '@components/Search/SearchColumnResizeScope';
@@ -50,7 +50,7 @@ function ResizableReportTable({columns, transactions, measurementContext, column
     const storedTableColumnWidths = useStoredColumnWidths(columnResizingID);
 
     const tableSizing = useSearchTableSizing({
-        columns,
+        columns: [CONST.SEARCH.TABLE_ROW_SLOTS.SELECTION, ...columns, CONST.SEARCH.TABLE_ROW_SLOTS.ARROW],
         data: transactions,
         getColumnContent: (column, transaction, translate) => getTransactionColumnContentToMeasure(column, transaction, translate, {...measurementContext, nonPersonalAndWorkspaceCards}),
         isEnabled: true,

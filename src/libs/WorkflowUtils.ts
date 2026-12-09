@@ -2822,7 +2822,8 @@ function getMembersApprovalWorkflowRuleEntries(members: Member[], rules: OnyxCol
  */
 function getApprovalWorkflowRulesOfflineFeedback(members: Member[], rules: OnyxCollection<Rule>): {pendingAction?: PendingAction; errors?: Errors} {
     let pendingAction: PendingAction | undefined;
-    let errors: Errors | undefined;
+    // Merge in rule order so later failures win on shared keys without copying earlier errors for each rule
+    const errorsByKey = new Map<string, Errors[string]>();
     for (const [, rule] of getMembersApprovalWorkflowRuleEntries(members, rules)) {
         const rulePendingAction = rule.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : (rule.pendingAction ?? undefined);
         if (isEmptyObject(rule.errors)) {
@@ -2830,10 +2831,14 @@ function getApprovalWorkflowRulesOfflineFeedback(members: Member[], rules: OnyxC
             continue;
         }
 
+        for (const [key, message] of Object.entries(rule.errors)) {
+            errorsByKey.set(key, message);
+        }
+
         // A failed rule decides how the workflow shows its error: a rule that failed to be added stays pending until it's dismissed
-        errors = {...errors, ...rule.errors};
         pendingAction = rulePendingAction ?? pendingAction;
     }
+    const errors = errorsByKey.size ? Object.fromEntries(errorsByKey) : undefined;
     return {pendingAction, errors};
 }
 
