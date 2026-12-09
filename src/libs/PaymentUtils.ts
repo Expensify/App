@@ -13,7 +13,7 @@ import type {ThemeStyles} from '@styles/index';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
-import type {AccountData, BillingGraceEndPeriod, Policy, Report, Rule, Transaction, TransactionViolations} from '@src/types/onyx';
+import type {AccountData, BillingGraceEndPeriod, ExportDownload, Policy, Report, Rule, Transaction, TransactionViolations} from '@src/types/onyx';
 import type BankAccount from '@src/types/onyx/BankAccount';
 import type Fund from '@src/types/onyx/Fund';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
@@ -389,7 +389,7 @@ function canPayOffline(paymentType: string | undefined, areAllMatchingItemsSelec
 const KNOWN_SKIPPED_ABA_REPORT_REASONS = new Set<string>(Object.values(CONST.ABA_SKIPPED_REPORT_REASON));
 
 /** Returns the reasons why reports were left out of an ABA file */
-function getSkippedABAReportsMessages(skippedReportIDs: Record<string, Array<string | number>> | undefined, translate: LocalizedTranslate): string[] {
+function getSkippedABAReportsMessages(skippedReportIDs: ExportDownload['skippedReportIDs'], translate: LocalizedTranslate): string[] {
     const messages = [];
     if (skippedReportIDs?.[CONST.ABA_SKIPPED_REPORT_REASON.MISSING_DEPOSIT_ACCOUNT]?.length) {
         messages.push(translate('iou.submittersMissingABADepositAccount'));
