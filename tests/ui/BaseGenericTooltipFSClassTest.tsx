@@ -9,7 +9,6 @@ import type {BaseGenericTooltipProps} from '@components/Tooltip/BaseGenericToolt
 import CONST from '@src/CONST';
 
 import type * as ReactDOMModule from 'react-dom';
-import type {ReactTestInstance} from 'react-test-renderer';
 
 import {PortalProvider} from '@gorhom/portal';
 import React from 'react';
@@ -49,9 +48,11 @@ function TooltipAtFullSize({Tooltip}: {Tooltip: React.ComponentType<BaseGenericT
     );
 }
 
+type TestElement = ReturnType<typeof screen.getByText>;
+
 function getTooltipTextClass(): unknown {
     // The native portal renders next to the masked view rather than inside it, so start from the URL and walk up to the closest class
-    let node: ReactTestInstance | null = screen.getByText(URL);
+    let node: TestElement | null = screen.getByText(URL);
     while (node && (typeof node.type !== 'string' || node.props.fsClass === undefined)) {
         node = node.parent;
     }
