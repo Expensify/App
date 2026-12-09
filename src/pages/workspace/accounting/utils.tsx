@@ -625,6 +625,7 @@ function getAccountingIntegrationData(
                 onAdvancedPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_DUALENTRY_ADVANCED.getRoute(policyID)),
                 subscribedAdvancedSettings: [
                     CONST.DUALENTRY_CONFIG.ACCOUNTING_METHOD,
+                    CONST.DUALENTRY_CONFIG.AUTO_CREATE_VENDOR,
                     CONST.DUALENTRY_CONFIG.AUTO_SYNC,
                     CONST.DUALENTRY_CONFIG.SYNC_REIMBURSED_REPORTS,
                     CONST.DUALENTRY_CONFIG.BILL_PAYMENT_ACCOUNT_ID,
@@ -720,7 +721,19 @@ function getAccountingIntegrationData(
                     CONST.DIGITS_CONFIG.NON_REIMBURSABLE,
                     CONST.DIGITS_CONFIG.DEFAULT_VENDORID,
                     CONST.DIGITS_CONFIG.CREDIT_CARD_ACCOUNT_ID,
+                    CONST.DIGITS_CONFIG.EXPORT_TO_MULTIPLE_ACCOUNTS,
+                    ...Object.values(cardFeeds ?? {}).map((program) => `${CONST.DIGITS_CONFIG.CARD_PROGRAM_ACCOUNT_PREFIX}${program.feed}`),
                 ],
+                externalSubscribedExportSettingsPendingAction: getCardsCustomExportPendingAction(
+                    cardFeeds ?? {},
+                    cardList ?? {},
+                    CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DIGITS_EXPORT_ACCOUNT,
+                ),
+                externalSubscribedExportSettingsHasErrorFields: areCardsCustomExportInErrorFields(
+                    cardFeeds ?? {},
+                    cardList ?? {},
+                    CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DIGITS_EXPORT_ACCOUNT,
+                ),
                 onAdvancedPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_DIGITS_ADVANCED.getRoute(policyID)),
                 subscribedAdvancedSettings: [
                     CONST.DIGITS_CONFIG.ACCOUNTING_METHOD,

@@ -17,6 +17,7 @@ import type {WorkspaceSplitNavigatorParamList} from '@navigation/types';
 import WorkspaceWorkflowsPageRevamp from '@pages/workspace/workflows/WorkspaceWorkflowsPageRevamp';
 
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 import type {PersonalDetailsList} from '@src/types/onyx/PersonalDetails';
@@ -147,8 +148,11 @@ const renameUnrelatedUser = async () => {
     run++;
 };
 
+// Load the translations before the first render. Otherwise the first run loads them, and the page can commit after
+// the scenario finds the label. The commit count then includes a commit that the writes did not cause.
 beforeAll(() => {
     Onyx.init({keys: ONYXKEYS});
+    return IntlStore.load(CONST.LOCALES.EN);
 });
 
 beforeEach(async () => {

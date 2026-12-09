@@ -5,15 +5,44 @@ import ModalContext from '@components/Modal/ModalContext';
 import {IsInSidePanelContext} from '@hooks/useIsInSidePanel';
 import useVerticalBarBackButton from '@hooks/useVerticalBarBackButton/index.ios';
 
+import {recordPress} from '@libs/telemetry/frameDrops/frameDropTimeline';
+
+import CONST from '@src/CONST';
+
 import type {NavigationProp, ParamListBase} from '@react-navigation/native';
 import type {NativeStackNavigationOptions} from '@react-navigation/native-stack';
 
 import {NavigationContext} from '@react-navigation/native';
-import React, {isValidElement} from 'react';
+import React from 'react';
 
 jest.mock('@hooks/useHasVerticalBar', () => () => true);
-// The button is only pressed here, through the item it is in, so what it draws is left out.
-jest.mock('@components/VerticalBarBackButton', () => () => null);
+// The hook reads only the color scheme of the theme.
+let mockColorScheme: string = CONST.COLOR_SCHEME.DARK;
+jest.mock('@hooks/useTheme', () => () => ({colorScheme: mockColorScheme}));
+// The system's appearance, which UIKit draws the glass of the button in.
+let mockSystemColorScheme: string = CONST.COLOR_SCHEME.LIGHT;
+jest.mock('react-native/Libraries/Utilities/useColorScheme', () => ({
+    __esModule: true,
+    default: () => mockSystemColorScheme,
+}));
+
+// The bar takes no press on its back button until the transition of the last one ends, which tests end themselves.
+const mockTransitionEndCallbacks: Array<() => void> = [];
+jest.mock('@libs/Navigation/runAfterPredictedTransition', () => ({
+    __esModule: true,
+    default: (callback: () => void) => {
+        mockTransitionEndCallbacks.push(callback);
+        return {cancel: () => {}};
+    },
+}));
+jest.mock('@libs/telemetry/frameDrops/frameDropTimeline', () => ({recordPress: jest.fn()}));
+
+/** Ends the transitions that presses started so far. */
+function endTransitions() {
+    for (const callback of mockTransitionEndCallbacks.splice(0)) {
+        callback();
+    }
+}
 
 const OUTSIDE_MODAL = {default: true};
 const INSIDE_MODAL = {default: false};
@@ -103,12 +132,18 @@ function getBackItem(options: NativeStackNavigationOptions) {
 /** Presses the back item among the options of a screen. */
 function pressBackItem(options: NativeStackNavigationOptions) {
     const item = getBackItem(options);
-    if (item?.type === 'custom' && isValidElement<{onPress: () => void}>(item.element)) {
-        item.element.props.onPress();
+    if (item?.type === 'button') {
+        item.onPress();
     }
 }
 
 describe('useVerticalBarBackButton', () => {
+    beforeEach(() => {
+        mockColorScheme = CONST.COLOR_SCHEME.DARK;
+        mockSystemColorScheme = CONST.COLOR_SCHEME.LIGHT;
+        endTransitions();
+    });
+
     it("shows the back button in the bar of the root stack screen, in place of the header's own, and hides that bar once the header is gone", () => {
         // Given a header on a screen in a stack nested in a screen of the root stack, on a foldable iPhone whose window has a vertical bar
         const rootScreen = createNavigation();
@@ -171,6 +206,7 @@ describe('useVerticalBarBackButton', () => {
         pressBackItem(rootScreen.getOptions());
         const pressesOnSecondScreen = [goBackFromFirst.mock.calls.length, goBackFromSecond.mock.calls.length];
         moveFocus(secondScreen, firstScreen);
+        endTransitions();
         pressBackItem(rootScreen.getOptions());
         secondHeader.unmount();
 
@@ -182,6 +218,42 @@ describe('useVerticalBarBackButton', () => {
         expect(pressesOnSecondScreen).toEqual([0, 1]);
         expect(goBackFromFirst).toHaveBeenCalledTimes(1);
         expect(goBackFromSecond).toHaveBeenCalledTimes(1);
+    });
+
+    it('ignores a second press until the transition of the first ends, so a quick double tap goes back only once', () => {
+        // Given two screens inside one screen of the root stack, each with a header that has a back button, the second of
+        // which is shown
+        const rootScreen = createNavigation();
+        const firstScreen = createNavigation({parent: rootScreen.navigation, isFocused: false});
+        const secondScreen = createNavigation({parent: rootScreen.navigation});
+        const goBackFromFirst = jest.fn();
+        const goBackFromSecond = jest.fn(() => moveFocus(secondScreen, firstScreen));
+        render(
+            <Header
+                screenNavigation={firstScreen.navigation}
+                goBack={goBackFromFirst}
+            />,
+        );
+        render(
+            <Header
+                screenNavigation={secondScreen.navigation}
+                goBack={goBackFromSecond}
+            />,
+        );
+
+        // When the button is pressed twice before the second screen has finished closing, the first screen being shown
+        // already, and once more after that
+        pressBackItem(rootScreen.getOptions());
+        pressBackItem(rootScreen.getOptions());
+        const pressesDuringTransition = [goBackFromFirst.mock.calls.length, goBackFromSecond.mock.calls.length];
+        endTransitions();
+        pressBackItem(rootScreen.getOptions());
+
+        // Then the second press was ignored, as it would have gone back from the first screen too, and the press after the
+        // transition went back from the first screen, the press being reported under the header back button's label
+        expect(pressesDuringTransition).toEqual([0, 1]);
+        expect(goBackFromFirst).toHaveBeenCalledTimes(1);
+        expect(recordPress).toHaveBeenCalledWith(CONST.SENTRY_LABEL.HEADER.BACK_BUTTON);
     });
 
     it('takes the button out once the screen of its header is no longer shown, while the header leaves its own out all the same', () => {
@@ -220,6 +292,44 @@ describe('useVerticalBarBackButton', () => {
         // Then the button stays in the bar, untouched, so it is there already when the screen is uncovered
         expect(getBackItem(rootScreen.getOptions())).toBe(itemBeforeCover);
         expect(rootScreen.setOptions.mock.calls.filter(([options]) => 'unstable_headerLeftItems' in options)).toHaveLength(1);
+    });
+
+    it('makes the button again when the theme changes, so its arrow and glass follow the theme', () => {
+        // Given a header with its back button in the vertical bar, in the dark theme
+        const rootScreen = createNavigation();
+        const screen = createNavigation({parent: rootScreen.navigation});
+        const header = render(<Header screenNavigation={screen.navigation} />);
+        const darkItem = getBackItem(rootScreen.getOptions());
+
+        // When the light theme is picked
+        mockColorScheme = CONST.COLOR_SCHEME.LIGHT;
+        header.rerender(<Header screenNavigation={screen.navigation} />);
+        const lightItem = getBackItem(rootScreen.getOptions());
+
+        // Then the bar got a new item with the arrow drawn in the light theme's icon color and a lighter glass, as UIKit
+        // only reads the look of an item when it is set
+        expect(lightItem).not.toBe(darkItem);
+        expect(darkItem).toMatchObject({icon: {name: 'VerticalBarBackArrowDark'}});
+        expect(lightItem).toMatchObject({icon: {name: 'VerticalBarBackArrowLight'}});
+        expect(lightItem?.type === 'button' && lightItem.tintColor).not.toBe(darkItem?.type === 'button' && darkItem.tintColor);
+    });
+
+    it("makes the button again when the system's appearance changes, as UIKit draws the glass differently in it", () => {
+        // Given a header with its back button in the vertical bar, while the system is in its light appearance
+        const rootScreen = createNavigation();
+        const screen = createNavigation({parent: rootScreen.navigation});
+        const header = render(<Header screenNavigation={screen.navigation} />);
+        const itemInLightSystem = getBackItem(rootScreen.getOptions());
+
+        // When the system switches to its dark appearance, while the app keeps its theme
+        mockSystemColorScheme = CONST.COLOR_SCHEME.DARK;
+        header.rerender(<Header screenNavigation={screen.navigation} />);
+        const itemInDarkSystem = getBackItem(rootScreen.getOptions());
+
+        // Then the bar got a new item with another tint, so the glass keeps the create button's color, and the same arrow
+        expect(itemInDarkSystem).not.toBe(itemInLightSystem);
+        expect(itemInDarkSystem?.type === 'button' && itemInDarkSystem.tintColor).not.toBe(itemInLightSystem?.type === 'button' && itemInLightSystem.tintColor);
+        expect(itemInDarkSystem).toMatchObject({icon: {name: 'VerticalBarBackArrowDark'}});
     });
 
     it('adds no back button for a header inside a modal, which keeps its own', () => {
