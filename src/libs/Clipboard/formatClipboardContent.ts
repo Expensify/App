@@ -14,19 +14,21 @@ type ClipboardContentExtras = {
 
 type ClipboardSource = {html: string} | {plainText: string};
 
+const EMPTY_USER_MENTION = /<mention-user accountID="?(\d+)"?(?: *\/>|><\/mention-user>)/gi;
 const EMPTY_ROOM_MENTION = /<mention-report reportID="?(\d+)"?(?: *\/>|><\/mention-report>)/gi;
 
 /**
- * Puts the room name inside each empty room mention whose name is known.
- * Apps that read the HTML flavor would otherwise show nothing, turning "Ask #team for an update" into "Ask for an update".
+ * Puts the visible name inside an empty mention whose name is known.
+ * Apps that read the HTML flavor would otherwise drop it, turning "Ask @Ada for an update" into "Ask for an update".
+ * The name stays as text inside the tag so pasting the HTML back still produces that mention.
  */
-function nameRoomMentions(html: string, reportIDToName: Record<string, string> | undefined): string {
-    if (!reportIDToName) {
+function nameEmptyMention(html: string, pattern: RegExp, attribute: string, names: Record<string, string> | undefined, tag: string, formatName: (name: string) => string): string {
+    if (!names) {
         return html;
     }
-    return html.replaceAll(EMPTY_ROOM_MENTION, (match, reportID: string) => {
-        const name = reportIDToName[reportID];
-        return name ? `<mention-report reportID="${reportID}">${Str.htmlEncode(name)}</mention-report>` : match;
+    return html.replaceAll(pattern, (match, id: string) => {
+        const name = names[id];
+        return name ? `<${tag} ${attribute}="${id}">${Str.htmlEncode(formatName(name))}</${tag}>` : match;
     });
 }
 
@@ -44,8 +46,9 @@ function formatClipboardContent(source: ClipboardSource, extras?: ClipboardConte
         return {html: '', plainText: ''};
     }
 
+    const htmlWithUserNames = nameEmptyMention(source.html, EMPTY_USER_MENTION, 'accountID', extras?.accountIDToName, 'mention-user', (name) => `@${Str.removeSMSDomain(name)}`);
     return {
-        html: nameRoomMentions(source.html, extras?.reportIDToName),
+        html: nameEmptyMention(htmlWithUserNames, EMPTY_ROOM_MENTION, 'reportID', extras?.reportIDToName, 'mention-report', (name) => name),
         plainText: getClipboardText(source.html, extras?.reportIDToName, extras?.accountIDToName),
     };
 }

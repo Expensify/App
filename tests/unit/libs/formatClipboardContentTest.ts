@@ -124,9 +124,9 @@ describe('formatClipboardContent', () => {
             },
         );
 
-        // Then plain text names the person and the room, and the HTML room mention carries the room name for apps that read HTML
+        // Then plain text names the person and the room, and both HTML mentions carry those names for apps that read HTML
         expect(content.plainText).toBe('hey @Ada Lovelace in #general');
-        expect(content.html).toBe('hey <mention-user accountID="42"></mention-user> in <mention-report reportID="7">#general</mention-report>');
+        expect(content.html).toBe('hey <mention-user accountID="42">@Ada Lovelace</mention-user> in <mention-report reportID="7">#general</mention-report>');
     });
 
     it('keeps an unknown room mention empty instead of guessing a name', () => {
@@ -138,6 +138,32 @@ describe('formatClipboardContent', () => {
 
         // Then the HTML is unchanged, because inventing a name would mislabel the room
         expect(content.html).toBe(source);
+    });
+
+    it('keeps an unknown user mention empty instead of guessing a name', () => {
+        // Given a user mention whose name is not in the caller map
+        const source = 'Ask <mention-user accountID="42"></mention-user> for an update';
+
+        // When the clipboard flavors are built without that person
+        const content = formatClipboardContent({html: source}, {accountIDToName: {}});
+
+        // Then the HTML is unchanged, because inventing a name would mislabel the person
+        expect(content.html).toBe(source);
+    });
+
+    it('keeps a user mention when the copied HTML is pasted back into the composer', async () => {
+        // Given a copied mention whose HTML now carries the visible name
+        const source = 'Ask <mention-user accountID="42"></mention-user> for an update';
+        const accountIDToName: Record<string, string> = {};
+        accountIDToName['42'] = 'Ada';
+        const content = formatClipboardContent({html: source}, {accountIDToName});
+
+        // When that HTML is pasted back, without passing a name map to the composer
+        const markdown = await transformPastedHTML(content.html, 'Ask  for an update');
+
+        // Then the draft keeps the mention, because an empty tag would paste as @Hidden or disappear
+        expect(content.html).toBe('Ask <mention-user accountID="42">@Ada</mention-user> for an update');
+        expect(markdown).toBe('Ask @Ada for an update');
     });
 
     it('leaves an already plain message unchanged and writes no HTML flavor', () => {

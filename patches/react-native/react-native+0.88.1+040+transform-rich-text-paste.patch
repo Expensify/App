@@ -434,11 +434,11 @@ index 0000000..0000001 100644
      val modifiedId = if (id == android.R.id.paste || id == android.R.id.pasteAsPlainText) {
          android.R.id.pasteAsPlainText
      } else {
-@@ -437,6 +444,71 @@
+@@ -437,6 +444,72 @@
      return super.onTextContextMenuItem(modifiedId)
   }
  
-+  fun setHTMLPasteListener(listener: ((Int, String, String) -> Unit)?) {
++  internal fun setHTMLPasteListener(listener: ((Int, String, String) -> Unit)?) {
 +    htmlPasteListener = listener
 +  }
 +
@@ -477,7 +477,7 @@ index 0000000..0000001 100644
 +    return true
 +  }
 +
-+  fun completePasteHTML(requestId: Int, replacement: String) {
++  internal fun completePasteHTML(requestId: Int, replacement: String) {
 +    val pending = pendingHTMLPastes.remove(requestId) ?: return
 +    val editable = text ?: return
 +    val start = editable.getSpanStart(pending.start)
@@ -487,14 +487,15 @@ index 0000000..0000001 100644
 +    if (start < 0 || end < 0 || start > end) {
 +      return
 +    }
-+    val selectionWasHere = selectionStart == end && selectionEnd == end
++    // Ctrl+V leaves the replacement selected, so the next key would delete it. Collapse only if the user has not moved the caret.
++    val selectionStillCoversRange = minOf(selectionStart, selectionEnd) == start && maxOf(selectionStart, selectionEnd) == end
 +    editable.replace(start, end, replacement)
-+    if (selectionWasHere) {
++    if (selectionStillCoversRange) {
 +      setSelection((start + replacement.length).coerceAtMost(editable.length))
 +    }
 +  }
 +
-+  fun cancelPendingHTMLPastes() {
++  internal fun cancelPendingHTMLPastes() {
 +    val editable = text
 +    for (pending in pendingHTMLPastes.values) {
 +      editable?.removeSpan(pending.start)
@@ -567,7 +568,7 @@ index 0000000..0000001 100644
 +import com.facebook.react.uimanager.events.Event
 +
 +/** A paste that must be converted before the native input replaces the selection. */
-+class ReactTextInputPasteHTMLEvent(
++internal class ReactTextInputPasteHTMLEvent(
 +    surfaceId: Int,
 +    viewId: Int,
 +    private val requestId: Int,
@@ -585,7 +586,7 @@ index 0000000..0000001 100644
 +        putString("plainText", plainText)
 +      }
 +
-+  companion object {
-+    const val EVENT_NAME = "topPasteHTML"
++  internal companion object {
++    internal const val EVENT_NAME: String = "topPasteHTML"
 +  }
 +}
