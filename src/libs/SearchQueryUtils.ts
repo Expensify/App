@@ -1549,7 +1549,7 @@ function buildQueryStringWithResetFilters(currentQueryJSON: SearchQueryJSON, def
     };
 
     // The filters UI pairs the violation grouping with a violation has value (see useUpdateFilterQuery), so resetting
-    // the Has pill away also drops the grouping, along with the sorting and columns that only exist for it.
+    // the Has pill away also drops the grouping, along with the sorting, columns and group currency that only exist for it.
     if (
         currentQueryJSON.groupBy === CONST.SEARCH.GROUP_BY.VIOLATION &&
         queryHasHasFilter(currentQueryJSON, VIOLATION_HAS_VALUES) &&
@@ -1557,6 +1557,7 @@ function buildQueryStringWithResetFilters(currentQueryJSON: SearchQueryJSON, def
     ) {
         return buildSearchQueryString({
             ...resetQueryJSON,
+            flatFilters: resetQueryJSON.flatFilters.filter((filter) => filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.GROUP_CURRENCY),
             groupBy: undefined,
             sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE,
             sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
@@ -2843,22 +2844,15 @@ function getDisplayQueryFiltersForKey(
     bankAccountList?: OnyxTypes.BankAccountList,
 ) {
     if (key === CONST.SEARCH.SYNTAX_FILTER_KEYS.TAX_RATE) {
-        const taxRateIDs = queryFilter.map((filter) => filter.value.toString());
-        const taxRateNames = taxRateIDs
-            .map((id) => {
-                const taxRate = Object.entries(taxRates)
-                    .filter(([, IDs]) => IDs.includes(id))
-                    .map(([name]) => name);
-                return taxRate.length > 0 ? taxRate : id;
-            })
-            .flat();
+        const operator = queryFilter.at(0)?.operator ?? CONST.SEARCH.SYNTAX_OPERATORS.AND;
+        const taxRateEntries = Object.entries(taxRates);
+        const taxRateNames = queryFilter.flatMap((filter) => {
+            const taxRateID = filter.value.toString();
+            const names = taxRateEntries.filter(([, taxRateIDs]) => taxRateIDs.includes(taxRateID)).map(([name]) => name);
+            return names.length > 0 ? names : taxRateID;
+        });
 
-        const uniqueTaxRateNames = [...new Set(taxRateNames)];
-
-        return uniqueTaxRateNames.map((taxRate) => ({
-            operator: queryFilter.at(0)?.operator ?? CONST.SEARCH.SYNTAX_OPERATORS.AND,
-            value: taxRate,
-        }));
+        return Array.from(new Set(taxRateNames), (value) => ({operator, value}));
     }
 
     if (key === CONST.SEARCH.SYNTAX_FILTER_KEYS.FEED) {

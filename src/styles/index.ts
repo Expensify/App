@@ -13,6 +13,7 @@ import {toTextStyle, toViewStyle} from '@libs/WebOnlyStyleUtils';
 import CONST from '@src/CONST';
 import type {Dimensions} from '@src/types/utils/Layout';
 
+import type {MixedStyleDeclaration, MixedStyleRecord} from '@native-html/render';
 /* eslint-disable max-lines */
 /* eslint-disable @typescript-eslint/naming-convention */
 import type {LineLayerStyle as LineLayerStyleProps} from '@rnmapbox/maps';
@@ -21,7 +22,6 @@ import type {LineLayerSpecification} from 'react-map-gl/mapbox';
 import type {Animated, DimensionValue, ImageStyle, TextStyle, ViewStyle} from 'react-native';
 import type {PickerStyle} from 'react-native-picker-select';
 import type {SharedValue} from 'react-native-reanimated';
-import type {MixedStyleDeclaration, MixedStyleRecord} from 'react-native-render-html';
 import type {ValueOf} from 'type-fest';
 
 import lodashClamp from 'lodash/clamp';
@@ -245,7 +245,7 @@ const headlineItalicFont = {
 
 const webViewStyles = (theme: ThemeColors) =>
     ({
-        // As of react-native-render-html v6, don't declare distinct styles for
+        // Since react-native-render-html v6 (now @native-html/render), don't declare distinct styles for
         // custom renderers, the API for custom renderers has changed. Declare the
         // styles in the below "tagStyles" instead. If you need to reuse those
         // styles from the renderer, just pass the "style" prop to the underlying
@@ -2185,6 +2185,14 @@ const staticStyles = (theme: ThemeColors) =>
             height: variables.iosVerticalBarItemSize - 2 * variables.iosVerticalBarItemViewPadding,
         },
 
+        // A modal's bar: full height along the vertical bar's edge, over the content.
+        modalVerticalBar: {
+            position: 'absolute',
+            top: 0,
+            bottom: 0,
+            zIndex: variables.modalVerticalBarZIndex,
+        },
+
         // A floating button is larger than the items UIKit draws in the vertical bar, so there it takes their size. Its icon keeps its own.
         verticalBarItemButton: {
             width: variables.iosVerticalBarItemSize,
@@ -3043,6 +3051,10 @@ const staticStyles = (theme: ThemeColors) =>
             borderTopRightRadius: variables.componentBorderRadius,
         },
 
+        tableTopLeftRadius: {
+            borderTopLeftRadius: variables.componentBorderRadius,
+        },
+
         tableBottomRadius: {
             borderBottomLeftRadius: variables.componentBorderRadius,
             borderBottomRightRadius: variables.componentBorderRadius,
@@ -3314,7 +3326,7 @@ const staticStyles = (theme: ThemeColors) =>
             width: 28,
             ...flex.alignItemsCenter,
             ...flex.justifyContentCenter,
-            ...{borderRadius: variables.buttonBorderRadius},
+            borderRadius: variables.buttonBorderRadius,
         },
 
         reportActionSystemMessageContainer: {
@@ -4219,6 +4231,10 @@ const staticStyles = (theme: ThemeColors) =>
 
         zIndex1: {
             zIndex: 1,
+        },
+
+        zIndex0: {
+            zIndex: 0,
         },
 
         searchListHeaderContainerStyle: {

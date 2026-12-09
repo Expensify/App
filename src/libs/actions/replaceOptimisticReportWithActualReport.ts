@@ -86,6 +86,31 @@ function refetchParentOneTransactionReport(parentReportID: string, hasReportActi
     });
 }
 
+/**
+ * The main pane and Help can both show the optimistic report. Only the focused composer can have text newer than the saved draft,
+ * so the saved draft is copied first and the focused composer overwrites it. The callback runs once, after the last composer finishes.
+ */
+function emitSwitchToPreexistingReport(reportID: string, preexistingReportID: string, reportToCopyDraftTo: string, callback: () => void) {
+    const eventName = `switchToPreExistingReport_${reportID}`;
+    let pendingComposerCount = DeviceEventEmitter.listenerCount(eventName);
+    const isSharedWithOtherComposer = pendingComposerCount > 1;
+    if (isSharedWithOtherComposer) {
+        saveReportDraftComment(reportToCopyDraftTo, allReportDraftComments[`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${reportID}`] ?? null);
+    }
+    DeviceEventEmitter.emit(eventName, {
+        preexistingReportID,
+        reportToCopyDraftTo,
+        isSharedWithOtherComposer,
+        callback: () => {
+            pendingComposerCount -= 1;
+            if (pendingComposerCount !== 0) {
+                return;
+            }
+            callback();
+        },
+    });
+}
+
 function replaceOptimisticReportWithActualReport(report: Report, draftReportComment: string | undefined, currentUserAccountID: number) {
     const {reportID, preexistingReportID, parentReportID, parentReportActionID} = report;
 
@@ -222,11 +247,7 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
 
                 // The report screen will listen to this event and transfer the draft comment to the existing report
                 // This will allow the newest draft comment to be transferred to the existing report
-                DeviceEventEmitter.emit(`switchToPreExistingReport_${reportID}`, {
-                    preexistingReportID,
-                    reportToCopyDraftTo,
-                    callback,
-                });
+                emitSwitchToPreexistingReport(reportID, preexistingReportID, reportToCopyDraftTo, callback);
 
                 return;
             }
@@ -251,6 +272,12 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
                     // We are already on the parent one expense report, so just call the API to fetch report data
                     refetchParentOneTransactionReport(parentReportID, hasReportActions, currentUserAccountID);
                 }
+                return;
+            }
+
+            // Help can still show the report with its composer, so that composer saves its live text first
+            if (DeviceEventEmitter.listenerCount(`switchToPreExistingReport_${reportID}`) > 0) {
+                emitSwitchToPreexistingReport(reportID, preexistingReportID, reportToCopyDraftTo, callback);
                 return;
             }
 

@@ -54,6 +54,7 @@ const SEARCH_TYPE_MENU_ICON_NAMES = [
     'ThumbsUp',
     'CheckCircle',
     'Plane',
+    'Invoice',
 ] as const satisfies readonly ExpensifyIconName[];
 
 type SearchTypeMenuItem = {
@@ -521,6 +522,25 @@ function getSuggestedSearches(
             type: CONST.SEARCH.DATA_TYPES.TRIP,
             icon: 'Plane',
             searchQuery: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.TRIP}),
+            get searchQueryJSON() {
+                return buildSearchQueryJSON(this.searchQuery);
+            },
+            get hash() {
+                return this.searchQueryJSON?.hash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get similarSearchHash() {
+                return this.searchQueryJSON?.similarSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get recentSearchHash() {
+                return this.searchQueryJSON?.recentSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+        },
+        [CONST.SEARCH.SEARCH_KEYS.INVOICES]: {
+            key: CONST.SEARCH.SEARCH_KEYS.INVOICES,
+            translationPath: 'search.tabs.invoices',
+            type: CONST.SEARCH.DATA_TYPES.INVOICE,
+            icon: 'Invoice',
+            searchQuery: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.INVOICE}),
             get searchQueryJSON() {
                 return buildSearchQueryJSON(this.searchQuery);
             },
