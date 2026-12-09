@@ -8,6 +8,8 @@ import {SearchColumnWidthsProvider} from '@components/Search/SearchColumnWidthsC
 import type {SearchColumnType} from '@components/Search/types';
 import {getColumnWidthValue} from '@components/Table/columnResize/columnWidthExpressions';
 
+import useTheme from '@hooks/useTheme';
+
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
@@ -58,7 +60,7 @@ describe('pinned columns', () => {
         // When a row asks for its group and error line style
         const {split, lineStyle} = renderHook(() => ({
             split: usePinnedColumnSplit({columns: [MERCHANT, DATE], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: true, columnStyleOptions: {}}),
-            lineStyle: usePinnedLineStyle(ROW_PADDING),
+            lineStyle: usePinnedLineStyle(ROW_PADDING, false),
         })).result.current;
 
         // Then nothing is grouped, so it renders as before
@@ -90,7 +92,7 @@ describe('pinned columns', () => {
             [MERCHANT],
             () => ({
                 split: usePinnedColumnSplit({columns: [MERCHANT, DATE], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: true, columnStyleOptions: {}}),
-                lineStyle: usePinnedLineStyle(ROW_PADDING),
+                lineStyle: usePinnedLineStyle(ROW_PADDING, false),
             }),
             {
                 isScrollingBothAxes: false,
@@ -105,10 +107,24 @@ describe('pinned columns', () => {
     it("keeps a row's error line where it rests and ends it where the pinned group does", () => {
         // Given a pinned column (design cuts error lines at the group)
         // When a row asks for its error line style
-        const lineStyle = renderWithLeftPins([DATE], () => usePinnedLineStyle(ROW_PADDING));
+        const lineStyle = renderWithLeftPins([DATE], () => usePinnedLineStyle(ROW_PADDING, false));
 
         // Then the line starts after the padding and ends at the group's border
         expect(lineStyle).toMatchObject({position: 'sticky', left: ROW_PADDING, width: `calc(var(${PINNED_LINE_WIDTH_VARIABLE}) - ${ROW_PADDING}px)`, borderRightWidth: 1});
+    });
+
+    it("keeps the error line's border visible on a selected row", () => {
+        // Given a pinned column, whose default border has the selected row's background color
+        // When an unselected and a selected row ask for their error line style
+        const {unselected, selected, theme} = renderWithLeftPins([DATE], () => ({
+            unselected: usePinnedLineStyle(ROW_PADDING, false),
+            selected: usePinnedLineStyle(ROW_PADDING, true),
+            theme: useTheme(),
+        }));
+
+        // Then only the selected row's border switches to the selected border color, like the group's, so it doesn't blend into the background
+        expect(unselected?.borderColor).toBe(theme.border);
+        expect(selected?.borderColor).toBe(theme.borderSelected);
     });
 
     it('sizes the group from its columns, so a growing pinned column keeps the width it has without the group', () => {

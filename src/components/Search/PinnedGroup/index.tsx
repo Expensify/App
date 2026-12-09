@@ -37,7 +37,7 @@ function getPinnedShadowStyle(shadow: string, transition: string | undefined): R
     };
 }
 
-function PinnedGroup({edgeInset, style, children}: PinnedGroupProps) {
+function PinnedGroup({edgeInset, isSelected, style, children}: PinnedGroupProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const theme = useTheme();
@@ -59,7 +59,7 @@ function PinnedGroup({edgeInset, style, children}: PinnedGroupProps) {
             {/* Right border, shown as soon as a column is pinned. Before the cells, so the last pinned column's resize line draws over it. */}
             <View
                 aria-hidden
-                style={[StyleSheet.absoluteFill, styles.pointerEventsNone, styles.borderRight]}
+                style={[StyleSheet.absoluteFill, styles.pointerEventsNone, StyleUtils.getSelectedBorderRightStyle(isSelected)]}
             />
             {children}
             <div

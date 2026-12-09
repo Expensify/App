@@ -1,5 +1,5 @@
 /** Left-pinned Spend columns and how rows group them. */
-import useThemeStyles from '@hooks/useThemeStyles';
+import useStyleUtils from '@hooks/useStyleUtils';
 
 import {NO_PINNED_COLUMNS} from '@libs/SearchPinnedColumnsUtils';
 
@@ -115,11 +115,12 @@ function usePinnedColumnSplit<Column>({columns, getColumnName, edgeInset, hasChe
  * Error line style while pins hold, else `undefined`. Ends at the group's edge with its border.
  *
  * @param rowPaddingHorizontal Row padding, the same `edgeInset` the row's group covers.
+ * @param isSelected Row is selected, so the border matches the group's.
  */
-function usePinnedLineStyle(rowPaddingHorizontal: number): ViewStyle | undefined {
-    const styles = useThemeStyles();
+function usePinnedLineStyle(rowPaddingHorizontal: number, isSelected: boolean): ViewStyle | undefined {
+    const StyleUtils = useStyleUtils();
     const shouldHoldPins = useShouldHoldPins();
-    return shouldHoldPins ? {...getPinnedLineStyle(rowPaddingHorizontal), ...styles.borderRight} : undefined;
+    return shouldHoldPins ? {...getPinnedLineStyle(rowPaddingHorizontal), ...StyleUtils.getSelectedBorderRightStyle(isSelected)} : undefined;
 }
 
 function usePinnedGroupBackground(): ColorValue | undefined {

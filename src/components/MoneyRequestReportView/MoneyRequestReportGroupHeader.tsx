@@ -91,7 +91,7 @@ function MoneyRequestReportGroupHeader({
               styles.pv2,
               styles.ph3,
               styles.borderBottom,
-              isSelected && {borderColor: theme.buttonHoveredBG},
+              isSelected && {borderColor: theme.borderSelected},
           ]
         : [styles.ph4, styles.pv3, styles.borderBottom];
 
