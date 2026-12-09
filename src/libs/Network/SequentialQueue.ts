@@ -1000,17 +1000,21 @@ function getCurrentRequest(): Promise<void> {
  * Skipped while offline, where the queue can't run and push()/flush() open the gate for the same reason.
  */
 async function waitForIdle(): Promise<unknown> {
-    await waitForDeferredWrites();
+    while (deferredWriteClaims > 0 && !isOfflineNetwork()) {
+        Log.info('[SequentialQueue] READ is waiting on a deferred write', false, {claims: deferredWriteClaims});
+        // The waits are deliberately sequential, each one re-checks the claim count and the
+        // network, so going offline releases READs and coming back re-parks them.
+        // eslint-disable-next-line no-await-in-loop
+        await Promise.race([deferredWritesLanded, whenNetworkStateChanges()]);
+    }
 
     // Read after the wait, the deferred write's push() has re-closed the gate by now.
     return isReadyPromise;
 }
 
+// The same wait as the start of waitForIdle(), without its log line, which the real wait already writes.
 async function waitForDeferredWrites() {
     while (deferredWriteClaims > 0 && !isOfflineNetwork()) {
-        Log.info('[SequentialQueue] READ is waiting on a deferred write', false, {claims: deferredWriteClaims});
-        // The waits are deliberately sequential, each one re-checks the claim count and the
-        // network, so going offline releases READs and coming back re-parks them.
         // eslint-disable-next-line no-await-in-loop
         await Promise.race([deferredWritesLanded, whenNetworkStateChanges()]);
     }

@@ -371,3 +371,18 @@ describe('SequentialQueue.waitForSkippableWrites', () => {
         expect(skippable.hasResolved).toBe(true);
     });
 });
+
+describe('SequentialQueue.waitForIdle', () => {
+    it('does not hold a READ for a write pushed right after it', async () => {
+        // Given a network that keeps every write in flight
+        mockFetch.pause();
+
+        // When a READ checks the gate and a write is pushed on the next line
+        const idle = trackIdle();
+        SequentialQueue.push(blockingWrite);
+        await waitForBatchedUpdates();
+
+        // Then the READ goes without waiting for that write, because it was made first
+        expect(idle.hasResolved).toBe(true);
+    });
+});
