@@ -3,6 +3,7 @@
  * Extracted from PolicyUtils/index.ts to keep that file smaller.
  */
 import {getAccountIDsByLogins} from '@libs/PersonalDetailsUtils';
+import {getPolicyReimburserEmail} from '@libs/PolicyPaymentUtils';
 
 import CONST from '@src/CONST';
 import type {BankAccountList, OnyxInputOrEntry, Policy} from '@src/types/onyx';
@@ -31,7 +32,7 @@ function getReimburserEmail(policy: OnyxEntry<Policy>): string | undefined {
         return undefined;
     }
 
-    return policy.reimburser ?? policy.achAccount?.reimburser ?? (isManualReimbursement ? policy.owner : undefined);
+    return getPolicyReimburserEmail(policy) ?? (isManualReimbursement ? policy.owner : undefined);
 }
 
 /**

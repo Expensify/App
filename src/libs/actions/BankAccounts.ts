@@ -144,7 +144,8 @@ function createWithdrawalABAAccount(parameters: CreateWithdrawalABAAccountParams
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM,
-                value: {isLoading: false, isSuccess: false, errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
+                // Key 0 so a server-sent error always sorts newer than this fallback, even with device clock skew
+                value: {isLoading: false, isSuccess: false, errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage', 0)},
             },
         ],
     };
@@ -1462,7 +1463,13 @@ function createWiseBankAccount(country: string, currency: string | undefined, in
         parameters.confirmVerificationOfPayee = true;
     }
     const onyxData: AnyOnyxData = {
-        optimisticData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM, value: {isLoading: true, isSuccess: null, errors: null, errorFields: null}}],
+        optimisticData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM,
+                value: {isLoading: true, isSuccess: null, errors: null, errorFields: null, verificationOfPayee: null},
+            },
+        ],
         successData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM, value: {isSuccess: true}}],
         failureData: [
             {
@@ -1488,7 +1495,11 @@ function clearWiseBankAccountFieldsKeepingCountry(country: string) {
 
 /** Drops the result of the last submit, so the next visit opens on the form instead of the success screen */
 function clearWiseBankAccountForm() {
-    Onyx.merge(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM, {isSuccess: null, errors: null, errorFields: null});
+    Onyx.merge(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM, {isSuccess: null, errors: null, errorFields: null, verificationOfPayee: null});
+}
+
+function saveWiseNameCheckedAnswers(answers: string) {
+    Onyx.merge(ONYXKEYS.RAM_ONLY_WISE_BANK_ACCOUNT_FIELDS, {nameCheckedAnswers: answers});
 }
 
 function clearReimbursementAccountBankCreation() {
@@ -2044,16 +2055,6 @@ function shareBankAccountAndSetPayer(bankAccountID: number, shareeAccountID: num
     API.write(WRITE_COMMANDS.SHARE_BANK_ACCOUNT_AND_UPDATE_POLICY_REIMBURSER, parameters, onyxData);
 }
 
-/**
- * Get bank account from bankAccountID
- */
-function getBankAccountFromID(bankAccountID: number | undefined) {
-    if (!bankAccountID) {
-        return undefined;
-    }
-    return bankAccountList?.[bankAccountID];
-}
-
 function openBankAccountSharePage() {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.IS_LOADING_SHARE_BANK_ACCOUNTS>> = [
         {
@@ -2256,6 +2257,7 @@ export {
     createCorpayBankAccountForWalletFlow,
     getCorpayOnboardingFields,
     saveCorpayOnboardingCompanyDetails,
+    saveWiseNameCheckedAnswers,
     unshareBankAccount,
     clearUnshareBankAccountErrors,
     updateBankAccountName,
@@ -2281,7 +2283,6 @@ export {
     sendReminderForCorpaySignerInformation,
     clearPersonalBankAccountErrors,
     clearReimbursementAccountSendReminderForCorpaySignerInformation,
-    getBankAccountFromID,
     openBankAccountSharePage,
     clearShareBankAccountErrors,
     updatePersonalBankAccountInfo,

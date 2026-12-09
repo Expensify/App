@@ -53,7 +53,6 @@ export type {WorkspaceTagForm} from './WorkspaceTagForm';
 export type {WorkspaceNewTaxForm} from './WorkspaceNewTaxForm';
 export type {WorkspaceSubmissionFrequencyForm} from './WorkspaceSubmissionFrequencyForm';
 export type {WorkspaceTaxNameForm} from './WorkspaceTaxNameForm';
-export type {WorkspaceTaxValueForm} from './WorkspaceTaxValueForm';
 export type {WorkspaceTaxCustomName} from './WorkspaceTaxCustomName';
 export type {WorkspaceTaxCodeForm} from './WorkspaceTaxCodeForm';
 export type {WorkspaceInvoicesCompanyNameForm} from './WorkspaceInvoicesCompanyNameForm';

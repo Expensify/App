@@ -25,6 +25,19 @@ function hasCustomCategories(policyCategories: OnyxEntry<PolicyCategories>): boo
 }
 
 /**
+ * Checks if the user has set up the policy categories, either by adding a custom category or by disabling one.
+ * Workspaces are created with every default category enabled, so a disabled category means someone turned it off.
+ */
+function hasSetUpCategories(policyCategories: OnyxEntry<PolicyCategories>): boolean {
+    if (hasCustomCategories(policyCategories)) {
+        return true;
+    }
+
+    // Deleting a category optimistically disables it, so a category pending deletion must not count as one the user disabled.
+    return Object.values(policyCategories ?? {}).some((category) => category && category.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && category.enabled === false);
+}
+
+/**
  * Checks whether a policy max expense amount (e.g. `maxExpenseAmountNoReceipt`) is actually configured.
  *
  * `0` is a valid limit meaning "always required", so a falsy check would wrongly treat an explicit $0.00 as unset.
@@ -63,18 +76,10 @@ function hasConfiguredRules(policy: OnyxEntry<Policy>, policyCategories: PolicyC
     if (!!policy.maxExpenseAge && policy.maxExpenseAge !== CONST.DISABLED_MAX_EXPENSE_VALUE && policy.maxExpenseAge !== CONST.POLICY.DEFAULT_MAX_EXPENSE_AGE) {
         return true;
     }
-    if (
-        !!policy.maxExpenseAmountNoReceipt &&
-        policy.maxExpenseAmountNoReceipt !== CONST.DISABLED_MAX_EXPENSE_VALUE &&
-        policy.maxExpenseAmountNoReceipt !== CONST.POLICY.DEFAULT_MAX_AMOUNT_NO_RECEIPT
-    ) {
+    if (isMaxExpenseAmountSet(policy.maxExpenseAmountNoReceipt) && policy.maxExpenseAmountNoReceipt !== CONST.POLICY.DEFAULT_MAX_AMOUNT_NO_RECEIPT) {
         return true;
     }
-    if (
-        !!policy.maxExpenseAmountNoItemizedReceipt &&
-        policy.maxExpenseAmountNoItemizedReceipt !== CONST.DISABLED_MAX_EXPENSE_VALUE &&
-        policy.maxExpenseAmountNoItemizedReceipt !== CONST.POLICY.DEFAULT_MAX_AMOUNT_NO_ITEMIZED_RECEIPT
-    ) {
+    if (isMaxExpenseAmountSet(policy.maxExpenseAmountNoItemizedReceipt) && policy.maxExpenseAmountNoItemizedReceipt !== CONST.POLICY.DEFAULT_MAX_AMOUNT_NO_ITEMIZED_RECEIPT) {
         return true;
     }
 
@@ -144,4 +149,4 @@ function getRulesDocumentSourceURL(rulesDocumentURL: string | undefined, policyI
     );
 }
 
-export {hasCustomCategories, isMaxExpenseAmountSet, hasConfiguredRules, getTagApproverRule, getRulesDocumentSourceURL};
+export {hasCustomCategories, hasSetUpCategories, isMaxExpenseAmountSet, hasConfiguredRules, getTagApproverRule, getRulesDocumentSourceURL};

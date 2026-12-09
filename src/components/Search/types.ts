@@ -6,7 +6,8 @@ import type {SearchKey} from '@libs/SearchKeyUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchSuggestionUtils';
 
 import type CONST from '@src/CONST';
-import type {Report, ReportAction, Rule, SearchResults, Transaction, TransactionViolation} from '@src/types/onyx';
+import type {TranslationPaths} from '@src/languages/types';
+import type {Report, ReportAction, SearchResults, Transaction, TransactionViolation} from '@src/types/onyx';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 import type IconAsset from '@src/types/utils/IconAsset';
 
@@ -37,6 +38,12 @@ import type {
     TransactionYearGroupListItemType,
 } from './SearchList/ListItem/types';
 
+/** A header check that covers a selected transaction through a group other than the one it is stored under */
+type OtherGroupCheck = {
+    /** The group-by count at the header check, lowered if that count falls. A rise past it means a new expense joined. */
+    claimedGroupCount?: number;
+};
+
 /** Model of the selected transaction */
 type SelectedTransactionInfo = {
     /** The transaction itself */
@@ -56,9 +63,6 @@ type SelectedTransactionInfo = {
 
     /** If the transaction has been splitted */
     hasBeenSplit: boolean;
-
-    /** If the transaction can be moved to other report */
-    canChangeReport: boolean;
 
     /** Whether the transaction is currently held */
     isHeld: boolean;
@@ -111,6 +115,12 @@ type SelectedTransactionInfo = {
 
     /** Whether the transaction was selected through its group header */
     isSelectedViaGroup?: boolean;
+
+    /**
+     * Other groups whose header check also covers the transaction, each with the group-by count it was checked at, when one expense can sit in several
+     * groups (as with violations). `groupKey` stays the group the row is stored under, so loading or unchecking another group changes only that group's check.
+     */
+    otherGroupChecks?: Record<string, OtherGroupCheck>;
 
     /** Whether every transaction in the group is selected. Only a fully loaded group earns it, and a partly loaded one can only keep it. */
     isEntireGroupSelected?: boolean;
@@ -178,6 +188,12 @@ type BulkPaySelectionData = {
 
 type SortOrder = ValueOf<typeof CONST.SEARCH.SORT_ORDER>;
 type SearchColumnType = ValueOf<typeof CONST.SEARCH.TABLE_COLUMNS>;
+
+/** A row child that isn't a data column: the selection checkbox before the columns, or the arrow after them. */
+type SearchTableRowSlot = ValueOf<typeof CONST.SEARCH.TABLE_ROW_SLOTS>;
+
+/** Everything a Search table row lays out in order, so the table can be sized to exactly what its rows render. */
+type SearchTableColumn = SearchColumnType | SearchTableRowSlot;
 type SearchSortBy = SearchColumnType | ValueOf<typeof CONST.SEARCH.SORT_BY_COLUMNS>;
 type ExpenseSearchStatus = ValueOf<typeof CONST.SEARCH.STATUS.EXPENSE>;
 type ExpenseReportSearchStatus = ValueOf<typeof CONST.SEARCH.STATUS.EXPENSE_REPORT>;
@@ -196,6 +212,16 @@ type SearchChartCountDimension = ValueOf<typeof CONST.SEARCH.CHART_COUNT_DIMENSI
 // PieChart is not implemented so we exclude it here to prevent TypeScript errors in `SearchChartView.tsx`.
 type ChartView = Exclude<SearchView, 'table'>;
 type TableColumnSize = ValueOf<typeof CONST.SEARCH.TABLE_COLUMN_SIZES>;
+
+/** A table column's heading: its label or icon, and how it sorts. */
+type SearchColumnConfig = {
+    columnName: SearchColumnType;
+    translationKey: TranslationPaths | undefined;
+    icon?: IconAsset;
+    isColumnSortable: boolean;
+    sortColumnName?: SearchSortBy;
+    canEdit?: boolean;
+};
 type SearchDatePreset = ValueOf<typeof CONST.SEARCH.DATE_PRESETS>;
 type SearchWithdrawalType = ValueOf<typeof CONST.SEARCH.WITHDRAWAL_TYPE>;
 type SearchWithdrawalStatus = Array<ValueOf<typeof CONST.SEARCH.SETTLEMENT_STATUS>>;
@@ -240,8 +266,6 @@ type SearchResultsContextValue = {
     currentSearchResults: SearchResults | undefined;
     currentSearchTransactionsByReportID: Map<string, Transaction[]>;
     currentSearchViolations: OnyxCollection<TransactionViolation[]>;
-    /** The policy approval workflow rules, read once for the screen so rows don't each subscribe to every rule */
-    approvalWorkflowRules: OnyxCollection<Rule>;
     /** Whether we're on a main to-do search and should use live Onyx data instead of snapshots */
     shouldUseLiveData: boolean;
     sortedReportIDs: ReadonlyArray<string | undefined>;
@@ -414,8 +438,6 @@ type SearchAmountFilterKeys =
 type SearchAmountValues = Partial<Record<ValueOf<typeof CONST.SEARCH.AMOUNT_MODIFIERS>, string>>;
 
 type UserFriendlyKey = ValueOf<typeof CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS>;
-type UserFriendlyValue = ValueOf<typeof CONST.SEARCH.SEARCH_USER_FRIENDLY_VALUES_MAP>;
-
 type QueryFilterKey = SyntaxFilterKey | ReportFieldTextKey;
 type QueryFilters = Array<{
     key: QueryFilterKey;
@@ -559,9 +581,12 @@ type SearchFilterCommonProps<T> = {
 };
 
 export type {
+    OtherGroupCheck,
     SelectedTransactionInfo,
     SelectedTransactions,
     SearchColumnType,
+    SearchTableColumn,
+    SearchTableRowSlot,
     SearchSortBy,
     SearchDateFilterKeys,
     SearchDateKey,
@@ -601,6 +626,7 @@ export type {
     SearchAutocompleteQueryRange,
     SearchParams,
     TableColumnSize,
+    SearchColumnConfig,
     SearchGroupBy,
     SearchView,
     SearchFooterCount,
@@ -612,7 +638,6 @@ export type {
     SearchWithdrawalType,
     SearchWithdrawalStatus,
     SearchPaidStatus,
-    UserFriendlyValue,
     SelectedReports,
     SearchTextFilterKeys,
     BankAccountMenuItem,
