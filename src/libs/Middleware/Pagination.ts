@@ -4,9 +4,8 @@ import {isRecord} from '@libs/ObjectUtils';
 import {mergeAndSortContinuousPages, mergePagesByIDOverlap} from '@libs/PaginationUtils';
 
 import CONST from '@src/CONST';
-import type {OnyxCollectionKey, OnyxPagesKey, OnyxValues} from '@src/ONYXKEYS';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Request} from '@src/types/onyx';
+import type {ReportAction, ReportActions, Request} from '@src/types/onyx';
 import type Pages from '@src/types/onyx/Pages';
 import type {AnyOnyxUpdate, PaginatedRequest} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
@@ -18,19 +17,18 @@ import Onyx from 'react-native-onyx';
 
 import type Middleware from './types';
 
-type PagedResource<TResourceKey extends OnyxCollectionKey> = OnyxValues[TResourceKey] extends Record<string, infer TResource> ? TResource : never;
+type ReportActionsCollectionKey = typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS;
+type ReportActionsPagesKey = typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES;
 
-// Simplified type for paginated resource collections to avoid complex union type errors
-type PaginatedResourceCollection = Record<string, unknown>;
-
-type PaginationCommonConfig<TResourceKey extends OnyxCollectionKey = OnyxCollectionKey, TPageKey extends OnyxPagesKey = OnyxPagesKey> = {
-    resourceCollectionKey: TResourceKey;
-    pageCollectionKey: TPageKey;
-    sortItems: (items: OnyxValues[TResourceKey], reportID: string) => Array<PagedResource<TResourceKey>>;
-    getItemID: (item: PagedResource<TResourceKey>) => string;
+// Report actions are the only paginated resource (see registerReportActionsPagination), so the config is typed for them
+type PaginationCommonConfig = {
+    resourceCollectionKey: ReportActionsCollectionKey;
+    pageCollectionKey: ReportActionsPagesKey;
+    sortItems: (items: ReportActions, reportID: string) => ReportAction[];
+    getItemID: (item: ReportAction) => string;
 };
 
-type PaginationConfig<TResourceKey extends OnyxCollectionKey, TPageKey extends OnyxPagesKey> = PaginationCommonConfig<TResourceKey, TPageKey> & {
+type PaginationConfig = PaginationCommonConfig & {
     initialCommand: ApiCommand;
     previousCommand: ApiCommand;
     nextCommand: ApiCommand;
@@ -46,35 +44,34 @@ type PaginationConfigMapValue = PaginationCommonConfig & {
 const paginationConfigs = new Map<string, PaginationConfigMapValue>();
 
 // Local cache of paginated Onyx resources
-const resources = new Map<OnyxCollectionKey, OnyxCollection<OnyxValues[OnyxCollectionKey]>>();
+const resources = new Map<ReportActionsCollectionKey, OnyxCollection<ReportActions>>();
 
 // Local cache of Onyx pages objects
-const pages = new Map<OnyxPagesKey, OnyxCollection<OnyxValues[OnyxPagesKey]>>();
+const pages = new Map<ReportActionsPagesKey, OnyxCollection<Pages>>();
 
-function registerPaginationConfig<TResourceKey extends OnyxCollectionKey, TPageKey extends OnyxPagesKey>({
+function registerPaginationConfig({
     initialCommand,
     previousCommand,
     nextCommand,
     additionalReadyPromise = Promise.resolve(),
     ...config
-}: PaginationConfig<TResourceKey, TPageKey>): Promise<void> {
+}: PaginationConfig): Promise<void> {
     const resourceSnapshot = Promise.withResolvers<void>();
     const pageSnapshot = Promise.withResolvers<void>();
     const readyPromise = Promise.all([resourceSnapshot.promise, pageSnapshot.promise, additionalReadyPromise]).then(() => undefined);
 
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- one map holds every paginated resource's config, so each config's resource type is dropped; processResponse only passes sortItems and getItemID items of that same resource
-    const commonConfig = {...config, readyPromise} as unknown as Omit<PaginationConfigMapValue, 'type'>;
+    const commonConfig = {...config, readyPromise};
     paginationConfigs.set(initialCommand, {...commonConfig, type: 'initial'});
     paginationConfigs.set(previousCommand, {...commonConfig, type: 'previous'});
     paginationConfigs.set(nextCommand, {...commonConfig, type: 'next'});
-    Onyx.connectWithoutView<OnyxCollectionKey>({
+    Onyx.connectWithoutView<ReportActionsCollectionKey>({
         key: config.resourceCollectionKey,
         callback: (data) => {
             resources.set(config.resourceCollectionKey, data);
             resourceSnapshot.resolve();
         },
     });
-    Onyx.connectWithoutView<OnyxPagesKey>({
+    Onyx.connectWithoutView<ReportActionsPagesKey>({
         key: config.pageCollectionKey,
         callback: (data) => {
             pages.set(config.pageCollectionKey, data);
@@ -102,7 +99,8 @@ function processResponse<TKey extends OnyxKey>(requestResponse: Promise<Response
 
         // Create a new page based on the response
         const pageValue = response.onyxData.find((data) => data.key === resourceKey)?.value;
-        const pageItems: PaginatedResourceCollection = isRecord(pageValue) ? pageValue : {};
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the response value for a report actions key is the server's report actions, and checking each action would need a decoder
+        const pageItems = (isRecord(pageValue) ? pageValue : {}) as ReportActions;
         const sortedPageItems = sortItems(pageItems, resourceID);
         if (sortedPageItems.length === 0) {
             // Must have at least 1 action to create a page.
@@ -122,7 +120,7 @@ function processResponse<TKey extends OnyxKey>(requestResponse: Promise<Response
 
         const resourceCollections = resources.get(resourceCollectionKey) ?? {};
         const existingResource = resourceCollections[resourceKey];
-        const existingItems: PaginatedResourceCollection = isRecord(existingResource) ? existingResource : {};
+        const existingItems: ReportActions = isRecord(existingResource) ? existingResource : {};
         const allItems = fastMerge(existingItems, pageItems, true);
         const sortedAllItems = sortItems(allItems, resourceID);
 
