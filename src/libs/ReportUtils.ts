@@ -162,6 +162,7 @@ import {
     getPolicyByCustomUnitID,
     getPolicyRole,
     canAdminPayReport,
+    getReimburserEmail,
     getReimbursementChoice,
     getRuleApprovers,
     getSubmitToAccountID,
@@ -3213,7 +3214,7 @@ function isPayer(
             return false;
         }
 
-        const reimburserEmail = policy?.reimburser ?? policy?.achAccount?.reimburser ?? (isManualReimbursement ? policy?.owner : '');
+        const reimburserEmail = getReimburserEmail(policy ?? undefined);
 
         // No designated reimburser means any workspace admin can pay.
         if (!reimburserEmail) {
@@ -16002,7 +16003,12 @@ function selectFilteredReportActionsForReports(
 ): Record<string, ReportAction[]> {
     const result: Record<string, ReportAction[]> = {};
     for (const reportActionsKey of reportActionsKeys) {
-        result[reportActionsKey] = Object.values(reportActions?.[reportActionsKey] ?? {}).filter(isSearchRelevantReportAction);
+        const actionsGroup = reportActions?.[reportActionsKey];
+        // Leave out reports with no live actions, like selectFilteredReportActions does, so Search falls back to the snapshot's actions
+        if (!actionsGroup) {
+            continue;
+        }
+        result[reportActionsKey] = Object.values(actionsGroup).filter(isSearchRelevantReportAction);
     }
     return result;
 }

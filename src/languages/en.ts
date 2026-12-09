@@ -2793,6 +2793,7 @@ const translations = {
             validateSecondaryLogin: 'Incorrect or invalid security code. Please try again or request a new code.',
             deleteContactMethod: 'Failed to delete contact method. Please reach out to Concierge for help.',
             setDefaultContactMethod: 'Failed to set a new default contact method. Please reach out to Concierge for help.',
+            setAlertContactMethod: 'Error updating contact method. Please try again.',
             addContactMethod: 'Failed to add this contact method. Please reach out to Concierge for help.',
             enteredMethodIsAlreadySubmitted: 'This contact method already exists',
             passwordRequired: 'password required.',
@@ -2800,6 +2801,16 @@ const translations = {
             invalidContactMethod: 'Invalid contact method',
         },
         newContactMethod: 'New contact method',
+        yourContactMethods: 'Your contact methods',
+        // @context Badge on the contact method that gets time-sensitive alerts. Alerts are a subset of notifications, so translate “alerts” and “notifications” with different words, and use the same word for “alerts” in every string about them.
+        alerts: 'Alerts',
+        usedForNotifications: 'Used for notifications',
+        // @context Alerts are a subset of notifications, so translate “alerts” and “notifications” with different words, and use the same word for “alerts” in every string about them.
+        usedForAlerts: `Used for <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">time-sensitive alerts</a>`,
+        // @context Alerts are a subset of notifications, so translate “alerts” and “notifications” with different words, and use the same word for “alerts” in every string about them.
+        usedForNotificationsAndAlerts: `Used for notifications and <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">time-sensitive alerts</a>`,
+        // @context Menu item that makes this contact method get time-sensitive alerts. Alerts are a subset of notifications, so translate “alerts” and “notifications” with different words, and use the same word for “alerts” in every string about them.
+        useForAlerts: 'Use for alerts',
         goBackContactMethods: 'Go back to contact methods',
         integrationServerLogin: {
             title: 'Integrations',
@@ -4984,6 +4995,9 @@ const translations = {
             willClearOn: (date: string) => `Vacation delegate will clear on ${date}`,
             until: (date: string) => `Until ${date}`,
             removeDelegate: 'Remove vacation delegate',
+            unsupportedTimezone: "A clear date can't be set because the profile timezone isn't recognized. Update the timezone in Profile and try again.",
+            unsupportedMemberTimezone:
+                "A clear date can't be set because this member's profile timezone isn't recognized. Ask them to update the timezone in their Profile, or remove the clear date.",
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}, completed`,
@@ -11938,6 +11952,7 @@ const translations = {
             approve: 'Needs approval',
             pay: 'Ready to pay',
             accounting: 'Accounting',
+            monthEndClose: 'Month end close',
             export: 'Awaiting export',
             unapprovedCash: 'Cash accruals',
             unapprovedCard: 'Card accruals',
