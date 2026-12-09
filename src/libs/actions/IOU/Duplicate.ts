@@ -30,14 +30,17 @@ import {
     isArchivedReport,
     isExpenseReport,
 } from '@libs/ReportUtils';
+import {isTransactionEntry} from '@libs/SearchUIUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
 import {
     getAmount,
+    getAttendees,
     getConvertedAmount,
     getCurrency,
     getReimbursable,
     getRequestType,
     getTransactionType,
+    getWaypoints,
     hasCustomUnitOutOfPolicyViolation,
     isDistanceRequest,
     isExpenseSplit,
@@ -57,8 +60,9 @@ import {createNewReport} from '@userActions/Report';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
-import type {Attendee, Participant} from '@src/types/onyx/IOU';
+import type {Participant} from '@src/types/onyx/IOU';
 import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
+import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 import type {TransactionCustomUnit, WaypointCollection} from '@src/types/onyx/Transaction';
 
 import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
@@ -217,12 +221,11 @@ function buildOptimisticTransactionData({
     };
 }
 
-function buildFailureTransactionData(transactionID: string | undefined, originalSelectedTransaction: OnyxEntry<OnyxTypes.Transaction>): OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION> {
+function buildFailureTransactionData(transactionID: string, originalSelectedTransaction: OnyxTypes.Transaction): OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION> {
     return {
         onyxMethod: Onyx.METHOD.MERGE,
         key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
-        // eslint-disable-next-line @typescript-eslint/non-nullable-type-assertion-style
-        value: originalSelectedTransaction as OnyxTypes.Transaction,
+        value: originalSelectedTransaction,
     };
 }
 
@@ -686,7 +689,7 @@ function buildDuplicateTransactionParams(
     const {linkedTrackedExpenseReportAction, ...transactionWithoutLinkedAction} = transaction;
     const isManualDistanceDuplicate = shouldDuplicateAsManualDistance(transaction, shouldDuplicateSelfDMExpense);
     const shouldKeepWaypoints = !isExpenseSplit(transaction) && !isManualDistanceDuplicate;
-    const waypoints = shouldKeepWaypoints ? (transactionDetails?.waypoints as WaypointCollection | undefined) : undefined;
+    const waypoints = shouldKeepWaypoints ? getWaypoints(transaction) : undefined;
 
     const transactionParams = {
         ...transactionWithoutLinkedAction,
@@ -696,7 +699,7 @@ function buildDuplicateTransactionParams(
         convertedAmount: undefined,
         originalAmount: undefined,
         actionableWhisperReportActionID: undefined,
-        attendees: transactionDetails?.attendees as Attendee[] | undefined,
+        attendees: getAttendees(transaction),
         comment: Parser.htmlToMarkdown(transactionDetails?.comment ?? '', {accountIDToName}),
         created: format(new Date(), CONST.DATE.FNS_FORMAT_STRING),
         customUnitRateID: transaction.comment?.customUnit?.customUnitRateID,
@@ -1567,7 +1570,7 @@ type BulkDuplicateReportsParams = {
     selectedReports: SelectedReports[];
     allReports: NonNullable<OnyxCollection<OnyxTypes.Report>>;
     allTransactions: OnyxCollection<OnyxTypes.Transaction>;
-    searchData: Record<string, unknown> | undefined;
+    searchData: SearchResultDataType | undefined;
     allPolicies: OnyxCollection<OnyxTypes.Policy>;
     allPolicyCategories: OnyxCollection<OnyxTypes.PolicyCategories>;
     allPolicyTags: OnyxCollection<OnyxTypes.PolicyTagLists>;
@@ -1632,10 +1635,10 @@ async function bulkDuplicateReports({
 
     const allTransactionSources = Object.values(allTransactions ?? {}).filter((transaction): transaction is OnyxTypes.Transaction => !!transaction);
     if (searchData) {
-        for (const [key, value] of Object.entries(searchData)) {
-            if (key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION) && value && typeof value === 'object' && 'transactionID' in value) {
-                const txn = value as OnyxTypes.Transaction;
-                if (!allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${txn.transactionID}`]) {
+        for (const key of Object.keys(searchData)) {
+            if (isTransactionEntry(key)) {
+                const txn = searchData[key];
+                if (txn?.transactionID && !allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${txn.transactionID}`]) {
                     allTransactionSources.push(txn);
                 }
             }
@@ -1660,9 +1663,9 @@ async function bulkDuplicateReports({
             continue;
         }
 
-        const snapshotReport = searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] as OnyxTypes.Report | undefined;
+        const snapshotReport = searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
         const onyxReport = allReports[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
-        const report = snapshotReport ?? onyxReport ?? (selectedReport as OnyxTypes.Report);
+        const report: OnyxTypes.Report = snapshotReport ?? onyxReport ?? {...selectedReport, reportID};
 
         const reportTransactions = transactionsByReportID.get(reportID) ?? [];
 
@@ -1690,7 +1693,7 @@ async function bulkDuplicateReports({
         const isSourcePolicyValid = !!reportPolicy && isPolicyAccessible(reportPolicy, currentUserLogin) && canCreateExpensesOnPolicy(reportPolicy, currentUserLogin);
         const chatReportID = report.chatReportID ?? report.parentReportID;
         const chatReport = chatReportID
-            ? ((searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`] as OnyxTypes.Report | undefined) ?? allReports[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`])
+            ? (searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`] ?? allReports[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`])
             : undefined;
         const useSourcePolicy = isSourcePolicyValid && !!chatReport;
         const targetPolicy = useSourcePolicy ? reportPolicy : defaultExpensePolicy;

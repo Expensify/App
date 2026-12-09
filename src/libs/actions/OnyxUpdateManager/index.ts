@@ -2,6 +2,7 @@ import {isClientTheLeader} from '@libs/ActiveClientManager';
 import Log from '@libs/Log';
 import {setAuthToken} from '@libs/Network/NetworkStore';
 import {getCurrentRequest, registerPauseWatchdogEscalation, unpause as unpauseSequentialQueue} from '@libs/Network/SequentialQueue';
+import {isRecord} from '@libs/ObjectUtils';
 
 import {finalReconnectAppAfterActivatingReliableUpdates, getMissingOnyxUpdates, reconnectApp, reconnectAppWithSideEffects} from '@userActions/App';
 import {getEffectiveLastUpdateID, getPersistedLastUpdateID} from '@userActions/OnyxUpdates';
@@ -12,7 +13,7 @@ import updateSessionAuthTokens from '@userActions/Session/updateSessionAuthToken
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {OnyxUpdatesFromServer, Session} from '@src/types/onyx';
+import type {OnyxUpdatesFromServer} from '@src/types/onyx';
 import {isValidOnyxUpdateFromServer} from '@src/types/onyx/OnyxUpdatesFromServer';
 
 import type {OnyxEntry, OnyxKey, OnyxUpdate} from 'react-native-onyx';
@@ -365,7 +366,7 @@ function handleMissingOnyxUpdates<TKey extends OnyxKey>(onyxUpdatesFromServer: O
     const shouldFinalizeAndResume = checkIfClientNeedsToBeUpdated();
 
     if (shouldFinalizeAndResume) {
-        return getMissingOnyxUpdatesQueryPromise()?.finally(finalizeUpdatesAndResumeQueue) as Promise<void>;
+        return getMissingOnyxUpdatesQueryPromise()?.finally(finalizeUpdatesAndResumeQueue).then(() => {}) ?? Promise.resolve();
     }
 
     return Promise.resolve();
@@ -376,7 +377,7 @@ function updateAuthTokenIfNecessary<TKey extends OnyxKey>(onyxUpdatesFromServer:
     const onyxUpdates: Array<OnyxUpdate<TKey>> = [];
     if (onyxUpdatesFromServer?.updates) {
         for (const updateEvent of onyxUpdatesFromServer.updates) {
-            onyxUpdates.push(...(updateEvent.data as Array<OnyxUpdate<TKey>>));
+            onyxUpdates.push(...updateEvent.data);
         }
     }
     onyxUpdates.push(...(onyxUpdatesFromServer?.response?.onyxData ?? []));
@@ -387,8 +388,8 @@ function updateAuthTokenIfNecessary<TKey extends OnyxKey>(onyxUpdatesFromServer:
     // If any of the updates changes the authToken, let's update it now
     if (sessionUpdates) {
         for (const sessionUpdate of sessionUpdates) {
-            const session = (sessionUpdate.value ?? {}) as Session;
-            const newAuthToken = session.authToken ?? '';
+            const session: unknown = sessionUpdate.value;
+            const newAuthToken = isRecord(session) && typeof session.authToken === 'string' ? session.authToken : '';
             if (!newAuthToken) {
                 continue;
             }
