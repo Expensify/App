@@ -224,6 +224,18 @@ describe('useAccountingConnectionListings', () => {
         expect(acumatica?.onConnect).toBeUndefined();
     });
 
+    it('should start the COUNT sign-in flow from its card for a workspace in the COUNT beta', () => {
+        // Given a workspace enrolled in the COUNT beta
+        mockEnabledBetas = [CONST.BETAS.COUNT];
+
+        // When the admin presses Connect on the COUNT card
+        findListing(CONST.POLICY.CONNECTIONS.NAME.COUNT)?.onConnect?.();
+
+        // Then the COUNT flow starts right away, because COUNT has no Connect page to open first
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+        expect(mockStartIntegrationFlow).toHaveBeenCalledWith({name: CONST.POLICY.CONNECTIONS.NAME.COUNT, isIntuitEnterpriseSuite: undefined});
+    });
+
     it('should offer Business Central alongside Campfire to a workspace in the Business Central beta', () => {
         // Given a workspace enrolled in the Business Central beta
         mockEnabledBetas = [CONST.BETAS.BUSINESS_CENTRAL];

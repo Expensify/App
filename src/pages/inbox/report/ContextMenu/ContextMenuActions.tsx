@@ -421,6 +421,8 @@ type ContextMenuActionPayload = {
     introSelected: OnyxEntry<IntroSelected>;
     isSelfTourViewed: boolean | undefined;
     hasCompletedGuidedSetupFlow: boolean | undefined;
+    /** The stored onboarding flag (`undefined` when the NVP has no flag), for actions that pass it to openReport so its own fallback still applies */
+    storedHasCompletedGuidedSetupFlow: boolean | undefined;
     personalDetails: OnyxEntry<PersonalDetailsList>;
     isDelegateAccessRestricted?: boolean;
     showDelegateNoAccessModal?: () => void;
@@ -445,6 +447,10 @@ type ContextMenuActionPayload = {
 
     /** Whether the action is shown at the top of its own thread, where some messages show more detail */
     isThreadReportParentAction?: boolean;
+
+    /** Whether the action is shown in the side panel, where threads open in the side panel instead of the main pane */
+    isInSidePanel?: boolean;
+    openSidePanel?: (options?: {reportID?: string}) => void;
 };
 
 type OnPress = (closePopover: boolean, payload: ContextMenuActionPayload, selection?: string, reportID?: string) => void;
@@ -586,26 +592,45 @@ const ContextMenuActions: ContextMenuAction[] = [
             }
             return !isSupportTicket(report) && !isCreatedSupportTicketReportAction(reportAction) && !shouldDisableThread(reportAction, isThreadReportParentAction, isArchivedRoom);
         },
-        onPress: (closePopover, {reportAction, childReport, originalReport, currentUserAccountID, introSelected, isSelfTourViewed, personalDetails, conciergeChat}) => {
+        onPress: (
+            closePopover,
+            {
+                reportAction,
+                childReport,
+                originalReport,
+                currentUserAccountID,
+                introSelected,
+                isSelfTourViewed,
+                storedHasCompletedGuidedSetupFlow,
+                personalDetails,
+                conciergeChat,
+                isInSidePanel,
+                openSidePanel,
+            },
+        ) => {
             const participantsPersonalDetails = getParticipantsPersonalDetails([currentUserAccountID, Number(reportAction.actorAccountID)], personalDetails);
+            const openThread = () => {
+                navigateToAndOpenChildReport(
+                    childReport,
+                    reportAction,
+                    originalReport,
+                    currentUserAccountID,
+                    introSelected,
+                    participantsPersonalDetails,
+                    isSelfTourViewed,
+                    conciergeChat,
+                    storedHasCompletedGuidedSetupFlow,
+                    undefined,
+                    isInSidePanel && openSidePanel ? (threadReportID) => openSidePanel({reportID: threadReportID}) : undefined,
+                );
+            };
             if (closePopover) {
                 hideContextMenu(false, () => {
-                    KeyboardUtils.dismiss().then(() => {
-                        navigateToAndOpenChildReport(
-                            childReport,
-                            reportAction,
-                            originalReport,
-                            currentUserAccountID,
-                            introSelected,
-                            participantsPersonalDetails,
-                            isSelfTourViewed,
-                            conciergeChat,
-                        );
-                    });
+                    KeyboardUtils.dismiss().then(openThread);
                 });
                 return;
             }
-            navigateToAndOpenChildReport(childReport, reportAction, originalReport, currentUserAccountID, introSelected, participantsPersonalDetails, isSelfTourViewed, conciergeChat);
+            openThread();
         },
         getDescription: () => {},
         sentryLabel: CONST.SENTRY_LABEL.CONTEXT_MENU.REPLY_IN_THREAD,
@@ -641,48 +666,56 @@ const ContextMenuActions: ContextMenuAction[] = [
         },
         onPress: (
             closePopover,
-            {reportAction, childReport, originalReport, translate, currentUserPersonalDetails, introSelected, isSelfTourViewed, delegateAccountID, personalDetails, conciergeChat},
+            {
+                reportAction,
+                childReport,
+                originalReport,
+                translate,
+                currentUserPersonalDetails,
+                introSelected,
+                isSelfTourViewed,
+                storedHasCompletedGuidedSetupFlow,
+                delegateAccountID,
+                personalDetails,
+                conciergeChat,
+                isInSidePanel,
+                openSidePanel,
+            },
         ) => {
             if (!originalReport?.reportID) {
                 return;
             }
 
             const participantsPersonalDetails = getParticipantsPersonalDetails([currentUserPersonalDetails.accountID, Number(reportAction?.actorAccountID)], personalDetails);
+            const openExplanation = () => {
+                const threadReportID = explain({
+                    childReport,
+                    originalReport,
+                    reportAction,
+                    translate,
+                    currentUserAccountID: currentUserPersonalDetails.accountID,
+                    introSelected,
+                    conciergeChat,
+                    isSelfTourViewed,
+                    hasCompletedGuidedSetupFlow: storedHasCompletedGuidedSetupFlow,
+                    delegateAccountID,
+                    participantsPersonalDetails,
+                    timezone: currentUserPersonalDetails?.timezone,
+                    shouldNavigateToThread: !isInSidePanel,
+                });
+                if (isInSidePanel && threadReportID) {
+                    openSidePanel?.({reportID: threadReportID});
+                }
+            };
 
             if (closePopover) {
                 hideContextMenu(false, () => {
-                    KeyboardUtils.dismiss().then(() => {
-                        explain({
-                            childReport,
-                            originalReport,
-                            reportAction,
-                            translate,
-                            currentUserAccountID: currentUserPersonalDetails.accountID,
-                            introSelected,
-                            conciergeChat,
-                            isSelfTourViewed,
-                            delegateAccountID,
-                            participantsPersonalDetails,
-                            timezone: currentUserPersonalDetails?.timezone,
-                        });
-                    });
+                    KeyboardUtils.dismiss().then(openExplanation);
                 });
                 return;
             }
 
-            explain({
-                childReport,
-                originalReport,
-                reportAction,
-                translate,
-                currentUserAccountID: currentUserPersonalDetails.accountID,
-                introSelected,
-                conciergeChat,
-                isSelfTourViewed,
-                delegateAccountID,
-                participantsPersonalDetails,
-                timezone: currentUserPersonalDetails?.timezone,
-            });
+            openExplanation();
         },
         getDescription: () => {},
         sentryLabel: CONST.SENTRY_LABEL.CONTEXT_MENU.EXPLAIN,
@@ -735,6 +768,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 reportAction,
                 moneyRequestAction,
                 introSelected,
+                storedHasCompletedGuidedSetupFlow,
                 childReportActions,
                 currentUserAccountID,
                 conciergeChat,
@@ -751,7 +785,17 @@ const ContextMenuActions: ContextMenuAction[] = [
                     const childReportID = reportAction?.childReportID;
                     // The child report shares the policy of the report the action lives in
                     const fullPolicySnapshot = report?.policyID && fullPolicySnapshotLastModified ? {policyID: report.policyID, lastModified: fullPolicySnapshotLastModified} : undefined;
-                    openReport({reportID: childReportID, introSelected, personalDetails, hasReportActions: !!childReportActions, currentUserAccountID, conciergeChat, fullPolicySnapshot});
+                    openReport({
+                        reportID: childReportID,
+                        introSelected,
+                        personalDetails,
+                        hasReportActions: !!childReportActions,
+                        currentUserAccountID,
+                        conciergeChat,
+                        // The stored flag, so openReport keeps its own fallback when the NVP has no flag
+                        hasCompletedGuidedSetupFlow: storedHasCompletedGuidedSetupFlow,
+                        fullPolicySnapshot,
+                    });
                     Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(childReportID));
                 };
                 if (closePopover) {
@@ -798,6 +842,7 @@ const ContextMenuActions: ContextMenuAction[] = [
             currentUserAccountID,
             rules,
             personalDetails,
+            moneyRequestReportActions,
         }) => {
             if (type !== CONST.CONTEXT_MENU_TYPES.REPORT_ACTION || !areHoldRequirementsMet) {
                 return false;
@@ -813,6 +858,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 getLoginByAccountID(moneyRequestReport?.ownerAccountID, personalDetails),
                 // Only canUnholdRequest is read here, and whether an expense can be unheld never depends on the report manager's login, so none is passed.
                 undefined,
+                moneyRequestReportActions,
             ).canUnholdRequest;
         },
         onPress: (
@@ -892,6 +938,7 @@ const ContextMenuActions: ContextMenuAction[] = [
             currentUserAccountID,
             rules,
             personalDetails,
+            moneyRequestReportActions,
         }) => {
             if (type !== CONST.CONTEXT_MENU_TYPES.REPORT_ACTION || !areHoldRequirementsMet) {
                 return false;
@@ -906,6 +953,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 rules,
                 getLoginByAccountID(moneyRequestReport?.ownerAccountID, personalDetails),
                 getLoginByAccountID(moneyRequestReport?.managerID, personalDetails),
+                moneyRequestReportActions,
             ).canHoldRequest;
         },
         onPress: (
