@@ -4,7 +4,7 @@
  *   - closing an RHP over Home does not refetch it
  *   - expense changes do not refetch it, including after closing an RHP
  *   - returning to Home, changing charts or the Spend dashboard filters, and reconnecting still refetch it
- *   - joining a workspace fetches it again
+ *   - joining a workspace or a date range moving at midnight fetches it again
  */
 import {act, renderHook} from '@testing-library/react-native';
 
@@ -318,6 +318,22 @@ describe('useInsightData refresh gating', () => {
             expect.any(String),
             true,
         );
+    });
+
+    it('fetches again when the date range moves at midnight', () => {
+        // Given the chart for This month loaded just before midnight on the month's last day
+        jest.useFakeTimers({doNotFake: ['nextTick', 'setImmediate']});
+        jest.setSystemTime(new Date(2026, 0, 31, 23, 59));
+        const thisMonthFilters: InsightsFilters = {...filters, date: {preset: CONST.SEARCH.DATE_PRESETS.THIS_MONTH}};
+        const {rerender} = renderHook((dashboardFilters: InsightsFilters) => useInsightData(headlineChart, dashboardFilters), {initialProps: thisMonthFilters});
+
+        // When Home renders again after midnight with the same filters
+        jest.setSystemTime(new Date(2026, 1, 1, 0, 1));
+        rerender({...thisMonthFilters});
+
+        // Then Home requests the new month's snapshots, even though its dashboard hash stays the same
+        expect(mockedGetInsights).toHaveBeenCalledTimes(2);
+        jest.useRealTimers();
     });
 
     it('does not refetch for equivalent filters', () => {

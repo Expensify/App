@@ -79,7 +79,7 @@ function useInsightData(chart: InsightsChartSpec, filters: InsightsFilters) {
         getInsights(CONST.INSIGHTS.DASHBOARD.SPEND, hash, query.jsonQuery, query.snapshotHashes, SPEND_DASHBOARD.queryType, rand64(), query.inputQuery, true);
     };
 
-    useTabFocusedRefresh(SCREENS.HOME, [hash, isOffline, policyIDs ?? ''].join('|'), request);
+    useTabFocusedRefresh(SCREENS.HOME, [hash, query?.snapshotHashes.join(','), isOffline, policyIDs ?? ''].join('|'), request);
 
     // GetInsights stores a failed request's error on the dashboard entry, not on the chart's snapshots
     const hasFailedToLoad = !isOffline && Object.keys(dashboard?.errors ?? {}).length > 0;
