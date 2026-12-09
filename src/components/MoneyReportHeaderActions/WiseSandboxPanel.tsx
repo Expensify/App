@@ -140,46 +140,49 @@ function WiseSandboxPanel({reportID, transferState}: WiseSandboxPanelProps) {
                 <Text style={[styles.textLabelSupporting, styles.mt1]}>{translate('iou.wiseSandboxPanel.description')}</Text>
             </View>
             <View style={[styles.sectionDividerLine, styles.mv2]} />
-            {PAYMENT_STEPS.map((step, index) => (
-                <MenuItem.Root
-                    key={step.title}
-                    isDisabled={index > currentStepIndex}
-                    shouldBeAccessible={false}
-                >
-                    <MenuItem.Row>
-                        <MenuItem.Content>
-                            <MenuItem.Title>{translate(step.title)}</MenuItem.Title>
-                            <MenuItem.Description>{translate(step.description)}</MenuItem.Description>
-                            {index === currentStepIndex && <Text style={[styles.textMicroSupporting, styles.textMono, styles.mt1]}>{transferState}</Text>}
-                        </MenuItem.Content>
-                        <MenuItem.Trailing>
-                            {index < currentStepIndex && (
-                                <Icon
-                                    src={icons.Checkmark}
-                                    fill={theme.success}
-                                />
-                            )}
-                            {index === currentStepIndex && (
-                                <Badge
-                                    text={translate('iou.wiseSandboxPanel.now')}
-                                    success
-                                    isCondensed
-                                />
-                            )}
-                            {index === PAYMENT_STEPS.length - 1 && transferState === TRANSFER_STATE.FUNDS_CONVERTED && (
-                                <Button
-                                    size={CONST.BUTTON_SIZE.SMALL}
-                                    variant={CONST.BUTTON_VARIANT.SUCCESS}
-                                    sentryLabel={CONST.SENTRY_LABEL.WISE_SANDBOX_PANEL.MARK_SENT}
-                                    onPress={() => simulateWiseEvent(reportID, SIMULATION_EVENT.OUTGOING_PAYMENT_SENT)}
-                                >
-                                    <Button.Text>{translate('iou.wiseSandboxPanel.markSent')}</Button.Text>
-                                </Button>
-                            )}
-                        </MenuItem.Trailing>
-                    </MenuItem.Row>
-                </MenuItem.Root>
-            ))}
+            {PAYMENT_STEPS.map((step, index) => {
+                const canMarkSent = index === PAYMENT_STEPS.length - 1 && transferState === TRANSFER_STATE.FUNDS_CONVERTED;
+                return (
+                    <MenuItem.Root
+                        key={step.title}
+                        isDisabled={index > currentStepIndex && !canMarkSent}
+                        shouldBeAccessible={false}
+                    >
+                        <MenuItem.Row>
+                            <MenuItem.Content>
+                                <MenuItem.Title>{translate(step.title)}</MenuItem.Title>
+                                <MenuItem.Description>{translate(step.description)}</MenuItem.Description>
+                                {index === currentStepIndex && <Text style={[styles.textMicroSupporting, styles.textMono, styles.mt1]}>{transferState}</Text>}
+                            </MenuItem.Content>
+                            <MenuItem.Trailing>
+                                {index < currentStepIndex && (
+                                    <Icon
+                                        src={icons.Checkmark}
+                                        fill={theme.success}
+                                    />
+                                )}
+                                {index === currentStepIndex && (
+                                    <Badge
+                                        text={translate('iou.wiseSandboxPanel.now')}
+                                        success
+                                        isCondensed
+                                    />
+                                )}
+                                {canMarkSent && (
+                                    <Button
+                                        size={CONST.BUTTON_SIZE.SMALL}
+                                        variant={CONST.BUTTON_VARIANT.SUCCESS}
+                                        sentryLabel={CONST.SENTRY_LABEL.WISE_SANDBOX_PANEL.MARK_SENT}
+                                        onPress={() => simulateWiseEvent(reportID, SIMULATION_EVENT.OUTGOING_PAYMENT_SENT)}
+                                    >
+                                        <Button.Text>{translate('iou.wiseSandboxPanel.markSent')}</Button.Text>
+                                    </Button>
+                                )}
+                            </MenuItem.Trailing>
+                        </MenuItem.Row>
+                    </MenuItem.Root>
+                );
+            })}
             <View style={[styles.sectionDividerLine, styles.mv2]} />
             {makeItFailLabel}
             {directDebitFailedRow}
