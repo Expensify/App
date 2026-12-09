@@ -205,7 +205,6 @@
 "src/pages/signin/Socials.tsx"	1
 "src/pages/TransactionMerge/MergeTransactionItem.tsx"	1
 "src/pages/UnreportedExpenseListItem.tsx"	1
-"src/pages/workspace/accounting/digits/DigitsExistingConnectionsPage.tsx"	1
 "src/pages/workspace/accounting/netsuite/NetSuiteTokenInput/subPages/NetSuiteTokenInputForm.tsx"	1
 "src/pages/workspace/accounting/qbd/utils.ts"	1
 "src/pages/workspace/companyCards/addNew/ImportFromFileStep.tsx"	1

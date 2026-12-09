@@ -140,7 +140,7 @@ function DynamicIOURequestStepDistanceRate({
     const rates = DistanceRequestUtils.getMileageRates(policy, false, currentRateID);
     const isMovingTransactionFromTrackExpense = isMovingTransactionFromTrackExpenseUtil(action);
     const transactionUnit = transaction?.comment?.customUnit?.distanceUnit;
-    const sortedRates = [...Object.values(rates)].sort((a, b) => DistanceRequestUtils.compareRatesByDisplayName(a, b, localeCompare));
+    const sortedRates = Object.values(rates).sort((a, b) => DistanceRequestUtils.compareRatesByDisplayName(a, b, localeCompare));
 
     const navigateBack = () => {
         Navigation.goBack(backTo);

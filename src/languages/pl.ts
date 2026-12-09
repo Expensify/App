@@ -2722,6 +2722,7 @@ const translations: TranslationDeepObject<typeof en> = {
             validateSecondaryLogin: 'Nieprawidłowy lub nieważny kod zabezpieczający. Spróbuj ponownie albo poproś o nowy kod.',
             deleteContactMethod: 'Nie udało się usunąć metody kontaktu. Skontaktuj się z Concierge, aby uzyskać pomoc.',
             setDefaultContactMethod: 'Nie udało się ustawić nowej domyślnej metody kontaktu. Skontaktuj się z Concierge, aby uzyskać pomoc.',
+            setAlertContactMethod: 'Błąd podczas aktualizowania metody kontaktu. Spróbuj ponownie.',
             addContactMethod: 'Nie udało się dodać tej metody kontaktu. Skontaktuj się z Concierge, aby uzyskać pomoc.',
             enteredMethodIsAlreadySubmitted: 'Ta metoda kontaktu już istnieje',
             passwordRequired: 'wymagane hasło.',
@@ -2729,6 +2730,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: 'Nieprawidłowa metoda kontaktu',
         },
         newContactMethod: 'Nowy sposób kontaktu',
+        yourContactMethods: 'Twoje sposoby kontaktu',
+        alerts: 'Alerty',
+        usedForNotifications: 'Używane do powiadomień',
+        usedForAlerts: `Używane do <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">pilnych alertów</a>`,
+        usedForNotificationsAndAlerts: `Używane do powiadomień i <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">pilnych alertów</a>`,
+        useForAlerts: 'Używaj do alertów',
         goBackContactMethods: 'Wróć do metod kontaktu',
         integrationServerLogin: {
             title: 'Integracje',
@@ -4243,6 +4250,12 @@ ${amount} dla ${merchant} - ${date}`,
             incorrectSecurityCode: 'Nieprawidłowy lub nieważny kod zabezpieczający. Spróbuj ponownie albo poproś o nowy kod.',
             pleaseFillTwoFactorAuth: 'Wprowadź swój kod uwierzytelniania dwuskładnikowego',
         },
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: 'Poproś o nowy kod za 1 sekundę',
+            few: `Poproś o nowy kod za ${count} sekundy`,
+            many: `Poproś o nowy kod za ${count} sekund`,
+            other: `Poproś o nowy kod za ${count} sekundy`,
+        }),
     },
     passwordForm: {
         pleaseFillOutAllFields: 'Proszę wypełnić wszystkie pola',
@@ -4818,6 +4831,9 @@ ${amount} dla ${merchant} - ${date}`,
             willClearOn: (date: string) => `Zastępca urlopowy zostanie usunięty ${date}`,
             until: (date: string) => `Do ${date}`,
             removeDelegate: 'Usuń zastępcę urlopowego',
+            unsupportedTimezone: 'Nie można ustawić daty wyczyszczenia, ponieważ strefa czasowa w profilu nie została rozpoznana. Zaktualizuj strefę czasową w Profilu i spróbuj ponownie.',
+            unsupportedMemberTimezone:
+                'Nie można ustawić daty wyczyszczenia, ponieważ strefa czasowa w profilu tego członka nie została rozpoznana. Poproś go o zaktualizowanie strefy czasowej w Profilu lub usuń datę wyczyszczenia.',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}, ukończony`,
@@ -4975,6 +4991,8 @@ ${amount} dla ${merchant} - ${date}`,
             malaysianNonResidentLimit:
                 'Osoby nierezydujące w Malezji, które mają konto bankowe w tym kraju, mogą otrzymywać maksymalnie 10 000 ringgitów malezyjskich dziennie. Płatność powyżej tego limitu może spowodować zamknięcie konta przez bank.',
         },
+        nameCheckMismatch: (nameOnAccount: string) => `Ta nazwa nie zgadza się z nazwą na koncie: ${nameOnAccount}. Popraw ją albo potwierdź ponownie, żeby mimo to użyć tych danych.`,
+        nameCheckUnmatched: 'Nie udało się dopasować tego do konta. Sprawdź to albo potwierdź ponownie, żeby mimo wszystko użyć tych danych.',
     },
     addPersonalBankAccountPage: {
         enterPassword: 'Wpisz hasło do Expensify',
@@ -10964,6 +10982,12 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         deleteReportField: ({fieldType, fieldName}: {fieldType: string; fieldName?: string}) => `usunięto pole raportu ${fieldType} „${fieldName}”`,
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `zaktualizowano „Zapobiegaj samodzielnemu zatwierdzaniu” na „${newValue === 'true' ? 'Włączone' : 'Wyłączone'}” (wcześniej „${oldValue === 'true' ? 'Włączone' : 'Wyłączone'}”)`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `ustawiono drugi termin przesyłania raportu przy przesyłaniu dwa razy w miesiącu na „${newValue}”`;
+            }
+            return `zaktualizowano drugi termin przesyłania raportu przy przesyłaniu dwa razy w miesiącu na „${newValue}” (wcześniej „${oldValue}”)`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `ustaw miesięczną datę przesyłania raportu na „${newValue}”`;
@@ -11982,6 +12006,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             violationsBySubmitter: 'Naruszenia przez zgłaszającego',
             travel: 'Podróże',
             trips: 'Podróże',
+            invoices: 'Faktury',
             monthEndClose: 'Zamknięcie miesiąca',
         },
         mergeReports: {

@@ -47,7 +47,7 @@ If there is absolutely no other way to fix a bug, then the proper way of detecti
 - `tsconfig.app.web.json` resolves `.web` files first and includes the DOM lib.
 - `tsconfig.app.native.json` resolves `.ios`, `.android` and `.native` files first, and has no DOM lib, so `document`, `window.location` and the rest of the browser API are type errors in native code.
 
-Both include all of `src`, so a shared file is checked once as web and once as native. A file with a `.native` sibling is still checked as native code too, until it's renamed `.web`, which takes it out of the native program.
+Both include `src` without the other platform's files, so a shared file is checked once as web and once as native. A file with a `.native` sibling is still checked as native code too, until it's renamed `.web`, which takes it out of the native program.
 
 ### - Platform-specific modules MUST share a contract
 Callers import `./foo`, and each platform resolves it to a different file, so nothing else checks that `foo.native.ts` exports what `foo.ts` does. Define the shared types in a `types.ts` next to the platform files and type each implementation with them, as described in [STYLE.md](../STYLE.md).

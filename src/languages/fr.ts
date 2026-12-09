@@ -2652,6 +2652,7 @@ const translations: TranslationDeepObject<typeof en> = {
             validateSecondaryLogin: 'Code de sécurité incorrect ou non valide. Veuillez réessayer ou demander un nouveau code.',
             deleteContactMethod: "Échec de la suppression du moyen de contact. Veuillez contacter Concierge pour obtenir de l'aide.",
             setDefaultContactMethod: 'Échec de la définition d’une nouvelle méthode de contact par défaut. Veuillez contacter Concierge pour obtenir de l’aide.',
+            setAlertContactMethod: 'Erreur lors de la mise à jour du moyen de contact. Veuillez réessayer.',
             addContactMethod: 'Échec de l’ajout de ce moyen de contact. Veuillez contacter Concierge pour obtenir de l’aide.',
             enteredMethodIsAlreadySubmitted: 'Ce moyen de contact existe déjà',
             passwordRequired: 'mot de passe requis.',
@@ -2659,6 +2660,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: 'Méthode de contact invalide',
         },
         newContactMethod: 'Nouveau moyen de contact',
+        yourContactMethods: 'Vos moyens de contact',
+        alerts: 'Alertes',
+        usedForNotifications: 'Utilisé pour les notifications',
+        usedForAlerts: `Utilisé pour les <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">alertes urgentes</a>`,
+        usedForNotificationsAndAlerts: `Utilisé pour les notifications et les <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">alertes urgentes</a>`,
+        useForAlerts: 'Utiliser pour les alertes',
         goBackContactMethods: 'Revenir aux méthodes de contact',
         integrationServerLogin: {
             title: 'Intégrations',
@@ -4181,6 +4188,10 @@ ${amount} pour ${merchant} - ${date}`,
             incorrectSecurityCode: 'Code de sécurité incorrect ou non valide. Veuillez réessayer ou demander un nouveau code.',
             pleaseFillTwoFactorAuth: 'Veuillez saisir votre code d’authentification à deux facteurs',
         },
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: 'Demander un nouveau code dans 1 seconde',
+            other: `Demander un nouveau code dans ${count} secondes`,
+        }),
     },
     passwordForm: {
         pleaseFillOutAllFields: 'Veuillez remplir tous les champs',
@@ -4764,6 +4775,9 @@ ${amount} pour ${merchant} - ${date}`,
             willClearOn: (date: string) => `Le délégué de vacances sera supprimé le ${date}`,
             until: (date: string) => `Jusqu’au ${date}`,
             removeDelegate: 'Supprimer le délégué de vacances',
+            unsupportedTimezone: 'Impossible de définir une date d’effacement, car le fuseau horaire du profil n’est pas reconnu. Mettez à jour le fuseau horaire dans Profil et réessayez.',
+            unsupportedMemberTimezone:
+                'Impossible de définir une date d’effacement, car le fuseau horaire du profil de ce membre n’est pas reconnu. Demandez-lui de mettre à jour le fuseau horaire dans son Profil, ou supprimez la date d’effacement.',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}, terminé`,
@@ -4921,6 +4935,9 @@ ${amount} pour ${merchant} - ${date}`,
             malaysianNonResidentLimit:
                 'Les non-résidents disposant d’un compte bancaire en Malaisie ne peuvent recevoir que 10 000 ringgits malaisiens par jour. Un paiement dépassant cette limite peut conduire votre banque à fermer votre compte.',
         },
+        nameCheckMismatch: (nameOnAccount: string) =>
+            `Cela ne correspond pas au nom sur le compte : ${nameOnAccount}. Corrigez-le ou confirmez à nouveau pour utiliser ces informations quand même.`,
+        nameCheckUnmatched: 'Nous n’avons pas pu faire correspondre cela au compte. Vérifiez-le, ou confirmez à nouveau pour utiliser ces informations quand même.',
     },
     addPersonalBankAccountPage: {
         enterPassword: 'Saisissez le mot de passe Expensify',
@@ -10990,6 +11007,12 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         deleteReportField: ({fieldType, fieldName}: {fieldType: string; fieldName?: string}) => `a supprimé le champ de note de frais ${fieldType} « ${fieldName} »`,
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `mis à jour « Empêcher l’auto-approbation » vers « ${newValue === 'true' ? 'Activé' : 'Désactivé'} » (auparavant « ${oldValue === 'true' ? 'Activé' : 'Désactivé'} »)`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `définir la deuxième date de soumission des notes de frais, pour deux soumissions par mois, sur « ${newValue} »`;
+            }
+            return `a mis à jour la deuxième date de soumission des notes de frais, pour deux soumissions par mois, sur « ${newValue} » (auparavant « ${oldValue} »)`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `définir la date mensuelle de soumission des notes de frais sur « ${newValue} »`;
@@ -12009,6 +12032,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             violationsBySubmitter: 'Infractions par déclarant',
             travel: 'Voyage',
             trips: 'Voyages',
+            invoices: 'Factures',
             monthEndClose: 'Clôture de fin de mois',
         },
         mergeReports: {

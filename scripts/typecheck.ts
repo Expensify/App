@@ -281,7 +281,7 @@ async function checkNativeDomLibraries(): Promise<ProjectOutcome> {
     };
 }
 
-/** Type-check one project. Build mode skips it entirely when its build info file is already current, and still reports its errors. */
+/** Type-check one project. Build mode doesn't check a project again when its build info file is current, and prints the errors recorded in that file. */
 async function typecheckProject(project: string): Promise<ProjectOutcome> {
     const result = await $`${tsc} --build ${project}`.cwd(projectRoot).quiet().nothrow();
     const output = `${result.stdout.toString()}${result.stderr.toString()}`.trim();

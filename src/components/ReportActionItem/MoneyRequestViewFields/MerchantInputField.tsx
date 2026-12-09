@@ -24,6 +24,8 @@ import type {OnyxEntry} from 'react-native-onyx';
 import React, {useState} from 'react';
 import {View} from 'react-native';
 
+import useCenterFocusedField from './useCenterFocusedField';
+
 type MerchantInputFieldProps = {
     /** Expense whose merchant is edited */
     transaction: OnyxEntry<OnyxTypes.Transaction>;
@@ -42,6 +44,7 @@ function MerchantInputField({transaction, updateParams, errorText = '', children
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {updateMerchant} = useUpdateTransactionMerchant({transaction, updateParams});
+    const {fieldRef, centerField} = useCenterFocusedField();
 
     const merchant = getTransactionDetails(transaction)?.merchant;
     const savedMerchant = isInvalidMerchantValue(merchant) ? '' : (merchant ?? '');
@@ -71,11 +74,17 @@ function MerchantInputField({transaction, updateParams, errorText = '', children
     };
 
     return (
-        <View style={[styles.mh4, styles.mv2]}>
+        <View
+            ref={fieldRef}
+            style={[styles.mh4, styles.mv2]}
+        >
             <TextInput
                 value={inputValue}
                 onChangeText={setInputValue}
-                onFocus={startEditing}
+                onFocus={() => {
+                    startEditing();
+                    centerField();
+                }}
                 onBlur={saveMerchant}
                 label={translate('common.merchant')}
                 accessibilityLabel={translate('common.merchant')}

@@ -20,8 +20,8 @@
         "types/env.d.ts",
         // Not app directories, but the web program reaches into them: `src/App.tsx` imports
         // `wdyr`, `src/libs/ApiUtils` imports `config/proxyConfig`, `.storybook` imports the
-        // Rsbuild config, and the Storybook stories import the shared report fixtures. They were
-        // already being type-checked here via those imports; listing them makes that visible.
+        // Rsbuild config, and the Storybook stories import the shared report fixtures. Listing them
+        // shows that they are part of this program.
         "wdyr.ts",
         "config/proxyConfig.ts",
         "config/rsbuild",

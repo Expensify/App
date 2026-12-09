@@ -2,7 +2,7 @@
  * Finds DOM library files in the output of `tsc --listFilesOnly --explainFiles`, with the reasons tsc gives for loading them.
  *
  * The native project must never load the DOM lib: a dependency's `/// <reference lib="dom" />` would silently make every
- * DOM global valid in native code again.
+ * DOM global valid in native code.
  */
 
 // Matches lib.dom.d.ts, the other lib.dom.*.d.ts files and the web worker libs, which declare the same globals.

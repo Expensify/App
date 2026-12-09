@@ -1047,6 +1047,7 @@ function updateMoneyRequestTaxAmount({
     getCurrencySymbol,
     rules,
     isVendorMatchingBetaEnabled,
+    parentReportNameValuePairs,
 }: {
     translate: LocaleContextProps['translate'];
     isVendorMatchingBetaEnabled: boolean | undefined;
@@ -1068,6 +1069,8 @@ function updateMoneyRequestTaxAmount({
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
+    /** RNVP of `parentReport` */
+    parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 }) {
     const transactionChanges = {
         taxAmount,
@@ -1093,6 +1096,7 @@ function updateMoneyRequestTaxAmount({
         getCurrencyDecimals,
         getCurrencySymbol,
         rules,
+        iouReportNameValuePairs: parentReportNameValuePairs,
     });
     API.write(WRITE_COMMANDS.UPDATE_MONEY_REQUEST_TAX_AMOUNT, params, onyxData);
 }
@@ -1121,6 +1125,8 @@ type UpdateMoneyRequestTaxRateParams = {
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
+    /** RNVP of `parentReport` */
+    parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 };
 
 /** Updates the created tax rate of an expense */
@@ -1148,6 +1154,7 @@ function updateMoneyRequestTaxRate({
     getCurrencySymbol,
     rules,
     isVendorMatchingBetaEnabled,
+    parentReportNameValuePairs,
 }: UpdateMoneyRequestTaxRateParams) {
     const transactionChanges = {
         taxCode,
@@ -1176,6 +1183,7 @@ function updateMoneyRequestTaxRate({
         getCurrencyDecimals,
         getCurrencySymbol,
         rules,
+        iouReportNameValuePairs: parentReportNameValuePairs,
     });
 
     API.write(WRITE_COMMANDS.UPDATE_MONEY_REQUEST_TAX_RATE, params, onyxData);

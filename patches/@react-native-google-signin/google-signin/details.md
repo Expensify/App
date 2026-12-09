@@ -10,7 +10,7 @@
     `signIn`, `addScopes` and `signInSilently` with the return types of the previous major version. A program that
     resolves `.web` files gets unresolved types for the three exports, and `skipLibCheck` hides the error. The patch
     adds the three types to the web declarations and gives the functions the same return types as the native
-    declarations. The web implementation throws for all three, so nothing changes at runtime.
+    declarations. On web `signIn` and `signInSilently` throw and `addScopes` returns `null`, so nothing changes at runtime.
     ```
 
 - Upstream PR/issue: 🛑, upstream PR to be opened.

@@ -2693,6 +2693,7 @@ const translations: TranslationDeepObject<typeof en> = {
             validateSecondaryLogin: 'Εσφαλμένος ή μη έγκυρος κωδικός ασφαλείας. Δοκιμάστε ξανά ή ζητήστε έναν νέο κωδικό.',
             deleteContactMethod: 'Δεν ήταν δυνατή η διαγραφή της μεθόδου επικοινωνίας. Παρακαλούμε επικοινωνήστε με το Concierge για βοήθεια.',
             setDefaultContactMethod: 'Αποτυχία ορισμού νέας προεπιλεγμένης μεθόδου επικοινωνίας. Παρακαλούμε επικοινωνήστε με το Concierge για βοήθεια.',
+            setAlertContactMethod: 'Σφάλμα κατά την ενημέρωση της μεθόδου επικοινωνίας. Παρακαλούμε δοκιμάστε ξανά.',
             addContactMethod: 'Αποτυχία προσθήκης αυτής της μεθόδου επικοινωνίας. Παρακαλούμε επικοινωνήστε με το Concierge για βοήθεια.',
             enteredMethodIsAlreadySubmitted: 'Αυτή η μέθοδος επικοινωνίας υπάρχει ήδη',
             passwordRequired: 'απαιτείται κωδικός πρόσβασης.',
@@ -2700,6 +2701,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: 'Μη έγκυρη μέθοδος επικοινωνίας',
         },
         newContactMethod: 'Νέος τρόπος επικοινωνίας',
+        yourContactMethods: 'Οι τρόποι επικοινωνίας σας',
+        alerts: 'Προειδοποιήσεις',
+        usedForNotifications: 'Χρησιμοποιείται για ειδοποιήσεις',
+        usedForAlerts: `Χρησιμοποιείται για <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">επείγουσες προειδοποιήσεις</a>`,
+        usedForNotificationsAndAlerts: `Χρησιμοποιείται για ειδοποιήσεις και <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">επείγουσες προειδοποιήσεις</a>`,
+        useForAlerts: 'Χρήση για προειδοποιήσεις',
         goBackContactMethods: 'Επιστρέψτε στις μεθόδους επικοινωνίας',
         integrationServerLogin: {
             title: 'Ενσωματώσεις',
@@ -4223,6 +4230,10 @@ ${amount} για ${merchant} - ${date}`,
             incorrectSecurityCode: 'Εσφαλμένος ή μη έγκυρος κωδικός ασφαλείας. Δοκιμάστε ξανά ή ζητήστε έναν νέο κωδικό.',
         },
         securityCodeNotReceived: 'Δεν λάβατε κωδικό ασφαλείας;',
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: 'Ζητήστε νέο κωδικό σε 1 δευτερόλεπτο',
+            other: `Ζητήστε νέο κωδικό σε ${count} δευτερόλεπτα`,
+        }),
     },
     passwordForm: {
         pleaseFillOutAllFields: 'Παρακαλούμε συμπληρώστε όλα τα πεδία',
@@ -4807,6 +4818,10 @@ ${amount} για ${merchant} - ${date}`,
             willClearOn: (date: string) => `Ο εκπρόσωπος διακοπών θα καταργηθεί στις ${date}`,
             until: (date: string) => `Έως ${date}`,
             removeDelegate: 'Κατάργηση εκπροσώπου διακοπών',
+            unsupportedTimezone:
+                'Δεν είναι δυνατός ο ορισμός ημερομηνίας εκκαθάρισης επειδή η ζώνη ώρας του προφίλ δεν αναγνωρίζεται. Ενημερώστε τη ζώνη ώρας στο Προφίλ και δοκιμάστε ξανά.',
+            unsupportedMemberTimezone:
+                'Δεν είναι δυνατός ο ορισμός ημερομηνίας εκκαθάρισης επειδή η ζώνη ώρας του προφίλ αυτού του μέλους δεν αναγνωρίζεται. Ζητήστε του να ενημερώσει τη ζώνη ώρας στο Προφίλ του ή αφαιρέστε την ημερομηνία εκκαθάρισης.',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}, ολοκληρώθηκε`,
@@ -4965,6 +4980,9 @@ ${amount} για ${merchant} - ${date}`,
             malaysianNonResidentLimit:
                 'Μη κάτοικοι με τραπεζικό λογαριασμό στη Μαλαισία μπορούν να λαμβάνουν μόνο 10.000 ρινγκίτ Μαλαισίας την ημέρα. Πληρωμή πάνω από αυτό το όριο μπορεί να οδηγήσει την τράπεζά σας να κλείσει τον λογαριασμό σας.',
         },
+        nameCheckMismatch: (nameOnAccount: string) =>
+            `Αυτό δεν ταιριάζει με το όνομα στον λογαριασμό: ${nameOnAccount}. Διορθώστε το ή επιβεβαιώστε ξανά για να χρησιμοποιήσετε έτσι κι αλλιώς αυτά τα στοιχεία.`,
+        nameCheckUnmatched: 'Δεν μπορέσαμε να το αντιστοιχίσουμε με τον λογαριασμό. Ελέγξτε το ή επιβεβαιώστε ξανά για να χρησιμοποιήσετε ούτως ή άλλως αυτά τα στοιχεία.',
     },
     addPersonalBankAccountPage: {
         enterPassword: 'Εισαγάγετε τον κωδικό Expensify',
@@ -11236,6 +11254,12 @@ ${reportName}`,
         },
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `ενημερώθηκε το «αποτροπή αυτοέγκρισης» σε «${newValue === 'true' ? 'Ενεργοποιημένο' : 'Απενεργοποιημένο'}» (προηγουμένως «${oldValue === 'true' ? 'Ενεργοποιημένο' : 'Απενεργοποιημένο'}»)`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `όρισε τη δεύτερη ημερομηνία υποβολής αναφοράς για δύο υποβολές τον μήνα σε «${newValue}»`;
+            }
+            return `ενημέρωσε τη δεύτερη ημερομηνία υποβολής αναφοράς για δύο υποβολές τον μήνα σε «${newValue}» (προηγουμένως «${oldValue}»)`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `ορίστε την ημερομηνία υποβολής της μηνιαίας αναφοράς σε «${newValue}»`;
@@ -11778,6 +11802,7 @@ ${reportName}`,
             violationsBySubmitter: 'Παραβάσεις από τον υποβάλλοντα',
             travel: 'Ταξίδι',
             trips: 'Ταξίδια',
+            invoices: 'Τιμολόγια',
             monthEndClose: 'Κλείσιμο μήνα',
         },
         resultsAreLimited: 'Τα αποτελέσματα αναζήτησης είναι περιορισμένα.',

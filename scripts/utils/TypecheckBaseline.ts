@@ -1,10 +1,10 @@
 /**
  * Per-file error baseline for a TypeScript project that still has known errors.
  *
- * The native app project starts with errors that are removed over a planned series of PRs. Until they are gone, its
- * errors are counted per file and compared with a checked-in baseline: a file that isn't in the baseline, or has more
- * errors than recorded, fails the typecheck, and counts are only allowed to go down. Line numbers and error codes are
- * deliberately ignored, because fixing one error can uncover another in the same file and the net count is what matters.
+ * The native app project has known errors. They are counted per file and compared with a checked-in baseline: a file
+ * that isn't in the baseline, or has more errors than recorded, fails the typecheck. A count only goes up when a run is
+ * told to record it (see `planBaselineRun`). Line numbers and error codes are deliberately ignored, because fixing one
+ * error can uncover another in the same file and the net count is what matters.
  *
  * The one exception is an import that doesn't resolve. Web-only files are named `.web`, so in the native project an
  * unresolved import means shared code imports a file that iOS and Android don't have, which breaks their bundles. Those

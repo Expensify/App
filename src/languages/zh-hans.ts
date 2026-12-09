@@ -2542,6 +2542,7 @@ const translations: TranslationDeepObject<typeof en> = {
             validateSecondaryLogin: '安全码不正确或无效。请重试或请求新代码。',
             deleteContactMethod: '删除联系方法失败。请联系 Concierge 获取帮助。',
             setDefaultContactMethod: '未能设置新的默认联系方式。请联系 Concierge 获取帮助。',
+            setAlertContactMethod: '更新联系方式时出错。请重试。',
             addContactMethod: '添加此联系方法失败。请联系 Concierge 获取帮助。',
             enteredMethodIsAlreadySubmitted: '此联系方式已存在',
             passwordRequired: '需要密码。',
@@ -2549,6 +2550,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: '联系方式无效',
         },
         newContactMethod: '新联系方式',
+        yourContactMethods: '你的联系方式',
+        alerts: '提醒',
+        usedForNotifications: '用于通知',
+        usedForAlerts: `用于<a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">紧急提醒</a>`,
+        usedForNotificationsAndAlerts: `用于通知和<a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">紧急提醒</a>`,
+        useForAlerts: '设为提醒方式',
         goBackContactMethods: '返回联系方式',
         integrationServerLogin: {
             title: '集成',
@@ -4010,6 +4017,10 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             incorrectSecurityCode: '安全码不正确或无效。请重试或请求新代码。',
             pleaseFillTwoFactorAuth: '请输入您的双重身份验证代码',
         },
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: '1 秒后可重新获取验证码',
+            other: `${count} 秒后可再次请求验证码`,
+        }),
     },
     passwordForm: {
         pleaseFillOutAllFields: '请填写所有字段',
@@ -4574,6 +4585,8 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             willClearOn: (date: string) => `休假代理将于 ${date} 清除`,
             until: (date: string) => `直到 ${date}`,
             removeDelegate: '移除休假代理',
+            unsupportedTimezone: '无法识别个人资料中的时区，因此无法设置清除日期。请在个人资料中更新时区后重试。',
+            unsupportedMemberTimezone: '无法识别该成员个人资料中的时区，因此无法设置清除日期。请让对方在其个人资料中更新时区，或移除清除日期。',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}，已完成`,
@@ -4723,6 +4736,8 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             alipayLimits: '支付宝每笔付款最高可接收 50,000 元人民币，每年累计限额为 300,000 至 600,000 元人民币。根据付款用途的不同，每月可进行付款的笔数也可能受到限制。',
             malaysianNonResidentLimit: '在马来西亚拥有银行账户的非居民每天最多只能接收 10,000 马来西亚林吉特。超过此限额的付款可能会导致您的银行关闭您的账户。',
         },
+        nameCheckMismatch: (nameOnAccount: string) => `这与账户上的姓名不匹配：${nameOnAccount}。请更正，或再次确认以继续使用这些信息。`,
+        nameCheckUnmatched: '我们无法将其匹配到该账户。请检查，或再次确认以继续使用这些信息。',
     },
     addPersonalBankAccountPage: {
         enterPassword: '输入 Expensify 密码',
@@ -10457,6 +10472,12 @@ ${reportName}`,
         deleteReportField: ({fieldType, fieldName}: {fieldType: string; fieldName?: string}) => `已移除 ${fieldType} 报告字段“${fieldName}”`,
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `已将“禁止自我审批”更新为“${newValue === 'true' ? '已启用' : '已禁用'}”（之前为“${oldValue === 'true' ? '已启用' : '已禁用'}”）`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `将每月两次的报告提交安排中的第二次提交日期设置为“${newValue}”`;
+            }
+            return `将每月两次的报告提交安排中的第二次提交日期更新为“${newValue}”（之前为“${oldValue}”）`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `将月度报告提交日期设置为“${newValue}”`;
@@ -11430,6 +11451,7 @@ ${reportName}`,
             violationsBySubmitter: '提交人违规',
             travel: '差旅',
             trips: '行程',
+            invoices: '发票',
             monthEndClose: '月末关账',
         },
         mergeReports: {

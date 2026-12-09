@@ -1,5 +1,7 @@
 import {getAllNonDeletedTransactions} from '@libs/MoneyRequestReportUtils';
-import {isDeletedParentAction, isIOUActionMatchingTransactionList, isReportActionVisible} from '@libs/ReportActionsUtils';
+import {isDeletedParentAction, isIOUActionMatchingTransactionList, isReportActionVisible, shouldHidePayAction} from '@libs/ReportActionsUtils';
+
+import filterHiddenSupportTicketSurveys from '@pages/inbox/report/ReportActionsList/filterHiddenSupportTicketSurveys';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -15,6 +17,7 @@ type UseReportActionsVisibilityParams = {
     reportID: string | undefined;
     reportActions: ReportAction[];
     allReportActions: ReportAction[];
+    sortedAllReportActions: ReportAction[] | undefined;
     canPerformWriteAction: boolean;
     loadOlderChats: (force?: boolean) => void;
     setConciergeShowFullHistory?: (show: boolean) => void;
@@ -23,6 +26,8 @@ type UseReportActionsVisibilityParams = {
 type UseReportActionsVisibilityResult = {
     sortedReportActions: ReportAction[];
     sortedVisibleReportActions: ReportAction[];
+    visibleActionsWithHiddenSurveys: ReportAction[];
+    hasVisibleReportActionsData: boolean;
     handleShowPreviousMessages: () => void;
 };
 
@@ -30,12 +35,17 @@ function useReportActionsVisibility({
     reportID,
     reportActions,
     allReportActions,
+    sortedAllReportActions,
     canPerformWriteAction,
     loadOlderChats,
     setConciergeShowFullHistory,
 }: UseReportActionsVisibilityParams): UseReportActionsVisibilityResult {
     const {isOffline} = useNetwork();
 
+    const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+    const [reopenedAsReportID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, {
+        selector: (value) => value?.reopenedAsReportID,
+    });
     const [visibleReportActionsData] = useOnyx(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS, {
         selector: reportVisibleActionsSelector(reportID),
     });
@@ -70,14 +80,21 @@ function useReportActionsVisibility({
         return true;
     });
 
+    const removeHiddenPayActions = (actions: ReportAction[]) => (report?.isWaitingOnBankAccount ? actions.filter((action) => !shouldHidePayAction(action, true)) : actions);
+    const removeHiddenSurveys = (actions: ReportAction[]) => filterHiddenSupportTicketSurveys({reportActions: actions, sortedAllReportActions, report, reopenedAsReportID});
+    // The server includes hidden surveys in its newest-action timestamp. Scroll freshness still needs them.
+    const visibleActionsWithHiddenSurveys = removeHiddenPayActions(visibleReportActions);
+
     const handleShowPreviousMessages = () => {
         setConciergeShowFullHistory?.(true);
         loadOlderChats(true);
     };
 
     return {
-        sortedReportActions: reportActions,
-        sortedVisibleReportActions: visibleReportActions,
+        sortedReportActions: removeHiddenSurveys(removeHiddenPayActions(reportActions)),
+        sortedVisibleReportActions: removeHiddenSurveys(visibleActionsWithHiddenSurveys),
+        visibleActionsWithHiddenSurveys,
+        hasVisibleReportActionsData: !!visibleReportActionsData,
         handleShowPreviousMessages,
     };
 }

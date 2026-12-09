@@ -36,7 +36,7 @@
     },
     "files": [],
     // Order matters for editors and type-aware lint: a file that appears in more than one project
-    // (all of `src` is in both the web and native programs) resolves to the first project here that
+    // (shared `src` files are in both the web and native programs) resolves to the first project here that
     // lists it, so shared files get the web types and `.native` / `.ios` / `.android` files the native ones.
     "references": [
         {"path": "./tsconfig.app.web.json"},
