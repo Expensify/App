@@ -2,6 +2,7 @@ import type {PressableWithFeedbackProps} from '@components/Pressable/PressableWi
 import type {ListItem} from '@components/SelectionList/ListItem/types';
 
 import {getBrowser, isMobile} from '@libs/Browser';
+import getPlatform from '@libs/getPlatform';
 
 import CONST from '@src/CONST';
 
@@ -58,7 +59,14 @@ function getListItemAccessibilityProps({
             role: CONST.ROLE.PRESENTATION,
             tabIndex: -1,
             accessibilityState,
-            accessibleAndAccessibilityLabel: {accessible: false},
+            // Keep the item text as the label on native so the row stays discoverable by
+            // native UI tests while remaining non-focusable for screen readers. On web an
+            // aria-label overrides the presentation role and would announce the row twice
+            // (alongside its action button), so the label is native-only.
+            accessibleAndAccessibilityLabel: {
+                accessible: false,
+                accessibilityLabel: getPlatform() === CONST.PLATFORM.ANDROID || getPlatform() === CONST.PLATFORM.IOS ? getAccessibilityLabel(item) : undefined,
+            },
             ariaCurrent,
         } satisfies CalculatedAccessibilityProps;
     }

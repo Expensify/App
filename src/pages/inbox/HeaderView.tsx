@@ -480,79 +480,104 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
                                 </PressableWithoutFeedback>
                             )}
                             <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween]}>
-                                <PressableWithoutFeedback
-                                    onPress={() => navigateToDetailsPage(report, isInSidePanel)}
-                                    style={[styles.flexRow, styles.alignItemsCenter, styles.flex1]}
-                                    disabled={shouldDisableDetailPage}
-                                    accessibilityLabel={title}
-                                    role={CONST.ROLE.BUTTON}
-                                    sentryLabel={CONST.SENTRY_LABEL.HEADER_VIEW.DETAILS_BUTTON}
-                                >
-                                    {shouldShowSubscript ? multipleAvatars : <OfflineWithFeedback pendingAction={report?.pendingFields?.avatar}>{multipleAvatars}</OfflineWithFeedback>}
+                                <View style={[styles.flexRow, styles.alignItemsCenter, styles.flex1]}>
+                                    <PressableWithoutFeedback
+                                        onPress={() => navigateToDetailsPage(report, isInSidePanel)}
+                                        disabled={shouldDisableDetailPage}
+                                        // The avatar opens the details page on tap, but is kept non-accessible so
+                                        // VoiceOver does not announce the details action twice (the title button
+                                        // below already carries it). Its subtree (e.g. letter-avatar initials)
+                                        // is hidden from assistive tech on both platforms as well.
+                                        accessible={false}
+                                        accessibilityElementsHidden
+                                        importantForAccessibility="no-hide-descendants"
+                                        sentryLabel={CONST.SENTRY_LABEL.HEADER_VIEW.DETAILS_BUTTON}
+                                    >
+                                        {shouldShowSubscript ? multipleAvatars : <OfflineWithFeedback pendingAction={report?.pendingFields?.avatar}>{multipleAvatars}</OfflineWithFeedback>}
+                                    </PressableWithoutFeedback>
                                     <View
                                         fsClass={CONST.FULLSTORY.CLASS.UNMASK}
                                         style={[styles.flex1, styles.flexColumn]}
                                     >
-                                        <CaretWrapper>
-                                            <DisplayNames
-                                                fullTitle={title}
-                                                displayNamesWithTooltips={displayNamesWithTooltips}
-                                                shouldParseFullTitle={shouldParseFullTitle && !isGroupChat}
-                                                accountIDToName={titleAccountIDToName}
-                                                tooltipEnabled
-                                                numberOfLines={1}
-                                                textStyles={[styles.headerText, styles.pre]}
-                                                shouldUseFullTitle={
-                                                    isChatRoom || isPolicyExpenseChat || isChatThread || isTaskReport || isSupportTicketReport || shouldUseGroupTitle || isReportArchived
-                                                }
-                                                renderAdditionalText={renderAdditionalText}
-                                                shouldAddEllipsis={shouldAddEllipsis}
-                                            />
-                                        </CaretWrapper>
-                                        {!isEmptyObject(parentNavigationSubtitleData) && (
-                                            <ParentNavigationSubtitle
-                                                statusText={statusTextForInvoiceReport}
-                                                statusTooltipText={statusTooltipForInvoiceReport}
-                                                statusTextColor={statusColorForInvoiceReport?.textColor}
-                                                statusTextBackgroundColor={statusColorForInvoiceReport?.backgroundColor}
-                                                parentNavigationSubtitleData={parentNavigationSubtitleData}
-                                                reportID={parentNavigationReport?.reportID}
-                                                parentReportID={parentNavigationReport?.parentReportID}
-                                                parentReportActionID={isParentOneTransactionThread ? undefined : parentNavigationReport?.parentReportActionID}
-                                                pressableStyles={[styles.alignSelfStart, styles.mw100]}
-                                                openParentReportInCurrentTab={openParentReportInCurrentTab}
-                                                humanAgentAccountID={humanAgentAccountID}
-                                                humanAgentName={humanAgentName}
-                                            />
-                                        )}
-                                        {shouldShowSubtitle() && (
-                                            <Text
-                                                style={[styles.sidebarLinkText, styles.optionAlternateText, styles.textLabelSupporting]}
-                                                numberOfLines={1}
-                                            >
-                                                {subtitle}
-                                            </Text>
-                                        )}
-                                        {isChatRoom && !isInvoiceRoom(reportHeaderData) && !!reportDescription && isEmptyObject(parentNavigationSubtitleData) && (
-                                            <View style={[styles.alignSelfStart, styles.mw100]}>
+                                        <PressableWithoutFeedback
+                                            onPress={() => navigateToDetailsPage(report, isInSidePanel)}
+                                            style={[styles.flexRow, styles.alignItemsCenter]}
+                                            disabled={shouldDisableDetailPage}
+                                            accessibilityLabel={title}
+                                            role={CONST.ROLE.BUTTON}
+                                            sentryLabel={CONST.SENTRY_LABEL.HEADER_VIEW.DETAILS_BUTTON}
+                                        >
+                                            <CaretWrapper style={styles.flex1}>
+                                                <DisplayNames
+                                                    fullTitle={title}
+                                                    displayNamesWithTooltips={displayNamesWithTooltips}
+                                                    shouldParseFullTitle={shouldParseFullTitle && !isGroupChat}
+                                                    accountIDToName={titleAccountIDToName}
+                                                    tooltipEnabled
+                                                    numberOfLines={1}
+                                                    textStyles={[styles.headerText, styles.pre]}
+                                                    shouldUseFullTitle={
+                                                        isChatRoom || isPolicyExpenseChat || isChatThread || isTaskReport || isSupportTicketReport || shouldUseGroupTitle || isReportArchived
+                                                    }
+                                                    renderAdditionalText={renderAdditionalText}
+                                                    shouldAddEllipsis={shouldAddEllipsis}
+                                                />
+                                            </CaretWrapper>
+                                        </PressableWithoutFeedback>
+                                        {/* The subtitle and description lines keep the full-area tap target for
+                                            opening the details page (as before the header was split), while the
+                                            "From {user}" link inside stays its own accessible element. */}
+                                        <PressableWithoutFeedback
+                                            onPress={() => navigateToDetailsPage(report, isInSidePanel)}
+                                            disabled={shouldDisableDetailPage}
+                                            accessible={false}
+                                            sentryLabel={CONST.SENTRY_LABEL.HEADER_VIEW.DETAILS_BUTTON}
+                                        >
+                                            {!isEmptyObject(parentNavigationSubtitleData) && (
+                                                <ParentNavigationSubtitle
+                                                    statusText={statusTextForInvoiceReport}
+                                                    statusTooltipText={statusTooltipForInvoiceReport}
+                                                    statusTextColor={statusColorForInvoiceReport?.textColor}
+                                                    statusTextBackgroundColor={statusColorForInvoiceReport?.backgroundColor}
+                                                    parentNavigationSubtitleData={parentNavigationSubtitleData}
+                                                    reportID={parentNavigationReport?.reportID}
+                                                    parentReportID={parentNavigationReport?.parentReportID}
+                                                    parentReportActionID={isParentOneTransactionThread ? undefined : parentNavigationReport?.parentReportActionID}
+                                                    pressableStyles={[styles.alignSelfStart, styles.mw100]}
+                                                    openParentReportInCurrentTab={openParentReportInCurrentTab}
+                                                    humanAgentAccountID={humanAgentAccountID}
+                                                    humanAgentName={humanAgentName}
+                                                />
+                                            )}
+                                            {shouldShowSubtitle() && (
                                                 <Text
                                                     style={[styles.sidebarLinkText, styles.optionAlternateText, styles.textLabelSupporting]}
                                                     numberOfLines={1}
                                                 >
-                                                    {reportDescription}
+                                                    {subtitle}
                                                 </Text>
-                                            </View>
-                                        )}
-                                        {isPolicyExpenseChat && !!policyDescription && isEmptyObject(parentNavigationSubtitleData) && (
-                                            <View style={[styles.alignSelfStart, styles.mw100]}>
-                                                <Text
-                                                    style={[styles.sidebarLinkText, styles.optionAlternateText, styles.textLabelSupporting]}
-                                                    numberOfLines={1}
-                                                >
-                                                    {policyDescription}
-                                                </Text>
-                                            </View>
-                                        )}
+                                            )}
+                                            {isChatRoom && !isInvoiceRoom(reportHeaderData) && !!reportDescription && isEmptyObject(parentNavigationSubtitleData) && (
+                                                <View style={[styles.alignSelfStart, styles.mw100]}>
+                                                    <Text
+                                                        style={[styles.sidebarLinkText, styles.optionAlternateText, styles.textLabelSupporting]}
+                                                        numberOfLines={1}
+                                                    >
+                                                        {reportDescription}
+                                                    </Text>
+                                                </View>
+                                            )}
+                                            {isPolicyExpenseChat && !!policyDescription && isEmptyObject(parentNavigationSubtitleData) && (
+                                                <View style={[styles.alignSelfStart, styles.mw100]}>
+                                                    <Text
+                                                        style={[styles.sidebarLinkText, styles.optionAlternateText, styles.textLabelSupporting]}
+                                                        numberOfLines={1}
+                                                    >
+                                                        {policyDescription}
+                                                    </Text>
+                                                </View>
+                                            )}
+                                        </PressableWithoutFeedback>
                                     </View>
                                     {brickRoadIndicator === CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR && (
                                         <View style={[styles.alignItemsCenter, styles.justifyContentCenter]}>
@@ -562,7 +587,7 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
                                             />
                                         </View>
                                     )}
-                                </PressableWithoutFeedback>
+                                </View>
                                 <View style={[styles.reportOptions, styles.flexRow, styles.alignItemsCenter, styles.gap2]}>
                                     {isConciergeThread && (isInSidePanel || !shouldUseNarrowLayout) && newConciergeChatButton}
                                     {shouldShowCallAction && !shouldStackCallAction && callActionButton}
