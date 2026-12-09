@@ -93,7 +93,7 @@ function TravelCVVPage() {
             return;
         }
         hasAutoNavigatedRef.current = true;
-        Navigation.navigate(ROUTES.SETTINGS_WALLET_TRAVEL_CVV_VERIFY_ACCOUNT);
+        Navigation.setNavigationActionToMicrotaskQueue(() => Navigation.navigate(ROUTES.SETTINGS_WALLET_TRAVEL_CVV_VERIFY_ACCOUNT));
     }, [cvv, isSignedInAsDelegate, isOffline, isAccountLocked, isVerifyAccountInStack]);
 
     const handleRevealDetailsPress = () => {
