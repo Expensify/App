@@ -6,11 +6,12 @@ import useLocalize from '@hooks/useLocalize';
 import useSingleExecution from '@hooks/useSingleExecution';
 
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
-import {doesRouteOpenPreloadedSearch, FLAT_NAV_SECTION_DEFINITIONS, shouldShowFlatNavSectionSubnav} from '@libs/Navigation/FlatNav/FlatNavUtils';
+import {doesRouteOpenPreloadedSearch, FLAT_NAV_SECTION_DEFINITIONS, getFlatNavSubnavContent, shouldShowFlatNavSectionSubnav} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import type {FlatNavSectionID} from '@libs/Navigation/FlatNav/types';
 import useActiveFlatNavItem from '@libs/Navigation/FlatNav/useActiveFlatNavItem';
 import useFlatNavNavigation from '@libs/Navigation/FlatNav/useFlatNavNavigation';
 import useFlatNavSectionRows from '@libs/Navigation/FlatNav/useFlatNavSectionRows';
+import useShouldUseAccountingSubtabs from '@libs/Navigation/FlatNav/useShouldUseAccountingSubtabs';
 import {getIdlePreloadedSearchQuery, setIsSearchTabHovered} from '@libs/Navigation/helpers/searchTabPreloadStore';
 
 import CONST from '@src/CONST';
@@ -35,6 +36,7 @@ const FLAT_NAV_SECTION_ICON_NAMES = FLAT_NAV_SECTION_DEFINITIONS.map((definition
 const SECTION_SENTRY_LABELS: Record<FlatNavSectionID, SentryLabel> = {
     [FLAT_NAV.SECTION.EXPENSES]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.FLAT_NAV_SECTION.EXPENSES,
     [FLAT_NAV.SECTION.REPORTS]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.FLAT_NAV_SECTION.REPORTS,
+    [FLAT_NAV.SECTION.INVOICES]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.FLAT_NAV_SECTION.INVOICES,
     [FLAT_NAV.SECTION.ACCOUNTING]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.FLAT_NAV_SECTION.ACCOUNTING,
     [FLAT_NAV.SECTION.TRAVEL]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.FLAT_NAV_SECTION.TRAVEL,
     [FLAT_NAV.SECTION.SAVED]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.FLAT_NAV_SECTION.SAVED,
@@ -52,12 +54,14 @@ function FlatNavSpendSections({isSearchSelected, isVisuallyCollapsed}: FlatNavSp
     const {navigateToItem, getSectionRoute} = useFlatNavNavigation();
     const getSignedInLinkRoute = useSignedInLinkRoute();
     const pressSection = useFlatNavSectionPress({isSearchSelected, activeItem});
+    const shouldUseAccountingSubtabs = useShouldUseAccountingSubtabs();
 
     return (
         <>
             {sections.map((section) => {
                 const isActiveSection = activeItem?.sectionID === section.id;
-                const shouldShowSubnav = isActiveSection && shouldShowFlatNavSectionSubnav(section);
+                const shouldShowSubnav = isActiveSection && shouldShowFlatNavSectionSubnav(section, shouldUseAccountingSubtabs);
+                const subnavContent = getFlatNavSubnavContent(section, activeItem?.itemKey, shouldUseAccountingSubtabs);
                 const sectionRoute = getSectionRoute(section);
                 // Pressing the row neither opens nor closes its subnav, so a row whose subnav is hidden is not announced as collapsed.
                 const isSubnavListed = shouldShowSubnav && !isVisuallyCollapsed;
@@ -85,8 +89,8 @@ function FlatNavSpendSections({isSearchSelected, isVisuallyCollapsed}: FlatNavSp
                                 />
                             ) : (
                                 <FlatNavCannedSectionSubnav
-                                    section={section}
-                                    activeItemKey={activeItem?.itemKey}
+                                    section={subnavContent.section}
+                                    activeItemKey={subnavContent.activeItemKey}
                                     isVisible={!isVisuallyCollapsed}
                                     onItemPress={singleExecution(navigateToItem)}
                                 />
