@@ -1,5 +1,5 @@
 import type * as Sentry from '@sentry/react-native';
-import type {NativeEventSubscription} from 'react-native';
+import type {EventSubscription} from 'react-native';
 
 import HybridAppModule from '@expensify/react-native-hybrid-app';
 import React, {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
@@ -24,6 +24,7 @@ import useDebugShortcut from './hooks/useDebugShortcut';
 import useIsAuthenticated from './hooks/useIsAuthenticated';
 import useLocalize from './hooks/useLocalize';
 import useOnyx from './hooks/useOnyx';
+import useRevealFocusedInputAfterRotation from './hooks/useRevealFocusedInputAfterRotation';
 import useSaveMarketingAttribution from './hooks/useSaveMarketingAttribution';
 import {updateLastRoute} from './libs/actions/App';
 import {initReconnect} from './libs/actions/Reconnect';
@@ -58,7 +59,7 @@ Onyx.registerLogger(({level, message, parameters}) => {
 });
 
 function Expensify() {
-    const appStateChangeListener = useRef<NativeEventSubscription | null>(null);
+    const appStateChangeListener = useRef<EventSubscription | null>(null);
     const [isNavigationReady, setIsNavigationReady] = useState(false);
     const [isOnyxMigrated, setIsOnyxMigrated] = useState(false);
     const {splashScreenState} = useSplashScreenState();
@@ -71,6 +72,7 @@ function Expensify() {
     const [lastVisitedPath] = useOnyx(ONYXKEYS.LAST_VISITED_PATH);
     useDebugShortcut();
     useSaveMarketingAttribution();
+    useRevealFocusedInputAfterRotation();
 
     useEffect(() => {
         initializeTelemetryTrackers();

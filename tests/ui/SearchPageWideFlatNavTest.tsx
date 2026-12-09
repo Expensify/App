@@ -13,6 +13,7 @@ import type SCREENS from '@src/SCREENS';
 import type {ReactNode} from 'react';
 import type {ViewStyle} from 'react-native';
 
+import {PortalProvider} from '@gorhom/portal';
 import {StyleSheet} from 'react-native';
 
 import createMock from '../utils/createMock';
@@ -46,6 +47,12 @@ jest.mock('@components/Search/SearchContext', () => ({
     useSearchQueryContext: () => ({currentSearchKey: undefined}),
     useSearchSelectionContext: () => ({hasSelectedTransactions: false}),
 }));
+jest.mock(
+    '@components/Search/SearchResultsSwap',
+    () =>
+        ({children}: {children: ReactNode}) =>
+            children,
+);
 jest.mock('@components/Search/SearchLoadingSkeleton', () => () => null);
 jest.mock('@components/Search/SearchPageHeader/SearchActionsBarWide', () => () => null);
 jest.mock('@components/Search/SearchPageHeader/SearchPageHeaderWide', () => () => null);
@@ -65,18 +72,20 @@ const ROUTE = createMock<PlatformStackRouteProp<SearchFullscreenNavigatorParamLi
 
 function renderSearchPageWide(queryJSON: SearchQueryJSON | undefined) {
     return render(
-        <SearchPageWide
-            queryJSON={queryJSON}
-            searchResults={undefined}
-            contentQueryJSON={queryJSON}
-            contentSearchResults={undefined}
-            isMobileSelectionModeEnabled={false}
-            handleSearchAction={() => {}}
-            onSortPressedCallback={() => {}}
-            route={ROUTE}
-            searchOverlayContent={null}
-            onSearchContentReady={() => {}}
-        />,
+        <PortalProvider>
+            <SearchPageWide
+                queryJSON={queryJSON}
+                searchResults={undefined}
+                contentQueryJSON={queryJSON}
+                contentSearchResults={undefined}
+                isMobileSelectionModeEnabled={false}
+                handleSearchAction={() => {}}
+                onSortPressedCallback={() => {}}
+                route={ROUTE}
+                searchOverlayContent={null}
+                onSearchContentReady={() => {}}
+            />
+        </PortalProvider>,
     );
 }
 

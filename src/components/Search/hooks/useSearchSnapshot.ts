@@ -2,6 +2,7 @@ import {useSearchQueryContext, useSearchResultsContext} from '@components/Search
 import type {SearchListItem, TransactionGroupListItemType, TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
 import type {SearchColumnType, SearchData, SearchQueryJSON, SelectedTransactions} from '@components/Search/types';
 
+import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import useActionLoadingReportIDs from '@hooks/useActionLoadingReportIDs';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -12,17 +13,21 @@ import useOnyx from '@hooks/useOnyx';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
+import useStableReference from '@hooks/useStableReference';
 
+import {isReportEntry} from '@libs/SearchKeyUtils';
 import {getEffectiveSortBy, getValidGroupBy} from '@libs/SearchQueryUtils';
 import {getSections, getSortedSections, getSortedTransactionData, isSearchDataLoaded, isTransactionEntry, isTransactionGroupListItemType} from '@libs/SearchUIUtils';
 import {shouldShowAttendees} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {PolicyCategories, PolicyTagLists, ReportAttributesDerivedValue, ReportNameValuePairs} from '@src/types/onyx';
+import type {PolicyCategories, PolicyTagLists, ReportNameValuePairs} from '@src/types/onyx';
 import type SearchResults from '@src/types/onyx/SearchResults';
 
 import type {OnyxCollection} from 'react-native-onyx';
+
+import {selectNoReportAttributes} from '@selectors/ReportAttributes';
 
 import useLiveFilteredReportActions from './useLiveFilteredReportActions';
 import useOptimisticSearchTracking from './useOptimisticSearchTracking';
@@ -140,11 +145,42 @@ function getRowLimitEnd(rows: SearchListItem[], rowLimit: number, selectedTransa
     return end;
 }
 
-/** Selectors for subscriptions a search type doesn't read, so their writes never re-render the search. */
-const selectNoReportAttributes = (): ReportAttributesDerivedValue | undefined => undefined;
+/** Selector for a subscription a search type doesn't read, so its writes never re-render the search. */
 const selectNoReportNameValuePairs = (): OnyxCollection<ReportNameValuePairs> => undefined;
 
 const hashToString = (queryHash?: number) => (queryHash || queryHash === 0 ? String(queryHash) : undefined);
+
+/** IDs of the reports whose actions getSections reads: every report in the data and the report of every transaction in it. */
+function getReportIDsFromSearchData(data: Partial<SearchResults['data']> | undefined, reportIDs = new Set<string>()): Set<string> {
+    for (const key of Object.keys(data ?? {})) {
+        if (isTransactionEntry(key)) {
+            const reportID = data?.[key]?.reportID;
+            if (reportID) {
+                reportIDs.add(reportID);
+            }
+        } else if (isReportEntry(key)) {
+            reportIDs.add(key.slice(ONYXKEYS.COLLECTION.REPORT.length));
+        }
+    }
+    return reportIDs;
+}
+
+/** Linear check for ID sets; fast-equals deepEqual matches Set members pairwise, which is quadratic. */
+function areReportIDSetsEqual(previous: Set<string>, next: Set<string>): boolean {
+    if (previous === next) {
+        return true;
+    }
+
+    if (previous.size !== next.size) {
+        return false;
+    }
+    for (const reportID of next) {
+        if (!previous.has(reportID)) {
+            return false;
+        }
+    }
+    return true;
+}
 
 /**
  * Single data layer for the Search screen.
@@ -163,12 +199,12 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
     const {accountID, email} = useCurrentUserPersonalDetails();
     const {convertToDisplayString} = useCurrencyListActions();
     const {currentSearchKey} = useSearchQueryContext();
-    const {shouldUseLiveData, approvalWorkflowRules: rules} = useSearchResultsContext();
+    const {shouldUseLiveData} = useSearchResultsContext();
+    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
     const isActionLoadingSet = useActionLoadingReportIDs();
     const {policyForMovingExpensesID, policyForMovingExpenses} = usePolicyForMovingExpenses();
     const isAttendeesEnabledForMovingPolicy = shouldShowAttendees(CONST.IOU.TYPE.SUBMIT, policyForMovingExpenses);
 
-    const exportReportActions = useLiveFilteredReportActions();
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [onyxPersonalDetailsList] = useAllPersonalDetails();
     const [cardFeeds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER);
@@ -198,6 +234,10 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
         reportActions,
     });
     const optimisticTransactionID = trackingState.optimisticWatchKey?.toString().replace(ONYXKEYS.COLLECTION.TRANSACTION, '');
+    // Scope the live actions to the reports shown, so the selector filters only their actions and actions written to other reports never change the result.
+    // The data already holds the optimistic transaction, so its report is included before the server returns it.
+    const searchDataReportIDs = useStableReference(getReportIDsFromSearchData(searchDataWithOptimisticTransaction), areReportIDSetsEqual);
+    const exportReportActions = useLiveFilteredReportActions(searchDataReportIDs);
 
     const validGroupBy = getValidGroupBy(groupBy);
     const isChat = type === CONST.SEARCH.DATA_TYPES.CHAT;
@@ -216,6 +256,21 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
     // addition to checking that the data is loaded we also check that the snapshot matches the query.
     const isDataLoaded = shouldUseLiveData || isSearchDataLoaded(searchResults, queryJSON);
 
+    const mentionHtml = (() => {
+        if ((!isTask && !isExpenseReportType) || !searchDataWithOptimisticTransaction) {
+            return undefined;
+        }
+        return Object.keys(searchDataWithOptimisticTransaction)
+            .filter(isReportEntry)
+            .flatMap((key) => {
+                const item = searchDataWithOptimisticTransaction[key];
+                return isTask ? [item?.reportName, item?.description] : [item?.reportName];
+            })
+            .filter(Boolean)
+            .join(' ');
+    })();
+    const accountIDToName = useMentionedAccountIDToNameMap(mentionHtml);
+
     // Mirror the legacy `<Search>` gate: skip the heavy projection while deferring, before data is
     // loaded, or for the invalid group-by-on-chat/task combo. Drives every stage below.
     const shouldComputeSections =
@@ -233,7 +288,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
                   translate,
                   formatPhoneNumber,
                   bankAccountList,
-                  rules,
+                  approvalRulesByPolicyID,
                   groupBy: validGroupBy,
                   reportActions: exportReportActions,
                   currentSearch: currentSearchKey,
@@ -252,6 +307,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
                   reportAttributesDerivedValue: reportAttributesForSections?.reports,
                   optimisticTransactionID,
                   shouldReturnTripRooms,
+                  accountIDToName: isTask || isExpenseReportType ? accountIDToName : undefined,
               }
             : undefined,
     );
@@ -264,6 +320,14 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
         ? groupItems.map((item) => hashToString(item.transactionsQueryJSON?.hash)).filter((hashValue): hashValue is string => !!hashValue)
         : EMPTY_HASHES;
     const groupByTransactionSnapshots = useMultipleSnapshots(groupByTransactionHashes);
+    const groupReportIDs = new Set<string>();
+    if (validGroupBy && !isExpenseReportType) {
+        for (const subSnapshot of Object.values(groupByTransactionSnapshots)) {
+            getReportIDsFromSearchData(subSnapshot?.data, groupReportIDs);
+        }
+    }
+    const stableGroupReportIDs = useStableReference(groupReportIDs, areReportIDSetsEqual);
+    const groupReportActions = useLiveFilteredReportActions(stableGroupReportIDs);
 
     const filteredData: SearchData =
         !validGroupBy || isExpenseReportType
@@ -281,7 +345,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
                       currentAccountID: accountID,
                       currentUserEmail: email ?? '',
                       bankAccountList,
-                      rules,
+                      approvalRulesByPolicyID,
                       translate,
                       formatPhoneNumber,
                       isActionLoadingSet,
@@ -290,7 +354,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
                       conciergeReportID,
                       onyxPersonalDetailsList,
                       convertToDisplayString,
-                      reportActions: exportReportActions,
+                      reportActions: groupReportActions,
                       reportAttributesDerivedValue: undefined,
                   });
                   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- group children are flat transactions

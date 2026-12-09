@@ -101,8 +101,8 @@ function ReportAddApproverPage({report, isLoadingReportData, policy}: ReportAddA
             .filter((approver): approver is SelectionListApprover => !!approver);
     })();
 
+    const employeeAccountID = allApprovers.find((approver) => approver.login === selectedApproverEmail)?.value;
     const addApprover = () => {
-        const employeeAccountID = allApprovers.find((approver) => approver.login === selectedApproverEmail)?.value;
         if (isDEWEnabled || !selectedApproverEmail || !employeeAccountID) {
             return;
         }
@@ -127,7 +127,7 @@ function ReportAddApproverPage({report, isLoadingReportData, policy}: ReportAddA
     const button = (
         <FormAlertWithSubmitButton
             sentryLabel={CONST.SENTRY_LABEL.REPORT.ADD_APPROVER_SAVE_BUTTON}
-            isDisabled={!selectedApproverEmail}
+            isDisabled={!employeeAccountID}
             buttonText={translate('common.save')}
             shouldShowLoadingImmediatelyOnPress={false}
             isLoading={isLoading}

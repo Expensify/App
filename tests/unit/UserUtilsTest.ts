@@ -91,6 +91,186 @@ describe('UserUtils', () => {
         });
     });
 
+    describe('getAlertContactMethod', () => {
+        const defaultEmail = 'user@example.com';
+        const phone = '+15555551234@expensify.sms';
+
+        it('uses the login flagged for alerts while it is validated', () => {
+            // Given a validated phone flagged for alerts
+            const loginList: LoginList = {
+                [defaultEmail]: {partnerUserID: defaultEmail, validatedDate: '2024-01-01'},
+                [phone]: {partnerUserID: phone, validatedDate: '2024-01-01', isAlertLogin: true},
+            };
+
+            // When the app works out where alerts go
+            const alertContactMethod = UserUtils.getAlertContactMethod(loginList, defaultEmail);
+
+            // Then alerts go to the phone
+            expect(alertContactMethod).toBe(phone);
+        });
+
+        it('falls back to the default contact method when no usable login is flagged', () => {
+            // Given no flagged login, then a flagged unvalidated phone, then a flagged contact method being removed
+            const removingEmail = 'removing@example.com';
+            const unflagged: LoginList = {
+                [defaultEmail]: {partnerUserID: defaultEmail, validatedDate: '2024-01-01'},
+                [phone]: {partnerUserID: phone, validatedDate: '2024-01-01'},
+            };
+            const flaggedUnvalidated: LoginList = {
+                [defaultEmail]: {partnerUserID: defaultEmail, validatedDate: '2024-01-01'},
+                [phone]: {partnerUserID: phone, isAlertLogin: true},
+            };
+            const flaggedRemoving: LoginList = {
+                [defaultEmail]: {partnerUserID: defaultEmail, validatedDate: '2024-01-01'},
+                [removingEmail]: {
+                    partnerUserID: removingEmail,
+                    validatedDate: '2024-01-01',
+                    isAlertLogin: true,
+                    pendingFields: {deletedLogin: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                },
+            };
+
+            // When the app works out where alerts go in each case
+            const alertContactMethods = [unflagged, flaggedUnvalidated, flaggedRemoving].map((loginList) => UserUtils.getAlertContactMethod(loginList, defaultEmail));
+
+            // Then alerts go to the default contact method, which is where the server sends them in those cases
+            expect(alertContactMethods).toEqual([defaultEmail, defaultEmail, defaultEmail]);
+        });
+    });
+
+    describe('expensifyLoginsSelector', () => {
+        it("keeps the alert flag from the login's additional data", () => {
+            // Given the phone login flagged for alerts in its additional data
+            const phone = '+15555551234@expensify.sms';
+            const logins: Logins = {
+                [`${CONST.PARTNER_ID.EXPENSIFY}_${phone}`]: {
+                    created: '2024-01-01',
+                    accountID: 1,
+                    partnerID: CONST.PARTNER_ID.EXPENSIFY,
+                    partnerUserID: phone,
+                    lastLogin: '2024-01-02',
+                    validatedDate: '2024-01-01',
+                    additionalData: {
+                        // eslint-disable-next-line @typescript-eslint/naming-convention -- Device metadata uses the server's field name.
+                        app_version: '',
+                        deviceName: '',
+                        os: '',
+                        osVersion: '',
+                        timestamp: '',
+                        isAlertLogin: true,
+                    },
+                },
+            };
+
+            // When the contact methods list reads the logins
+            const loginList = UserUtils.expensifyLoginsSelector(logins);
+
+            // Then it sees the phone as the alert login
+            expect(loginList?.[phone]?.isAlertLogin).toBe(true);
+        });
+
+        it('ignores the alert flag on logins that are not Expensify logins', () => {
+            // Given a device login from another partner that carries the alert flag in its additional data
+            const defaultEmail = 'user@example.com';
+            const deviceLogin = 'expensify.cash-device';
+            const additionalData = {
+                // eslint-disable-next-line @typescript-eslint/naming-convention -- Device metadata uses the server's field name.
+                app_version: '',
+                deviceName: '',
+                os: '',
+                osVersion: '',
+                timestamp: '',
+            };
+            const logins: Logins = {
+                [`${CONST.PARTNER_ID.EXPENSIFY}_${defaultEmail}`]: {
+                    created: '2024-01-01',
+                    accountID: 1,
+                    partnerID: CONST.PARTNER_ID.EXPENSIFY,
+                    partnerUserID: defaultEmail,
+                    lastLogin: '2024-01-02',
+                    validatedDate: '2024-01-01',
+                    additionalData,
+                },
+                [`83_${deviceLogin}`]: {
+                    created: '2024-01-01',
+                    accountID: 1,
+                    partnerID: 83,
+                    partnerUserID: deviceLogin,
+                    lastLogin: '2024-01-02',
+                    validatedDate: '2024-01-01',
+                    additionalData: {...additionalData, isAlertLogin: true},
+                },
+            };
+
+            // When the contact methods list reads the logins
+            const loginList = UserUtils.expensifyLoginsSelector(logins);
+
+            // Then it never becomes the alert contact method, and alerts stay on the default
+            expect(loginList?.[deviceLogin]).toBeUndefined();
+            expect(UserUtils.getAlertContactMethod(loginList, defaultEmail)).toBe(defaultEmail);
+        });
+    });
+
+    describe('getContactMethodListOptions', () => {
+        const defaultEmail = 'user@example.com';
+        const otherEmail = 'other@example.com';
+        const phone = '+15555551234@expensify.sms';
+        const unverifiedEmail = 'unverified@example.com';
+        const loginList: LoginList = {
+            [otherEmail]: {partnerUserID: otherEmail, validatedDate: '2024-01-01'},
+            [unverifiedEmail]: {partnerUserID: unverifiedEmail},
+            [phone]: {partnerUserID: phone, validatedDate: '2024-01-01'},
+            [defaultEmail]: {partnerUserID: defaultEmail, validatedDate: '2024-01-01'},
+        };
+        const loginListWithPhoneAlerts: LoginList = {...loginList, [phone]: {partnerUserID: phone, validatedDate: '2024-01-01', isAlertLogin: true}};
+
+        it('describes the default as getting both notifications and alerts when no other login is flagged for alerts', () => {
+            // Given no login is flagged for alerts
+            const unflaggedLoginList = loginList;
+
+            // When the contact methods list is built
+            const options = UserUtils.getContactMethodListOptions(translateLocal, formatPhoneNumber, unflaggedLoginList, defaultEmail);
+
+            // Then the default comes first and gets both badges, and the others have no description unless they still need verifying
+            const [defaultOption, ...otherOptions] = options;
+            expect(defaultOption?.partnerUserID).toBe(defaultEmail);
+            expect(defaultOption?.isDefault).toBe(true);
+            expect(defaultOption?.isAlert).toBe(true);
+            expect(defaultOption?.description).toBe(translateLocal('contacts.usedForNotificationsAndAlerts'));
+            expect(otherOptions.every((option) => !option.isDefault && !option.isAlert)).toBe(true);
+            expect(otherOptions.find((option) => option.partnerUserID === otherEmail)?.description).toBe('');
+            const unverifiedOption = otherOptions.find((option) => option.partnerUserID === unverifiedEmail);
+            expect(unverifiedOption?.isValidated).toBe(false);
+            expect(unverifiedOption?.description).toBe(translateLocal('contacts.pleaseVerify'));
+
+            // When the default email differs only in case from the stored login
+            const mixedCaseDefaultOption = UserUtils.getContactMethodListOptions(translateLocal, formatPhoneNumber, unflaggedLoginList, defaultEmail.toUpperCase()).at(0);
+
+            // Then it still matches as both default and alert
+            expect(mixedCaseDefaultOption?.partnerUserID).toBe(defaultEmail);
+            expect(mixedCaseDefaultOption?.isDefault).toBe(true);
+            expect(mixedCaseDefaultOption?.isAlert).toBe(true);
+            expect(mixedCaseDefaultOption?.description).toBe(translateLocal('contacts.usedForNotificationsAndAlerts'));
+        });
+
+        it('puts the alert contact method right after the default when they are different', () => {
+            // Given the phone is flagged for alerts
+            const flaggedLoginList = loginListWithPhoneAlerts;
+
+            // When the contact methods list is built
+            const options = UserUtils.getContactMethodListOptions(translateLocal, formatPhoneNumber, flaggedLoginList, defaultEmail);
+
+            // Then the default gets the other notifications, and the phone comes next described as getting alerts
+            expect(options.at(0)?.partnerUserID).toBe(defaultEmail);
+            expect(options.at(0)?.isAlert).toBe(false);
+            expect(options.at(0)?.description).toBe(translateLocal('contacts.usedForNotifications'));
+            expect(options.at(1)?.partnerUserID).toBe(phone);
+            expect(options.at(1)?.isAlert).toBe(true);
+            expect(options.at(1)?.description).toBe(translateLocal('contacts.usedForAlerts'));
+            expect(options.slice(2).map((option) => option.partnerUserID)).toEqual(expect.arrayContaining([otherEmail, unverifiedEmail]));
+        });
+    });
+
     describe('getLoginListBrickRoadIndicator', () => {
         type TestCase = {
             name: string;
@@ -407,6 +587,7 @@ describe('UserUtils', () => {
                     errorFields: {
                         revoke: {message: 'Unable to revoke login'},
                         defaultLogin: undefined,
+                        alertLogin: undefined,
                         validateLogin: undefined,
                         addedLogin: undefined,
                         deletedLogin: undefined,

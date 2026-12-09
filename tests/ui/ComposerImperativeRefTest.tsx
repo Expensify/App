@@ -31,7 +31,7 @@ import type * as UseDebouncedSaveDraftModule from '@pages/inbox/report/useDeboun
 import type * as UseDebouncedSaveReportActionDraftModule from '@pages/inbox/report/useDebouncedSaveReportActionDraft';
 
 import type * as ReportModule from '@userActions/Report';
-import {saveReportActionDraft} from '@userActions/Report';
+import {saveReportActionDraft, saveReportDraftComment} from '@userActions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -45,6 +45,7 @@ import type * as UseAnimatedRefModule from 'react-native-reanimated/lib/typescri
 
 import React, {act as actDOM} from 'react';
 import {createRoot} from 'react-dom/client';
+import {DeviceEventEmitter} from 'react-native';
 import Onyx from 'react-native-onyx';
 import {dispatchCommand, useAnimatedRef} from 'react-native-reanimated';
 
@@ -94,6 +95,10 @@ jest.mock('@hooks/useOnyx', () => () => [undefined]);
 jest.mock('@hooks/usePersonalDetails', () => ({
     ...jest.requireActual<typeof UsePersonalDetailsModule>('@hooks/usePersonalDetails'),
     useAllPersonalDetails: (selector?: (personalDetailsList: PersonalDetailsList | undefined) => unknown) => [selector ? selector(mockPersonalDetailsList) : mockPersonalDetailsList],
+    // Mention names resolve against the live list, so the composer's name map reads this one
+    useAllPersonalDetailsWithoutSnapshots: (selector?: (personalDetailsList: PersonalDetailsList | undefined) => unknown) => [
+        selector ? selector(mockPersonalDetailsList) : mockPersonalDetailsList,
+    ],
 }));
 jest.mock('@hooks/useHtmlPaste', () => jest.requireActual<typeof UseHtmlPasteModule>('@hooks/useHtmlPaste/index.ts'));
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: 1}));
@@ -791,5 +796,46 @@ describe('composerFocusKeepFocusOn actual focus commands', () => {
         jest.mocked(ReportActionComposeFocusManager.isFocused).mockReturnValue(false);
         composerFocusKeepFocusOn(null, false, hiddenModal, false);
         expect(TransitionTracker.runAfterTransitions).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('Switching to a preexisting report', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockShouldMountComposer = true;
+        mockShouldUseNativeComposer = false;
+    });
+
+    it('lets only the focused composer save when another pane shows the same report', () => {
+        // Given an unfocused composer with text while Help and the main pane both show the optimistic report
+        const callback = jest.fn();
+        webMarkdownInput();
+        render(<ComposerWithSuggestions {...forwardingProps(React.createRef<ComposerWithSuggestionsRef>())} />, {createNodeMock: () => mockMarkdownInput});
+        act(() => markdownProps().onChangeText?.('Older text'));
+
+        // When the server says the report already exists under another ID
+        act(() => {
+            DeviceEventEmitter.emit('switchToPreExistingReport_1', {preexistingReportID: '2', reportToCopyDraftTo: '2', isSharedWithOtherComposer: true, callback});
+        });
+
+        // Then it skips saving, because its text can be older than the focused composer's
+        expect(saveReportDraftComment).not.toHaveBeenCalled();
+        expect(callback).toHaveBeenCalled();
+    });
+
+    it('saves the focused composer even when it is empty, so a cleared draft stays cleared', () => {
+        // Given the focused, empty composer while Help and the main pane both show the optimistic report
+        const callback = jest.fn();
+        const input = webMarkdownInput();
+        render(<ComposerWithSuggestions {...forwardingProps(React.createRef<ComposerWithSuggestionsRef>())} />, {createNodeMock: () => mockMarkdownInput});
+        input.focus();
+
+        // When the server says the report already exists under another ID
+        act(() => {
+            DeviceEventEmitter.emit('switchToPreExistingReport_1', {preexistingReportID: '2', reportToCopyDraftTo: '2', isSharedWithOtherComposer: true, callback});
+        });
+
+        // Then it saves its text over the copied draft
+        expect(saveReportDraftComment).toHaveBeenCalledWith('2', '', callback);
     });
 });

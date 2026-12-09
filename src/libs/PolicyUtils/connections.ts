@@ -139,7 +139,7 @@ function isAutoExportEnabled(autoSync: unknown): boolean {
     return syncOnly == null || syncOnly === false || syncOnly === 0;
 }
 
-function getExportReadyIntegration(policy: OnyxEntry<Policy>): AccountingConnectionName | typeof CONST.POLICY.CONNECTIONS.NAME.COUNT | undefined {
+function getExportReadyIntegration(policy: OnyxEntry<Policy>): AccountingConnectionName | undefined {
     const eligibleConnectionNames = Object.entries<Connections[ConnectionName]>(policy?.connections ?? {})
         .filter(([name, connection]) => {
             const config = connection?.config;
@@ -156,9 +156,7 @@ function getExportReadyIntegration(policy: OnyxEntry<Policy>): AccountingConnect
 
     // Auth selects the first eligible connection in lexical order. A broken or unsupported destination must not fall through to a different ledger.
     const [connectionName] = eligibleConnectionNames.sort();
-    // Existing COUNT connections can retry through Report_Export before App offers COUNT setup.
-    const canRetry = isAccountingConnectionName(connectionName) || connectionName === CONST.POLICY.CONNECTIONS.NAME.COUNT;
-    if (!canRetry || isConnectionUnverified(policy, connectionName) || isAuthenticationError(policy, connectionName)) {
+    if (!isAccountingConnectionName(connectionName) || isConnectionUnverified(policy, connectionName) || isAuthenticationError(policy, connectionName)) {
         return undefined;
     }
     return connectionName;

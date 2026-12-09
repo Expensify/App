@@ -125,6 +125,17 @@ describe('useDistanceSubmission', () => {
         expect(getSubmittedTransactionParams()).toEqual(expect.objectContaining({modifiedAmount: 80, modifiedMerchant: '8 mi @ $0.50 / mi'}));
     });
 
+    it('plans the distance request with the current user details it was given', async () => {
+        // Given a manual distance expense submitted by the current user
+        const distanceTransaction = buildTransaction({iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL});
+
+        // When it is submitted
+        await submit(buildParams({transaction: distanceTransaction, transactions: [distanceTransaction], isManualDistanceRequest: true}));
+
+        // Then the plan gets the current user details, so search results show the current user as the sender
+        expect(mockPlanDistanceRequest).toHaveBeenCalledWith(expect.objectContaining({currentUserPersonalDetails: CURRENT_USER_PERSONAL_DETAILS}));
+    });
+
     it('uses the transaction report ID for a brand-new P2P recipient even when a page-level report is still set', async () => {
         // Given a distance expense whose brand-new P2P recipient already reserved an optimistic report ID,
         // while the page-level report still points at the flow's origin report
