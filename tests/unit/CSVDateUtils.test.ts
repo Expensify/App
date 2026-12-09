@@ -1,6 +1,63 @@
 import parseCSVDate, {hasInvalidCSVCalendarDate} from '@libs/CSVDateUtils';
 
 describe('CSVDateUtils', () => {
+    it.each([
+        '0000-00-00',
+        '0000-00-00 00:00:00',
+        '00/00/0000',
+        '0000/00/00',
+        '00-00-0000',
+        '0000.00.00',
+        '0/0/0',
+        '00/00/00',
+        '0000-00-00T00:00:00',
+        '0000-00-00T00:00:00Z',
+        '0000-00-00T00:00:00.000Z',
+        '0000-00-00 00:00:00.000',
+        '0000-00-00T00:00:00+00:00',
+        '0000-00-00T00:00:00-0000',
+        '0000-00-00Z',
+        ' 0000-00-00 00:00:00 ',
+    ])('preserves the optional zero-date placeholder %s for backend validation', (input) => {
+        // Given an optional original date whose date, time and offset components are all zero.
+        // When validating it as an optional field instead of a required posted date.
+        const optionalInvalid = hasInvalidCSVCalendarDate(input, true);
+        // Then only the optional field retains its backend-validation path; Wallet and required dates stay strict.
+        expect(optionalInvalid).toBe(false);
+        expect(hasInvalidCSVCalendarDate(input)).toBe(true);
+        expect(parseCSVDate(input)).toBeNull();
+        expect(hasInvalidCSVCalendarDate('02/30/2026', true)).toBe(true);
+    });
+
+    it.each(['0000-01-01', '02/00/2026', '0000-00-00T00:00:01Z', '0000-00-00T00:00:00.001Z', '0000-00-00T00:00:00+08:00'])('does not exempt nonzero date components in %s', (input) => {
+        // Given an invalid date that is not an all-zero no-date placeholder.
+        // When validating it even as an optional original date.
+        const isInvalid = hasInvalidCSVCalendarDate(input, true);
+        // Then the placeholder exception cannot weaken calendar validation.
+        expect(isInvalid).toBe(true);
+    });
+
+    it.each([
+        ['Jan 2026, 10:00', '2026-01-01'],
+        ['February 2026, 10:00 AM', '2026-02-01'],
+        ['Jan 2026 GMT+0000', '2026-01-01'],
+        ['Jan 2026 UTC+00:00', '2026-01-01'],
+        ['Jan 2026 (GMT+0800)', '2026-01-01'],
+        ['Feb 2024 GMT+0800', '2024-01-31'],
+        ['Feb 2026 GMT-0800', '2026-02-01'],
+        ['Jan 2026, 10:00 GMT+0000', '2026-01-01'],
+        ['Feb 30 2026, 10:30', null],
+        ['Feb 30 2026 GMT+0000', null],
+        ['Feb 2026 30 GMT+0000', null],
+    ])('handles month/year suffixes in %s without allowing rollover', (input, expected) => {
+        // Given a month/year date with a clock or timezone, or an explicit impossible day.
+        // When parsing it through the shared CSV parser and company-card guard.
+        const date = parseCSVDate(input);
+        // Then suffix digits do not become calendar days or bypass calendar checks.
+        expect(date).toBe(expected);
+        expect(hasInvalidCSVCalendarDate(input)).toBe(expected === null);
+    });
+
     it.each(['15 Okt 2024', '15 Mai 2024', '15 Okt. 2024', 'Q1 2024'])('leaves %s to company-card backend validation', (input) => {
         // Given an unrecognized month or non-date label that was previously sent unchanged.
         // When the company-card guard checks only recognized impossible calendar dates.
@@ -13,7 +70,7 @@ describe('CSVDateUtils', () => {
         // Given formats that the native engine may not support, backend validation must remain reachable.
         const dates = ['unrecognized format', 'Thu Feb 29 13:00:00 2024', 'Feb 28 2026 23:30:00 GMT-1200'];
         // When validating calendar fields without requiring local date parsing.
-        const invalidDates = dates.map(hasInvalidCSVCalendarDate);
+        const invalidDates = dates.map((date) => hasInvalidCSVCalendarDate(date));
         // Then unsupported formats are preserved, but recognized impossible days are blocked.
         expect(invalidDates).toEqual([false, false, false]);
         expect(hasInvalidCSVCalendarDate('Mon Feb 30 2026 12:00:00 GMT+0000')).toBe(true);

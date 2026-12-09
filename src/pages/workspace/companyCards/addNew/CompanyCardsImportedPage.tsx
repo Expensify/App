@@ -168,7 +168,8 @@ function CompanyCardsImportedPage({route}: CompanyCardsImportedPageProps) {
             }
             const columnIndex = columns.indexOf(role.value);
             const columnData = spreadsheet?.data?.at(columnIndex) ?? [];
-            return columnIndex >= 0 && columnData.some((value, index) => (!containsHeader || index > 0) && !!value?.trim() && hasInvalidCSVCalendarDate(value));
+            const shouldAllowZeroDate = role.value === CONST.CSV_IMPORT_COLUMNS.ORIGINAL_TRANSACTION_DATE;
+            return columnIndex >= 0 && columnData.some((value, index) => (!containsHeader || index > 0) && !!value?.trim() && hasInvalidCSVCalendarDate(value, shouldAllowZeroDate));
         });
         if (columnWithInvalidDates) {
             errors.invalidDate = translate('common.error.invalidField', columnWithInvalidDates.text);

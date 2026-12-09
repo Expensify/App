@@ -91,9 +91,8 @@ function parseCSVDateValue(input: string, shouldOnlyValidateCalendar = false): s
         dateWithoutWeekday.match(/^\d{1,4}[\s,./-]+\d{1,4}[\s,./-]+[a-z]+(?=\W|$)/i)?.[0];
     const monthNameNumbers = monthNameDate?.match(/\d+/g) ?? [];
     // Preserve native month/year dates such as "March 2032", where the lone number cannot be a day.
-    // A trailing clock does not add a day to a month/year date.
-    const remainingDate = dateWithoutWeekday.slice(monthNameDate?.length).replace(/^\s+\d{1,2}:\d{2}.*$/, '');
-    const isMonthAndYear = monthNameNumbers.length === 1 && Number(monthNameNumbers[0]) > 31 && !/\d/.test(remainingDate);
+    // Trailing clocks and timezone offsets do not add a calendar day.
+    const isMonthAndYear = monthNameNumbers.length === 1 && Number(monthNameNumbers[0]) > 31;
     const monthName = (monthNameDate?.match(/[a-z]+/i)?.[0] ?? '').replace(/^sept$/i, 'Sep');
     // Unrecognized month names remain the backend's responsibility for company-card imports.
     const isEnglishMonth = (['wide', 'abbreviated'] as const).some((width) => enUS.match.month(monthName, {width})?.rest === '');
@@ -154,7 +153,11 @@ function parseCSVDateValue(input: string, shouldOnlyValidateCalendar = false): s
 }
 
 /** Checks recognized calendar fields without rejecting formats left to backend validation. */
-function hasInvalidCSVCalendarDate(input: string): boolean {
+function hasInvalidCSVCalendarDate(input: string, shouldAllowZeroDate = false): boolean {
+    // Keep all-zero optional original dates on the backend-validation path, including zero times and UTC offsets.
+    if (shouldAllowZeroDate && /^(?:0+[./-]){2}0+(?:(?:T|\s+)0+(?::0+){1,2}(?:\.0+)?)?(?:Z|[+-]00:?00)?$/i.test(input.trim())) {
+        return false;
+    }
     return parseCSVDateValue(input, true) === null;
 }
 

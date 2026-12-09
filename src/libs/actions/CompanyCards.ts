@@ -1483,17 +1483,15 @@ function importCSVCompanyCards({
     workspaceCardFeeds,
     existingInstanceID,
 }: ImportCSVCompanyCardsData): Promise<ImportFinalModal> {
-    const dateColumnIndexes = [
-        getColumnIndex(columnMappings, CONST.CSV_IMPORT_COLUMNS.POSTED_DATE),
-        getColumnIndex(columnMappings, CONST.CSV_IMPORT_COLUMNS.ORIGINAL_TRANSACTION_DATE),
-    ].filter((index) => index >= 0);
+    const originalTransactionDateIndex = getColumnIndex(columnMappings, CONST.CSV_IMPORT_COLUMNS.ORIGINAL_TRANSACTION_DATE);
+    const dateColumnIndexes = [getColumnIndex(columnMappings, CONST.CSV_IMPORT_COLUMNS.POSTED_DATE), originalTransactionDateIndex].filter((index) => index >= 0);
     // Company-card imports include a header. Reject invalid data rows before the raw CSV reaches backend date parsing.
     const hasInvalidDate = csvData.some(
         (row, rowIndex) =>
             rowIndex > 0 &&
             dateColumnIndexes.some((index) => {
                 const value = row.at(index)?.trim();
-                return !!value && hasInvalidCSVCalendarDate(value);
+                return !!value && hasInvalidCSVCalendarDate(value, index === originalTransactionDateIndex);
             }),
     );
     if (hasInvalidDate) {

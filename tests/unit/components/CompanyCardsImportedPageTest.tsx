@@ -82,6 +82,35 @@ describe('CompanyCardsImportedPage date validation', () => {
         });
     });
 
+    it.each(['0000-00-00', '0000-00-00 00:00:00', '00/00/0000', '0000/00/00', '0000-00-00T00:00:00Z', '0000-00-00 00:00:00.000', '0000-00-00T00:00:00.000+00:00'])(
+        'allows the optional zero-date placeholder %s but rejects it as a posted date',
+        (zeroDate) => {
+            // Given a valid required date and a no-date placeholder in the optional original-date column.
+            const row = ['1234', '02/28/2026', 'Test merchant', '-5', 'USD', zeroDate];
+            for (const [index, column] of (mockSpreadsheet.data ?? []).entries()) {
+                column.push(row.at(index) ?? '');
+            }
+            // When the mapping page validates the optional field, then backend validation remains reachable.
+            expect(renderMappingPage().errors?.invalidDate).toBeUndefined();
+            // When that placeholder is instead in the required posted-date field, then the existing error remains.
+            mockSpreadsheet.data?.at(1)?.splice(1, 1, zeroDate);
+            expect(renderMappingPage().errors?.invalidDate).toContain('csvColumns.postedDate');
+        },
+    );
+
+    it.each(['Jan 2026, 10:00', 'February 2026, 10:00 AM', 'Jan 2026 GMT+0000', 'Feb 2024 GMT+0800', 'Jan 2026 UTC+00:00', 'Jan 2026 (GMT+0800)'])(
+        'allows month/year suffixes on the mapping page: %s',
+        (date) => {
+            // Given a legacy timestamp in both mapped date fields.
+            const row = ['1234', date, 'Test merchant', '-5', 'USD', date];
+            for (const [index, column] of (mockSpreadsheet.data ?? []).entries()) {
+                column.push(row.at(index) ?? '');
+            }
+            // When validating the mapping page, then a supported clock or timezone suffix must not block the file.
+            expect(renderMappingPage().errors?.invalidDate).toBeUndefined();
+        },
+    );
+
     it.each([
         [1, 'workspace.companyCards.addNewCard.csvColumns.postedDate'],
         [5, 'workspace.companyCards.addNewCard.csvColumns.originalTransactionDate'],
