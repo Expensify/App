@@ -529,8 +529,6 @@ const translations: TranslationDeepObject<typeof en> = {
         vacationDelegate: 'Vertegenwoordiger tijdens vakantie',
         expensifyLogo: 'Expensify-logo',
         concierge: {
-            greeting: 'Hoi, waarmee kan ik je helpen?',
-            showHistory: 'Geschiedenis weergeven',
             subtitle: 'Je persoonlijke AI-assistent',
             welcomeDescription: 'Concierge kan vragen beantwoorden, uitgaven bijwerken en meer.',
             viewChatHistory: 'Chatgeschiedenis weergeven',
@@ -596,6 +594,8 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Bedrag',
         submitter: 'Indiener',
         clearField: (fieldName: string) => `Wis ${fieldName}`,
+        merchants: 'Handelaars',
+        spenders: 'Betalers',
         previousExpense: 'Vorige uitgave',
         nextExpense: 'Volgende uitgave',
         previousReport: 'Vorig rapport',
@@ -1366,7 +1366,6 @@ const translations: TranslationDeepObject<typeof en> = {
             over: (percentage: string) => `${percentage} over`,
             under: (percentage: string) => `${percentage} lager`,
             versusMerchantAverage: (amount: string) => `${amount} vs het gemiddelde van deze verkoper`,
-            versusMemberAverage: (amount: string) => `${amount} vs het gemiddelde van dit lid`,
             versusCategoryAverage: (amount: string) => `${amount} vs het gemiddelde van deze categorie`,
             versusAverageDay: (amount: string) => `${amount} vs gemiddelde dag`,
             versusAverageWeek: (amount: string) => `${amount} vs gemiddelde week`,
@@ -1383,6 +1382,7 @@ const translations: TranslationDeepObject<typeof en> = {
             monthAverage: (count: number) => `Gemiddelde over ${count} maanden`,
             quarterAverage: (count: number) => `gemiddelde over ${count} kwartalen`,
             shareOfTotal: 'Aandeel van totaal',
+            versusSpenderAverage: (amount: string) => `${amount} vs het gemiddelde van deze betaler`,
         },
         generatingAIInsights: 'AI-inzichten genereren...',
         generatingAIInsightsSubtitle: 'Dit duurt niet langer dan een minuut',
@@ -1407,6 +1407,8 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Gemarkeerde uitgaven',
         noFlaggedExpensesInRange: 'Geen gemarkeerde uitgaven in dit bereik',
+        biggestChanges: 'Grootste veranderingen',
+        noSpenderData: 'Geen gegevens over betalers voor deze periode.',
         chartEmptyState: {
             noExpenses: 'Geen uitgaven',
             noTaggedExpenses: 'Geen gelabelde uitgaven',
@@ -2630,6 +2632,7 @@ const translations: TranslationDeepObject<typeof en> = {
             validateSecondaryLogin: 'Onjuiste of ongeldige beveiligingscode. Probeer het opnieuw of vraag een nieuwe code aan.',
             deleteContactMethod: 'Verwijderen van contactmethode mislukt. Neem contact op met Concierge voor hulp.',
             setDefaultContactMethod: 'Het instellen van een nieuwe standaardcontactmethode is mislukt. Neem contact op met Concierge voor hulp.',
+            setAlertContactMethod: 'Fout bij het bijwerken van de contactmethode. Probeer het opnieuw.',
             addContactMethod: 'Het is niet gelukt om deze contactmethode toe te voegen. Neem contact op met Concierge voor hulp.',
             enteredMethodIsAlreadySubmitted: 'Deze contactmethode bestaat al',
             passwordRequired: 'wachtwoord vereist.',
@@ -2637,6 +2640,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: 'Ongeldige contactmethode',
         },
         newContactMethod: 'Nieuwe contactmethode',
+        yourContactMethods: 'Je contactmethoden',
+        alerts: 'Waarschuwingen',
+        usedForNotifications: 'Gebruikt voor meldingen',
+        usedForAlerts: `Gebruikt voor <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">tijdgevoelige waarschuwingen</a>`,
+        usedForNotificationsAndAlerts: `Gebruikt voor meldingen en <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">tijdgevoelige waarschuwingen</a>`,
+        useForAlerts: 'Gebruiken voor waarschuwingen',
         goBackContactMethods: 'Ga terug naar contactmethoden',
         integrationServerLogin: {
             title: 'Integraties',
@@ -4155,6 +4164,10 @@ ${amount} voor ${merchant} - ${date}`,
             incorrectSecurityCode: 'Onjuiste of ongeldige beveiligingscode. Probeer het opnieuw of vraag een nieuwe code aan.',
             pleaseFillTwoFactorAuth: 'Voer je twee-factor-authenticatiecode in',
         },
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: 'Vraag een nieuwe code aan over 1 seconde',
+            other: `Vraag een nieuwe code aan over ${count} seconden`,
+        }),
     },
     passwordForm: {
         pleaseFillOutAllFields: 'Vul alle velden in',
@@ -4730,6 +4743,9 @@ ${amount} voor ${merchant} - ${date}`,
             willClearOn: (date: string) => `De vertegenwoordiger tijdens vakantie wordt gewist op ${date}`,
             until: (date: string) => `Tot ${date}`,
             removeDelegate: 'Vertegenwoordiger tijdens vakantie verwijderen',
+            unsupportedTimezone: 'Er kan geen wisdatum worden ingesteld omdat de tijdzone van het profiel niet wordt herkend. Werk de tijdzone bij in Profiel en probeer het opnieuw.',
+            unsupportedMemberTimezone:
+                'Er kan geen wisdatum worden ingesteld omdat de tijdzone in het profiel van dit lid niet wordt herkend. Vraag het lid de tijdzone in zijn Profiel bij te werken, of verwijder de wisdatum.',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}, voltooid`,
@@ -7124,6 +7140,19 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             },
             syncExpensifyCardSettlements: 'Expensify Kaart-afrekeningen synchroniseren',
             settlementAccount: {label: 'Rekening voor afwikkeling van Expensify Kaart', description: 'Kies je afwikkelingsrekening en wij maken de betaling aan in DualEntry.'},
+            settlementStream: {
+                sync: (currency: string) => `Expensify Kaart-afrekeningen in ${currency} synchroniseren`,
+                description: (currency: string) => `We maken elke afrekening in ${currency} in DualEntry aan als overboeking tussen de twee onderstaande rekeningen.`,
+                selectAccountsFirst: 'Selecteer beide rekeningen om dit in te schakelen.',
+                bankAccount: {
+                    label: (currency: string) => `Afwikkelingsrekening in ${currency}`,
+                    description: (currency: string) => `Kies de bankrekening in ${currency} waarvan je Expensify Kaart-afrekeningen worden betaald.`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `Rekening voor Expensify Kaart in ${currency}`,
+                    description: (currency: string) => `Kies de rekening in ${currency} die het saldo van je Expensify Kaart in DualEntry bijhoudt.`,
+                },
+            },
             syncTravelBillingSettlements: 'Geconsolideerde reisfactureringsafrekeningen synchroniseren',
             travelBillingSettlementAccount: {
                 label: 'Rekening voor afwikkeling van geconsolideerde reisfacturatie',
@@ -10862,6 +10891,12 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         deleteReportField: ({fieldType, fieldName}: {fieldType: string; fieldName?: string}) => `heeft ${fieldType}-rapportveld "${fieldName}" verwijderd`,
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `heeft “Zelfgoedkeuring voorkomen” bijgewerkt naar “${newValue === 'true' ? 'Ingeschakeld' : 'Uitgeschakeld'}” (voorheen “${oldValue === 'true' ? 'Ingeschakeld' : 'Uitgeschakeld'}”)`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `stel de tweede rapportindieningsdatum bij tweemaal per maand indienen in op "${newValue}"`;
+            }
+            return `heeft de tweede rapportindieningsdatum bij tweemaal per maand indienen bijgewerkt naar "${newValue}" (voorheen "${oldValue}")`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `stel de maandelijkse rapportindieningsdatum in op "${newValue}"`;
@@ -11879,6 +11914,8 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             violationsBySubmitter: 'Overtredingen door indiener',
             travel: 'Reizen',
             trips: 'Reizen',
+            invoices: 'Facturen',
+            monthEndClose: 'Maandafsluiting',
         },
         mergeReports: {
             title: 'Rapporten samenvoegen',
