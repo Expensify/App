@@ -53,6 +53,7 @@ Expensify assigns vendors automatically in the following order:
 - If neither method assigns a vendor, the **Vendor** field stays blank unless a member selects one.
 
 Whenever a vendor is assigned automatically, Concierge posts a system message on the expense indicating whether the vendor was set by a merchant rule or by vendor matching.
+
 Members can manually select a vendor from the searchable **Vendor** field on an expense at any time. Once a vendor is selected manually, Expensify preserves that selection and won't overwrite it with automatic matching.
 
 # FAQ
