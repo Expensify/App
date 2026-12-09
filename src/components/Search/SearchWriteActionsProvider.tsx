@@ -1096,8 +1096,7 @@ function SearchWriteActionsProvider({
                         return withGroupEntry;
                     }
                     // Its expenses aren't loaded, but one already selected can carry its violation, and the group's figures already count it
-                    const covered = addGroupCheckToHeldRows(withGroupEntry, reportKey, emptyReportSelection.claimedGroupCount, new Set(), lookups.groupKeyByViolationName);
-                    return recountGroupCoverage(covered.selectedTransactions, covered.touchedGroupKeys, lookups);
+                    return addGroupCheckToHeldRows(withGroupEntry, reportKey, emptyReportSelection.claimedGroupCount, new Set(), lookups.groupKeyByViolationName);
                 }
 
                 // A group selected before its children were fetched is stored under the group key. Once the children load,
@@ -1163,14 +1162,13 @@ function SearchWriteActionsProvider({
                     return stampedTransactions;
                 }
                 // An expense already selected that the group holds on a page it hasn't loaded is counted in the group's figures, so it joins the group's check
-                const covered = addGroupCheckToHeldRows(
+                return addGroupCheckToHeldRows(
                     stampedTransactions,
                     groupKey,
                     groupByCount,
                     new Set(groupTransactions.map((transactionItem) => transactionItem.keyForList)),
                     lookups.groupKeyByViolationName,
                 );
-                return recountGroupCoverage(covered.selectedTransactions, covered.touchedGroupKeys, lookups);
                 // A report row's own selection is derived from `selectedReports`, so this one commit has to re-derive it.
             },
             {...commitOptions, ...(isExpenseReportType ? {data: filteredData} : {}), deselectedWithoutEntry},
