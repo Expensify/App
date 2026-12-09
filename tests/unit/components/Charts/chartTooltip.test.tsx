@@ -55,7 +55,7 @@ function flushWorklets() {
 
 function extractTooltipLayerStyle({props}: {props: {style?: StyleProp<ViewStyle>}}): {flattened: ViewStyle; overrideStyle: unknown} {
     return {
-        flattened: StyleSheet.flatten(props.style),
+        flattened: StyleSheet.flatten(props.style) ?? {},
         overrideStyle: Array.isArray(props.style) ? props.style.at(1) : undefined,
     };
 }
