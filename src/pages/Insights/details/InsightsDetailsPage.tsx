@@ -1,5 +1,6 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
+import Header from '@components/Header';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import {buildViewOnSpendQuery} from '@components/Search/chartDrillDown';
@@ -25,7 +26,6 @@ import {getYear, parseISO} from 'date-fns';
 import React from 'react';
 
 import InsightsBiggestChanges from './InsightsBiggestChanges';
-import InsightsDetailsHeader from './InsightsDetailsHeader';
 import InsightsDetailsSectionError from './InsightsDetailsSectionError';
 import {getInsightsDetailsSectionStates} from './insightsDetailsSectionState';
 import InsightsRecentHistory from './InsightsRecentHistory';
@@ -116,10 +116,13 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
             shouldShowOfflineIndicatorInWideScreen
             includeSafeAreaPaddingBottom={false}
         >
-            <InsightsDetailsHeader
-                title={item.title}
-                subtitle={chartTitle}
-            />
+            <Header>
+                <Header.BackButton />
+                <Header.Title
+                    title={item.title}
+                    subtitle={chartTitle}
+                />
+            </Header>
             {!!item && !!drillDownQuery && (
                 <ScrollView
                     contentContainerStyle={[styles.flexGrow1, styles.ph5, styles.pb5, styles.gap5]}

@@ -29,7 +29,7 @@ function formatBiggestChangePercentage(total: number, average: number, locale: L
     const percent = ((total - average) / Math.abs(average)) * 100;
     const fractionDigits = Math.abs(percent) >= WHOLE_NUMBER_MIN_PERCENT ? 0 : 1;
     const roundedPercent = Number(percent.toFixed(fractionDigits));
-    if (Math.abs(roundedPercent) >= CONST.INSIGHTS.BIGGEST_CHANGE_MAX_SHOWN_PERCENT) {
+    if (Math.abs(roundedPercent) >= CONST.INSIGHTS.MAX_SHOWN_CHANGE_PERCENT) {
         return undefined;
     }
     const shownPercent = getShownPercent(percent, roundedPercent, total, average);
