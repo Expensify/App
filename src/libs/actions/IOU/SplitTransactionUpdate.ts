@@ -150,18 +150,6 @@ function isSnapshotKey(key: string): key is `${typeof ONYXKEYS.COLLECTION.SNAPSH
 }
 
 /**
- * Reads back a transaction this flow wrote to optimistic data. Onyx types every update value as a partial merge input,
- * but the money request builders SET whole transactions, and nothing at runtime tells the two apart.
- */
-function getOptimisticTransactionFromUpdateValue(value: unknown): OnyxTypes.Transaction | undefined {
-    if (typeof value !== 'object' || value === null) {
-        return undefined;
-    }
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Onyx types update values as partial inputs; the builders SET whole transactions under these keys
-    return value as OnyxTypes.Transaction;
-}
-
-/**
  * Picks the transaction in `snapshotData` whose conversion can be reused for `transaction`: candidates are
  * tried in order and the first one holding a conversion for the same currency wins.
  */
@@ -809,6 +797,8 @@ function updateSplitTransactions({
         return chatsByOwnerAccountID.get(currentUserPersonalDetails.accountID);
     };
 
+    // The original transaction a reverse split SETs back, read after the loop to update the snapshots
+    let revertedOriginalTransaction: OnyxTypes.Transaction | undefined;
     for (const [index, splitExpense] of splitExpenses.entries()) {
         const existingTransactionID = isReverseSplitOperation ? originalTransactionID : splitExpense.transactionID;
         const splitTransaction = allTransactionsList?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${existingTransactionID}`];
@@ -1061,6 +1051,7 @@ function updateSplitTransactions({
             createdReportActionIDForThread,
             transaction: optimisticTransactionFromGetMoneyRequest,
             onyxData: moneyRequestInformationOnyxData,
+            transactionOnyxValue,
             iouAction,
             iouReport: moneyRequestIOUReport,
         } = getMoneyRequestInformation({
@@ -1580,27 +1571,23 @@ function updateSplitTransactions({
 
         // Ensure merchant from splitExpense is preserved in optimisticData for new and existing transactions
         const transactionIDFromOptimistic = optimisticTransactionFromGetMoneyRequest?.transactionID;
-        if (transactionIDFromOptimistic && moneyRequestInformationOnyxData.optimisticData) {
-            const transactionUpdate = moneyRequestInformationOnyxData.optimisticData.find((update) => update.key === `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionIDFromOptimistic}`);
-            const transactionUpdateValue = getOptimisticTransactionFromUpdateValue(transactionUpdate?.value);
-            if (transactionUpdateValue) {
-                const expectedMerchant = optimisticTransactionFromGetMoneyRequest?.merchant;
-                if (expectedMerchant && transactionUpdateValue.merchant !== expectedMerchant) {
-                    transactionUpdateValue.merchant = expectedMerchant;
-                }
+        if (transactionIDFromOptimistic) {
+            const expectedMerchant = optimisticTransactionFromGetMoneyRequest?.merchant;
+            if (expectedMerchant && transactionOnyxValue.merchant !== expectedMerchant) {
+                transactionOnyxValue.merchant = expectedMerchant;
+            }
 
-                // For distance transactions, the split inherits the original transaction's modifiedMerchant
-                // (e.g. the full-distance "10.00 mi @ rate" string set when the original's rate was edited).
-                // The UI shows modifiedMerchant in preference to merchant, so align it with the split's own
-                // merchant — otherwise the split displays the stale original merchant instead of its own.
-                if (
-                    expectedMerchant &&
-                    isDistanceRequestTransactionUtils(transactionUpdateValue) &&
-                    !!transactionUpdateValue.modifiedMerchant &&
-                    transactionUpdateValue.modifiedMerchant !== expectedMerchant
-                ) {
-                    transactionUpdateValue.modifiedMerchant = expectedMerchant;
-                }
+            // For distance transactions, the split inherits the original transaction's modifiedMerchant
+            // (e.g. the full-distance "10.00 mi @ rate" string set when the original's rate was edited).
+            // The UI shows modifiedMerchant in preference to merchant, so align it with the split's own
+            // merchant — otherwise the split displays the stale original merchant instead of its own.
+            if (
+                expectedMerchant &&
+                isDistanceRequestTransactionUtils(transactionOnyxValue) &&
+                !!transactionOnyxValue.modifiedMerchant &&
+                transactionOnyxValue.modifiedMerchant !== expectedMerchant
+            ) {
+                transactionOnyxValue.modifiedMerchant = expectedMerchant;
             }
         }
 
@@ -1647,11 +1634,8 @@ function updateSplitTransactions({
         if (!isReverseSplitOperation && optimisticTransactionFromGetMoneyRequest) {
             const childTransactionID = optimisticTransactionFromGetMoneyRequest.transactionID;
             const transactionKey: `${typeof ONYXKEYS.COLLECTION.TRANSACTION}${string}` = `${ONYXKEYS.COLLECTION.TRANSACTION}${childTransactionID}`;
-            // Use the transaction value from optimisticData if available (it may have merchant fixes applied),
-            // otherwise fall back to the raw optimistic transaction
-            const transactionUpdate = moneyRequestInformationOnyxData.optimisticData?.find((update) => update.key === transactionKey);
-            const snapshotTransaction = getOptimisticTransactionFromUpdateValue(transactionUpdate?.value) ?? optimisticTransactionFromGetMoneyRequest;
-            optimisticChildSnapshotEntries[transactionKey] = snapshotTransaction;
+            // Use the transaction value from optimisticData (it may have merchant fixes applied)
+            optimisticChildSnapshotEntries[transactionKey] = transactionOnyxValue;
             optimisticChildSnapshotKeys.push(transactionKey);
         }
 
@@ -1659,6 +1643,9 @@ function updateSplitTransactions({
             onyxData.optimisticData?.push(...(moneyRequestInformationOnyxData.optimisticData ?? []));
             onyxData.successData?.push(...(moneyRequestInformationOnyxData.successData ?? []));
             onyxData.failureData?.push(...(moneyRequestInformationOnyxData.failureData ?? []));
+            if (isReverseSplitOperation) {
+                revertedOriginalTransaction = transactionOnyxValue;
+            }
 
             const reportToRestore = isSelfDMSplit ? undefined : allReportsList?.[`${ONYXKEYS.COLLECTION.REPORT}${moneyRequestIOUReport.reportID}`];
             if (reportToRestore && !reportsToRestoreOnFailure.has(reportToRestore.reportID)) {
@@ -1846,10 +1833,6 @@ function updateSplitTransactions({
             }
 
             const originalSnapshotTransactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionID}` as const;
-            const revertedOriginalTransactionUpdate = [...(onyxData.optimisticData ?? [])].reverse().find((update) => {
-                return update.key === originalSnapshotTransactionKey && update.value && typeof update.value === 'object' && 'reportID' in update.value;
-            });
-            const revertedOriginalTransaction = getOptimisticTransactionFromUpdateValue(revertedOriginalTransactionUpdate?.value);
 
             // Scan all snapshots to update any that contain the split children, regardless of whether
             // the user navigated from a search route. This mirrors the approach in the !isReverseSplitOperation
