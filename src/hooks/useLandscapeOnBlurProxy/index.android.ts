@@ -1,7 +1,7 @@
 import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
 import useKeyboardState from '@hooks/useKeyboardState';
 
-import type {ScaledSize} from 'react-native';
+import type {DisplayMetrics} from 'react-native';
 
 import {useEffect, useRef} from 'react';
 import {Dimensions, TextInput} from 'react-native';
@@ -30,7 +30,7 @@ const useLandscapeOnBlurProxy: UseLandscapeOnBlurProxy = (inputRef, onBlur) => {
         let lastWindowWidth = Dimensions.get('window').width;
 
         // Only width changes count, because the soft keyboard itself changes the window height on Android.
-        const subscription = Dimensions.addEventListener('change', ({window}: {window: ScaledSize}) => {
+        const subscription = Dimensions.addEventListener('change', ({window}: {window: DisplayMetrics}) => {
             if (window.width === lastWindowWidth) {
                 return;
             }
