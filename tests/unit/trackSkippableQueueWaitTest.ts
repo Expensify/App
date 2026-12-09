@@ -123,6 +123,25 @@ describe('trackSkippableQueueWait', () => {
         expect(queueWait.finish().skippableMs).toBe(800);
     });
 
+    it('measures up to the moment the real wait ends, as search() reads it', async () => {
+        // Given a blocking write in flight with a skippable write behind it, and a READ that reads the result when the queue wait ends
+        SequentialQueue.push(createWrite('RequestMoney'));
+        SequentialQueue.push(createWrite('AddComment'));
+        await waitForBatchedUpdates();
+        const queueWait = trackSkippableQueueWait(canSkipAddComment);
+        const result = SequentialQueue.waitForIdle().then(() => queueWait.finish());
+        await waitForBatchedUpdates();
+
+        // When the blocking write responds 500 ms later, and the skippable one 800 ms after that
+        now = 1500;
+        await respondToInFlightRequest();
+        now = 2300;
+        await respondToInFlightRequest();
+
+        // Then the saving covers the time the READ spent behind the skippable write only
+        expect((await result).skippableMs).toBe(800);
+    });
+
     it('measures the whole wait when only skippable writes were on the queue', async () => {
         // Given only a skippable write in flight
         SequentialQueue.push(createWrite('AddComment'));

@@ -73,6 +73,24 @@ describe('search queue wait attributes', () => {
         expect(makeRequestWithSideEffects).toHaveBeenCalledTimes(1);
     });
 
+    it('starts measuring before the search waits for the queue', async () => {
+        // Given an expense search
+        // When it runs
+        await search({queryJSON: getQueryJSON('type:expense'), searchKey: undefined, offset: 0, shouldCalculateTotals: false, isLoading: false});
+
+        // Then the measurement starts first, so it sees the queue the search is about to wait for
+        expect(mockedTrackSkippableQueueWait.mock.invocationCallOrder.at(0)).toBeLessThan(jest.mocked(waitForWrites).mock.invocationCallOrder.at(0) ?? 0);
+    });
+
+    it('measures nothing for a search that does not wait for the queue', async () => {
+        // Given a search that skips the queue wait, as a stale snapshot refetch does
+        // When it runs
+        await search({queryJSON: getQueryJSON('type:expense'), searchKey: undefined, offset: 0, shouldCalculateTotals: false, isLoading: false, skipWaitForWrites: true});
+
+        // Then nothing is measured, because it does not wait
+        expect(mockedTrackSkippableQueueWait).not.toHaveBeenCalled();
+    });
+
     it('measures against the writes the search type could skip', async () => {
         // Given an expense search and a chat search
         await search({queryJSON: getQueryJSON('type:expense'), searchKey: undefined, offset: 0, shouldCalculateTotals: false, isLoading: false});

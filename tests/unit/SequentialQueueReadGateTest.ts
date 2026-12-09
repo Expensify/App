@@ -1,3 +1,4 @@
+import {WRITE_COMMANDS} from '@libs/API/types';
 import * as NetworkState from '@libs/NetworkState';
 
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -21,7 +22,7 @@ jest.mock('@libs/ActiveClientManager', () => ({
 // Kept apart from SequentialQueueTest so no pushed request has moved the shared gate before a test starts.
 
 const request: Request<'userMetadata'> = {
-    command: 'ReconnectApp',
+    command: WRITE_COMMANDS.RECONNECT_APP,
     successData: [{key: 'userMetadata', onyxMethod: 'set', value: {accountID: 1234}}],
     failureData: [{key: 'userMetadata', onyxMethod: 'set', value: {}}],
 };
@@ -243,8 +244,8 @@ describe('SequentialQueue.claimReadGateForDeferredWrite', () => {
     });
 });
 
-const skippableWrite: Request<'userMetadata'> = {...request, command: 'AddComment'};
-const blockingWrite: Request<'userMetadata'> = {...request, command: 'RequestMoney'};
+const skippableWrite: Request<'userMetadata'> = {...request, command: WRITE_COMMANDS.ADD_COMMENT};
+const blockingWrite: Request<'userMetadata'> = {...request, command: WRITE_COMMANDS.REQUEST_MONEY};
 
 /** Starts a wait that skips AddComment. `hasResolved` lets a test assert the wait has *not* settled yet. */
 function trackSkippableWrites() {
@@ -346,6 +347,74 @@ describe('SequentialQueue.waitForSkippableWrites', () => {
         expect(SequentialQueue.isRunning()).toBe(true);
     });
 
+    it('keeps waiting while a failed blocking write waits to be retried', async () => {
+        // Given a blocking write whose first attempt fails on the network, and a retry delay the test ends by hand
+        let endRetryDelay: () => void = () => {};
+        jest.spyOn(SequentialQueue.sequentialQueueRequestThrottle, 'sleep').mockImplementation(
+            () =>
+                new Promise<void>((resolve) => {
+                    endRetryDelay = resolve;
+                }),
+        );
+        mockFetch.pause();
+        mockFetch.mockImplementationOnce(() => Promise.reject(new TypeError('Failed to fetch')));
+        SequentialQueue.push(blockingWrite);
+        const skippable = trackSkippableWrites();
+        await waitForBatchedUpdates();
+
+        // When the failed attempt has settled and the queue waits to retry it
+        // Then the READ still waits, because the write goes back on the queue
+        expect(skippable.hasResolved).toBe(false);
+
+        // When the retry is sent and succeeds
+        endRetryDelay();
+        await waitForBatchedUpdates();
+        await mockFetch.resume();
+        await waitForBatchedUpdates();
+
+        // Then the READ stops waiting
+        expect(skippable.hasResolved).toBe(true);
+    });
+
+    it('waits for a write deferred while it was already waiting', async () => {
+        // Given a READ waiting for a blocking write in flight
+        mockFetch.pause();
+        SequentialQueue.push(blockingWrite);
+        await waitForBatchedUpdates();
+        const skippable = trackSkippableWrites();
+        await waitForBatchedUpdates();
+
+        // When a deferred write claims the gate and the blocking write then responds
+        const settleClaim = SequentialQueue.claimReadGateForDeferredWrite();
+        await respondToInFlightRequest();
+
+        // Then the READ waits for the deferred write
+        expect(skippable.hasResolved).toBe(false);
+
+        // When the claim settles without a write reaching the queue
+        settleClaim();
+        await waitForBatchedUpdates();
+
+        // Then the READ stops waiting
+        expect(skippable.hasResolved).toBe(true);
+    });
+
+    it('stops waiting when the queue is reset', async () => {
+        // Given a READ waiting for a blocking write in flight
+        mockFetch.pause();
+        SequentialQueue.push(blockingWrite);
+        await waitForBatchedUpdates();
+        const skippable = trackSkippableWrites();
+        await waitForBatchedUpdates();
+
+        // When the queue is reset, as on sign-out
+        SequentialQueue.resetQueue();
+        await waitForBatchedUpdates();
+
+        // Then the READ stops waiting, because nothing is left to wait for
+        expect(skippable.hasResolved).toBe(true);
+    });
+
     it('waits while the queue is paused, even with only skippable writes on it', async () => {
         // Given a paused queue holding a skippable write
         mockFetch.pause();
@@ -367,12 +436,14 @@ describe('SequentialQueue.waitForSkippableWrites', () => {
     });
 
     it('waits for a deferred write that has not reached the queue yet', async () => {
-        // Given a deferred write holding the gate, whose command is not known yet
+        // Given a deferred write holding the gate, which carries no command to check
         const settleClaim = SequentialQueue.claimReadGateForDeferredWrite();
+
+        // When a READ starts waiting
         const skippable = trackSkippableWrites();
         await waitForBatchedUpdates();
 
-        // Then the READ waits for it
+        // Then it waits for the deferred write
         expect(skippable.hasResolved).toBe(false);
 
         // When the claim settles without a write reaching the queue
