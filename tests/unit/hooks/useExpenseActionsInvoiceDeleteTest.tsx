@@ -265,9 +265,7 @@ describe('useExpenseActions - invoice delete on the /e/:reportID (expense report
 
         // The delete runs after the screen closes, so let the navigation and its transition finish right away
         const microtaskQueueSpy = jest.spyOn(Navigation, 'setNavigationActionToMicrotaskQueue').mockImplementation((callback) => callback?.());
-        const goBackSpy = jest.spyOn(Navigation, 'goBack').mockImplementation((_route, options) => {
-            options?.afterTransition?.();
-        });
+        const goBackSpy = jest.spyOn(Navigation, 'goBack').mockImplementation((_route, options) => options?.afterTransition?.());
 
         const {result} = renderHook(() => useExpenseActions({reportID: expenseReportID, isReportInSearch: false, backTo: undefined}), {wrapper});
         await waitFor(() => {
@@ -331,9 +329,7 @@ describe('useExpenseActions - invoice delete on the /e/:reportID (expense report
         });
         await waitForBatchedUpdatesWithAct();
         const microtaskQueueSpy = jest.spyOn(Navigation, 'setNavigationActionToMicrotaskQueue').mockImplementation((callback) => callback?.());
-        const goBackSpy = jest.spyOn(Navigation, 'goBack').mockImplementation((_route, options) => {
-            options?.afterTransition?.();
-        });
+        const goBackSpy = jest.spyOn(Navigation, 'goBack').mockImplementation((_route, options) => options?.afterTransition?.());
 
         const {result} = renderHook(() => useExpenseActions({reportID: expenseReportID, isReportInSearch: false, backTo: undefined}), {wrapper});
         await waitFor(() => {
