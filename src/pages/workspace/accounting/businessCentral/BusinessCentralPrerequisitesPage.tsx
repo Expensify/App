@@ -2,13 +2,15 @@ import Button from '@components/Button';
 import FixedFooter from '@components/FixedFooter';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ImageSVG from '@components/ImageSVG';
-import MenuItemList from '@components/MenuItemList';
+import MenuItem from '@components/MenuItem';
+import {useSession} from '@components/OnyxListItemProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 
 import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useSingleExecution from '@hooks/useSingleExecution';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {openExternalLink} from '@libs/actions/Link';
@@ -16,16 +18,13 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 
-import {showContextMenu} from '@pages/inbox/report/ContextMenu/ReportActionContextMenu';
+import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
-import type {ComponentRef} from 'react';
-import type {GestureResponderEvent} from 'react-native';
-
-import React, {useRef} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
 type BusinessCentralPrerequisitesPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_PREREQUISITES>;
@@ -33,33 +32,11 @@ type BusinessCentralPrerequisitesPageProps = PlatformStackScreenProps<SettingsNa
 function BusinessCentralPrerequisitesPage({route}: BusinessCentralPrerequisitesPageProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    const icons = useMemoizedLazyExpensifyIcons(['NewWindow', 'Task']);
+    const icons = useMemoizedLazyExpensifyIcons(['Task']);
     const illustrations = useMemoizedLazyIllustrations(['Computer']);
-    const popoverAnchor = useRef<ComponentRef<typeof View>>(null);
+    const session = useSession();
+    const {isExecuting, singleExecution} = useSingleExecution();
     const policyID: string = route.params.policyID;
-
-    const menuItems = [
-        {
-            title: translate('workspace.businessCentral.followSteps'),
-            key: 'workspace.businessCentral.followSteps',
-            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL.PREREQUISITES_FOLLOW_STEPS,
-            icon: icons.Task,
-            iconRight: icons.NewWindow,
-            shouldShowRightIcon: true,
-            onPress: () => {
-                openExternalLink(CONST.BUSINESS_CENTRAL_HELP_URL);
-            },
-            onSecondaryInteraction: (event: GestureResponderEvent | MouseEvent) =>
-                showContextMenu({
-                    type: CONST.CONTEXT_MENU_TYPES.LINK,
-                    event,
-                    selection: CONST.BUSINESS_CENTRAL_HELP_URL,
-                    contextMenuAnchor: popoverAnchor.current,
-                }),
-            shouldShowContextMenuHint: true,
-            numberOfLinesTitle: 3,
-        },
-    ];
 
     return (
         <ScreenWrapper
@@ -75,10 +52,26 @@ function BusinessCentralPrerequisitesPage({route}: BusinessCentralPrerequisitesP
                 </View>
 
                 <Text style={[styles.textHeadlineH1, styles.p5, styles.p6]}>{translate('workspace.businessCentral.prerequisitesTitle')}</Text>
-                <MenuItemList
-                    menuItems={menuItems}
-                    shouldUseSingleExecution
-                />
+                <MenuItem.Root
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL.PREREQUISITES_FOLLOW_STEPS}
+                    isDisabled={isExecuting}
+                    onPress={callIfAuthenticated(
+                        singleExecution(() => openExternalLink(CONST.BUSINESS_CENTRAL_HELP_URL)),
+                        session,
+                    )}
+                >
+                    <MenuItem.Row>
+                        <MenuItem.Leading>
+                            <MenuItem.Icon src={icons.Task} />
+                        </MenuItem.Leading>
+                        <MenuItem.Content>
+                            <MenuItem.Title numberOfLines={3}>{translate('workspace.businessCentral.followSteps')}</MenuItem.Title>
+                        </MenuItem.Content>
+                        <MenuItem.Trailing>
+                            <MenuItem.ExternalLink link={CONST.BUSINESS_CENTRAL_HELP_URL} />
+                        </MenuItem.Trailing>
+                    </MenuItem.Row>
+                </MenuItem.Root>
             </ScrollView>
             <FixedFooter
                 style={[styles.mtAuto]}
