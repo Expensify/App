@@ -45,7 +45,8 @@ function AddressStep({onNext, isEditing, shouldSaveDraft = false, shouldHideCoun
         city: bankAccountPersonalDetails?.addressCity ?? normalizedAddress?.city ?? '',
         state: bankAccountPersonalDetails?.addressState ?? normalizedAddress?.state ?? '',
         zip: bankAccountPersonalDetails?.addressZipCode ?? normalizedAddress?.zip ?? '',
-        // Legacy saved country names reach this field, so only a lookup could narrow it, and that would clear them
+        // Legacy saved country names reach this field, so only a lookup could narrow it, and that would clear them.
+        // A truthful type means widening the stored Address country, AddressForm's country prop and context, and CountrySelector's label lookup, for all four AddressForm callers.
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
         country: (bankAccountPersonalDetails?.country ?? normalizedAddress?.country ?? '') as Country | '',
     };

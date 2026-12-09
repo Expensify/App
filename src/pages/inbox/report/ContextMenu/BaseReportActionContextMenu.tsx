@@ -432,7 +432,8 @@ function BaseReportActionContextMenu({
                                 originalReportActions,
                                 reportIDToName,
                                 accountIDToName,
-                                // ContextMenuActionPayload.reportAction is typed ReportAction, but the menu can open without an action
+                                // ContextMenuActionPayload.reportAction is typed ReportAction, but the menu can open without an action.
+                                // Making it optional means changing that type in ContextMenuActions.tsx and about 14 of its 24 menu callbacks that read reportAction.
                                 // eslint-disable-next-line @typescript-eslint/non-nullable-type-assertion-style, @typescript-eslint/no-unsafe-type-assertion
                                 reportAction: (reportAction ?? null) as ReportAction,
                                 reportID,
