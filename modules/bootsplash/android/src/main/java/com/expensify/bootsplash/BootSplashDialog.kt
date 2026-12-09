@@ -96,11 +96,16 @@ class BootSplashDialog(context: Context, themeResId: Int) : Dialog(context, them
     }
 
     private companion object {
+        // SEM_PLATFORM_INT grows by 10000 per One UI major version, starting from 90000.
+        private const val SEM_PLATFORM_INT_BASE = 90000
+        private const val SEM_PLATFORM_INT_PER_MAJOR = 10000
+        private const val ONE_UI_4 = 4
+
         // From https://stackoverflow.com/a/61062773
         fun isSamsungOneUI4(): Boolean =
             try {
                 val field = Build.VERSION::class.java.getDeclaredField("SEM_PLATFORM_INT")
-                (field.getInt(null) - 90000) / 10000 == 4
+                (field.getInt(null) - SEM_PLATFORM_INT_BASE) / SEM_PLATFORM_INT_PER_MAJOR == ONE_UI_4
             } catch (ignored: Exception) {
                 false
             }

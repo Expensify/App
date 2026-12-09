@@ -11,6 +11,11 @@ typedef NS_ENUM(NSInteger, RCTBootSplashExit) {
   RCTBootSplashExitShrinkLogo,
 };
 
+// Same durations as the old Reanimated exit.
+static const NSTimeInterval kCrossfadeDuration = 0.25;
+static const NSTimeInterval kBackgroundFadeOutDuration = 0.25;
+static const NSTimeInterval kLogoShrinkDuration = 0.2;
+
 static UIView *_rootView = nil;
 static UIView *_loadingView = nil;
 static BOOL _isHiding = NO;
@@ -49,7 +54,7 @@ RCT_EXPORT_MODULE();
   [_resolveQueue removeAllObjects];
 
   for (RCTPromiseResolveBlock resolve in pending) {
-    resolve(@(true));
+    resolve(nil);
   }
 }
 
@@ -144,7 +149,7 @@ RCT_EXPORT_MODULE();
 
 + (void)crossfadeOut {
   [UIView transitionWithView:_rootView
-                    duration:0.25
+                    duration:kCrossfadeDuration
                      options:UIViewAnimationOptionTransitionCrossDissolve
                   animations:^{
     _loadingView.hidden = YES;
@@ -171,7 +176,7 @@ RCT_EXPORT_MODULE();
   CABasicAnimation *fadeOut = [CABasicAnimation animationWithKeyPath:@"opacity"];
   fadeOut.fromValue = @1;
   fadeOut.toValue = @0;
-  fadeOut.duration = 0.25;
+  fadeOut.duration = kBackgroundFadeOutDuration;
   // Reanimated `Easing.out(Easing.ease)`.
   fadeOut.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.0f :0.0f :0.58f :1.0f];
   backgroundLayer.opacity = 0;
@@ -180,7 +185,7 @@ RCT_EXPORT_MODULE();
   CABasicAnimation *shrink = [CABasicAnimation animationWithKeyPath:@"transform.scale"];
   shrink.fromValue = @1;
   shrink.toValue = @0;
-  shrink.duration = 0.2;
+  shrink.duration = kLogoShrinkDuration;
   // Reanimated `Easing.back(2)`, 3t³ - 2t², which is exactly this cubic Bézier.
   shrink.timingFunction = [CAMediaTimingFunction functionWithControlPoints:1.0f / 3 :0.0f :2.0f / 3 :-2.0f / 3];
   logoLayer.transform = CATransform3DMakeScale(0, 0, 1);
