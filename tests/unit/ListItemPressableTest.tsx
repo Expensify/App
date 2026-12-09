@@ -1,7 +1,7 @@
 import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import ListItemComposed from '@components/SelectionList/ListItemComposed';
-import {useListItemHovered} from '@components/SelectionList/ListItemContext';
+import {ListItemOptionRoleContext, useListItemHovered} from '@components/SelectionList/ListItemContext';
 
 import useHover from '@hooks/useHover';
 
@@ -123,6 +123,44 @@ describe('ListItemPressable', () => {
             />,
         );
         expect(screen.queryByRole(CONST.ROLE.BUTTON)).toBeNull();
+    });
+
+    it('should take the button role from a list whose rows are not options', () => {
+        // Given a row inside a list whose rows are not choices, which tells its rows through context
+        // When the row renders without a role preference of its own
+        render(
+            <ListItemOptionRoleContext.Provider value={false}>
+                <ListItemComposed
+                    item={{keyForList: '1', text: 'Item text'}}
+                    onSelectRow={() => {}}
+                    shouldShowTooltip={false}
+                    isFocused={false}
+                />
+            </ListItemOptionRoleContext.Provider>,
+        );
+
+        // Then it stays a button like its list expects, instead of becoming an option outside a listbox
+        expect(screen.getByRole(CONST.ROLE.BUTTON)).toBeTruthy();
+        expect(screen.queryByRole(CONST.ROLE.OPTION)).toBeNull();
+    });
+
+    it('should let the row prop override the role from its list', () => {
+        // Given a row that sets shouldUseOptionRole itself, like a Search row, inside a list that uses the option role
+        // When the row renders
+        render(
+            <ListItemOptionRoleContext.Provider value>
+                <ListItemComposed
+                    item={{keyForList: '1', text: 'Item text'}}
+                    shouldUseOptionRole={false}
+                    onSelectRow={() => {}}
+                    shouldShowTooltip={false}
+                    isFocused={false}
+                />
+            </ListItemOptionRoleContext.Provider>,
+        );
+
+        // Then the row's own preference wins, so rows rendered in a list that is not a SelectionList keep their role
+        expect(screen.getByRole(CONST.ROLE.BUTTON)).toBeTruthy();
     });
 
     it('should be presentational (not a button) when accessible is false, so nested controls stay reachable', () => {
