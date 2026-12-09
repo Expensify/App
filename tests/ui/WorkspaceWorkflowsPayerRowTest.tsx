@@ -40,7 +40,7 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 jest.mock('@src/components/ConfirmedRoute.tsx');
 
-jest.mock('react-native-render-html', () => {
+jest.mock('@native-html/render', () => {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const {View: MockView} = require('react-native');
     return {
@@ -125,7 +125,6 @@ describe('WorkspaceWorkflowsPageRevamp - Payer row visibility', () => {
         // Given saved, added and deleted countries remain pending in the same workspace.
         await TestHelper.signInWithTestUser();
         await act(async () => {
-            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.COLLECT_DEPOSIT_ACCOUNTS]);
             await Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: true});
             await Onyx.merge(
                 `${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`,

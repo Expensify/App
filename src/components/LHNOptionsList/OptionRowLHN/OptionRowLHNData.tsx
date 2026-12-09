@@ -12,6 +12,7 @@ import {useReportAttributesByID} from '@hooks/useReportAttributes';
 import useReportPreviewSenderID from '@hooks/useReportPreviewSenderID';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import {getPolicyReimburserEmail} from '@libs/PolicyPaymentUtils';
 import {
     getIOUReportIDFromReportActionPreview,
     getLastVisibleActionIncludingTransactionThread,
@@ -25,6 +26,7 @@ import {
     isInviteOrRemovedAction,
     isMoneyRequestAction,
 } from '@libs/ReportActionsUtils';
+import {getMentionedReportIDsInReportActions} from '@libs/ReportIDToNameMapUtils';
 import {canUserPerformWriteAction as canUserPerformWriteActionUtil, parseMovedTransactionReportIDs} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
@@ -162,7 +164,7 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
     const [visibleReportActionsData] = useOnyx(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS, {selector: visibleActionsSelector});
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(fullReport?.policyID)}`);
     const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${fullReport?.policyID}`);
-    const reimburserAccountID = usePersonalDetailByLogin(policy?.reimburser ?? policy?.achAccount?.reimburser, accountIDSelector);
+    const reimburserAccountID = usePersonalDetailByLogin(getPolicyReimburserEmail(policy), accountIDSelector);
     const [parentReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(fullReport?.parentReportID)}`);
     const [parentReportInvoiceReceiverPolicyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(fullReport?.parentReportID)}`, {
         selector: invoiceReceiverPolicyIDSelector,
@@ -198,7 +200,14 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
     const whisperTransactionID = isActionableTrackExpense(lastAction) ? getOriginalMessage(lastAction)?.transactionID : undefined;
     const lastActionTransactionID = isMoneyRequestAction(lastAction) ? getOriginalMessage(lastAction)?.IOUTransactionID : undefined;
     const lastActionReportID = isInviteOrRemovedAction(lastAction) && lastAction?.actionName ? getOriginalMessage(lastAction)?.reportID : undefined;
-    const reportNameIDs = [reportID, lastActionReportID ? String(lastActionReportID) : undefined, ...getActionReportIDs(lastAction), ...getActionReportIDs(ownLastAction)];
+    // The preview text names the rooms the last message mentions by reportID, so their names come from the same selector
+    const reportNameIDs = [
+        reportID,
+        lastActionReportID ? String(lastActionReportID) : undefined,
+        ...getActionReportIDs(lastAction),
+        ...getActionReportIDs(ownLastAction),
+        ...getMentionedReportIDsInReportActions([lastAction, ownLastAction]),
+    ];
 
     const [invoiceReceiverPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(invoiceReceiverPolicyID)}`);
     const [whisperTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(whisperTransactionID)}`);

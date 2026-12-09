@@ -24,7 +24,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import useWorkspaceDocumentTitle from '@hooks/useWorkspaceDocumentTitle';
 
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
-import {getRules, openPolicyRulesPage} from '@libs/actions/Policy/Rules';
+import {getPolicyRules, openPolicyRulesPage} from '@libs/actions/Policy/Rules';
 import Tab from '@libs/actions/Tab';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -109,19 +109,17 @@ function PolicyRulesPageRevamp({route}: PolicyRulesPageRevampProps) {
         openPolicyRulesPage(policyID);
         // The mount fetch is this page's own, rather than the shared hook's once per session, because this page
         // lists the rules themselves and a stale collection here is visible to the admin.
-        getRules();
+        getPolicyRules(policyID);
     }, [policyID]);
 
-    // Clearing the cache empties the collection without remounting anything, so the mount fetch above never runs
-    // again and the list stays empty. The hook's flags are cleared along with the collection, so it refills it.
-    useRulesPrefetch();
+    // Refill the workspace rules on cache clear or reconnect without remounting the page.
+    useRulesPrefetch(policyID);
 
     // A read issued while offline is discarded rather than queued, so the mount fetch can leave this page with
     // nothing to list. Pending writes flush before the read, so this cannot overwrite a rule saved offline.
     useNetwork({
         onReconnect: () => {
             openPolicyRulesPage(policyID);
-            getRules();
         },
     });
 
@@ -375,14 +373,12 @@ function PolicyRulesPageRevamp({route}: PolicyRulesPageRevampProps) {
     const rulesTabSelector = (
         <View style={[styles.flexShrink0, styles.w100]}>
             <View style={[!doesTabRowReachScreenEdge && styles.flexRow, styles.mb1, styles.w100]}>
-                <TabSelectorContextProvider activeTabKey={activeTab}>
-                    <TabSelectorBase
-                        contentContainerStyles={pageGutter}
-                        tabs={tabs}
-                        activeTabKey={activeTab}
-                        onTabPress={handleTabPress}
-                    />
-                </TabSelectorContextProvider>
+                <TabSelectorBase
+                    contentContainerStyles={pageGutter}
+                    tabs={tabs}
+                    activeTabKey={activeTab}
+                    onTabPress={handleTabPress}
+                />
             </View>
         </View>
     );
@@ -415,72 +411,76 @@ function PolicyRulesPageRevamp({route}: PolicyRulesPageRevampProps) {
                 addBottomSafeAreaPadding
                 headerContent={!shouldDisplayButtonsInSeparateLine && headerButtons}
             >
-                <View style={[styles.flex1, styles.w100, styles.mnh0]}>
-                    {separateLineButtons}
-                    <View
-                        style={[
-                            styles.flex1,
-                            styles.mnh0,
-                            styles.w100,
-                            shouldUseNarrowLayout ? styles.workspaceSectionMobile : styles.workspaceSection,
-                            (isTableTab || isAgentsTab || isGeneralTab) && styles.mw100,
-                        ]}
-                    >
-                        {isGeneralTab && (
-                            <RulesGeneralTab
-                                policyID={policyID}
-                                canWriteRules={canWriteRules}
-                                isAgentsRulesBannerDismissed={isAgentsRulesBannerDismissed}
-                                onOpenAgentsTab={() => handleTabPress(RULES_TAB.AGENTS)}
-                                headerComponent={rulesTabSelector}
-                            />
-                        )}
-                        {isTableTab && (
-                            <View style={[styles.flex1, styles.mnh0]}>
-                                {activeTab === RULES_TAB.CARD_RESTRICTIONS && (
-                                    <RulesCardRestrictionsTab
-                                        {...sharedTableTabProps}
-                                        selectedKeys={getFilteredSelectedKeys(RULES_TAB.CARD_RESTRICTIONS)}
-                                        onSelectionChange={handleSpendRuleSelectionChange}
-                                    />
-                                )}
-                                {activeTab === RULES_TAB.EXPENSE_DEFAULTS && (
-                                    <RulesExpenseDefaultsTab
-                                        {...sharedTableTabProps}
-                                        selectedKeys={getFilteredSelectedKeys(RULES_TAB.EXPENSE_DEFAULTS)}
-                                        onSelectionChange={handleExpenseDefaultSelectionChange}
-                                    />
-                                )}
-                                {activeTab === RULES_TAB.REQUIRE_FIELDS && (
-                                    <RulesRequireFieldsTab
-                                        {...sharedTableTabProps}
-                                        selectedKeys={getFilteredSelectedKeys(RULES_TAB.REQUIRE_FIELDS)}
-                                        onSelectionChange={handleRequireFieldsRuleSelectionChange}
-                                        showReadOnlyModal={showReadOnlyModal}
-                                    />
-                                )}
-                                {activeTab === RULES_TAB.FLAG_FOR_REVIEW && (
-                                    <RulesFlagForReviewTab
-                                        {...sharedTableTabProps}
-                                        selectedKeys={getFilteredSelectedKeys(RULES_TAB.FLAG_FOR_REVIEW)}
-                                        onSelectionChange={handleFlagForReviewRuleSelectionChange}
-                                        showReadOnlyModal={showReadOnlyModal}
-                                    />
-                                )}
-                            </View>
-                        )}
-                        {isAgentsTab && (
-                            <View style={[styles.flex1, styles.mnh0, styles.w100]}>
-                                <RulesAgentsTab
+                {/* Each tab renders its own copy of the tab row in its list header, so the provider sits above the tabs to
+                keep the row's scroll offset across tab changes. */}
+                <TabSelectorContextProvider activeTabKey={activeTab}>
+                    <View style={[styles.flex1, styles.w100, styles.mnh0]}>
+                        {separateLineButtons}
+                        <View
+                            style={[
+                                styles.flex1,
+                                styles.mnh0,
+                                styles.w100,
+                                shouldUseNarrowLayout ? styles.workspaceSectionMobile : styles.workspaceSection,
+                                (isTableTab || isAgentsTab || isGeneralTab) && styles.mw100,
+                            ]}
+                        >
+                            {isGeneralTab && (
+                                <RulesGeneralTab
                                     policyID={policyID}
                                     canWriteRules={canWriteRules}
-                                    showReadOnlyModal={showReadOnlyModal}
+                                    isAgentsRulesBannerDismissed={isAgentsRulesBannerDismissed}
+                                    onOpenAgentsTab={() => handleTabPress(RULES_TAB.AGENTS)}
                                     headerComponent={rulesTabSelector}
                                 />
-                            </View>
-                        )}
+                            )}
+                            {isTableTab && (
+                                <View style={[styles.flex1, styles.mnh0]}>
+                                    {activeTab === RULES_TAB.CARD_RESTRICTIONS && (
+                                        <RulesCardRestrictionsTab
+                                            {...sharedTableTabProps}
+                                            selectedKeys={getFilteredSelectedKeys(RULES_TAB.CARD_RESTRICTIONS)}
+                                            onSelectionChange={handleSpendRuleSelectionChange}
+                                        />
+                                    )}
+                                    {activeTab === RULES_TAB.EXPENSE_DEFAULTS && (
+                                        <RulesExpenseDefaultsTab
+                                            {...sharedTableTabProps}
+                                            selectedKeys={getFilteredSelectedKeys(RULES_TAB.EXPENSE_DEFAULTS)}
+                                            onSelectionChange={handleExpenseDefaultSelectionChange}
+                                        />
+                                    )}
+                                    {activeTab === RULES_TAB.REQUIRE_FIELDS && (
+                                        <RulesRequireFieldsTab
+                                            {...sharedTableTabProps}
+                                            selectedKeys={getFilteredSelectedKeys(RULES_TAB.REQUIRE_FIELDS)}
+                                            onSelectionChange={handleRequireFieldsRuleSelectionChange}
+                                            showReadOnlyModal={showReadOnlyModal}
+                                        />
+                                    )}
+                                    {activeTab === RULES_TAB.FLAG_FOR_REVIEW && (
+                                        <RulesFlagForReviewTab
+                                            {...sharedTableTabProps}
+                                            selectedKeys={getFilteredSelectedKeys(RULES_TAB.FLAG_FOR_REVIEW)}
+                                            onSelectionChange={handleFlagForReviewRuleSelectionChange}
+                                            showReadOnlyModal={showReadOnlyModal}
+                                        />
+                                    )}
+                                </View>
+                            )}
+                            {isAgentsTab && (
+                                <View style={[styles.flex1, styles.mnh0, styles.w100]}>
+                                    <RulesAgentsTab
+                                        policyID={policyID}
+                                        canWriteRules={canWriteRules}
+                                        showReadOnlyModal={showReadOnlyModal}
+                                        headerComponent={rulesTabSelector}
+                                    />
+                                </View>
+                            )}
+                        </View>
                     </View>
-                </View>
+                </TabSelectorContextProvider>
             </WorkspacePageWithSections>
         </AccessOrNotFoundWrapper>
     );

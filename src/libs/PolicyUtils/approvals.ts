@@ -4,7 +4,6 @@
  */
 import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
-import {getCategoryApproverRule} from '@libs/CategoryUtils';
 import {getHRAdvancedModeFinalApprover} from '@libs/merge/HRUtils';
 import {getAccountIDsByLogins} from '@libs/PersonalDetailsUtils';
 import {isApprovalWorkflowRule, isRuleFilterComparison} from '@libs/RuleUtils';
@@ -25,7 +24,6 @@ import type {ValueOf} from 'type-fest';
 import {isPolicyMember} from './members';
 import {isPolicyApprover} from './permissions';
 import {isGroupPolicy} from './policyType';
-import {getTagApproverRule} from './rules';
 import {isSubmitAndClose} from './workflows';
 
 /** The report facts an approval workflow rule is matched against. */
@@ -130,10 +128,32 @@ function hasCustomApprovalWorkflow(policy: OnyxEntry<Policy>): boolean {
     );
 }
 
+/**
+ * Map each category or tag to the approver of the first rule matching it, the same rule getCategoryApproverRule
+ * and getTagApproverRule find.
+ */
+function getFirstRuleApproverByValue(approvalRules: ApprovalRule[], field: typeof CONST.POLICY.FIELDS.CATEGORY | typeof CONST.POLICY.FIELDS.TAG): Map<string, string> {
+    const approverByValue = new Map<string, string>();
+    for (const rule of approvalRules) {
+        for (const {condition, field: ruleField, value} of rule.applyWhen) {
+            if (condition !== CONST.POLICY.RULE_CONDITIONS.MATCHES || ruleField !== field || approverByValue.has(value)) {
+                continue;
+            }
+            approverByValue.set(value, rule.approver);
+        }
+    }
+    return approverByValue;
+}
+
 function getRuleApprovers(policy: OnyxEntry<Policy>, expenseReport: OnyxEntry<Report>) {
     const categoryApprovers: string[] = [];
     const tagApprovers: string[] = [];
     const allReportTransactions = getAllSortedTransactions(expenseReport?.reportID);
+
+    // A report can hold many expenses, so the rules are indexed once instead of being scanned for each one
+    const approvalRules = policy?.rules?.approvalRules ?? [];
+    const categoryApproverByName = getFirstRuleApproverByValue(approvalRules, CONST.POLICY.FIELDS.CATEGORY);
+    const tagApproverByName = getFirstRuleApproverByValue(approvalRules, CONST.POLICY.FIELDS.TAG);
 
     // Before submitting to their `submitsTo` (in a policy on Advanced Approvals), submit to category/tag approvers.
     // Category approvers are prioritized, then tag approvers.
@@ -141,8 +161,8 @@ function getRuleApprovers(policy: OnyxEntry<Policy>, expenseReport: OnyxEntry<Re
         const transaction = allReportTransactions.at(i);
         const tag = getTag(transaction);
         const category = getCategory(transaction);
-        const categoryApprover = getCategoryApproverRule(policy?.rules?.approvalRules ?? [], category)?.approver;
-        const tagApprover = getTagApproverRule(policy, tag)?.approver;
+        const categoryApprover = categoryApproverByName.get(category);
+        const tagApprover = tagApproverByName.get(tag);
         if (categoryApprover) {
             categoryApprovers.push(categoryApprover);
         }
@@ -289,11 +309,15 @@ function getForwardsToFromRules(policy: OnyxEntry<Policy>, context: ApprovalWork
 
     const trigger = context.currentApproverEmail ? CONST.RULES.TRIGGERS.REPORT_APPROVE : CONST.RULES.TRIGGERS.REPORT_SUBMIT;
 
-    // Sort by Onyx key so the rule picked stays the same across evaluations when more than one matches (which should not happen).
-    const ruleKeys = Object.keys(rules ?? {}).sort();
-    for (const ruleKey of ruleKeys) {
+    // Pick the matching rule with the lowest Onyx key so the result stays the same across evaluations when more than one matches (which should not happen).
+    let matchedRuleKey: string | undefined;
+    let matchedRule: ApprovalWorkflowRule | undefined;
+    for (const ruleKey of Object.keys(rules ?? {})) {
         const rule = rules?.[ruleKey];
         if (!rule || rule.scope !== CONST.RULES.SCOPE.POLICY || rule.scopeID !== policy.id || rule.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+            continue;
+        }
+        if (matchedRuleKey !== undefined && ruleKey >= matchedRuleKey) {
             continue;
         }
         if (!isApprovalWorkflowRule(rule) || !Object.values(rule.triggers ?? {}).includes(trigger)) {
@@ -303,18 +327,21 @@ function getForwardsToFromRules(policy: OnyxEntry<Policy>, context: ApprovalWork
             continue;
         }
 
-        return {forwardsTo: Object.values(rule.actions ?? {}).find((action) => action.name === CONST.RULES.ACTIONS.FORWARD_TO)?.approver};
+        matchedRuleKey = ruleKey;
+        matchedRule = rule;
     }
 
-    return undefined;
+    if (!matchedRule) {
+        return undefined;
+    }
+
+    return {forwardsTo: Object.values(matchedRule.actions ?? {}).find((action) => action.name === CONST.RULES.ACTIONS.FORWARD_TO)?.approver};
 }
 
-function getManagerAccountEmail(policy: OnyxEntry<Policy>, ownerLogin: string | undefined, rules: OnyxCollection<Rule>, reportTotal = 0): string {
-    const ruleMatch = getForwardsToFromRules(policy, {submitterEmail: ownerLogin ?? '', reportTotal}, rules);
-    if (ruleMatch) {
-        return ruleMatch.forwardsTo ?? '';
-    }
-
+/**
+ * The manager per the policy's workflow config alone (default approver or employee submitsTo), ignoring approval workflow rules.
+ */
+function getWorkflowManagerEmail(policy: OnyxEntry<Policy>, ownerLogin: string | undefined): string {
     const defaultApprover = getDefaultApprover(policy);
 
     // For policy using the optional or basic workflow, the manager is the policy default approver.
@@ -328,6 +355,15 @@ function getManagerAccountEmail(policy: OnyxEntry<Policy>, ownerLogin: string | 
     }
 
     return employee?.submitsTo ?? defaultApprover ?? '';
+}
+
+function getManagerAccountEmail(policy: OnyxEntry<Policy>, ownerLogin: string | undefined, rules: OnyxCollection<Rule>, reportTotal = 0): string {
+    const ruleMatch = getForwardsToFromRules(policy, {submitterEmail: ownerLogin ?? '', reportTotal}, rules);
+    if (ruleMatch) {
+        return ruleMatch.forwardsTo ?? '';
+    }
+
+    return getWorkflowManagerEmail(policy, ownerLogin);
 }
 
 /**
@@ -369,7 +405,7 @@ function getSubmitToEmail(
         return ruleMatch.forwardsTo ?? '';
     }
 
-    const managerEmail = getManagerAccountEmail(policy, ownerLogin, rules, expenseReport?.total ?? 0);
+    const managerEmail = getWorkflowManagerEmail(policy, ownerLogin);
 
     // Falls back to the default approver when the manager is unavailable.
     if (shouldFallBackWhenManagerIsNotMember && managerEmail && !policy?.employeeList?.[managerEmail] && !getHRAdvancedModeFinalApprover(policy)) {

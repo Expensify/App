@@ -45,6 +45,9 @@ type OriginalMessageIOU = {
      */
     IOUReportID?: string;
 
+    /** ID of the payment entry a pay action records. The REIMBURSED action of the same payment carries the same ID. */
+    entryID?: number;
+
     expenseReportID?: string;
 
     /** Was the action created automatically, not by a human */
@@ -115,6 +118,15 @@ type OriginalMessageIOU = {
 
     /** Wise payment: tax Wise charges on the transfer in some corridors, in cents of `currency` */
     tax?: number;
+
+    /** Wise payment: true when Wise didn't guarantee the rate, so `creditedAmount` is an estimate */
+    isFloatingRate?: boolean;
+
+    /** Wise payment: true once the transfer is `outgoing_payment_sent`, which is when Wise starts to provide its receipt */
+    isWiseReceiptAvailable?: boolean;
+
+    /** Wise payment: the workspace the payment went through, whose admins and payments admins may download the receipt. Missing on payments made before the backend recorded it */
+    paymentPolicyID?: string;
 
     /** Only exists when we are sending money */
     IOUDetails?: IOUDetails;
@@ -673,6 +685,12 @@ type OriginalMessagePolicyChangeLog = {
     /** Tax percentage of the old tax rate linked to distance rate or category */
     oldTaxPercentage?: string;
 
+    /** Name of the new tax rate linked to a distance rate. Empty when it isn't in the workspace's tax rates, and missing from older logs, so fall back to the tax code */
+    newTaxRateName?: string;
+
+    /** Name of the old tax rate linked to a distance rate. Empty when it was deleted, and missing from older logs, so fall back to the tax code */
+    oldTaxRateName?: string;
+
     /** Name of the new tax rate (without percentage) for category default tax rate */
     newTaxName?: string;
 
@@ -1164,6 +1182,18 @@ type PolicyRulesModifiedFields = {
         // eslint-disable-next-line @typescript-eslint/naming-convention
         field_id_TAX: PolicyRuleTaxRate;
     };
+
+    /** The vendor the rule set */
+    vendor?: RulesModifiedVendor;
+};
+
+/** A vendor written by a rule */
+type RulesModifiedVendor = {
+    /** The ID of the vendor in the accounting integration */
+    externalID: string;
+
+    /** The display name of the vendor, empty when it is no longer in the integration's vendor list */
+    name?: string;
 };
 
 /** Personal rules modified fields. Each member holds the new value the rule wrote, not the current one */
@@ -1188,6 +1218,9 @@ type PersonalRulesModifiedFields = {
         // eslint-disable-next-line @typescript-eslint/naming-convention
         field_id_TAX: PolicyRuleTaxRate;
     };
+
+    /** The vendor the rule set */
+    vendor?: RulesModifiedVendor;
 
     reportName?: string;
 };
@@ -1367,6 +1400,9 @@ type OriginalMessageMarkedReimbursed = {
 type OriginalMessageReimbursed = {
     /** Accounts the payment message is actionable for, supplied by Auth. */
     actionableForAccountIDs?: number[];
+
+    /** ID of the payment entry. The IOU pay action of the same payment carries the same ID. */
+    entryID?: number;
 
     /** Whether this action was created from NewDot */
     isNewDot?: boolean;
@@ -1996,6 +2032,7 @@ type OriginalMessage<T extends ReportActionName> = T extends keyof OriginalMessa
 
 export default OriginalMessage;
 export type {
+    RulesModifiedVendor,
     DecisionName,
     OriginalMessageIOU,
     OriginalMessageReportPreview,

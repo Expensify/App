@@ -108,6 +108,8 @@ function TaskSearchView({
             columnSizeOptions={columnSizeOptions}
             isHeaderVisible={!!searchTableHeader}
             dataKey={data}
+            // Task cells have no text to measure yet, so their columns keep their styled widths.
+            data={undefined}
             isKeyboardShown={isKeyboardShown}
             safeAreaPaddingBottomStyle={safeAreaPaddingBottomStyle}
             containerStyle={containerStyle}
