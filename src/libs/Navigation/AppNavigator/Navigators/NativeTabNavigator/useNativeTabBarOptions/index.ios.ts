@@ -1,9 +1,9 @@
+import useHasFloatingTabBar from '@hooks/useHasFloatingTabBar';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
-import isTablet from '@libs/isTablet';
 import getNativeTabIconGlyphs from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/getNativeTabIconGlyphs';
 import type {NativeTabRouteName} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/nativeTabItemUtils';
 import getTabBarIcon from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
@@ -19,8 +19,6 @@ import {isLiquidGlassAvailable} from 'expo-glass-effect';
 import {Platform} from 'react-native';
 
 import type NativeTabBarOptionsParams from './types';
-
-const isTabletDevice = isTablet();
 
 /** First iOS version with the liquid glass tab bar. */
 const LIQUID_GLASS_IOS_VERSION = 26;
@@ -65,6 +63,7 @@ function useNativeTabBarOptions({shouldShowNativeTabBar, isTabBarVertical, dotCo
     const styles = useThemeStyles();
     const {windowWidth} = useWindowDimensions();
     const {isInLandscapeMode} = useResponsiveLayout();
+    const hasFloatingTabBar = useHasFloatingTabBar();
     // Only the iOS 26 bar ignores the title colors, so only it gets the labels drawn into the icons. The classic bar of
     // iOS 18 and below squeezes every tab image into a small slot in landscape, which would shrink a drawn label.
     const shouldDrawLabels = Number.parseInt(String(Platform.Version), 10) >= LIQUID_GLASS_IOS_VERSION;
@@ -73,7 +72,7 @@ function useNativeTabBarOptions({shouldShowNativeTabBar, isTabBarVertical, dotCo
     // The classic bar and the column squeeze an icon widened by the More chevron, so the chevron goes over the glyph's corner there.
     const accessoryPlacement = shouldDrawLabels && !isTabBarVertical ? 'beside' : 'corner';
     const phoneTabIconLayout: TabIconLayout = {...(isInline ? LANDSCAPE_TAB_ICON_LAYOUT : TAB_ICON_LAYOUT), accessoryPlacement};
-    const tabIconLayout = isTabletDevice ? IPAD_TAB_ICON_LAYOUT : phoneTabIconLayout;
+    const tabIconLayout = hasFloatingTabBar ? IPAD_TAB_ICON_LAYOUT : phoneTabIconLayout;
     const barItemCount = Object.keys(tabLabels).length;
     const itemWidth = (windowWidth - 2 * variables.iosNativeTabBarHorizontalInset) / barItemCount - variables.iosNativeTabBarLabelInset;
     // In landscape the label shares the item's width with the glyph's box beside it and the space after it.
@@ -112,9 +111,9 @@ function useNativeTabBarOptions({shouldShowNativeTabBar, isTabBarVertical, dotCo
                 // The chevron keeps the inactive color in both states, as in the design.
                 accessory: accessoryName ? {name: accessoryName, color: theme.icon} : undefined,
                 reservesAccessory,
-                // A column is too narrow for the labels and the iPad bar clips them, so both show the icons alone.
+                // A column is too narrow for the labels and the floating bar clips them, so both show the icons alone.
                 label:
-                    shouldDrawLabels && !isTabBarVertical && !isTabletDevice
+                    shouldDrawLabels && !isTabBarVertical && !hasFloatingTabBar
                         ? {
                               text: tabLabels[name],
                               color: isSelected ? theme.text : theme.textSupporting,

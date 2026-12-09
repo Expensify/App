@@ -17,10 +17,13 @@
 namespace margelo::nitro::utils { enum class VerticalBarEdge; }
 // Forward declaration of `TopBarRegion` to properly resolve imports.
 namespace margelo::nitro::utils { struct TopBarRegion; }
+// Forward declaration of `HorizontalSizeClass` to properly resolve imports.
+namespace margelo::nitro::utils { enum class HorizontalSizeClass; }
 
 #include "VerticalBarEdge.hpp"
 #include "TopBarRegion.hpp"
 #include <optional>
+#include "HorizontalSizeClass.hpp"
 #include <functional>
 
 namespace margelo::nitro::utils {
@@ -52,6 +55,7 @@ namespace margelo::nitro::utils {
       // Properties
       virtual VerticalBarEdge getVerticalBarEdge() = 0;
       virtual std::optional<TopBarRegion> getTopBarRegion() = 0;
+      virtual HorizontalSizeClass getHorizontalSizeClass() = 0;
 
     public:
       // Methods

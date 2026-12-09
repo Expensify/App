@@ -16,6 +16,7 @@ namespace margelo::nitro::utils {
     registerHybrids(this, [](Prototype& prototype) {
       prototype.registerHybridGetter("verticalBarEdge", &HybridWindowBarsModuleSpec::getVerticalBarEdge);
       prototype.registerHybridGetter("topBarRegion", &HybridWindowBarsModuleSpec::getTopBarRegion);
+      prototype.registerHybridGetter("horizontalSizeClass", &HybridWindowBarsModuleSpec::getHorizontalSizeClass);
       prototype.registerHybridMethod("addChangeListener", &HybridWindowBarsModuleSpec::addChangeListener);
     });
   }

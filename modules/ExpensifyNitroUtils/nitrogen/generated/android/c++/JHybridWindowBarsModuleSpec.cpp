@@ -11,12 +11,16 @@
 namespace margelo::nitro::utils { enum class VerticalBarEdge; }
 // Forward declaration of `TopBarRegion` to properly resolve imports.
 namespace margelo::nitro::utils { struct TopBarRegion; }
+// Forward declaration of `HorizontalSizeClass` to properly resolve imports.
+namespace margelo::nitro::utils { enum class HorizontalSizeClass; }
 
 #include "VerticalBarEdge.hpp"
 #include "JVerticalBarEdge.hpp"
 #include "TopBarRegion.hpp"
 #include <optional>
 #include "JTopBarRegion.hpp"
+#include "HorizontalSizeClass.hpp"
+#include "JHorizontalSizeClass.hpp"
 #include <functional>
 #include "JFunc_void.hpp"
 #include <NitroModules/JNICallable.hpp>
@@ -60,6 +64,11 @@ namespace margelo::nitro::utils {
     static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JTopBarRegion>()>("getTopBarRegion");
     auto __result = method(_javaPart);
     return __result != nullptr ? std::make_optional(__result->toCpp()) : std::nullopt;
+  }
+  HorizontalSizeClass JHybridWindowBarsModuleSpec::getHorizontalSizeClass() {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JHorizontalSizeClass>()>("getHorizontalSizeClass");
+    auto __result = method(_javaPart);
+    return __result->toCpp();
   }
 
   // Methods

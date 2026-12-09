@@ -2,16 +2,19 @@ import Foundation
 import NitroModules
 import UIKit
 
-/// Reports where UIKit lays out the bars of the app's window on a foldable iPhone, and follows them through folds,
-/// rotations and status bar changes with a probe view that fills the key window.
+/// Reports where UIKit lays out the bars of the app's window, and follows them through folds, rotations, window resizes and
+/// status bar changes with a probe view that fills the key window.
 ///
+/// - The horizontal size class: from iPadOS 18, a window of regular width gets the floating tab bar at the top, and a
+///   compact one, as narrow Stage Manager and Split View windows are, gets the tab bar along the bottom.
 /// - The vertical bar edge: folded, or open in landscape, UIKit lays the status bar, the tab bar and the navigation bar
 ///   items out in a column along a side edge, named by the window's trait collection.
 /// - The top bar region: open in portrait, the clock and Wi-Fi ring take only the top-right corner of a tall top inset,
 ///   and UIKit's own navigation bars sit in the rest of it. The safe area describes that inset as one full-width band, so
 ///   only the bar layout region tells where a header fits.
 ///
-/// Before iOS 27.1 there is neither, so the edge stays unspecified and the region stays empty.
+/// Before iOS 27.1 there is no vertical bar edge or top bar region, so the edge stays unspecified and the region stays
+/// empty. Before iOS 18 nothing is observed, so the size class stays unspecified too.
 final class HybridWindowBarsModule: HybridWindowBarsModuleSpec {
     /// The height of a standard UINavigationBar. The region is asked for a bar of this height, so a header can center
     /// its row where UIKit centers the content of its own bars. The region without an extent needs the iOS 27.2 SDK,
@@ -22,6 +25,7 @@ final class HybridWindowBarsModule: HybridWindowBarsModuleSpec {
     private struct State {
         var verticalBarEdge: VerticalBarEdge = .unspecified
         var topBarRegion: TopBarRegion?
+        var horizontalSizeClass: HorizontalSizeClass = .unspecified
         var isObserving = false
     }
 
@@ -55,6 +59,10 @@ final class HybridWindowBarsModule: HybridWindowBarsModuleSpec {
 
     var topBarRegion: TopBarRegion? {
         readState().topBarRegion
+    }
+
+    var horizontalSizeClass: HorizontalSizeClass {
+        readState().horizontalSizeClass
     }
 
     func addChangeListener(onChange: @escaping () -> Void) -> () -> Void {
@@ -92,7 +100,7 @@ final class HybridWindowBarsModule: HybridWindowBarsModuleSpec {
         guard !withState({ $0.isObserving }) else {
             return
         }
-        guard #available(iOS 27.1, *) else {
+        guard #available(iOS 18, *) else {
             withState { $0.isObserving = true }
             return
         }
@@ -111,25 +119,37 @@ final class HybridWindowBarsModule: HybridWindowBarsModuleSpec {
         // Behind the app's content. The window keeps the probe until this module goes away.
         window.insertSubview(probe, at: 0)
         self.probe = probe
-        // The vertical bar edge is a trait, which can change without the window's size or safe area changing.
-        probe.registerForTraitChanges(UITraitCollection.systemTraitsAffectingVerticalBarEdge) { [weak self] (view: WindowBarsProbeView, _: UITraitCollection) in
+        // The size class and the vertical bar edge are traits, which can change without the window's size or safe area changing.
+        var traits: [UITraitDefinition.Type] = [UITraitHorizontalSizeClass.self]
+        if #available(iOS 27.1, *) {
+            traits += UITraitCollection.systemTraitsAffectingVerticalBarEdge
+        }
+        probe.registerForTraitChanges(traits) { [weak self] (view: WindowBarsProbeView, _: UITraitCollection) in
             self?.update(from: view)
         }
-        // Both read empty until the window exists, so a JS read from before then is corrected through the listeners.
+        // They all read empty until the window exists, so a JS read from before then is corrected through the listeners.
         update(from: probe)
     }
 
     @MainActor
-    @available(iOS 27.1, *)
+    @available(iOS 18, *)
     private func update(from view: UIView) {
-        let verticalBarEdge = Self.verticalBarEdge(of: view)
-        let topBarRegion = Self.topBarRegion(of: view)
+        var verticalBarEdge = VerticalBarEdge.unspecified
+        var topBarRegion: TopBarRegion?
+        if #available(iOS 27.1, *) {
+            verticalBarEdge = Self.verticalBarEdge(of: view)
+            topBarRegion = Self.topBarRegion(of: view)
+        }
+        let horizontalSizeClass = Self.horizontalSizeClass(of: view)
         let hasChanged = withState { state in
-            guard verticalBarEdge != state.verticalBarEdge || !Self.isSameRegion(topBarRegion, state.topBarRegion) else {
+            guard verticalBarEdge != state.verticalBarEdge || !Self.isSameRegion(topBarRegion, state.topBarRegion)
+                || horizontalSizeClass != state.horizontalSizeClass
+            else {
                 return false
             }
             state.verticalBarEdge = verticalBarEdge
             state.topBarRegion = topBarRegion
+            state.horizontalSizeClass = horizontalSizeClass
             return true
         }
         guard hasChanged else {
@@ -163,6 +183,20 @@ final class HybridWindowBarsModule: HybridWindowBarsModuleSpec {
             return .leading
         case .trailing:
             return .trailing
+        case .unspecified:
+            return .unspecified
+        @unknown default:
+            return .unspecified
+        }
+    }
+
+    @MainActor
+    private static func horizontalSizeClass(of view: UIView) -> HorizontalSizeClass {
+        switch view.traitCollection.horizontalSizeClass {
+        case .compact:
+            return .compact
+        case .regular:
+            return .regular
         case .unspecified:
             return .unspecified
         @unknown default:

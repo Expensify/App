@@ -33,6 +33,10 @@ abstract class HybridWindowBarsModuleSpec: HybridObject() {
   @get:DoNotStrip
   @get:Keep
   abstract val topBarRegion: TopBarRegion?
+  
+  @get:DoNotStrip
+  @get:Keep
+  abstract val horizontalSizeClass: HorizontalSizeClass
 
   // Methods
   abstract fun addChangeListener(onChange: () -> Unit): () -> Unit

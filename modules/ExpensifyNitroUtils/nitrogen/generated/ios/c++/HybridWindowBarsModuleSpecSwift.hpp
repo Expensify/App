@@ -16,10 +16,13 @@ namespace ExpensifyNitroUtils { class HybridWindowBarsModuleSpec_cxx; }
 namespace margelo::nitro::utils { enum class VerticalBarEdge; }
 // Forward declaration of `TopBarRegion` to properly resolve imports.
 namespace margelo::nitro::utils { struct TopBarRegion; }
+// Forward declaration of `HorizontalSizeClass` to properly resolve imports.
+namespace margelo::nitro::utils { enum class HorizontalSizeClass; }
 
 #include "VerticalBarEdge.hpp"
 #include "TopBarRegion.hpp"
 #include <optional>
+#include "HorizontalSizeClass.hpp"
 #include <functional>
 
 #include "ExpensifyNitroUtils-Swift-Cxx-Umbrella.hpp"
@@ -75,6 +78,10 @@ namespace margelo::nitro::utils {
     inline std::optional<TopBarRegion> getTopBarRegion() noexcept override {
       auto __result = _swiftPart.getTopBarRegion();
       return __result;
+    }
+    inline HorizontalSizeClass getHorizontalSizeClass() noexcept override {
+      auto __result = _swiftPart.getHorizontalSizeClass();
+      return static_cast<HorizontalSizeClass>(__result);
     }
 
   public:

@@ -16,6 +16,8 @@ namespace margelo::nitro::utils { struct Contact; }
 namespace margelo::nitro::utils { struct DetectedDocument; }
 // Forward declaration of `DocumentCorner` to properly resolve imports.
 namespace margelo::nitro::utils { struct DocumentCorner; }
+// Forward declaration of `HorizontalSizeClass` to properly resolve imports.
+namespace margelo::nitro::utils { enum class HorizontalSizeClass; }
 // Forward declaration of `HybridAppStartTimeModuleSpec` to properly resolve imports.
 namespace margelo::nitro::utils { class HybridAppStartTimeModuleSpec; }
 // Forward declaration of `HybridContactsModuleSpec` to properly resolve imports.
@@ -44,6 +46,7 @@ namespace margelo::nitro::utils { struct YuvFrame; }
 #include "ContactFields.hpp"
 #include "DetectedDocument.hpp"
 #include "DocumentCorner.hpp"
+#include "HorizontalSizeClass.hpp"
 #include "HybridAppStartTimeModuleSpec.hpp"
 #include "HybridContactsModuleSpec.hpp"
 #include "HybridDocumentDetectorModuleSpec.hpp"
