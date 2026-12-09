@@ -16,7 +16,7 @@ import type {RefObject} from 'react';
 
 import {useEffect, useRef} from 'react';
 
-import type {InsightsViolationStages} from './dashboardSpecs';
+import type {InsightsHandledByStages, InsightsViolationStages} from './dashboardSpecs';
 import type {InsightsFilters} from './insightsFilters';
 import type {InsightsDashboardChart, InsightsDashboardState} from './resolveDashboardState';
 
@@ -69,8 +69,14 @@ type TrackedTabVisit = {
 };
 
 /** Builds a key that changes with every dashboard, filter, stage and exclusion selection, so a span can be matched to its load. Exclusions are undefined until Onyx reads them, which the key treats as none. */
-function getInsightsLoadKey(dashboardID: InsightsDashboardID, filters: InsightsFilters, violationStages: InsightsViolationStages, exclusions: InsightsExclusions | undefined): string {
-    return JSON.stringify([dashboardID, filters, violationStages, exclusions ?? {}]);
+function getInsightsLoadKey(
+    dashboardID: InsightsDashboardID,
+    filters: InsightsFilters,
+    violationStages: InsightsViolationStages,
+    exclusions: InsightsExclusions | undefined,
+    pickedHandledByStages: InsightsHandledByStages,
+): string {
+    return JSON.stringify([dashboardID, filters, violationStages, exclusions ?? {}, pickedHandledByStages]);
 }
 
 function getTabStartType(isContentVisible: boolean, hasShownContent: boolean): InsightsTabStartType {

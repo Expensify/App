@@ -476,17 +476,19 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     // Covers every ranking chart of the dashboard, even one hidden for the workspaces in scope, because the backend skips AI cards about any excluded item
     const rankingGraphKeys = [headlineSpec, ...supportingSpecs].filter((chart) => !!chart.rankedItems).map((chart) => chart.graphKey);
     const [exclusions] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: (searchFilters) => getExclusionsByGraph(searchFilters, rankingGraphKeys)});
-    const loadKey = getInsightsLoadKey(dashboardID, filters, violationStages, exclusions);
+    const loadKey = getInsightsLoadKey(dashboardID, filters, violationStages, exclusions, pickedHandledByStages);
     const isPolicyAvailable = isDashboardPolicyEligible ? (policy: Policy) => isDashboardPolicyEligible(policy, login) : undefined;
     const shouldShowWorkspaceControl = useShouldShowInsightsWorkspaceControl(isPolicyAvailable);
     const eligibleCharts = supportingSpecs.filter(({graphKey}) => scopeEligibility.visibleGraphKeys.includes(graphKey));
     const {handledByStageOptions} = scopeEligibility;
-    const handledByStages: InsightsHandledByStages = Object.fromEntries(
-        supportingSpecs.flatMap((chart) => {
-            const stage = getHandledByStage(chart, pickedHandledByStages, handledByStageOptions);
-            return stage ? [[chart.graphKey, stage]] : [];
-        }),
-    );
+    const resolveHandledByStages = (pickedStages: InsightsHandledByStages): InsightsHandledByStages =>
+        Object.fromEntries(
+            supportingSpecs.flatMap((chart) => {
+                const stage = getHandledByStage(chart, pickedStages, handledByStageOptions);
+                return stage ? [[chart.graphKey, stage]] : [];
+            }),
+        );
+    const handledByStages = resolveHandledByStages(pickedHandledByStages);
     // Settled from the policies already in Onyx, so the charts are never requested for a dashboard the upsell stands in for
     const shouldUpsell = arePoliciesLoaded && shouldUpsellControlPlan(policyIndex.controlPlanCoverage, filters.policyIDs);
     const upgradeablePolicyIDs = shouldUpsell ? scopeEligibility.upgradeablePolicyIDs : [];
@@ -615,16 +617,16 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     useInsightsDashboardSpans({dashboardID, loadKey, state, charts, filters, isDashboardVisible, isOffline, failureRetryCountRef});
 
     // A selection that leaves the dashboard as it is renders nothing new, so a span started for it would have no load to end on.
-    const startContentLoadSpan = (nextFilters: InsightsFilters, nextViolationStages: InsightsViolationStages) => {
+    const startContentLoadSpan = (nextFilters: InsightsFilters, nextViolationStages: InsightsViolationStages, nextPickedHandledByStages: InsightsHandledByStages) => {
         // The shown grouping can differ from the stored one
-        const shownLoadKey = getInsightsLoadKey(dashboardID, {...filters, groupBy: getShownGroupBy(filters)}, violationStages, exclusions);
-        const nextShownLoadKey = getInsightsLoadKey(dashboardID, {...nextFilters, groupBy: getShownGroupBy(nextFilters)}, nextViolationStages, exclusions);
+        const shownLoadKey = getInsightsLoadKey(dashboardID, {...filters, groupBy: getShownGroupBy(filters)}, violationStages, exclusions, pickedHandledByStages);
+        const nextShownLoadKey = getInsightsLoadKey(dashboardID, {...nextFilters, groupBy: getShownGroupBy(nextFilters)}, nextViolationStages, exclusions, nextPickedHandledByStages);
         if (nextShownLoadKey === shownLoadKey) {
             return;
         }
         // Without a request, a selection made before the charts show is part of the load still running, and a new span would cancel the span of that load
         if (!isDashboardContentVisible(state, charts, filters)) {
-            const nextQuery = buildInsightsJsonQuery(dashboardID, nextFilters, eligibleCharts, nextViolationStages, exclusions, handledByStages);
+            const nextQuery = buildInsightsJsonQuery(dashboardID, nextFilters, eligibleCharts, nextViolationStages, exclusions, resolveHandledByStages(nextPickedHandledByStages));
             const needsRequest = nextQuery?.hash !== hash || nextQuery?.snapshotHashes.join(',') !== snapshotHashes || getQueryGroupBy(nextFilters) !== queryGroupBy;
             if (!needsRequest) {
                 return;
@@ -636,7 +638,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
         if (isExporting) {
             return;
         }
-        startContentLoadSpan({...filters, ...update}, violationStages);
+        startContentLoadSpan({...filters, ...update}, violationStages, pickedHandledByStages);
         setFilters(update);
     };
     const updateViolationStage = (graphKey: InsightsGraphKey, stage: InsightsViolationStage) => {
@@ -645,16 +647,18 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
         if (isExporting || isStageAlreadyShown) {
             return;
         }
-        startContentLoadSpan(filters, {...violationStages, [graphKey]: stage});
+        startContentLoadSpan(filters, {...violationStages, [graphKey]: stage}, pickedHandledByStages);
         setViolationStages((currentStages) => ({
             ...currentStages,
             [graphKey]: stage,
         }));
     };
     const updateHandledByStage = (graphKey: InsightsGraphKey, stage: InsightsHandledByStage) => {
-        if (isExporting) {
+        const isStageAlreadyShown = handledByStages[graphKey] === stage;
+        if (isExporting || isStageAlreadyShown) {
             return;
         }
+        startContentLoadSpan(filters, violationStages, {...pickedHandledByStages, [graphKey]: stage});
         setPickedHandledByStages((currentStages) => ({...currentStages, [graphKey]: stage}));
     };
 
