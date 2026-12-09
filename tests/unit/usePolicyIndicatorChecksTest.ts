@@ -55,6 +55,7 @@ function createNonMemberApproverPolicy(policyID: string) {
         role: 'admin',
         approver: userID,
         approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+        hasLoadedMembers: true,
         employeeList: {
             [userID]: {email: userID, role: CONST.POLICY.ROLE.ADMIN, submitsTo: userID},
             [otherUserID]: {email: otherUserID, role: CONST.POLICY.ROLE.USER, submitsTo: 'removed@example.com'},
@@ -340,8 +341,8 @@ describe('usePolicyIndicatorChecks', () => {
             expect(result.current.indicatorPolicyID).toBe(WORKSPACE.policyID);
         });
 
-        it('returns HAS_APPROVAL_WORKFLOW_NON_MEMBER_APPROVER when a member submits to someone no longer on the workspace', async () => {
-            // Given an advanced-approval workspace the admin can edit, where a member still submits to a removed approver
+        it('defers HAS_APPROVAL_WORKFLOW_NON_MEMBER_APPROVER until the workspace members have loaded', async () => {
+            // Given an advanced-approval workspace summary cannot establish whether an absent approver was removed
             await act(async () => {
                 await Onyx.clear();
                 await Onyx.multiSet({
@@ -366,9 +367,16 @@ describe('usePolicyIndicatorChecks', () => {
                 await waitForBatchedUpdatesWithAct();
             });
 
-            // When the policy indicator checks run
+            // When the policy indicator checks run before the member request finishes
             const {result} = renderHook(() => usePolicyIndicatorChecks());
             await waitForBatchedUpdatesWithAct();
+            expect(result.current.policyErrorStatus).toBeUndefined();
+
+            // When the full member list loads and the approver really is absent
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${WORKSPACE.policyID}`, {hasLoadedMembers: true});
+                await waitForBatchedUpdatesWithAct();
+            });
 
             // Then the Workspaces tab gets the red dot for that workspace, matching the flagged card on its Workflows page
             expect(result.current.policyErrorStatus).toBe(CONST.INDICATOR_STATUS.HAS_APPROVAL_WORKFLOW_NON_MEMBER_APPROVER);

@@ -4683,6 +4683,9 @@ type Policy = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Indicates if the Policy is in loading state */
         isLoading?: boolean;
 
+        /** Set locally after a full member read succeeds. Until then, employeeList may contain only the current user. */
+        hasLoadedMembers?: boolean;
+
         /** Indicates the Policy's SetWorkspaceReimbursement call loading state */
         isLoadingWorkspaceReimbursement?: boolean;
 

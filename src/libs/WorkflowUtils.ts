@@ -2770,6 +2770,7 @@ function hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin, rul
     // workflows, a Dynamic External Workflow doesn't hide them, and the user can edit approvals
     const areApprovalsEnabled = !!policy?.approvalMode && policy.approvalMode !== CONST.POLICY.APPROVAL_MODE.OPTIONAL && !isSubmitPolicy(policy);
     if (
+        !policy?.hasLoadedMembers ||
         !areApprovalsEnabled ||
         isApprovalWorkflowLockedByIntegration(policy) ||
         shouldHideDynamicExternalWorkflowPeople(policy) ||

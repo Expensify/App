@@ -490,7 +490,7 @@ describe('WorkflowUtils', () => {
                 '1@example.com': {email: '1@example.com', forwardsTo: '2@example.com'},
                 '2@example.com': {email: '2@example.com', forwardsTo: '9@example.com'},
             };
-            const policy = createMock<Policy>({id: '1', owner: '1@example.com', employeeList: employees});
+            const policy = createMock<Policy>({id: '1', owner: '1@example.com', employeeList: employees, hasLoadedMembers: true});
 
             // When the chain is calculated with and without the policy
             const approversWithPolicy = calculateApprovers({employees, firstEmail: '1@example.com', personalDetailsByEmail, policy});
@@ -510,6 +510,7 @@ describe('WorkflowUtils', () => {
     describe('convertPolicyEmployeesToApprovalWorkflows', () => {
         const createMockPolicy = (employees: PolicyEmployeeList, defaultApprover: string) => ({
             id: 'test-policy',
+            hasLoadedMembers: true,
             name: 'Test Policy',
             role: 'admin' as const,
             type: 'team' as const,
@@ -3415,6 +3416,7 @@ describe('WorkflowUtils', () => {
         describe('convertApprovalWorkflowRulesToWorkflows', () => {
             const createPolicy = (employees: PolicyEmployeeList, defaultApprover: string): Policy => ({
                 ...createRandomPolicy(1),
+                hasLoadedMembers: true,
                 owner: 'owner@example.com',
                 employeeList: employees,
                 approver: defaultApprover,
@@ -4104,6 +4106,7 @@ describe('WorkflowUtils', () => {
                 owner: ownerEmail,
                 approver: ownerEmail,
                 approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                hasLoadedMembers: true,
                 employeeList: {
                     [ownerEmail]: {email: ownerEmail, role: CONST.POLICY.ROLE.ADMIN, submitsTo: ownerEmail},
                     '1@example.com': {email: '1@example.com', role: CONST.POLICY.ROLE.USER, submitsTo: removedEmail},
@@ -4111,6 +4114,36 @@ describe('WorkflowUtils', () => {
                 ...policy,
             });
         const keyRules = (rules: ApprovalWorkflowRule[]): Record<string, ApprovalWorkflowRule> => Object.fromEntries(rules.map((rule, index) => [`rule${index}`, rule]));
+
+        it.each([false, true])('defers errors until members load when the multiple approvers beta is %s', (isMultipleApproversBetaEnabled) => {
+            // Given an unopened workspace has only the current user's entry, even though its approver is a valid member
+            const partialPolicy = buildPolicy({
+                hasLoadedMembers: undefined,
+                approver: removedEmail,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                employeeList: {[ownerEmail]: {email: ownerEmail, role: CONST.POLICY.ROLE.ADMIN, submitsTo: removedEmail}},
+            });
+            const params = {currentUserLogin: ownerEmail, isMultipleApproversBetaEnabled, rules: {}};
+            const convert = isMultipleApproversBetaEnabled ? convertApprovalWorkflowRulesToWorkflows : convertPolicyEmployeesToApprovalWorkflows;
+
+            // When indicators and workflow cards are built before the member request finishes
+            const {approvalWorkflows} = convert({policy: partialPolicy, personalDetails, localeCompare, ...params});
+
+            // Then neither indicators nor cards mistake unknown membership for a removed approver
+            expect(hasApprovalWorkflowWithNonMemberApprover({policy: partialPolicy, ...params})).toBe(false);
+            expect(approvalWorkflows.some((workflow) => workflow.approvers.some((approver) => approver.isNotWorkspaceMember))).toBe(false);
+
+            // When the full member list arrives, a valid approver still produces no error
+            const loadedPolicy = {
+                ...partialPolicy,
+                hasLoadedMembers: true,
+                employeeList: {...partialPolicy.employeeList, [removedEmail]: {email: removedEmail, role: CONST.POLICY.ROLE.USER, submitsTo: removedEmail}},
+            };
+            expect(hasApprovalWorkflowWithNonMemberApprover({policy: loadedPolicy, ...params})).toBe(false);
+
+            // Then a genuinely missing approver is flagged once membership is known
+            expect(hasApprovalWorkflowWithNonMemberApprover({policy: {...partialPolicy, hasLoadedMembers: true}, ...params})).toBe(true);
+        });
 
         it('flags a workspace where a member submits to someone no longer on it', () => {
             // Given an advanced workspace where member 1's approver was removed without reassigning them
