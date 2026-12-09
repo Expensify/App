@@ -14,7 +14,7 @@ const compare = new Intl.Collator('en').compare;
 test.each([CONST.SEARCH.RESULTS_PAGE_SIZE, 1000])('sort %i expenses by tax rate', async (count) => {
     // Given mixed tax codes whose names sort differently from the initial merchant order
     const {ids, policy} = createBulkWorkspaceFixture(TAX_RATE_COUNT);
-    // A stride of 37 is coprime with 100, so each block visits every tax code once in mixed order.
+    // Since 37 and 100 share no factors, each block visits every tax code once in mixed order.
     const rows = Array.from({length: count}, (_, index) => buildTransactionRow(index, String(index), {policy, taxCode: ids[(index * 37) % TAX_RATE_COUNT]}));
     const expected = rows.toSorted((a, b) => compare(a.taxCode ?? '', b.taxCode ?? ''));
 

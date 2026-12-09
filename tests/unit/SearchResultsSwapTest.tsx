@@ -2,7 +2,7 @@ import {act, render, screen} from '@testing-library/react-native';
 
 import SearchResultsSwap, {useIsCoveredByPreviousSearchResults, useMarkSearchResultsReady} from '@components/Search/SearchResultsSwap';
 
-import React, {useEffect} from 'react';
+import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
 jest.mock('@hooks/useThemeStyles', () => () => ({opacity0: {opacity: 0}}));
@@ -13,25 +13,24 @@ const isCoveredByHash = new Map<number, boolean>();
 
 /** Stands in for Search: registers the callback it would call from its layout callback, and counts its mounts. */
 function Results({hash}: {hash: number}) {
+    const [initialHash] = useState(hash);
     const markSearchResultsReady = useMarkSearchResultsReady();
     markReadyByHash.set(hash, markSearchResultsReady);
     isCoveredByHash.set(hash, useIsCoveredByPreviousSearchResults());
     useEffect(() => {
-        mountCountByHash.set(hash, (mountCountByHash.get(hash) ?? 0) + 1);
-    }, [hash]);
+        mountCountByHash.set(initialHash, (mountCountByHash.get(initialHash) ?? 0) + 1);
+    }, [initialHash]);
     return <View testID={`results-${hash}`} />;
 }
 
-function Page({hash, shouldWaitForResults = true}: {hash: number; shouldWaitForResults?: boolean}) {
+function Page({hash, resultsKey = hash, shouldWaitForResults = true}: {hash: number; resultsKey?: number; shouldWaitForResults?: boolean}) {
     return (
         <SearchResultsSwap
             hash={hash}
+            resultsKey={resultsKey}
             shouldWaitForResults={shouldWaitForResults}
         >
-            <Results
-                key={hash}
-                hash={hash}
-            />
+            <Results hash={hash} />
         </SearchResultsSwap>
     );
 }
@@ -80,6 +79,67 @@ describe('SearchResultsSwap', () => {
         // Then they replace the previous results, so the list is never empty in between
         expect(screen.queryByTestId('results-1')).not.toBeOnTheScreen();
         expect(screen.getByTestId('results-2')).toBeVisible();
+    });
+
+    it('keeps a visible table mounted and interactive when only its query hash changes', () => {
+        // Given a visible table whose results key is shared by both sort orders
+        const view = render(
+            <Page
+                hash={1}
+                resultsKey={10}
+            />,
+        );
+        layOut(1);
+
+        // When the sort order changes
+        view.rerender(
+            <Page
+                hash={2}
+                resultsKey={10}
+            />,
+        );
+
+        // Then the updated results stay visible and interactive without mounting another table
+        expect(screen.getByTestId('results-2')).toBeVisible();
+        expect(getPointerEvents(2)).toBe('box-none');
+        expect(mountCountByHash).toEqual(new Map([[1, 1]]));
+    });
+
+    it('releases held results once the new sort lays out under the same results key', () => {
+        // Given a second table that has mounted underneath the first
+        const view = render(<Page hash={1} />);
+        layOut(1);
+        view.rerender(
+            <Page
+                hash={2}
+                resultsKey={10}
+            />,
+        );
+
+        // When the incoming table changes sort before its first layout
+        view.rerender(
+            <Page
+                hash={3}
+                resultsKey={10}
+            />,
+        );
+
+        // Then a late callback for the old hash keeps the first table visible
+        layOut(2);
+        expect(screen.getByTestId('results-1')).toBeVisible();
+
+        // When the latest sort lays out
+        layOut(3);
+
+        // Then the held table is released and the original incoming table becomes visible
+        expect(screen.queryByTestId('results-1')).not.toBeOnTheScreen();
+        expect(screen.getByTestId('results-3')).toBeVisible();
+        expect(mountCountByHash).toEqual(
+            new Map([
+                [1, 1],
+                [2, 1],
+            ]),
+        );
     });
 
     it('drops the previous results at once when the new results do not report their layout', () => {

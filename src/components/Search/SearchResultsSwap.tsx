@@ -40,15 +40,19 @@ type SearchResultsSwapProps = {
     /** Hash of the search the results belong to. */
     hash: number;
 
+    /** Identity of the mounted results. Defaults to the query hash. */
+    resultsKey?: number;
+
     /** Whether the results of `hash` report through `useMarkSearchResultsReady` once they lay out. Otherwise the previous results are dropped at once. */
     shouldWaitForResults?: boolean;
 
-    /** The results area, keyed on `hash`. */
+    /** The results area. */
     children: ReactNode;
 };
 
 type Layer = {
     hash: number;
+    resultsKey: number;
     children: ReactNode;
     queryContext: ReturnType<typeof useSearchQueryContext>;
     queryActions: ReturnType<typeof useSearchQueryActions>;
@@ -146,13 +150,14 @@ function swapReducer(state: SwapState, action: SwapAction): SwapState {
     }
 
     const {layer, shouldWaitForResults} = action;
-    if (state.current.hash === layer.hash) {
+    if (state.current.resultsKey === layer.resultsKey) {
         // Results that stopped waiting, e.g. for a loading skeleton that never lays them out, release the held results.
-        return {current: {...layer, isReady: state.current.isReady}, held: shouldWaitForResults ? state.held : undefined};
+        const held = shouldWaitForResults && state.held ? {...state.held, replacedByHash: layer.hash} : undefined;
+        return {current: {...layer, isReady: state.current.isReady}, held};
     }
 
     // A quick return to the held search takes its results back: they share the key of the new layer, so they stay mounted.
-    if (state.held?.hash === layer.hash) {
+    if (state.held?.resultsKey === layer.resultsKey) {
         return {current: {...layer, isReady: state.held.isReady}};
     }
 
@@ -164,7 +169,7 @@ function swapReducer(state: SwapState, action: SwapAction): SwapState {
 function renderLayer(layer: Layer, markReady: (hash: number) => void, style: StyleProp<ViewStyle>, isCovered: boolean, isInteractive: boolean) {
     return (
         <SearchQueryContext
-            key={layer.hash}
+            key={layer.resultsKey}
             value={layer.queryContext}
         >
             <SearchQueryActionsContext value={layer.queryActions}>
@@ -186,16 +191,17 @@ function renderLayer(layer: Layer, markReady: (hash: number) => void, style: Sty
     );
 }
 
-function SearchResultsSwap({hash, shouldWaitForResults = false, children}: SearchResultsSwapProps) {
+function SearchResultsSwap({hash, resultsKey = hash, shouldWaitForResults = false, children}: SearchResultsSwapProps) {
     const styles = useThemeStyles();
     const queryContext = useSearchQueryContext();
     const queryActions = useSearchQueryActions();
     const searchContextValues = useSearchContextValues();
-    const layer: Layer = {hash, children, queryContext, queryActions, searchContextValues};
+    const layer: Layer = {hash, resultsKey, children, queryContext, queryActions, searchContextValues};
     const [{current, held}, dispatch] = useReducer(swapReducer, {current: layer});
 
     const hasLayerChanged =
         current.hash !== hash ||
+        current.resultsKey !== resultsKey ||
         current.children !== children ||
         current.queryContext !== queryContext ||
         current.queryActions !== queryActions ||
