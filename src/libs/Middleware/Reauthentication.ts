@@ -48,10 +48,11 @@ function reauthenticate(commandName?: string): Promise<ReauthenticationResult> {
 
 function retryReauthenticate(authTokenAtFlowStart: string | null, commandName?: string): Promise<ReauthenticationResult> {
     return reauthenticateLibs(commandName, authTokenAtFlowStart).catch((error: RequestError) => {
-        return reauthThrottle
-            .sleep(error, 'Authenticate')
-            .then(() => retryReauthenticate(authTokenAtFlowStart, commandName))
-            .catch(() => {
+        // The second callback runs only when this attempt is out of retries. Don't turn it into a catch(): the network branch below
+        // rethrows, so a catch() would also run this handler for every earlier attempt, and an earlier attempt's error could sign the user out.
+        return reauthThrottle.sleep(error, 'Authenticate').then(
+            () => retryReauthenticate(authTokenAtFlowStart, commandName),
+            () => {
                 // The session switched to another token while this flow was retrying, so its failure does not apply to the current session.
                 const currentAuthToken = getAuthToken();
                 if (currentAuthToken !== authTokenAtFlowStart) {
@@ -83,7 +84,8 @@ function retryReauthenticate(authTokenAtFlowStart: string | null, commandName?: 
                 Log.hmmm('[Reauthenticate] Redirecting to Sign In because we failed to reauthenticate after multiple attempts', {error});
                 redirectToSignIn(CONST.SIGN_OUT_REASON.REAUTH_FAILED, 'passwordForm.error.fallback');
                 return {wasSuccessful: false};
-            });
+            },
+        );
     });
 }
 

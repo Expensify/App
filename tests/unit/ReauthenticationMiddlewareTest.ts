@@ -279,6 +279,48 @@ describe('Reauthentication middleware', () => {
             });
     });
 
+    describe('when reauthentication runs out of retries after several attempts', () => {
+        let sleepSpy: jest.SpyInstance;
+
+        beforeEach(() => {
+            sleepSpy = jest.spyOn(RequestThrottle.prototype, 'sleep').mockResolvedValueOnce(undefined).mockRejectedValueOnce(undefined);
+            NetworkStore.setIsAuthenticating(true);
+        });
+
+        afterEach(() => {
+            sleepSpy.mockRestore();
+            NetworkStore.setIsAuthenticating(false);
+            resetReauthentication();
+        });
+
+        test('reports the give-up once when every attempt fails on the network', async () => {
+            // Given both Authenticate attempts fail on the network
+            jest.mocked(reauthenticate).mockRejectedValueOnce(new UnableToRetryAuthenticateError()).mockRejectedValueOnce(new UnableToRetryAuthenticateError());
+
+            // When a request hits an expired session and reauthentication gives up
+            await Reauthentication(Promise.resolve({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED}), {command: 'OpenReport', data: {apiRequestType: CONST.API_REQUEST_TYPE.READ}}, false);
+
+            // Then only the attempt that ran out of retries reports it, so one give-up is one Sentry log and the user stays signed in
+            expect(reauthenticate).toHaveBeenCalledTimes(2);
+            expect(trackAuthenticationError).toHaveBeenCalledTimes(1);
+            expect(trackAuthenticationError).toHaveBeenCalledWith(expect.any(UnableToRetryAuthenticateError), expect.objectContaining({errorType: 'network_retries_exhausted'}));
+            expect(redirectToSignIn).not.toHaveBeenCalled();
+        });
+
+        test('keeps the session when the last attempt fails on the network after an earlier unexpected error', async () => {
+            // Given the first Authenticate attempt fails with an unexpected error and the last one fails on the network
+            jest.mocked(reauthenticate).mockRejectedValueOnce(new Error('Something broke')).mockRejectedValueOnce(new UnableToRetryAuthenticateError());
+
+            // When a request hits an expired session and reauthentication gives up
+            await Reauthentication(Promise.resolve({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED}), {command: 'OpenReport', data: {apiRequestType: CONST.API_REQUEST_TYPE.READ}}, false);
+
+            // Then the last failure decides the outcome, so the earlier error does not sign the user out
+            expect(redirectToSignIn).not.toHaveBeenCalled();
+            expect(trackAuthenticationError).toHaveBeenCalledTimes(1);
+            expect(trackAuthenticationError).toHaveBeenCalledWith(expect.any(UnableToRetryAuthenticateError), expect.objectContaining({errorType: 'network_retries_exhausted'}));
+        });
+    });
+
     describe('when reauthentication runs out of retries on network failures', () => {
         let sleepSpy: jest.SpyInstance;
 
@@ -352,7 +394,7 @@ describe('Reauthentication middleware', () => {
             );
         });
 
-        test('starts a new reauthentication with a fresh retry budget on the next expired request', async () => {
+        test('starts a new reauthentication on the next expired request', async () => {
             // Given the first reauthentication gave up on the network
             const reconnectSpy = jest.spyOn(Reconnect, 'reconnect').mockImplementation(() => {});
             await Reauthentication(Promise.resolve({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED}), {command: 'OpenReport', data: {apiRequestType: CONST.API_REQUEST_TYPE.READ}}, false);
