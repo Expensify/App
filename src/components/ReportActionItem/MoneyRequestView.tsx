@@ -748,7 +748,7 @@ function MoneyRequestView({
         transaction?.reportID !== CONST.REPORT.UNREPORTED_REPORT_ID &&
         !isFromMergeTransaction &&
         !isFromReviewDuplicates &&
-        !getPendingFieldAction('amount') &&
+        !transaction?.pendingFields?.amount &&
         !pendingAction;
 
     const saveBillable = (newBillable: boolean) => {

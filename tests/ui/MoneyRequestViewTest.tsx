@@ -1102,6 +1102,49 @@ describe('MoneyRequestView edit fields', () => {
         });
     });
 
+    it.each([false, true])('hides stale conversions during an offline amount edit when an ancestor is pending=%s', async (hasParentPendingAction) => {
+        // Given a foreign-currency expense edited offline and moved between reports with the same currency
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, {currency: CONST.CURRENCY.USD});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                currency: 'UZS',
+                modifiedAmount: 10000,
+                convertedAmount: 27410265,
+                taxCode: 'TAX_10',
+                taxAmount: 1110,
+                convertedTaxAmount: 1332281,
+                pendingFields: {amount: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            });
+        });
+
+        // When the details render, opacity ownership must not make the previous conversion valid
+        renderMoneyRequestView(threadReport, {tax: {trackingEnabled: true}}, false, hasParentPendingAction);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then both fields remain visible without their stale conversions
+        expect(screen.getByLabelText(amountLabel)).toBeOnTheScreen();
+        expect(screen.getByLabelText(/^iou\.taxAmount/)).toBeOnTheScreen();
+        expect(screen.queryByText(/^common\.converted /)).not.toBeOnTheScreen();
+        expect(screen.queryByLabelText(/^iou\.taxAmount.*common\.converted/i)).not.toBeOnTheScreen();
+
+        // When the amount update settles with refreshed conversions while the report move is still pending
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                convertedAmount: 54820530,
+                convertedTaxAmount: 2664562,
+                pendingFields: {amount: null},
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the conversion hints return even if an ancestor still handles pending opacity
+        expect(screen.getByText(/^common\.converted /)).toBeOnTheScreen();
+        expect(screen.getByLabelText(/^iou\.taxAmount.*common\.converted/i)).toBeOnTheScreen();
+    });
+
     it('does NOT append "Converted" to the Tax amount description when the converted tax is zero (tax exempt)', async () => {
         const threadReport = {
             ...LHNTestUtils.getFakeReport(),
