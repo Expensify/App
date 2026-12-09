@@ -1682,6 +1682,29 @@ describe('WorkspaceMemberDetailsPage', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
+    it('refuses a custom field value with an HTML tag and shows the error under the field', async () => {
+        const updateCustomFieldSpy = jest.spyOn(PolicyActions, 'updateMemberCustomField').mockImplementation(() => {});
+
+        // Given a Control workspace member whose first custom field is set
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {employeeList: {[invitedEmail]: {employeeUserID: 'Designer'}}});
+        });
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+        const input = await screen.findByTestId('member-customField1-menu-item');
+
+        // When the admin types a value with an HTML tag and leaves the field
+        fireEvent(input, 'focus');
+        fireEvent.changeText(input, '<b>EMP-1</b>');
+        fireEvent(input, 'blur');
+
+        // Then nothing is saved and the same error the old form page gave is shown
+        expect(updateCustomFieldSpy).not.toHaveBeenCalled();
+        expect(await screen.findByText(TestHelper.translateLocal('common.error.invalidCharacter'))).toBeOnTheScreen();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
     it('hides the Workflow and Expense details groups when none of their rows apply', async () => {
         // Given a Collect workspace with approvals turned off, so neither the approver nor the Control only fields show
         await act(async () => {

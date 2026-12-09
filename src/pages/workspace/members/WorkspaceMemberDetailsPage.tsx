@@ -818,9 +818,9 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                             />
                                         </MenuItem.Leading>
                                         <MenuItem.Content>
-                                            <MenuItem.Title>{memberBankName}</MenuItem.Title>
+                                            <MenuItem.Title forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>{memberBankName}</MenuItem.Title>
                                             {!!memberBankAccount.bankAccountLastFour && (
-                                                <MenuItem.Description>
+                                                <MenuItem.Description forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
                                                     {translate('workspace.people.memberDetailsPage.bankAccountEndingIn', {lastFour: memberBankAccount.bankAccountLastFour})}
                                                 </MenuItem.Description>
                                             )}

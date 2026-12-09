@@ -7,6 +7,8 @@ import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 import useLocalize from '@hooks/useLocalize';
 import useMirroredInputValue from '@hooks/useMirroredInputValue';
 
+import containsHtmlTag from '@libs/containsHtmlTag';
+
 import {updateMemberCustomField} from '@userActions/Policy/Policy';
 
 import CONST from '@src/CONST';
@@ -15,7 +17,7 @@ import type {CustomFieldType} from '@src/types/onyx/PolicyEmployee';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import React, {useRef} from 'react';
+import React, {useRef, useState} from 'react';
 
 type MemberCustomFieldProps = {
     /** ID of the workspace the member belongs to */
@@ -45,14 +47,21 @@ function MemberCustomField({policyID, memberLogin, member, customFieldType, canE
     const customFieldKey = CONST.CUSTOM_FIELD_KEYS[customFieldType];
     const savedValue = member?.[customFieldKey] ?? '';
     const label = translate(`workspace.common.${customFieldType}`);
-    const {inputValue, setInputValue, startEditing, finishEditing} = useMirroredInputValue(savedValue);
+    const [inputError, setInputError] = useState('');
+    const {inputValue, setInputValue, startEditing, finishEditing} = useMirroredInputValue(savedValue, () => setInputError(''));
 
     const saveValue = () => {
         const typedValue = finishEditing();
         if (typedValue === undefined) {
+            setInputError('');
             return;
         }
         const newValue = typedValue.trim();
+        if (containsHtmlTag(newValue)) {
+            setInputError(translate('common.error.invalidCharacter'));
+            return;
+        }
+        setInputError('');
         setInputValue(newValue);
         if (newValue === savedValue) {
             return;
@@ -72,6 +81,7 @@ function MemberCustomField({policyID, memberLogin, member, customFieldType, canE
                     onSubmitEditing={() => inputRef.current?.blur()}
                     label={label}
                     accessibilityLabel={label}
+                    errorText={inputError}
                     sentryLabel={SENTRY_LABELS[customFieldType]}
                     testID={`member-${customFieldType}-menu-item`}
                 />
