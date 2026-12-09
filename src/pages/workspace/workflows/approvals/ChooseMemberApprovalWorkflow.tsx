@@ -37,7 +37,6 @@ type MemberApprovalWorkflowRowProps = {
 function MemberApprovalWorkflowRow({workflow, currency, onSelect}: MemberApprovalWorkflowRowProps) {
     const {translate, formatPhoneNumber, localeCompare} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
-    const styles = useThemeStyles();
     const members = workflow.isDefault
         ? translate('workspace.common.everyone')
         : sortAlphabetically([...workflow.members], 'displayName', localeCompare)
@@ -58,7 +57,6 @@ function MemberApprovalWorkflowRow({workflow, currency, onSelect}: MemberApprova
         <MenuItem.Root
             onPress={selectWorkflow}
             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.MEMBER_WORKFLOW_SELECT}
-            style={styles.ph0}
             accessibilityLabel={label}
             accessibilityState={{checked: false}}
         >
@@ -95,8 +93,8 @@ function ChooseMemberApprovalWorkflow({matches, currency = CONST.CURRENCY.USD, a
                 <Header.BackButton onPress={onBack} />
                 <Header.Title title={translate('workflowsEditApprovalsPage.chooseWorkflow')} />
             </Header>
-            <ScrollView contentContainerStyle={styles.ph5}>
-                <Text style={[styles.textSupporting, styles.mt3]}>
+            <ScrollView>
+                <Text style={[styles.textSupporting, styles.mt3, styles.ph5]}>
                     {translate('workflowsEditApprovalsPage.chooseWorkflowDescription', {approver: formatPhoneNumber(approverName), member: formatPhoneNumber(memberName)})}
                 </Text>
                 {matches.map((workflow) => (
@@ -109,7 +107,7 @@ function ChooseMemberApprovalWorkflow({matches, currency = CONST.CURRENCY.USD, a
                 ))}
                 <MenuItem.Root
                     onPress={() => onSelect()}
-                    style={[styles.ph0, styles.mv3]}
+                    style={styles.mv3}
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.MEMBER_WORKFLOW_CREATE}
                 >
                     <MenuItem.Row>
