@@ -412,6 +412,7 @@ Use `FormHeader`, `FormSection` and `FormFields` for the vertical spacing in a f
 | Hint or error under a field | 8px |
 | Title to description | 12px |
 | Title or description to the first field | 24px |
+| Help link under the fields, like "How do we protect your data?" | 16px |
 | Section | 12px above and below a divider line, then 16px to the label (28px from the line), 8px from the label to the first field |
 | Above the submit button | 16px when the fields push it down |
 | Step progress bar to the title | 24px |
@@ -425,12 +426,12 @@ Use `FormHeader`, `FormSection` and `FormFields` for the vertical spacing in a f
 
 ### Migrating a form
 
-- Move the title and description into `FormHeader` and drop their `mb3`/`mb5`/`mb6`.
+- Move the title and description into `FormHeader` and drop their `mb3`/`mb5`/`mb6`. `FormHeader` draws the big title that step-by-step flows use, so only move a title that already has that style (`textHeadlineLineHeightXXL`). A form with a smaller title or only an intro sentence keeps it as it is, because design doesn't want existing title styles changed.
 - Move the fields into `FormFields` or `FormSection` and drop `mb4`/`mt4`/`mt5`/`mv2` on the fields and their wrapper views. Give each `DatePicker` `wrapperStyle={styles.mv0}`.
 - Give each field at most one wrapper view (`FSClassView`, an `mhn5` row). Give a push row's wrapper `formSpacingStyles.pushRow` too, so the row's own padding doesn't add to the field gap. Never wrap several fields in one view, because `FormFields` only spaces its direct children. An input that renders several sibling views, like `AddressSearch`, needs its own wrapper.
 - `{condition && <Field />}` is fine, but a child component that renders an empty view adds a gap.
 - Keep FullStory masking on sensitive fields: `FSClassView`, `forwardedFSClass` or a sensitive `autoComplete`.
-- Leave content after the fields, like help links, as is.
+- Put a help link under the fields as the last child of `FormFields` or `FormSection` and drop its `mt4`/`mt6`, so it sits 16px under the last field like another field would.
 
 ```tsx
 <FormProvider
