@@ -6939,7 +6939,7 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             },
             reimbursementAccount: {label: '精算用口座', description: '精算対象経費のエクスポート先を選択してください。', accountRequiredError: 'Rillet の精算用口座を選択してください。'},
             autoCreateVendor: 'ベンダーを自動作成',
-            autoCreateVendorDescription: 'Expensify は、存在しない場合は Rillet にベンダーを自動的に作成します。',
+            autoCreateVendorDescription: '従業員のベンダーレコードが Rillet にまだ存在しない場合、自動的に作成します。',
             achPaymentAccount: {label: 'ACH 支払い口座', description: 'どこからレポートを支払うかを選択すると、Rillet 内に支払いを作成します。'},
         },
         dualEntry: {
@@ -7045,7 +7045,7 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
                 },
             },
             autoCreateVendor: 'ベンダーを自動作成',
-            autoCreateVendorDescription: 'Expensify は、存在しない場合は DualEntry にベンダーを自動的に作成します。',
+            autoCreateVendorDescription: '従業員のベンダーレコードが DualEntry にまだ存在しない場合、自動的に作成します。',
             syncReimbursedReports: '精算済みレポートを同期',
             syncReimbursedReportsDescription: 'レポートがACHで支払われるか支払済みにマークされると、この口座に支払い伝票が作成されます。',
             billPaymentAccount: {label: '請求支払口座', description: '請求書の支払元を選択すると、DualEntry 内に支払いを作成します。'},

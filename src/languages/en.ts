@@ -7430,7 +7430,7 @@ const translations = {
                 },
             },
             autoCreateVendor: 'Auto-create vendors',
-            autoCreateVendorDescription: "Expensify will automatically create vendors in DualEntry if they don't exist already.",
+            autoCreateVendorDescription: 'Automatically create employees’ vendor records in DualEntry if they don’t exist already.',
             syncReimbursedReports: 'Sync reimbursed reports',
             syncReimbursedReportsDescription: 'When a report is paid via ACH or marked as paid, a bill payment will be generated in this account.',
             billPaymentAccount: {

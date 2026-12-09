@@ -6768,7 +6768,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             fxExpenseAccount: {label: 'Rillet 货币转换手续费科目', description: '当您的公司承担一笔境外付款的货币兑换成本时，我们会在 Rillet 中将该成本作为一条日记账分录记入此科目。'},
             reimbursementAccount: {label: '报销账户', description: '选择可报销费用的导出位置。', accountRequiredError: '请选择一个 Rillet 报销账户。'},
             autoCreateVendor: '自动创建供应商',
-            autoCreateVendorDescription: '如果供应商尚未在 Rillet 中存在，Expensify 将自动创建这些供应商。',
+            autoCreateVendorDescription: '如果员工的供应商记录尚未在 Rillet 中存在，则自动创建。',
             achPaymentAccount: {label: 'ACH 付款账户', description: '请选择用于支付报表的来源，我们会在 Rillet 中创建付款。'},
         },
         dualEntry: {
@@ -6874,7 +6874,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 },
             },
             autoCreateVendor: '自动创建供应商',
-            autoCreateVendorDescription: '如果供应商尚未在 DualEntry 中存在，Expensify 将自动创建这些供应商。',
+            autoCreateVendorDescription: '如果员工的供应商记录尚未在 DualEntry 中存在，则自动创建。',
             syncReimbursedReports: '同步已报销报表',
             syncReimbursedReportsDescription: '当报告通过 ACH 支付或被标记为已支付时，将在此账户中生成一笔账单付款。',
             billPaymentAccount: {label: '账单付款账户', description: '选择从哪里支付账单，我们会在 DualEntry 中创建该付款。'},

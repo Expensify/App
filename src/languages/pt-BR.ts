@@ -7032,7 +7032,7 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
                 accountRequiredError: 'Selecione uma conta de reembolso Rillet.',
             },
             autoCreateVendor: 'Criar fornecedores automaticamente',
-            autoCreateVendorDescription: 'O Expensify criará automaticamente fornecedores no Rillet se eles ainda não existirem.',
+            autoCreateVendorDescription: 'Crie automaticamente os registros de fornecedor dos funcionários no Rillet se eles ainda não existirem.',
             achPaymentAccount: {label: 'Conta de pagamento ACH', description: 'Escolha de onde pagar os relatórios e criaremos o pagamento no Rillet.'},
         },
         dualEntry: {
@@ -7138,7 +7138,7 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
                 },
             },
             autoCreateVendor: 'Criar fornecedores automaticamente',
-            autoCreateVendorDescription: 'O Expensify criará automaticamente fornecedores no DualEntry se eles ainda não existirem.',
+            autoCreateVendorDescription: 'Crie automaticamente os registros de fornecedor dos funcionários no DualEntry se eles ainda não existirem.',
             syncReimbursedReports: 'Sincronizar relatórios reembolsados',
             syncReimbursedReportsDescription: 'Quando um relatório é pago via ACH ou marcado como pago, um pagamento de conta será gerado nesta conta.',
             billPaymentAccount: {label: 'Conta de pagamento de faturas', description: 'Escolha de onde deseja pagar as contas e criaremos o pagamento no DualEntry.'},
