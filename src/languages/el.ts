@@ -408,6 +408,8 @@ const translations: TranslationDeepObject<typeof en> = {
         value: 'Τιμή',
         downloadFailedTitle: 'Η λήψη απέτυχε',
         downloadFailedDescription: 'Η λήψη σας δεν μπόρεσε να ολοκληρωθεί. Παρακαλούμε δοκιμάστε ξανά αργότερα.',
+        downloadFailedMixedGroupSelectionDescription:
+            'Αυτή η εξαγωγή δεν μπορεί να συνδυάσει μια ομάδα με ορισμένα από τα έξοδά της αποεπιλεγμένα και έξοδα από άλλες ομάδες. Παρακαλούμε εξαγάγετέ τα ξεχωριστά.',
         filterLogs: 'Φιλτράρισμα καταγραφών',
         network: 'Δίκτυο',
         reportID: 'Αναγνωριστικό αναφοράς',

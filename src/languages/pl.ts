@@ -407,6 +407,7 @@ const translations: TranslationDeepObject<typeof en> = {
         value: 'Wartość',
         downloadFailedTitle: 'Pobieranie nie powiodło się',
         downloadFailedDescription: 'Nie można było dokończyć pobierania. Spróbuj ponownie później.',
+        downloadFailedMixedGroupSelectionDescription: 'Ten eksport nie może łączyć grupy z częściowo odznaczonymi wydatkami z wydatkami z innych grup. Wyeksportuj je osobno.',
         filterLogs: 'Filtruj logi',
         network: 'Sieć',
         reportID: 'ID raportu',

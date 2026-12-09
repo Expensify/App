@@ -1318,7 +1318,11 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             const {isGroupExport, transactionIDList, excludedTransactionIDList} = getGroupExportScope(queryJSON, selectedTransactions, excludedTransactions);
             // The server refuses exclusions with the group flag, and without that flag the expenses checked on their own would replace the group's query
             if (excludedTransactionIDList.length > 0 && transactionIDList.length > 0) {
-                showDownloadErrorModal();
+                showDecisionModal({
+                    title: translate('common.downloadFailedTitle'),
+                    prompt: translate('common.downloadFailedMixedGroupSelectionDescription'),
+                    secondOptionText: translate('common.buttonConfirm'),
+                });
                 return;
             }
             let didFail = false;
@@ -1361,6 +1365,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             showOfflineModal,
             showDownloadErrorModal,
             showEmptyReportsDownloadErrorModal,
+            showDecisionModal,
             areAllMatchingItemsSelected,
             queryJSON,
             selectedReports,

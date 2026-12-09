@@ -643,6 +643,11 @@ function isGroupClaimStanding(selectedTransactions: SelectedTransactions, groupK
     return groupClaims.has(groupKey) || !!selectedTransactions[groupKey]?.isSelected;
 }
 
+/** The group-by count a group's header check was made at, read from the rows it checked or from the group's own entry. */
+function getGroupClaimCount(selectedTransactions: SelectedTransactions, groupKey: string, groupClaims: ReadonlyMap<string, GroupClaim>): number | undefined {
+    return groupClaims.get(groupKey)?.claimedGroupCount ?? selectedTransactions[groupKey]?.claimedGroupCount;
+}
+
 /**
  * Without Select all, an exclusion takes a row out of a header check that still stands for the rows not loaded yet. Only such exclusions are kept, so one goes
  * once its check ends or its row is checked again. Returns the given exclusions when every one is kept.
@@ -1112,8 +1117,10 @@ function applyShiftRangeBatchToSelection(
     selection: SelectedTransactions,
     areAllMatchingItemsSelected: boolean,
     lookups: GroupLookups,
+    excludedTransactions?: SelectedTransactions,
 ): SelectedTransactions {
     let updated: SelectedTransactions = {...selection};
+    let groupClaims: Map<SearchGroupKey, GroupClaim> | undefined;
     // Returning the given map unchanged is what lets the commit bail on identity rather than re-render every row.
     let hasWritten = false;
     // Whole wins over partial, since that is the gesture a header click makes.
@@ -1150,6 +1157,22 @@ function applyShiftRangeBatchToSelection(
         }
         // A row the range only re-covers keeps its group claim. Only a row the range gives back makes the group partial.
         const isAlreadySelectedViaGroup = !!parentGroupKey && updated[key]?.groupKey === parentGroupKey && !!updated[key]?.isSelectedViaGroup;
+        // A row unchecked inside a header check that still stands for rows not loaded yet goes back under that check, as a plain click puts it
+        let isBackUnderGroupClaim = false;
+        let claimedGroupCount = isAlreadySelectedViaGroup ? updated[key]?.claimedGroupCount : undefined;
+        if (
+            !isAlreadySelectedViaGroup &&
+            !blockGroupKey &&
+            !areAllMatchingItemsSelected &&
+            !lookups.canGroupsShareExpenses &&
+            !!parentGroupKey &&
+            excludedTransactions?.[key]?.groupKey === parentGroupKey
+        ) {
+            groupClaims ??= getGroupClaims(selection);
+            isBackUnderGroupClaim = isGroupClaimStanding(selection, parentGroupKey, groupClaims);
+            claimedGroupCount = isBackUnderGroupClaim ? getGroupClaimCount(selection, parentGroupKey, groupClaims) : undefined;
+        }
+        const isCoveredByGroupClaim = isAlreadySelectedViaGroup || isBackUnderGroupClaim;
         // A row another header already covers stays covered by it when this range checks the row through a group of its own.
         const previousEntry = updated[key];
         const otherGroupChecks =
@@ -1163,7 +1186,7 @@ function applyShiftRangeBatchToSelection(
         if (parentGroupKey) {
             if (blockGroupKey) {
                 wholeGroupKeys.add(parentGroupKey);
-            } else if (!isAlreadySelectedViaGroup) {
+            } else if (!isCoveredByGroupClaim) {
                 partialGroupKeys.add(parentGroupKey);
             }
             touchGroup(parentGroupKey, lookups.childrenByGroupKey.get(parentGroupKey) ?? []);
@@ -1172,8 +1195,8 @@ function applyShiftRangeBatchToSelection(
             ? {
                   ...info,
                   groupKey: parentGroupKey,
-                  isSelectedViaGroup: !!blockGroupKey || isAlreadySelectedViaGroup,
-                  ...getClaimedGroupCountField(isAlreadySelectedViaGroup ? updated[key]?.claimedGroupCount : undefined),
+                  isSelectedViaGroup: !!blockGroupKey || isCoveredByGroupClaim,
+                  ...getClaimedGroupCountField(claimedGroupCount),
                   ...getOtherGroupChecksField(otherGroupChecks),
               }
             : info;
@@ -1429,6 +1452,7 @@ export {
     isGroupSelection,
     getGroupExportScope,
     isRowToggledWithinGroupClaim,
+    getGroupClaimCount,
     mergeRowsIntoPartlyLoadedGroups,
     stampGroupCoverageFlags,
 };

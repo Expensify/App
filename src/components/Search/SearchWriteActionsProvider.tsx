@@ -48,11 +48,13 @@ import {
     getClaimedGroupKeys,
     getCoveredGroupCount,
     getGroupByCount,
+    getGroupClaimCount,
     getGroupClaims,
     getGroupCheckCount,
     getLowerCount,
     getOtherGroupChecksField,
     getRowViolationGroupKeys,
+    getSearchGroupCountByKey,
     getSelectableRows,
     getSelectedRowKeysByGroupKey,
     hasUnloadedGroupRows,
@@ -660,10 +662,14 @@ function useReconcileSelectionWithData({
                 reconciledExcludedTransactions = nextExcludedTransactions;
             }
         } else if (shouldReconcileExcludedTransactions && !areAllMatchingItemsSelected && !isEmptyObject(excludedTransactions)) {
-            // The count and total take off what an excluded row is worth now, and nothing for a row that left the group it was unchecked in
+            // The count and total take off what an excluded row is worth now, and nothing for a row that left the group it was unchecked in.
+            // The group's count still holds a deleted row until the group-by search runs again, so the row comes off it until that count falls.
             const nextExcludedTransactions: SelectedTransactions = {};
             for (const [key, excludedTransaction] of Object.entries(excludedTransactions)) {
-                if (!movedGroupClaimExclusionKeys.has(key)) {
+                const {groupKey, deletedAtGroupCount} = excludedTransaction;
+                const groupByCount = getSearchGroupCountByKey(searchResultsData, groupKey);
+                const hasGroupCountDroppedDeletedRow = deletedAtGroupCount !== undefined && groupByCount !== undefined && groupByCount < deletedAtGroupCount;
+                if (!movedGroupClaimExclusionKeys.has(key) && !hasGroupCountDroppedDeletedRow) {
                     nextExcludedTransactions[key] = refreshedGroupClaimExclusions[key] ?? excludedTransaction;
                 }
             }
@@ -892,10 +898,14 @@ function SearchWriteActionsProvider({
     const applyShiftRangeBatch = (batch: ShiftRangeBatch<SearchData[number]>) => {
         // Read at the gesture, not in the updater: the batch has to land on the rows the range was computed from.
         const lookups = readGroupLookups();
-        applySelection((selectedTransactions, {areAllMatchingItemsSelected}) => applyShiftRangeBatchToSelection(batch, selectedTransactions, areAllMatchingItemsSelected, lookups), {
-            ...commitOptions,
-            data: filteredData,
-        });
+        applySelection(
+            (selectedTransactions, {excludedTransactions, areAllMatchingItemsSelected}) =>
+                applyShiftRangeBatchToSelection(batch, selectedTransactions, areAllMatchingItemsSelected, lookups, excludedTransactions),
+            {
+                ...commitOptions,
+                data: filteredData,
+            },
+        );
     };
 
     // The same predicate the checkbox renders from, so a range reaches exactly the rows the user sees checked.
@@ -982,7 +992,7 @@ function SearchWriteActionsProvider({
             return true;
         }
         applySelection((currentSelection) => {
-            const claimedGroupCount = getGroupClaims(currentSelection).get(groupKey)?.claimedGroupCount ?? currentSelection[groupKey]?.claimedGroupCount;
+            const claimedGroupCount = getGroupClaimCount(currentSelection, groupKey, getGroupClaims(currentSelection));
             const [key, entry] = buildHeaderCheckedEntry(item, groupKey, getClaimedGroupCountField(claimedGroupCount));
             return stampGroup({...currentSelection, [key]: entry});
         }, commitOptions);

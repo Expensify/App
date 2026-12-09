@@ -3217,6 +3217,32 @@ describe('Lazily loaded group selection', () => {
                     expect(readGroupCheckbox(result, groupKey, firstPage, 5)).toEqual({isSelectAllChecked: true, isIndeterminate: false});
                 });
 
+                it('gives the row the header check back when a shift+click range checks it again, as a plain click does', async () => {
+                    pagingGroup = {...buildCategoryGroup(groupKey, firstPage), count: 5};
+                    const {result} = renderSelection(PagingWrapper);
+                    await act(async () => {
+                        expandGroup(result, groupKey, firstPage);
+                        await waitForBatchedUpdatesWithAct();
+                    });
+
+                    // Given a group of five with two rows loaded, checked from its header, then one of those rows unchecked, which anchors a range on it
+                    await pressHeader(result, firstPage);
+                    await pressRow(result, firstRow);
+
+                    // When the other row is shift+clicked, so the range runs back over the unchecked row
+                    await act(async () => {
+                        result.current.toggle(secondRow, undefined, true);
+                        await waitForBatchedUpdatesWithAct();
+                    });
+
+                    // Then the row is checked through the header again and nothing is excluded, so the check still stands for the rows not loaded yet
+                    expect(result.current.selectedTransactions[firstRow.keyForList]?.isSelectedViaGroup).toBe(true);
+                    expect(result.current.selectedTransactions[firstRow.keyForList]?.claimedGroupCount).toBe(5);
+                    expect(result.current.selectedTransactions[secondRow.keyForList]?.isSelectedViaGroup).toBe(true);
+                    expect(result.current.excludedTransactions).toEqual({});
+                    expect(readGroupCheckbox(result, groupKey, firstPage, 5)).toEqual({isSelectAllChecked: true, isIndeterminate: false});
+                });
+
                 it('keeps the row out when a refresh brings back the first page, rather than reading it as an expense that joined', async () => {
                     pagingGroup = {...buildCategoryGroup(groupKey, firstPage), count: 5};
                     const {result, rerender} = renderSelection(PagingWrapper);
@@ -3306,7 +3332,8 @@ describe('Lazily loaded group selection', () => {
                     expect(readGroupCheckbox(result, groupKey, firstPage, 5)).toEqual({isSelectAllChecked: false, isIndeterminate: true});
                 });
 
-                it('drops the exclusion of a row that is deleted, since the group no longer holds it', async () => {
+                it('keeps a deleted row off the count while the group-by count still holds it', async () => {
+                    pagingSearchResults = {...makeFlatSearchResults(undefined), data: searchData};
                     pagingGroup = {...buildCategoryGroup(groupKey, firstPage), count: 5};
                     const {result} = renderSelection(PagingWrapper);
 
@@ -3314,13 +3341,40 @@ describe('Lazily loaded group selection', () => {
                     await pressHeader(result, firstPage);
                     await pressRow(result, firstRow);
 
-                    // When that row is deleted
+                    // When that row is deleted, which leaves the group-by count at five until the group-by search runs again
                     await act(async () => {
                         result.current.removeTransaction(firstRow.transactionID, {isDeleted: true});
                         await waitForBatchedUpdatesWithAct();
                     });
 
-                    // Then nothing is excluded any more, and the header check still stands for the rest of the group
+                    // Then the row stays excluded, marked with the count it was deleted at, so the count still reads four rather than five
+                    expect(result.current.excludedTransactions[firstRow.keyForList]?.deletedAtGroupCount).toBe(5);
+                    expect(result.current.selectedTransactions[secondRow.keyForList]?.isSelectedViaGroup).toBe(true);
+                    const mergedSelection = mergeRowsIntoPartlyLoadedGroups(result.current.selectedTransactions, searchData, false);
+                    expect(Object.keys(getRowsExcludedFromGroupClaims(mergedSelection, result.current.excludedTransactions, false))).toEqual([firstRow.keyForList]);
+                });
+
+                it('drops the exclusion of a deleted row once the group-by count no longer holds it', async () => {
+                    pagingSearchResults = {...makeFlatSearchResults(undefined), data: searchData};
+                    pagingGroup = {...buildCategoryGroup(groupKey, firstPage), count: 5};
+                    const {result, rerender} = renderSelection(PagingWrapper);
+
+                    // Given a group of five with two rows loaded, checked from its header, then one of those rows unchecked and deleted
+                    await pressHeader(result, firstPage);
+                    await pressRow(result, firstRow);
+                    await act(async () => {
+                        result.current.removeTransaction(firstRow.transactionID, {isDeleted: true});
+                        await waitForBatchedUpdatesWithAct();
+                    });
+
+                    // When the group-by search runs again, so the group holds four and its first page no longer lists the row
+                    const searchDataAfterDelete: SearchResultDataType = {};
+                    searchDataAfterDelete[`${CONST.SEARCH.GROUP_PREFIX}advertising`] = {category: groupKey, count: 4, total: 400, currency: CONST.CURRENCY.USD};
+                    pagingSearchResults = {...makeFlatSearchResults(undefined), data: searchDataAfterDelete};
+                    pagingGroup = {...pagingGroup, count: 4};
+                    await refreshRows(rerender, [secondRow]);
+
+                    // Then nothing is excluded any more, so the count is not taken down a second time, and the header check still stands
                     expect(result.current.excludedTransactions).toEqual({});
                     expect(result.current.selectedTransactions[secondRow.keyForList]?.isSelectedViaGroup).toBe(true);
                 });

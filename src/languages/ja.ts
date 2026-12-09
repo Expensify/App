@@ -401,6 +401,8 @@ const translations: TranslationDeepObject<typeof en> = {
         value: '値',
         downloadFailedTitle: 'ダウンロードに失敗しました',
         downloadFailedDescription: 'ダウンロードを完了できませんでした。後でもう一度お試しください。',
+        downloadFailedMixedGroupSelectionDescription:
+            'このエクスポートでは、一部の経費のチェックを外したグループと、他のグループの経費を一緒に含めることはできません。別々にエクスポートしてください。',
         filterLogs: 'ログをフィルター',
         network: 'ネットワーク',
         reportID: 'レポートID',

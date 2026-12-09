@@ -501,6 +501,7 @@ const translations = {
         value: 'Value',
         downloadFailedTitle: 'Download failed',
         downloadFailedDescription: "Your download couldn't be completed. Please try again later.",
+        downloadFailedMixedGroupSelectionDescription: "This export can't combine a group with some of its expenses unchecked and expenses from other groups. Please export them separately.",
         filterLogs: 'Filter Logs',
         network: 'Network',
         reportID: 'Report ID',

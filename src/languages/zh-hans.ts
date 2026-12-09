@@ -401,6 +401,7 @@ const translations: TranslationDeepObject<typeof en> = {
         value: '值',
         downloadFailedTitle: '下载失败',
         downloadFailedDescription: '无法完成下载。请稍后重试。',
+        downloadFailedMixedGroupSelectionDescription: '此导出无法将部分报销费用已取消勾选的分组与其他分组的报销费用合并。请分别导出。',
         filterLogs: '筛选日志',
         network: '网络',
         reportID: '报销单编号',

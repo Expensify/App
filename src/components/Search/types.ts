@@ -137,6 +137,12 @@ type SelectedTransactionInfo = {
 
     /** Set on a row a refresh left off its group's loaded page and kept selected, whose amount and flags date from when it last loaded */
     isKeptOffPage?: boolean;
+
+    /**
+     * Set on a row unchecked inside a header check and then deleted: the group-by count when it was deleted. That count still holds the row until
+     * the group-by search runs again, so the row stays excluded until the count falls below this.
+     */
+    deletedAtGroupCount?: number;
 };
 
 /** Model of selected transactions */

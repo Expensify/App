@@ -1762,6 +1762,11 @@ describe('useSearchBulkActions - export options', () => {
             jest.mocked(getSelectedGroupFilterEntry).mockReturnValue({kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY, value: 'Travel'});
         });
 
+        // jest.clearAllMocks() only clears recorded calls, so the group filter installed above has to be undone by hand.
+        afterEach(() => {
+            jest.mocked(getSelectedGroupFilterEntry).mockReset();
+        });
+
         it('exports the current view as the group less that row', async () => {
             // Given the selection above
             const {result} = renderHook(() => useSearchBulkActions({queryJSON: groupedExpenseQueryJSON}), {wrapper: OnyxListItemProvider});
@@ -1783,7 +1788,7 @@ describe('useSearchBulkActions - export options', () => {
             expect(JSON.stringify(query)).toContain('Travel');
         });
 
-        it('shows the download error rather than leaving the row in when an expense of another group is checked as well', async () => {
+        it('explains why nothing downloads rather than leaving the row in when an expense of another group is checked as well', async () => {
             // Given an expense of another group checked on its own as well, which no current-view export can send next to an exclusion
             mockSelectedTransactions = {...mockSelectedTransactions, tx3: makeSelectedTransaction()};
             const {result} = renderHook(() => useSearchBulkActions({queryJSON: groupedExpenseQueryJSON}), {wrapper: OnyxListItemProvider});
@@ -1794,9 +1799,11 @@ describe('useSearchBulkActions - export options', () => {
             // When the user exports the current view
             getExportOptionByText(result.current.headerButtonsOptions, 'export.currentView')?.onSelected?.();
 
-            // Then nothing is exported and the download error explains it, since the file would hold an expense the count leaves out
+            // Then nothing is exported, and the message says the two can't go in one file rather than asking for a retry that would fail the same way
             await waitFor(() => {
-                expect(mockShowDecisionModal).toHaveBeenCalledWith(expect.objectContaining({title: 'common.downloadFailedTitle'}));
+                expect(mockShowDecisionModal).toHaveBeenCalledWith(
+                    expect.objectContaining({title: 'common.downloadFailedTitle', prompt: 'common.downloadFailedMixedGroupSelectionDescription'}),
+                );
             });
             expect(exportSearchItemsToCSV).not.toHaveBeenCalled();
         });

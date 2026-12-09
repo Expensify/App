@@ -291,12 +291,8 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
     }
 
     // Individually-selected transactions (loose rows in a grouped view, or every row on a flat search).
-    const selectedTransactionIDs = selectedTransactionsKeys
-        .map((key) => selectedTransactions[key]?.transaction?.transactionID)
-        .filter((transactionID): transactionID is string => !!transactionID);
-    const excludedTransactionIDs = excludedTransactionsKeys
-        .map((key) => excludedTransactions[key]?.transaction?.transactionID)
-        .filter((transactionID): transactionID is string => !!transactionID);
+    const selectedTransactionIDs = getEntryTransactionIDs(selectedTransactions);
+    const excludedTransactionIDs = getEntryTransactionIDs(excludedTransactions);
     // A group's exclusion takes off the rows checked again inside it along with the rest of the group, so the count and the total add them back.
     const rowsCheckedInExcludedGroups = getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions);
     const rowsCheckedInExcludedGroupsCount = Object.keys(rowsCheckedInExcludedGroups).length;
@@ -540,6 +536,22 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
     } else {
         const selectedTransactionItems = Object.values(selectedTransactions);
         const fallbackCurrency = effectiveDefaultCurrency ?? selectedTransactionItems.at(0)?.groupCurrency ?? selectedTransactionItems.at(0)?.currency;
+        // An entry the breakdown on display counts adds its converted figure once one is in, and its default-currency figure until then
+        const sumEntries = (entries: SelectedTransactions, shouldConvert: boolean) =>
+            Object.entries(entries).reduce((total, [key, transaction]) => {
+                if (!doesEntryMatchFooterTotal(key, transaction, footerTotalBreakdown)) {
+                    return total;
+                }
+                let convertedAmount;
+                if (shouldConvert && selectedCurrency) {
+                    if (isGroupEntry(key)) {
+                        convertedAmount = getConvertedGroupAmount(key, selectedCurrency);
+                    } else if (transaction.transaction?.transactionID) {
+                        convertedAmount = convertedTransactions?.[transaction.transaction.transactionID]?.[selectedCurrency];
+                    }
+                }
+                return total - (convertedAmount ?? getEntrySource(transaction, footerTotalBreakdown));
+            }, 0);
         if (shouldUseClientTotal && sharedGroupUnion) {
             // The union is asked for the breakdown on display, so the expenses checked on their own add only the amounts it counts.
             const looseTotal = sharedGroupUnion.looseEntries.reduce((total, transaction) => {
@@ -568,25 +580,10 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
             // from the reports' own expenses instead. A Reports search converts by report, so those expenses have no
             // converted figures of their own, so the breakdown stays in the default currency and is labelled as such.
             const shouldConvertSelectedTotal = shouldUseConvertedSelectedTotal && !(isReportsSearch && footerTotalBreakdown !== CONST.SEARCH.FOOTER_TOTAL.TOTAL);
-            const sumEntries = (entries: SelectedTransactions) =>
-                Object.entries(entries).reduce((acc, [key, transaction]) => {
-                    if (!doesEntryMatchFooterTotal(key, transaction, footerTotalBreakdown)) {
-                        return acc;
-                    }
-                    let convertedAmount;
-                    if (shouldConvertSelectedTotal && selectedCurrency) {
-                        if (isGroupEntry(key)) {
-                            convertedAmount = getConvertedGroupAmount(key, selectedCurrency);
-                        } else if (transaction.transaction?.transactionID) {
-                            convertedAmount = convertedTransactions?.[transaction.transaction.transactionID]?.[selectedCurrency];
-                        }
-                    }
-                    return acc - (convertedAmount ?? getEntrySource(transaction, footerTotalBreakdown));
-                }, 0);
             const total =
                 shouldConvertSelectedTotal && isReportsSearch && selectedCurrency
                     ? selectedReportIDs.reduce((acc, reportID) => acc - (convertedReports?.[reportID]?.[selectedCurrency] ?? 0), 0)
-                    : sumEntries(selectedTransactions) - sumEntries(rowsExcludedFromGroupClaims);
+                    : sumEntries(selectedTransactions, shouldConvertSelectedTotal) - sumEntries(rowsExcludedFromGroupClaims, shouldConvertSelectedTotal);
             footerData = {
                 count: selectedExpenseCount,
                 total,
@@ -611,24 +608,11 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
                 !hasConversionFailed &&
                 selectedCurrencyConvertedTotal
             ) {
-                const getConvertedTotal = (entries: Array<[string, SelectedTransactionInfo]>) =>
-                    entries.reduce((total, [key, transaction]) => {
-                        const transactionID = transaction.transaction?.transactionID;
-                        let convertedAmount;
-                        if (isGroupEntry(key)) {
-                            convertedAmount = getConvertedGroupAmount(key, selectedCurrency);
-                        } else if (transactionID) {
-                            convertedAmount = convertedTransactions?.[transactionID]?.[selectedCurrency];
-                        }
-                        return total - (convertedAmount ?? getEntrySource(transaction, footerTotalBreakdown));
-                    }, 0);
                 let excludedConvertedTotal = 0;
                 if (hasExcludedReports && selectedCurrency) {
                     excludedConvertedTotal = excludedReportIDs.reduce((total, reportID) => total - (convertedReports?.[reportID]?.[selectedCurrency] ?? 0), 0);
                 } else if (hasExcludedExpenses) {
-                    excludedConvertedTotal =
-                        getConvertedTotal(excludedKeysForTotal.map((key): [string, SelectedTransactionInfo] => [key, excludedTransactions[key]])) -
-                        getConvertedTotal(rowsCheckedInExcludedGroupsForTotal);
+                    excludedConvertedTotal = sumEntries(excludedTransactions, true) - sumEntries(rowsCheckedInExcludedGroups, true);
                 }
                 footerData = {
                     count: Math.max(selectedCurrencyConvertedTotal.count - excludedExpenseCount + rowsCheckedInExcludedGroupsCount, 0),
