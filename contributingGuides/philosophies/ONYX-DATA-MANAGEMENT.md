@@ -130,35 +130,15 @@ Build member keys from IDs you already have instead of reading a collection root
 
 ## Onyx Derived Values
 
-Derived values are special Onyx keys which contain values derived from other Onyx values. These are available as a performance optimization, so that if the result of a common computation of Onyx values is needed in many places across the app, the computation can be done only as needed in a centralized location, and then shared across the app. Once created, Onyx derived values are stored and consumed just like any other Onyx value.
+Derived values are special Onyx keys (`ONYXKEYS.DERIVED.*`) whose values are computed from other Onyx keys and stored like any other Onyx value. They are being replaced by `useOnyxState` ([#107492](https://github.com/Expensify/App/issues/107492)).
 
-### - Derived values SHOULD be used for complex computations across multiple components
-When multiple components need the same computed value from one or more Onyx keys, and:
-- The computation is expensive (e.g., filtering large arrays, complex object transformations)
-- The result needs to be cached and shared to avoid redundant calculations
-- The computation appears in frequently rendered components
-- Profiling shows the same calculation being done repeatedly
+### - New derived values MUST NOT be added
+A value built from several keys belongs in a `useOnyxState` selector. See [Choosing between `useOnyx` and `useOnyxState`](#choosing-between-useonyx-and-useonyxstate). When the value must be the same on every screen, as a derived value is, pass `shouldUseLiveData: true`. Don't add a new key to `ONYXKEYS.DERIVED`, and don't extend an existing derived value to serve a new caller.
 
-### - Derived values SHOULD be used for data aggregation and transformation
-When you need to:
-- Combine data from multiple Onyx keys into a single, normalized structure
-- The transformation logic is complex and reusable
-- The derived data structure is used in multiple places
-- The value depends on multiple pieces of state that can change independently
+The rules below apply to the derived values that still exist, until they are migrated.
 
-### - Derived values SHOULD NOT be used for simple or component-specific logic
-Avoid derived values when:
-- The computation is trivial (e.g., simple string manipulation, basic math)
-- The value is only used in one component
-- The computation is specific to a single component's UI state
-- The logic involves component-local state
-- The computed value is only needed temporarily
-- The computation depends on non-Onyx values
-
-### - New derived values MUST follow the proper creation process
-1. Add the new Onyx key to `ONYXKEYS.ts` in the `ONYXKEYS.DERIVED` object
-2. Declare the type for the derived value in `ONYXKEYS.ts` in the `OnyxDerivedValuesMapping` type
-3. Add the derived value config to `ONYX_DERIVED_VALUES` in `src/libs/OnyxDerived.ts`
+### - Derived value configs MUST follow this structure
+Each derived value has a key in the `ONYXKEYS.DERIVED` object and a type in the `OnyxDerivedValuesMapping` type in `ONYXKEYS.ts`, and a config in `ONYX_DERIVED_VALUES` in `src/libs/actions/OnyxDerived/ONYX_DERIVED_VALUES.ts`.
 
 A derived value config MUST include:
 1. The Onyx key for the derived value
