@@ -5,6 +5,7 @@ import type {OnyxInput, OnyxKey} from 'react-native-onyx';
 import Onyx from 'react-native-onyx';
 import OnyxUtils from 'react-native-onyx/dist/OnyxUtils';
 
+import type {AnyRequest} from '../../src/types/onyx';
 import type Request from '../../src/types/onyx/Request';
 
 import * as PersistedRequests from '../../src/libs/actions/PersistedRequests';
@@ -420,5 +421,106 @@ describe('PersistedRequests persistence guarantees', () => {
 
         // Then storage keeps that queue, so the sent requestA is not brought back and sent twice
         expect(await OnyxUtils.get(ONYXKEYS.PERSISTED_REQUESTS)).toEqual([requestB, requestC]);
+    });
+});
+
+describe('PersistedRequests requests finished in another tab', () => {
+    const openReportRequest: Request<'reportMetadata_1' | 'reportMetadata_2'> = {
+        command: 'OpenReport',
+        data: {reportID: '1'},
+        successData: [{key: 'reportMetadata_1', onyxMethod: 'merge', value: {}}],
+        failureData: [{key: 'reportMetadata_2', onyxMethod: 'merge', value: {}}],
+        requestIndex: 60,
+    };
+    const nextRequest: Request<'reportMetadata_3' | 'reportMetadata_4'> = {
+        command: 'CommandB',
+        successData: [{key: 'reportMetadata_3', onyxMethod: 'merge', value: {}}],
+        failureData: [{key: 'reportMetadata_4', onyxMethod: 'merge', value: {}}],
+        requestIndex: 61,
+    };
+
+    let finishedRequests: AnyRequest[] = [];
+
+    beforeEach(async () => {
+        await registerAsFollowerTab();
+        PersistedRequests.clear();
+        await waitForBatchedUpdates();
+        PersistedRequests.resetPendingWritesForTest();
+        finishedRequests = [];
+        PersistedRequests.onOngoingRequestFinishedByOtherTab((finishedRequest) => finishedRequests.push(finishedRequest));
+    });
+
+    it('reports a request the leader tab finished', async () => {
+        // Given the leader tab is sending an OpenReport that this tab queued
+        await Onyx.set(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, openReportRequest);
+        await waitForBatchedUpdates();
+
+        // When the leader finishes it and clears the ongoing request
+        await Onyx.set(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, null);
+        await waitForBatchedUpdates();
+
+        // Then this tab is told the request finished, since the leader applied its response only in its own memory
+        expect(finishedRequests.map((r) => r.requestIndex)).toEqual([60]);
+    });
+
+    it('reports a finished request when the leader moves straight on to the next one', async () => {
+        // Given the leader tab is sending an OpenReport
+        await Onyx.set(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, openReportRequest);
+        await waitForBatchedUpdates();
+
+        // When the next ongoing request this tab sees is a different one, because it never saw the cleared value
+        await Onyx.set(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, nextRequest);
+        await waitForBatchedUpdates();
+
+        // Then the OpenReport still counts as finished
+        expect(finishedRequests.map((r) => r.requestIndex)).toEqual([60]);
+    });
+
+    it('does not report a request the leader put back in the queue', async () => {
+        // Given the leader tab is sending an OpenReport
+        await Onyx.set(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, openReportRequest);
+        await waitForBatchedUpdates();
+
+        // When the leader rolls it back to the front of the queue, as it does when the request has to be retried
+        await Onyx.multiSet({
+            [ONYXKEYS.PERSISTED_REQUESTS]: [{...openReportRequest, isRollback: true}],
+            [ONYXKEYS.PERSISTED_ONGOING_REQUESTS]: null,
+        });
+        await waitForBatchedUpdates();
+
+        // Then it is not reported as finished, because the leader will send it again and apply its response then
+        expect(finishedRequests).toHaveLength(0);
+    });
+
+    it('does not report a request this tab sent itself', async () => {
+        // Given this tab sends its own request, so it applies the response itself
+        PersistedRequests.save(openReportRequest);
+        await waitForBatchedUpdates();
+        const ownRequest = PersistedRequests.processNextRequest();
+        await waitForBatchedUpdates();
+
+        // When it finishes the request and clears the ongoing request
+        if (ownRequest) {
+            PersistedRequests.endRequestAndRemoveFromQueue(ownRequest);
+        }
+        await waitForBatchedUpdates();
+
+        // Then nothing is reported, since there is no other tab whose response this tab missed
+        expect(finishedRequests).toHaveLength(0);
+    });
+
+    it('does not report its own request when another tab takes over and sends a different one', async () => {
+        // Given this tab is sending its own request
+        PersistedRequests.save(openReportRequest);
+        await waitForBatchedUpdates();
+        PersistedRequests.processNextRequest();
+        await waitForBatchedUpdates();
+
+        // When another tab becomes the leader and starts sending a different request
+        await Onyx.set(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, nextRequest);
+        await waitForBatchedUpdates();
+
+        // Then this tab's own request is not reported, because this tab still applies its response itself
+        expect(finishedRequests).toHaveLength(0);
     });
 });
