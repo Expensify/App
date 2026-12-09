@@ -8569,7 +8569,15 @@ function convertIOUReportToExpenseReport(
     failureData.push({
         onyxMethod: Onyx.METHOD.MERGE,
         key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
-        value: iouReport,
+        // The repriced totals can include subtotals the IOU didn't have, so the rollback clears those.
+        value: {
+            ...iouReport,
+            unheldTotal: iouReport.unheldTotal ?? null,
+            reimbursableTotal: iouReport.reimbursableTotal ?? null,
+            nonReimbursableTotal: iouReport.nonReimbursableTotal ?? null,
+            unheldReimbursableTotal: iouReport.unheldReimbursableTotal ?? null,
+            unheldNonReimbursableTotal: iouReport.unheldNonReimbursableTotal ?? null,
+        },
     });
 
     // For performance reasons, we are going to compose a merge collection data for transactions
