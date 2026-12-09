@@ -50,7 +50,7 @@ const useModal = () => useContext(ModalContext);
 type ModalInfo = {
     id: string;
     /** Renders the modal with the props it was shown with, so entries with different props can share the stack. */
-    render: (modalProps: ModalProps) => React.ReactNode;
+    render: () => React.ReactNode;
     isCloseable: boolean;
 };
 
@@ -83,47 +83,6 @@ function ModalProvider({children}: {children: React.ReactNode}) {
     };
 
     useDismissModalsOnSessionChange(dismissModals);
-
-    const showModal: ModalContextType['showModal'] = ({component: ModalComponent, props, id, isCloseable = true, settleOnSessionChange = false}) => {
-        // This is a promise that will resolve when the modal is closed
-        let closeModalPromise: CloseModalPromiseWithResolvers | null = id ? modalPromisesStack.current?.[id] : null;
-
-        const modalID = id ?? String(modalIDRef.current++);
-        const render = (modalProps: ModalProps) => (
-            <ModalComponent
-                {...props}
-                key={modalID}
-                closeModal={modalProps.closeModal}
-                resolveModal={modalProps.resolveModal}
-            />
-        );
-
-        if (!closeModalPromise) {
-            // Create a new promise with resolvers to be resolved when the modal is closed
-            const promiseWithResolvers = Promise.withResolvers<ModalStateChangePayload>();
-            closeModalPromise = {...promiseWithResolvers, settleOnSessionChange};
-
-            // New modal => update modals stack
-            setModalStack((prevState) => ({
-                ...prevState,
-                modals: [...prevState.modals, {render, isCloseable, id: modalID}],
-            }));
-            modalPromisesStack.current[modalID] = closeModalPromise;
-        } else {
-            // If it is an existing modal, update props in place instead of stacking a new modal
-            setModalStack((prevState) => {
-                const modals = prevState.modals.map((modal) => {
-                    if (modal.id === id) {
-                        return {render, isCloseable, id: modalID};
-                    }
-                    return modal;
-                });
-                return {...prevState, modals};
-            });
-        }
-
-        return closeModalPromise.promise;
-    };
 
     // Resolves the modal promise without closing the modal
     // Used for async confirmation flows where the modal stays open with loading state
@@ -186,12 +145,53 @@ function ModalProvider({children}: {children: React.ReactNode}) {
         });
     };
 
+    const showModal: ModalContextType['showModal'] = ({component: ModalComponent, props, id, isCloseable = true, settleOnSessionChange = false}) => {
+        // This is a promise that will resolve when the modal is closed
+        let closeModalPromise: CloseModalPromiseWithResolvers | null = id ? modalPromisesStack.current?.[id] : null;
+
+        const modalID = id ?? String(modalIDRef.current++);
+        const render = () => (
+            <ModalComponent
+                {...props}
+                key={modalID}
+                closeModal={closeModal}
+                resolveModal={resolveModal}
+            />
+        );
+
+        if (!closeModalPromise) {
+            // Create a new promise with resolvers to be resolved when the modal is closed
+            const promiseWithResolvers = Promise.withResolvers<ModalStateChangePayload>();
+            closeModalPromise = {...promiseWithResolvers, settleOnSessionChange};
+
+            // New modal => update modals stack
+            setModalStack((prevState) => ({
+                ...prevState,
+                modals: [...prevState.modals, {render, isCloseable, id: modalID}],
+            }));
+            modalPromisesStack.current[modalID] = closeModalPromise;
+        } else {
+            // If it is an existing modal, update props in place instead of stacking a new modal
+            setModalStack((prevState) => {
+                const modals = prevState.modals.map((modal) => {
+                    if (modal.id === id) {
+                        return {render, isCloseable, id: modalID};
+                    }
+                    return modal;
+                });
+                return {...prevState, modals};
+            });
+        }
+
+        return closeModalPromise.promise;
+    };
+
     const modalToRender = modalStack.modals.length > 0 ? modalStack.modals.at(modalStack.modals.length - 1) : null;
 
     return (
         <ModalContext.Provider value={{showModal, closeModal, closeModalByID, resolveModal}}>
             {children}
-            {!!modalToRender && modalToRender.render({closeModal, resolveModal})}
+            {!!modalToRender && modalToRender.render()}
         </ModalContext.Provider>
     );
 }
