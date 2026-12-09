@@ -326,6 +326,7 @@ type MoneyRequestNavigatorParamList = {
         transactionID: string;
         reportID: string;
     };
+    [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_EDIT_MULTIPLE]: undefined;
     [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_WAYPOINT]: {
         iouType: IOUType;
         reportID: string;

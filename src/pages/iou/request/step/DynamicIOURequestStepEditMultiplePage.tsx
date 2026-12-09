@@ -1,0 +1,69 @@
+/**
+ * Edits every expense of a multi-receipt confirmation at once. The expenses are still drafts here, so saving writes
+ * the values onto each draft instead of sending them to the server, and the user lands back on the confirmation.
+ */
+import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useDynamicBackPath from '@hooks/useDynamicBackPath';
+import useLocalize from '@hooks/useLocalize';
+import useOnyx from '@hooks/useOnyx';
+import useTransactionDraftValues from '@hooks/useTransactionDraftValues';
+
+import {updateMultipleDraftMoneyRequests} from '@libs/actions/IOU/BulkEdit';
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import Growl from '@libs/Growl';
+import Navigation from '@libs/Navigation/Navigation';
+
+import EditMultipleExpensesForm from '@pages/Search/SearchEditMultiple/EditMultipleExpensesForm';
+import {getDraftTransactionEditContext} from '@pages/Search/SearchEditMultiple/SearchEditMultipleUtils';
+
+import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
+import type {Transaction} from '@src/types/onyx';
+import type {TransactionChanges} from '@src/types/onyx/Transaction';
+
+import React from 'react';
+
+function DynamicIOURequestStepEditMultiplePage() {
+    const {translate} = useLocalize();
+    const {getCurrencyDecimals} = useCurrencyListActions();
+    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
+    const backPath = useDynamicBackPath(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_EDIT_MULTIPLE.path);
+    const [bulkEditDraft] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID}`);
+    const policyID = bulkEditDraft?.bulkEditPolicyID;
+    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(policyID)}`);
+    const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(policyID)}`);
+    const draftTransactions = useTransactionDraftValues();
+
+    const selectedTransactionIDs = new Set(bulkEditDraft?.selectedTransactionIDs ?? []);
+    const transactions = draftTransactions.filter((transaction): transaction is Transaction => !!transaction && selectedTransactionIDs.has(transaction.transactionID));
+
+    const save = (changes: TransactionChanges) => {
+        if (Object.keys(changes).length > 0) {
+            updateMultipleDraftMoneyRequests({
+                transactions,
+                changes,
+                bulkEditTagChanges: bulkEditDraft?.bulkEditTagChanges,
+                policy,
+                policyTags,
+                getCurrencyDecimals,
+            });
+            Growl.success({bodyText: translate('iou.updatedExpenses', {count: transactions.length})});
+        }
+        Navigation.goBack(backPath);
+    };
+
+    return (
+        <EditMultipleExpensesForm
+            transactionContexts={transactions.map(getDraftTransactionEditContext)}
+            policyID={policyID}
+            ownerAccountID={currentUserAccountID}
+            description={translate('iou.editMultipleDescription')}
+            isSaving={false}
+            onSave={save}
+        />
+    );
+}
+
+export default DynamicIOURequestStepEditMultiplePage;

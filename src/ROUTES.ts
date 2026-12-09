@@ -2314,6 +2314,10 @@ const DYNAMIC_ROUTES = {
         getRoute: (action: IOUAction, iouType: IOUType, transactionID: string, reportID: string | undefined) => getUrlWithParams('taxRate', {action, iouType, transactionID, reportID}),
         queryParams: ['action', 'iouType', 'transactionID', 'reportID'],
     },
+    MONEY_REQUEST_STEP_EDIT_MULTIPLE: {
+        path: 'edit-multiple',
+        entryScreens: [SCREENS.MONEY_REQUEST.STEP_CONFIRMATION],
+    },
     MONEY_REQUEST_STEP_TAX_AMOUNT: {
         path: 'taxAmount',
         entryScreens: [

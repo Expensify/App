@@ -1,4 +1,10 @@
-import {clearBulkEditDraftTransaction, initBulkEditDraftTransaction, updateBulkEditDraftTransaction, updateMultipleMoneyRequests} from '@libs/actions/IOU/BulkEdit';
+import {
+    clearBulkEditDraftTransaction,
+    initBulkEditDraftTransaction,
+    updateBulkEditDraftTransaction,
+    updateMultipleDraftMoneyRequests,
+    updateMultipleMoneyRequests,
+} from '@libs/actions/IOU/BulkEdit';
 import * as TransactionUtils from '@libs/TransactionUtils/getUpdatedTransaction';
 
 import CONST from '@src/CONST';
@@ -3465,6 +3471,19 @@ describe('actions/IOU/BulkEdit', () => {
             });
         });
 
+        it('stores the workspace the caller passes so the pickers can list its categories', async () => {
+            // Given expenses that are still being created, so their workspace can't be read from a report
+            const testTransactionIDs = ['transaction1', 'transaction2'];
+
+            // When the bulk edit starts with the workspace the confirmation page is sending them to
+            initBulkEditDraftTransaction(testTransactionIDs, 'policy1');
+            await waitForBatchedUpdates();
+
+            // Then the draft keeps that workspace for the category, tag and tax pickers
+            const draftTransaction = await getOnyxValue(draftKey);
+            expect(draftTransaction?.bulkEditPolicyID).toBe('policy1');
+        });
+
         it('clears the bulk edit draft transaction', async () => {
             await Onyx.set(draftKey, {transactionID: CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID, amount: 1000});
             await waitForBatchedUpdates();
@@ -3474,6 +3493,63 @@ describe('actions/IOU/BulkEdit', () => {
 
             const draftTransaction = await getOnyxValue(draftKey);
             expect(draftTransaction).toBeUndefined();
+        });
+    });
+
+    describe('updateMultipleDraftMoneyRequests', () => {
+        const getDraft = (transactionID: string) => getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`);
+
+        const createScanDraft = (transactionID: string, merchant: string): Transaction => ({
+            ...createRandomTransaction(Number(transactionID)),
+            transactionID,
+            merchant,
+            category: '',
+            comment: {},
+            receipt: {source: `${transactionID}.jpg`, state: CONST.IOU.RECEIPT_STATE.SCAN_READY},
+        });
+
+        it('applies only the fields the user set to every expense', async () => {
+            // Given two scanned expenses waiting on the confirmation page, each with its own merchant
+            const cafeTransaction = createScanDraft('1', 'Cafe');
+            const taxiTransaction = createScanDraft('2', 'Taxi');
+            const transactions = [cafeTransaction, taxiTransaction];
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}1`, cafeTransaction);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}2`, taxiTransaction);
+
+            // When the user bulk sets only a category and a description
+            updateMultipleDraftMoneyRequests({
+                transactions,
+                changes: {category: 'Meals', comment: 'Client trip'},
+                policy: undefined,
+                policyTags: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+            await waitForBatchedUpdates();
+
+            // Then both expenses get the two values and keep their own merchant
+            const [firstDraft, secondDraft] = await Promise.all([getDraft('1'), getDraft('2')]);
+            expect(firstDraft).toMatchObject({category: 'Meals', comment: {comment: 'Client trip'}, merchant: 'Cafe', hasUserEdits: true});
+            expect(secondDraft).toMatchObject({category: 'Meals', comment: {comment: 'Client trip'}, merchant: 'Taxi', hasUserEdits: true});
+        });
+
+        it('keeps a bulk merchant from being replaced by SmartScan', async () => {
+            // Given a scanned expense whose receipt hasn't been read yet
+            const transaction = createScanDraft('3', '');
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}3`, transaction);
+
+            // When the user bulk sets a merchant
+            updateMultipleDraftMoneyRequests({
+                transactions: [transaction],
+                changes: {merchant: 'Hotel'},
+                policy: undefined,
+                policyTags: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the merchant is marked as the user's and the receipt is no longer waiting on SmartScan to fill it
+            const draft = await getDraft('3');
+            expect(draft).toMatchObject({merchant: 'Hotel', isMerchantSet: true, receipt: {state: CONST.IOU.RECEIPT_STATE.OPEN}});
         });
     });
 });

@@ -661,6 +661,12 @@ type Transaction = OnyxCommon.OnyxValueWithOfflineFeedback<
          */
         bulkEditTagChanges?: Record<string, string>;
 
+        /**
+         * The workspace a bulk edit lists categories, tags and taxes from, when the caller already knows it.
+         * Expenses that are still being created aren't on a report yet, so the workspace can't be read from their reports.
+         */
+        bulkEditPolicyID?: string;
+
         /** The transaction tag */
         tag?: string;
 

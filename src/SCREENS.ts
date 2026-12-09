@@ -385,6 +385,7 @@ const SCREENS = {
         DYNAMIC_STEP_WAYPOINT: 'Dynamic_Money_Request_Step_Waypoint',
         DYNAMIC_STEP_TAX_AMOUNT: 'Dynamic_Money_Request_Step_Tax_Amount',
         DYNAMIC_STEP_TAX_RATE: 'Dynamic_Money_Request_Step_Tax_Rate',
+        DYNAMIC_STEP_EDIT_MULTIPLE: 'Dynamic_Money_Request_Step_Edit_Multiple',
         STEP_VENDOR: 'Money_Request_Step_Vendor',
         DYNAMIC_RECEIPT_VIEW: 'Dynamic_Money_Request_Receipt_View',
         DYNAMIC_STEP_SEND_FROM: 'Dynamic_Money_Request_Step_Send_From',

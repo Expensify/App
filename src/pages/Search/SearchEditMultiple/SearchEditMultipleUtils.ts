@@ -66,6 +66,22 @@ function getTransactionEditContext(
     return {transaction, report, reportAction, reportActions, transactionPolicy};
 }
 
+type TransactionEditContext = NonNullable<ReturnType<typeof getTransactionEditContext>>;
+
+/**
+ * An expense that is still being created isn't on a report yet, so bulk edit treats it like an unreported expense.
+ * Its draft can already point at the report it will be created on, which would otherwise make every field read as locked.
+ */
+function getDraftTransactionEditContext(transaction: Transaction): TransactionEditContext {
+    return {
+        transaction: {...transaction, reportID: CONST.REPORT.UNREPORTED_REPORT_ID},
+        report: undefined,
+        reportAction: undefined,
+        reportActions: {},
+        transactionPolicy: undefined,
+    };
+}
+
 /**
  * Distance and per-diem transactions have a system-derived merchant that cannot be user-edited
  * regardless of whether the transaction is reported or unreported.
@@ -292,6 +308,7 @@ function getBulkEditTagChange({selectedTagName, currentTag, tagListIndex, transa
 export {
     getCommonDependentTag,
     getTransactionEditContext,
+    getDraftTransactionEditContext,
     hasCustomUnitMerchantInSelection,
     areAllTransactionsExpenseCompatible,
     isBulkEditTaxTrackingEnabled,
@@ -305,3 +322,4 @@ export {
     withSnapshotReportActions,
     withSnapshotReports,
 };
+export type {TransactionEditContext};
