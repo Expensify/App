@@ -17,10 +17,10 @@ import CONST from '@src/CONST';
 import type {IOUType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Attendee} from '@src/types/onyx/IOU';
-import KeyboardUtils from '@src/utils/keyboard';
 
 import {deepEqual} from 'fast-equals';
 import React, {useState} from 'react';
+import {Keyboard} from 'react-native';
 
 type AttendeeFieldDropdownProps = DropdownFieldRenderProps & {
     /** ID of the expense the attendees are written to */
@@ -66,9 +66,10 @@ function AttendeeFieldDropdown({transactionID, iouType, isVisible, onClose, ...p
         if (!deepEqual(originalAttendees, attendees)) {
             updateAttendees(attendees);
         }
-        // On Android the keyboard would otherwise stay up until the search input unmounts at the end of the sheet's closing
-        // animation, so the list closes only once the keyboard has hidden
-        KeyboardUtils.dismissKeyboardAndExecute(onClose);
+        // Dismissed here as the header's back button does, otherwise on Android the keyboard stays up until the search input
+        // unmounts at the end of the sheet's closing animation
+        Keyboard.dismiss();
+        onClose();
     };
 
     return (

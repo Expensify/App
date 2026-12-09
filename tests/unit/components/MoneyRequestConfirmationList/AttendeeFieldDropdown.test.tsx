@@ -12,9 +12,9 @@ import CONST from '@src/CONST';
 import type {IOUAction} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Attendee} from '@src/types/onyx/IOU';
-import KeyboardUtils from '@src/utils/keyboard';
 
 import React from 'react';
+import {Keyboard} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdates from '../../../utils/waitForBatchedUpdates';
@@ -28,18 +28,6 @@ jest.mock('@libs/actions/IOU/MoneyRequest', () => ({
 jest.mock('@libs/actions/IOU/UpdateMoneyRequest', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/actions/IOU/UpdateMoneyRequest'),
     updateMoneyRequestAttendees: jest.fn(),
-}));
-
-// The keyboard is reported hidden at once, so the list closes in the same tick. One test holds the callback back to check the order.
-jest.mock('@src/utils/keyboard', () => ({
-    __esModule: true,
-    default: {
-        ...jest.requireActual<{default: Record<string, unknown>}>('@src/utils/keyboard').default,
-        dismissKeyboardAndExecute: jest.fn((callback: () => void) => {
-            callback();
-            return Promise.resolve();
-        }),
-    },
 }));
 
 // The list is covered by the AttendeePickerModal tests; here only what the dropdown hands it, and what it does when the selection is applied, matter.
@@ -93,7 +81,7 @@ describe('AttendeeFieldDropdown', () => {
         jest.mocked(setMoneyRequestAttendees).mockClear();
         jest.mocked(updateMoneyRequestAttendees).mockClear();
         jest.mocked(setDraftHasUserEdits).mockClear();
-        jest.mocked(KeyboardUtils.dismissKeyboardAndExecute).mockClear();
+        jest.spyOn(Keyboard, 'dismiss').mockClear();
         await Onyx.clear();
         // The expense sits on a report the creator owns, which is where the list finds the creator to start from.
         await Onyx.multiSet({
@@ -219,7 +207,7 @@ describe('AttendeeFieldDropdown', () => {
         expect(mockModalProps?.attendees).toEqual([]);
 
         // And the keyboard stays up with the list, so the user can keep searching
-        expect(KeyboardUtils.dismissKeyboardAndExecute).not.toHaveBeenCalled();
+        expect(Keyboard.dismiss).not.toHaveBeenCalled();
     });
 
     it('saves the selection to a saved expense through the API when the expense is edited', async () => {
@@ -249,19 +237,14 @@ describe('AttendeeFieldDropdown', () => {
         expect(onClose).toHaveBeenCalledTimes(1);
     });
 
-    it('closes the list only once the keyboard has hidden', async () => {
-        // Given a draft expense with the creator as its only attendee, and a keyboard that is still hiding when the selection is applied
+    it('dismisses the keyboard before closing the list', async () => {
+        // Given a draft expense with the creator as its only attendee
         await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {
             transactionID: TRANSACTION_ID,
             reportID: REPORT_ID,
             comment: {attendees: [creator]},
         });
         await waitForBatchedUpdates();
-        let finishHidingKeyboard: (() => void | Promise<void>) | undefined;
-        jest.mocked(KeyboardUtils.dismissKeyboardAndExecute).mockImplementationOnce((callback) => {
-            finishHidingKeyboard = callback;
-            return Promise.resolve();
-        });
         const onClose = jest.fn();
 
         // When the user adds a guest and applies the selection
@@ -270,17 +253,10 @@ describe('AttendeeFieldDropdown', () => {
         act(() => mockModalProps?.onAttendeesChanged([creator, guest]));
         act(() => mockModalProps?.onApply());
 
-        // Then the selection is saved at once, but the list stays open while the keyboard is up, so on Android the
-        // keyboard does not linger on screen after the sheet is gone
-        expect(setMoneyRequestAttendees).toHaveBeenCalledTimes(1);
-        expect(onClose).not.toHaveBeenCalled();
-
-        // When the keyboard finishes hiding
-        act(() => {
-            finishHidingKeyboard?.();
-        });
-
-        // Then the list closes
+        // Then the keyboard is dismissed and the list closed in that order, so both go away together. Left to the search
+        // input's unmount, Android keeps the keyboard up until the sheet's closing animation has ended.
+        expect(Keyboard.dismiss).toHaveBeenCalledTimes(1);
         expect(onClose).toHaveBeenCalledTimes(1);
+        expect(jest.mocked(Keyboard.dismiss).mock.invocationCallOrder.at(0)).toBeLessThan(onClose.mock.invocationCallOrder.at(0) ?? 0);
     });
 });
