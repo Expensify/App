@@ -49,6 +49,7 @@ import type {ValueOf} from 'type-fest';
 import {delegateEmailSelector} from '@selectors/Account';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {getArchiveReason} from '@selectors/Report';
+import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
 import React from 'react';
 
 const ANCHOR_ALIGNMENT = {
@@ -109,7 +110,7 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [preferredSubmissionMethod] = useOnyx(`${ONYXKEYS.COLLECTION.NVP_PREFERRED_REPORT_SUBMISSION_METHOD}${getNonEmptyStringOnyxID(moneyRequestReport?.policyID)}`);
     const [isCardStatementReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(moneyRequestReport?.reportID)}`, {
-        selector: (reportNameValuePairs) => !!reportNameValuePairs?.expensify_statementCardID,
+        selector: isCardStatementReportSelector,
     });
 
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();

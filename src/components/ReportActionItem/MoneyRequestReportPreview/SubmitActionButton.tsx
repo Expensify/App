@@ -42,6 +42,7 @@ import type {TransactionViolations} from '@src/types/onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {getArchiveReason} from '@selectors/Report';
+import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
 import React from 'react';
 
 import {useReportPreviewActions, useReportPreviewAnimationState, useReportPreviewData, useReportPreviewTransactionViolations} from './MoneyRequestReportPreviewContext';
@@ -96,7 +97,7 @@ function SubmitActionButtonContent() {
     const isChatReportArchived = useReportIsArchived(iouReport?.chatReportID);
     const [chatArchiveReason] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(iouReport?.chatReportID)}`, {selector: getArchiveReason});
     const [isCardStatementReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(iouReportID)}`, {
-        selector: (reportNameValuePairs) => !!reportNameValuePairs?.expensify_statementCardID,
+        selector: isCardStatementReportSelector,
     });
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const [submitterPersonalDetails] = usePersonalDetail(iouReport?.ownerAccountID);
