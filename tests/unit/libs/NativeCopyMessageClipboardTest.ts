@@ -3,9 +3,12 @@ import type * as ContextMenuActionsModule from '@pages/inbox/report/ContextMenu/
 import CONST from '@src/CONST';
 import type {TranslationParameters, TranslationPaths} from '@src/languages/types';
 
-import type * as TurboModuleRegistryModule from 'react-native/Libraries/TurboModule/TurboModuleRegistry';
-
 import createMock from '../../utils/createMock';
+
+// The runtime mock still targets the path react-native loads. A type import of that path fails once main drops the legacy deep-import condition.
+type TurboModuleRegistryModule = {
+    get: (name: string) => {setHtmlAndText?: () => void} | null;
+};
 
 jest.mock('expo-web-browser', () => ({
     openAuthSessionAsync: jest.fn(),
@@ -29,7 +32,7 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
 }));
 
 jest.mock('react-native/Libraries/TurboModule/TurboModuleRegistry', () => {
-    const actual = jest.requireActual<typeof TurboModuleRegistryModule>('react-native/Libraries/TurboModule/TurboModuleRegistry');
+    const actual = jest.requireActual<TurboModuleRegistryModule>('react-native/Libraries/TurboModule/TurboModuleRegistry');
     return {...actual, get: (name: string) => (name === 'RNCClipboard' ? mockNativeClipboard : actual.get(name))};
 });
 
