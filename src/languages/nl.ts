@@ -4164,6 +4164,10 @@ ${amount} voor ${merchant} - ${date}`,
             incorrectSecurityCode: 'Onjuiste of ongeldige beveiligingscode. Probeer het opnieuw of vraag een nieuwe code aan.',
             pleaseFillTwoFactorAuth: 'Voer je twee-factor-authenticatiecode in',
         },
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: 'Vraag een nieuwe code aan over 1 seconde',
+            other: `Vraag een nieuwe code aan over ${count} seconden`,
+        }),
     },
     passwordForm: {
         pleaseFillOutAllFields: 'Vul alle velden in',
@@ -4897,6 +4901,9 @@ ${amount} voor ${merchant} - ${date}`,
             malaysianNonResidentLimit:
                 'Niet-ingezetenen met een bankrekening in Maleisië kunnen maximaal 10.000 Maleisische ringgit per dag ontvangen. Een betaling boven deze limiet kan ertoe leiden dat je bank je rekening sluit.',
         },
+        nameCheckMismatch: (nameOnAccount: string) =>
+            `Dit komt niet overeen met de naam op de rekening: ${nameOnAccount}. Pas het aan of bevestig nogmaals om deze gegevens toch te gebruiken.`,
+        nameCheckUnmatched: 'We konden dit niet aan de rekening koppelen. Controleer het, of bevestig het opnieuw om deze gegevens toch te gebruiken.',
     },
     addPersonalBankAccountPage: {
         enterPassword: 'Voer Expensify-wachtwoord in',
@@ -11910,6 +11917,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             violationsBySubmitter: 'Overtredingen door indiener',
             travel: 'Reizen',
             trips: 'Reizen',
+            invoices: 'Facturen',
             monthEndClose: 'Maandafsluiting',
         },
         mergeReports: {

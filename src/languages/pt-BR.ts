@@ -4163,6 +4163,10 @@ ${amount} para ${merchant} - ${date}`,
             incorrectSecurityCode: 'Código de segurança incorreto ou inválido. Tente novamente ou solicite um novo código.',
             pleaseFillTwoFactorAuth: 'Insira seu código de autenticação de dois fatores',
         },
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: 'Solicitar um novo código em 1 segundo',
+            other: `Solicitar um novo código em ${count} segundos`,
+        }),
     },
     passwordForm: {
         pleaseFillOutAllFields: 'Por favor, preencha todos os campos',
@@ -4895,6 +4899,8 @@ ${amount} para ${merchant} - ${date}`,
             malaysianNonResidentLimit:
                 'Não residentes com conta bancária na Malásia só podem receber 10.000 ringgits malaios por dia. Um pagamento acima desse limite pode levar o seu banco a encerrar sua conta.',
         },
+        nameCheckMismatch: (nameOnAccount: string) => `Isso não corresponde ao nome na conta: ${nameOnAccount}. Corrija ou confirme novamente para usar esses dados mesmo assim.`,
+        nameCheckUnmatched: 'Não conseguimos corresponder isto à conta. Verifique ou confirme de novo para usar estes dados mesmo assim.',
     },
     addPersonalBankAccountPage: {
         enterPassword: 'Insira a senha do Expensify',
@@ -11917,6 +11923,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             violationsBySubmitter: 'Violações por quem enviou',
             travel: 'Viagem',
             trips: 'Viagens',
+            invoices: 'Faturas',
             monthEndClose: 'Fechamento de fim de mês',
         },
         mergeReports: {
