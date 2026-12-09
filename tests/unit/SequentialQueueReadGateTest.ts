@@ -332,7 +332,11 @@ describe('SequentialQueue.waitForSkippableWrites', () => {
         SequentialQueue.push({
             ...request,
             checkAndFixConflictingRequest: (persistedRequests) => ({
-                conflictAction: {type: 'delete', indices: [persistedRequests.findIndex((persistedRequest) => persistedRequest.command === blockingWrite.command)]},
+                conflictAction: {
+                    type: 'delete',
+                    indices: [persistedRequests.findIndex((persistedRequest) => persistedRequest.command === blockingWrite.command)],
+                    pushNewRequest: false,
+                },
             }),
         });
         await waitForBatchedUpdates();
