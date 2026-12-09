@@ -23,6 +23,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {MeasureInWindowOnSuccessCallback} from 'react-native';
 
+import {useIsFocused} from '@react-navigation/native';
 import React from 'react';
 
 import {useComposerActions, useComposerEditState, useComposerMeta, useComposerSendState, useComposerState} from './ComposerContext';
@@ -70,7 +71,8 @@ function ComposerInput() {
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const isReportArchived = useReportIsArchived(report?.reportID);
     const isConciergeInboxDM = useIsConciergeInboxDM(reportID);
-    const askConciergePlaceholderKey = useConciergeComposerPlaceholder(isConciergeInboxDM);
+    const isScreenFocused = useIsFocused();
+    const askConciergePlaceholderKey = useConciergeComposerPlaceholder(isConciergeInboxDM, isScreenFocused);
     const shouldSkipAutoFocus = useShouldSkipComposerAutoFocus(report);
 
     const includesConcierge = chatIncludesConcierge({participants: report?.participants});

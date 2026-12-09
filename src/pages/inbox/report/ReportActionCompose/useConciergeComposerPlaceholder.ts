@@ -127,13 +127,18 @@ function getEligiblePlaceholderKeys({expenseCount, hasAccessibleReports, hasOwnE
     ];
 }
 
-function useConciergeComposerPlaceholder(isConciergeInboxDM: boolean) {
+// Hidden composers do not need eligibility, so background writes must not scan either collection.
+const idleReportEligibilitySelector = (): undefined => undefined;
+const idleUnreportedExpenseCountSelector = (): number => 0;
+
+function useConciergeComposerPlaceholder(isConciergeInboxDM: boolean, isScreenFocused = true) {
     const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
+    const shouldWatch = isConciergeInboxDM && isScreenFocused && !!accountID;
     const [reportEligibility] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
-        selector: (reports) => getReportEligibility(reports, isConciergeInboxDM, accountID),
+        selector: shouldWatch ? (reports) => getReportEligibility(reports, isConciergeInboxDM, accountID) : idleReportEligibilitySelector,
     });
     const [unreportedExpenseCount = 0] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {
-        selector: (transactions) => getUnreportedExpenseCount(transactions, isConciergeInboxDM, accountID),
+        selector: shouldWatch ? (transactions) => getUnreportedExpenseCount(transactions, isConciergeInboxDM, accountID) : idleUnreportedExpenseCountSelector,
     });
 
     // Retain the random seed, not a key that could become invalid when Onyx loads or expenses are removed.
