@@ -38,4 +38,4 @@
 
 - Upstream PR/issue: 🛑, `itinance/react-native-fs` is unmaintained (see the patch above). An earlier upstream attempt at SwiftPM support, https://github.com/itinance/react-native-fs/pull/1269, was closed without a merge.
 - E/App issue: https://github.com/Expensify/App/issues/96908
-- PR introducing patch: TODO
+- PR introducing patch: https://github.com/Expensify/App/pull/109475
