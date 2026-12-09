@@ -2612,6 +2612,7 @@ const translations: TranslationDeepObject<typeof en> = {
             validateSecondaryLogin: 'セキュリティコードが正しくないか無効です。もう一度お試しいただくか、新しいコードをリクエストしてください。',
             deleteContactMethod: '連絡方法の削除に失敗しました。サポートが必要な場合はConciergeまでお問い合わせください。',
             setDefaultContactMethod: '新しいデフォルトの連絡方法を設定できませんでした。サポートが必要な場合はConciergeまでお問い合わせください。',
+            setAlertContactMethod: '連絡方法の更新中にエラーが発生しました。もう一度お試しください。',
             addContactMethod: 'この連絡方法を追加できませんでした。サポートが必要な場合はConciergeまでお問い合わせください。',
             enteredMethodIsAlreadySubmitted: 'この連絡方法はすでに存在します',
             passwordRequired: 'パスワードが必要です。',
@@ -2619,6 +2620,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: '無効な連絡方法',
         },
         newContactMethod: '新しい連絡方法',
+        yourContactMethods: 'あなたの連絡方法',
+        alerts: 'アラート',
+        usedForNotifications: '通知に使用',
+        usedForAlerts: `<a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">緊急のアラート</a>に使用`,
+        usedForNotificationsAndAlerts: `通知と<a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">緊急のアラート</a>に使用`,
+        useForAlerts: 'アラートに使用する',
         goBackContactMethods: '連絡方法に戻る',
         integrationServerLogin: {
             title: '連携',
@@ -4112,6 +4119,10 @@ ${date} の ${merchant} への ${amount}`,
             incorrectSecurityCode: 'セキュリティコードが正しくないか無効です。もう一度お試しいただくか、新しいコードをリクエストしてください。',
             pleaseFillTwoFactorAuth: '2 要素認証コードを入力してください',
         },
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: '1秒後に新しいコードをリクエストできます',
+            other: `${count}秒後に新しいコードを再送信できます`,
+        }),
     },
     passwordForm: {
         pleaseFillOutAllFields: 'すべての項目を入力してください',
@@ -4686,6 +4697,9 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             willClearOn: (date: string) => `休暇代理人は${date}に解除されます`,
             until: (date: string) => `${date}まで`,
             removeDelegate: '休暇代理人を削除',
+            unsupportedTimezone: 'プロフィールのタイムゾーンを認識できないため、クリア日を設定できません。プロフィールでタイムゾーンを更新してから、もう一度お試しください。',
+            unsupportedMemberTimezone:
+                'このメンバーのプロフィールのタイムゾーンを認識できないため、クリア日を設定できません。メンバーにプロフィールでタイムゾーンを更新するよう依頼するか、クリア日を削除してください。',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}、完了`,
@@ -4840,6 +4854,8 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             malaysianNonResidentLimit:
                 'マレーシアに銀行口座をお持ちの非居住者は、1日に受け取れるマレーシアリンギットは10,000リンギットまでです。この上限を超える支払いを受け取ると、銀行口座が閉鎖される可能性があります。',
         },
+        nameCheckMismatch: (nameOnAccount: string) => `口座上の名前（${nameOnAccount}）と一致しません。修正するか、それでもこの詳細を使用する場合はもう一度確認してください。`,
+        nameCheckUnmatched: 'この情報に該当する口座が見つかりませんでした。内容を確認するか、このままこの情報を使用する場合は、もう一度確認してください。',
     },
     addPersonalBankAccountPage: {
         enterPassword: 'Expensify のパスワードを入力',
@@ -10731,6 +10747,12 @@ ${reportName}`,
         deleteReportField: ({fieldType, fieldName}: {fieldType: string; fieldName?: string}) => `${fieldType}レポートフィールド「${fieldName}」を削除しました`,
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `「自分で承認を防止」を「${newValue === 'true' ? '有効' : '無効'}」（以前は「${oldValue === 'true' ? '有効' : '無効'}」）に更新しました`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `月2回のレポート提出の2回目の提出日を「${newValue}」に設定`;
+            }
+            return `月2回のレポート提出の2回目の提出日を「${newValue}」（以前は「${oldValue}」）に更新しました`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `月次レポートの提出日を「${newValue}」に設定`;
@@ -11729,6 +11751,8 @@ ${reportName}`,
             violationsBySubmitter: '申請者による違反',
             travel: '出張',
             trips: '出張',
+            invoices: '請求書',
+            monthEndClose: '月次決算締め',
         },
         mergeReports: {
             title: 'レポートをマージする',

@@ -2793,6 +2793,7 @@ const translations = {
             validateSecondaryLogin: 'Incorrect or invalid security code. Please try again or request a new code.',
             deleteContactMethod: 'Failed to delete contact method. Please reach out to Concierge for help.',
             setDefaultContactMethod: 'Failed to set a new default contact method. Please reach out to Concierge for help.',
+            setAlertContactMethod: 'Error updating contact method. Please try again.',
             addContactMethod: 'Failed to add this contact method. Please reach out to Concierge for help.',
             enteredMethodIsAlreadySubmitted: 'This contact method already exists',
             passwordRequired: 'password required.',
@@ -2800,6 +2801,16 @@ const translations = {
             invalidContactMethod: 'Invalid contact method',
         },
         newContactMethod: 'New contact method',
+        yourContactMethods: 'Your contact methods',
+        // @context Badge on the contact method that gets time-sensitive alerts. Alerts are a subset of notifications, so translate “alerts” and “notifications” with different words, and use the same word for “alerts” in every string about them.
+        alerts: 'Alerts',
+        usedForNotifications: 'Used for notifications',
+        // @context Alerts are a subset of notifications, so translate “alerts” and “notifications” with different words, and use the same word for “alerts” in every string about them.
+        usedForAlerts: `Used for <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">time-sensitive alerts</a>`,
+        // @context Alerts are a subset of notifications, so translate “alerts” and “notifications” with different words, and use the same word for “alerts” in every string about them.
+        usedForNotificationsAndAlerts: `Used for notifications and <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">time-sensitive alerts</a>`,
+        // @context Menu item that makes this contact method get time-sensitive alerts. Alerts are a subset of notifications, so translate “alerts” and “notifications” with different words, and use the same word for “alerts” in every string about them.
+        useForAlerts: 'Use for alerts',
         goBackContactMethods: 'Go back to contact methods',
         integrationServerLogin: {
             title: 'Integrations',
@@ -4367,6 +4378,11 @@ const translations = {
         enterRecoveryCode: 'Please enter your recovery code',
         requiredWhen2FAEnabled: 'Required when 2FA is enabled',
         requestNewCode: ({timeRemaining}: {timeRemaining: string}) => `Request a new code in <a>${timeRemaining}</a>`,
+        // @context Screen reader label for the countdown shown before a new magic code can be requested. Read instead of the visible "Request a new code in 00:26" text.
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: 'Request a new code in 1 second',
+            other: `Request a new code in ${count} seconds`,
+        }),
         requestNewCodeAfterErrorOccurred: 'Request a new code',
         timeRemainingAnnouncement: ({count}: {count: number}) => ({
             one: 'Time remaining: 1 second',
@@ -4984,6 +5000,9 @@ const translations = {
             willClearOn: (date: string) => `Vacation delegate will clear on ${date}`,
             until: (date: string) => `Until ${date}`,
             removeDelegate: 'Remove vacation delegate',
+            unsupportedTimezone: "A clear date can't be set because the profile timezone isn't recognized. Update the timezone in Profile and try again.",
+            unsupportedMemberTimezone:
+                "A clear date can't be set because this member's profile timezone isn't recognized. Ask them to update the timezone in their Profile, or remove the clear date.",
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}, completed`,
@@ -5134,6 +5153,8 @@ const translations = {
         currencyHeader: "What's your bank account's currency?",
         confirmationStepHeader: 'Check your info.',
         confirmationStepSubHeader: 'Double check the details below, and check the terms box to confirm.',
+        nameCheckMismatch: (nameOnAccount: string) => `This doesn't match the name on the account: ${nameOnAccount}. Fix it, or confirm again to use these details anyway.`,
+        nameCheckUnmatched: "We couldn't match this to the account. Check it, or confirm again to use these details anyway.",
         toGetStarted: 'Add a personal bank account to receive reimbursements, pay invoices, or enable the Expensify Wallet.',
         updatePersonalInfo: 'Update bank account',
         updatePersonalInfoFailure: 'Unable to update bank account information. Please try again later.',
@@ -11405,6 +11426,12 @@ const translations = {
             `updated "Prevent self-approval" to "${newValue === 'true' ? 'Enabled' : 'Disabled'}" (previously "${oldValue === 'true' ? 'Enabled' : 'Disabled'}")`,
         preventPayoutNonReimbursableReports: (oldValue: string, newValue: string) =>
             `updated "Prevent marking non-reimbursable reports as paid" to "${newValue === 'true' ? 'Enabled' : 'Disabled'}" (previously "${oldValue === 'true' ? 'Enabled' : 'Disabled'}")`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `set the second semi-monthly report submission date to "${newValue}"`;
+            }
+            return `updated the second semi-monthly report submission date to "${newValue}" (previously "${oldValue}")`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `set the monthly report submission date to "${newValue}"`;
@@ -11938,6 +11965,7 @@ const translations = {
             approve: 'Needs approval',
             pay: 'Ready to pay',
             accounting: 'Accounting',
+            monthEndClose: 'Month end close',
             export: 'Awaiting export',
             unapprovedCash: 'Cash accruals',
             unapprovedCard: 'Card accruals',
@@ -11951,6 +11979,7 @@ const translations = {
             violationsBySubmitter: 'Violations by submitter',
             travel: 'Travel',
             trips: 'Trips',
+            invoices: 'Invoices',
         },
         resultsAreLimited: 'Search results are limited.',
         viewResults: 'View results',

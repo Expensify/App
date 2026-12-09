@@ -2624,6 +2624,7 @@ const translations: TranslationDeepObject<typeof en> = {
             validateSecondaryLogin: 'Código de seguridad incorrecto o no válido. Inténtalo de nuevo o solicita un código nuevo.',
             deleteContactMethod: 'No se ha podido eliminar este método de contacto. Por favor, contacta con Concierge para obtener ayuda.',
             setDefaultContactMethod: 'No se pudo establecer un nuevo método de contacto predeterminado. Por favor contacta con Concierge para obtener ayuda.',
+            setAlertContactMethod: 'Error al actualizar el método de contacto. Por favor, inténtalo de nuevo.',
             addContactMethod: 'Se ha producido un error al añadir este método de contacto. Por favor, contacta con Concierge para obtener ayuda.',
             enteredMethodIsAlreadySubmitted: 'El método de contacto ingresado ya existe',
             passwordRequired: 'Se requiere contraseña',
@@ -2631,6 +2632,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: 'Método de contacto no válido',
         },
         newContactMethod: 'Nuevo método de contacto',
+        yourContactMethods: 'Tus métodos de contacto',
+        alerts: 'Alertas',
+        usedForNotifications: 'Usado para notificaciones',
+        usedForAlerts: `Usado para <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">alertas urgentes</a>`,
+        usedForNotificationsAndAlerts: `Usado para notificaciones y <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">alertas urgentes</a>`,
+        useForAlerts: 'Usar para alertas',
         goBackContactMethods: 'Volver a métodos de contacto',
         integrationServerLogin: {
             title: 'Integraciones',
@@ -4137,6 +4144,10 @@ ${amount} para ${merchant} - ${date}`,
             incorrectSecurityCode: 'Código de seguridad incorrecto o no válido. Inténtalo de nuevo o solicita un código nuevo.',
             pleaseFillTwoFactorAuth: 'Por favor, introduce tu código de autenticación de dos factores.',
         },
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: 'Solicita un nuevo código en 1 segundo',
+            other: `Solicita un código nuevo en ${count} segundos`,
+        }),
     },
     passwordForm: {
         pleaseFillOutAllFields: 'Por favor, completa todos los campos',
@@ -4732,6 +4743,9 @@ ${amount} para ${merchant} - ${date}`,
             willClearOn: (date: string) => `El delegado de vacaciones se eliminará el ${date}`,
             until: (date: string) => `Hasta el ${date}`,
             removeDelegate: 'Eliminar delegado de vacaciones',
+            unsupportedTimezone: 'No se puede establecer una fecha de borrado porque no se reconoce la zona horaria del perfil. Actualiza la zona horaria en Perfil e inténtalo de nuevo.',
+            unsupportedMemberTimezone:
+                'No se puede establecer una fecha de borrado porque no se reconoce la zona horaria del perfil de este miembro. Pídele que actualice la zona horaria en su Perfil o quita la fecha de borrado.',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}, completado`,
@@ -4888,6 +4902,8 @@ ${amount} para ${merchant} - ${date}`,
         updateSuccessMessage: 'Enhorabuena, tu cuenta bancaria está configurada y lista para recibir reembolsos.',
         bankDetails: 'Datos bancarios',
         accountHolderDetails: 'Detalles del titular de la cuenta',
+        nameCheckMismatch: (nameOnAccount: string) => `Esto no coincide con el nombre de la cuenta: ${nameOnAccount}. Corrígelo o confirma de nuevo para usar estos datos de todos modos.`,
+        nameCheckUnmatched: 'No hemos podido vincular esto a la cuenta. Compruébalo o confirma de nuevo para usar igualmente estos datos.',
     },
     addPersonalBankAccountPage: {
         enterPassword: 'Escribe tu contraseña de Expensify',
@@ -10947,6 +10963,12 @@ ${reportName}`,
         removedMaxExpenseAge: (oldValue) => `eliminó la antigüedad máxima del gasto (anteriormente "${oldValue}" días)`,
         updateDefaultBillable: (oldValue, newValue) => `actualizó "Volver a facturar gastos a clientes" a "${newValue}" (previamente "${oldValue}")`,
         updateDefaultReimbursable: (oldValue, newValue) => `actualizó "Valor predeterminado para gastos en efectivo" a "${newValue}" (previamente "${oldValue}")`,
+        updateSecondSemiMonthlyOffset: (oldValue, newValue) => {
+            if (!oldValue) {
+                return `establecer la segunda fecha de envío del informe semimensual a "${newValue}"`;
+            }
+            return `actualizar la segunda fecha de envío del informe semimensual a "${newValue}" (previamente "${oldValue}")`;
+        },
         updateMonthlyOffset: (oldValue, newValue) => {
             if (!oldValue) {
                 return `establecer la fecha de envío del informe mensual a "${newValue}"`;
@@ -11490,6 +11512,8 @@ ${reportName}`,
             violationsBySubmitter: 'Infracciones por remitente',
             travel: 'Viajes',
             trips: 'Viajes',
+            invoices: 'Facturas',
+            monthEndClose: 'Cierre de fin de mes',
         },
         resultsAreLimited: 'Los resultados de búsqueda están limitados.',
         viewResults: 'Ver resultados',

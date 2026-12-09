@@ -604,6 +604,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                 <Button
                     sentryLabel={CONST.SENTRY_LABEL.RECEIPT_MODAL.CROP_CANCEL}
                     onPress={exitCropMode}
+                    isDisabled={isCropSaving}
                     style={styles.transactionReceiptButton}
                 >
                     <Button.Icon src={expensifyIcons.Close} />

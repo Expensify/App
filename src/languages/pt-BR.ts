@@ -2633,6 +2633,7 @@ const translations: TranslationDeepObject<typeof en> = {
             validateSecondaryLogin: 'Código de segurança incorreto ou inválido. Tente novamente ou solicite um novo código.',
             deleteContactMethod: 'Falha ao excluir método de contato. Entre em contato com o Concierge para obter ajuda.',
             setDefaultContactMethod: 'Falha ao definir um novo método de contato padrão. Entre em contato com o Concierge para obter ajuda.',
+            setAlertContactMethod: 'Erro ao atualizar o método de contato. Tente novamente.',
             addContactMethod: 'Falha ao adicionar este método de contato. Entre em contato com o Concierge para obter ajuda.',
             enteredMethodIsAlreadySubmitted: 'Este método de contato já existe',
             passwordRequired: 'senha obrigatória.',
@@ -2640,6 +2641,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: 'Método de contato inválido',
         },
         newContactMethod: 'Novo método de contato',
+        yourContactMethods: 'Seus métodos de contato',
+        alerts: 'Alertas',
+        usedForNotifications: 'Usado para notificações',
+        usedForAlerts: `Usado para <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">alertas urgentes</a>`,
+        usedForNotificationsAndAlerts: `Usado para notificações e <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">alertas urgentes</a>`,
+        useForAlerts: 'Usar para alertas',
         goBackContactMethods: 'Voltar para métodos de contato',
         integrationServerLogin: {
             title: 'Integrações',
@@ -4156,6 +4163,10 @@ ${amount} para ${merchant} - ${date}`,
             incorrectSecurityCode: 'Código de segurança incorreto ou inválido. Tente novamente ou solicite um novo código.',
             pleaseFillTwoFactorAuth: 'Insira seu código de autenticação de dois fatores',
         },
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: 'Solicitar um novo código em 1 segundo',
+            other: `Solicitar um novo código em ${count} segundos`,
+        }),
     },
     passwordForm: {
         pleaseFillOutAllFields: 'Por favor, preencha todos os campos',
@@ -4730,6 +4741,9 @@ ${amount} para ${merchant} - ${date}`,
             willClearOn: (date: string) => `O delegado de férias será removido em ${date}`,
             until: (date: string) => `Até ${date}`,
             removeDelegate: 'Remover delegado de férias',
+            unsupportedTimezone: 'Não é possível definir uma data de limpeza porque o fuso horário do perfil não foi reconhecido. Atualize o fuso horário no Perfil e tente novamente.',
+            unsupportedMemberTimezone:
+                'Não é possível definir uma data de limpeza porque o fuso horário do perfil deste membro não foi reconhecido. Peça que ele atualize o fuso horário no Perfil ou remova a data de limpeza.',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}, concluído`,
@@ -4885,6 +4899,8 @@ ${amount} para ${merchant} - ${date}`,
             malaysianNonResidentLimit:
                 'Não residentes com conta bancária na Malásia só podem receber 10.000 ringgits malaios por dia. Um pagamento acima desse limite pode levar o seu banco a encerrar sua conta.',
         },
+        nameCheckMismatch: (nameOnAccount: string) => `Isso não corresponde ao nome na conta: ${nameOnAccount}. Corrija ou confirme novamente para usar esses dados mesmo assim.`,
+        nameCheckUnmatched: 'Não conseguimos corresponder isto à conta. Verifique ou confirme de novo para usar estes dados mesmo assim.',
     },
     addPersonalBankAccountPage: {
         enterPassword: 'Insira a senha do Expensify',
@@ -10890,6 +10906,12 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         deleteReportField: ({fieldType, fieldName}: {fieldType: string; fieldName?: string}) => `removeu o campo de relatório ${fieldType} "${fieldName}"`,
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `atualizou "Impedir autoaprovação" para "${newValue === 'true' ? 'Ativado' : 'Desativado'}" (anteriormente "${oldValue === 'true' ? 'Ativado' : 'Desativado'}")`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `definir a segunda data de envio do relatório semimensal para "${newValue}"`;
+            }
+            return `atualizou a segunda data de envio do relatório semimensal para "${newValue}" (anteriormente "${oldValue}")`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `definir a data de envio do relatório mensal para "${newValue}"`;
@@ -11901,6 +11923,8 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             violationsBySubmitter: 'Violações por quem enviou',
             travel: 'Viagem',
             trips: 'Viagens',
+            invoices: 'Faturas',
+            monthEndClose: 'Fechamento de fim de mês',
         },
         mergeReports: {
             title: 'Mesclar relatórios',

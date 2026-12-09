@@ -2632,6 +2632,7 @@ const translations: TranslationDeepObject<typeof en> = {
             validateSecondaryLogin: 'Onjuiste of ongeldige beveiligingscode. Probeer het opnieuw of vraag een nieuwe code aan.',
             deleteContactMethod: 'Verwijderen van contactmethode mislukt. Neem contact op met Concierge voor hulp.',
             setDefaultContactMethod: 'Het instellen van een nieuwe standaardcontactmethode is mislukt. Neem contact op met Concierge voor hulp.',
+            setAlertContactMethod: 'Fout bij het bijwerken van de contactmethode. Probeer het opnieuw.',
             addContactMethod: 'Het is niet gelukt om deze contactmethode toe te voegen. Neem contact op met Concierge voor hulp.',
             enteredMethodIsAlreadySubmitted: 'Deze contactmethode bestaat al',
             passwordRequired: 'wachtwoord vereist.',
@@ -2639,6 +2640,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: 'Ongeldige contactmethode',
         },
         newContactMethod: 'Nieuwe contactmethode',
+        yourContactMethods: 'Je contactmethoden',
+        alerts: 'Waarschuwingen',
+        usedForNotifications: 'Gebruikt voor meldingen',
+        usedForAlerts: `Gebruikt voor <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">tijdgevoelige waarschuwingen</a>`,
+        usedForNotificationsAndAlerts: `Gebruikt voor meldingen en <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">tijdgevoelige waarschuwingen</a>`,
+        useForAlerts: 'Gebruiken voor waarschuwingen',
         goBackContactMethods: 'Ga terug naar contactmethoden',
         integrationServerLogin: {
             title: 'Integraties',
@@ -4157,6 +4164,10 @@ ${amount} voor ${merchant} - ${date}`,
             incorrectSecurityCode: 'Onjuiste of ongeldige beveiligingscode. Probeer het opnieuw of vraag een nieuwe code aan.',
             pleaseFillTwoFactorAuth: 'Voer je twee-factor-authenticatiecode in',
         },
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: 'Vraag een nieuwe code aan over 1 seconde',
+            other: `Vraag een nieuwe code aan over ${count} seconden`,
+        }),
     },
     passwordForm: {
         pleaseFillOutAllFields: 'Vul alle velden in',
@@ -4732,6 +4743,9 @@ ${amount} voor ${merchant} - ${date}`,
             willClearOn: (date: string) => `De vertegenwoordiger tijdens vakantie wordt gewist op ${date}`,
             until: (date: string) => `Tot ${date}`,
             removeDelegate: 'Vertegenwoordiger tijdens vakantie verwijderen',
+            unsupportedTimezone: 'Er kan geen wisdatum worden ingesteld omdat de tijdzone van het profiel niet wordt herkend. Werk de tijdzone bij in Profiel en probeer het opnieuw.',
+            unsupportedMemberTimezone:
+                'Er kan geen wisdatum worden ingesteld omdat de tijdzone in het profiel van dit lid niet wordt herkend. Vraag het lid de tijdzone in zijn Profiel bij te werken, of verwijder de wisdatum.',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}, voltooid`,
@@ -4887,6 +4901,9 @@ ${amount} voor ${merchant} - ${date}`,
             malaysianNonResidentLimit:
                 'Niet-ingezetenen met een bankrekening in Maleisië kunnen maximaal 10.000 Maleisische ringgit per dag ontvangen. Een betaling boven deze limiet kan ertoe leiden dat je bank je rekening sluit.',
         },
+        nameCheckMismatch: (nameOnAccount: string) =>
+            `Dit komt niet overeen met de naam op de rekening: ${nameOnAccount}. Pas het aan of bevestig nogmaals om deze gegevens toch te gebruiken.`,
+        nameCheckUnmatched: 'We konden dit niet aan de rekening koppelen. Controleer het, of bevestig het opnieuw om deze gegevens toch te gebruiken.',
     },
     addPersonalBankAccountPage: {
         enterPassword: 'Voer Expensify-wachtwoord in',
@@ -10877,6 +10894,12 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         deleteReportField: ({fieldType, fieldName}: {fieldType: string; fieldName?: string}) => `heeft ${fieldType}-rapportveld "${fieldName}" verwijderd`,
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `heeft “Zelfgoedkeuring voorkomen” bijgewerkt naar “${newValue === 'true' ? 'Ingeschakeld' : 'Uitgeschakeld'}” (voorheen “${oldValue === 'true' ? 'Ingeschakeld' : 'Uitgeschakeld'}”)`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `stel de tweede rapportindieningsdatum bij tweemaal per maand indienen in op "${newValue}"`;
+            }
+            return `heeft de tweede rapportindieningsdatum bij tweemaal per maand indienen bijgewerkt naar "${newValue}" (voorheen "${oldValue}")`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `stel de maandelijkse rapportindieningsdatum in op "${newValue}"`;
@@ -11894,6 +11917,8 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             violationsBySubmitter: 'Overtredingen door indiener',
             travel: 'Reizen',
             trips: 'Reizen',
+            invoices: 'Facturen',
+            monthEndClose: 'Maandafsluiting',
         },
         mergeReports: {
             title: 'Rapporten samenvoegen',
