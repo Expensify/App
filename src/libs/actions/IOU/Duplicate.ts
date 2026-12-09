@@ -9,6 +9,7 @@ import {getPolicyTagsSelector} from '@hooks/useParticipantsPolicyTags';
 import * as API from '@libs/API';
 import type {MergeDuplicatesParams, ResolveDuplicatesParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
+import {convertAttendeesToArray} from '@libs/AttendeeUtils';
 import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {getExistingTransactionID} from '@libs/IOUUtils';
@@ -34,7 +35,6 @@ import {isTransactionEntry} from '@libs/SearchUIUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
 import {
     getAmount,
-    getAttendees,
     getConvertedAmount,
     getCurrency,
     getReimbursable,
@@ -699,7 +699,7 @@ function buildDuplicateTransactionParams(
         convertedAmount: undefined,
         originalAmount: undefined,
         actionableWhisperReportActionID: undefined,
-        attendees: getAttendees(transaction),
+        attendees: convertAttendeesToArray(transactionDetails?.attendees),
         comment: Parser.htmlToMarkdown(transactionDetails?.comment ?? '', {accountIDToName}),
         created: format(new Date(), CONST.DATE.FNS_FORMAT_STRING),
         customUnitRateID: transaction.comment?.customUnit?.customUnitRateID,
