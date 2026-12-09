@@ -424,8 +424,8 @@ function isStackedChart(chart: InsightsChartSpec): boolean {
     return !!chart.stages && chart.groupBy !== CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE;
 }
 
-/** Returns the view a chart is drawn with, where a donut draws as bars once it has something to be compared against */
-function getChartView(chart: InsightsChartSpec, isCompared: boolean): SearchView {
+/** Returns the view a chart is drawn with, which is bars instead of a donut when it shows a comparison */
+function getChartViewForComparison(chart: InsightsChartSpec, isCompared: boolean): SearchView {
     return isCompared && chart.view === CONST.SEARCH.VIEW.PIE ? CONST.SEARCH.VIEW.BAR : chart.view;
 }
 
@@ -591,7 +591,7 @@ export {
     applyViolationStage,
     getAccessibleDashboards,
     getChartSpec,
-    getChartView,
+    getChartViewForComparison,
     getControlPlanCoverage,
     getEligiblePolicyIDs,
     getEnabledStages,

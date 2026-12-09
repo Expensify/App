@@ -63,7 +63,7 @@ type OnyxDataBase<TOnyxUpdate> = {
     /** Client-only predicted reply destination for reconciling the optimistic Concierge indicator. */
     conciergeProcessingReportID?: string;
 
-    /** Client-only: the GetInsights request is the Home widget's, whose response leaves the chart snapshots it shares with the Insights page unstamped. */
+    /** Client-only flag for a GetInsights request sent by the Home widget, whose response doesn't stamp the snapshots. */
     isHomeInsightsRequest?: boolean;
 };
 

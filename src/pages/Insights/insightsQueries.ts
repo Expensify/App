@@ -6,7 +6,7 @@ import {hashText} from '@libs/UserUtils';
 import CONST from '@src/CONST';
 import type {SearchAdvancedFiltersForm} from '@src/types/form';
 import FILTER_KEYS from '@src/types/form/SearchAdvancedFiltersForm';
-import type {InsightsDashboardID, InsightsExclusions, InsightsGraphKey} from '@src/types/onyx';
+import type {InsightsDashboardID, InsightsExclusions, InsightsGraphKey, InsightsSearchKey} from '@src/types/onyx';
 
 import type {Duration} from 'date-fns';
 
@@ -262,7 +262,7 @@ type InsightsChartQuery = {
     averageQueryJSON?: Readonly<SearchQueryJSON>;
 };
 
-type InsightsRequest = {
+type BaseInsightsQuery = {
     /** Request payload for GetInsights. */
     jsonQuery: string;
 
@@ -276,17 +276,34 @@ type InsightsRequest = {
     inputQuery: string;
 };
 
-/** A GetInsights payload before it's serialized, which a caller can still adjust */
-type InsightsPayload = Omit<InsightsRequest, 'jsonQuery'> & {
-    payload: Record<string, unknown>;
+/** The JSON GetInsights receives as `jsonQuery` */
+type GetInsightsPayload = {
+    hash: number;
+    type: SearchQueryJSON['type'];
+    groupBy: SearchQueryJSON['groupBy'];
+    tagLevel?: number;
+    filters: SearchQueryJSON['filters'] | ReturnType<typeof buildComplianceFilters>;
+    inputQuery: string;
+    searchKey: InsightsSearchKey;
+    insightsHashes: Partial<Record<InsightsGraphKey, {snapshotHash: number; previousPeriodSnapshotHash: number; averageSnapshotHash?: number}>>;
+    numberOfPeriods: number;
+    includeExplanationContext?: boolean;
+    violationStages?: InsightsViolationStages;
+    exclusions?: InsightsExclusions;
+    isHome?: boolean;
 };
 
-type InsightsQuery = InsightsRequest & {
+/** A GetInsights query with its payload not yet serialized */
+type InsightsQueryWithPayload = Omit<BaseInsightsQuery, 'jsonQuery'> & {
+    payload: GetInsightsPayload;
+};
+
+type InsightsQuery = BaseInsightsQuery & {
     headlineChart: InsightsChartQuery;
     supportingCharts: InsightsChartQuery[];
 };
 
-type HomeInsightsQuery = InsightsRequest & {
+type HomeInsightsQuery = BaseInsightsQuery & {
     chartQuery: InsightsChartQuery;
 };
 
@@ -317,7 +334,7 @@ function buildInsightsPayload(
     chartQueries: InsightsChartQuery[],
     violationStages: InsightsViolationStages,
     exclusions: InsightsExclusions,
-): InsightsPayload | undefined {
+): InsightsQueryWithPayload | undefined {
     const dashboardFilters = {...filters, tagLevel: dashboard === CONST.INSIGHTS.DASHBOARD.SPEND ? (filters.tagLevel ?? CONST.INSIGHTS.DEFAULT_TAG_LEVEL) : undefined};
     // The backend saves inputQuery as the dashboard's filters, so it keeps the Group by the user picked, not the one fitted to the date range
     const inputQuery = buildInsightsQueryString(dashboardFilters);
@@ -400,7 +417,8 @@ function buildHomeInsightsJsonQuery(chart: InsightsChartSpec, filters: InsightsF
     const {payload, ...rest} = request;
     // Each Home chart keeps its own entry, so Home never replaces the dashboard's AI cards or errors, and one chart never shows another's error or averages
     const hash = hashText(JSON.stringify([rest.hash, HOME_HASH_SALT, chart.graphKey]), INSIGHTS_HASH_RANGE);
-    return {...rest, hash, jsonQuery: JSON.stringify({...payload, hash, isHome: true}), chartQuery};
+    const homePayload: GetInsightsPayload = {...payload, hash, isHome: true};
+    return {...rest, hash, jsonQuery: JSON.stringify(homePayload), chartQuery};
 }
 
 /** Builds a Spend table query for its largest expenses, sorted by amount. */
@@ -427,5 +445,5 @@ export {
     TOP_EXPENSES_LIMIT,
     withInsightsSnapshotHash,
 };
-export type {InsightsChartQuery, InsightsQuery};
+export type {InsightsQuery, GetInsightsPayload, InsightsChartQuery};
 export default buildInsightsJsonQuery;

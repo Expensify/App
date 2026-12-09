@@ -27,7 +27,7 @@ describe('Home tag insight', () => {
         await waitForBatchedUpdates();
         const tags = result.current.configs.find((config) => config.chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS);
 
-        // Then the widget draws the Insights Top tags chart with the dashboard's level and workspaces
+        // Then the widget uses the same positional scope as Insights, not a legacy full-tag query
         expect(tags?.icon).toBe('Tag');
         expect(tags?.chart).toMatchObject({groupBy: 'tag', limit: CONST.SEARCH.TOP_SEARCH_LIMIT, view: CONST.SEARCH.VIEW.PIE});
         expect(result.current.filters).toMatchObject({tagLevel: 2, policyIDs: ['A1']});

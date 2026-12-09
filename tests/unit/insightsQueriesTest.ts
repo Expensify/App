@@ -6,7 +6,7 @@ import {isSearchDataLoaded} from '@libs/SearchUIUtils';
 import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
 import {INSIGHTS_RUNNING_TOTAL_GROUP_BY} from '@pages/Insights/insightsFilters';
-import type {InsightsQuery} from '@pages/Insights/insightsQueries';
+import type {InsightsQuery, GetInsightsPayload} from '@pages/Insights/insightsQueries';
 import buildInsightsJsonQuery, {
     buildHomeInsightsJsonQuery,
     applyInsightsFilters,
@@ -41,24 +41,15 @@ function getComplianceChart(graphKey: string) {
     return chart;
 }
 
-type InsightsPayload = {
-    hash: number;
-    type: string;
-    groupBy: string;
-    inputQuery: string;
-    insightsHashes: Record<string, unknown>;
-    isHome?: boolean;
-};
-
 /** Reads back the payload a built request sends to the backend. */
-function parsePayload(request: Pick<InsightsQuery, 'jsonQuery'> | undefined): InsightsPayload | undefined {
+function parsePayload(request: Pick<InsightsQuery, 'jsonQuery'> | undefined): GetInsightsPayload | undefined {
     if (!request) {
         return undefined;
     }
 
     const payload: unknown = JSON.parse(request.jsonQuery);
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-    return payload as InsightsPayload;
+    return payload as GetInsightsPayload;
 }
 
 /** The snapshot hashes expected of every chart on the spend dashboard, taken from what the chart declares. */
@@ -482,7 +473,7 @@ describe('insightsQueries', () => {
             expect(parsePayload(twoWorkspaces)).toEqual(expect.objectContaining({insightsHashes: buildExpectedHashes(filters)}));
         });
 
-        it('requests only the Home chart, under its own entry and the Spend dashboard snapshots', () => {
+        it("requests only the Home chart, sharing the Spend dashboard's snapshots but not its entry", () => {
             // Given the Spend dashboard's request
             const dashboardRequest = buildInsightsJsonQuery(CONST.INSIGHTS.DASHBOARD.SPEND, FILTERS, SPEND_SPEC.supportingCharts);
             const [topSpenders] = SPEND_SPEC.supportingCharts;

@@ -127,7 +127,6 @@ function InsightsSectionContent() {
                         isLoading={state === INSIGHTS_CHART_STATE.LOADING}
                         comparison={comparison}
                         shouldShowRunningTotal={shouldShowRunningTotal}
-                        dateFilterKey={chart.dateFilterKey}
                         trackedFrom={trackedFrom}
                         today={today}
                         shouldShowSinglePointAsBar

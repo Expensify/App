@@ -23,7 +23,7 @@ type HomeInsightGraphKey = Extract<
 
 type HomeInsightChartSpec = InsightsChartSpec & {graphKey: HomeInsightGraphKey};
 
-/** A Spend dashboard chart Home can show, with the icon of its item in the title dropdown. */
+/** A chart Home can show, with the icon of its item in the title dropdown. */
 type HomeInsightConfig = WithRequiredSentryLabel & {
     chart: HomeInsightChartSpec;
     icon: ExpensifyIconName;

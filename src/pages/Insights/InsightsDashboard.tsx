@@ -74,7 +74,7 @@ import {getQueryGroupBy, getShownGroupBy} from './insightsGroupByUtils';
 import buildInsightsJsonQuery from './insightsQueries';
 import InsightsTabSelector from './InsightsTabSelector';
 import {isTagLevelFallbackPending} from './insightsTagLevels';
-import {getDashboardState, getGraphAverage, hasDashboardResponse, INSIGHTS_DASHBOARD_STATE, isDashboardContentVisible} from './resolveDashboardState';
+import {getDashboardState, hasDashboardResponse, INSIGHTS_DASHBOARD_STATE, isDashboardContentVisible} from './resolveDashboardState';
 import InsightsEmptyState from './states/InsightsEmptyState';
 import InsightsNoExpensesState from './states/InsightsNoExpensesState';
 import InsightsUpsellState from './states/InsightsUpsellState';
@@ -537,7 +537,11 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
             snapshot,
             previousPeriodSnapshot,
             averageSnapshot: chartQuery.averageQueryJSON ? snapshots[chartQuery.averageQueryJSON.hash] : undefined,
-            average: getGraphAverage(graph),
+            average: {
+                [CONST.SEARCH.CHART_METRIC.AMOUNT]: graph?.averageAmount,
+                [CONST.SEARCH.CHART_METRIC.COUNT]: graph?.averageCount,
+                [CONST.SEARCH.CHART_METRIC.DURATION]: graph?.averageDuration,
+            },
             isAverageLoaded: isCurrentDashboardLoaded || !!graph,
             headlineSummary: headlineSummary?.previous && previousPeriodSnapshot?.insightsResponseID !== insightsResponseID ? {current: headlineSummary.current} : headlineSummary,
             shouldWaitForSummary,

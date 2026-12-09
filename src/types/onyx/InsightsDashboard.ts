@@ -225,7 +225,6 @@ export type {
     InsightsExclusionsSearchKey,
     InsightsExplanationContext,
     InsightsFutureExpenses,
-    InsightsGraph,
     InsightsGraphKey,
     InsightsHeadlineSummary,
     InsightsResponseTagLevels,
