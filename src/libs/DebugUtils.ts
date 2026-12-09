@@ -520,6 +520,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
         case 'transactionCount':
         case 'debitedAmount':
         case 'creditedAmount':
+        case 'expensify_statementCardID':
             return validateNumber(value);
         case 'chatType':
             return validateConstantEnum(value, CONST.REPORT.CHAT_TYPE);
