@@ -429,7 +429,7 @@ describe('FormProvider', () => {
             applyBlur?.();
         });
 
-        // Then the original Safari blur behavior is preserved for button and navigation interactions
+        // Then the original Safari blur behavior is preserved for button interactions
         expect(screen.getByTestId('mock-input-blur-state')).toHaveTextContent('true');
     });
 
