@@ -1,5 +1,3 @@
-import type {MenuItemProps} from '@components/MenuItem';
-
 import type {MergeConnectionErrorFieldName} from '@libs/actions/connections/merge';
 import type {HRConnectionName} from '@libs/merge/HRUtils';
 import type {RecruitingConnectionName} from '@libs/merge/RecruitingUtils';
@@ -27,13 +25,12 @@ type MergeProviderConfigRow = {
     /** Current value shown as the row title, or undefined when nothing is set yet. */
     title?: string;
 
-    /** Optional icon shown at the start of the row. */
-    icon?: MenuItemProps['icon'];
+    icon?: IconAsset;
 
     /** Maximum number of lines the row title can span before it is truncated */
-    numberOfLinesTitle?: MenuItemProps['numberOfLinesTitle'];
+    numberOfLinesTitle?: number;
 
-    /** Renders the row as a plain `MenuItem` instead of the default `MenuItemWithTopDescription`. Use it for rows that are a plain label rather than a labelled value. */
+    /** Shows a single title rather than a field name above its value, for rows such as import settings. */
     shouldRenderAsMenuItem?: boolean;
 
     /** Route opened when the row is tapped. */
