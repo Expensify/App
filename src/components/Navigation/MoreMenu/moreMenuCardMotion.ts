@@ -6,6 +6,8 @@
  */
 import variables from '@styles/variables';
 
+// Animated comes from 'react-native' for its native driver. A Reanimated shared value updates the view through a commit
+// per frame, which Reanimated pauses while React commits, so the exit stalled while the tab a bar press opens rendered.
 // eslint-disable-next-line no-restricted-imports
 import {Easing, Animated as NativeDrivenAnimated} from 'react-native';
 

@@ -25,7 +25,7 @@ import React, {useEffect, useRef, useState} from 'react';
 // Animated comes from 'react-native' for its native driver. A Reanimated shared value updates the view through a commit
 // per frame, which Reanimated pauses while React commits, so the exit stalled while the tab a bar press opens rendered.
 // eslint-disable-next-line no-restricted-imports
-import {Animated} from 'react-native';
+import {Animated, Image} from 'react-native';
 
 import type {NativeTabLayoutProps} from './NativeTabLayout';
 
@@ -33,7 +33,7 @@ import {findSearchTabRoute, getSearchTabSearchKey} from './nativeTabItemUtils';
 
 type MoreMenuState = 'closed' | 'open' | 'closing';
 
-/** The items whose press this component handles itself. */
+/** Items with press listeners of their own below, which close or toggle the More menu themselves, so the listener that only closes it skips them. */
 const FLAT_NAV_PRESS_HANDLED_ROUTE_NAMES = new Set<string>([SCREENS.NATIVE_TAB_ITEM.EXPENSES, SCREENS.NATIVE_TAB_ITEM.REPORTS, SCREENS.NATIVE_TAB_ITEM.MORE]);
 
 function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProps, 'state' | 'descriptors'>) {
@@ -186,6 +186,14 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
         return null;
     }
 
+    // Both selection states of an icon are drawn at one width, so either tells how wide the bar draws the item.
+    const tabBarItemIconWidths = state.routes.flatMap((tabRoute) => {
+        const {tabBarIcon, tabBarItemHidden} = descriptors[tabRoute.key]?.options ?? {};
+        const icon = typeof tabBarIcon === 'function' ? tabBarIcon({focused: false}) : tabBarIcon;
+        const iconWidth = !tabBarItemHidden && icon?.type === 'image' ? Image.resolveAssetSource(icon.source)?.width : undefined;
+        return iconWidth === undefined ? [] : [iconWidth];
+    });
+
     return (
         <MoreMenuPopover
             key={moreMenuOpeningCount}
@@ -193,6 +201,7 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
             onClose={closeMoreMenu}
             visibility={moreMenuVisibility}
             focusedTabRouteName={moreMenuFocusedTabRouteName}
+            tabBarItemIconWidths={tabBarItemIconWidths}
         />
     );
 }

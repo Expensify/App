@@ -2210,10 +2210,6 @@ const staticStyles = (theme: ThemeColors) =>
             borderRadius: variables.componentBorderRadiusXLarge,
         },
 
-        moreMenuCardPadding: {
-            padding: variables.moreMenuCardPadding,
-        },
-
         // The More menu card grows out of the More item, which ends the bar, and shrinks back into it.
         moreMenuCardTransformOrigin: {
             transformOrigin: 'bottom right',

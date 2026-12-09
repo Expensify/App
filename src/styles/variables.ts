@@ -150,7 +150,7 @@ export default {
     nativeTabIconPillEdgeAccessoryInset: 6,
     /** Space between the More menu card and the top of the native tab bar. */
     moreMenuCardGap: 8,
-    /** The space between the More menu card's edge and its rows, which also sets how much rounder the card's corners are than the rows'. */
+    /** The More menu card's padding, `styles.p2`, by which its rows' corners are less round than the card's. */
     moreMenuCardPadding: 8,
     /** The stiffness of the spring the More menu card comes in on, which settles it with a slight overshoot, as iOS menus do. */
     moreMenuCardSpringStiffness: 900,
@@ -186,6 +186,12 @@ export default {
     iosNativeTabBarHorizontalInset: 25,
     /** Space between the screen edge and the edge of the iOS 26 floating tab bar, as UIKit draws it on an iPhone 17. */
     iosNativeTabBarEdgeInset: 21,
+    /** Space between the edge of the iOS 26 floating tab bar and its first and last item in landscape, as UIKit draws it on an iPhone 17. */
+    iosNativeTabBarLandscapePadding: 4,
+    /** Space UIKit adds around the icon of an item of the iOS 26 floating tab bar in landscape: 12 before it and 6 after it. */
+    iosNativeTabBarLandscapeItemPadding: 18,
+    /** Space between two items of the iOS 26 floating tab bar in landscape. */
+    iosNativeTabBarLandscapeItemSpacing: 5,
     // UITabBar sizes its items to their icons and gives the selected pill a minimum width, so a label as wide as an even
     // share of the bar lets that pill reach over the label next to it.
     iosNativeTabBarLabelInset: 8,

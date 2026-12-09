@@ -275,7 +275,7 @@ type MenuItemBaseProps = ForwardedFSClassProps &
         /** Background of the hovered item in place of the default hover background */
         hoveredStyle?: StyleProp<ViewStyle>;
 
-        /** Called when a press on the item starts */
+        /** Called as soon as a touch lands on the item, before it is known whether the touch becomes a press */
         onPressIn?: () => void;
 
         /** Called when a press on the item ends, whether or not it became a press */

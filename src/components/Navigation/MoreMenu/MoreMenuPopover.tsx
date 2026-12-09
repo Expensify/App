@@ -16,16 +16,19 @@ import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRestoreWorkspacesTabOnNavigate from '@hooks/useRestoreWorkspacesTabOnNavigate';
 import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useVerticalBarEdge from '@hooks/useVerticalBarEdge';
+import useWindowDimensions from '@hooks/useWindowDimensions';
 import useWorkspacesTabIndicatorStatus from '@hooks/useWorkspacesTabIndicatorStatus';
 
+import {willAlertModalBecomeVisible} from '@libs/actions/Modal';
 import isTabHostFullWidth from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/isTabHostFullWidth';
-import {getTabBarTop, TAB_BAR_HORIZONTAL_INSET} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeTabBarOptions';
+import {getTabBarHorizontalInset, getTabBarTop} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useNativeTabBarOptions';
 import useActiveFlatNavItem from '@libs/Navigation/FlatNav/useActiveFlatNavItem';
 import useFlatNavNavigation from '@libs/Navigation/FlatNav/useFlatNavNavigation';
 import useFlatNavSections from '@libs/Navigation/FlatNav/useFlatNavSections';
@@ -63,6 +66,9 @@ type MoreMenuPopoverProps = {
 
     /** The focused route of the tab navigator, which decides the highlighted entry */
     focusedTabRouteName: string | undefined;
+
+    /** Width of the icon of each item in the tab bar, which the card takes its width from where the bar is sized to its items */
+    tabBarItemIconWidths: number[];
 };
 
 const SENTRY_LABELS: Record<MoreMenuItem['id'], SentryLabel> = {
@@ -80,7 +86,7 @@ function getMoreMenuRowBackgroundColor(isActive: boolean, isPressed: boolean, th
     return isPressed ? theme.highlightBG : theme.componentBG;
 }
 
-function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName}: MoreMenuPopoverProps) {
+function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName, tabBarItemIconWidths}: MoreMenuPopoverProps) {
     const {translate} = useLocalize();
     const theme = useTheme();
     const styles = useThemeStyles();
@@ -88,6 +94,9 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName}: 
     const {bottom: bottomInset, left: leftInset, right: rightInset} = useSafeAreaInsets();
     // A bar laid out as a column sits beside the content, so the card only clears the home indicator then.
     const hasVerticalBar = useHasVerticalBar();
+    const {windowWidth} = useWindowDimensions();
+    const {isInLandscapeMode} = useResponsiveLayout();
+    const tabBarHorizontalInset = getTabBarHorizontalInset({windowWidth, isInLandscapeMode, isTabBarVertical: hasVerticalBar, itemIconWidths: tabBarItemIconWidths});
     // A tab host that is not full width already sits inside the horizontal safe area.
     const cardLeftInset = isTabHostFullWidth ? leftInset : 0;
     const cardRightInset = isTabHostFullWidth ? rightInset : 0;
@@ -158,11 +167,22 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName}: 
         return () => subscription.remove();
     }, [isVisible, onClose]);
 
+    // The card is not a modal, so it reports itself as an open popover the way one does. Product training tooltips hide
+    // while one is reported, and a tap where a tooltip was reaches the area that closes the menu.
+    useEffect(() => {
+        if (!isVisible) {
+            return;
+        }
+        willAlertModalBecomeVisible(true, true);
+        return () => willAlertModalBecomeVisible(false);
+    }, [isVisible]);
+
     // The card comes in as it mounts, and the opener runs the same value back down when the menu closes.
     useEffect(() => {
         startMoreMenuCardEntry(visibility);
     }, [visibility]);
     const {cardStyle, rowsStyle} = getMoreMenuCardMotionStyles(visibility, isFloatingButtonGlassAvailable);
+    const rowStyle = styles.moreMenuRow(isFloatingButtonGlassAvailable);
 
     return (
         // The area ends above the bar, or beside it when the bar is a column, so a tap on the bar reaches it: the tab opens and the menu closes.
@@ -190,10 +210,10 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName}: 
             >
                 <NativeDrivenAnimated.View
                     style={[
-                        styles.moreMenuCard(hasVerticalBar ? bottomInset : 0, TAB_BAR_HORIZONTAL_INSET, cardLeftInset, cardRightInset, areaSideInsets.left, areaSideInsets.right),
+                        styles.moreMenuCard(hasVerticalBar ? bottomInset : 0, tabBarHorizontalInset, cardLeftInset, cardRightInset, areaSideInsets.left, areaSideInsets.right),
                         styles.moreMenuCardTransformOrigin,
                         isFloatingButtonGlassAvailable && styles.moreMenuCardGlass,
-                        styles.moreMenuCardPadding,
+                        styles.p2,
                         cardStyle,
                     ]}
                 >
@@ -233,7 +253,7 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName}: 
                                     }
                                     innerContainerStyle={styles.alignItemsCenter}
                                     wrapperStyle={[
-                                        styles.moreMenuRow(isFloatingButtonGlassAvailable),
+                                        rowStyle,
                                         isPressed
                                             ? styles.highlightBG
                                             : StyleUtils.getItemBackgroundColorStyle(item.isActive, isFocused, false, theme.activeComponentBG, theme.hoverComponentBG),
