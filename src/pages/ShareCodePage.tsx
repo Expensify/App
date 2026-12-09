@@ -113,7 +113,6 @@ function ShareCodePage({report, policy, backTo, shouldShowQRCodeOnly = false}: S
 
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`);
     const invoiceReceiverPolicy = usePolicy(getInvoiceReceiverPolicyID(parentReport));
     const reportForTitle = getReportForHeader(report, parentReport);
@@ -154,7 +153,7 @@ function ShareCodePage({report, policy, backTo, shouldShowQRCodeOnly = false}: S
                     parentReportName: derivedParentReportName,
                     isParentReportArchived,
                     currentUserAccountID: currentUserPersonalDetails.accountID,
-                }).workspaceName ?? getChatRoomSubtitle(report, policy, conciergeReportID, translate, rules, false, isReportArchived);
+                }).workspaceName ?? getChatRoomSubtitle(report, policy, conciergeReportID, translate, undefined, isReportArchived);
         }
     } else {
         subtitle = currentUserPersonalDetails.login;
