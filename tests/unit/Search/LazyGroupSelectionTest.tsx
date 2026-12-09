@@ -3379,6 +3379,65 @@ describe('Lazily loaded group selection', () => {
                     expect(result.current.selectedTransactions[secondRow.keyForList]?.isSelectedViaGroup).toBe(true);
                 });
 
+                it('keeps a row still being deleted off the count when another expense leaves the group first', async () => {
+                    pagingSearchResults = {...makeFlatSearchResults(undefined), data: searchData};
+                    pagingGroup = {...buildCategoryGroup(groupKey, firstPage), count: 5};
+                    const {result, rerender} = renderSelection(PagingWrapper);
+                    const searchDataWithCount = (count: number): SearchResultDataType => {
+                        const data: SearchResultDataType = {};
+                        data[`${CONST.SEARCH.GROUP_PREFIX}advertising`] = {category: groupKey, count, total: count * 100, currency: CONST.CURRENCY.USD};
+                        return data;
+                    };
+
+                    // Given a group of five with two rows loaded, checked from its header, then one of those rows unchecked and deleted
+                    await pressHeader(result, firstPage);
+                    await pressRow(result, firstRow);
+                    await act(async () => {
+                        result.current.removeTransaction(firstRow.transactionID, {isDeleted: true});
+                        await waitForBatchedUpdatesWithAct();
+                    });
+
+                    // When another expense leaves the group before the delete goes through, so the count falls to four while the row is still listed as being deleted
+                    pagingSearchResults = {...makeFlatSearchResults(undefined), data: searchDataWithCount(4)};
+                    pagingGroup = {...pagingGroup, count: 4};
+                    await refreshRows(rerender, [{...firstRow, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}, secondRow]);
+
+                    // Then the row stays excluded, now measured against the count of four that still holds it
+                    expect(result.current.excludedTransactions[firstRow.keyForList]?.deletedAtGroupCount).toBe(4);
+
+                    // And once the delete goes through and the count falls again, the exclusion goes
+                    pagingSearchResults = {...makeFlatSearchResults(undefined), data: searchDataWithCount(3)};
+                    pagingGroup = {...pagingGroup, count: 3};
+                    await refreshRows(rerender, [secondRow]);
+                    expect(result.current.excludedTransactions).toEqual({});
+                });
+
+                it('keeps a row whose delete failed out of the header check, even once the group count falls', async () => {
+                    pagingSearchResults = {...makeFlatSearchResults(undefined), data: searchData};
+                    pagingGroup = {...buildCategoryGroup(groupKey, firstPage), count: 5};
+                    const {result, rerender} = renderSelection(PagingWrapper);
+
+                    // Given a group of five with two rows loaded, checked from its header, then one of those rows unchecked and deleted
+                    await pressHeader(result, firstPage);
+                    await pressRow(result, firstRow);
+                    await act(async () => {
+                        result.current.removeTransaction(firstRow.transactionID, {isDeleted: true});
+                        await waitForBatchedUpdatesWithAct();
+                    });
+
+                    // When the delete fails, so the row is listed again, and another expense leaves the group
+                    const searchDataAfterLeave: SearchResultDataType = {};
+                    searchDataAfterLeave[`${CONST.SEARCH.GROUP_PREFIX}advertising`] = {category: groupKey, count: 4, total: 400, currency: CONST.CURRENCY.USD};
+                    pagingSearchResults = {...makeFlatSearchResults(undefined), data: searchDataAfterLeave};
+                    pagingGroup = {...pagingGroup, count: 4};
+                    await refreshRows(rerender, firstPage);
+
+                    // Then the row is still in the group and still unchecked, so it stays excluded as an ordinary unchecked row rather than going back under the check
+                    expect(result.current.excludedTransactions[firstRow.keyForList]?.groupKey).toBe(groupKey);
+                    expect(result.current.excludedTransactions[firstRow.keyForList]?.deletedAtGroupCount).toBeUndefined();
+                    expect(result.current.selectedTransactions[firstRow.keyForList]).toBeUndefined();
+                });
+
                 it('keeps the figures of the row current, so the total takes off what the row is worth now', async () => {
                     pagingSearchResults = {...makeFlatSearchResults(undefined), data: searchData};
                     pagingGroup = {...buildCategoryGroup(groupKey, firstPage), count: 5};

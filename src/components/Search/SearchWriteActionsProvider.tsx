@@ -415,7 +415,15 @@ function useReconcileSelectionWithData({
                         rules,
                     });
                     if (!areAllMatchingItemsSelected && directExclusion) {
-                        refreshedGroupClaimExclusions[listKey] = {...directExclusion, ...baseEntry};
+                        // A deleted row still listed as being deleted keeps its place in the group's count, so a fall in that count is another expense leaving.
+                        // Listed without that, its delete failed and it is back in the group as an ordinary unchecked row.
+                        const {deletedAtGroupCount, ...exclusion} = directExclusion;
+                        const isStillBeingDeleted = deletedAtGroupCount !== undefined && isTransactionPendingDelete(transactionItem);
+                        refreshedGroupClaimExclusions[listKey] = {
+                            ...exclusion,
+                            ...baseEntry,
+                            ...(isStillBeingDeleted ? {deletedAtGroupCount: getLowerCount(deletedAtGroupCount, groupByCount)} : {}),
+                        };
                     }
 
                     const isEntrySelected = !isExcluded && (areAllMatchingItemsSelected || !!previousSelection?.isSelected || isReachedByGroupSelection || !!holdingGroupKey);
@@ -663,14 +671,15 @@ function useReconcileSelectionWithData({
             }
         } else if (shouldReconcileExcludedTransactions && !areAllMatchingItemsSelected && !isEmptyObject(excludedTransactions)) {
             // The count and total take off what an excluded row is worth now, and nothing for a row that left the group it was unchecked in.
-            // The group's count still holds a deleted row until the group-by search runs again, so the row comes off it until that count falls.
+            // The group's count still holds a deleted row until the group-by search runs again, so the row comes off it until it is no longer listed and that count falls.
             const nextExcludedTransactions: SelectedTransactions = {};
             for (const [key, excludedTransaction] of Object.entries(excludedTransactions)) {
+                const refreshedExclusion = refreshedGroupClaimExclusions[key];
                 const {groupKey, deletedAtGroupCount} = excludedTransaction;
                 const groupByCount = getSearchGroupCountByKey(searchResultsData, groupKey);
-                const hasGroupCountDroppedDeletedRow = deletedAtGroupCount !== undefined && groupByCount !== undefined && groupByCount < deletedAtGroupCount;
-                if (!movedGroupClaimExclusionKeys.has(key) && !hasGroupCountDroppedDeletedRow) {
-                    nextExcludedTransactions[key] = refreshedGroupClaimExclusions[key] ?? excludedTransaction;
+                const hasDeletedRowLeftGroupCount = !refreshedExclusion && deletedAtGroupCount !== undefined && groupByCount !== undefined && groupByCount < deletedAtGroupCount;
+                if (!movedGroupClaimExclusionKeys.has(key) && !hasDeletedRowLeftGroupCount) {
+                    nextExcludedTransactions[key] = refreshedExclusion ?? excludedTransaction;
                 }
             }
             if (!deepEqual(nextExcludedTransactions, excludedTransactions)) {
