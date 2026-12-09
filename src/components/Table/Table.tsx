@@ -138,7 +138,8 @@ function createTableHandle<DataType extends TableData, ColumnKey extends string 
             }
 
             // FlashListRef uses ScrollView as a type, which the Strict API does not provide, so this lookup is untyped.
-            const listValue: unknown = listRef.current ? Reflect.get(listRef.current, property) : undefined;
+            const list = listRef.current;
+            const listValue: unknown = list ? Reflect.get(list, property) : undefined;
             return listValue;
         },
     }) as TableHandle<DataType, ColumnKey, FilterKey>;

@@ -20,6 +20,8 @@ import type {OnyxFormValuesMapping} from '@src/ONYXKEYS';
 import React from 'react';
 import {View} from 'react-native';
 
+import getStringFormValue from './getStringFormValue';
+
 type FullNameStepProps<TFormID extends keyof OnyxFormValuesMapping> = SubPageProps &
     ForwardedFSClassProps & {
         formID: TFormID;
@@ -84,10 +86,8 @@ function FullNameStepImpl({
 
     const validate = (values: FormOnyxValues<keyof OnyxFormValuesMapping>): FormInputErrors<keyof OnyxFormValuesMapping> => {
         const errors = getFieldRequiredErrors(values, stepFields, translate);
-        const formValues: Record<string, unknown> = values;
 
-        const firstNameValue = formValues[firstNameInputID];
-        const firstName = typeof firstNameValue === 'string' ? firstNameValue : '';
+        const firstName = getStringFormValue(values, firstNameInputID);
         if (!isRequiredFulfilled(firstName)) {
             // @ts-expect-error type mismatch to be fixed
             errors[firstNameInputID] = translate('common.error.fieldRequired');
@@ -104,8 +104,7 @@ function FullNameStepImpl({
             errors[firstNameInputID] = translate('personalDetails.error.containsReservedWord');
         }
 
-        const lastNameValue = formValues[lastNameInputID];
-        const lastName = typeof lastNameValue === 'string' ? lastNameValue : '';
+        const lastName = getStringFormValue(values, lastNameInputID);
         if (!isRequiredFulfilled(lastName)) {
             // @ts-expect-error type mismatch to be fixed
             errors[lastNameInputID] = translate('common.error.fieldRequired');

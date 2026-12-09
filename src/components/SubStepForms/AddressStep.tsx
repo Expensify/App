@@ -1,4 +1,3 @@
-import isCountryCode from '@components/DynamicForm/utils/isCountryCode';
 import FormProvider from '@components/Form/FormProvider';
 import type {FormInputErrors, FormOnyxKeys, FormOnyxValues, FormRef} from '@components/Form/types';
 import PatriotActLink from '@components/PatriotActLink';
@@ -24,6 +23,8 @@ import type {OnyxFormValuesMapping} from '@src/ONYXKEYS';
 import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
 
+import getStringFormValue from './getStringFormValue';
+
 type AddressValues = {
     street: string;
     city: string;
@@ -39,15 +40,6 @@ type AddressInputIDs = {
     zipCode: string;
     country?: string;
 };
-
-function getStringFormValue(values: Record<string, unknown>, fieldID?: string): string {
-    if (!fieldID) {
-        return '';
-    }
-
-    const value = values[fieldID];
-    return typeof value === 'string' ? value : '';
-}
 
 type AddressStepProps<TFormID extends keyof OnyxFormValuesMapping> = SubPageProps &
     ForwardedFSClassProps & {
@@ -139,7 +131,7 @@ function AddressStepImpl({
 
         const zipCode = getStringFormValue(values, inputFieldsIDs.zipCode);
         const countryValue = inputFieldsIDs.country ? getStringFormValue(values, inputFieldsIDs.country) : defaultValues.country;
-        const selectedCountry = countryValue && isCountryCode(countryValue) ? countryValue : '';
+        const selectedCountry = Object.keys(CONST.ALL_COUNTRIES).find((countryCode): countryCode is Country => countryCode === countryValue) ?? '';
         const shouldValidateSelectedCountryZip = shouldDisplayCountrySelector && !!inputFieldsIDs.country;
 
         if (zipCode && shouldValidateSelectedCountryZip && !isValidZipCodeForCountry(zipCode, selectedCountry)) {

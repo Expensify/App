@@ -68,10 +68,9 @@ function DateOfBirthStepImpl({
         const errors = getFieldRequiredErrors(values, stepFields, translate);
 
         const formValues: Record<string, unknown> = values;
-        const dobValue = formValues[dobInputID];
-        const valuesToValidate = typeof dobValue === 'string' ? dobValue : '';
+        const valuesToValidate = formValues[dobInputID];
         if (valuesToValidate) {
-            if (!isValidPastDate(valuesToValidate) || !meetsMaximumAgeRequirement(valuesToValidate)) {
+            if (typeof valuesToValidate !== 'string' || !isValidPastDate(valuesToValidate) || !meetsMaximumAgeRequirement(valuesToValidate)) {
                 // @ts-expect-error type mismatch to be fixed
                 errors[dobInputID] = translate('bankAccount.error.dob');
             } else if (!meetsMinimumAgeRequirement(valuesToValidate)) {
