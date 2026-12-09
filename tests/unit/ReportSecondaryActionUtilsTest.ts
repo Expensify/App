@@ -7647,17 +7647,17 @@ describe('getSecondaryTransactionThreadActions', () => {
             );
 
             // When the split action is checked, listing the approval rules would fail the test
-            const result = isSplitAction(
-                submittedReport,
-                [submittedTransaction],
-                createMock<Transaction>({}),
-                EMPLOYEE_EMAIL,
-                EMPLOYEE_ACCOUNT_ID,
+            const result = isSplitAction({
+                report: submittedReport,
+                reportTransactions: [submittedTransaction],
+                originalTransaction: createMock<Transaction>({}),
+                currentUserLogin: EMPLOYEE_EMAIL,
+                currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
                 rules,
-                EMPLOYEE_EMAIL,
-                MANAGER_EMAIL,
-                adminPolicy,
-            );
+                reportOwnerLogin: EMPLOYEE_EMAIL,
+                reportManagerLogin: MANAGER_EMAIL,
+                policy: adminPolicy,
+            });
 
             // Then the split is allowed without checking whether the report was forwarded, which only hides the split from submitters who are not admins
             expect(result).toBe(true);
@@ -7668,7 +7668,17 @@ describe('getSecondaryTransactionThreadActions', () => {
             const hasOnlyNonReimbursableTransactionsSpy = jest.spyOn(ReportUtils, 'hasOnlyNonReimbursableTransactions');
 
             // When the split action is checked
-            isSplitAction(submittedReport, [submittedTransaction], createMock<Transaction>({}), EMPLOYEE_EMAIL, EMPLOYEE_ACCOUNT_ID, {}, EMPLOYEE_EMAIL, MANAGER_EMAIL, adminPolicy);
+            isSplitAction({
+                report: submittedReport,
+                reportTransactions: [submittedTransaction],
+                originalTransaction: createMock<Transaction>({}),
+                currentUserLogin: EMPLOYEE_EMAIL,
+                currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+                rules: {},
+                reportOwnerLogin: EMPLOYEE_EMAIL,
+                reportManagerLogin: MANAGER_EMAIL,
+                policy: adminPolicy,
+            });
 
             // Then the report's expenses are not read, because that check only matters on Submit & Close workspaces with instant submit
             expect(hasOnlyNonReimbursableTransactionsSpy).not.toHaveBeenCalled();
@@ -7698,18 +7708,18 @@ describe('getSecondaryTransactionThreadActions', () => {
                     [forwardedAction.reportActionID]: forwardedAction,
                 });
                 const checkSplit = (reportActions?: ReportAction[]) =>
-                    isSplitAction(
-                        submittedReport,
-                        [submittedTransaction],
-                        createMock<Transaction>({}),
-                        EMPLOYEE_EMAIL,
-                        EMPLOYEE_ACCOUNT_ID,
-                        {},
-                        EMPLOYEE_EMAIL,
-                        memberPolicy,
-                        undefined,
+                    isSplitAction({
+                        report: submittedReport,
+                        reportTransactions: [submittedTransaction],
+                        originalTransaction: createMock<Transaction>({}),
+                        currentUserLogin: EMPLOYEE_EMAIL,
+                        currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+                        rules: {},
+                        reportOwnerLogin: EMPLOYEE_EMAIL,
+                        reportManagerLogin: MANAGER_EMAIL,
+                        policy: memberPolicy,
                         reportActions,
-                    );
+                    });
 
                 // When the split check gets the caller's list, Then the submitter can split, because the report still awaits its first approver there
                 expect(checkSplit([submittedAction])).toBe(true);

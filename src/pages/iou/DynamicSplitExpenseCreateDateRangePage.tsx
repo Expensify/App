@@ -92,19 +92,19 @@ function DynamicSplitExpenseCreateDateRangePage({route}: DynamicSplitExpenseCrea
     const isSplitAvailable =
         report &&
         transaction &&
-        isSplitAction(
-            currentReport,
-            [transaction],
+        isSplitAction({
+            report: currentReport,
+            reportTransactions: [transaction],
             originalTransaction,
-            login ?? '',
+            currentUserLogin: login ?? '',
             currentUserAccountID,
             rules,
-            currentReportOwnerLogin,
-            currentReportManagerLogin,
-            effectivePolicy,
+            reportOwnerLogin: currentReportOwnerLogin,
+            reportManagerLogin: currentReportManagerLogin,
+            policy: effectivePolicy,
             parentReport,
-            currentReportSubmittedAndForwardedActions,
-        );
+            reportActions: currentReportSubmittedAndForwardedActions,
+        });
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.SPLIT_EXPENSE_EDIT_DATES>) => {
         const errors: FormInputErrors<typeof ONYXKEYS.FORMS.SPLIT_EXPENSE_EDIT_DATES> = {};

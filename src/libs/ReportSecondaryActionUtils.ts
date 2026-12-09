@@ -135,24 +135,38 @@ function isAddExpenseAction(report: Report, reportTransactions: Transaction[], r
     return canAddTransaction(report, rules, isReportArchived);
 }
 
-function isSplitAction(
-    report: OnyxEntry<Report>,
-    reportTransactions: Array<OnyxEntry<Transaction>>,
-    originalTransaction: OnyxEntry<Transaction>,
-    currentUserLogin: string,
-    currentUserAccountID: number,
-    rules: OnyxCollection<Rule>,
-    reportOwnerLogin: string | undefined,
-    reportManagerLogin: string | undefined,
-    policy?: OnyxEntry<Policy>,
-    parentReport?: OnyxEntry<Report>,
+type IsSplitActionParams = {
+    report: OnyxEntry<Report>;
+    reportTransactions: Array<OnyxEntry<Transaction>>;
+    originalTransaction: OnyxEntry<Transaction>;
+    currentUserLogin: string;
+    currentUserAccountID: number;
+    rules: OnyxCollection<Rule>;
+    reportOwnerLogin?: string;
+    reportManagerLogin: string | undefined;
+    policy?: OnyxEntry<Policy>;
+    parentReport?: OnyxEntry<Report>;
     /**
      * Actions of `report`, read to tell whether it was forwarded since its last submit. Optional while Search rows (mapTransactionItemToSelectedEntry)
      * and useFrozenSplitTransactionIDs, which check splits on several reports at once, leave it out and fall back to the module cache,
      * see https://github.com/Expensify/App/issues/66419.
      */
-    reportActions?: OnyxEntry<ReportActions> | ReportAction[],
-): boolean {
+    reportActions?: OnyxEntry<ReportActions> | ReportAction[];
+};
+
+function isSplitAction({
+    report,
+    reportTransactions,
+    originalTransaction,
+    currentUserLogin,
+    currentUserAccountID,
+    rules,
+    reportOwnerLogin,
+    reportManagerLogin,
+    policy,
+    parentReport,
+    reportActions,
+}: IsSplitActionParams): boolean {
     if (Number(reportTransactions?.length) !== 1 || !report) {
         return false;
     }
@@ -1297,19 +1311,19 @@ function getSecondaryReportActions({
     }
 
     if (
-        isSplitAction(
+        isSplitAction({
             report,
             reportTransactions,
             originalTransaction,
             currentUserLogin,
             currentUserAccountID,
-            policyApprovalRules,
-            submitterLogin,
-            managerLogin,
+            rules: policyApprovalRules,
+            reportOwnerLogin: submitterLogin,
+            reportManagerLogin: managerLogin,
             policy,
             parentReport,
             reportActions,
-        ) &&
+        }) &&
         !shouldShowEditSplitInDeleteAction(
             report,
             reportTransactions,
@@ -1519,19 +1533,19 @@ function getSecondaryTransactionThreadActions({
     const parentReportActionsList = Object.values(parentReportActions ?? {});
 
     if (
-        isSplitAction(
-            parentReport,
-            [reportTransaction],
+        isSplitAction({
+            report: parentReport,
+            reportTransactions: [reportTransaction],
             originalTransaction,
             currentUserLogin,
             currentUserAccountID,
             rules,
-            parentReportOwnerLogin,
-            parentReportManagerLogin,
+            reportOwnerLogin: parentReportOwnerLogin,
+            reportManagerLogin: parentReportManagerLogin,
             policy,
-            grandParentReport,
-            parentReportActionsList,
-        ) &&
+            parentReport: grandParentReport,
+            reportActions: parentReportActionsList,
+        }) &&
         !shouldShowEditSplitInDeleteAction(
             parentReport,
             [reportTransaction],

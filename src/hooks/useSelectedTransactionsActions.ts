@@ -591,11 +591,11 @@ function useSelectedTransactionsActions({
             selectedTransactionsList.length === 1 &&
             report &&
             !(isExpenseSplit && hasMultipleSplits) &&
-            isSplitAction(
+            isSplitAction({
                 report,
-                [firstTransaction],
+                reportTransactions: [firstTransaction],
                 originalTransaction,
-                login ?? '',
+                currentUserLogin: login ?? '',
                 currentUserAccountID,
                 rules,
                 reportOwnerLogin,
@@ -603,8 +603,8 @@ function useSelectedTransactionsActions({
                 policy,
                 parentReport,
                 // The paginated `reportActions` prop can miss the report's latest forward, so the split check reads its combined history like the delete check
-                getCombinedReportActions(report?.reportID),
-            );
+                reportActions: getCombinedReportActions(report?.reportID),
+            });
 
         if (canSplitTransaction) {
             options.push({

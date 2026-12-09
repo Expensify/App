@@ -445,19 +445,18 @@ function MoneyRequestView({
     const isSplitAvailable =
         moneyRequestReport &&
         transaction &&
-        isSplitAction(
-            moneyRequestReport,
-            [transaction],
+        isSplitAction({
+            report: moneyRequestReport,
+            reportTransactions: [transaction],
             originalTransaction,
-            currentUserPersonalDetails.login ?? '',
-            currentUserPersonalDetails.accountID,
+            currentUserLogin: currentUserPersonalDetails.login ?? '',
+            currentUserAccountID: currentUserPersonalDetails.accountID,
             rules,
-            iouReportOwnerLogin,
-            iouReportManagerLogin,
+            reportOwnerLogin: iouReportOwnerLogin,
+            reportManagerLogin: iouReportManagerLogin,
             policy,
-            undefined,
-            parentReportActions,
-        );
+            reportActions: parentReportActions,
+        });
 
     const canEditTaxFields = canEdit && !isDistanceRequest;
     const canEditAmount =

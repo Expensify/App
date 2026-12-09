@@ -220,18 +220,17 @@ function mapTransactionItemToSelectedEntry({
             canUnhold: canUnholdRequest,
             // TODO: Pass reportOwnerLogin in Part 8. This runs once per search result, so it needs the personal details list and a per row lookup rather than a hook.
             // isAwaitingFirstLevelApproval falls back to the personal details store until then. See https://github.com/Expensify/App/issues/66413.
-            canSplit: isSplitAction(
-                reportForSplit,
-                [itemTransaction],
-                originalItemTransaction,
+            canSplit: isSplitAction({
+                report: reportForSplit,
+                reportTransactions: [itemTransaction],
+                originalTransaction: originalItemTransaction,
                 currentUserLogin,
                 currentUserAccountID,
                 rules,
-                undefined,
-                item.reportManagerLogin,
-                item.policy,
+                reportManagerLogin: item.reportManagerLogin,
+                policy: item.policy,
                 parentReport,
-            ),
+            }),
             hasBeenSplit: getOriginalTransactionWithSplitInfo(itemTransaction, originalItemTransaction).isExpenseSplit,
             action: item.action,
             groupCurrency: item.groupCurrency,
