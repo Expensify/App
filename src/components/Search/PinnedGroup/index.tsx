@@ -1,4 +1,5 @@
 /** Holds the checkbox and left-pinned columns still while other columns scroll beneath. */
+import {getPinnedGroupEdgeStyle} from '@components/Search/pinnedCellStyles';
 import {PINNED_GROUP_DATA_SET, PINNED_START_EDGE_OPACITY_VARIABLE} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
 import {usePinnedGroupBackground, useShouldHoldPins} from '@components/Search/PinnedColumnsContext';
 
@@ -9,8 +10,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {toViewStyle} from '@libs/WebOnlyStyleUtils';
 
 import variables from '@styles/variables';
-
-import type {StyleProp, ViewStyle} from 'react-native';
 
 import React from 'react';
 import {StyleSheet, View} from 'react-native';
@@ -48,15 +47,19 @@ function PinnedGroup({edgeInset, isSelected, style, children}: PinnedGroupProps)
         return children;
     }
 
-    // Covers the row's padding so nothing shows past its left edge.
-    const edgeStyle: StyleProp<ViewStyle> = {marginLeft: -edgeInset, paddingLeft: edgeInset};
-
     return (
         <View
-            style={[styles.flexRow, styles.alignSelfStretch, PINNED_GROUP_STYLE, edgeStyle, !!backgroundColor && StyleUtils.getBackgroundColorStyle(backgroundColor), style]}
+            style={[
+                styles.flexRow,
+                styles.alignSelfStretch,
+                PINNED_GROUP_STYLE,
+                getPinnedGroupEdgeStyle(edgeInset),
+                !!backgroundColor && StyleUtils.getBackgroundColorStyle(backgroundColor),
+                style,
+            ]}
             dataSet={PINNED_GROUP_DATA_SET}
         >
-            {/* Right border, shown as soon as a column is pinned. Before the cells, so the last pinned column's resize line draws over it. */}
+            {/* Right border, shown as soon as a column is pinned. It sits in the gap the group covers, clear of the last pinned column's content and resize line. */}
             <View
                 aria-hidden
                 style={[StyleSheet.absoluteFill, styles.pointerEventsNone, StyleUtils.getSelectedBorderRightStyle(isSelected)]}

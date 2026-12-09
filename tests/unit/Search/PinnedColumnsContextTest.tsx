@@ -1,6 +1,7 @@
 import {renderHook} from '@testing-library/react-native';
 
 import type {SearchColumnSizing} from '@components/Search/hooks/useSearchColumnWidths';
+import {PINNED_GROUP_TRAILING_INSET} from '@components/Search/pinnedCellStyles';
 import {PINNED_LINE_WIDTH_VARIABLE} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
 import {PinnedColumnsContext, usePinnedColumnSplit, usePinnedLineStyle} from '@components/Search/PinnedColumnsContext';
 import {ListScrollAxesContext} from '@components/Search/primitives/ListScrollAxesContext';
@@ -21,6 +22,7 @@ const {MERCHANT, DESCRIPTION, DATE, TOTAL_AMOUNT} = CONST.SEARCH.TABLE_COLUMNS;
 const ROW_PADDING = 12;
 const GAP = variables.searchTableColumnGap;
 const CHECKBOX = variables.tableCheckboxColumnWidth;
+const TRAILING = PINNED_GROUP_TRAILING_INSET;
 
 /** Columns are plain names here. */
 const getColumnName = (column: SearchColumnType) => column;
@@ -135,13 +137,13 @@ describe('pinned columns', () => {
             () => usePinnedColumnSplit({columns: [MERCHANT, DESCRIPTION], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: true, columnStyleOptions: {}}).pinnedGroupFlexStyle,
         );
 
-        // Then the basis adds up the padding, checkbox, gaps and columns, and the group grows like Merchant
+        // Then the basis adds up the padding, checkbox, gaps, columns and the half gap the group covers after them, and the group grows like Merchant
         const merchantBasis = SIZED_COLUMNS[MERCHANT]?.width ?? 0;
         const descriptionBasis = SIZED_COLUMNS[DESCRIPTION]?.contentWidth ?? 0;
         expect(flexStyle).toEqual({
             flexGrow: 1,
             flexShrink: 1,
-            flexBasis: `calc(${ROW_PADDING}px + ${CHECKBOX}px + ${GAP}px + ${merchantBasis}px + ${GAP}px + ${descriptionBasis}px)`,
+            flexBasis: `calc(${ROW_PADDING}px + ${CHECKBOX}px + ${GAP}px + ${merchantBasis}px + ${GAP}px + ${descriptionBasis}px + ${TRAILING}px)`,
         });
     });
 
@@ -160,7 +162,7 @@ describe('pinned columns', () => {
         ).result.current;
 
         // Then Total adds nothing to the basis, like its own cell
-        expect(flexStyle).toMatchObject({flexGrow: 1, flexBasis: `calc(${ROW_PADDING}px + ${CHECKBOX}px + ${GAP}px + 0px)`});
+        expect(flexStyle).toMatchObject({flexGrow: 1, flexBasis: `calc(${ROW_PADDING}px + ${CHECKBOX}px + ${GAP}px + 0px + ${TRAILING}px)`});
     });
 
     it('leaves the checkbox out of the basis of a row that has none', () => {
@@ -171,8 +173,8 @@ describe('pinned columns', () => {
             () => usePinnedColumnSplit({columns: [MERCHANT], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: false, columnStyleOptions: {}}).pinnedGroupFlexStyle,
         );
 
-        // Then the basis is padding plus the column
-        expect(flexStyle?.flexBasis).toBe(`calc(${ROW_PADDING}px + ${SIZED_COLUMNS[MERCHANT]?.width ?? 0}px)`);
+        // Then the basis is padding plus the column and the half gap after it
+        expect(flexStyle?.flexBasis).toBe(`calc(${ROW_PADDING}px + ${SIZED_COLUMNS[MERCHANT]?.width ?? 0}px + ${TRAILING}px)`);
     });
 
     it("follows the columns' width variables while they are resizable, so a drag resizes the group without a render", () => {
@@ -192,7 +194,7 @@ describe('pinned columns', () => {
         expect(flexStyle).toEqual({
             flexGrow: 0,
             flexShrink: 0,
-            flexBasis: `calc(${ROW_PADDING}px + ${CHECKBOX}px + ${GAP}px + ${getColumnWidthValue(MERCHANT, 190)} + ${GAP}px + ${getColumnWidthValue(DESCRIPTION, 130)})`,
+            flexBasis: `calc(${ROW_PADDING}px + ${CHECKBOX}px + ${GAP}px + ${getColumnWidthValue(MERCHANT, 190)} + ${GAP}px + ${getColumnWidthValue(DESCRIPTION, 130)} + ${TRAILING}px)`,
         });
     });
 
@@ -207,6 +209,6 @@ describe('pinned columns', () => {
         );
 
         // Then the basis uses the wide Date width
-        expect(flexStyle?.flexBasis).toBe(`calc(${ROW_PADDING}px + ${variables.w102}px)`);
+        expect(flexStyle?.flexBasis).toBe(`calc(${ROW_PADDING}px + ${variables.w102}px + ${TRAILING}px)`);
     });
 });

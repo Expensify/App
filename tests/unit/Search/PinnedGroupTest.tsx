@@ -1,5 +1,6 @@
 import {render, renderHook, screen} from '@testing-library/react-native';
 
+import {PINNED_GROUP_TRAILING_INSET} from '@components/Search/pinnedCellStyles';
 import {PINNED_GROUP_DATA_SET} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
 import {PinnedColumnsContext, PinnedGroupBackgroundContext} from '@components/Search/PinnedColumnsContext';
 import type PinnedGroupComponent from '@components/Search/PinnedGroup';
@@ -7,6 +8,8 @@ import {ListScrollAxesContext} from '@components/Search/primitives/ListScrollAxe
 import type {SearchColumnType} from '@components/Search/types';
 
 import useTheme from '@hooks/useTheme';
+
+import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
@@ -92,5 +95,18 @@ describe('PinnedGroup', () => {
         // Then only the selected row's border switches to the selected border color, so it doesn't blend into the background
         expect(unselectedBorder).toMatchObject({borderRightWidth: 1, borderColor: theme.border});
         expect(selectedBorder).toMatchObject({borderRightWidth: 1, borderColor: theme.borderSelected});
+    });
+
+    it('holds its border half a gap past the last pinned column without moving the next column', () => {
+        // Given a pinned column whose content fills it, like a receipt thumbnail (#109361)
+        renderGroup(PINNED);
+
+        // When the group renders
+        const group = queryGroup();
+
+        // Then it pads the half gap its basis reserves, so its border clears the content, and its margin hands that room back to the row,
+        // so the column after it stays where it is without pins
+        expect(StyleSheet.flatten(group?.props.style)).toMatchObject({paddingRight: PINNED_GROUP_TRAILING_INSET, marginRight: -PINNED_GROUP_TRAILING_INSET});
+        expect(PINNED_GROUP_TRAILING_INSET).toBe(variables.searchTableColumnGap / 2);
     });
 });

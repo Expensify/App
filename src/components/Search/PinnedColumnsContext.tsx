@@ -12,7 +12,7 @@ import React, {createContext, useContext} from 'react';
 
 import type {SearchColumnType} from './types';
 
-import {getPinnedGroupFlexStyle, getPinnedLineStyle} from './pinnedCellStyles';
+import {getPinnedGroupFlexStyle, getPinnedLineStyle, PINNED_GROUP_TRAILING_INSET} from './pinnedCellStyles';
 import {useIsListScrollingBothAxes} from './primitives/ListScrollAxesContext';
 import {useSearchColumnStyles} from './SearchColumnWidthsContext';
 
@@ -108,6 +108,7 @@ function usePinnedColumnSplit<Column>({columns, getColumnName, edgeInset, hasChe
         const basis = flexBasis !== undefined && flexBasis !== 'auto' ? flexBasis : fallbackBasis;
         basisParts.push(typeof basis === 'number' || typeof basis === 'string' ? basis : 0);
     }
+    basisParts.push(PINNED_GROUP_TRAILING_INSET);
     return {pinnedColumns, otherColumns, pinnedGroupFlexStyle: getPinnedGroupFlexStyle(basisParts, flexGrow, canShrink)};
 }
 
