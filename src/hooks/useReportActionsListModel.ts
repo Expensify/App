@@ -94,10 +94,11 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         newestFetchedReportActionID: reportPaginationState?.newestFetchedReportActionID,
     });
 
-    const {sortedReportActions, sortedVisibleReportActions, handleShowPreviousMessages} = useReportActionsVisibility({
+    const {sortedReportActions, sortedVisibleReportActions, visibleActionsWithHiddenSurveys, hasVisibleReportActionsData, handleShowPreviousMessages} = useReportActionsVisibility({
         reportID,
         reportActions,
         allReportActions,
+        sortedAllReportActions,
         canPerformWriteAction,
         loadOlderChats,
         setConciergeShowFullHistory,
@@ -129,6 +130,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         oldestUnreadReportAction,
         isSingleExpenseReport,
         isMissingReportActions,
+        hasVisibleReportActionsData,
         derivedIsEmptyReport,
         hasUnreadConciergeMessageFromOthers,
     };
@@ -151,6 +153,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         parentReportAction,
         sortedReportActions,
         sortedVisibleReportActions,
+        visibleActionsWithHiddenSurveys,
         persistedReportActionIDs,
         shouldShowConciergeWelcome,
         isConciergeHistoryExpanded,

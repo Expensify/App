@@ -766,6 +766,7 @@ const CONST = {
         ZOHO_BOOKS: 'Zoho Books',
         BUSINESS_CENTRAL: 'Dynamics 365 Business Central',
         ODOO: 'Odoo',
+        COUNT: 'COUNT',
     },
 
     REVERSED_TRANSACTION_ATTRIBUTE: 'is-reversed-transaction',
@@ -1673,10 +1674,10 @@ const CONST = {
         MERGE_ATS: 'mergeATSConnections',
         NL_FILTERS: 'nlFilters',
         SUPPORT_TICKET: 'supportTicket',
-        RESIZABLE_TABLE_COLUMNS: 'resizableTableColumns',
         PINNABLE_TABLE_COLUMNS: 'pinnableTableColumns',
         TRAVEL_APPROVAL: 'travelApproval',
         FLAT_NAV: 'flatNav',
+        ACCOUNTING_WORKFLOWS: 'accountingWorkflows',
         RECEIPT_TRANSLATION: 'receiptTranslation',
         RECEIPT_ENHANCEMENT: 'receiptEnhancement',
         NEW_DOT_BILL_PAY: 'newDotBillPay',
@@ -1684,6 +1685,7 @@ const CONST = {
         MILEAGE_UI: 'mileageUI',
         MERGE_DOMAIN_ACCOUNTS: 'mergeDomainAccounts',
         RECEIPT_SYNC: 'receiptSync',
+        SMS_CARD_ALERTS: 'smsCardAlerts',
     },
     OAUTH_CONNECTIONS: {
         PROVIDER: {
@@ -3161,6 +3163,10 @@ const CONST = {
         SPAN_NAVIGATE_TO_REPORTS_FIRST_PAINT: 'ManualNavigateToReportsFirstPaint',
         SPAN_NAVIGATE_TO_REPORTS_CONTENT_LOAD: 'ManualNavigateToReportsContentLoad',
         SPAN_NAVIGATE_TO_INBOX_TAB: 'ManualNavigateToInboxTab',
+        /** From a tap on the Insights tab until the dashboard shows its charts or a confirmed empty state. */
+        SPAN_NAVIGATE_TO_INSIGHTS_TAB: 'ManualNavigateToInsightsTab',
+        /** From a dashboard or filter selection until the dashboard shows its charts or a confirmed empty state. */
+        SPAN_INSIGHTS_DASHBOARD_CONTENT_LOAD: 'Insights.DashboardContentLoad',
         /** From the idle Spend tab preload until its first content is on screen, the background cost the preload adds. */
         SPAN_PRELOAD_SEARCH_TAB: 'ManualPreloadSearchTab',
         SPAN_OD_ND_TRANSITION: 'ManualOdNdTransition',
@@ -3307,8 +3313,12 @@ const CONST = {
         ATTRIBUTE_WAITED_ON_OPEN_REPORT: 'waited_on_open_report',
         ATTRIBUTE_WAS_LIST_EMPTY: 'was_list_empty',
         ATTRIBUTE_SCENARIO: 'scenario',
-        // Start type stamped on the navigate-to-reports spans: cold, warm_first, or warm_subsequent.
+        // Start type stamped on the navigate-to-reports and navigate-to-insights-tab spans: cold, warm_first, or warm_subsequent.
         ATTRIBUTE_START_TYPE: 'start_type',
+        // The Insights dashboard the span measured, so each dashboard keeps its own percentiles.
+        ATTRIBUTE_DASHBOARD: 'dashboard',
+        // Whether an Insights dashboard load rendered from data already in Onyx, since those loads are much faster than the ones that wait for the response.
+        ATTRIBUTE_CACHE_STATE: 'cache_state',
         // Search query fields parsed from the route, stamped on the navigate-to-reports spans.
         ATTRIBUTE_SEARCH_TYPE: 'search_type',
         ATTRIBUTE_SEARCH_VIEW: 'search_view',
@@ -3480,6 +3490,10 @@ const CONST = {
             WARM_FIRST: 'warm_first',
             WARM_SUBSEQUENT: 'warm_subsequent',
             UNKNOWN: 'unknown',
+        },
+        INSIGHTS_CACHE_STATE: {
+            COLD: 'cold',
+            WARM: 'warm',
         },
         CONFIG: {
             MEMORY_TRACKING_INTERVAL: 2 * 60 * 1000,
@@ -4787,6 +4801,22 @@ const CONST = {
         TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID: 'travelInvoicingSettlementsBankAccountID',
         FIELD_MAPPING_PREFIX: 'fieldMapping_',
         CARD_PROGRAM_ACCOUNT_PREFIX: 'cardProgramAccount_',
+        SETTLEMENT_STREAM_PREFIX: 'settlementStream_',
+    },
+
+    /**
+     * The UK/EU Expensify Card program settles in GBP or EUR. The backend keeps the settings of each
+     * currency under a key made of the card program and the currency.
+     */
+    DUALENTRY_SETTLEMENT_STREAM: {
+        GBP: 'GB:GBP',
+        EUR: 'GB:EUR',
+    },
+
+    DUALENTRY_SETTLEMENT_STREAM_SETTING: {
+        ENABLED: 'enabled',
+        BANK_ACCOUNT_ID: 'bankAccountID',
+        CARD_ACCOUNT_ID: 'cardAccountID',
     },
 
     DUALENTRY_MAPPING_VALUE: {
@@ -4943,11 +4973,38 @@ const CONST = {
         ENABLE_NEW_CATEGORIES: 'enableNewCategories',
         SYNC_TAX_RATES: 'syncTaxRates',
         FIELD_MAPPING_PREFIX: 'fieldMapping_',
+        EXPORTER: 'exporter',
+        EXPORT_DATE: 'exportDate',
+        REIMBURSABLE: 'reimbursable',
+        NON_REIMBURSABLE: 'nonReimbursable',
+        CREDIT_CARD_ACCOUNT_ID: 'creditCardAccountID',
+        DEFAULT_VENDOR_ID: 'defaultVendorID',
     },
 
     ODOO_MAPPING_VALUE: {
         NONE: 'NONE',
         TAG: 'TAG',
+    },
+
+    ODOO_EXPORT_REIMBURSABLE: {
+        VENDOR_BILL: 'VENDOR_BILL',
+    },
+
+    ODOO_EXPORT_NON_REIMBURSABLE: {
+        JOURNAL_ENTRY: 'JOURNAL_ENTRY',
+    },
+
+    ODOO_EXPORT_DATE: {
+        LAST_EXPENSE: 'LAST_EXPENSE',
+        REPORT_EXPORTED: 'REPORT_EXPORTED',
+        REPORT_SUBMITTED: 'REPORT_SUBMITTED',
+    },
+
+    /** Odoo's own account type values, as the sync stores them on each account */
+    ODOO_ACCOUNT_TYPE: {
+        BANK_AND_CASH: 'asset_cash',
+        CREDIT_CARD: 'liability_credit_card',
+        CURRENT_LIABILITIES: 'liability_current',
     },
 
     COUNT_CONFIG: {
@@ -5915,6 +5972,7 @@ const CONST = {
             AUTOREPORTING: 'autoReporting',
             AUTOREPORTING_FREQUENCY: 'autoReportingFrequency',
             AUTOREPORTING_OFFSET: 'autoReportingOffset',
+            AUTOREPORTING_OFFSET_SECOND_SEMI_MONTHLY: 'autoReportingOffsetSecondSemiMonthly',
             GLOBAL_REIMBURSEMENT_FX_PREFER_COMPANY: 'globalReimbursementFXPreferCompany',
             IS_COLLECT_DEPOSIT_ACCOUNTS_ENABLED: 'isCollectDepositAccountsEnabled',
             REIMBURSEMENT_COUNTRIES: 'reimbursementCountries',
@@ -6123,6 +6181,7 @@ const CONST = {
                 businessCentral: 'https://help.expensify.com/new-expensify/hubs/connections/',
                 digits: 'https://help.expensify.com/new-expensify/hubs/connections/',
                 odoo: 'https://help.expensify.com/new-expensify/hubs/connections/',
+                count: 'https://help.expensify.com/new-expensify/hubs/connections/',
             },
             SYNC_STAGE_NAME: {
                 STARTING_IMPORT_QBO: 'startingImportQBO',
@@ -6306,6 +6365,7 @@ const CONST = {
         Certinia: 'https://help.expensify.com/articles/expensify-classic/connections/certinia/Connect-To-Certinia',
         MERGE_EXPENSES: 'https://help.expensify.com/articles/new-expensify/reports-and-expenses/Merging-expenses',
         WORKSPACE_ROLES_AND_PERMISSIONS: 'https://help.expensify.com/articles/new-expensify/workspaces/Understand-Workspace-Roles-and-Permissions',
+        ALERT_CONTACT_METHOD: 'https://help.expensify.com/articles/new-expensify/settings/Choose-Where-Alerts-Are-Sent',
     },
 
     CUSTOM_UNITS: {
@@ -7300,6 +7360,8 @@ const CONST = {
     // Number of approval workflow cards rendered before the "Load more" affordance on Workspace → Workflows.
     WORKFLOW_APPROVALS_INITIAL_BATCH: 5,
     LOGIN_CHARACTER_LIMIT: 254,
+    // Lives in our own CONST until the reason is added to expensify-common's VALIDATE_CODE_REASONS
+    CHANGE_ALERT_LOGIN_VALIDATE_CODE_REASON: 'change_alert_login',
     CATEGORY_NAME_LIMIT: 256,
     WORKSPACE_REPORT_FIELD_POLICY_MAX_LENGTH: 256,
     REPORT_NAME_LIMIT: 100,
@@ -8727,6 +8789,8 @@ const CONST = {
         UPDATE_REQUIRED_RELOADED_VERSION: 'UPDATE_REQUIRED_RELOADED_VERSION',
         LAST_REFRESH_TIMESTAMP: 'LAST_REFRESH_TIMESTAMP',
         CLASSIC_SIGN_IN_OPENED_AT: 'CLASSIC_SIGN_IN_OPENED_AT',
+        HOME_TODO_REVIEW: 'HOME_TODO_REVIEW',
+        HOME_REVIEW_FLAGGED_TRANSACTION_IDS: 'HOME_REVIEW_FLAGGED_TRANSACTION_IDS',
         LAST_VISITED_PATH: {
             WORKSPACES_TAB: 'LAST_VISITED_PATH_WORKSPACES_TAB',
             SETTINGS_TAB: 'LAST_VISITED_PATH_SETTINGS_TAB',
@@ -9646,8 +9710,6 @@ const CONST = {
             EXPENSE: 'expense',
             REPORT: 'report',
         },
-        // Auth supports COUNT exports even though App does not list the connection.
-        COUNT_EXPORT_LABEL: 'COUNT',
         SYNTAX_FILTER_KEYS: {
             TYPE: 'type',
             STATUS: 'status',
@@ -9973,6 +10035,7 @@ const CONST = {
             SPEND_OVER_TIME: 'spendOverTime',
             VIOLATIONS_BY_SUBMITTER: 'violationsBySubmitter',
             TRIPS: 'trips',
+            INVOICES: 'invoices',
         },
         SAVED_SEARCH_PREFIX: 'savedSearch_',
         GROUP_PREFIX: 'group_',
@@ -10771,6 +10834,12 @@ const CONST = {
         },
     },
 
+    ABA_DEPOSIT_ACCOUNT: {
+        SUB_PAGE_NAMES: {
+            SUCCESS: 'success',
+        },
+    },
+
     COLLECT_DEPOSIT_ACCOUNT: {
         PAGE_NAME: {
             COUNTRY: 'country',
@@ -11286,8 +11355,11 @@ const CONST = {
         DETAILS_SECTION: {
             SUMMARY: 'summary',
             RECENT_HISTORY: 'recentHistory',
+            BIGGEST_CHANGES: 'biggestChanges',
             TOP_EXPENSES: 'topExpenses',
         },
+        BIGGEST_CHANGES_LIMIT: 5,
+        BIGGEST_CHANGE_MAX_SHOWN_PERCENT: 1000,
     },
 
     SECTION_LIST_ITEM_TYPE: {

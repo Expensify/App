@@ -28,6 +28,7 @@ import getInsightsAverageComparison, {INSIGHTS_AVERAGE_COMPARISON} from './getIn
 import getInsightsDetailsPeriodName from './getInsightsDetailsPeriodName';
 import InsightsDetailsSectionHeader from './InsightsDetailsSectionHeader';
 import {INSIGHTS_DETAILS_SECTION_STATE} from './insightsDetailsSectionState';
+import InsightsDetailsViewAllLink from './InsightsDetailsViewAllLink';
 import InsightsRecentHistorySkeleton from './InsightsRecentHistorySkeleton';
 
 const AVERAGE_FOR_KEYS = {
@@ -78,10 +79,15 @@ function InsightsRecentHistory({query, history, summary, state, currency, color,
 
     return (
         <View style={[styles.highlightBG, styles.borderRadiusComponentLarge, styles.overflowHidden]}>
-            <InsightsDetailsSectionHeader
-                title={translate('insightsPage.recentHistory.title')}
-                viewAll={viewAllQuery ? {query: viewAllQuery, sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.DETAILS_RECENT_HISTORY_VIEW_ALL} : undefined}
-            />
+            <InsightsDetailsSectionHeader title={translate('insightsPage.recentHistory.title')}>
+                {!!viewAllQuery && (
+                    <InsightsDetailsViewAllLink
+                        query={viewAllQuery}
+                        accessibilityLabel={`${translate('insightsPage.viewAll')}, ${translate('insightsPage.recentHistory.title')}`}
+                        sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.DETAILS_RECENT_HISTORY_VIEW_ALL}
+                    />
+                )}
+            </InsightsDetailsSectionHeader>
             {state === INSIGHTS_DETAILS_SECTION_STATE.OFFLINE && <ChartOfflineState />}
             {state === INSIGHTS_DETAILS_SECTION_STATE.LOADING && <InsightsRecentHistorySkeleton />}
             {state === INSIGHTS_DETAILS_SECTION_STATE.READY && (

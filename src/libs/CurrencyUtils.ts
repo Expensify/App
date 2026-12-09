@@ -4,33 +4,10 @@ import type {CurrencyListActionsContextType} from '@components/CurrencyListConte
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
-import type {OnyxValues} from '@src/ONYXKEYS';
-import ONYXKEYS from '@src/ONYXKEYS';
-import type {CurrencyList, Locale} from '@src/types/onyx';
-
-import Onyx from 'react-native-onyx';
+import type {Locale} from '@src/types/onyx';
 
 import Log from './Log';
 import {format, formatToParts} from './NumberFormatUtils';
-
-// Temporary fallback for callers that have not been migrated to pass currencyList yet.
-// This will be removed in the final Onyx.connect migration for CurrencyUtils.
-let currencyList: OnyxValues[typeof ONYXKEYS.CURRENCY_LIST] = {};
-
-Onyx.connect({
-    key: ONYXKEYS.CURRENCY_LIST,
-    callback: (val) => {
-        if (!val || Object.keys(val).length === 0) {
-            return;
-        }
-
-        currencyList = val;
-    },
-});
-
-function getCurrencyList(currencies?: CurrencyList): CurrencyList {
-    return currencies ?? currencyList;
-}
 
 /**
  * Returns true when the provided value is a syntactically valid ISO 4217 currency code
@@ -73,18 +50,6 @@ function sanitizeCurrencyCode(currencyCode: unknown): string {
 }
 
 /**
- * Returns the number of digits after the decimal separator for a specific currency.
- * For currencies that have decimal places > 2, floor to 2 instead:
- * https://github.com/Expensify/App/issues/15878#issuecomment-1496291464
- *
- * @param currency - IOU currency
- */
-function getCurrencyDecimals(currency: string = CONST.CURRENCY.USD, currencies?: CurrencyList): number {
-    const decimals = getCurrencyList(currencies)?.[currency]?.decimals;
-    return decimals ?? CONST.DEFAULT_CURRENCY_DECIMALS;
-}
-
-/**
  * Get localized currency symbol for currency(ISO 4217) Code
  */
 function getLocalizedCurrencySymbol(locale: Locale | undefined, currencyCode: string): string | undefined {
@@ -101,12 +66,12 @@ function getLocalizedCurrencySymbol(locale: Locale | undefined, currencyCode: st
  * to match the preview and the value does not jump when edit mode opens.
  * See https://github.com/Expensify/App/pull/83127#issuecomment-4240055145
  */
-function hasSpaceBetweenSymbolAndAmount(locale: Locale | undefined, currencyCode: string): boolean {
+function hasSpaceBetweenSymbolAndAmount(locale: Locale | undefined, currencyCode: string, getCurrencyDecimalsImpl: CurrencyListActionsContextType['getCurrencyDecimals']): boolean {
     const sanitizedCurrency = sanitizeCurrencyCode(currencyCode);
     return formatToParts(locale, 0, {
         style: 'currency',
         currency: sanitizedCurrency,
-        minimumFractionDigits: getCurrencyDecimals(sanitizedCurrency),
+        minimumFractionDigits: getCurrencyDecimalsImpl(sanitizedCurrency),
         maximumFractionDigits: CONST.DEFAULT_CURRENCY_DECIMALS,
     }).some((part) => part.type === 'literal' && part.value.trim() === '');
 }
@@ -144,9 +109,7 @@ function convertToFrontendAmountAsString(amountAsInt: number | null | undefined,
 /**
  * Same as convertToDisplayString but always formats with the `en` locale. Used for building optimistic
  * report action messages, which are stored on the action in English regardless of the viewer's locale.
- * Decimals are injected (from useCurrencyListActions().getCurrencyDecimals, or the standalone
- * getCurrencyDecimals at non-React boundaries) so this function does not depend on this module's
- * Onyx fallback.
+ * Decimals are injected from useCurrencyListActions().getCurrencyDecimals, because this module does not read the currency list.
  */
 function convertToDisplayStringEnLocale(amountInCents: number, currency: string | undefined, getCurrencyDecimalsImpl: CurrencyListActionsContextType['getCurrencyDecimals']): string {
     const currencyWithFallback = sanitizeCurrencyCode(currency);
@@ -166,7 +129,7 @@ function convertToDisplayStringEnLocale(amountInCents: number, currency: string 
 
 /**
  * Given an amount in "cents", format it for the passed locale without the currency symbol. Decimals are
- * injected so this function does not depend on this module's Onyx fallback.
+ * injected because this module does not read the currency list.
  */
 function convertToDisplayStringWithoutCurrencyForLocale(
     locale: Locale | undefined,
@@ -196,7 +159,7 @@ function convertToDisplayStringWithoutCurrencyForLocale(
 /**
  * Same as convertToDisplayStringWithoutCurrency but always formats with the `en` locale, with decimals
  * injected. Used alongside convertToDisplayStringEnLocale for stored values (e.g. formula-computed
- * report titles) that must not depend on the viewer's locale or this module's Onyx fallback.
+ * report titles) that must not depend on the viewer's locale.
  */
 function convertToDisplayStringWithoutCurrencyEnLocale(
     amountInCents: number,
@@ -247,7 +210,6 @@ export {
     isValidCurrencyCode,
     sanitizeCurrencyCode,
     resetInvalidCurrencyWarningsForTesting,
-    getCurrencyDecimals,
     getLocalizedCurrencySymbol,
     hasSpaceBetweenSymbolAndAmount,
     convertToBackendAmount,

@@ -605,6 +605,8 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Kwota',
         submitter: 'Zgłaszający',
         clearField: (fieldName: string) => `Wyczyść pole ${fieldName}`,
+        merchants: 'Sprzedawcy',
+        spenders: 'Wydający',
         previousExpense: 'Poprzedni wydatek',
         nextExpense: 'Następny wydatek',
         previousReport: 'Poprzedni raport',
@@ -1406,7 +1408,6 @@ const translations: TranslationDeepObject<typeof en> = {
             over: (percentage: string) => `${percentage} powyżej`,
             under: (percentage: string) => `${percentage} poniżej`,
             versusMerchantAverage: (amount: string) => `${amount} vs średnia u tego sprzedawcy`,
-            versusMemberAverage: (amount: string) => `${amount} vs średnia tego członka`,
             versusCategoryAverage: (amount: string) => `${amount} vs średnia dla tej kategorii`,
             versusAverageDay: (amount: string) => `${amount} vs przeciętny dzień`,
             versusAverageWeek: (amount: string) => `${amount} vs przeciętny tydzień`,
@@ -1423,6 +1424,7 @@ const translations: TranslationDeepObject<typeof en> = {
             monthAverage: (count: number) => `średnia z ${count} miesięcy`,
             quarterAverage: (count: number) => `Średnia z ${count} kwartałów`,
             shareOfTotal: 'Udział w sumie',
+            versusSpenderAverage: (amount: string) => `${amount} vs średnia tego wydającego`,
         },
         generatingAIInsights: 'Generowanie podpowiedzi AI...',
         generatingAIInsightsSubtitle: 'To nie powinno zająć więcej niż minutę',
@@ -1447,6 +1449,8 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Oznaczone wydatki',
         noFlaggedExpensesInRange: 'Brak oznaczonych wydatków w tym zakresie',
+        biggestChanges: 'Największe zmiany',
+        noSpenderData: 'Brak danych o wydających w tym okresie.',
         chartEmptyState: {
             noExpenses: 'Brak wydatków',
             noTaggedExpenses: 'Brak oznaczonych wydatków',
@@ -2718,6 +2722,7 @@ const translations: TranslationDeepObject<typeof en> = {
             validateSecondaryLogin: 'Nieprawidłowy lub nieważny kod zabezpieczający. Spróbuj ponownie albo poproś o nowy kod.',
             deleteContactMethod: 'Nie udało się usunąć metody kontaktu. Skontaktuj się z Concierge, aby uzyskać pomoc.',
             setDefaultContactMethod: 'Nie udało się ustawić nowej domyślnej metody kontaktu. Skontaktuj się z Concierge, aby uzyskać pomoc.',
+            setAlertContactMethod: 'Błąd podczas aktualizowania metody kontaktu. Spróbuj ponownie.',
             addContactMethod: 'Nie udało się dodać tej metody kontaktu. Skontaktuj się z Concierge, aby uzyskać pomoc.',
             enteredMethodIsAlreadySubmitted: 'Ta metoda kontaktu już istnieje',
             passwordRequired: 'wymagane hasło.',
@@ -2725,6 +2730,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: 'Nieprawidłowa metoda kontaktu',
         },
         newContactMethod: 'Nowy sposób kontaktu',
+        yourContactMethods: 'Twoje sposoby kontaktu',
+        alerts: 'Alerty',
+        usedForNotifications: 'Używane do powiadomień',
+        usedForAlerts: `Używane do <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">pilnych alertów</a>`,
+        usedForNotificationsAndAlerts: `Używane do powiadomień i <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">pilnych alertów</a>`,
+        useForAlerts: 'Używaj do alertów',
         goBackContactMethods: 'Wróć do metod kontaktu',
         integrationServerLogin: {
             title: 'Integracje',
@@ -4239,6 +4250,12 @@ ${amount} dla ${merchant} - ${date}`,
             incorrectSecurityCode: 'Nieprawidłowy lub nieważny kod zabezpieczający. Spróbuj ponownie albo poproś o nowy kod.',
             pleaseFillTwoFactorAuth: 'Wprowadź swój kod uwierzytelniania dwuskładnikowego',
         },
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: 'Poproś o nowy kod za 1 sekundę',
+            few: `Poproś o nowy kod za ${count} sekundy`,
+            many: `Poproś o nowy kod za ${count} sekund`,
+            other: `Poproś o nowy kod za ${count} sekundy`,
+        }),
     },
     passwordForm: {
         pleaseFillOutAllFields: 'Proszę wypełnić wszystkie pola',
@@ -4814,6 +4831,9 @@ ${amount} dla ${merchant} - ${date}`,
             willClearOn: (date: string) => `Zastępca urlopowy zostanie usunięty ${date}`,
             until: (date: string) => `Do ${date}`,
             removeDelegate: 'Usuń zastępcę urlopowego',
+            unsupportedTimezone: 'Nie można ustawić daty wyczyszczenia, ponieważ strefa czasowa w profilu nie została rozpoznana. Zaktualizuj strefę czasową w Profilu i spróbuj ponownie.',
+            unsupportedMemberTimezone:
+                'Nie można ustawić daty wyczyszczenia, ponieważ strefa czasowa w profilu tego członka nie została rozpoznana. Poproś go o zaktualizowanie strefy czasowej w Profilu lub usuń datę wyczyszczenia.',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}, ukończony`,
@@ -4900,9 +4920,11 @@ ${amount} dla ${merchant} - ${date}`,
             deletePaymentBankAccount:
                 'To konto bankowe nie może zostać usunięte, ponieważ jest używane do płatności Kartą Expensify. Jeśli mimo to chcesz usunąć to konto, skontaktuj się z Concierge.',
             sameDepositAndWithdrawalAccount: 'Konta wpłat i wypłat są takie same.',
+            bsbNumber: 'Wpisz prawidłowy numer BSB, na przykład 123-456',
         },
         unlockAlreadyRequestedTitle: 'Wniosek został już złożony',
         unlockAlreadyRequestedDescription: 'Twoja prośba o odblokowanie tego konta bankowego została już wysłana. Concierge skontaktuje się z tobą, jeśli będzie potrzebne coś jeszcze.',
+        bsbNumber: 'BSB',
     },
     listField: {
         editItem: ({name}: {name: string}) => `Edytuj ${name}`,
@@ -4971,6 +4993,8 @@ ${amount} dla ${merchant} - ${date}`,
             malaysianNonResidentLimit:
                 'Osoby nierezydujące w Malezji, które mają konto bankowe w tym kraju, mogą otrzymywać maksymalnie 10 000 ringgitów malezyjskich dziennie. Płatność powyżej tego limitu może spowodować zamknięcie konta przez bank.',
         },
+        nameCheckMismatch: (nameOnAccount: string) => `Ta nazwa nie zgadza się z nazwą na koncie: ${nameOnAccount}. Popraw ją albo potwierdź ponownie, żeby mimo to użyć tych danych.`,
+        nameCheckUnmatched: 'Nie udało się dopasować tego do konta. Sprawdź to albo potwierdź ponownie, żeby mimo wszystko użyć tych danych.',
     },
     addPersonalBankAccountPage: {
         enterPassword: 'Wpisz hasło do Expensify',
@@ -7206,6 +7230,19 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             },
             syncExpensifyCardSettlements: 'Synchronizuj rozliczenia Karty Expensify',
             settlementAccount: {label: 'Rachunek rozliczeniowy Karty Expensify', description: 'Wybierz swoje konto rozliczeniowe, a my utworzymy płatność w DualEntry.'},
+            settlementStream: {
+                sync: (currency: string) => `Synchronizuj rozliczenia Karty Expensify w ${currency}`,
+                description: (currency: string) => `Każde rozliczenie w ${currency} utworzymy w DualEntry jako przelew między dwoma poniższymi kontami.`,
+                selectAccountsFirst: 'Wybierz oba konta, aby to włączyć.',
+                bankAccount: {
+                    label: (currency: string) => `Rachunek rozliczeniowy w ${currency}`,
+                    description: (currency: string) => `Wybierz rachunek bankowy w ${currency}, z którego opłacane są rozliczenia Twojej Karty Expensify.`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `Konto Karty Expensify w ${currency}`,
+                    description: (currency: string) => `Wybierz konto w ${currency}, które śledzi saldo Twojej Karty Expensify w DualEntry.`,
+                },
+            },
             syncTravelBillingSettlements: 'Synchronizuj rozliczenia Consolidated Travel Billing',
             travelBillingSettlementAccount: {
                 label: 'Konto rozliczeniowe skonsolidowanego rozliczania podróży',
@@ -10487,6 +10524,25 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             enableNewAccountsTitle: 'Włącz nowo zaimportowane konta',
             enableNewAccountsDescription: 'Nowe konta Odoo będą dostępne jako kategorie.',
             analyticPlansImport: 'Plany analityczne Odoo, które włączysz, są importowane jako tagi',
+            exportDescription: 'Skonfiguruj sposób eksportowania danych z Expensify do Odoo.',
+            exportReimbursable: {label: 'Eksportuj wydatki podlegające zwrotowi jako', values: {VENDOR_BILL: {label: 'Faktury od dostawców'}}},
+            exportDate: {
+                label: 'Data faktury od dostawcy',
+                description: 'Użyj tej daty podczas eksportowania raportów do Odoo.',
+                values: {
+                    LAST_EXPENSE: {label: 'Data ostatniego wydatku', description: 'Data ostatniego wydatku w raporcie.'},
+                    REPORT_EXPORTED: {label: 'Data eksportu', description: 'Data eksportu raportu do Odoo.'},
+                    REPORT_SUBMITTED: {label: 'Data przesłania', description: 'Data wysłania raportu do zatwierdzenia.'},
+                },
+            },
+            exportNonReimbursable: {label: 'Wyeksportuj wydatki z karty firmowej jako', values: {JOURNAL_ENTRY: {label: 'Zapisy w dzienniku'}}},
+            companyCardAccount: {label: 'Konto karty firmowej', description: 'Wybierz miejsce eksportu transakcji z kart firmowych.'},
+            noVendorsFoundDescription: 'Dodaj proszę dostawców w Odoo i zsynchronizuj połączenie ponownie',
+            noAccountsFound: 'Nie znaleziono kont',
+            noAccountsFoundDescription: 'Dodaj proszę konta w Odoo i zsynchronizuj połączenie ponownie',
+            defaultCompanyCardVendor: {
+                label: 'Domyślny dostawca karty firmowej',
+            },
         },
         zohoBooks: {
             organization: 'Organizacja Zoho Books',
@@ -10947,6 +11003,12 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         deleteReportField: ({fieldType, fieldName}: {fieldType: string; fieldName?: string}) => `usunięto pole raportu ${fieldType} „${fieldName}”`,
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `zaktualizowano „Zapobiegaj samodzielnemu zatwierdzaniu” na „${newValue === 'true' ? 'Włączone' : 'Wyłączone'}” (wcześniej „${oldValue === 'true' ? 'Włączone' : 'Wyłączone'}”)`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `ustawiono drugi termin przesyłania raportu przy przesyłaniu dwa razy w miesiącu na „${newValue}”`;
+            }
+            return `zaktualizowano drugi termin przesyłania raportu przy przesyłaniu dwa razy w miesiącu na „${newValue}” (wcześniej „${oldValue}”)`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `ustaw miesięczną datę przesyłania raportu na „${newValue}”`;
@@ -11965,6 +12027,8 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             violationsBySubmitter: 'Naruszenia przez zgłaszającego',
             travel: 'Podróże',
             trips: 'Podróże',
+            invoices: 'Faktury',
+            monthEndClose: 'Zamknięcie miesiąca',
         },
         mergeReports: {
             title: 'Połącz raporty',
@@ -14001,12 +14065,10 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
     },
     abaWithdrawalDetailsStep: {
         title: 'Jakie są dane twojego konta?',
-        bsbNumber: 'BSB',
         bankUserIdentificationNumber: 'Numer identyfikacyjny użytkownika banku',
         companyName: 'Nazwa firmy',
         includeSelfBalancingTransaction: 'Uwzględnij transakcję samobilansującą w pliku ABA',
         error: {
-            bsbNumber: 'Wpisz poprawny numer BSB, na przykład 123-456',
             bankUserIdentificationNumber: 'Wpisz prawidłowy identyfikator użytkownika banku składający się z maksymalnie 6 cyfr',
         },
     },
