@@ -17,9 +17,10 @@ import {deletePersonalCard} from '@userActions/Card';
 import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Card, CompanyCardFeed} from '@src/types/onyx';
+import type {Card, CompanyCardFeed, Report, Transaction} from '@src/types/onyx';
 import type {SavedCSVColumnLayoutData} from '@src/types/onyx/SavedCSVColumnLayout';
 
+import type * as CardSelectors from '@selectors/Card';
 import type {ComponentProps} from 'react';
 import type {ValueOf} from 'type-fest';
 
@@ -92,7 +93,10 @@ jest.mock('@pages/settings/Wallet/CardDetailsActionButtons', () => ({
 jest.mock('@pages/settings/Wallet/PersonalCardDetailsHeaderMenu', () => jest.fn(() => null));
 jest.mock('@pages/workspace/AccessOrNotFoundWrapper', () => jest.fn(({children}: {children: React.ReactNode}) => children));
 jest.mock('@pages/workspace/companyCards/utils', () => ({getExportMenuItem: () => undefined}));
-jest.mock('@selectors/Card', () => ({companyCardCustomNamesSelector: jest.fn()}));
+jest.mock('@selectors/Card', () => ({
+    companyCardCustomNamesSelector: jest.fn(),
+    cardByIdSelector: jest.requireActual<typeof CardSelectors>('@selectors/Card').cardByIdSelector,
+}));
 jest.mock('@userActions/Card', () => ({clearCardErrorField: jest.fn(), deletePersonalCard: jest.fn(), syncCard: jest.fn(), unassignCard: jest.fn()}));
 jest.mock('@userActions/CompanyCards', () => ({clearCompanyCardErrorField: jest.fn(), unassignWorkspaceCompanyCard: jest.fn(), updateWorkspaceCompanyCard: jest.fn()}));
 
@@ -100,6 +104,8 @@ type PersonalCardDetailsPageProps = ComponentProps<typeof PersonalCardDetailsPag
 type DynamicWorkspaceCompanyCardDetailsPageProps = ComponentProps<typeof DynamicWorkspaceCompanyCardDetailsPage>;
 
 const CARD_ID = '1';
+const TRANSACTION_ID = '10';
+const REPORT_ID = '20';
 const MOCK_BANK = CONST.COMPANY_CARD.FEED_BANK_NAME.MOCK_BANK;
 const QA_API_ROOT = 'https://qa.exops.io/';
 
@@ -130,12 +136,13 @@ function setUpServer({environment, storedServer, isUsingLocalWeb}: Omit<ServerRo
         isProduction: environment === CONST.ENVIRONMENT.PRODUCTION,
         isDevelopment: environment === CONST.ENVIRONMENT.DEV,
     });
-    jest.mocked(useOnyx).mockImplementation((key) => {
+    jest.mocked(useOnyx).mockImplementation((key, options) => {
         if (key === ONYXKEYS.ACTIVE_SERVER) {
             return [storedServer, {status: 'loaded'}];
         }
         if (key === ONYXKEYS.CARD_LIST) {
-            return [cardList, {status: 'loaded'}];
+            const value = options?.selector ? options.selector(cardList) : cardList;
+            return [value && typeof value === 'object' ? value : undefined, {status: 'loaded'}];
         }
         return [undefined, {status: 'loaded'}];
     });
@@ -244,15 +251,19 @@ describe('PersonalCardDetailsPage card deletion', () => {
         jest.mocked(Navigation.goBack).mockReset();
     });
 
-    it('passes the stored saved column layout to the card delete after the confirmation', async () => {
-        // Given a CSV imported personal card with a saved column layout, read through the real useOnyx so the stored values reach the page
+    it('passes the stored layout, transactions and reports to the card delete after the confirmation', async () => {
+        // Given a CSV imported personal card with a saved column layout and an expense on an open report, read through the real useOnyx so the stored values reach the page
         const savedColumnLayout = createMock<SavedCSVColumnLayoutData>({name: 'Original upload'});
+        const transaction = createMock<Transaction>({transactionID: TRANSACTION_ID, cardID: Number(CARD_ID), reportID: REPORT_ID});
+        const report = createMock<Report>({reportID: REPORT_ID});
         setUpServer({environment: CONST.ENVIRONMENT.PRODUCTION, storedServer: CONST.SERVER.PRODUCTION, isUsingLocalWeb: false});
         jest.mocked(useOnyx).mockImplementation(jest.requireActual<{default: typeof useOnyx}>('@hooks/useOnyx').default);
         await Onyx.multiSet({
             [ONYXKEYS.CARD_LIST]: {[CARD_ID]: createCard(CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD)},
             [ONYXKEYS.NVP_SAVED_CSV_COLUMN_LAYOUT_LIST]: {[CARD_ID]: savedColumnLayout},
         });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, transaction);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
         mockShowConfirmModal.mockResolvedValue({action: 'CONFIRM'});
         jest.mocked(Navigation.goBack).mockImplementation((_backToRoute, options) => {
             options?.afterTransition?.();
@@ -262,7 +273,16 @@ describe('PersonalCardDetailsPage card deletion', () => {
         // When the user deletes the card and confirms
         jest.mocked(PersonalCardDetailsHeaderMenu).mock.lastCall?.[0].onDeleteCard();
 
-        // Then the delete gets the stored saved layout, so a failed delete can put the layout back
-        await waitFor(() => expect(deletePersonalCard).toHaveBeenCalledWith(expect.objectContaining({cardID: Number(CARD_ID), savedColumnLayout})));
+        // Then the delete gets the stored layout, transactions and reports, so it can remove the card's expenses and put them back if the delete fails
+        await waitFor(() =>
+            expect(deletePersonalCard).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    cardID: Number(CARD_ID),
+                    savedColumnLayout,
+                    allTransactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`]: expect.objectContaining({transactionID: TRANSACTION_ID})},
+                    allReports: {[`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`]: expect.objectContaining({reportID: REPORT_ID})},
+                }),
+            ),
+        );
     });
 });

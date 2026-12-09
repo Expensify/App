@@ -27,10 +27,11 @@ import {clearDraftValues} from '@userActions/FormActions';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {BankAccountList} from '@src/types/onyx';
+import type {BankAccount} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
+import {bankAccountByIDSelector} from '@selectors/BankAccount';
 import React, {useEffect} from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -96,8 +97,8 @@ function getPageNamesForCompletedSteps(completedSteps: number[]): string[] {
     return completedSteps.map((step) => PAGE_NAMES.at(step - 1)).filter((name): name is string => !!name);
 }
 
-function getFirstPageName(bankAccountList?: OnyxEntry<BankAccountList>, bankAccountID?: number): string {
-    const completedSteps = bankAccountID ? getCompletedStepsForBankAccount(bankAccountList, bankAccountID) : [];
+function getFirstPageName(bankAccount: OnyxEntry<BankAccount>): string {
+    const completedSteps = getCompletedStepsForBankAccount(bankAccount);
     const skipPageNames = new Set(getPageNamesForCompletedSteps(completedSteps));
     const firstPage = PAGE_NAMES.find((name) => !skipPageNames.has(name));
     return firstPage ?? PAGE_NAME.LEGAL_NAME;
@@ -108,10 +109,10 @@ function UpdatePersonalBankAccountPage() {
     const styles = useThemeStyles();
 
     const [personalBankAccount] = useOnyx(ONYXKEYS.PERSONAL_BANK_ACCOUNT);
-    const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
 
     const shouldShowSuccess = personalBankAccount?.shouldShowSuccess ?? false;
     const bankAccountID = personalBankAccount?.bankAccountID;
+    const [bankAccount] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: bankAccountByIDSelector(bankAccountID)});
 
     // Clear PERSONAL_BANK_ACCOUNT (bankAccountID, shouldShowSuccess, updateError) when the page unmounts.
     useEffect(
@@ -129,7 +130,7 @@ function UpdatePersonalBankAccountPage() {
         Navigation.goBack(ROUTES.SETTINGS_WALLET);
     }, [bankAccountID]);
 
-    const completedSteps = bankAccountID ? getCompletedStepsForBankAccount(bankAccountList, bankAccountID) : [];
+    const completedSteps = getCompletedStepsForBankAccount(bankAccount);
 
     const exitFlow = () => {
         clearPersonalBankAccount();
@@ -153,7 +154,7 @@ function UpdatePersonalBankAccountPage() {
         // AddressStep forwards its form values via finishData so prefilled fields (e.g. auto-filled zip) aren't lost.
         const submittedAddress = finishData as SubmittedAddress | undefined;
 
-        const existingData = bankAccountList?.[String(personalBankAccount.bankAccountID)]?.accountData?.additionalData;
+        const existingData = bankAccount?.accountData?.additionalData;
         const currentAddress = getCurrentAddress(privatePersonalDetails);
 
         const legalFirstName = personalBankAccountDraft?.legalFirstName ?? privatePersonalDetails?.legalFirstName ?? existingData?.firstName ?? existingData?.legalFirstName ?? '';
@@ -222,7 +223,7 @@ function UpdatePersonalBankAccountPage() {
     }
     const skipPages = skipPageCandidates.length >= formPages.length ? [] : skipPageCandidates;
 
-    const firstPageName = getFirstPageName(bankAccountList, personalBankAccount?.bankAccountID);
+    const firstPageName = getFirstPageName(bankAccount);
     const firstNonSkippedIndex = formPages.findIndex((p) => p.pageName === firstPageName);
 
     const {CurrentPage, currentPageName, prevPage, nextPage} = useSubPage({

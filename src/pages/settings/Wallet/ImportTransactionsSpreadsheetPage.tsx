@@ -13,10 +13,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {CardList} from '@src/types/onyx';
 import type {FileObject} from '@src/types/utils/Attachment';
-
-import type {OnyxEntry} from 'react-native-onyx';
 
 import {cardByIdSelector} from '@selectors/Card';
 import {accountIDSelector} from '@selectors/Session';
@@ -30,7 +27,6 @@ function ImportTransactionsSpreadsheetPage({route}: ImportTransactionsSpreadshee
     const existingCardID = cardID ? Number(cardID) : undefined;
     const backTo = cardID ? undefined : ROUTES.SETTINGS_WALLET_IMPORT_TRANSACTIONS;
     const [savedColumnLayouts] = useOnyx(ONYXKEYS.NVP_SAVED_CSV_COLUMN_LAYOUT_LIST);
-    const cardSelector = (cardList: OnyxEntry<CardList>) => (cardID ? cardByIdSelector(String(cardID))(cardList) : undefined);
     const {setIsClosing} = useCloseImportPage();
     const showImportSpreadsheetConfirmModal = useImportSpreadsheetConfirmModal();
 
@@ -48,9 +44,10 @@ function ImportTransactionsSpreadsheetPage({route}: ImportTransactionsSpreadshee
             ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES,
         ]);
         const accountID = accountIDSelector(session) ?? CONST.DEFAULT_NUMBER_ID;
-        const existingCard = cardSelector(cardList);
         // Re-uploading to an existing card skips the settings step, so keep the configuration the card was imported with
-        const existingCardSettings = existingCardID ? getExistingCardImportSettings(existingCard, previouslySavedLayout, customCardNames?.[String(existingCardID)]) : undefined;
+        const existingCardSettings = existingCardID
+            ? getExistingCardImportSettings(cardByIdSelector(String(existingCardID))(cardList), previouslySavedLayout, customCardNames?.[String(existingCardID)])
+            : undefined;
         const settings = {...importedSpreadsheet?.importTransactionSettings, ...existingCardSettings};
         const importFinalModal = await uploadOFXStatement(file, settings, accountID, existingCardID);
         const didShowImportFinalModal = await showImportSpreadsheetConfirmModal(importFinalModal, {shouldHandleNavigationBack: false});

@@ -21,10 +21,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {CardList} from '@src/types/onyx';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
-
-import type {OnyxEntry} from 'react-native-onyx';
 
 import {cardByIdSelector} from '@selectors/Card';
 import {accountIDSelector} from '@selectors/Session';
@@ -38,7 +35,6 @@ function TransactionsImportedPage({route}: TransactionsImportedPageProps) {
     const {translate} = useLocalize();
     const [spreadsheet] = useOnyx(ONYXKEYS.IMPORTED_SPREADSHEET);
     const [savedColumnLayouts] = useOnyx(ONYXKEYS.NVP_SAVED_CSV_COLUMN_LAYOUT_LIST);
-    const cardSelector = (cardList: OnyxEntry<CardList>) => (existingCardID ? cardByIdSelector(String(existingCardID))(cardList) : undefined);
     const [isImporting, setIsImporting] = useState(false);
     const [isValidationEnabled, setIsValidationEnabled] = useState(false);
     const hasAppliedSavedMappings = useRef(false);
@@ -125,12 +121,13 @@ function TransactionsImportedPage({route}: TransactionsImportedPageProps) {
         setIsImporting(true);
         const [session, cardList, customCardNames] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.CARD_LIST, ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES]);
         const accountID = accountIDSelector(session) ?? CONST.DEFAULT_NUMBER_ID;
-        const existingCard = cardSelector(cardList);
         // If existingCardID is provided, add transactions to that card instead of creating a new one
         const cardIDNumber = existingCardID ? Number(existingCardID) : undefined;
         const previouslySavedLayout = cardIDNumber && savedColumnLayouts ? savedColumnLayouts[String(cardIDNumber)] : undefined;
         // Re-uploading a file to an existing card skips the settings step, so keep the configuration the card was imported with
-        const existingCardSettings = cardIDNumber ? getExistingCardImportSettings(existingCard, previouslySavedLayout, customCardNames?.[String(cardIDNumber)]) : undefined;
+        const existingCardSettings = cardIDNumber
+            ? getExistingCardImportSettings(cardByIdSelector(String(cardIDNumber))(cardList), previouslySavedLayout, customCardNames?.[String(cardIDNumber)])
+            : undefined;
         const importFinalModal = await importTransactionsFromCSV(spreadsheet, accountID, cardIDNumber, previouslySavedLayout, existingCardSettings);
         const didShowImportFinalModal = await showImportSpreadsheetConfirmModal(importFinalModal, {shouldHandleNavigationBack: false});
         if (!didShowImportFinalModal) {

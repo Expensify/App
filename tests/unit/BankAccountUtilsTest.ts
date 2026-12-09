@@ -999,9 +999,6 @@ describe('BankAccountUtils', () => {
     });
 
     describe('getCompletedStepsForBankAccount', () => {
-        const bankAccountID = 12345;
-        const bankAccountKey = String(bankAccountID);
-
         const fullAdditionalData = {
             firstName: 'John',
             lastName: 'Doe',
@@ -1013,95 +1010,70 @@ describe('BankAccountUtils', () => {
         };
 
         it('returns all steps when all data is present', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {accountData: {additionalData: fullAdditionalData}, bankCurrency: 'USD', bankCountry: 'US'},
-            });
-            const result = getCompletedStepsForBankAccount(bankAccountList, bankAccountID);
+            const bankAccount = createMock<BankAccount>({accountData: {additionalData: fullAdditionalData}, bankCurrency: 'USD', bankCountry: 'US'});
+            const result = getCompletedStepsForBankAccount(bankAccount);
             expect(result).toEqual([PERSONAL_INFO_STEP.NAME, PERSONAL_INFO_STEP.ADDRESS, PERSONAL_INFO_STEP.PHONE]);
         });
 
-        it('returns empty array when bank account is not found', () => {
-            const bankAccountList = {} as BankAccountList;
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([]);
-        });
-
-        it('returns empty array when bankAccountList is undefined', () => {
-            expect(getCompletedStepsForBankAccount(undefined, bankAccountID)).toEqual([]);
+        it('returns empty array when the bank account is undefined', () => {
+            expect(getCompletedStepsForBankAccount(undefined)).toEqual([]);
         });
 
         it('returns only NAME step when only name fields are present', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {accountData: {additionalData: {firstName: 'John', lastName: 'Doe'}}, bankCurrency: 'USD', bankCountry: 'US'},
-            });
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([PERSONAL_INFO_STEP.NAME]);
+            const bankAccount = createMock<BankAccount>({accountData: {additionalData: {firstName: 'John', lastName: 'Doe'}}, bankCurrency: 'USD', bankCountry: 'US'});
+            expect(getCompletedStepsForBankAccount(bankAccount)).toEqual([PERSONAL_INFO_STEP.NAME]);
         });
 
         it('returns only ADDRESS step when only address fields are present', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {
-                    accountData: {additionalData: {addressStreet: '123 Main St', addressCity: 'New York', addressState: 'NY', addressZipCode: '10001'}},
-                    bankCurrency: 'USD',
-                    bankCountry: 'US',
-                },
+            const bankAccount = createMock<BankAccount>({
+                accountData: {additionalData: {addressStreet: '123 Main St', addressCity: 'New York', addressState: 'NY', addressZipCode: '10001'}},
+                bankCurrency: 'USD',
+                bankCountry: 'US',
             });
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([PERSONAL_INFO_STEP.ADDRESS]);
+            expect(getCompletedStepsForBankAccount(bankAccount)).toEqual([PERSONAL_INFO_STEP.ADDRESS]);
         });
 
         it('returns only PHONE step when only phone is present', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {accountData: {additionalData: {companyPhone: '+15551234567'}}, bankCurrency: 'USD', bankCountry: 'US'},
-            });
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([PERSONAL_INFO_STEP.PHONE]);
+            const bankAccount = createMock<BankAccount>({accountData: {additionalData: {companyPhone: '+15551234567'}}, bankCurrency: 'USD', bankCountry: 'US'});
+            expect(getCompletedStepsForBankAccount(bankAccount)).toEqual([PERSONAL_INFO_STEP.PHONE]);
         });
 
         it('returns empty array when accountData has no additionalData', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {accountData: {}, bankCurrency: 'USD', bankCountry: 'US'},
-            });
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([]);
+            const bankAccount = createMock<BankAccount>({accountData: {}, bankCurrency: 'USD', bankCountry: 'US'});
+            expect(getCompletedStepsForBankAccount(bankAccount)).toEqual([]);
         });
 
         it('does not include NAME when only firstName is present (lastName missing)', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {accountData: {additionalData: {firstName: 'John'}}, bankCurrency: 'USD', bankCountry: 'US'},
-            });
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([]);
+            const bankAccount = createMock<BankAccount>({accountData: {additionalData: {firstName: 'John'}}, bankCurrency: 'USD', bankCountry: 'US'});
+            expect(getCompletedStepsForBankAccount(bankAccount)).toEqual([]);
         });
 
         it('returns multiple steps when some groups are complete', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {
-                    accountData: {additionalData: {firstName: 'John', lastName: 'Doe', companyPhone: '+15551234567'}},
-                    bankCurrency: 'USD',
-                    bankCountry: 'US',
-                },
+            const bankAccount = createMock<BankAccount>({
+                accountData: {additionalData: {firstName: 'John', lastName: 'Doe', companyPhone: '+15551234567'}},
+                bankCurrency: 'USD',
+                bankCountry: 'US',
             });
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([PERSONAL_INFO_STEP.NAME, PERSONAL_INFO_STEP.PHONE]);
+            expect(getCompletedStepsForBankAccount(bankAccount)).toEqual([PERSONAL_INFO_STEP.NAME, PERSONAL_INFO_STEP.PHONE]);
         });
 
         it('does not include ADDRESS when one address field is missing', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {
-                    accountData: {additionalData: {addressStreet: '123 Main St', addressCity: 'New York', addressState: 'NY'}},
-                    bankCurrency: 'USD',
-                    bankCountry: 'US',
-                },
+            const bankAccount = createMock<BankAccount>({
+                accountData: {additionalData: {addressStreet: '123 Main St', addressCity: 'New York', addressState: 'NY'}},
+                bankCurrency: 'USD',
+                bankCountry: 'US',
             });
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([]);
+            expect(getCompletedStepsForBankAccount(bankAccount)).toEqual([]);
         });
 
         it('includes NAME step when only NewDot legalFirstName/legalLastName are present', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {accountData: {additionalData: {legalFirstName: 'John', legalLastName: 'Doe'}}, bankCurrency: 'USD', bankCountry: 'US'},
-            });
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([PERSONAL_INFO_STEP.NAME]);
+            const bankAccount = createMock<BankAccount>({accountData: {additionalData: {legalFirstName: 'John', legalLastName: 'Doe'}}, bankCurrency: 'USD', bankCountry: 'US'});
+            expect(getCompletedStepsForBankAccount(bankAccount)).toEqual([PERSONAL_INFO_STEP.NAME]);
         });
 
         it('does not include NAME when only legalFirstName is present (legalLastName missing)', () => {
-            const bankAccountList = createMock<BankAccountList>({
-                [bankAccountKey]: {accountData: {additionalData: {legalFirstName: 'John'}}, bankCurrency: 'USD', bankCountry: 'US'},
-            });
-            expect(getCompletedStepsForBankAccount(bankAccountList, bankAccountID)).toEqual([]);
+            const bankAccount = createMock<BankAccount>({accountData: {additionalData: {legalFirstName: 'John'}}, bankCurrency: 'USD', bankCountry: 'US'});
+            expect(getCompletedStepsForBankAccount(bankAccount)).toEqual([]);
         });
     });
 

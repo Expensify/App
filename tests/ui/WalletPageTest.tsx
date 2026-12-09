@@ -1,6 +1,11 @@
-import {act, render} from '@testing-library/react-native';
+import {act, render, screen} from '@testing-library/react-native';
 
+import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
+import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import type {OfflineWithFeedbackProps} from '@components/OfflineWithFeedback';
+
+import Navigation from '@navigation/Navigation';
 
 import PaymentMethodList from '@pages/settings/Wallet/PaymentMethodList';
 import WalletPage from '@pages/settings/Wallet/WalletPage';
@@ -16,8 +21,11 @@ import type * as ReportModule from '@userActions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {AccountData, BankAccountList, Card, LastPaymentMethod, PolicyMemberBankAccounts} from '@src/types/onyx';
+import ROUTES from '@src/ROUTES';
+import type {AccountData, BankAccountList, Card, LastPaymentMethod, PolicyMemberBankAccounts, Report, Transaction} from '@src/types/onyx';
 import type {SavedCSVColumnLayoutData} from '@src/types/onyx/SavedCSVColumnLayout';
+
+import type {GestureResponderEvent} from 'react-native';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -26,7 +34,9 @@ import createMock from '../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@components/Header/composed/HeaderCentralPane', () => jest.fn(() => null));
-jest.mock('@components/KYCWall', () => jest.fn(() => null));
+jest.mock('@components/KYCWall', () =>
+    jest.fn(({children}: {children: (triggerKYCFlow: () => void, buttonRef: {current: null}) => React.ReactNode}) => children(jest.fn(), {current: null})),
+);
 jest.mock('@components/MenuItem', () => ({Row: jest.fn(() => null), Icon: jest.fn(() => null), Content: jest.fn(() => null), Title: jest.fn(() => null)}));
 jest.mock('@components/MenuItem/presets/MenuItemSectionRoot', () => jest.fn(() => null));
 jest.mock('@components/ScreenWrapper', () => jest.fn(({children}: {children: React.ReactNode}) => children));
@@ -56,6 +66,9 @@ const OTHER_LOCKED_BANK_ACCOUNT_ID = 222;
 const DEFAULT_BANK_ACCOUNT_ID = 333;
 const SECOND_BANK_ACCOUNT_ID = 444;
 const CARD_ID = 555;
+const ERROR_TIMESTAMP = 1700000000000;
+const PERSONAL_CARD_ID = 556;
+const OTHER_PERSONAL_CARD_ID = 557;
 const CONCIERGE_REPORT_ID = '8765';
 const PERSONAL_POLICY_ID = 'personalPolicy42';
 const INTRO_SELECTED = {choice: CONST.ONBOARDING_CHOICES.PERSONAL_SPEND};
@@ -66,6 +79,8 @@ const POLICY_MEMBER_BANK_ACCOUNTS_KEY = `${ONYXKEYS.COLLECTION.POLICY_MEMBER_BAN
 const CURRENT_MEMBER_ID = 'member1';
 const POLICY_MEMBER_BANK_ACCOUNTS: PolicyMemberBankAccounts = {[CURRENT_MEMBER_ID]: {hasBankAccount: true, bankAccountLastFour: '4321'}};
 const SAVED_COLUMN_LAYOUT = createMock<SavedCSVColumnLayoutData>({name: 'Original upload', flipAmountSign: true});
+const TRANSACTION_ID = '777';
+const REPORT_ID = '888';
 const VBA_UNLOCK_REQUESTED_KEY = `${ONYXKEYS.COLLECTION.NVP_LOCKED_VBA_UNLOCK_REQUESTED}${LOCKED_BANK_ACCOUNT_ID}` as const;
 
 function createBankAccountData(bankAccountID: number, state: AccountData['state']): AccountData {
@@ -226,15 +241,108 @@ describe('WalletPage event handlers', () => {
     });
 
     describe('imported card menu', () => {
-        it('sends the stored saved column layout to the card delete after the confirmation', async () => {
-            // Given a CSV imported card with a stored saved column layout
+        it('sends the stored layout, transactions and reports to the card delete after the confirmation', async () => {
+            // Given a CSV imported card with a stored saved column layout and an expense on an open report
             await Onyx.set(ONYXKEYS.NVP_SAVED_CSV_COLUMN_LAYOUT_LIST, {[CARD_ID]: SAVED_COLUMN_LAYOUT});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, createMock<Transaction>({transactionID: TRANSACTION_ID, cardID: CARD_ID, reportID: REPORT_ID}));
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, createMock<Report>({reportID: REPORT_ID}));
 
             // When the user picks "delete" in the card menu and confirms
             await deleteImportedCardAfterConfirming();
 
-            // Then the stored layout still reaches the delete, so a failed delete can put the layout back
-            expect(deletePersonalCard).toHaveBeenCalledWith(expect.objectContaining({cardID: CARD_ID, savedColumnLayout: SAVED_COLUMN_LAYOUT}));
+            // Then the delete gets the stored layout, transactions and reports, so it can remove the card's expenses and put them back if the delete fails
+            expect(deletePersonalCard).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    cardID: CARD_ID,
+                    savedColumnLayout: SAVED_COLUMN_LAYOUT,
+                    allTransactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`]: expect.objectContaining({transactionID: TRANSACTION_ID})},
+                    allReports: {[`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`]: expect.objectContaining({reportID: REPORT_ID})},
+                }),
+            );
+        });
+    });
+
+    describe('enable wallet', () => {
+        it('opens the enable payments flow when the stored account is validated', async () => {
+            // Given a validated account whose wallet is not enabled yet, with the payment methods already loaded
+            const navigate = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+            await Onyx.multiSet({[ONYXKEYS.ACCOUNT]: {validated: true}, [ONYXKEYS.IS_LOADING_PAYMENT_METHODS]: false});
+            await renderWalletPage();
+
+            // When the user presses "Enable wallet"
+            const enableWalletButton = jest.mocked(MenuItemSectionRoot).mock.calls.findLast(([props]) => props.sentryLabel === CONST.SENTRY_LABEL.SETTINGS_WALLET.ENABLE_WALLET)?.[0];
+            await act(async () => {
+                await enableWalletButton?.onPress?.(createMock<GestureResponderEvent>({}));
+            });
+
+            // Then the enable payments flow opens instead of the account verification
+            expect(navigate).toHaveBeenCalledWith(ROUTES.SETTINGS_ENABLE_PAYMENTS.getRoute());
+            navigate.mockRestore();
+        });
+    });
+
+    describe('add personal card', () => {
+        it('opens the upgrade page when the stored card list already has two bank linked personal cards', async () => {
+            // Given two bank linked personal cards and no paid workspace, which is the free plan limit
+            const navigate = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+            await Onyx.set(ONYXKEYS.CARD_LIST, {
+                [PERSONAL_CARD_ID]: createMock<Card>({cardID: PERSONAL_CARD_ID, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE, cardName: 'Personal 1'}),
+                [OTHER_PERSONAL_CARD_ID]: createMock<Card>({cardID: OTHER_PERSONAL_CARD_ID, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE, cardName: 'Personal 2'}),
+            });
+            await renderWalletPage();
+
+            // When the user presses "Add personal card"
+            const addPersonalCardButton = jest.mocked(MenuItemSectionRoot).mock.calls.findLast(([props]) => props.sentryLabel === CONST.SENTRY_LABEL.SETTINGS_WALLET.ADD_PERSONAL_CARD)?.[0];
+            await act(async () => {
+                await addPersonalCardButton?.onPress?.(createMock<GestureResponderEvent>({}));
+            });
+
+            // Then the upgrade page opens instead of the add card flow
+            expect(navigate).toHaveBeenCalledWith(ROUTES.SETTINGS_WALLET_PERSONAL_CARD_UPGRADE);
+            expect(navigate).not.toHaveBeenCalledWith(ROUTES.SETTINGS_WALLET_PERSONAL_CARD_ADD_NEW);
+            navigate.mockRestore();
+        });
+    });
+
+    describe('wallet terms errors', () => {
+        it('shows the stored wallet terms errors on the activated wallet row', async () => {
+            // Given an activated wallet whose terms acceptance failed
+            const errors = {[ERROR_TIMESTAMP]: 'Could not accept the terms'};
+            await Onyx.multiSet({
+                [ONYXKEYS.USER_WALLET]: {walletLinkedAccountID: DEFAULT_BANK_ACCOUNT_ID, tierName: CONST.WALLET.TIER_NAME.GOLD},
+                [ONYXKEYS.WALLET_TERMS]: {errors},
+                [ONYXKEYS.IS_LOADING_PAYMENT_METHODS]: false,
+            });
+
+            // When the Wallet page renders
+            await renderWalletPage();
+
+            // Then the wallet row shows those errors so the user knows the terms were not accepted
+            const walletRowErrors = screen.UNSAFE_queryAllByType(OfflineWithFeedback).map(({props}: {props: OfflineWithFeedbackProps}) => props.errors);
+            expect(walletRowErrors).toContainEqual(errors);
+        });
+    });
+
+    describe('assigned cards', () => {
+        it('hides the add company cards row once a card is assigned', async () => {
+            // Given a Wallet with no assigned card, which offers to add company cards
+            const hasAddCompanyCardsRow = () =>
+                screen
+                    .UNSAFE_queryAllByType(MenuItemSectionRoot)
+                    .some(({props}: {props: Parameters<typeof MenuItemSectionRoot>[0]}) =>
+                        Object.values(CONST.SENTRY_LABEL.SETTINGS_WALLET.ADD_COMPANY_CARDS).some((label) => label === props.sentryLabel),
+                    );
+            await renderWalletPage();
+            expect(hasAddCompanyCardsRow()).toBe(true);
+
+            // When an open company card is assigned
+            await Onyx.set(ONYXKEYS.CARD_LIST, {
+                [CARD_ID]: createMock<Card>({cardID: CARD_ID, state: CONST.EXPENSIFY_CARD.STATE.OPEN, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA, domainName: 'expensify-policy1.exfy'}),
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the Wallet re-renders without the add company cards row, because it now lists that card
+            expect(hasAddCompanyCardsRow()).toBe(false);
         });
     });
 });
