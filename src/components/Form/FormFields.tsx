@@ -5,20 +5,16 @@
 import formSpacingStyles from '@styles/formSpacing';
 
 import type {ReactNode} from 'react';
-import type {StyleProp, ViewStyle} from 'react-native';
 
 import React from 'react';
 import {View} from 'react-native';
 
 type FormFieldsProps = {
     children: ReactNode;
-
-    /** Applied after the field gap. Use it for spacing around the group, not between its fields */
-    style?: StyleProp<ViewStyle>;
 };
 
-function FormFields({children, style}: FormFieldsProps) {
-    return <View style={[formSpacingStyles.fieldGap, style]}>{children}</View>;
+function FormFields({children}: FormFieldsProps) {
+    return <View style={formSpacingStyles.fieldGap}>{children}</View>;
 }
 
 export default FormFields;
