@@ -1,18 +1,25 @@
 import CONST from '@src/CONST';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 
+import type {WriteCommand} from './API/types';
+
 import {WRITE_COMMANDS} from './API/types';
 
-// Chat activity and reconnecting. None of them adds, removes or edits a row in any search except a chat search.
+// None of them changes on the server what an expense search returns.
 // Attachments are left out, because a file in an expense's thread makes that expense match has:attachment.
-const WRITES_OUTSIDE_NON_CHAT_RESULTS = new Set<string>([WRITE_COMMANDS.READ_NEWEST_ACTION, WRITE_COMMANDS.ADD_COMMENT, WRITE_COMMANDS.ADD_EMOJI_REACTION, WRITE_COMMANDS.RECONNECT_APP]);
+const EXPENSE_SEARCH_SKIPPABLE_WRITES = new Set<WriteCommand>([
+    WRITE_COMMANDS.READ_NEWEST_ACTION,
+    WRITE_COMMANDS.ADD_COMMENT,
+    WRITE_COMMANDS.ADD_EMOJI_REACTION,
+    WRITE_COMMANDS.RECONNECT_APP,
+]);
 
-/** Whether a Search of this type could be sent while this write is still queued, because the write cannot change its results. */
+/** Whether a Search of this type can be sent while this write is still queued */
 function canSearchSkipWrite(searchType: SearchDataTypes, command: string): boolean {
-    if (searchType === CONST.SEARCH.DATA_TYPES.CHAT) {
+    if (searchType !== CONST.SEARCH.DATA_TYPES.EXPENSE) {
         return false;
     }
-    return WRITES_OUTSIDE_NON_CHAT_RESULTS.has(command);
+    return EXPENSE_SEARCH_SKIPPABLE_WRITES.has(command as WriteCommand);
 }
 
 export default canSearchSkipWrite;

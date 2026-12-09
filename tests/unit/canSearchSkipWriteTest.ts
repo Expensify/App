@@ -20,6 +20,18 @@ describe('canSearchSkipWrite', () => {
         expect(canSearchSkipWrite(CONST.SEARCH.DATA_TYPES.CHAT, command)).toBe(false);
     });
 
+    it.each([CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, CONST.SEARCH.DATA_TYPES.INVOICE, CONST.SEARCH.DATA_TYPES.TASK, CONST.SEARCH.DATA_TYPES.TRIP])(
+        'does not let a %s search skip any write',
+        (searchType) => {
+            // Given the chat and reconnect writes, which nobody has checked against this type's results (a task is a chat thread)
+            // When a search of this type checks them
+            // Then it waits for every one
+            for (const command of CHAT_AND_RECONNECT_WRITES) {
+                expect(canSearchSkipWrite(searchType, command)).toBe(false);
+            }
+        },
+    );
+
     it.each([WRITE_COMMANDS.ADD_ATTACHMENT, WRITE_COMMANDS.ADD_TEXT_AND_ATTACHMENT])('does not let an expense search skip %s', (command) => {
         // Given a file added to a chat, which makes the expense of that thread match has:attachment
         // When an expense search checks it
