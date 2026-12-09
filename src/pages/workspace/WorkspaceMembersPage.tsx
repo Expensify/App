@@ -868,6 +868,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
                         ref={tableRef}
                         members={data}
                         policy={policy}
+                        rulesCollection={rulesCollection}
                         canSelectMembers={canWriteMembers}
                         selectedKeys={selectedEmployees}
                         shouldShowCustomField1Column={shouldShowCustomField1Column}
