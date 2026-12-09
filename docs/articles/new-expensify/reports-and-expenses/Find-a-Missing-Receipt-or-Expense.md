@@ -33,7 +33,7 @@ To narrow your results, select **Filters** and add more criteria. To start over,
 
 If you know which expense you added the receipt to, open it and check the comments. If you’re unsure where you uploaded it, search for attachments you added.
 
-![]({{site.url}}/assets/images/spend_filters_describe-your-search.png){:width="100%"}
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend > Expenses**.
 2. Select **Filters** and set **Type** to **Chat**, **Has** to **Attachment**, and **From** to your name.
 3. Select **Apply** and review the matching attachments for your receipt.
 
