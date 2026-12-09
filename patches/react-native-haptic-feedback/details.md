@@ -16,4 +16,4 @@
   
 - Upstream PR/issue: https://github.com/mkuczera/react-native-haptic-feedback/pull/171
 - E/App issue: https://github.com/Expensify/App/issues/96908
-- PR introducing patch: 🛑 TODO
+- PR introducing patch: https://github.com/Expensify/App/pull/109439
