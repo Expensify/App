@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Window background for Samsung One UI 4, which draws the splash logo at twice its size. Optional. -->
+    <attr name="bootSplashSamsungOneUI4Background" format="reference" />
+</resources>

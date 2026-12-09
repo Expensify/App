@@ -64,6 +64,7 @@
         <item name="android:enforceNavigationBarContrast">false</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/bootsplash_logo</item>
         <item name="windowSplashScreenBackground">@color/bootsplash_background</item>
+        <item name="bootSplashSamsungOneUI4Background">@drawable/bootsplash_samsung_oneui_4</item>
     </style>
 
 </resources>

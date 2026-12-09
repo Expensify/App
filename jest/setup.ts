@@ -197,6 +197,10 @@ jest.mock('../modules/background-task/src/NativeReactNativeBackgroundTask', () =
     onBackgroundTaskExecution: jest.fn(),
 }));
 
+jest.mock('../modules/bootsplash/src/NativeBootSplash', () => ({
+    hide: jest.fn().mockResolvedValue(undefined),
+}));
+
 jest.mock('../modules/hybrid-app/src/NativeReactNativeHybridApp', () => ({
     isHybridApp: jest.fn(),
     closeReactNativeApp: jest.fn(),

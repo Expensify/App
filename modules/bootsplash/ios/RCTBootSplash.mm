@@ -1,13 +1,7 @@
 #import "RCTBootSplash.h"
 
-#if __has_include("DeviceIntegrityChecks.h")
-#import "DeviceIntegrityChecks.h"
-#define DIC_SHOULD_BLOCK_SPLASH dic_should_block_splash()
-#else
-#define DIC_SHOULD_BLOCK_SPLASH false
-#endif
-
 #import <QuartzCore/QuartzCore.h>
+#import <RNBootSplashSpec/RNBootSplashSpec.h>
 #import <React/RCTSurfaceHostingProxyRootView.h>
 #import <React/RCTUtils.h>
 
@@ -21,6 +15,14 @@ static UIView *_rootView = nil;
 static UIView *_loadingView = nil;
 static BOOL _isHiding = NO;
 static NSMutableArray<RCTPromiseResolveBlock> *_resolveQueue = [[NSMutableArray alloc] init];
+static BOOL (^_shouldBlockHide)(void) = nil;
+
+static BOOL shouldBlockHide(void) {
+  return _shouldBlockHide != nil && _shouldBlockHide();
+}
+
+@interface RCTBootSplash () <NativeBootSplashSpec>
+@end
 
 @implementation RCTBootSplash
 
@@ -32,6 +34,10 @@ RCT_EXPORT_MODULE();
 
 + (BOOL)requiresMainQueueSetup {
   return NO;
+}
+
++ (void)setShouldBlockHide:(BOOL (^)(void))block {
+  _shouldBlockHide = [block copy];
 }
 
 + (BOOL)isInitialized {
@@ -96,7 +102,7 @@ RCT_EXPORT_MODULE();
 + (void)onJavaScriptDidFailToLoad {
   [[NSNotificationCenter defaultCenter] removeObserver:self];
 
-  if (!DIC_SHOULD_BLOCK_SPLASH) {
+  if (!shouldBlockHide()) {
     [self hideWithExit:RCTBootSplashExitNone];
   }
 }
@@ -114,7 +120,7 @@ RCT_EXPORT_MODULE();
 }
 
 + (void)hideWithExit:(RCTBootSplashExit)exit {
-  if (DIC_SHOULD_BLOCK_SPLASH || RCTRunningInAppExtension() || _loadingView == nil) {
+  if (shouldBlockHide() || RCTRunningInAppExtension() || _loadingView == nil) {
     return [self resolvePendingPromises];
   }
 
@@ -183,15 +189,20 @@ RCT_EXPORT_MODULE();
   [CATransaction commit];
 }
 
-RCT_EXPORT_METHOD(hide:(RCTPromiseResolveBlock)resolve
-                  reject:(RCTPromiseRejectBlock)reject) {
-  if (DIC_SHOULD_BLOCK_SPLASH) {
+- (void)hide:(RCTPromiseResolveBlock)resolve
+      reject:(RCTPromiseRejectBlock)reject {
+  if (shouldBlockHide()) {
     reject(@"JAILBREAK_DETECTED", @"BootSplash blocked on jailbroken device", nil);
     return;
   }
 
   [_resolveQueue addObject:resolve];
   [RCTBootSplash hideWithExit:RCTBootSplashExitShrinkLogo];
+}
+
+- (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:
+    (const facebook::react::ObjCTurboModule::InitParams &)params {
+  return std::make_shared<facebook::react::NativeBootSplashSpecJSI>(params);
 }
 
 @end

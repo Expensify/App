@@ -1,4 +1,4 @@
-package com.expensify.chat.bootsplash;
+package com.expensify.bootsplash;
 
 import android.app.Dialog;
 import android.content.Context;
@@ -7,7 +7,9 @@ import android.graphics.PixelFormat;
 import android.graphics.drawable.AnimatedVectorDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.os.Bundle;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -15,11 +17,12 @@ import android.view.WindowManager.LayoutParams;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import androidx.annotation.NonNull;
-import com.expensify.chat.R;
+import java.lang.reflect.Field;
 
 public class BootSplashDialog extends Dialog {
 
   private boolean mIsExiting = false;
+  private boolean mUsesSamsungOneUI4Background = false;
 
   public BootSplashDialog(@NonNull Context context, int themeResId) {
     super(context, themeResId);
@@ -41,8 +44,10 @@ public class BootSplashDialog extends Dialog {
       // Lets the exit animation fade to the app underneath. Changing the format later recreates the surface.
       window.setFormat(PixelFormat.TRANSLUCENT);
 
-      if (BootSplashModule.isSamsungOneUI4()) {
-        window.setBackgroundDrawableResource(R.drawable.bootsplash_samsung_oneui_4);
+      final TypedValue samsungOneUI4Background = new TypedValue();
+      if (isSamsungOneUI4() && getContext().getTheme().resolveAttribute(R.attr.bootSplashSamsungOneUI4Background, samsungOneUI4Background, true)) {
+        window.setBackgroundDrawableResource(samsungOneUI4Background.resourceId);
+        mUsesSamsungOneUI4Background = true;
       }
     }
 
@@ -75,7 +80,7 @@ public class BootSplashDialog extends Dialog {
     backgroundView.setImageDrawable(background);
 
     // The Samsung OneUI 4 window background draws the logo at half size.
-    final int logoSize = BootSplashModule.isSamsungOneUI4() ? logo.getIntrinsicWidth() / 2 : logo.getIntrinsicWidth();
+    final int logoSize = mUsesSamsungOneUI4Background ? logo.getIntrinsicWidth() / 2 : logo.getIntrinsicWidth();
     final ImageView logoView = new ImageView(context);
     logoView.setImageDrawable(logo);
 
@@ -96,5 +101,16 @@ public class BootSplashDialog extends Dialog {
     });
     background.start();
     logo.start();
+  }
+
+  // From https://stackoverflow.com/a/61062773
+  private static boolean isSamsungOneUI4() {
+    try {
+      final Field field = Build.VERSION.class.getDeclaredField("SEM_PLATFORM_INT");
+      final int version = (field.getInt(null) - 90000) / 10000;
+      return version == 4;
+    } catch (Exception ignored) {
+      return false;
+    }
   }
 }
