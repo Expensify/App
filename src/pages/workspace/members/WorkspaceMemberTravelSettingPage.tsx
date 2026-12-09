@@ -45,9 +45,12 @@ function WorkspaceMemberTravelSettingPage({policy, route}: WorkspaceMemberTravel
     const [memberLoginFromDetails] = usePersonalDetail(accountID, loginSelector);
     const memberLogin = memberLoginFromDetails ?? getMemberLoginByAccountID(policy, accountID);
     const member = {email: memberLogin, accountID};
-    // The server doesn't know an accountID the app generated from the member's login, which a direct link can still hold after the invite syncs.
+    // The server doesn't know an accountID the app generated for an invite, which a direct link can still hold after the invite syncs. Requiring the login from personal
+    // details also covers an invite sent to a secondary login, where the policy lookup returns the primary login the accountID wasn't generated from.
     const canChangeTravelSetting =
-        canChangeMemberTravelAccess(policy, policy?.employeeList?.[memberLogin], isBetaEnabled(CONST.BETAS.TRAVEL_MEMBER_ACCESS)) && !isAccountIDGeneratedFromLogin(accountID, memberLogin);
+        canChangeMemberTravelAccess(policy, policy?.employeeList?.[memberLogin], isBetaEnabled(CONST.BETAS.TRAVEL_MEMBER_ACCESS)) &&
+        !!memberLoginFromDetails &&
+        !isAccountIDGeneratedFromLogin(accountID, memberLogin);
     const canUseTravel = canMemberUseTravel(policy, memberLogin);
 
     const navigateBackToDetails = () => {
