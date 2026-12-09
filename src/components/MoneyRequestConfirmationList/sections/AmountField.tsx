@@ -156,8 +156,11 @@ function AmountField({
     const transactionAmount = shouldShowEmptyAmount ? '' : convertToFrontendAmountAsString(amount, decimals);
 
     // The field keeps its own value while mounted, so an amount saved from another page, like bulk edit, has to be pushed into it.
+    // The amount the user typed comes back formatted ("43" as "43.00"), so equal numbers are left as typed.
     const syncAmountFromDraft = useEffectEvent(() => {
-        if (isAmountInputFocused || transactionAmount === amountFormRef.current?.getNumber()) {
+        const fieldAmount = amountFormRef.current?.getNumber() ?? '';
+        const isSameAmount = transactionAmount === '' || fieldAmount === '' ? transactionAmount === fieldAmount : Number(transactionAmount) === Number(fieldAmount);
+        if (isAmountInputFocused || isSameAmount) {
             return;
         }
         amountFormRef.current?.updateNumber(transactionAmount);
