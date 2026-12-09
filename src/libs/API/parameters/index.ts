@@ -160,6 +160,10 @@ export type {default as UpdateOdooSubsidiaryParams} from './UpdateOdooSubsidiary
 export type {default as UpdateOdooEnableNewCategoriesParams} from './UpdateOdooEnableNewCategoriesParams';
 export type {default as UpdateOdooFieldMappingParams} from './UpdateOdooFieldMappingParams';
 export type {default as UpdateOdooSyncTaxRatesParams} from './UpdateOdooSyncTaxRatesParams';
+export type {default as UpdateOdooExporterParams} from './UpdateOdooExporterParams';
+export type {default as UpdateOdooExportDateParams} from './UpdateOdooExportDateParams';
+export type {default as UpdateOdooDefaultVendorParams} from './UpdateOdooDefaultVendorParams';
+export type {default as UpdateOdooCreditCardAccountParams} from './UpdateOdooCreditCardAccountParams';
 export type {default as SyncPolicyToCountParams} from './SyncPolicyToCountParams';
 export type {default as UpdateCountEnableNewCategoriesParams} from './UpdateCountEnableNewCategoriesParams';
 export type {default as UpdateCountFieldMappingParams} from './UpdateCountFieldMappingParams';

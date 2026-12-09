@@ -2486,6 +2486,10 @@ const SENTRY_LABEL = {
                 ENABLE_NEW_ACCOUNTS_SWITCH: 'WorkspaceAccountingOdoo-EnableNewAccountsSwitch',
                 ANALYTIC_PLAN_SWITCH: 'WorkspaceAccountingOdoo-AnalyticPlanSwitch',
                 TAX_RATES_SWITCH: 'WorkspaceAccountingOdoo-TaxRatesSwitch',
+                PREFERRED_EXPORTER: 'WorkspaceAccountingOdoo-PreferredExporter',
+                EXPORT_DATE: 'WorkspaceAccountingOdoo-ExportDate',
+                DEFAULT_COMPANY_CARD_VENDOR: 'WorkspaceAccountingOdoo-DefaultCompanyCardVendor',
+                COMPANY_CARD_ACCOUNT: 'WorkspaceAccountingOdoo-CompanyCardAccount',
             },
             DIGITS: {
                 ACCOUNTS_SWITCH: 'WorkspaceAccountingDigits-AccountsSwitch',
