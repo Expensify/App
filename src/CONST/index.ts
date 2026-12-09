@@ -1,3 +1,4 @@
+// Temporary verification of C+ draft PR review routing.
 import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 
 import {
