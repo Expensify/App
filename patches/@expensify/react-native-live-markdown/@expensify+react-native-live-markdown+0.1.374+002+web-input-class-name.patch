@@ -1,0 +1,114 @@
+diff --git a/node_modules/@expensify/react-native-live-markdown/lib/commonjs/MarkdownTextInput.web.js b/node_modules/@expensify/react-native-live-markdown/lib/commonjs/MarkdownTextInput.web.js
+index 0cfd509..f204471 100644
+--- a/node_modules/@expensify/react-native-live-markdown/lib/commonjs/MarkdownTextInput.web.js
++++ b/node_modules/@expensify/react-native-live-markdown/lib/commonjs/MarkdownTextInput.web.js
+@@ -65,7 +65,8 @@ const MarkdownTextInput = /*#__PURE__*/_react.default.forwardRef(({
+   onTouchStart,
+   maxLength,
+   addAuthTokenToImageURLCallback,
+-  imagePreviewAuthRequiredURLs
++  imagePreviewAuthRequiredURLs,
++  className: additionalClassName
+ }, ref) => {
+   if (parser === undefined) {
+     throw new Error('[react-native-live-markdown] `parser` is undefined');
+@@ -76,7 +77,7 @@ const MarkdownTextInput = /*#__PURE__*/_react.default.forwardRef(({
+   const divRef = (0, _react.useRef)(null);
+   const currentlyFocusedField = (0, _react.useRef)(null);
+   const contentSelection = (0, _react.useRef)(null);
+-  const className = `react-native-live-markdown-input-${multiline ? 'multiline' : 'singleline'}`;
++  const className = [`react-native-live-markdown-input-${multiline ? 'multiline' : 'singleline'}`, additionalClassName].filter(Boolean).join(' ');
+   const history = (0, _react.useRef)(null);
+   const dimensions = (0, _react.useRef)(null);
+   const pasteContent = (0, _react.useRef)(null);
+diff --git a/node_modules/@expensify/react-native-live-markdown/lib/module/MarkdownTextInput.web.js b/node_modules/@expensify/react-native-live-markdown/lib/module/MarkdownTextInput.web.js
+index 9066dad..9355de1 100644
+--- a/node_modules/@expensify/react-native-live-markdown/lib/module/MarkdownTextInput.web.js
++++ b/node_modules/@expensify/react-native-live-markdown/lib/module/MarkdownTextInput.web.js
+@@ -57,7 +57,8 @@ const MarkdownTextInput = /*#__PURE__*/React.forwardRef(({
+   onTouchStart,
+   maxLength,
+   addAuthTokenToImageURLCallback,
+-  imagePreviewAuthRequiredURLs
++  imagePreviewAuthRequiredURLs,
++  className: additionalClassName
+ }, ref) => {
+   if (parser === undefined) {
+     throw new Error('[react-native-live-markdown] `parser` is undefined');
+@@ -68,7 +69,7 @@ const MarkdownTextInput = /*#__PURE__*/React.forwardRef(({
+   const divRef = useRef(null);
+   const currentlyFocusedField = useRef(null);
+   const contentSelection = useRef(null);
+-  const className = `react-native-live-markdown-input-${multiline ? 'multiline' : 'singleline'}`;
++  const className = [`react-native-live-markdown-input-${multiline ? 'multiline' : 'singleline'}`, additionalClassName].filter(Boolean).join(' ');
+   const history = useRef(null);
+   const dimensions = useRef(null);
+   const pasteContent = useRef(null);
+diff --git a/node_modules/@expensify/react-native-live-markdown/lib/typescript/src/MarkdownTextInput.d.ts b/node_modules/@expensify/react-native-live-markdown/lib/typescript/src/MarkdownTextInput.d.ts
+index 42c85e3..8997f17 100644
+--- a/node_modules/@expensify/react-native-live-markdown/lib/typescript/src/MarkdownTextInput.d.ts
++++ b/node_modules/@expensify/react-native-live-markdown/lib/typescript/src/MarkdownTextInput.d.ts
+@@ -9,6 +9,8 @@ interface MarkdownTextInputProps extends TextInputProps, InlineImagesInputProps
+     markdownStyle?: PartialMarkdownStyle;
+     formatSelection?: (text: string, selectionStart: number, selectionEnd: number, formatCommand: string) => FormatSelectionResult;
+     parser: ParserWorklet;
++    /** Web only. Extra CSS class names for the editable element, added after the input's own class. Ignored on native. */
++    className?: string;
+ }
+ type FormatSelectionResult = {
+     updatedText: string;
+diff --git a/node_modules/@expensify/react-native-live-markdown/lib/typescript/src/MarkdownTextInput.web.d.ts b/node_modules/@expensify/react-native-live-markdown/lib/typescript/src/MarkdownTextInput.web.d.ts
+index a6e41ca..aa5e233 100644
+--- a/node_modules/@expensify/react-native-live-markdown/lib/typescript/src/MarkdownTextInput.web.d.ts
++++ b/node_modules/@expensify/react-native-live-markdown/lib/typescript/src/MarkdownTextInput.web.d.ts
+@@ -12,6 +12,7 @@ interface MarkdownTextInputProps extends TextInputProps, InlineImagesInputProps
+     onClick?: (e: MouseEvent<HTMLDivElement>) => void;
+     dir?: string;
+     disabled?: boolean;
++    className?: string;
+ }
+ interface MarkdownNativeEvent extends Event {
+     inputType?: string;
+diff --git a/node_modules/@expensify/react-native-live-markdown/src/MarkdownTextInput.tsx b/node_modules/@expensify/react-native-live-markdown/src/MarkdownTextInput.tsx
+index b128fed..e95c3b7 100644
+--- a/node_modules/@expensify/react-native-live-markdown/src/MarkdownTextInput.tsx
++++ b/node_modules/@expensify/react-native-live-markdown/src/MarkdownTextInput.tsx
+@@ -14,6 +14,9 @@ interface MarkdownTextInputProps extends TextInputProps, InlineImagesInputProps
+   markdownStyle?: PartialMarkdownStyle;
+   formatSelection?: (text: string, selectionStart: number, selectionEnd: number, formatCommand: string) => FormatSelectionResult;
+   parser: ParserWorklet;
++
++  /** Web only. Extra CSS class names for the editable element, added after the input's own class. Ignored on native. */
++  className?: string;
+ }
+ 
+ type FormatSelectionResult = {
+diff --git a/node_modules/@expensify/react-native-live-markdown/src/MarkdownTextInput.web.tsx b/node_modules/@expensify/react-native-live-markdown/src/MarkdownTextInput.web.tsx
+index f67dd94..97764a4 100644
+--- a/node_modules/@expensify/react-native-live-markdown/src/MarkdownTextInput.web.tsx
++++ b/node_modules/@expensify/react-native-live-markdown/src/MarkdownTextInput.web.tsx
+@@ -35,6 +35,7 @@ interface MarkdownTextInputProps extends TextInputProps, InlineImagesInputProps
+   onClick?: (e: MouseEvent<HTMLDivElement>) => void;
+   dir?: string;
+   disabled?: boolean;
++  className?: string;
+ }
+ 
+ interface MarkdownNativeEvent extends Event {
+@@ -124,6 +125,7 @@ const MarkdownTextInput: MarkdownTextInputComponent = React.forwardRef<MarkdownT
+       maxLength,
+       addAuthTokenToImageURLCallback,
+       imagePreviewAuthRequiredURLs,
++      className: additionalClassName,
+     },
+     ref,
+   ) => {
+@@ -137,7 +139,7 @@ const MarkdownTextInput: MarkdownTextInputComponent = React.forwardRef<MarkdownT
+     const divRef = useRef<MarkdownTextInputElement | null>(null);
+     const currentlyFocusedField = useRef<HTMLDivElement | null>(null);
+     const contentSelection = useRef<Selection | null>(null);
+-    const className = `react-native-live-markdown-input-${multiline ? 'multiline' : 'singleline'}`;
++    const className = [`react-native-live-markdown-input-${multiline ? 'multiline' : 'singleline'}`, additionalClassName].filter(Boolean).join(' ');
+     const history = useRef<InputHistory | null>(null);
+     const dimensions = useRef<Dimensions | null>(null);
+     const pasteContent = useRef<string | null>(null);
