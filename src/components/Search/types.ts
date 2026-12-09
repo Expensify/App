@@ -282,7 +282,7 @@ type SearchResultsActionsValue = {
 type SearchSelectionContextValue = {
     currentSelectedTransactionReportID: string | undefined;
     selectedTransactions: SelectedTransactions;
-    /** Loaded transactions explicitly excluded from an all-matching selection. */
+    /** Loaded transactions explicitly excluded from an all-matching selection, or from a header check that still stands for rows not loaded yet. */
     excludedTransactions: SelectedTransactions;
     selectedTransactionIDs: string[];
     selectedReports: SelectedReports[];
@@ -318,6 +318,8 @@ type SearchSelectionActionsValue = {
      * `reconciledExcludedTransactions` refreshes or prunes exclusions when the underlying search data changes.
      * `deselectedWithoutEntry` names keys deselected while they had no entry of their own, such as a group excluded whole,
      * which the previous/next diff cannot see leave.
+     * `excludedFromGroupClaims` names rows unchecked without Select all from a header check that still stands for rows not loaded yet,
+     * which only an exclusion can take out of it. They stay excluded while that check stands and the row stays unchecked.
      */
     applySelection: (
         updater: (previousSelectedTransactions: SelectedTransactions, previousSelection: PreviousSelectionSlices) => SelectedTransactions,
@@ -328,6 +330,7 @@ type SearchSelectionActionsValue = {
             shouldClearAllMatchingSelectionWhenEmpty?: boolean;
             reconciledExcludedTransactions?: SelectedTransactions;
             deselectedWithoutEntry?: SelectedTransactions;
+            excludedFromGroupClaims?: SelectedTransactions;
         },
     ) => void;
     /** Read on demand without subscribing, so a handler can anchor from the live selection without re-rendering every row */

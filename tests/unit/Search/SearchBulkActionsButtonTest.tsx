@@ -260,6 +260,21 @@ describe('SearchBulkActionsButton all-matching count', () => {
         expect(getBarProps()).toEqual({selectedCount: 693, isSelectedCountLoading: false});
     });
 
+    it('takes a row unchecked from a header check that still stands for the rows not loaded off the whole group', () => {
+        // Given a 692-expense group checked through its header with two rows loaded, then one of those rows unchecked
+        const groupKey = `${CONST.SEARCH.GROUP_PREFIX}2026_10_07`;
+        mockAreAllMatchingItemsSelected = false;
+        mockSearchData = {[groupKey]: {count: 692, total: 12990, currency: CONST.CURRENCY.USD}};
+        mockSelectedTransactions = {tx1: {...makeTransaction(), groupKey, isSelectedViaGroup: true}};
+        mockExcludedTransactions = {tx2: {...makeTransaction(), groupKey, isSelectedViaGroup: true}};
+
+        // When the bar shows that selection
+        render(<SearchBulkActionsButton queryJSON={queryJSON} />);
+
+        // Then it counts the whole group less that row, as an export sends it
+        expect(getBarProps()).toEqual({selectedCount: 691, isSelectedCountLoading: false});
+    });
+
     it('subtracts one expense for a row excluded from Select all after its group was checked through the header', () => {
         // Given Select all with one row unchecked, which still carries the claim of the header that checked it
         const groupKey = `${CONST.SEARCH.GROUP_PREFIX}2026_10_07`;

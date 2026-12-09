@@ -25,7 +25,7 @@ import {deepEqual} from 'fast-equals';
 
 import type {OpenGroupKeys} from './hooks/useOpenGroupsRegistry';
 import type {SearchListItem, TransactionGroupListItemType, TransactionListItemType, TransactionReportGroupListItemType} from './SearchList/ListItem/types';
-import type {OtherGroupCheck, SearchData, SelectedReports, SelectedTransactionInfo, SelectedTransactions} from './types';
+import type {OtherGroupCheck, SearchData, SearchQueryJSON, SelectedReports, SelectedTransactionInfo, SelectedTransactions} from './types';
 
 /**
  * Group-by snapshot rows carry the total number of transactions in the group. That total can be larger than the
@@ -74,6 +74,13 @@ function getRemainingSearchGroupCount(groupCount: number | undefined, loadedChil
     }
     const pendingDeleteLoadedCount = Math.max(loadedChildrenCount - loadedSelectableCount, 0);
     return Math.max(groupCount - pendingDeleteLoadedCount, 0);
+}
+
+/** Whether a group holds rows that have not loaded yet, leaving out the loaded rows being deleted, which the count still holds. */
+function hasUnloadedGroupRows(groupCount: number | undefined, loadedRows: TransactionListItemType[]): boolean {
+    const loadedSelectableCount = loadedRows.filter((row) => !isTransactionPendingDelete(row)).length;
+    const remainingGroupCount = getRemainingSearchGroupCount(groupCount, loadedRows.length, loadedSelectableCount);
+    return remainingGroupCount !== undefined && remainingGroupCount > loadedSelectableCount;
 }
 
 function areLoadedRowsSelected(selectedTransactions: SelectedTransactions, loadedRows: TransactionListItemType[]): boolean {
@@ -629,6 +636,120 @@ function mergeRowsIntoPartlyLoadedGroups(
         };
     }
     return merged;
+}
+
+/** Whether a group's header check stands for any row, either through the rows it checked or through the group's own entry. */
+function isGroupClaimStanding(selectedTransactions: SelectedTransactions, groupKey: string, groupClaims: ReadonlyMap<string, GroupClaim>): boolean {
+    return groupClaims.has(groupKey) || !!selectedTransactions[groupKey]?.isSelected;
+}
+
+/**
+ * Without Select all, an exclusion takes a row out of a header check that still stands for the rows not loaded yet. Only such exclusions are kept, so one goes
+ * once its check ends or its row is checked again. Returns the given exclusions when every one is kept.
+ */
+function getExclusionsOfStandingGroupClaims(excludedTransactions: SelectedTransactions, selectedTransactions: SelectedTransactions): SelectedTransactions {
+    if (isEmptyObject(excludedTransactions)) {
+        return excludedTransactions;
+    }
+    const groupClaims = getGroupClaims(selectedTransactions);
+    const keptExclusions: SelectedTransactions = {};
+    let hasDroppedExclusion = false;
+    for (const [key, transaction] of Object.entries(excludedTransactions)) {
+        const isStillExcluded =
+            !selectedTransactions[key]?.isSelected &&
+            !!transaction.groupKey &&
+            isGroupEntry(transaction.groupKey) &&
+            isGroupClaimStanding(selectedTransactions, transaction.groupKey, groupClaims);
+        if (isStillExcluded) {
+            keptExclusions[key] = transaction;
+        } else {
+            hasDroppedExclusion = true;
+        }
+    }
+    return hasDroppedExclusion ? keptExclusions : excludedTransactions;
+}
+
+/**
+ * The rows taken out of a header check that the merged selection holds as one entry for the whole group. The entry is worth the group's count and total,
+ * so these rows come off both. Under Select all there is no such entry, and the exclusions come off the server's figures instead.
+ */
+function getRowsExcludedFromGroupClaims(mergedSelection: SelectedTransactions, excludedTransactions: SelectedTransactions, areAllMatchingItemsSelected: boolean): SelectedTransactions {
+    const rows: SelectedTransactions = {};
+    if (areAllMatchingItemsSelected) {
+        return rows;
+    }
+    for (const [key, transaction] of Object.entries(excludedTransactions)) {
+        const groupKey = transaction.groupKey;
+        if (!isGroupEntry(key) && !!groupKey && isGroupEntry(groupKey) && !!mergedSelection[groupKey]?.isSelected && !mergedSelection[key]?.isSelected) {
+            rows[key] = transaction;
+        }
+    }
+    return rows;
+}
+
+function isGroupSelection(key: string, transaction: SelectedTransactions[string]): boolean {
+    // Where groups share expenses, a row can be checked through another group's header while stored under a group it was checked in on its own
+    return key.startsWith(CONST.SEARCH.GROUP_PREFIX) || (!!transaction.isSelectedViaGroup && !!transaction.groupKey) || !!transaction.otherGroupChecks;
+}
+
+/**
+ * How a selection made without Select all on a grouped search has to be exported.
+ *
+ * Selecting a group stores its loaded children with isSelectedViaGroup. The group key is only stored when no children are loaded.
+ * Use isGroupSelection rather than the key prefix so exports include every item matching the group filter.
+ *
+ * `transactionIDList` drops the rows covered by that filter and keeps the rows the user ticked individually
+ * alongside them. `excludedTransactionIDList` holds the rows unchecked inside a group whose header check still stands for the rows not loaded yet.
+ */
+function getGroupExportScope(
+    queryJSON: SearchQueryJSON | undefined,
+    selectedTransactions: SelectedTransactions,
+    excludedTransactions: SelectedTransactions,
+): {isGroupExport: boolean; transactionIDList: string[]; excludedTransactionIDList: string[]} {
+    const selectedTransactionsKeys = Object.keys(selectedTransactions);
+    const isGroupExport = !!queryJSON?.groupBy && Object.entries(selectedTransactions).some(([key, transaction]) => isGroupSelection(key, transaction));
+    return {
+        isGroupExport,
+        transactionIDList: isGroupExport ? selectedTransactionsKeys.filter((key) => !isGroupSelection(key, selectedTransactions[key])) : selectedTransactionsKeys,
+        excludedTransactionIDList: Object.keys(getRowsExcludedFromGroupClaims(selectedTransactions, excludedTransactions, false)),
+    };
+}
+
+type RowToggleWithinGroupClaimParams = {
+    /** The clicked row's own key */
+    rowKey: string;
+
+    /** The group the clicked row belongs to */
+    groupKey: string | undefined;
+
+    /** How many rows the group holds, loaded or not */
+    groupCount: number | undefined;
+
+    /** The group's rows as loaded, including any being deleted */
+    loadedRows: TransactionListItemType[];
+
+    selectedTransactions: SelectedTransactions;
+
+    excludedTransactions: SelectedTransactions;
+};
+
+/**
+ * Whether a row click goes through the header check of a group that still has rows to load. Only that check can name the rows not loaded yet,
+ * so unchecking a row it covers takes the row out of it as an exclusion, rather than ending it, and checking that row again gives it the check back.
+ * A group with every row loaded doesn't need this, since its rows can all be selected one by one.
+ */
+function isRowToggledWithinGroupClaim({rowKey, groupKey, groupCount, loadedRows, selectedTransactions, excludedTransactions}: RowToggleWithinGroupClaimParams): boolean {
+    if (!groupKey || !isGroupEntry(groupKey)) {
+        return false;
+    }
+    const rowEntry = selectedTransactions[rowKey];
+    if (!rowEntry?.isSelected) {
+        return excludedTransactions[rowKey]?.groupKey === groupKey && isGroupClaimStanding(selectedTransactions, groupKey, getGroupClaims(selectedTransactions));
+    }
+    if (getClaimedGroupKey(rowEntry) !== groupKey || !!rowEntry.isEntireGroupSelected) {
+        return false;
+    }
+    return hasUnloadedGroupRows(groupCount, loadedRows);
 }
 
 type PrepareTransactionsListParams = {
@@ -1301,7 +1422,13 @@ export {
     getClaimedGroupCountField,
     getSelectedRowKeysByGroupKey,
     getRemainingSearchGroupCount,
+    hasUnloadedGroupRows,
     getRowsCheckedInExcludedGroups,
+    getRowsExcludedFromGroupClaims,
+    getExclusionsOfStandingGroupClaims,
+    isGroupSelection,
+    getGroupExportScope,
+    isRowToggledWithinGroupClaim,
     mergeRowsIntoPartlyLoadedGroups,
     stampGroupCoverageFlags,
 };

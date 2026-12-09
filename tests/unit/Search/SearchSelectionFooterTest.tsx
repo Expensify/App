@@ -183,6 +183,14 @@ function buildSelectedGroup(groupAmount: number, totalsByBreakdown: Partial<Reco
     return {...buildSelectedTransaction(CONST.CURRENCY.USD, CONST.CURRENCY.USD, groupAmount), groupTotalsByBreakdown: totalsByBreakdown};
 }
 
+/** Picks a currency in the footer's currency selector, the way the user does. */
+async function chooseFooterCurrency(currency: string) {
+    await act(async () => {
+        mockCapturedFooterProps.current?.onCurrencyChange?.(currency);
+        await waitForBatchedUpdates();
+    });
+}
+
 function buildSelectedReport(reportID: string, total: number): SelectedReports {
     return {
         reportID,
@@ -362,6 +370,69 @@ describe('SearchSelectionFooter', () => {
         expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 693, total: 13090, currency: CONST.CURRENCY.USD}));
     });
 
+    describe('a row unchecked from a header check that still stands for the rows not loaded', () => {
+        const groupKey = `${CONST.SEARCH.GROUP_PREFIX}2026_10_07`;
+
+        beforeEach(() => {
+            // A 692-expense group checked through its header with two rows loaded, then one of those rows unchecked
+            mockCurrentSearchResults.current = {data: {[groupKey]: {count: 692, total: 12990, currency: CONST.CURRENCY.USD}}};
+            mockSelectedTransactions.current = {transaction1: {...buildSelectedTransaction(CONST.CURRENCY.USD), groupKey, isSelectedViaGroup: true}};
+            mockExcludedTransactions.current = {
+                transaction2: {
+                    ...buildSelectedTransaction(CONST.CURRENCY.USD),
+                    groupKey,
+                    isSelectedViaGroup: true,
+                    transaction: {...createRandomTransaction(2), transactionID: 'transaction2'},
+                },
+            };
+        });
+
+        it('takes the row off the whole group in the count and the total', async () => {
+            // Given the selection above
+
+            // When the footer shows it
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 694, 13020)} />);
+            await waitForBatchedUpdates();
+
+            // Then the group counts and totals less that row, as an export sends it
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 691, total: 12890, currency: CONST.CURRENCY.USD}));
+        });
+
+        it('takes the row off a total converted to another currency', async () => {
+            // Given converted figures for the group and the row, each matching its source
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {
+                groups: {[groupKey]: {[CONST.CURRENCY.EUR]: -25980}},
+                transactions: {transaction2: {[CONST.CURRENCY.EUR]: -200}},
+                sources: {groups: {[groupKey]: {[CONST.CURRENCY.EUR]: -12990}}, transactions: {transaction2: {[CONST.CURRENCY.EUR]: -100}}},
+            });
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 694, 13020)} />);
+            await waitForBatchedUpdates();
+
+            // When the footer is switched to that currency
+            await chooseFooterCurrency(CONST.CURRENCY.EUR);
+
+            // Then the row's converted amount comes off the group's converted total
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 691, total: 25780, currency: CONST.CURRENCY.EUR}));
+        });
+
+        it('converts the row as well before showing a converted total', async () => {
+            // Given a converted figure for the group, but none yet for the row
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {
+                groups: {[groupKey]: {[CONST.CURRENCY.EUR]: -25980}},
+                sources: {groups: {[groupKey]: {[CONST.CURRENCY.EUR]: -12990}}},
+            });
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 694, 13020)} />);
+            await waitForBatchedUpdates();
+
+            // When the footer is switched to that currency
+            await chooseFooterCurrency(CONST.CURRENCY.EUR);
+
+            // Then the row's conversion is requested, and the footer stays on the default currency until it arrives
+            expect(getFooterConvertedAmounts).toHaveBeenCalledWith(expect.objectContaining({targetCurrency: CONST.CURRENCY.EUR, transactionIDList: 'transaction2'}));
+            expect(mockCapturedFooterProps.current?.currency).toBe(CONST.CURRENCY.USD);
+        });
+    });
+
     it('subtracts one expense for a row excluded from Select all after its group was checked through the header', async () => {
         // Given Select all with one row unchecked, which still carries the claim of the header that checked it
         const groupKey = `${CONST.SEARCH.GROUP_PREFIX}2026_10_07`;
@@ -391,13 +462,6 @@ describe('SearchSelectionFooter', () => {
             };
             mockAreAllMatchingItemsSelected.current = true;
         });
-
-        async function chooseFooterCurrency(currency: string) {
-            await act(async () => {
-                mockCapturedFooterProps.current?.onCurrencyChange?.(currency);
-                await waitForBatchedUpdates();
-            });
-        }
 
         it('counts and totals the row alongside the expenses still selected', async () => {
             // Given the selection above
