@@ -250,9 +250,9 @@ describe('PolicyInlineEdit', () => {
             );
         });
 
-        it.each(['10', '10.0001'])('rejects %s because it is not below the rate amount', (newAmount) => {
+        it.each(['10.0001', '11'])('rejects %s because it is more than the rate amount', (newAmount) => {
             // Given a rate of ten currency units
-            // When the edit is equal to or greater than that rate
+            // When the edit is greater than that rate
             const rejection = updateDistanceTaxClaimableValueInline(translate, '1', customUnit, rate, newAmount);
 
             // Then the page receives the details form error and no request is written

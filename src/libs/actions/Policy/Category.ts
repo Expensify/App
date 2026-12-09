@@ -39,8 +39,9 @@ import fileDownload from '@libs/fileDownload';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import Log from '@libs/Log';
 import enhanceParameters from '@libs/Network/enhanceParameters';
-import {hasEnabledOptions} from '@libs/OptionsListUtils';
-import {goBackWhenEnableFeature, removePendingFieldsFromCustomUnit} from '@libs/PolicyUtils';
+import {isOptionEnabled} from '@libs/OptionsListUtils';
+// eslint-disable-next-line no-restricted-imports - required categories only apply to Collect and Control, which are the paid group plans
+import {goBackWhenEnableFeature, isPaidGroupPolicy, removePendingFieldsFromCustomUnit} from '@libs/PolicyUtils';
 import {pushTransactionAutoSelectionsOnyxData, pushTransactionViolationsOnyxData} from '@libs/ReportUtils';
 
 import type {OnboardingTaskCompletionOnyxData} from '@userActions/Task';
@@ -238,20 +239,28 @@ function setWorkspaceCategoryEnabled({
     reviewWorkspaceSettingsTaskData = {},
 }: SetWorkspaceCategoryEnabledParams) {
     const policyID = policyData.policy?.id;
-    const policyCategoriesOptimisticData = {
-        ...Object.keys(categoriesToUpdate).reduce<PolicyCategories>((acc, key) => {
-            acc[key] = {
-                ...categoriesToUpdate[key],
-                errors: null,
-                pendingFields: {
-                    enabled: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                },
-                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-            };
-
-            return acc;
-        }, {}),
-    };
+    const policyCategoriesOptimisticData: PolicyCategories = {};
+    const policyCategoriesSuccessData: PartialDeep<PolicyCategories> = {};
+    const policyCategoriesFailureData: PartialDeep<PolicyCategories> = {};
+    for (const [categoryName, categoryUpdate] of Object.entries(categoriesToUpdate)) {
+        policyCategoriesOptimisticData[categoryName] = {
+            ...categoryUpdate,
+            errors: null,
+            pendingFields: {enabled: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+        };
+        policyCategoriesSuccessData[categoryName] = {
+            errors: null,
+            pendingFields: {enabled: null},
+            pendingAction: null,
+        };
+        policyCategoriesFailureData[categoryName] = {
+            enabled: policyData.categories[categoryName]?.enabled,
+            errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.categories.updateFailureMessage'),
+            pendingFields: {enabled: null},
+            pendingAction: null,
+        };
+    }
 
     const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES> = {
         optimisticData: [
@@ -265,39 +274,14 @@ function setWorkspaceCategoryEnabled({
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`,
-                value: {
-                    ...Object.keys(categoriesToUpdate).reduce<PartialDeep<PolicyCategories>>((acc, key) => {
-                        acc[key] = {
-                            errors: null,
-                            pendingFields: {
-                                enabled: null,
-                            },
-                            pendingAction: null,
-                        };
-
-                        return acc;
-                    }, {}),
-                },
+                value: policyCategoriesSuccessData,
             },
         ],
         failureData: [
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`,
-                value: {
-                    ...Object.keys(categoriesToUpdate).reduce<PolicyCategories>((acc, key) => {
-                        acc[key] = {
-                            ...policyData.categories[key],
-                            errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.categories.updateFailureMessage'),
-                            pendingFields: {
-                                enabled: null,
-                            },
-                            pendingAction: null,
-                        };
-
-                        return acc;
-                    }, {}),
-                },
+                value: policyCategoriesFailureData,
             },
         ],
     };
@@ -329,7 +313,7 @@ function setWorkspaceCategoryEnabled({
 
     const parameters: SetWorkspaceCategoriesEnabledParams = {
         policyID,
-        categories: JSON.stringify(Object.keys(categoriesToUpdate).map((key) => categoriesToUpdate[key])),
+        categories: JSON.stringify(Object.values(categoriesToUpdate)),
         completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
@@ -1177,8 +1161,12 @@ function setWorkspaceRequiresCategory(
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
 ) {
     const policyID = policyData.policy?.id;
+
+    // Required categories are a rule, so the backend turns Rules on for a Collect or Control workspace when categories become required
+    const shouldEnableRules = requiresCategory && isPaidGroupPolicy(policyData.policy) && policyData.policy?.areRulesEnabled !== true;
     const policyOptimisticData: Partial<Policy> = {
         requiresCategory,
+        ...(shouldEnableRules ? {areRulesEnabled: true} : {}),
         errors: {
             requiresCategory: null,
         },
@@ -1215,6 +1203,7 @@ function setWorkspaceRequiresCategory(
                 key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
                 value: {
                     requiresCategory: !requiresCategory,
+                    ...(shouldEnableRules ? {areRulesEnabled: policyData.policy?.areRulesEnabled ?? null} : {}),
                     errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.categories.updateFailureMessage'),
                     pendingFields: {
                         requiresCategory: null,
@@ -1396,9 +1385,9 @@ function deleteWorkspaceCategories(
         return acc;
     }, {});
 
-    const shouldDisableRequiresCategory = !hasEnabledOptions(
-        Object.values(policyData.categories).filter((category) => !categoryNamesToDelete.includes(category.name) && category.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE),
-    );
+    // Use a Set so the membership check is O(1) per category instead of scanning the selection each time.
+    const categoryNamesToDeleteSet = new Set(categoryNamesToDelete);
+    const shouldDisableRequiresCategory = !Object.values(policyData.categories).some((category) => !categoryNamesToDeleteSet.has(category.name) && isOptionEnabled(category));
     const optimisticPolicyData: Partial<Policy> = shouldDisableRequiresCategory
         ? {
               requiresCategory: false,
@@ -1465,7 +1454,7 @@ function enablePolicyCategories(policyData: PolicyData, enabled: boolean, isVend
     const policyID = policyData.policy?.id;
     const policyUpdate: Partial<Policy> = {
         areCategoriesEnabled: enabled,
-        requiresCategory: enabled,
+        ...(!enabled ? {requiresCategory: false} : {}),
         pendingFields: {
             areCategoriesEnabled: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
         },
@@ -1519,7 +1508,7 @@ function enablePolicyCategories(policyData: PolicyData, enabled: boolean, isVend
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
                 value: {
-                    requiresCategory: !enabled,
+                    ...(!enabled ? {requiresCategory: policyData.policy?.requiresCategory ?? null} : {}),
                     areCategoriesEnabled: !enabled,
                     pendingFields: {
                         areCategoriesEnabled: null,

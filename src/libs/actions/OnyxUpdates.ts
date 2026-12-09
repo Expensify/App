@@ -3,6 +3,7 @@ import Log from '@libs/Log';
 import Pusher from '@libs/Pusher';
 import PusherUtils from '@libs/PusherUtils';
 import reconcileFailureDataWithServerErrors from '@libs/reconcileFailureDataWithServerErrors';
+import {endOperation, startOperation} from '@libs/telemetry/frameDrops/frameDropTimeline';
 import {logReceiptRolledBack} from '@libs/telemetry/ReceiptObservability';
 import {trackExpenseApiError} from '@libs/telemetry/trackExpenseCreationError';
 
@@ -10,7 +11,7 @@ import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {AnyOnyxUpdatesFromServer, OnyxUpdateEvent, OnyxUpdatesFromServer, Request} from '@src/types/onyx';
-import type {AnyOnyxUpdate} from '@src/types/onyx/Request';
+import type {AnyOnyxUpdate, AnyRequest} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
@@ -192,7 +193,9 @@ function applyHTTPSOnyxUpdates<TKey extends OnyxKey>(
 }
 
 function applyPusherOnyxUpdates<TKey extends OnyxKey>(updates: Array<OnyxUpdateEvent<TKey>>, lastUpdateID: number) {
+    let frameDropOperationID: number | undefined;
     pusherEventsPromise = pusherEventsPromise.then(() => {
+        frameDropOperationID = startOperation(CONST.TELEMETRY.FRAME_DROPS.OPERATION_PUSHER);
         Log.info('[OnyxUpdateManager] Applying pusher update', false, {lastUpdateID});
     });
 
@@ -205,6 +208,10 @@ function applyPusherOnyxUpdates<TKey extends OnyxKey>(updates: Array<OnyxUpdateE
             notifySearchOfTransactionWrites(updates.flatMap((update) => (update.eventType === Pusher.TYPE.MULTIPLE_EVENT_TYPE.ONYX_API_UPDATE ? update.data : [])));
         });
     const applyPromise = hasServerClear ? appliedPromise.finally(() => signOutFromOldDotAfterServerClear(CONST.ONYX_UPDATE_TYPES.PUSHER)) : appliedPromise;
+
+    // Attached to applyPromise itself, so the operation ends before the caller's continuations run.
+    const endFrameDropOperation = () => endOperation(frameDropOperationID);
+    applyPromise.then(endFrameDropOperation, endFrameDropOperation);
 
     pusherEventsPromise = applyPromise.catch(() => {});
 
@@ -229,6 +236,11 @@ function applyAirshipOnyxUpdates<TKey extends OnyxKey>(updates: Array<OnyxUpdate
     airshipEventsPromise = applyPromise.catch(() => {});
 
     return applyPromise;
+}
+
+/** Whether the request carries local Onyx data that still has to be applied when the client already has its response's server data */
+function hasRequestOnyxData(request: Pick<AnyRequest, 'successData' | 'failureData' | 'finallyData'> | undefined): boolean {
+    return !!request && (!isEmptyObject(request.successData) || !isEmptyObject(request.failureData) || !isEmptyObject(request.finallyData));
 }
 
 /**
@@ -271,12 +283,7 @@ function apply<TKey extends OnyxKey>({lastUpdateID, previousUpdateID, type, requ
 
         // In this case, we're already received the OnyxUpdate included in the response, so we don't need to apply it again.
         // However, we do need to apply the successData and failureData from the request
-        if (
-            type === CONST.ONYX_UPDATE_TYPES.HTTPS &&
-            request &&
-            response &&
-            (!isEmptyObject(request.successData) || !isEmptyObject(request.failureData) || !isEmptyObject(request.finallyData))
-        ) {
+        if (type === CONST.ONYX_UPDATE_TYPES.HTTPS && request && response && hasRequestOnyxData(request)) {
             Log.info('[OnyxUpdateManager] Applying success or failure data from request without onyxData from response');
 
             // We use a spread here instead of delete because we don't want to change the response for other middlewares
@@ -457,7 +464,7 @@ function doesClientNeedToBeUpdated({previousUpdateID, clientLastUpdateID, update
     return false;
 }
 
-export {apply, doesClientNeedToBeUpdated, getEffectiveLastUpdateID, getPersistedLastUpdateID, saveUpdateInformation};
+export {apply, doesClientNeedToBeUpdated, getEffectiveLastUpdateID, getPersistedLastUpdateID, hasRequestOnyxData, saveUpdateInformation};
 /** @public Read only through `jest.requireActual` in tests, which knip cannot see. Remove this tag together with the last such call. */
 export {applyHTTPSOnyxUpdates as INTERNAL_DO_NOT_USE_applyHTTPSOnyxUpdates};
 export type {DoesClientNeedToBeUpdatedParams as ManualOnyxUpdateCheckIds};

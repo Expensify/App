@@ -1,4 +1,5 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
+import ChartTooltipPortalHost from '@components/Charts/components/ChartTooltipPortalHost';
 import useShouldUseFlatNavigationBar from '@components/Navigation/FlatNavigationBar/useShouldUseFlatNavigationBar';
 import {useSearchSidebarContentOffsetStyle} from '@components/Navigation/SearchSidebarCollapseStore';
 import ReceiptScanDropZone from '@components/ReceiptScanDropZone';
@@ -16,6 +17,7 @@ import type {SearchParams, SearchQueryJSON} from '@components/Search/types';
 
 import useEndSubmitNavigationSpans from '@hooks/useEndSubmitNavigationSpans';
 import usePrevious from '@hooks/usePrevious';
+import useRecordScrollForFrameDrops from '@hooks/useRecordScrollForFrameDrops';
 import useSearchLoadingState from '@hooks/useSearchLoadingState';
 import useSearchShouldCalculateTotals from '@hooks/useSearchShouldCalculateTotals';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -91,8 +93,10 @@ function SearchPageWide({
     const {saveScrollOffset} = useContext(ScrollOffsetContext);
 
     const endSubmitNavigationSpans = useEndSubmitNavigationSpans({requireLayout: false});
+    const recordScrollForFrameDrops = useRecordScrollForFrameDrops();
 
     const scrollHandler = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+        recordScrollForFrameDrops();
         if (!e.nativeEvent.contentOffset.y) {
             return;
         }
@@ -137,7 +141,7 @@ function SearchPageWide({
                                     searchResults={searchResults}
                                     onSort={onSortPressedCallback}
                                 />
-                                <View style={styles.flex1}>
+                                <ChartTooltipPortalHost style={styles.flex1}>
                                     <SearchResultsSwap
                                         hash={contentQueryJSON.hash}
                                         shouldWaitForResults={!shouldShowLoadingSkeleton}
@@ -168,7 +172,7 @@ function SearchPageWide({
                                     {!!searchOverlayContent && <View style={[StyleSheet.absoluteFill, styles.appBG]}>{searchOverlayContent}</View>}
                                     {/* Floats over the bottom of the list, which already ends above SearchSelectionFooter. */}
                                     <SearchBulkActionsBarWide queryJSON={queryJSON} />
-                                </View>
+                                </ChartTooltipPortalHost>
                                 <SearchSelectionFooter searchResults={searchResults} />
                             </>
                         )}
