@@ -1,4 +1,4 @@
-import Text from '@components/Text';
+import TextWithTooltip from '@components/TextWithTooltip';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -21,14 +21,15 @@ function HeaderTitleText({children, style, numberOfLines = 2}: HeaderTitleTextPr
     const styles = useThemeStyles();
 
     return (
-        <Text
+        <TextWithTooltip
+            key={children}
+            shouldShowTooltip
+            text={children}
             numberOfLines={numberOfLines}
             style={[styles.headerText, styles.textLarge, styles.lineHeightXLarge, style]}
             accessibilityRole={CONST.ROLE.HEADER}
             accessibilityLabel={children}
-        >
-            {children}
-        </Text>
+        />
     );
 }
 

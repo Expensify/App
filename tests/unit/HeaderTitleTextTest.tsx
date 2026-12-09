@@ -1,0 +1,82 @@
+import {fireEvent, render, screen} from '@testing-library/react-native';
+
+import HeaderTitleText from '@components/HeaderTitle/HeaderTitleText';
+import type TextWithTooltip from '@components/TextWithTooltip';
+import NativeTextWithTooltip from '@components/TextWithTooltip/index.native';
+import type {TooltipExtendedProps} from '@components/Tooltip/types';
+
+import type {View} from 'react-native';
+
+import React from 'react';
+
+jest.mock('@components/TextWithTooltip', () => jest.requireActual<{default: typeof TextWithTooltip}>('@components/TextWithTooltip/index.tsx'));
+
+jest.mock('@components/Tooltip', () => {
+    const mockReact = jest.requireActual<typeof React>('react');
+    const {View: MockView} = jest.requireActual<{View: typeof View}>('react-native');
+    return {
+        __esModule: true,
+        default: ({children, shouldRender, text}: TooltipExtendedProps) =>
+            mockReact.createElement(MockView, {testID: shouldRender ? 'title-tooltip' : undefined, accessibilityLabel: shouldRender ? text : undefined}, children),
+    };
+});
+
+describe('HeaderTitleText', () => {
+    it('enables the full-title tooltip only while the accessible heading is truncated', () => {
+        // Given a header with a full accessible name and a single-line limit
+        const title = 'A long workspace name that needs to remain readable';
+        render(<HeaderTitleText numberOfLines={1}>{title}</HeaderTitleText>);
+        const heading = screen.getByRole('header', {name: title});
+        expect(heading).toHaveProp('numberOfLines', 1);
+
+        // When the title fits in its available space
+        fireEvent(heading, 'layout', {nativeEvent: {target: {scrollWidth: 100, offsetWidth: 100, scrollHeight: 20, offsetHeight: 20}}});
+
+        // Then hovering should not offer a redundant tooltip
+        expect(screen.queryByTestId('title-tooltip')).toBeNull();
+
+        // When a narrower layout truncates the title
+        fireEvent(heading, 'layout', {nativeEvent: {target: {scrollWidth: 200, offsetWidth: 100, scrollHeight: 20, offsetHeight: 20}}});
+
+        // Then the tooltip contains the entire title without losing heading semantics
+        expect(screen.getByTestId('title-tooltip')).toHaveProp('accessibilityLabel', title);
+        expect(screen.getByRole('header', {name: title})).toBeOnTheScreen();
+
+        // When the layout expands so the title fits again
+        fireEvent(heading, 'layout', {nativeEvent: {target: {scrollWidth: 200, offsetWidth: 200, scrollHeight: 20, offsetHeight: 20}}});
+
+        // Then the tooltip is disabled again
+        expect(screen.queryByTestId('title-tooltip')).toBeNull();
+    });
+
+    it('preserves heading accessibility on native without requiring DOM measurements', () => {
+        // Given a native title using the same accessibility props as the web heading
+        const title = 'Workspace settings';
+
+        // When the native text is rendered
+        render(
+            <NativeTextWithTooltip
+                text={title}
+                accessibilityRole="header"
+                accessibilityLabel={title}
+            />,
+        );
+
+        // Then assistive technology can identify the heading and its full name
+        expect(screen.getByRole('header', {name: title})).toBeOnTheScreen();
+    });
+
+    it('resets tooltip eligibility when the title changes at unchanged dimensions', () => {
+        // Given a truncated title with an enabled tooltip
+        const {rerender} = render(<HeaderTitleText numberOfLines={1}>Long workspace name</HeaderTitleText>);
+        fireEvent(screen.getByRole('header'), 'layout', {nativeEvent: {target: {scrollWidth: 200, offsetWidth: 100, scrollHeight: 20, offsetHeight: 20}}});
+        expect(screen.getByTestId('title-tooltip')).toBeOnTheScreen();
+
+        // When the workspace is renamed without changing the header's available dimensions
+        rerender(<HeaderTitleText numberOfLines={1}>Short</HeaderTitleText>);
+
+        // Then stale tooltip state is discarded and the new heading can be measured again
+        expect(screen.queryByTestId('title-tooltip')).toBeNull();
+        expect(screen.getByRole('header', {name: 'Short'})).toBeOnTheScreen();
+    });
+});
