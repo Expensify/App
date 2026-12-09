@@ -2,6 +2,7 @@ import Icon from '@components/Icon';
 import {PressableWithoutFeedback} from '@components/Pressable';
 import Tooltip from '@components/Tooltip';
 
+import useIsAnonymousUser from '@hooks/useIsAnonymousUser';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -31,10 +32,11 @@ function SidePanelButtonBase({style}: SidePanelButtonProps) {
     const {isBetaEnabled} = usePermissions();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
+    const isAnonymousUser = useIsAnonymousUser();
     // The narrow layout has no Concierge item in its tab bar, so help opens the Concierge page there
     const shouldOpenConciergePage = shouldUseNarrowLayout && isBetaEnabled(CONST.BETAS.FLAT_NAV);
 
-    if (shouldHideHelpButton) {
+    if (shouldOpenConciergePage ? isAnonymousUser : shouldHideHelpButton) {
         return null;
     }
 
