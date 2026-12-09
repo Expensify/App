@@ -2929,6 +2929,10 @@ const translations: TranslationDeepObject<typeof en> = {
         enterDefaultContact: 'Wprowadź swoją domyślną metodę kontaktu',
         defaultContact: 'Domyślna metoda kontaktu:',
         enterYourDefaultContactMethod: 'Aby zamknąć konto, wprowadź domyślną metodę kontaktu.',
+        payFinalBill: {
+            title: 'Zapłać i kontynuuj',
+            note: 'Uwaga! Dokonanie płatności zakończy twoją subskrypcję Expensify, usunie ostatnie płatne miejsce pracy i usunie wszystkich jego członków. Potwierdzisz zamknięcie konta w następnym kroku.',
+        },
     },
     mergeAccountsPage: {
         mergeAccount: 'Połącz konta',

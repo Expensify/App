@@ -2850,6 +2850,10 @@ const translations: TranslationDeepObject<typeof en> = {
         enterDefaultContact: 'Gib deine Standard-Kontaktmethode ein',
         defaultContact: 'Standard-Kontaktmethode:',
         enterYourDefaultContactMethod: 'Bitte gib deine Standard-Kontaktmethode ein, um dein Konto zu schließen.',
+        payFinalBill: {
+            title: 'Bezahlen & fortfahren',
+            note: 'Achtung! Die Zahlung beendet Ihr Expensify-Abonnement, löscht Ihren zuletzt kostenpflichtigen Workspace und entfernt alle seine Mitglieder. Im nächsten Schritt bestätigen Sie, dass Sie Ihr Konto schließen möchten.',
+        },
     },
     mergeAccountsPage: {
         mergeAccount: 'Konten zusammenführen',

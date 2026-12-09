@@ -2837,6 +2837,10 @@ const translations: TranslationDeepObject<typeof en> = {
         enterDefaultContact: 'Inserisci il tuo metodo di contatto predefinito',
         defaultContact: 'Metodo di contatto predefinito:',
         enterYourDefaultContactMethod: 'Inserisci il tuo metodo di contatto predefinito per chiudere il tuo account.',
+        payFinalBill: {
+            title: 'Paga e continua',
+            note: 'Attenzione! Il pagamento termina il tuo abbonamento a Expensify, elimina il tuo ultimo spazio di lavoro a pagamento e rimuove tutti i suoi membri. Confermerai la chiusura del tuo account nel prossimo passaggio.',
+        },
     },
     mergeAccountsPage: {
         mergeAccount: 'Unisci account',

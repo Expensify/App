@@ -2835,6 +2835,10 @@ const translations: TranslationDeepObject<typeof en> = {
         enterDefaultContact: 'Voer je standaard contactmethode in',
         defaultContact: 'Standaard contactmethode:',
         enterYourDefaultContactMethod: 'Voer je standaard contactmethode in om je account te sluiten.',
+        payFinalBill: {
+            title: 'Betalen en doorgaan',
+            note: 'Let op! Betalen beëindigt je Expensify-abonnement, verwijdert je laatstbetaalde werkruimte en verwijdert alle leden daarvan. In de volgende stap bevestig je dat je je account wilt sluiten.',
+        },
     },
     mergeAccountsPage: {
         mergeAccount: 'Accounts samenvoegen',

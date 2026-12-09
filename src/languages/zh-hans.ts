@@ -2743,6 +2743,7 @@ const translations: TranslationDeepObject<typeof en> = {
         enterDefaultContact: '输入您的默认联系方式',
         defaultContact: '默认联系方法：',
         enterYourDefaultContactMethod: '请输入您的默认联系方法以关闭您的账户。',
+        payFinalBill: {title: '支付并继续', note: '提醒：付款将终止你的 Expensify 订阅，删除你上一次付费的工作区，并移除该工作区的所有成员。你将在下一步确认关闭账户。'},
     },
     mergeAccountsPage: {
         mergeAccount: '合并账户',

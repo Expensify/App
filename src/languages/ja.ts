@@ -2814,6 +2814,10 @@ const translations: TranslationDeepObject<typeof en> = {
         enterDefaultContact: '既定の連絡方法を入力してください',
         defaultContact: 'デフォルトの連絡方法：',
         enterYourDefaultContactMethod: 'アカウントを閉鎖するために、デフォルトの連絡方法を入力してください。',
+        payFinalBill: {
+            title: '支払って続行',
+            note: 'お知らせです！支払いを行うと、Expensify のサブスクリプションが終了し、最後に有料だったワークスペースが削除され、そのメンバーはすべて削除されます。アカウントを閉鎖することは、次のステップで確認していただきます。',
+        },
     },
     mergeAccountsPage: {
         mergeAccount: 'アカウントを統合',

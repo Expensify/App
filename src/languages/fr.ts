@@ -2855,6 +2855,10 @@ const translations: TranslationDeepObject<typeof en> = {
         enterDefaultContact: 'Saisissez votre méthode de contact par défaut',
         defaultContact: 'Mode de contact par défaut :',
         enterYourDefaultContactMethod: 'Veuillez saisir votre méthode de contact par défaut pour fermer votre compte.',
+        payFinalBill: {
+            title: 'Payer et continuer',
+            note: 'Attention ! Le paiement mettra fin à votre abonnement Expensify, supprimera votre dernier espace de travail payant et en retirera tous les membres. Vous confirmerez la clôture de votre compte à l’étape suivante.',
+        },
     },
     mergeAccountsPage: {
         mergeAccount: 'Fusionner les comptes',
