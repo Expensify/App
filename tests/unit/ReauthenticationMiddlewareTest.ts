@@ -379,6 +379,24 @@ describe('Reauthentication middleware', () => {
             expect(redirectToSignIn).toHaveBeenCalledWith(CONST.SIGN_OUT_REASON.REAUTH_FAILED, 'passwordForm.error.fallback');
             expect(trackAuthenticationError).toHaveBeenLastCalledWith(expect.any(UnableToRetryAuthenticateError), expect.objectContaining({errorType: 'retries_exhausted'}));
         });
+
+        test('starts counting again after a reauthentication that does not give up on the network', async () => {
+            // Given reauthentication gave up on the network one time short of the limit
+            for (let giveUp = 1; giveUp < CONST.NETWORK.MAX_CONSECUTIVE_REAUTH_NETWORK_GIVE_UPS; giveUp++) {
+                jest.mocked(reauthenticate).mockRejectedValueOnce(new UnableToRetryAuthenticateError());
+                await sendExpiredRequest();
+            }
+
+            // When the next one reaches the server and ends another way, as when the credentials are rejected and the user signs in again,
+            // and a later one gives up on the network
+            jest.mocked(reauthenticate).mockResolvedValueOnce({wasSuccessful: false});
+            await sendExpiredRequest();
+            jest.mocked(reauthenticate).mockRejectedValueOnce(new UnableToRetryAuthenticateError());
+            await sendExpiredRequest();
+
+            // Then the earlier give-ups no longer count, so the new session is not signed out on its first give-up
+            expect(redirectToSignIn).not.toHaveBeenCalled();
+        });
     });
 
     test('does not reauthenticate HTTP 407 while offline', () => {

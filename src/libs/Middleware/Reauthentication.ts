@@ -27,7 +27,7 @@ let isAuthenticating: Promise<ReauthenticationResult> | null = null;
 
 const reauthThrottle = new RequestThrottle('Re-authentication');
 
-// Network give-ups since the last successful re-authentication, compared with CONST.NETWORK.MAX_CONSECUTIVE_REAUTH_NETWORK_GIVE_UPS.
+// Network give-ups in a row, with no other re-authentication result in between.
 let consecutiveNetworkGiveUps = 0;
 
 // A 407 right after a fresh token means the request itself is broken, so it gets one inline replay. A queue rollback copies the request, so each attempt gets its own.
@@ -42,9 +42,8 @@ function reauthenticate(commandName?: string): Promise<ReauthenticationResult> {
     const authTokenAtFlowStart = getAuthToken() ?? null;
     isAuthenticating = retryReauthenticate(authTokenAtFlowStart, commandName)
         .then((result) => {
-            if (result.wasSuccessful) {
-                consecutiveNetworkGiveUps = 0;
-            }
+            // Only a network give-up rejects, so any result here ends a run of give-ups, including a sign-out or a restored copilot session.
+            consecutiveNetworkGiveUps = 0;
             return result;
         })
         .finally(() => {
@@ -91,7 +90,6 @@ function retryReauthenticate(authTokenAtFlowStart: string | null, commandName?: 
                     }
                 }
 
-                consecutiveNetworkGiveUps = 0;
                 trackAuthenticationError(error, {
                     errorType: 'retries_exhausted',
                     functionName: 'reauthenticate',
