@@ -4736,6 +4736,8 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             alipayLimits: '支付宝每笔付款最高可接收 50,000 元人民币，每年累计限额为 300,000 至 600,000 元人民币。根据付款用途的不同，每月可进行付款的笔数也可能受到限制。',
             malaysianNonResidentLimit: '在马来西亚拥有银行账户的非居民每天最多只能接收 10,000 马来西亚林吉特。超过此限额的付款可能会导致您的银行关闭您的账户。',
         },
+        nameCheckMismatch: (nameOnAccount: string) => `这与账户上的姓名不匹配：${nameOnAccount}。请更正，或再次确认以继续使用这些信息。`,
+        nameCheckUnmatched: '我们无法将其匹配到该账户。请检查，或再次确认以继续使用这些信息。',
     },
     addPersonalBankAccountPage: {
         enterPassword: '输入 Expensify 密码',

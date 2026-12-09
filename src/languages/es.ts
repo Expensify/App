@@ -4902,6 +4902,8 @@ ${amount} para ${merchant} - ${date}`,
         updateSuccessMessage: 'Enhorabuena, tu cuenta bancaria está configurada y lista para recibir reembolsos.',
         bankDetails: 'Datos bancarios',
         accountHolderDetails: 'Detalles del titular de la cuenta',
+        nameCheckMismatch: (nameOnAccount: string) => `Esto no coincide con el nombre de la cuenta: ${nameOnAccount}. Corrígelo o confirma de nuevo para usar estos datos de todos modos.`,
+        nameCheckUnmatched: 'No hemos podido vincular esto a la cuenta. Compruébalo o confirma de nuevo para usar igualmente estos datos.',
     },
     addPersonalBankAccountPage: {
         enterPassword: 'Escribe tu contraseña de Expensify',
