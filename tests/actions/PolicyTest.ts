@@ -341,7 +341,7 @@ describe('actions/Policy', () => {
             let expenseReportActions: ReportAction[] = Object.values(reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReportID}`] ?? {});
             let workspaceReportActions: ReportAction[] = adminReportActions.concat(expenseReportActions);
             expect(expenseReportActions.length).toBe(1);
-            for (const reportAction of [...expenseReportActions]) {
+            for (const reportAction of expenseReportActions) {
                 expect(reportAction.actionName).toBe(CONST.REPORT.ACTIONS.TYPE.CREATED);
                 expect(reportAction.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
                 expect(reportAction.actorAccountID).toBe(ESH_ACCOUNT_ID);
@@ -554,7 +554,7 @@ describe('actions/Policy', () => {
             let expenseReportActions: ReportAction[] = Object.values(reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReportID}`] ?? {});
             let workspaceReportActions: ReportAction[] = adminReportActions.concat(expenseReportActions);
             expect(expenseReportActions.length).toBe(1);
-            for (const reportAction of [...expenseReportActions]) {
+            for (const reportAction of expenseReportActions) {
                 expect(reportAction.actionName).toBe(CONST.REPORT.ACTIONS.TYPE.CREATED);
                 expect(reportAction.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
                 expect(reportAction.actorAccountID).toBe(ESH_ACCOUNT_ID);
@@ -5167,6 +5167,7 @@ describe('actions/Policy', () => {
                 lastUsedPaymentMethods: undefined,
                 localeCompare: TestHelper.localeCompare,
                 currentUserAccountID: ESH_ACCOUNT_ID,
+                currentUserLogin: ESH_EMAIL,
                 accountIDToLogin: {},
             });
 
@@ -5269,6 +5270,7 @@ describe('actions/Policy', () => {
                 lastUsedPaymentMethods: undefined,
                 localeCompare: TestHelper.localeCompare,
                 currentUserAccountID: ESH_ACCOUNT_ID,
+                currentUserLogin: ESH_EMAIL,
                 accountIDToLogin: {},
             });
 
@@ -5329,6 +5331,7 @@ describe('actions/Policy', () => {
                 lastUsedPaymentMethods: undefined,
                 localeCompare: TestHelper.localeCompare,
                 currentUserAccountID: ESH_ACCOUNT_ID,
+                currentUserLogin: ESH_EMAIL,
                 accountIDToLogin: {},
             });
             await waitForBatchedUpdates();
@@ -5397,6 +5400,7 @@ describe('actions/Policy', () => {
                 lastUsedPaymentMethods: undefined,
                 localeCompare: TestHelper.localeCompare,
                 currentUserAccountID: ESH_ACCOUNT_ID,
+                currentUserLogin: ESH_EMAIL,
                 accountIDToLogin: {},
             });
             await waitForBatchedUpdates();
@@ -5412,6 +5416,73 @@ describe('actions/Policy', () => {
             });
 
             expect(activePolicyID).toBe(regularGroupPolicy.id);
+        });
+
+        it.each([
+            ['an older eligible workspace', true],
+            ['the personal workspace when no other workspace is eligible', false],
+        ])('should skip archived and Teachers Unite workspaces and fall back to %s when deleting the active policy', async (_, hasEligibleWorkspace) => {
+            // Given a default workspace to delete, newer archived and Teachers Unite workspaces, and optionally an older regular one
+            const personalPolicy = {...createRandomPolicy(1, CONST.POLICY.TYPE.PERSONAL), created: '2020-01-01 10:00:00', pendingAction: null};
+            const activePolicy = {...createRandomPolicy(2, CONST.POLICY.TYPE.TEAM), created: '2021-01-01 10:00:00', role: CONST.POLICY.ROLE.USER, pendingAction: null};
+            const archivedPolicy = {
+                ...createRandomPolicy(3, CONST.POLICY.TYPE.CORPORATE),
+                created: '3000-01-01 10:00:00',
+                role: CONST.POLICY.ROLE.USER,
+                pendingAction: null,
+                archivedDate: '2024-01-01',
+            };
+            const teachersUnitePolicy = {
+                ...createRandomPolicy(4, CONST.POLICY.TYPE.CORPORATE),
+                id: CONST.TEACHERS_UNITE.TEST_POLICY_ID,
+                created: '2999-01-01 10:00:00',
+                role: CONST.POLICY.ROLE.USER,
+                pendingAction: null,
+            };
+            const regularGroupPolicy = {...createRandomPolicy(5, CONST.POLICY.TYPE.TEAM), created: '2022-01-01 10:00:00', role: CONST.POLICY.ROLE.USER, pendingAction: null};
+            const policies = [personalPolicy, activePolicy, archivedPolicy, teachersUnitePolicy, ...(hasEligibleWorkspace ? [regularGroupPolicy] : [])];
+            const policyCollection = Object.fromEntries(policies.map((policy) => [`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy]));
+
+            for (const policy of policies) {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+            }
+            await Onyx.merge(ONYXKEYS.NVP_ACTIVE_POLICY_ID, activePolicy.id);
+            await waitForBatchedUpdates();
+
+            // When the deletion optimistically picks the new active workspace
+            Policy.deleteWorkspace({
+                policies: policyCollection,
+                policyID: activePolicy.id,
+                personalPolicyID: personalPolicy.id,
+                activePolicyID: activePolicy.id,
+                policyName: activePolicy.name,
+                lastAccessedWorkspacePolicyID: undefined,
+                policyCardFeeds: undefined,
+                lastSelectedFeed: undefined,
+                lastSelectedExpensifyCardFeed: undefined,
+                reportsToArchive: [],
+                transactionViolations: undefined,
+                reimbursementAccountError: undefined,
+                lastUsedPaymentMethods: undefined,
+                localeCompare: TestHelper.localeCompare,
+                currentUserAccountID: ESH_ACCOUNT_ID,
+                currentUserLogin: ESH_EMAIL,
+                accountIDToLogin: {},
+            });
+            await waitForBatchedUpdates();
+
+            const activePolicyID: OnyxEntry<string> = await new Promise((resolve) => {
+                const connection = Onyx.connect({
+                    key: ONYXKEYS.NVP_ACTIVE_POLICY_ID,
+                    callback: (policyID) => {
+                        connection.unsubscribe();
+                        resolve(policyID);
+                    },
+                });
+            });
+
+            // Then the newer workspaces are skipped, because every create flow would refuse them as a default
+            expect(activePolicyID).toBe(hasEligibleWorkspace ? regularGroupPolicy.id : personalPolicy.id);
         });
 
         it('should clear reimbursement account errors when no admin group workspace remains after deleting a workspace', async () => {
@@ -5450,6 +5521,7 @@ describe('actions/Policy', () => {
                 lastUsedPaymentMethods: undefined,
                 localeCompare: TestHelper.localeCompare,
                 currentUserAccountID: ESH_ACCOUNT_ID,
+                currentUserLogin: ESH_EMAIL,
                 accountIDToLogin: {},
             });
             await waitForBatchedUpdates();
@@ -5496,6 +5568,7 @@ describe('actions/Policy', () => {
                 lastUsedPaymentMethods: undefined,
                 localeCompare: TestHelper.localeCompare,
                 currentUserAccountID: ESH_ACCOUNT_ID,
+                currentUserLogin: ESH_EMAIL,
                 accountIDToLogin: {},
             });
             await waitForBatchedUpdates();
@@ -5530,6 +5603,7 @@ describe('actions/Policy', () => {
                 lastUsedPaymentMethods: undefined,
                 localeCompare: TestHelper.localeCompare,
                 currentUserAccountID: ESH_ACCOUNT_ID,
+                currentUserLogin: ESH_EMAIL,
                 accountIDToLogin: {},
             });
             await waitForBatchedUpdates();
@@ -5573,6 +5647,7 @@ describe('actions/Policy', () => {
                 lastUsedPaymentMethods: undefined,
                 localeCompare: TestHelper.localeCompare,
                 currentUserAccountID: ESH_ACCOUNT_ID,
+                currentUserLogin: ESH_EMAIL,
                 accountIDToLogin: {},
             });
             await waitForBatchedUpdates();
@@ -5621,6 +5696,7 @@ describe('actions/Policy', () => {
                 lastUsedPaymentMethods: undefined,
                 localeCompare: TestHelper.localeCompare,
                 currentUserAccountID: ESH_ACCOUNT_ID,
+                currentUserLogin: ESH_EMAIL,
                 accountIDToLogin: {[ownerAccountID]: ownerLogin},
             });
 
@@ -5663,6 +5739,7 @@ describe('actions/Policy', () => {
                 lastUsedPaymentMethods: undefined,
                 localeCompare: TestHelper.localeCompare,
                 currentUserAccountID: ESH_ACCOUNT_ID,
+                currentUserLogin: ESH_EMAIL,
                 accountIDToLogin: {},
             });
 
@@ -5706,6 +5783,7 @@ describe('actions/Policy', () => {
                 lastUsedPaymentMethods: undefined,
                 localeCompare: TestHelper.localeCompare,
                 currentUserAccountID: ESH_ACCOUNT_ID,
+                currentUserLogin: ESH_EMAIL,
                 accountIDToLogin: {},
             });
 
@@ -5746,6 +5824,7 @@ describe('actions/Policy', () => {
                         localeCompare: TestHelper.localeCompare,
                         deleteWorkspaceBlockedErrorKey: blockedErrorKey,
                         currentUserAccountID: ESH_ACCOUNT_ID,
+                        currentUserLogin: ESH_EMAIL,
                         accountIDToLogin: {},
                     });
                     await waitForBatchedUpdates();
@@ -7256,45 +7335,45 @@ describe('actions/Policy', () => {
             Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, fakePolicy);
             await waitForBatchedUpdates();
 
-            // When enablePolicyTaxes is called to enable taxes
+            // When the user enables taxes before the server can supply the default rates
             mockFetch.pause();
-            Policy.enablePolicyTaxes(policyID, true, false, {});
-            await waitForBatchedUpdates();
+            try {
+                Policy.enablePolicyTaxes(policyID, true, false, {});
+                await waitForBatchedUpdates();
 
-            // Then the policy tax tracking should be updated optimistically
-            let updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
-            expect(updatedPolicy?.tax?.trackingEnabled).toBe(true);
-            expect(updatedPolicy?.pendingFields?.tax).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
-            // And taxRates should be updated with default taxes
-            expect(updatedPolicy?.taxRates?.taxes).toBeDefined();
-
-            // When the fetch resumes and succeeds
-            await mockFetch.resume();
-
-            // And the success data should clear the pending fields
-            updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
-            expect(updatedPolicy?.pendingFields?.tax).toBeUndefined();
-            for (const tax of Object.values(updatedPolicy?.taxRates?.taxes ?? {})) {
-                expect(tax.pendingAction).toBeUndefined();
+                // Then the default rates are available immediately and marked as pending until the request succeeds
+                const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+                expect(updatedPolicy?.tax?.trackingEnabled).toBe(true);
+                expect(updatedPolicy?.pendingFields?.tax).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                for (const [taxID, rate] of Object.entries(CONST.DEFAULT_TAX.taxes)) {
+                    expect(updatedPolicy?.taxRates?.taxes[taxID]).toEqual({...rate, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD});
+                }
+            } finally {
+                await mockFetch.resume();
             }
+
+            // Then the rates remain usable after confirmation, with their pending actions cleared
+            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(updatedPolicy?.pendingFields?.tax).toBeUndefined();
+            expect(updatedPolicy?.taxRates?.taxes).toEqual(CONST.DEFAULT_TAX.taxes);
         });
 
         it('should revert policy taxes when fail', async () => {
-            // Given a policy with taxes disabled
+            // Given a policy with taxes disabled and an empty tax rate record
             const policyID = '1';
-            const fakePolicy = {
+            const fakePolicy = createMock<PolicyType>({
                 id: policyID,
                 tax: {
                     trackingEnabled: false,
                 },
                 taxRates: {},
-            };
+            });
             Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, fakePolicy);
             await waitForBatchedUpdates();
 
             // When enablePolicyTaxes is called and fails
             mockFetch.fail();
-            Policy.enablePolicyTaxes(policyID, true, false, {});
+            Policy.enablePolicyTaxes(policyID, true, false, {policy: fakePolicy});
             await waitForBatchedUpdates();
 
             // Then the policy tax tracking should be reverted
@@ -7302,6 +7381,39 @@ describe('actions/Policy', () => {
             expect(updatedPolicy?.tax?.trackingEnabled).toBe(false);
             expect(updatedPolicy?.pendingFields?.tax).toBeUndefined();
             expect(updatedPolicy?.taxRates).toBeUndefined();
+        });
+
+        it('preserves custom tax rates when enabling tax tracking again', async () => {
+            // Given a workspace kept its custom rate after disabling tax tracking
+            const customTaxID = 'id_CUSTOM_TAX';
+            const taxRates = {
+                name: 'Custom tax',
+                defaultExternalID: customTaxID,
+                defaultValue: '12%',
+                foreignTaxDefault: customTaxID,
+                taxes: {[customTaxID]: {name: 'Custom tax', value: '12%'}},
+            };
+            const policy = {...createRandomPolicy(1), tax: {trackingEnabled: false}, taxRates};
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
+            await Onyx.set(policyKey, policy);
+            await waitForBatchedUpdates();
+
+            // When tax tracking is enabled before the server responds
+            mockFetch.pause();
+            try {
+                Policy.enablePolicyTaxes(policy.id, true, false, {policy});
+                await waitForBatchedUpdates();
+
+                // Then the workspace can keep using its own rates while the request is pending
+                const updatedPolicy = await getOnyxValue(policyKey);
+                expect(updatedPolicy?.tax?.trackingEnabled).toBe(true);
+                expect(updatedPolicy?.taxRates).toEqual(taxRates);
+            } finally {
+                await mockFetch.resume();
+            }
+
+            // Then confirmation also leaves the custom rates in place
+            expect((await getOnyxValue(policyKey))?.taxRates).toEqual(taxRates);
         });
     });
     describe('enablePolicyWorkflows', () => {
