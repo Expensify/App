@@ -634,6 +634,7 @@ function FormProvider({
     );
 }
 
+// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- OXC's React Compiler cannot compile a generic component, so the implementation takes any form ID; the export keeps each form's ID tied to its values
 export default FormProvider as <TFormID extends OnyxFormKey>(props: FormProviderProps<TFormID>) => ReactNode;
 
 export type {FormProviderProps};

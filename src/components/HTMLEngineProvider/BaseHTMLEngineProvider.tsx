@@ -53,7 +53,7 @@ const HTML_FALLBACK_FONTS = {
 
 /**
  * The check `isChildOfTaskTitle` makes, done on the DOM element `getMixedUAStyles` receives, because the library types its tnode
- * argument without `parent`. These styles are built while the tnodes are made from this DOM tree, so the element's ancestors are
+ * argument without `parent`. These styles are built while each tnode is made from this DOM tree, so the element's ancestors are
  * the tnode's ancestors.
  */
 function isElementChildOfTaskTitle(element: Element): boolean {

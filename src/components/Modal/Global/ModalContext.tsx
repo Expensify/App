@@ -24,7 +24,7 @@ type ModalProps = {
 
 type ModalContextType = {
     /** Pending interactions are abandoned on session changes unless their caller explicitly opts into settlement. */
-    showModal<P extends object>(options: {
+    showModal<P extends Record<string, unknown>>(options: {
         /** `NoInfer` makes the props below set P, so the component is checked against them instead of widening P. */
         component: React.FunctionComponent<NoInfer<P> & ModalProps>;
         props?: P;
@@ -53,6 +53,18 @@ type ModalInfo = {
     render: () => React.ReactNode;
     isCloseable: boolean;
 };
+
+/** Renders a modal with the props it was shown with. Its own type parameter lets the props be spread when the caller passed none. */
+function renderModal<TProps>(ModalComponent: React.FunctionComponent<TProps & ModalProps>, props: TProps, key: string, {closeModal, resolveModal}: ModalProps) {
+    return (
+        <ModalComponent
+            {...props}
+            key={key}
+            closeModal={closeModal}
+            resolveModal={resolveModal}
+        />
+    );
+}
 
 type CloseModalPromiseWithResolvers = ReturnType<typeof Promise.withResolvers<ModalStateChangePayload>> & {settleOnSessionChange: boolean};
 
@@ -150,14 +162,8 @@ function ModalProvider({children}: {children: React.ReactNode}) {
         let closeModalPromise: CloseModalPromiseWithResolvers | null = id ? modalPromisesStack.current?.[id] : null;
 
         const modalID = id ?? String(modalIDRef.current++);
-        const render = () => (
-            <ModalComponent
-                {...props}
-                key={modalID}
-                closeModal={closeModal}
-                resolveModal={resolveModal}
-            />
-        );
+        // The type argument keeps `undefined` in the props type, because a caller may show a modal without props.
+        const render = () => renderModal<typeof props>(ModalComponent, props, modalID, {closeModal, resolveModal});
 
         if (!closeModalPromise) {
             // Create a new promise with resolvers to be resolved when the modal is closed
