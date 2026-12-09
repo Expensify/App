@@ -9,6 +9,9 @@ import type {OnyxCollection} from 'react-native-onyx';
 const ME = 1;
 const CONCIERGE_REPORT_ID = '100';
 const OTHER_REPORT_ID = '200';
+const THREAD_ID = '10';
+const TASK_ID = '12';
+const OTHER_THREAD_ID = '20';
 
 const session: Session = {accountID: ME};
 
@@ -40,9 +43,9 @@ function threads(lastActivities: Record<string, string>, conciergeReportID = CON
 describe('conciergeThreads', () => {
     it('lists the Concierge threads the user has not left, without support tickets, on a full compute', () => {
         // Given a Concierge thread, a thread the user left, a task the user has not opened yet, a support ticket and a thread of another chat
-        const listed = thread('10', {lastVisibleActionCreated: '2026-12-07 10:00:00.000'});
+        const listed = thread(THREAD_ID, {lastVisibleActionCreated: '2026-12-07 10:00:00.000'});
         const left = thread('11', {participants: {[ME]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN}}});
-        const task = thread('12', {type: CONST.REPORT.TYPE.TASK, lastVisibleActionCreated: '2026-12-07 11:00:00.000', participants: {}});
+        const task = thread(TASK_ID, {type: CONST.REPORT.TYPE.TASK, lastVisibleActionCreated: '2026-12-07 11:00:00.000', participants: {}});
         const supportTicket = thread('13', {type: CONST.REPORT.TYPE.SUPPORT_TICKET});
         const otherThread = thread('14', {parentReportID: OTHER_REPORT_ID});
 
@@ -50,36 +53,36 @@ describe('conciergeThreads', () => {
         const value = conciergeThreadsConfig.compute([collection(listed, left, task, supportTicket, otherThread), CONCIERGE_REPORT_ID, session], {});
 
         // Then only the threads the Concierge page shows are listed, because left threads, support tickets and other chats belong elsewhere
-        expect(value).toEqual(threads({'10': '2026-12-07 10:00:00.000', '12': '2026-12-07 11:00:00.000'}));
+        expect(value).toEqual(threads({[THREAD_ID]: '2026-12-07 10:00:00.000', [TASK_ID]: '2026-12-07 11:00:00.000'}));
     });
 
     it('updates only the changed threads', () => {
         // Given a computed list with one thread
-        const initial = collection(thread('10', {lastVisibleActionCreated: '2026-12-07 10:00:00.000'}));
+        const initial = collection(thread(THREAD_ID, {lastVisibleActionCreated: '2026-12-07 10:00:00.000'}));
         const currentValue = conciergeThreadsConfig.compute([initial, CONCIERGE_REPORT_ID, session], {});
 
         // When a new thread arrives and the first one gets a reply
-        const replied = thread('10', {lastVisibleActionCreated: '2026-12-07 12:00:00.000'});
-        const created = thread('20', {lastVisibleActionCreated: '2026-12-07 11:00:00.000'});
+        const replied = thread(THREAD_ID, {lastVisibleActionCreated: '2026-12-07 12:00:00.000'});
+        const created = thread(OTHER_THREAD_ID, {lastVisibleActionCreated: '2026-12-07 11:00:00.000'});
         const next = conciergeThreadsConfig.compute([collection(replied, created), CONCIERGE_REPORT_ID, session], {
             currentValue,
-            sourceValues: delta(['10', replied], ['20', created]),
+            sourceValues: delta([THREAD_ID, replied], [OTHER_THREAD_ID, created]),
         });
 
         // Then both threads are listed with their latest activity, so the list stays in order without walking every report
-        expect(next).toEqual(threads({'10': '2026-12-07 12:00:00.000', '20': '2026-12-07 11:00:00.000'}));
+        expect(next).toEqual(threads({[THREAD_ID]: '2026-12-07 12:00:00.000', [OTHER_THREAD_ID]: '2026-12-07 11:00:00.000'}));
     });
 
     it('drops a thread when it is deleted or the user leaves it', () => {
         // Given a computed list with two threads
-        const initial = collection(thread('10'), thread('20'));
+        const initial = collection(thread(THREAD_ID), thread(OTHER_THREAD_ID));
         const currentValue = conciergeThreadsConfig.compute([initial, CONCIERGE_REPORT_ID, session], {});
 
         // When one thread is deleted and the user leaves the other
-        const left = thread('20', {participants: {[ME]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN}}});
+        const left = thread(OTHER_THREAD_ID, {participants: {[ME]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN}}});
         const next = conciergeThreadsConfig.compute([collection(left), CONCIERGE_REPORT_ID, session], {
             currentValue,
-            sourceValues: delta(['10', undefined], ['20', left]),
+            sourceValues: delta([THREAD_ID, undefined], [OTHER_THREAD_ID, left]),
         });
 
         // Then neither thread is listed, because the Concierge page only shows threads the user is still in
@@ -88,7 +91,7 @@ describe('conciergeThreads', () => {
 
     it('keeps the same value when a change does not touch a listed thread', () => {
         // Given a computed list with one thread
-        const reports = collection(thread('10'));
+        const reports = collection(thread(THREAD_ID));
         const currentValue = conciergeThreadsConfig.compute([reports, CONCIERGE_REPORT_ID, session], {});
 
         // When a report outside the Concierge chat changes
@@ -104,19 +107,19 @@ describe('conciergeThreads', () => {
 
     it('rebuilds when the Concierge chat changes', () => {
         // Given a list built for one Concierge chat
-        const reports = collection(thread('10'), thread('20', {parentReportID: OTHER_REPORT_ID, lastVisibleActionCreated: '2026-12-07 09:00:00.000'}));
+        const reports = collection(thread(THREAD_ID), thread(OTHER_THREAD_ID, {parentReportID: OTHER_REPORT_ID, lastVisibleActionCreated: '2026-12-07 09:00:00.000'}));
         const currentValue = conciergeThreadsConfig.compute([reports, CONCIERGE_REPORT_ID, session], {});
 
         // When the Concierge chat becomes another report
         const next = conciergeThreadsConfig.compute([reports, OTHER_REPORT_ID, session], {currentValue, sourceValues: {}, triggeredKeys: new Set([ONYXKEYS.CONCIERGE_REPORT_ID])});
 
         // Then the list holds the threads of the new chat only
-        expect(next).toEqual(threads({'20': '2026-12-07 09:00:00.000'}, OTHER_REPORT_ID));
+        expect(next).toEqual(threads({[OTHER_THREAD_ID]: '2026-12-07 09:00:00.000'}, OTHER_REPORT_ID));
     });
 
     it('builds nothing until the Concierge chat and the current account ID are known', () => {
         // Given a Concierge thread
-        const reports = collection(thread('10'));
+        const reports = collection(thread(THREAD_ID));
 
         // When the Concierge chat or the account ID is missing
         const withoutConciergeReport = conciergeThreadsConfig.compute([reports, undefined, session], {});
