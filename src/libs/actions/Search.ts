@@ -77,7 +77,6 @@ import {
     getParsedComment,
     getReportOrDraftReport,
     hasHeldExpenses,
-    hasOnlyHeldExpenses,
     hasViolations as hasViolationsReportUtils,
     isArchivedReport,
     isExpenseReport,
@@ -96,7 +95,8 @@ import {
 } from '@libs/SearchQueryUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {cancelSpan, endSpan, startSpan} from '@libs/telemetry/activeSpans';
-import {hasHeldCorporateCardExpenses, hasOnlyPendingCardTransactions} from '@libs/TransactionUtils';
+import {getSubmitBlockReason} from '@libs/TransactionUtils';
+import type {SubmitBlockReason} from '@libs/TransactionUtils';
 import type {AvatarSource} from '@libs/UserAvatarUtils';
 
 import CONST from '@src/CONST';
@@ -138,6 +138,7 @@ import type Nullable from '@src/types/utils/Nullable';
 import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 import type {TupleToUnion, ValueOf} from 'type-fest';
 
+import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
 import {SafeString} from 'expensify-common';
 import isEmpty from 'lodash/isEmpty';
 import Onyx from 'react-native-onyx';
@@ -305,9 +306,7 @@ type HandleActionButtonPressParams = {
     ownerBillingGracePeriodEnd: OnyxEntry<number>;
     amountOwed: OnyxEntry<number>;
     onUndelete?: () => void | Promise<void>;
-    onPendingCardTransactionsBlock?: () => void;
-    onAllHeldExpensesBlock?: () => void;
-    onHeldCorporateCardExpensesBlock?: () => void;
+    onSubmitBlock?: (submitBlockReason: SubmitBlockReason) => void;
     /** Confirms any unacknowledged report violations before proceeding with the SUBMIT action. */
     confirmSubmitReportViolations: (onProceed: ConfirmSubmitReportViolationsOnProceed) => void | Promise<void>;
     /** Requires approval callers to confirm report violations before proceeding. */
@@ -357,11 +356,9 @@ function handleActionButtonPress({
     onAccountLocked,
     personalPolicyID,
     ownerBillingGracePeriodEnd,
-    onPendingCardTransactionsBlock,
     amountOwed,
     onUndelete,
-    onAllHeldExpensesBlock,
-    onHeldCorporateCardExpensesBlock,
+    onSubmitBlock,
     confirmSubmitReportViolations,
     confirmApproveReportViolations,
     currentUserAccountID,
@@ -485,16 +482,12 @@ function handleActionButtonPress({
                 Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(snapshotReport.policyID));
                 return;
             }
-            if (hasOnlyPendingCardTransactions(allReportTransactions)) {
-                onPendingCardTransactionsBlock?.();
-                return;
-            }
-            if (hasOnlyHeldExpenses(allReportTransactions)) {
-                onAllHeldExpensesBlock?.();
-                return;
-            }
-            if (searchData?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${snapshotReport.reportID}`]?.expensify_statementCardID && hasHeldCorporateCardExpenses(allReportTransactions)) {
-                onHeldCorporateCardExpensesBlock?.();
+            const submitBlockReason = getSubmitBlockReason(
+                allReportTransactions,
+                isCardStatementReportSelector(searchData?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${snapshotReport.reportID}`]),
+            );
+            if (submitBlockReason) {
+                onSubmitBlock?.(submitBlockReason);
                 return;
             }
             const policyForSubmit = policy ?? snapshotPolicy;

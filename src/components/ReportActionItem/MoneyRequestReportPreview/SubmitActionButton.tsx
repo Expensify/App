@@ -16,7 +16,6 @@ import useStrictPolicyRules from '@hooks/useStrictPolicyRules';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {hasDynamicExternalWorkflow, isSubmitPolicy} from '@libs/PolicyUtils';
 import {
-    hasOnlyHeldExpenses,
     hasViolations as hasViolationsReportUtils,
     shouldBlockSubmitDueToDeletedWorkspace,
     shouldBlockSubmitDueToPreventSelfApproval,
@@ -24,15 +23,7 @@ import {
     shouldShowMarkAsDone,
 } from '@libs/ReportUtils';
 import {filterRulesForPolicy} from '@libs/RuleUtils';
-import {
-    getTransactionsByID,
-    getTransactionViolations,
-    hasHeldCorporateCardExpenses,
-    hasOnlyPendingCardTransactions,
-    showHeldCorporateCardExpensesBlockModal,
-    showHeldExpensesBlockModal,
-    showPendingCardTransactionsBlockModal,
-} from '@libs/TransactionUtils';
+import {getSubmitBlockReason, getTransactionsByID, getTransactionViolations, showSubmitBlockModal} from '@libs/TransactionUtils';
 
 import {submitReport} from '@userActions/IOU/ReportWorkflow';
 
@@ -160,18 +151,9 @@ function SubmitActionButtonContent() {
             return;
         }
 
-        if (hasOnlyPendingCardTransactions(transactions)) {
-            showPendingCardTransactionsBlockModal(showConfirmModal, translate, shouldShowMarkAsDoneCopy);
-            return;
-        }
-
-        if (hasOnlyHeldExpenses(transactions)) {
-            showHeldExpensesBlockModal(showConfirmModal, translate, shouldShowMarkAsDoneCopy);
-            return;
-        }
-
-        if (isCardStatementReport && hasHeldCorporateCardExpenses(transactions)) {
-            showHeldCorporateCardExpensesBlockModal(showConfirmModal, translate, shouldShowMarkAsDoneCopy);
+        const submitBlockReason = getSubmitBlockReason(transactions, !!isCardStatementReport);
+        if (submitBlockReason) {
+            showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy);
             return;
         }
 

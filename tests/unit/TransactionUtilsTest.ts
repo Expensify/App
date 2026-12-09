@@ -2047,6 +2047,39 @@ describe('TransactionUtils', () => {
         });
     });
 
+    describe('getSubmitBlockReason', () => {
+        const holdComment = {hold: '1234'};
+
+        it('returns the pending card reason when every expense is a pending card transaction', () => {
+            // Given a report with only a pending card transaction
+            const pendingTransaction = generateTransaction({status: CONST.TRANSACTION.STATUS.PENDING});
+
+            // When checking whether Submit is blocked
+            // Then it is blocked because pending card transactions can't be submitted
+            expect(TransactionUtils.getSubmitBlockReason([pendingTransaction], false)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CARD);
+        });
+
+        it('returns the all held reason when every expense is held', () => {
+            // Given a card statement report whose only expense is a held corporate card expense
+            const heldCardTransaction = generateTransaction({managedCard: true, comment: holdComment});
+
+            // When checking whether Submit is blocked
+            // Then the all held reason wins, because nothing would be left to submit
+            expect(TransactionUtils.getSubmitBlockReason([heldCardTransaction], true)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.ALL_HELD);
+        });
+
+        it('returns the held corporate card reason only for a card statement report', () => {
+            // Given a held corporate card expense next to an unheld expense
+            const heldCardTransaction = generateTransaction({managedCard: true, comment: holdComment});
+            const unheldTransaction = generateTransaction({managedCard: false});
+
+            // When checking whether Submit is blocked on a statement report and on a regular report
+            // Then only the statement report is blocked, because only there the held expense can't be moved off the report
+            expect(TransactionUtils.getSubmitBlockReason([heldCardTransaction, unheldTransaction], true)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.HELD_CORPORATE_CARD_ON_STATEMENT);
+            expect(TransactionUtils.getSubmitBlockReason([heldCardTransaction, unheldTransaction], false)).toBeUndefined();
+        });
+    });
+
     describe('isMapBasedDistanceRequest', () => {
         const waypoints = {
             waypoint0: {keyForList: 'start_waypoint', address: 'A'},
@@ -7162,16 +7195,36 @@ describe('isCardTransactionReimbursableEditable', () => {
     });
 });
 
-describe('showHeldExpensesBlockModal', () => {
+describe('showSubmitBlockModal', () => {
+    const mockTranslate: LocaleContextProps['translate'] = (path, ...parameters) => translateWithLocale(CONST.LOCALES.EN, path, ...parameters);
+
     it('shows a confirm modal explaining that a report with only held expenses cannot be submitted', () => {
+        // Given a report blocked because every expense is held
         const showConfirmModal = jest.fn();
-        const mockTranslate: LocaleContextProps['translate'] = (path, ...parameters) => translateWithLocale(CONST.LOCALES.EN, path, ...parameters);
 
-        TransactionUtils.showHeldExpensesBlockModal(showConfirmModal, mockTranslate);
+        // When showing the block modal for a Submit button
+        TransactionUtils.showSubmitBlockModal(CONST.REPORT.SUBMIT_BLOCK_REASON.ALL_HELD, showConfirmModal, mockTranslate);
 
+        // Then the modal uses the Submit copy for held expenses
         expect(showConfirmModal).toHaveBeenCalledWith({
             title: mockTranslate('iou.error.unableToSubmitReport'),
             prompt: mockTranslate('iou.error.allExpensesOnHoldDescription'),
+            confirmText: mockTranslate('common.buttonConfirm'),
+            shouldShowCancelButton: false,
+        });
+    });
+
+    it('uses the mark as done copy for held corporate card expenses on a statement report', () => {
+        // Given a statement report blocked by a held corporate card expense
+        const showConfirmModal = jest.fn();
+
+        // When showing the block modal for a Mark as done button
+        TransactionUtils.showSubmitBlockModal(CONST.REPORT.SUBMIT_BLOCK_REASON.HELD_CORPORATE_CARD_ON_STATEMENT, showConfirmModal, mockTranslate, true);
+
+        // Then the modal matches the button's Mark as done copy
+        expect(showConfirmModal).toHaveBeenCalledWith({
+            title: mockTranslate('iou.error.unableToMarkAsDone'),
+            prompt: mockTranslate('iou.error.heldCorporateCardExpensesMarkAsDoneDescription'),
             confirmText: mockTranslate('common.buttonConfirm'),
             shouldShowCancelButton: false,
         });
