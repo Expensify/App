@@ -228,9 +228,15 @@ jest.mock('@hooks/useBankPaySkippedModal', () => ({
 
 const mockPayReportsViaABA = jest.fn();
 const mockPayAllMatchingReportsViaABA = jest.fn();
+const mockShowDifferentWorkspacesError = jest.fn();
 jest.mock('@hooks/usePayViaABA', () => ({
     __esModule: true,
-    default: jest.fn(() => ({payReportsViaABA: mockPayReportsViaABA, payAllMatchingReportsViaABA: mockPayAllMatchingReportsViaABA, isDownloadingABAFile: false})),
+    default: jest.fn(() => ({
+        payReportsViaABA: mockPayReportsViaABA,
+        payAllMatchingReportsViaABA: mockPayAllMatchingReportsViaABA,
+        showDifferentWorkspacesError: mockShowDifferentWorkspacesError,
+        isDownloadingABAFile: false,
+    })),
 }));
 
 jest.mock('@libs/actions/PaymentMethods', () => ({
@@ -1413,7 +1419,7 @@ describe('useSearchBulkActions - pay via ABA', () => {
         });
 
         // Then the user is told why instead of the payment being sent, since one ABA file can only pay from one workspace
-        expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({prompt: 'iou.payViaABADifferentWorkspaces', shouldShowCancelButton: false}));
+        expect(mockShowDifferentWorkspacesError).toHaveBeenCalled();
         expect(mockPayReportsViaABA).not.toHaveBeenCalled();
         expect(mockPayAllMatchingReportsViaABA).not.toHaveBeenCalled();
         expect(mockClearSelectedTransactions).not.toHaveBeenCalled();

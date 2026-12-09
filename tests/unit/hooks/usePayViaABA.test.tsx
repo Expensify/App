@@ -3,6 +3,7 @@ import {act, renderHook} from '@testing-library/react-native';
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import ConfirmModalWrapper from '@components/Modal/Global/ConfirmModalWrapper';
 import type {ModalStateChangePayload} from '@components/Modal/Global/ModalContext';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import PayViaABADownloadModal from '@components/PayViaABADownloadModal';
@@ -287,5 +288,24 @@ describe('usePayViaABA', () => {
 
         // Then the reports are paid
         expect(payViaABAOnSearch).toHaveBeenCalledWith('{"type":"expense-report"}');
+    });
+
+    it("tells the user that reports on different workspaces can't be paid via ABA together", async () => {
+        // Given the hook's functions
+        const {result} = renderHook(() => usePayViaABA(), {wrapper: Wrapper});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user is blocked from paying reports on different workspaces
+        act(() => result.current.showDifferentWorkspacesError());
+
+        // Then a modal explains why, since one ABA file can only pay from one workspace's withdrawal account
+        expect(mockShowModal).toHaveBeenCalledWith(
+            expect.objectContaining({
+                component: ConfirmModalWrapper,
+                props: expect.objectContaining({prompt: translateLocal('iou.payViaABADifferentWorkspaces'), shouldShowCancelButton: false}),
+            }),
+        );
+        expect(payViaABA).not.toHaveBeenCalled();
+        expect(payViaABAOnSearch).not.toHaveBeenCalled();
     });
 });

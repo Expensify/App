@@ -932,7 +932,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const isPayViaABABetaEnabled = isBetaEnabled(CONST.BETAS.PAY_VIA_ABA);
     const shouldShowPayViaABAOption = payScopedPolicyIDs.some((policyID) => canPayViaABA(policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`], isPayViaABABetaEnabled));
     const hasSelectedBulkPayReport = !!selectedBulkPayReportID;
-    const {payReportsViaABA, payAllMatchingReportsViaABA} = usePayViaABA();
+    const {payReportsViaABA, payAllMatchingReportsViaABA, showDifferentWorkspacesError} = usePayViaABA();
 
     // The bulk pay menus have no hook for when they open, so the payment methods are loaded when the selection is made instead
     useEffect(() => {
@@ -1787,15 +1787,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
             const isABAPayment = additionalData?.paymentMethod === CONST.PAYMENT_METHODS.ABA;
             if (isABAPayment && payScopedPolicyIDs.length > 1) {
-                Log.info('[BulkPay] Blocking Pay via ABA: the reports are on different workspaces');
-                deferModalPresentationAfterPopoverDismiss(() => {
-                    showConfirmModal({
-                        title: translate('iou.payViaABA'),
-                        prompt: translate('iou.payViaABADifferentWorkspaces'),
-                        confirmText: translate('common.buttonConfirm'),
-                        shouldShowCancelButton: false,
-                    });
-                });
+                showDifferentWorkspacesError();
                 return;
             }
             if (areAllMatchingItemsSelected) {
@@ -2235,7 +2227,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             policies,
             bulkPayPolicy,
             payScopedPolicyIDs.length,
-            showConfirmModal,
             showDelegateNoAccessModal,
             allReports,
             allReportActions,
@@ -2264,6 +2255,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             translate,
             payReportsViaABA,
             payAllMatchingReportsViaABA,
+            showDifferentWorkspacesError,
         ],
     );
 

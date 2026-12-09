@@ -5,6 +5,7 @@ import type {SearchQueryString} from '@components/Search/types';
 
 import deferModalPresentationAfterPopoverDismiss from '@libs/deferModalPresentationAfterPopoverDismiss';
 import type HttpsError from '@libs/Errors/HttpsError';
+import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 import {getDisplayNameForParticipant} from '@libs/ReportUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
@@ -22,6 +23,7 @@ import {hasSeenTourSelector} from '@selectors/Onboarding';
 import noop from 'lodash/noop';
 import {useState} from 'react';
 
+import useConfirmModal from './useConfirmModal';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useDelegateAccountID from './useDelegateAccountID';
 import useLocalize from './useLocalize';
@@ -40,13 +42,15 @@ type PayReportsViaABAOptions = {
  * download modal, the other pays all reports matching a search and builds the file in the background.
  * Locked accounts are shown the locked account modal instead, workspaces with overdue billing go to the restricted action
  * page, and unvalidated accounts verify before paying.
- * Also returns whether a payment is still in progress, so the Pay button can show a loader.
+ * Also returns whether a payment is still in progress, so the Pay button can show a loader, and a function that tells the
+ * user why reports on different workspaces can't be paid together.
  */
 function usePayViaABA() {
     const {translate, formatPhoneNumber} = useLocalize();
     const {accountID} = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
     const modal = useModal();
+    const {showConfirmModal} = useConfirmModal();
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [isSelfTourViewed = false] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: hasSeenTourSelector});
     const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
@@ -113,7 +117,20 @@ function usePayViaABA() {
         payIfAllowed(policy, () => payViaABAOnSearch(jsonQuery));
     };
 
-    return {payReportsViaABA, payAllMatchingReportsViaABA, isDownloadingABAFile};
+    // An ABA file pays from one workspace's withdrawal account
+    const showDifferentWorkspacesError = () => {
+        Log.info('[BulkPay] Blocking Pay via ABA: the reports are on different workspaces');
+        deferModalPresentationAfterPopoverDismiss(() => {
+            showConfirmModal({
+                title: translate('iou.payViaABA'),
+                prompt: translate('iou.payViaABADifferentWorkspaces'),
+                confirmText: translate('common.buttonConfirm'),
+                shouldShowCancelButton: false,
+            });
+        });
+    };
+
+    return {payReportsViaABA, payAllMatchingReportsViaABA, showDifferentWorkspacesError, isDownloadingABAFile};
 }
 
 export default usePayViaABA;
