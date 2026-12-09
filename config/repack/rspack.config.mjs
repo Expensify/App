@@ -107,8 +107,9 @@ export default Repack.defineRspackConfig((env) => {
                     use: [
                         {
                             loader: path.resolve(__dirname, './cjs-inline-requires-loader.mjs'),
+                            parallel: true,
                             // Rspack requires an options object to run a loader in a worker.
-                            ...(isDev ? {} : {parallel: true, options: {}}),
+                            options: {},
                         },
                         {loader: path.resolve(__dirname, '../rsbuild/loaders/worklets-loader.mjs')},
                         {
