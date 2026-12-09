@@ -126,12 +126,22 @@ jest.mock('@hooks/usePaymentOptions', () => ({
 
 const mockLifecycleHandleSubmitReport = jest.fn();
 const mockLifecycleConfirmApproval = jest.fn();
+const mockLifecycleHandleUnapproveReport = jest.fn();
+const mockMoreMenuUnapprove = jest.fn();
 
 function mockLifecycleActionsReturn(overrides?: {shouldBlockSubmit?: boolean; isBlockSubmitDueToPreventSelfApproval?: boolean}) {
     return {
-        actions: {},
+        actions: {
+            [CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE]: {
+                value: CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE,
+                text: 'Unapprove',
+                sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.UNAPPROVE,
+                onSelected: mockMoreMenuUnapprove,
+            },
+        },
         confirmApproval: mockLifecycleConfirmApproval,
         handleSubmitReport: mockLifecycleHandleSubmitReport,
+        handleUnapproveReport: mockLifecycleHandleUnapproveReport,
         shouldBlockSubmit: overrides?.shouldBlockSubmit ?? false,
         isBlockSubmitDueToPreventSelfApproval: overrides?.isBlockSubmitDueToPreventSelfApproval ?? false,
         approveSubMenuItems: undefined,
@@ -742,6 +752,25 @@ describe('useSelectionModeReportActions', () => {
         it('exposes handleWorkspaceSelected from useSelectionModePayment', () => {
             const {result} = renderSelectionModeHook();
             expect(result.current.handleWorkspaceSelected).toBe(mockHandleWorkspaceSelected);
+        });
+    });
+
+    describe('Unapprove action callback', () => {
+        it('delegates to useLifecycleActions.handleUnapproveReport with shouldClearSelection=true', async () => {
+            // Given a report the user can unapprove, so the toolbar offers Unapprove
+            mockSecondaryActions = [CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE];
+
+            const {result} = renderSelectionModeHook();
+
+            // When the user picks Unapprove from the selection toolbar
+            const unapproveAction = result.current.selectionModeReportLevelActions.find((a) => a.value === CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE);
+            unapproveAction?.onSelected?.();
+
+            // Then the selection-aware handler runs, so the selection is cleared once the unapprove proceeds, instead of the More menu handler that leaves rows checked
+            await waitFor(() => {
+                expect(mockLifecycleHandleUnapproveReport).toHaveBeenCalledWith(true);
+            });
+            expect(mockMoreMenuUnapprove).not.toHaveBeenCalled();
         });
     });
 
