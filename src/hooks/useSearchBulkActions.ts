@@ -83,7 +83,6 @@ import {
     getIntegrationIcon,
     INTEGRATION_ICON_NAMES,
     getReportOrDraftReport,
-    hasOnlyHeldExpenses,
     hasViolations as hasViolationsReportUtils,
     isAllowedToApproveExpenseReport,
     isArchivedReport,
@@ -138,9 +137,9 @@ import {
     getDeleteConfirmationPrompt,
     getDeleteExpenseTitle,
     getOriginalTransactionWithSplitInfo,
+    getSubmitBlockReason,
     getTransactionViolations,
     hasCustomUnitOutOfPolicyViolation,
-    hasOnlyPendingCardTransactions,
     hasReceipt as hasReceiptTransactionUtils,
     hasTransactionBeenRejected,
     isDeletedTransaction,
@@ -177,6 +176,7 @@ import type {ValueOf} from 'type-fest';
 /* eslint-disable react-hooks/refs -- Refs in this hook are used inside callbacks that capture stable references; the lint rule flags false positives for these patterns */
 import {hasSeenTourSelector, isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {policyExpenseChatSelector} from '@selectors/Report';
+import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
 import {useCallback, useEffect, useMemo, useRef} from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -2989,7 +2989,8 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
                 const blockedReportIDs = new Set<string>();
                 for (const [reportID, reportTransactions] of transactionsByReportID) {
-                    if (hasOnlyPendingCardTransactions(reportTransactions) || hasOnlyHeldExpenses(reportTransactions)) {
+                    const isCardStatementReport = isCardStatementReportSelector(searchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`]);
+                    if (getSubmitBlockReason(reportTransactions, isCardStatementReport)) {
                         blockedReportIDs.add(reportID);
                     }
                 }
