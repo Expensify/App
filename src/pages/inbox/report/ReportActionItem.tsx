@@ -1,7 +1,6 @@
 import * as ActionSheetAwareScrollView from '@components/ActionSheetAwareScrollView';
 import Hoverable from '@components/Hoverable';
 import InlineSystemMessage from '@components/InlineSystemMessage';
-import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import PressableWithSecondaryInteraction from '@components/PressableWithSecondaryInteraction';
@@ -36,7 +35,8 @@ import {isSafari} from '@libs/Browser';
 import {isChronosOOOListAction} from '@libs/ChronosUtils';
 import ControlSelection from '@libs/ControlSelection';
 import {canUseTouchScreen, hasHoverSupport} from '@libs/DeviceCapabilities';
-import {getLatestErrorMessageField, isReceiptError, isTranslationKeyError} from '@libs/ErrorUtils';
+import type {OnyxDataWithErrors} from '@libs/ErrorUtils';
+import {getLatestErrorMessageField, isReceiptError} from '@libs/ErrorUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {isReportMessageAttachment} from '@libs/isReportMessageAttachment';
 import {shouldDisplayReportTableView} from '@libs/MoneyRequestReportUtils';
@@ -87,7 +87,7 @@ import {getStableReportSelector} from '@src/selectors/Report';
 import {getReimbursedExpectedDateSelector} from '@src/selectors/ReportAction';
 import {isSplitContainerTransactionSelector, originalTransactionIDSelector} from '@src/selectors/Transaction';
 import type * as OnyxTypes from '@src/types/onyx';
-import type {Errors, TranslationKeyError} from '@src/types/onyx/OnyxCommon';
+import type {Errors} from '@src/types/onyx/OnyxCommon';
 import {isEmptyObject, isEmptyValueObject} from '@src/types/utils/EmptyObject';
 
 import type {ComponentRef} from 'react';
@@ -180,47 +180,6 @@ type ReportActionItemProps = {
     /** Consumes an explicit expansion's focus request after this message has laid out. */
     onExpandedSystemMessageReady?: (target: ComponentRef<typeof View> | null) => void;
 };
-
-type MessageErrorEntry = {key: string; error: string | null | TranslationKeyError};
-
-/**
- * Find the newest error that is not a receipt error, the one the error row shows, untranslated, so checks that do not show it never translate it.
- * Receipt errors are left out because the receipt view shows them. Report action errors can also hold per-field error maps, which are not messages:
- * when the newest error is not a text, null or translation-key error, there is no message, and an older error stays hidden behind it.
- */
-function getLatestMessageErrorEntry(errors: OnyxTypes.ReportAction['errors']): MessageErrorEntry | undefined {
-    let latestEntry: [string, unknown] | undefined;
-    for (const entry of Object.entries<unknown>(errors ?? {})) {
-        // Error keys are timestamps, so the largest key is the newest error
-        if (!isReceiptError(entry[1]) && (latestEntry === undefined || entry[0] > latestEntry[0])) {
-            latestEntry = entry;
-        }
-    }
-    if (latestEntry === undefined) {
-        return undefined;
-    }
-    const [key, error] = latestEntry;
-    // An empty key is not a timestamp, so it is not shown
-    if (!key || (typeof error !== 'string' && error !== null && !isTranslationKeyError(error))) {
-        return undefined;
-    }
-    return {key, error};
-}
-
-/** Keep only the newest message error. A translation-key error becomes its text, the same way the error row shows it, and only the newest one is translated. */
-function getLatestMessageError(errors: OnyxTypes.ReportAction['errors'], translate: LocalizedTranslate): Errors {
-    const latestEntry = getLatestMessageErrorEntry(errors);
-    if (latestEntry === undefined) {
-        return {};
-    }
-    const {key: latestKey, error: latestError} = latestEntry;
-    if (!isTranslationKeyError(latestError)) {
-        return {[latestKey]: latestError};
-    }
-    // A stored error can hold a translation key that is not a string. Show the generic message, so the row still shows and offers Dismiss.
-    const translationKey = typeof latestError.translationKey === 'string' ? latestError.translationKey : 'common.genericErrorMessage';
-    return {[latestKey]: translate(translationKey)};
-}
 
 function ReportActionItem({
     action,
@@ -417,8 +376,9 @@ function ReportActionItem({
     };
 
     const onClose = () => {
-        // The action's own message errors never hold receipt errors, so only the linked route errors can need the receipt error modal
-        const errors = linkedTransactionRouteError ?? {};
+        // Report action errors are typed `Errors | ErrorFields`, but getLatestErrorMessageField only accepts `Errors`. Typing it for nested error maps changes the shared ErrorUtils callers, so it is a separate change.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+        const errors = linkedTransactionRouteError ?? getLatestErrorMessageField(action as OnyxDataWithErrors);
         const errorEntries = Object.entries(errors ?? {});
         const errorMessages = mapValues(Object.fromEntries(errorEntries), (error) => error);
         const hasReceiptError = Object.values(errorMessages).some((error) => isReceiptError(error));
@@ -487,11 +447,10 @@ function ReportActionItem({
 
     const hasActionErrors = !isEmptyValueObject(visibleActionErrors);
 
-    // Only the message error that the error row would show, with its Dismiss, blocks the menu.
-    // Receipt upload errors are not messages, so they still allow the context menu and the user can access "Delete expense".
-    const latestMessageErrorEntry = getLatestMessageErrorEntry(visibleActionErrors);
+    // Receipt upload errors should still allow the context menu so the user can access "Delete expense"
+    const hasOnlyReceiptErrors = hasActionErrors && Object.values(visibleActionErrors ?? {}).every((error) => error === null || isReceiptError(error));
 
-    const isContextMenuDisabled = hasDraft || (!!latestMessageErrorEntry && latestMessageErrorEntry.error !== null) || !shouldDisplayContextMenu;
+    const isContextMenuDisabled = hasDraft || (hasActionErrors && !hasOnlyReceiptErrors) || !shouldDisplayContextMenu;
 
     /**
      * Show the ReportActionContextMenu modal popover.
@@ -697,11 +656,9 @@ function ReportActionItem({
                                                     hasDraft ? undefined : (action.pendingAction ?? (action.isOptimisticAction ? CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD : undefined))
                                                 }
                                                 shouldHideOnDelete={!isDeletedParentAction}
-                                                errors={
-                                                    (linkedTransactionRouteError ?? !isOnSearch)
-                                                        ? getLatestErrorMessageField({errors: getLatestMessageError(visibleActionErrors, translate)})
-                                                        : {}
-                                                }
+                                                // Report action errors are typed `Errors | ErrorFields`, but getLatestErrorMessageField only accepts `Errors`. Typing it for nested error maps changes the shared ErrorUtils callers, so it is a separate change.
+                                                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+                                                errors={(linkedTransactionRouteError ?? !isOnSearch) ? getLatestErrorMessageField({errors: visibleActionErrors} as OnyxDataWithErrors) : {}}
                                                 errorRowStyles={styles.ml10}
                                                 needsOffscreenAlphaCompositing={isMoneyRequestAction(action)}
                                                 shouldDisableStrikeThrough

@@ -316,3 +316,5 @@ export {
     isTranslationKeyError,
     getMicroSecondTranslationErrorWithTranslationKey,
 };
+
+export type {OnyxDataWithErrors};
