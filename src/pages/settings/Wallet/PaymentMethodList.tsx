@@ -40,6 +40,7 @@ import {
     doesCardConnectionNeedReauthentication,
     isCardFrozen,
     isCardInactive,
+    isCardPendingActivate,
     isCardPendingDigitalWalletApproval,
     isExpensifyCard,
     isExpensifyCardPending,
@@ -533,7 +534,14 @@ function PaymentMethodList({
                     title: cardTitle,
                     description: itemDescription,
                     connectionStatus: cardConnectionStatus,
-                    onPress: () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(String(card.cardID)))),
+                    onPress: () => {
+                        const cardDetailsRoute = createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(String(card.cardID)));
+
+                        // A card waiting for activation opens on the last four digits step, the same as from Home
+                        Navigation.navigate(
+                            isCardPendingActivate(card) ? createDynamicRoute(DYNAMIC_ROUTES.WALLET_CARD_ACTIVATE.getRoute(String(card.cardID)), cardDetailsRoute) : cardDetailsRoute,
+                        );
+                    },
                     onThreeDotsMenuPress: (e: GestureResponderEvent | KeyboardEvent | undefined) =>
                         pressHandler({
                             event: e,
