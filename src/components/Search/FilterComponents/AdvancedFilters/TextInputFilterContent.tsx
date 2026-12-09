@@ -25,7 +25,7 @@ import type {ComponentRef, ReactNode} from 'react';
 import type {TextInput as RNTextInput, StyleProp, ViewStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
 type TextInputFilterContentProps = WithRequiredSentryLabel & {
@@ -79,10 +79,16 @@ function useTextInputFilterState({baseFilterKey, value: initialValue, isNegated:
     const normalizedValue = value === undefined ? undefined : StringUtils.lineBreaksToSpaces(value);
     const error = useTextFilterValidation(baseFilterKey, normalizedValue);
 
+    // On native, a hardware Enter in the growing input reaches both its submit handler and the Confirm button's Enter shortcut. Apply a value
+    // only once, so a page that goes back on apply does not go back twice. A content that stays mounted can still apply after an edit.
+    const lastAppliedRef = useRef<{value: string | undefined; isNegated: boolean} | null>(null);
+
     const submit = () => {
-        if (error) {
+        const lastApplied = lastAppliedRef.current;
+        if (error || (lastApplied?.value === normalizedValue && lastApplied?.isNegated === isNegated)) {
             return;
         }
+        lastAppliedRef.current = {value: normalizedValue, isNegated};
         onChange(normalizedValue, isNegated);
     };
 

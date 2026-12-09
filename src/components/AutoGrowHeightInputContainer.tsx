@@ -103,7 +103,7 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
     // The height of the content around the input, from the last measurement that probed it. Unknown until a probe runs.
     const reservedContentHeightRef = useRef<number | null>(null);
     const nativeKeyboardFallbackRef = useRef(false);
-    const contentRef = useRef<View>(null);
+    const contentRef = useRef<ComponentRef<typeof View>>(null);
     const contentLayoutRef = useRef({width: 0, height: 0});
     const containerWidthRef = useRef(0);
     const measurementGenerationRef = useRef(0);
@@ -417,7 +417,7 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
         return () => {
             isCancelled = true;
         };
-    }, [maxAutoGrowHeight, measurementPhase, measurementRequestVersion, shouldKeepMinimumHeight, startMeasurement, updateMinimumSlotHeight]);
+    }, [isAndroid, maxAutoGrowHeight, measurementPhase, measurementRequestVersion, shouldKeepMinimumHeight, startMeasurement, updateMinimumSlotHeight]);
 
     return (
         <ScrollView

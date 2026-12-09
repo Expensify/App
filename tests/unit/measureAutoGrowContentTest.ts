@@ -1,5 +1,6 @@
 import measureAutoGrowContentWeb from '@libs/measureAutoGrowContent/index.web';
 
+import type {ComponentRef} from 'react';
 import type {View} from 'react-native';
 
 describe('measureAutoGrowContent on web', () => {
@@ -11,7 +12,7 @@ describe('measureAutoGrowContent on web', () => {
 
         // When the auto-grow container measures it inside its layout effect
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- react-native-web hands the ref over as the DOM element, so a div stands in for the View here
-        measureAutoGrowContentWeb(content as unknown as View, callback);
+        measureAutoGrowContentWeb(content as unknown as ComponentRef<typeof View>, callback);
 
         // Then the height arrives before the function returns, so the one-row probe render never reaches a painted frame
         expect(callback).toHaveBeenCalledTimes(1);
