@@ -21,10 +21,10 @@ import useAddFirstReceiptItem from './useAddFirstReceiptItem';
 
 /** Builds the Getting started steps for a user who signed up through a workspace invite. */
 type UseInviteeGettingStartedItemsResult = {
-    /** Workspaces have not loaded, so it is not known yet which list applies */
+    /** Workspaces not loaded yet */
     isLoadingPolicies: boolean;
 
-    /** The steps' completion has not loaded, so it is not known yet whether the list shows */
+    /** Step completion not loaded yet */
     isLoadingCompletion: boolean;
 
     /** An invitee who became an admin or owner of any workspace gets the intent-based list instead */

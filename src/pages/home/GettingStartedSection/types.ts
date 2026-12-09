@@ -1,5 +1,5 @@
 type GettingStartedSectionProps = {
-    /** Reports whether the section shows, so Home can keep the Suggested slot hidden while it does. Undefined while that is not known yet. */
+    /** Reports whether the section shows (undefined while unknown), so Home can hide Suggested. */
     onVisibilityChange?: (isVisible: boolean | undefined) => void;
 };
 

@@ -1,6 +1,6 @@
 import {isDirectFeed} from '@libs/CardUtils';
 import Navigation from '@libs/Navigation/Navigation';
-// eslint-disable-next-line no-restricted-imports -- the personal card limit applies to accounts without a paid workspace, so this is a billing check
+// eslint-disable-next-line no-restricted-imports -- personal card limit is a billing check
 import {isPaidGroupPolicy} from '@libs/PolicyUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -10,10 +10,7 @@ import useBankLinkedPersonalCards from './useBankLinkedPersonalCards';
 import useCardFeedsForActivePolicies from './useCardFeedsForActivePolicies';
 import useOnyx from './useOnyx';
 
-/**
- * Returns a function that starts adding a personal card. Without a paid workspace, a third personal card needs an upgrade first.
- * When a workspace has a direct company card feed, the user is warned the card may be a company card first.
- */
+/** Starts adding a personal card: upgrade page past the free limit, company card warning when a workspace has a direct feed. */
 function useNavigateToAddPersonalCard() {
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const personalCardList = useBankLinkedPersonalCards();

@@ -35,7 +35,7 @@ function InviteeGettingStartedSection({onVisibilityChange}: GettingStartedSectio
         onVisibilityChange?.(isLoadingCompletion ? undefined : shouldShowSection);
     }, [isLoadingPolicies, isLoadingCompletion, isMemberWithoutAdminRole, onVisibilityChange, shouldShowSection]);
 
-    // Until workspaces load, the default list would mount and report hidden for an invitee whose own list shows
+    // Wait for workspaces, or the default list reports hidden for an invitee
     if (isLoadingPolicies) {
         return null;
     }

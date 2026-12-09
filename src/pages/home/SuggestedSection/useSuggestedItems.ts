@@ -54,10 +54,7 @@ type SuggestionExpenseCounts = {
     nonReimbursableCashCount: number;
 };
 
-/**
- * Counts from the Recently added snapshot, which holds the user's latest page of expenses as the server returned them.
- * The local transactions collection only holds what this device happened to load, so it would undercount.
- */
+/** Counts from the Recently added snapshot: the local transactions collection only has what this device loaded. */
 function suggestionExpenseCountsSelector(snapshot: OnyxEntry<SearchResults>): SuggestionExpenseCounts | undefined {
     const data = snapshot?.data;
     if (!data) {
@@ -92,7 +89,7 @@ type WalletSuggestion = {
     card: Card;
 };
 
-/** An Expensify Card page whose Add to wallet button is ready, i.e. the card it offers is open. Virtual cards come first, as on that page. */
+/** The card page whose Add to Wallet button can add an open card. Virtual first, as on that page. */
 function walletSuggestionSelector(cardList: OnyxEntry<CardList>): WalletSuggestion | undefined {
     if (!IS_MOBILE_APP) {
         return undefined;
@@ -111,7 +108,7 @@ function walletSuggestionSelector(cardList: OnyxEntry<CardList>): WalletSuggesti
     return undefined;
 }
 
-/** Members see the receipt-only copy. Any other workspace role, an owner or an approver also approves or manages reports. */
+/** Whether the user is only a member, not an owner, approver or other role. */
 function useIsMemberOnly(): boolean {
     const {accountID} = useCurrentUserPersonalDetails();
     const [email] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
@@ -192,8 +189,7 @@ function useSuggestedItems(): SuggestedItem[] {
     }
 
     if (!hasActiveAssignedCard && (expenseCounts?.nonReimbursableCashCount ?? 0) > SUGGESTION_EXPENSE_THRESHOLD) {
-        // Admins connect cards for the whole workspace. The Company cards page handles account validation before adding a feed,
-        // and sends the admin to More features when company cards are off.
+        // Admins go to Company cards, which handles validation and sends them to More features when the feature is off.
         const canAddCompanyCards = !!activePolicyID && isPolicyAdmin(activePolicy) && isGroupPolicy(activePolicy);
         items.push({
             key: 'connectCard',

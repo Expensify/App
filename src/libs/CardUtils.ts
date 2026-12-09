@@ -414,10 +414,7 @@ function getDomainCards(cardsList: OnyxEntry<CardList>): Record<string, Card[]> 
     return groupBy(activeCards, (card) => card.domainName);
 }
 
-/**
- * The cards the Expensify Card page shows for a card, and the one its Add to wallet button adds: the first virtual card, otherwise the physical one.
- * Home suggests adding a card to Wallet from this too, so the suggestion opens a page that offers the same card.
- */
+/** Cards the Expensify Card page shows and the one it adds to Wallet (first virtual, else physical). Shared with Home's Wallet suggestion. */
 function getExpensifyCardPageCards(cardList: CardList | undefined, cardID: string) {
     const card = cardList?.[cardID];
     const shouldDisplayCardDomain = !isTravelCard(card) && (!card?.nameValuePairs?.issuedBy || !card?.nameValuePairs?.isVirtual);

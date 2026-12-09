@@ -21,7 +21,7 @@ type SuggestedSectionProps = {
 
 /** Optional suggestions for features that would help the user, shown one at a time with paging. */
 function SuggestedSection({isGettingStartedVisible}: SuggestedSectionProps) {
-    // The suggestions read several Onyx keys and, in the mobile apps, the device wallet, so skip them while Getting started shows
+    // Skip the suggestions' reads while Getting started shows
     if (isGettingStartedVisible !== false) {
         return null;
     }
@@ -40,7 +40,7 @@ function SuggestedSectionContent() {
         return null;
     }
 
-    // Follow the suggestion the user is on when others drop out. If it drops out itself, the next one takes its place, or the previous one when it was last.
+    // Stay on the current suggestion; if it goes away, show the next one (or previous if it was last).
     const selectedKeyIndex = items.findIndex((suggestion) => suggestion.key === selection.key);
     const index = selectedKeyIndex === -1 ? Math.min(selection.index, items.length - 1) : selectedKeyIndex;
     const item = items.at(index);

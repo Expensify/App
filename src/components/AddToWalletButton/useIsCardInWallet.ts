@@ -20,7 +20,7 @@ type UseIsCardInWalletType = {
     refreshWalletStatus: () => Promise<void>;
 };
 
-/** Takes no card for callers that may not have one, so they can still call it unconditionally. Without a card nothing is read. */
+/** Accepts no card, so callers without one can still call it. */
 function useIsCardInWallet(card: Card | undefined): UseIsCardInWalletType {
     const [walletStatus] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_CARD_WALLET_STATUS}${card?.cardID}`);
     const [isWalletAvailable, setIsWalletAvailable] = useState(false);
