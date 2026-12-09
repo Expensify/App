@@ -21,4 +21,4 @@
 
 - Upstream PR/issue: 🛑 TODO
 - E/App issue: https://github.com/Expensify/App/issues/96908
-- PR introducing patch: 🛑 TODO
+- PR introducing patch: https://github.com/Expensify/App/pull/109472
