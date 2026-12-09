@@ -7,6 +7,8 @@
  */
 import {getReportActionKey} from '@pages/inbox/report/ReportActionsList/reportActionListUtils';
 
+import CONST from '@src/CONST';
+
 import {useEffect, useRef} from 'react';
 
 import type {ScrollEvent, UseViewportBottomAnchorParams, ViewportBottomAnchor} from './types';
@@ -21,6 +23,9 @@ const VIEWPORT_CORRECTION_SETTLE_DELAY = 200;
 type ViewportAnchor = {
     height: number;
     bottom: number;
+
+    /** Whether the bottom edge was the end of the content when it was recorded. */
+    isAtContentEnd: boolean;
 
     /** Whether LegendList followed the end when the anchor started, so a resize keeps the end in view. */
     isFollowingEnd?: boolean;
@@ -53,7 +58,15 @@ function useViewportBottomScrollCorrection({legendListRef, listData, listID}: Us
         const state = legendListRef.current?.getState();
         const anchorRow = state ? listData.at(state.end) : undefined;
         const rowKey = anchorRow ? getReportActionKey(anchorRow) : undefined;
-        const viewport: ViewportAnchor = {height, bottom, rowKey, rowTop: rowKey === undefined ? undefined : state?.positionByKey(rowKey), awaitingScroll};
+        const viewport: ViewportAnchor = {
+            height,
+            bottom,
+            // Content shorter than the viewport ends above its bottom edge.
+            isAtContentEnd: !!state && state.contentLength - bottom <= 1,
+            rowKey,
+            rowTop: rowKey === undefined ? undefined : state?.positionByKey(rowKey),
+            awaitingScroll,
+        };
         viewportAnchorRef.current = viewport;
         return viewport;
     };
@@ -129,10 +142,15 @@ function useViewportBottomScrollCorrection({legendListRef, listData, listID}: Us
         // LegendList can follow the end, for example to a sent message, before its scroll event reaches this hook. The
         // composer growing back to its two-line placeholder resizes the list in that frame, so keep the new end in view.
         const isListAtEnd = Math.abs(state.contentLength - state.scroll - viewport.height) <= 1;
+        // The sent message can also add to the content before LegendList scrolls to it, while a multi-line composer
+        // shrinks back in the same frame. Only the reader's own message follows the end: someone else's message or a
+        // newer page added at the end leaves the reader where they are.
+        const isSentMessageBelowEnd = viewport.isAtContentEnd && listData.at(-1)?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD;
+        const shouldKeepEnd = isListAtEnd || isSentMessageBelowEnd;
         // A chat that followed its end when a thread covered it reappears at an offset LegendList read from the hidden
         // scroller, and LegendList measures the rows it rendered there again. Its own scroll to the end follows them.
         const shouldFollowEnd = !isListAtEnd && !!viewport.isFollowingEnd;
-        const offset = isListAtEnd || shouldFollowEnd ? maxOffset : Math.max(0, Math.min(getAnchoredViewportBottom(viewport) - height, maxOffset));
+        const offset = shouldKeepEnd || shouldFollowEnd ? maxOffset : Math.max(0, Math.min(getAnchoredViewportBottom(viewport) - height, maxOffset));
         const shouldCorrectOffset = offset !== state.scroll;
         // Consecutive keyboard frames can arrive before native scrolling reports the previous correction.
         recordViewportBottom(height, offset + height, shouldCorrectOffset || !!viewport.awaitingScroll);

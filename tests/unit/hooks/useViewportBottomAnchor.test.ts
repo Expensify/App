@@ -4,6 +4,9 @@ import renderBottomPinnedScrollView from '@pages/inbox/report/ReportActionsList/
 // Jest resolves this hook to its native file anyway. The explicit path keeps these tests on it.
 import useViewportBottomAnchor from '@pages/inbox/report/ReportActionsList/useViewportBottomAnchor/index.native';
 
+import CONST from '@src/CONST';
+import type {ReportAction} from '@src/types/onyx';
+
 import type {LegendListRef} from '@legendapp/list/react-native';
 import type {LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
 
@@ -425,6 +428,33 @@ describe('useViewportBottomAnchor on web', () => {
 
         // Then the list stays at the new end instead of returning to the end it had before the message.
         expect(scrollToOffset).toHaveBeenCalledWith({offset: 2416, animated: false});
+    });
+
+    it.each([
+        {newestRow: 'the reader sent', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD, expectedOffset: 2346},
+        {newestRow: 'someone else sent', pendingAction: null, expectedOffset: 2250},
+    ])('follows the end only for a message $newestRow when a multi-line composer shrinks before the list scrolls', ({pendingAction, expectedOffset}) => {
+        // Given a chat at the end while a multi-line draft makes the list shorter.
+        jest.mocked(ReactNavigation.useIsFocused).mockReturnValue(true);
+        const state = {scroll: 2300, scrollLength: 130, contentLength: 2430, positionByKey: () => undefined};
+        const scrollToOffset = jest.fn();
+        const legendListRef = {current: createMock<LegendListRef>({getState: () => createMock<ReturnType<LegendListRef['getState']>>(state), scrollToOffset})};
+        let listData = [createMock<ReportAction>({reportActionID: 'older', actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT})];
+        const {result, rerender} = renderHook(() => useWebViewportBottomAnchor({legendListRef, listData, listID: 'chat', shouldBeAlignedToTop: false}));
+        act(() => result.current.startViewportAnchor());
+
+        // When a new message adds to the content before LegendList scrolls to it, and the composer shrinks back to one
+        // line in the same frame.
+        listData = [...listData, createMock<ReportAction>({reportActionID: 'newest', actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, pendingAction})];
+        rerender(undefined);
+        Object.assign(state, {scrollLength: 180, contentLength: 2526});
+        act(() => {
+            result.current.preserveViewportBottom(state.scrollLength, jest.fn());
+        });
+
+        // Then the reader's own message shows above the composer at the new end, while someone else's message leaves the
+        // row that was at the bottom edge in place, as the list does not follow other people's messages.
+        expect(scrollToOffset).toHaveBeenCalledWith({offset: expectedOffset, animated: false});
     });
 
     it('keeps the content at the bottom edge for a reader above the end when the offset moved before the resize', () => {
