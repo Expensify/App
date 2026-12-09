@@ -391,6 +391,18 @@ describe('Android Unified Push Provisioning', () => {
         expect(result).toEqual(credentials);
     });
 
+    it('keeps the first call wallet account ID when Google sends an empty wallet ID', async () => {
+        // Given Google's callback without a wallet ID
+        const handler = await startProvisioning(usCard);
+        mockRequest.mockResolvedValueOnce(createMock<APIResponse>({jsonCode: 200, ...credentials}));
+
+        // When the credentials handler runs
+        await handler({...credentialsRequest, walletId: ''});
+
+        // Then the second call reuses the wallet account ID from the first call instead of sending an empty one
+        expect(mockRequest.mock.calls.at(1)?.[1]).toHaveProperty('walletAccountID', 'wallet');
+    });
+
     it.each([
         [null, false],
         ['', false],

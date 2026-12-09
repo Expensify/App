@@ -939,7 +939,7 @@ describe('Onyx key export coverage', () => {
         }
     });
 
-    it('masks the Google OPC and server session of a queued CreateDigitalWallet request and its response', () => {
+    it('masks the Google OPC, server session and provisioning token of a queued CreateDigitalWallet request and its response', () => {
         // Given a persisted wallet request and an ongoing one that carries the provisioning response data
         const input = {
             [ONYXKEYS.PERSISTED_REQUESTS]: [
@@ -947,7 +947,7 @@ describe('Onyx key export coverage', () => {
             ],
             [ONYXKEYS.PERSISTED_ONGOING_REQUESTS]: {
                 command: 'CreateDigitalWallet',
-                data: {serverSessionID: 'session-id'},
+                data: {serverSessionID: 'session-id', walletProvisioningToken: 'provisioning-token'},
                 response: {googleOpaquePaymentCard: 'google-opaque', opaquePaymentCard: 'opaque'},
             },
         };
@@ -958,6 +958,7 @@ describe('Onyx key export coverage', () => {
         // Then none of the secrets reach the export
         expect(result).not.toContain('google-opaque');
         expect(result).not.toContain('session-id');
+        expect(result).not.toContain('provisioning-token');
         expect(result).not.toContain('"opaque"');
     });
 

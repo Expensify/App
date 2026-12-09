@@ -720,6 +720,7 @@ const keysToMask = new Set([
     'tokenID',
     'tokenSecret',
     'validateCode',
+    'walletProvisioningToken',
     'zip',
     'zipCode',
 ]);

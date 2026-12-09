@@ -2380,7 +2380,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-wallet (0.1.41):
+  - react-native-wallet (0.3.5):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -4261,7 +4261,7 @@ SPEC CHECKSUMS:
   react-native-safe-area-context: f54c903d3a8c8ddd602e85d4e5bcfe9944de85bc
   react-native-skia: 8357184e313e2445a9eecc6c66e93a336ff4776b
   react-native-view-shot: f83971d76a9246e84c5a3b0d0d59ff608c13e2b5
-  react-native-wallet: 704e28afd329ba8e1ad47e373128cbcf11d94cf1
+  react-native-wallet: 5298993a1f158001c97c7cbfd3eaee7a2a627c4f
   react-native-webview: 55736f4d580fbfe0fef21558c3a90793ee38f261
   React-NativeModulesApple: 8cfb2f308f48c48068c96b932e7f0e4297c23342
   React-networking: 6e2fa1cf6d44aa04a11e9f72900361731ddf74d6

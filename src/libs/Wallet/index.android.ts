@@ -43,9 +43,9 @@ function createPaymentCredentialsHandler(card: Card, walletData: AndroidWalletDa
                 ...(isTokenRequestorIDSupported ? {tokenRequestorID: tokenRequestorId} : {}),
                 ...walletData,
 
-                // Google's wallet ID identifies the device the card is added to, on phones it matches the first call.
+                // Google's wallet ID identifies the device the card is added to, the first call's ID covers an empty one.
                 // A UK/EU token is bound to the first call's wallet account ID, so it has to be sent unchanged.
-                ...(walletProvisioningToken ? {walletProvisioningToken} : {walletAccountID: walletId}),
+                ...(walletProvisioningToken ? {walletProvisioningToken} : {walletAccountID: walletId || walletData.walletAccountID}),
             });
             if (signal?.aborted) {
                 throw new Error('Wallet attempt canceled');

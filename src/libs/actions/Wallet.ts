@@ -348,12 +348,6 @@ function issuerEncryptPayloadCallback(nonce: string, nonceSignature: string, cer
         });
 }
 
-/**
- * Add card to digital wallet
- *
- * @param walletAccountID ID of the wallet on user's phone
- * @param deviceID ID of user's phone
- */
 // The backend returns the wallet provisioning token as 64 hex characters
 const WALLET_PROVISIONING_TOKEN_REGEX = /^[0-9a-f]{64}$/i;
 
@@ -363,6 +357,13 @@ type GoogleWalletProvisioningResult = {
     /** Set only when a verified UK/EU call asked for it and the backend returned one */
     walletProvisioningToken?: string;
 };
+
+/**
+ * Add card to digital wallet
+ *
+ * @param walletAccountID ID of the wallet on user's phone
+ * @param deviceID ID of user's phone
+ */
 
 function createDigitalGoogleWallet(
     {
@@ -482,7 +483,8 @@ function createGoogleOpaquePaymentCard({
     // eslint-disable-next-line rulesdir/no-api-side-effects-method -- the OPCs in the response go straight to Google Wallet, they are not stored in Onyx
     const request = () => API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.CREATE_DIGITAL_WALLET, params);
 
-    // A 503 keeps the token and side-effect requests resolve it as UNABLE_TO_RETRY, so one retry can still succeed
+    // Side-effect requests resolve any thrown error as UNABLE_TO_RETRY, a 503 or a network error alike.
+    // The backend keeps the token on a 503, so one retry with it can still succeed.
     return request()
         .then((response) => (walletProvisioningToken && response?.jsonCode === CONST.JSON_CODE.UNABLE_TO_RETRY ? request() : response))
         .then((response) => {
