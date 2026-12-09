@@ -1132,14 +1132,7 @@
 "../../src/pages/settings/Agents/Fields/DynamicEditPromptPage.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/pages/settings/Agents/Fields/DynamicEditPromptPage.tsx"	"no-restricted-imports"	1
 "../../src/pages/settings/Copilot/CopilotPage.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	2
-"../../src/pages/settings/DynamicKeyboardShortcutsPage.tsx"	"no-restricted-imports"	1
 "../../src/pages/settings/ExitSurvey/DynamicExitSurveyConfirmPage.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../src/pages/settings/ExitSurvey/DynamicExitSurveyConfirmPage.tsx"	"no-restricted-imports"	1
-"../../src/pages/settings/ExitSurvey/DynamicExitSurveyReasonPage.tsx"	"no-restricted-imports"	1
-"../../src/pages/settings/Preferences/LanguagePage.tsx"	"no-restricted-imports"	1
-"../../src/pages/settings/Preferences/PaymentCurrencyPage.tsx"	"no-restricted-imports"	1
-"../../src/pages/settings/Preferences/PriorityModePage.tsx"	"no-restricted-imports"	1
-"../../src/pages/settings/Preferences/ThemePage.tsx"	"no-restricted-imports"	1
 "../../src/pages/settings/Profile/AgentAIPromptSection.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/pages/settings/Profile/Contacts/DynamicContactMethodDetailsPage.tsx"	"react-hooks/refs"	1
 "../../src/pages/settings/Profile/Contacts/DynamicContactMethodDetailsPage.tsx"	"react-hooks/set-state-in-effect"	3
@@ -1156,7 +1149,6 @@
 "../../src/pages/settings/Report/DynamicVisibilityPage.tsx"	"no-restricted-imports"	1
 "../../src/pages/settings/Report/DynamicWriteCapabilityPage.tsx"	"no-restricted-imports"	1
 "../../src/pages/settings/Report/RoomNamePage.tsx"	"no-restricted-imports"	1
-"../../src/pages/settings/Rules/RulePageBase.tsx"	"no-restricted-imports"	1
 "../../src/pages/settings/Security/AddDelegate/ConfirmDelegatePage.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/pages/settings/Security/AddDelegate/ConfirmDelegateValidateCodePage.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/pages/settings/Security/AddDelegate/UpdateDelegateRole/UpdateDelegateValidateCodePage.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
@@ -1180,9 +1172,6 @@
 "../../src/pages/settings/Subscription/SubscriptionSettings/index.native.tsx"	"no-restricted-imports"	1
 "../../src/pages/settings/Subscription/SubscriptionSettings/index.tsx"	"no-restricted-imports"	1
 "../../src/pages/settings/Subscription/SubscriptionSize/index.tsx"	"no-restricted-imports"	1
-"../../src/pages/settings/Troubleshoot/DynamicBetaOverridesPage.tsx"	"no-restricted-imports"	1
-"../../src/pages/settings/Troubleshoot/ServerSelector.tsx"	"no-restricted-imports"	1
-"../../src/pages/settings/VerifyAccountPageBase.tsx"	"no-restricted-imports"	1
 "../../src/pages/settings/Wallet/BankAccountPurposePage/substeps/CountrySelection.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/pages/settings/Wallet/ChooseTransferAccountPage.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/pages/settings/Wallet/CountrySelectionList.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
@@ -1585,7 +1574,6 @@
 "../../tests/ui/SearchMoneyRequestReportPageTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	3
 "../../tests/ui/SearchPageTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	9
 "../../tests/ui/SearchRouterContextualSuggestionTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
-"../../tests/ui/ServerSelectionTest.tsx"	"no-restricted-imports"	1
 "../../tests/ui/ShareSubmitScanFieldsTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/ui/SubmitDetailsPageTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/ui/TableTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	3
