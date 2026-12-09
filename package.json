@@ -1,6 +1,6 @@
 {
   "name": "new.expensify",
-  "version": "9.5.60-0",
+  "version": "9.5.61-0",
   "author": "Expensify, Inc.",
   "homepage": "https://new.expensify.com",
   "description": "New Expensify is the next generation of Expensify: a reimagination of payments based atop a foundation of chat.",
@@ -123,7 +123,7 @@
     "@react-native-documents/picker": "^12.1.0",
     "@react-native-firebase/analytics": "^22.2.1",
     "@react-native-firebase/app": "^22.2.1",
-    "@react-native-google-signin/google-signin": "^10.0.1",
+    "@react-native-google-signin/google-signin": "^17.0.0",
     "@react-native-picker/picker": "2.13.0",
     "@react-native/assets-registry": "0.88.1",
     "@react-navigation/bottom-tabs": "7.19.2",
@@ -208,9 +208,9 @@
     "react-native-localize": "^3.8.0",
     "react-native-nitro-fetch": "1.6.2",
     "react-native-nitro-image": "0.15.2",
-    "react-native-nitro-modules": "0.37.1",
-    "react-native-nitro-sqlite": "10.2.0",
-    "react-native-onyx": "3.0.161",
+    "react-native-nitro-modules": "0.37.2",
+    "react-native-nitro-sqlite": "10.5.0",
+    "react-native-onyx": "3.0.163",
     "react-native-pager-view": "10.0.3",
     "react-native-pdf": "7.0.2",
     "react-native-permissions": "^5.6.3",
@@ -219,7 +219,7 @@
     "react-native-qrcode-svg": "6.3.21",
     "react-native-quick-base64": "^3.0.3",
     "react-native-quick-crypto": "^1.1.6",
-    "react-native-reanimated": "4.7.0",
+    "react-native-reanimated": "4.8.1",
     "react-native-safe-area-context": "5.11.1",
     "react-native-screens": "4.28.0",
     "react-native-share": "11.0.2",
@@ -232,7 +232,7 @@
     "react-native-vision-camera-worklets": "5.2.3",
     "react-native-web": "0.21.4",
     "react-native-webview": "16.0.0",
-    "react-native-worklets": "0.13.0",
+    "react-native-worklets": "0.14.1",
     "react-plaid-link": "3.3.2",
     "react-web-config": "^1.0.0",
     "react-webcam": "^7.1.1",
@@ -354,7 +354,7 @@
     "lefthook": "2.1.9",
     "memfs": "^4.6.0",
     "metro-symbolicate": "0.87.1",
-    "nitrogen": "0.37.1",
+    "nitrogen": "0.37.2",
     "onchange": "^7.1.0",
     "openai": "^7.0.0",
     "oxc-transform-react": "0.156.0",
@@ -451,7 +451,7 @@
       "expo": "58.0.14"
     },
     "expo-modules-core": {
-      "react-native-worklets": "0.13.0"
+      "react-native-worklets": "0.14.1"
     },
     "@react-native/codegen": "0.88.1",
     "react-native-google-places-autocomplete": {

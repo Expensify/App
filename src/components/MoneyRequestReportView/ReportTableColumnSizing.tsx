@@ -49,7 +49,7 @@ function ResizableReportTable({columns, transactions, measurementContext, column
     const storedTableColumnWidths = useStoredColumnWidths(columnResizingID);
 
     const tableSizing = useSearchTableSizing({
-        columns,
+        columns: [CONST.SEARCH.TABLE_ROW_SLOTS.SELECTION, ...columns, CONST.SEARCH.TABLE_ROW_SLOTS.ARROW],
         data: transactions,
         getColumnContent: (column, transaction, translate) => getTransactionColumnContentToMeasure(column, transaction, translate, {...measurementContext, nonPersonalAndWorkspaceCards}),
         isEnabled: true,
