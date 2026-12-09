@@ -1828,6 +1828,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             const onyxTransactionsByReportID = getTransactionsByReportID(allTransactions ?? {});
             // Selected expenses can share an IOU report, and a report can only move once.
             const movedIOUReportIDs = new Set<string>();
+            const navigateToSelectedReport = (reportID: string) => Navigation.navigate(ROUTES.SEARCH_REPORT.getRoute({reportID, backTo: activeRoute}));
             for (const item of bulkPaySelectedOptions) {
                 const itemPolicyID = item.policyID;
                 const itemReportID = item.reportID;
@@ -1846,12 +1847,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
                 if (!lastPolicyPaymentMethod) {
                     Log.info('[BulkPay] Aborting bulk pay: no last payment method for policy, redirecting to the report', false, {policyID: itemPolicyID, reportID: itemReportID});
-                    Navigation.navigate(
-                        ROUTES.SEARCH_REPORT.getRoute({
-                            reportID: itemReportID,
-                            backTo: activeRoute,
-                        }),
-                    );
+                    navigateToSelectedReport(itemReportID);
                     return;
                 }
 
@@ -1866,12 +1862,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         policyID: itemPolicyID,
                         reportID: itemReportID,
                     });
-                    Navigation.navigate(
-                        ROUTES.SEARCH_REPORT.getRoute({
-                            reportID: item.reportID,
-                            backTo: activeRoute,
-                        }),
-                    );
+                    navigateToSelectedReport(itemReportID);
                     return;
                 }
                 const isPolicyPaymentMethod = !Object.values(CONST.IOU.PAYMENT_TYPE).includes(lastPolicyPaymentMethod as ValueOf<typeof CONST.IOU.PAYMENT_TYPE>);
@@ -1880,12 +1871,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     const adminPolicy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${lastPolicyPaymentMethod}`];
                     if (!adminPolicy) {
                         Log.info('[BulkPay] Aborting bulk pay: last payment method points to an unknown policy, redirecting to the report', false, {reportID: item.reportID});
-                        Navigation.navigate(
-                            ROUTES.SEARCH_REPORT.getRoute({
-                                reportID: item.reportID,
-                                backTo: activeRoute,
-                            }),
-                        );
+                        navigateToSelectedReport(itemReportID);
                         return;
                     }
                     const reportPreviewAction = itemReport?.parentReportActionID
