@@ -737,7 +737,9 @@ function getRateForPolicyChange({
     const p2pRate = isCustomUnitRateIDForP2P(transaction) ? getRateForP2P(getCurrency(transaction), transaction) : undefined;
     // getRateForP2P reports the loaded global default's unit, not the expense's, so read the unit off the transaction the way getRate does.
     // Otherwise an expense saved in kilometers is matched as miles and the fallback rate reprices it.
-    const rateToMatch = currentRate ?? (p2pRate ? {...p2pRate, unit: getDistanceUnit(transaction, p2pRate)} : undefined);
+    const currentOrP2PRate = currentRate ?? (p2pRate ? {...p2pRate, unit: getDistanceUnit(transaction, p2pRate)} : undefined);
+    // A workspace currency change relabels its rates without converting them, so match the currency the expense is priced in, like Auth.
+    const rateToMatch = currentOrP2PRate ? {...currentOrP2PRate, currency: getCurrency(transaction)} : undefined;
 
     const matchingRate = getRateMatchingCurrentRate(mileageRates, rateToMatch, expenseDate);
     const selectedRate = matchingRate ?? getBestEligibleRateOrPolicyDefault(mileageRates, expenseDate, policy);
