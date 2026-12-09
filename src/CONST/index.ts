@@ -1531,6 +1531,9 @@ const CONST = {
                 ARE_THERE_MORE_BENEFICIAL_OWNERS: 'are-there-more-beneficial-owners',
                 BENEFICIAL_OWNERS_LIST: 'beneficial-owners-list',
                 OWNER_DECLARATIONS: 'owner-declarations',
+                COMPANY_DIRECTORS: 'company-directors',
+                COMPANY_DIRECTOR_DETAILS: 'company-director-details',
+                COMPANY_SECRETARY: 'company-secretary',
                 OWNER_DECLARATIONS_CONFIRMATION: 'owner-declarations-confirmation',
                 NAME: 'name',
                 NATIONALITY: 'nationality',
@@ -1569,6 +1572,9 @@ const CONST = {
                 FULL_NAME: 'fullName',
                 RESIDENTIAL_ADDRESS: 'residentialAddress',
             },
+
+            // Corpay accepts at most six directors for an Australian company
+            MAX_COMPANY_DIRECTORS: 6,
         },
         STEP_NAMES: ['1', '2', '3', '4', '5', '6'],
         DOCUSIGN_REQUIRED_STEP_NAMES: ['1', '2', '3', '4', '5', '6', '7'],

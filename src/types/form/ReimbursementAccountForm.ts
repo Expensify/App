@@ -1,4 +1,5 @@
 import type {Country} from '@src/CONST';
+import type {CorpayCompanyDirector, CorpayCompanySecretary} from '@src/types/onyx/ReimbursementAccount';
 import type {FileObject} from '@src/types/utils/Attachment';
 import type DeepValueOf from '@src/types/utils/DeepValueOf';
 
@@ -168,6 +169,15 @@ const INPUT_IDS = {
             COMPANY_DIRECTORS_FULL_NAME: 'companyDirectorsFullName',
             COMPANY_DIRECTORS_JOB_TITLE: 'companyDirectorsJobTitle',
             COMPANY_DIRECTORS_OCCUPATION: 'companyDirectorsOccupation',
+            COMPANY_DIRECTORS_NATIONALITY: 'companyDirectorsNationality',
+            COMPANY_DIRECTORS_DATE_OF_BIRTH: 'companyDirectorsDateOfBirth',
+            COMPANY_DIRECTORS_ADDRESS: 'companyDirectorsCompleteResidentialAddress',
+            COMPANY_DIRECTORS_EMAIL: 'companyDirectorsEmail',
+            COMPANY_DIRECTORS_PHONE: 'companyDirectorsTelephoneNo',
+            COMPANY_DIRECTORS_SSN: 'companyDirectorsSSN',
+            HAS_COMPANY_SECRETARY: 'hasCompanySecretary',
+            COMPANY_SECRETARY_FULL_LEGAL_NAME: 'companySecretaryFullLegalName',
+            COMPANY_SECRETARY_POSITION: 'companySecretaryPosition',
             SIGNER_FULL_NAME: 'signerFullName',
             SIGNER_DATE_OF_BIRTH: 'signerDateOfBirth',
             SIGNER_JOB_TITLE: 'signerJobTitle',
@@ -203,6 +213,15 @@ type BeneficialOwnersStepExtraProps = {
     isUserDirector?: boolean;
     ownerBeingModifiedID?: string;
     isEditingCreatedOwner?: boolean;
+
+    /** Position in the directors list of the director being edited, equal to the list length when adding one */
+    companyDirectorBeingModifiedIndex?: number;
+
+    /** Every director added so far, saved with the owner step for AU companies */
+    companyDirectors?: CorpayCompanyDirector[];
+
+    /** Empty when the company has no secretary */
+    companySecretary?: CorpayCompanySecretary[];
 };
 
 type BeneficialOwnersStepProps = BeneficialOwnersStepBaseProps & BeneficialOwnersStepExtraProps;
@@ -443,6 +462,20 @@ type NonUSDReimbursementAccountAdditionalProps = {
 
     /** Company directors occupation */
     [INPUT_IDS.ADDITIONAL_DATA.CORPAY.COMPANY_DIRECTORS_OCCUPATION]: string;
+
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.COMPANY_DIRECTORS_NATIONALITY]: string;
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.COMPANY_DIRECTORS_DATE_OF_BIRTH]: string;
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.COMPANY_DIRECTORS_ADDRESS]: string;
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.COMPANY_DIRECTORS_EMAIL]: string;
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.COMPANY_DIRECTORS_PHONE]: string;
+
+    /** Only collected for directors who are US citizens */
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.COMPANY_DIRECTORS_SSN]: string;
+
+    /** 'true' or 'false' from the yes/no picker */
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.HAS_COMPANY_SECRETARY]: string;
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.COMPANY_SECRETARY_FULL_LEGAL_NAME]: string;
+    [INPUT_IDS.ADDITIONAL_DATA.CORPAY.COMPANY_SECRETARY_POSITION]: string;
 
     /** Signer full name */
     [INPUT_IDS.ADDITIONAL_DATA.CORPAY.SIGNER_FULL_NAME]: string;

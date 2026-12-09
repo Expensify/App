@@ -50,6 +50,7 @@ function OwnerDeclarations({onSubmit}: OwnerDeclarationsProps) {
             onSubmit={onSubmit}
             style={[styles.flexGrow1]}
             submitButtonStyles={[styles.mh5]}
+            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
         >
             <Text style={[styles.textHeadlineLineHeightXXL, styles.mh5, styles.mb3]}>{translate('ownershipInfoStep.ownerDeclarations')}</Text>
             <InputWrapper

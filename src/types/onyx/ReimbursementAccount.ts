@@ -43,6 +43,33 @@ type CorpayBeneficialOwner = {
     addressProofForBeneficialOwner?: string;
 };
 
+/** Model of a director of an Australian company, keyed the way Corpay's onboarding API expects */
+type CorpayCompanyDirector = {
+    FullName: string;
+    JobTitle: string;
+    Occupation: string;
+
+    /** Two-letter country code */
+    NationalityCitizenship: string;
+
+    /** Formatted as YYYY-MM-DD */
+    DateOfBirth: string;
+    CompleteResidentialAddress: string;
+    Email: string;
+
+    /** International format, including the country code */
+    TelephoneNo: string;
+
+    /** Only set for US citizens. Auth strips it from the data it sends back, so a saved US director has to enter it again */
+    ssn?: string;
+};
+
+/** Model of the secretary of an Australian company, keyed the way Corpay's onboarding API expects */
+type CorpayCompanySecretary = {
+    FullLegalName: string;
+    Position: string;
+};
+
 /** Model of Corpay data */
 type Corpay = {
     /** Account holder address - country */
@@ -131,6 +158,11 @@ type Corpay = {
     [INPUT_IDS.ADDITIONAL_DATA.CORPAY.ANY_BENEFICIAL_OWNERS_HOLD_US_CITIZENSHIP]?: boolean;
     [INPUT_IDS.ADDITIONAL_DATA.CORPAY.POLITICALLY_EXPOSED_PERSON]?: boolean;
     [INPUT_IDS.ADDITIONAL_DATA.CORPAY.NAME_TITLE_POSITION_HELD]?: string;
+    /** Only set for AU companies, where the directors are saved with the owner step */
+    companyDirectors?: CorpayCompanyDirector[];
+
+    /** Only set for AU companies, and empty when the company has no secretary */
+    companySecretary?: CorpayCompanySecretary[];
     /** Signer full name */
     [INPUT_IDS.ADDITIONAL_DATA.CORPAY.SIGNER_FULL_NAME]: string;
     /** Signer DOB */
@@ -395,6 +427,8 @@ type ReimbursementAccount = OnyxCommon.OnyxValueWithOfflineFeedback<{
 export default ReimbursementAccount;
 export type {
     Corpay,
+    CorpayCompanyDirector,
+    CorpayCompanySecretary,
     WiseBusinessOnboarding,
     WiseSourceOfWealthEntry,
     BankAccountStep,

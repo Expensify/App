@@ -7,6 +7,8 @@ import FormWrapper from '@components/Form/FormWrapper';
 import PushRowWithModal from '@components/PushRowWithModal';
 import TextInput from '@components/TextInput';
 
+import CompanyDirectorDetails from '@pages/ReimbursementAccount/NonUSD/BeneficialOwnerInfo/CompanyDirectorDetails';
+import CompanySecretary from '@pages/ReimbursementAccount/NonUSD/BeneficialOwnerInfo/CompanySecretary';
 import OwnerDeclarations from '@pages/ReimbursementAccount/NonUSD/BeneficialOwnerInfo/OwnerDeclarations';
 import AUPaymentsAndFunding from '@pages/ReimbursementAccount/NonUSD/BusinessInfo/subSteps/AUPaymentsAndFunding';
 import AURegistration from '@pages/ReimbursementAccount/NonUSD/BusinessInfo/subSteps/AURegistration';
@@ -15,6 +17,7 @@ import {BUSINESS_ACTIVITY_FIELDS, getBusinessActivityAnswers} from '@pages/Reimb
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/ReimbursementAccountForm';
+import type {CorpayCompanyDirector} from '@src/types/onyx/ReimbursementAccount';
 
 import type ReactNative from 'react-native';
 
@@ -162,5 +165,68 @@ describe('AU Corpay onboarding', () => {
         // Then the long PEP question wraps, and neither two-option picker requests search.
         expect(pep?.numberOfLinesDescription).toBe(0);
         expect(rows.every((props) => props.searchInputTitle === undefined)).toBe(true);
+    });
+
+    it('sends the SSN only for a director who is a US citizen', async () => {
+        // Given a saved director who is a US citizen, whose SSN was entered again
+        const director = {
+            FullName: 'Jane Director',
+            JobTitle: 'CEO',
+            Occupation: 'Executive',
+            NationalityCitizenship: 'US',
+            DateOfBirth: '1980-01-01',
+            CompleteResidentialAddress: '1 George St, Sydney NSW 2000',
+            Email: 'jane@example.com',
+            TelephoneNo: '+61412345678',
+            ssn: '123456789',
+        };
+        const onSubmit = jest.fn<void, [CorpayCompanyDirector]>();
+        const {rerender} = render(
+            <CompanyDirectorDetails
+                director={director}
+                onSubmit={onSubmit}
+            />,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When the director form is saved
+        act(() => jest.mocked(FormWrapper).mock.lastCall?.[0].onSubmit());
+
+        // Then Corpay gets the SSN, because it requires one for US citizens
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(director));
+
+        // When the same form is saved for a director who isn't a US citizen
+        onSubmit.mockClear();
+        rerender(
+            <CompanyDirectorDetails
+                key="au"
+                director={{...director, NationalityCitizenship: 'AU', ssn: undefined}}
+                onSubmit={onSubmit}
+            />,
+        );
+        await waitForBatchedUpdatesWithAct();
+        act(() => jest.mocked(FormWrapper).mock.lastCall?.[0].onSubmit());
+
+        // Then no SSN is sent, since Auth rejects one it doesn't need
+        await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+        expect(onSubmit.mock.lastCall?.[0]).not.toHaveProperty('ssn');
+    });
+
+    it('saves an empty secretary list when the company has no secretary', async () => {
+        // Given a company that already said it has no secretary
+        const onSubmit = jest.fn();
+        render(
+            <CompanySecretary
+                secretaries={[]}
+                onSubmit={onSubmit}
+            />,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user continues without changing the answer
+        act(() => jest.mocked(FormWrapper).mock.lastCall?.[0].onSubmit());
+
+        // Then the owner step sends an empty list, which Corpay accepts as no secretary
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledWith([]));
     });
 });
