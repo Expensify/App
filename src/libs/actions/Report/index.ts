@@ -8588,9 +8588,10 @@ function convertIOUReportToExpenseReport(
     });
     // The repriced values apply on top of the negated amounts.
     optimisticData.push(...distanceRateOptimisticData);
-    // A cached conversion is for the old price, so the Total column would show it until Auth converts the new price.
+    // A cached conversion is for the old price or the old report currency, so the Total column would show it until Auth converts again.
     // The failure data below restores the original transactions, conversions included.
-    for (const transactionID of repricedTransactionIDs) {
+    const transactionIDsWithStaleConversion = isReportCurrencyChanged ? negatedTransactions.map((transaction) => transaction.transactionID) : repricedTransactionIDs;
+    for (const transactionID of transactionIDsWithStaleConversion) {
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
