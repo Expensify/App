@@ -754,7 +754,7 @@ https://help.expensify.com/articles/new-expensify/expenses-and-payments/Connect-
 https://help.expensify.com/articles/expensify-classic/settings/account-settings/Merge-Accounts,https://help.expensify.com/articles/expensify-classic/settings/Merge-Accounts
 https://help.expensify.com/articles/expensify-classic/reports/Set-default-report-title,https://help.expensify.com/articles/expensify-classic/reports/Set-Custom-Report-Names
 https://help.expensify.com/articles/new-expensify/getting-started/Using-Reports-in-New-Expensify,https://help.expensify.com/new-expensify/reports-and-expenses/Using-Reports-in-New-Expensify
-https://help.expensify.com/articles/new-expensify/getting-started/create-a-workspace-to-track-personal-expenses,https://help.expensify.com/articles/new-expensify/getting-started/Track-Personal-Expenses
+https://help.expensify.com/articles/new-expensify/getting-started/create-a-workspace-to-track-personal-expenses,https://help.expensify.com/articles/new-expensify/getting-started/use-expensify-for-personal-spending/Track-Personal-Expenses
 https://help.expensify.com/articles/new-expensify/billing-and-subscriptions/Tax-exempt,https://help.expensify.com/articles/new-expensify/billing-and-subscriptions/Tax-Exemption
 https://help.expensify.com/articles/new-expensify/workspaces/Add-approvals,https://help.expensify.com/articles/new-expensify/workspaces/Add-Approvals
 https://help.expensify.com/articles/new-expensify/workspaces/Track-taxes,https://help.expensify.com/articles/new-expensify/workspaces/Track-Taxes
@@ -897,7 +897,7 @@ https://help.expensify.com/articles/travel/travel-analytics/Overview-Of-Analytic
 https://help.expensify.com/articles/travel/getting-started/How-Expensify-And-Expensify-Travel-Connect,https://help.expensify.com/articles/travel/getting-started/How-Expensify-and-Expensify-Travel-Connect
 https://help.expensify.com/articles/travel/travel-policy/Setting-Approval-Types-And-Adding-Members,https://help.expensify.com/articles/travel/travel-policy/Setting-Approval-Types-and-Adding-Members
 https://community.expensify.com/discussion/4825/how-to-create-and-send-invoices,https://help.expensify.com/articles/expensify-classic/bank-accounts-and-payments/payments/Send-and-Pay-Invoices
-https://help.expensify.com/new-expensify/hubs/getting-started/Free-Features-in-Expensify,https://help.expensify.com/articles/new-expensify/getting-started/Free-Features-in-Expensify
+https://help.expensify.com/new-expensify/hubs/getting-started/Free-Features-in-Expensify,https://help.expensify.com/articles/new-expensify/getting-started/use-expensify-for-personal-spending/Free-Features-in-Expensify
 https://community.expensify.com/discussion/4754/how-to-share-a-reimbursement-account,https://help.expensify.com/articles/expensify-classic/bank-accounts-and-payments/bank-accounts/Share-Verified-Business-Bank-Account
 https://help.expensify.com/articles/expensify-classic/expensify-card/Set-Up-the-Expensify-Visa®-Commercial-Card-for-your-Company.md,https://help.expensify.com/articles/expensify-classic/expensify-card/Set-Up-the-Expensify-Visa-Commercial-Card-for-your-Company.md
 https://help.expensify.com/classic,https://help.expensify.com/expensify-classic/hubs/
@@ -1180,7 +1180,18 @@ https://help.expensify.com/new-expensify/hubs/connections/zoho-books,https://hel
 https://help.expensify.com/articles/Unlisted/Manage-Vendor-Matching-for-Intacct,https://help.expensify.com/articles/new-expensify/connections/accounting/sage-intacct/Manage-Vendor-Matching-for-Sage-Intacct
 https://help.expensify.com/articles/Unlisted/Manage-Vendor-Matching-for-Xero,https://help.expensify.com/articles/new-expensify/connections/xero/Manage-Vendor-Matching-for-Xero
 https://help.expensify.com/articles/new-expensify/connections/quickbooks-online/Connect-to-Intuit-Enterprise-Suite,https://help.expensify.com/articles/new-expensify/connections/accounting/intuit-enterprise-suite/Connect-to-Intuit-Enterprise-Suite
-https://help.expensify.com/articles/new-expensify/getting-started/Understanding-the-For-you-Section,https://help.expensify.com/articles/new-expensify/getting-started/Understanding-the-To-dos-Section
+https://help.expensify.com/articles/new-expensify/getting-started/Understanding-the-For-you-Section,https://help.expensify.com/articles/new-expensify/getting-started/learn-how-expensify-works/Understanding-the-To-dos-Section
+https://help.expensify.com/articles/new-expensify/getting-started/Expensify-Home-Overview,https://help.expensify.com/articles/new-expensify/getting-started/learn-how-expensify-works/Expensify-Home-Overview
+https://help.expensify.com/articles/new-expensify/getting-started/How-to-Access-Expensify-Training,https://help.expensify.com/articles/new-expensify/getting-started/learn-how-expensify-works/How-to-Access-Expensify-Training
+https://help.expensify.com/articles/new-expensify/getting-started/Navigating-New-Expensify,https://help.expensify.com/articles/new-expensify/getting-started/learn-how-expensify-works/Navigating-New-Expensify
+https://help.expensify.com/articles/new-expensify/getting-started/Understanding-the-To-dos-Section,https://help.expensify.com/articles/new-expensify/getting-started/learn-how-expensify-works/Understanding-the-To-dos-Section
+https://help.expensify.com/articles/new-expensify/getting-started/Free-Features-in-Expensify,https://help.expensify.com/articles/new-expensify/getting-started/use-expensify-for-personal-spending/Free-Features-in-Expensify
+https://help.expensify.com/articles/new-expensify/getting-started/Track-Personal-Expenses,https://help.expensify.com/articles/new-expensify/getting-started/use-expensify-for-personal-spending/Track-Personal-Expenses
+https://help.expensify.com/articles/new-expensify/getting-started/Join-your-company's-workspace,https://help.expensify.com/articles/new-expensify/getting-started/use-expensify-for-work/submit-expenses-to-your-company/Join-your-company's-workspace
+https://help.expensify.com/articles/new-expensify/getting-started/Submit-Workspace,https://help.expensify.com/articles/new-expensify/getting-started/use-expensify-for-work/submit-expenses-to-your-company/Submit-Workspace
+https://help.expensify.com/articles/new-expensify/getting-started/Create-a-company-workspace,https://help.expensify.com/articles/new-expensify/getting-started/use-expensify-for-work/manage-expenses-for-a-team/Create-a-company-workspace
+https://help.expensify.com/articles/new-expensify/getting-started/Troubleshoot-Adding-Your-Work-Email,https://help.expensify.com/articles/new-expensify/settings/Troubleshoot-Adding-Your-Work-Email
+https://help.expensify.com/articles/new-expensify/getting-started/Connect-with-Your-ExpensifyApproved-Partner-Team,https://help.expensify.com/articles/new-expensify/getting-started/get-support/Connect-with-Your-ExpensifyApproved-Partner-Team
 https://help.expensify.com/articles/new-expensify/ai-agents/Create-Agent-Rules,https://help.expensify.com/articles/new-expensify/ai-agents/Automate-Workflows-with-Agent-Rules
 https://help.expensify.com/articles/new-expensify/ai-agents/Create-and-Use-Custom-Agents,https://help.expensify.com/articles/new-expensify/ai-agents/Create-and-Use-Agents
 https://help.expensify.com/articles/new-expensify/ai-agents/How-to-Write-Agent-Rules,https://help.expensify.com/articles/new-expensify/ai-agents/How-to-Write-Agent-Instructions

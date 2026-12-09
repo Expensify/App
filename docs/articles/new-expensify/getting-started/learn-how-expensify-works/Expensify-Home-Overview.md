@@ -74,7 +74,7 @@ If you recently created your account, the **To-dos** section stays hidden until 
 
 After the section has appeared, if there’s nothing that needs action, the **To-dos** section may appear empty. This means you’re fully caught up.
 
-To learn what qualifies as a to-do and where each item takes you, see [Learn how the To-dos section works](/articles/new-expensify/getting-started/Understanding-the-To-dos-Section).
+To learn what qualifies as a to-do and where each item takes you, see [Learn how the To-dos section works](/articles/new-expensify/getting-started/learn-how-expensify-works/Understanding-the-To-dos-Section).
 
 ![]({{site.url}}/assets/images/home2.png){:width="100%"}
 

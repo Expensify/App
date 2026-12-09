@@ -119,6 +119,6 @@ Yes, you can export to CSV or spreadsheet anytime on the web.
 
 ## What if I need more advanced features later?
 
-You can [create or join a workspace](https://help.expensify.com/articles/new-expensify/getting-started/Track-Personal-Expenses#create-a-workspace) to unlock categories, tags, accounting integrations, team tools, and the Expensify Card.
+You can [create or join a workspace](https://help.expensify.com/articles/new-expensify/getting-started/use-expensify-for-personal-spending/Track-Personal-Expenses#create-a-workspace) to unlock categories, tags, accounting integrations, team tools, and the Expensify Card.
 
 </div>
