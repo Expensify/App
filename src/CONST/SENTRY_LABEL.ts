@@ -3522,6 +3522,7 @@ const SENTRY_LABEL = {
         LOCK_UNLOCK_ACCOUNT: 'SettingsSecurity-LockUnlockAccount',
         DEVICE_MANAGEMENT: 'SettingsSecurity-DeviceManagement',
         CLOSE_ACCOUNT: 'SettingsSecurity-CloseAccount',
+        CLOSE_ACCOUNT_PAY_FINAL_BILL: 'SettingsSecurity-CloseAccountPayFinalBill',
         ADD_COPILOT: 'SettingsSecurity-AddCopilot',
         DELEGATE_ITEM: 'SettingsSecurity-DelegateItem',
         DELEGATE_CHANGE_ACCESS: 'SettingsSecurity-DelegateChangeAccess',

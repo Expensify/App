@@ -98,6 +98,7 @@ const SCREENS = {
         DEVICE_MANAGEMENT: 'Settings_Device_Management',
         CLOSE: 'Settings_Close',
         CLOSE_ACCOUNT_CONFIRM_VALIDATE_CODE: 'Settings_CloseAccount_ConfirmValidateCode',
+        CLOSE_ACCOUNT_PAY_FINAL_BILL: 'Settings_CloseAccount_PayFinalBill',
         DYNAMIC_REPORT_CARD_LOST_OR_DAMAGED: 'Dynamic_Settings_ReportCardLostOrDamaged',
         DYNAMIC_REPORT_CARD_LOST_OR_DAMAGED_CONFIRM_VALIDATE_CODE: 'Dynamic_Settings_ReportCardLostOrDamaged_ConfirmValidateCode',
         TROUBLESHOOT: 'Settings_Troubleshoot',

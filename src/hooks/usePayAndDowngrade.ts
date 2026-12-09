@@ -3,13 +3,18 @@ import Navigation from '@libs/Navigation/Navigation';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
+import type {Route} from '@src/ROUTES';
 
 import {useEffect, useLayoutEffect, useRef} from 'react';
 
 import useOnyx from './useOnyx';
 import useScreenBoundDynamicRoute from './useScreenBoundDynamicRoute';
 
-function usePayAndDowngrade(continueAction: () => void) {
+/**
+ * Waits for CalculateBillNewDot, then runs `continueAction` when there's no final bill, or opens the screen that collects it:
+ * `payRoute` when given, otherwise the workspace Pay & downgrade screen.
+ */
+function usePayAndDowngrade(continueAction: () => void, payRoute?: Route) {
     const [isLoadingBill] = useOnyx(ONYXKEYS.IS_LOADING_BILL_WHEN_DOWNGRADE);
     const buildDynamicRoute = useScreenBoundDynamicRoute();
     const [shouldBillWhenDowngrading] = useOnyx(ONYXKEYS.SHOULD_BILL_WHEN_DOWNGRADING);
@@ -36,11 +41,11 @@ function usePayAndDowngrade(continueAction: () => void) {
         if (!shouldBillWhenDowngrading) {
             close(continueActionRef.current);
         } else {
-            Navigation.navigate(buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_PAY_AND_DOWNGRADE.path));
+            Navigation.navigate(payRoute ?? buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_PAY_AND_DOWNGRADE.path));
         }
 
         isDeletingPaidWorkspaceRef.current = false;
-    }, [isLoadingBill, shouldBillWhenDowngrading, buildDynamicRoute]);
+    }, [isLoadingBill, shouldBillWhenDowngrading, buildDynamicRoute, payRoute]);
 
     return {setIsDeletingPaidWorkspace, isLoadingBill};
 }

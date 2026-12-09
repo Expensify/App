@@ -3008,6 +3008,10 @@ const translations = {
         enterDefaultContact: 'Enter your default contact method',
         defaultContact: 'Default contact method:',
         enterYourDefaultContactMethod: 'Please enter your default contact method to close your account.',
+        payFinalBill: {
+            title: 'Pay & continue',
+            note: 'Heads up! Paying ends your Expensify subscription, deletes your last paid workspace, and removes all of its members. You’ll confirm closing your account in the next step.',
+        },
     },
     mergeAccountsPage: {
         mergeAccount: 'Merge accounts',
