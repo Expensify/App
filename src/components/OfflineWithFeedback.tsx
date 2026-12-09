@@ -106,25 +106,22 @@ function OfflineWithFeedback({
      * This method applies the strikethrough to all the children passed recursively
      */
     const applyStrikeThrough = (childrenProp: React.ReactNode): React.ReactNode => {
+        type ChildComponentProps = ChildrenProps & {style?: AllStyles | AllStyles[]};
         const strikeThroughChildren = mapChildrenFlat(childrenProp, (child) => {
-            if (!React.isValidElement(child) || child.type === ImageSVG) {
+            if (!React.isValidElement<ChildComponentProps>(child) || child.type === ImageSVG) {
                 return child;
             }
 
-            type ChildComponentProps = ChildrenProps & {style?: AllStyles};
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- React types an element's props as unknown and cannot check them at runtime; a Fragment has only children, other children take a style
-            const childProps = child.props as ChildComponentProps;
-
             if (child.type === React.Fragment) {
-                return React.createElement(React.Fragment, {key: child.key}, applyStrikeThrough(childProps.children));
+                return React.createElement(React.Fragment, {key: child.key}, applyStrikeThrough(child.props.children));
             }
 
             const props: StrikethroughProps = {
-                style: StyleUtils.combineStyles(childProps.style ?? [], styles.offlineFeedbackDeleted, styles.userSelectNone),
+                style: StyleUtils.combineStyles(child.props.style ?? [], styles.offlineFeedbackDeleted, styles.userSelectNone),
             };
 
-            if (childProps.children) {
-                props.children = applyStrikeThrough(childProps.children);
+            if (child.props.children) {
+                props.children = applyStrikeThrough(child.props.children);
             }
 
             return React.cloneElement(child, props);
