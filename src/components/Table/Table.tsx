@@ -82,6 +82,7 @@ function createTableHandle<DataType extends TableData, ColumnKey extends string 
     getProcessedData: () => Array<TableRow<DataType>>,
     tableListMetadata: TableListMetadata,
 ): TableHandle<DataType, ColumnKey, FilterKey> {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the Proxy also forwards FlashList's members, which the type of its tableMethods target cannot express
     return new Proxy(tableMethods, {
         get: (target, property) => {
             if (hasKey(target, property)) {
