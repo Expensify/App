@@ -2,6 +2,7 @@ import {
     getCurrentFuelBandGovernmentRates,
     getCurrentGovernmentMileageRate,
     getDefaultEuroDistanceRateCountry,
+    getDeleteDistanceRatesPrompt,
     getDistanceExpenseTypeForPolicy,
     getDistanceRateCountryForCurrency,
     getDistanceRateNameError,
@@ -22,6 +23,7 @@ import {
     isGovernmentRateUnmodified,
     isMapOrGPSRequired,
     shouldAddUKFuelVATTaxRate,
+    shouldDeletingRatesTurnOffAutoUpdate,
     validateCreateDistanceRateForm,
     validateRateValue,
     validateTaxClaimableValue,
@@ -29,7 +31,7 @@ import {
 
 import CONST from '@src/CONST';
 import type {CurrencyList, GovernmentMileageRate, Policy} from '@src/types/onyx';
-import type {GovernmentRateSnapshot, Rate} from '@src/types/onyx/Policy';
+import type {CustomUnit, GovernmentRateSnapshot, Rate} from '@src/types/onyx/Policy';
 
 import createRandomPolicy from '../utils/collections/policies';
 import {translateLocal} from '../utils/TestHelper';
@@ -419,6 +421,94 @@ describe('PolicyDistanceRatesUtils', () => {
             expect(hasGovernmentRateForCurrency(usRatePolicy)).toBe(false);
             expect(hasGovernmentRateForCurrency(customRatePolicy)).toBe(false);
             expect(hasGovernmentRateForCurrency(deletedRatePolicy)).toBe(false);
+        });
+    });
+
+    describe('shouldDeletingRatesTurnOffAutoUpdate', () => {
+        const today = '2026-12-09';
+        const getRate = (customUnitRateID: string, governmentRate?: GovernmentRateSnapshot): Rate => ({
+            customUnitRateID,
+            rate: 50,
+            currency: CONST.CURRENCY.EUR,
+            enabled: true,
+            attributes: governmentRate ? {governmentRate} : undefined,
+        });
+        const customUnit: CustomUnit = {
+            customUnitID: 'distance',
+            name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+            attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS},
+            rates: {
+                germany2025: getRate('germany2025', {sourceRateID: 'DE_2025-01-01', rate: 30, startDate: '2025-01-01', endDate: '2025-12-31'}),
+                germany2026: getRate('germany2026', {sourceRateID: 'DE_2026-01-01', rate: 30, startDate: '2026-01-01', endDate: '2026-12-31'}),
+                germany2027: getRate('germany2027', {sourceRateID: 'DE_2027-01-01', rate: 32, startDate: '2027-01-01'}),
+                spain2026: getRate('spain2026', {sourceRateID: 'ES_2026-01-01', rate: 26, startDate: '2026-01-01'}),
+                custom: getRate('custom'),
+            },
+        };
+        const policy: Policy = {
+            ...createRandomPolicy(0),
+            outputCurrency: CONST.CURRENCY.EUR,
+            shouldAutoUpdateGovernmentDistanceRates: true,
+            autoUpdateGovernmentRateCountry: 'DE',
+        };
+
+        it('is true when the selection includes a government rate in effect today or starting later', () => {
+            // Given a German workspace that auto-updates its government rates
+            // When the admin deletes the current German rate along with a custom one, or the one that starts next year
+            // Then the delete modal warns that auto-update will turn off, since auto-update keeps those rates on the workspace
+            expect(shouldDeletingRatesTurnOffAutoUpdate(policy, customUnit, ['custom', 'germany2026'], today)).toBe(true);
+            expect(shouldDeletingRatesTurnOffAutoUpdate(policy, customUnit, ['germany2027'], today)).toBe(true);
+        });
+
+        it('is false for past rates, other countries and custom rates', () => {
+            // Given the same German workspace
+            // When the admin deletes the rate that ended last year, a Spanish rate from before a country switch and a custom rate
+            // Then the plain delete modal is shown, because auto-update stays on
+            expect(shouldDeletingRatesTurnOffAutoUpdate(policy, customUnit, ['germany2025', 'spain2026', 'custom'], today)).toBe(false);
+        });
+
+        it('is false when auto-update is already off', () => {
+            // Given a workspace with auto-update off
+            // When the admin deletes the current government rate
+            // Then there is no setting to turn off, so the plain modal is shown
+            expect(shouldDeletingRatesTurnOffAutoUpdate({...policy, shouldAutoUpdateGovernmentDistanceRates: false}, customUnit, ['germany2026'], today)).toBe(false);
+        });
+    });
+
+    describe('getDeleteDistanceRatesPrompt', () => {
+        const customUnit: CustomUnit = {
+            customUnitID: 'distance',
+            name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+            attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
+            rates: {
+                past: {
+                    customUnitRateID: 'past',
+                    rate: 57.5,
+                    currency: 'USD',
+                    enabled: true,
+                    attributes: {governmentRate: {sourceRateID: 'US_2020-01-01', startDate: '2020-01-01', endDate: '2020-12-31'}},
+                },
+                latest: {customUnitRateID: 'latest', rate: 56, currency: 'USD', enabled: true, attributes: {governmentRate: {sourceRateID: 'US_2021-01-01', startDate: '2021-01-01'}}},
+                custom: {customUnitRateID: 'custom', rate: 50, currency: 'USD', enabled: true},
+            },
+        };
+        const policy: Policy = {...createRandomPolicy(0), outputCurrency: 'USD', shouldAutoUpdateGovernmentDistanceRates: true};
+
+        it('warns that auto-update turns off when the latest government rate is among the deleted rates', () => {
+            // Given a US workspace that auto-updates its government rates
+            // When the admin is about to delete the latest government rate, alone or with a custom rate
+            // Then the prompt warns about auto-update, in the plural when there are several rates
+            expect(getDeleteDistanceRatesPrompt(translateLocal, policy, customUnit, ['latest'])).toBe(translateLocal('workspace.distanceRates.areYouSureDeleteGovernmentRate', {count: 1}));
+            expect(getDeleteDistanceRatesPrompt(translateLocal, policy, customUnit, ['custom', 'latest'])).toBe(
+                translateLocal('workspace.distanceRates.areYouSureDeleteGovernmentRate', {count: 2}),
+            );
+        });
+
+        it('uses the plain prompt when auto-update stays on', () => {
+            // Given the same workspace
+            // When the admin is about to delete only the rate that ended in 2020 and a custom rate
+            // Then the plain prompt is shown, since deleting them keeps auto-update on
+            expect(getDeleteDistanceRatesPrompt(translateLocal, policy, customUnit, ['past', 'custom'])).toBe(translateLocal('workspace.distanceRates.areYouSureDelete', {count: 2}));
         });
     });
 

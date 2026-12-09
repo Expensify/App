@@ -8928,6 +8928,10 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                 one: 'Na pewno chcesz usunąć tę stawkę?',
                 other: 'Czy na pewno chcesz usunąć te stawki?',
             }),
+            areYouSureDeleteGovernmentRate: () => ({
+                one: 'Usunięcie tej stawki wyłączy automatyczną aktualizację stawek rządowych. Czy na pewno?',
+                other: 'Usunięcie tych stawek wyłączy automatyczną aktualizację stawek rządowych. Czy na pewno?',
+            }),
             errors: {
                 rateNameRequired: 'Nazwa stawki jest wymagana',
                 existingRateName: 'Stawka za odległość o tej nazwie już istnieje',

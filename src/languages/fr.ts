@@ -8940,6 +8940,10 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                 one: 'Voulez-vous vraiment supprimer ce taux ?',
                 other: 'Êtes-vous sûr de vouloir supprimer ces taux ?',
             }),
+            areYouSureDeleteGovernmentRate: () => ({
+                one: 'Supprimer ce taux désactivera la mise à jour automatique des taux gouvernementaux. Voulez-vous continuer ?',
+                other: 'Supprimer ces taux désactivera la mise à jour automatique des taux gouvernementaux. Voulez-vous continuer ?',
+            }),
             errors: {
                 rateNameRequired: 'Le nom du taux est obligatoire',
                 existingRateName: 'Un taux kilométrique portant ce nom existe déjà',

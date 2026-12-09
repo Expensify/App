@@ -8525,6 +8525,10 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 one: '确定要删除此费率吗？',
                 other: '确定要删除这些费率吗？',
             }),
+            areYouSureDeleteGovernmentRate: () => ({
+                one: '删除此费率将关闭政府费率的自动更新。确定吗？',
+                other: '删除这些费率将关闭政府费率的自动更新。确定吗？',
+            }),
             errors: {
                 rateNameRequired: '费率名称为必填项',
                 existingRateName: '已存在同名的里程费率',
