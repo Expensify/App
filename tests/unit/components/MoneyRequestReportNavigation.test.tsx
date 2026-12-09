@@ -1,7 +1,7 @@
 import {renderHook} from '@testing-library/react-native';
 
 import {isNavigableReportID} from '@components/MoneyRequestReportView/MoneyRequestReportNavigation';
-import {useSearchResultsContext} from '@components/Search/SearchContext';
+import {useSearchResultsUIContext} from '@components/Search/SearchContext';
 
 import useFilterPendingDeleteReports from '@hooks/useFilterPendingDeleteReports';
 
@@ -20,7 +20,7 @@ type SearchSectionsResult = {allReports: Array<string | undefined>; isSearchLoad
 let mockSortedReportIDs: ReadonlyArray<string | undefined> = CONST.EMPTY_ARRAY;
 
 jest.mock('@components/Search/SearchContext', () => ({
-    useSearchResultsContext: () => ({sortedReportIDs: mockSortedReportIDs}),
+    useSearchResultsUIContext: () => ({sortedReportIDs: mockSortedReportIDs}),
 }));
 
 const mockUseOnyx = jest.fn();
@@ -64,7 +64,7 @@ const isSameReportList = (a: Array<string | undefined>, b: Array<string | undefi
  * instead of being reset by a component-subtree swap.
  */
 function useNavigationSource(reportID: string | undefined) {
-    const {sortedReportIDs} = useSearchResultsContext();
+    const {sortedReportIDs} = useSearchResultsUIContext();
     const contextReports = useFilterPendingDeleteReports(sortedReportIDs).filter(isNavigableReportID);
     const {allReports: standaloneReports, isSearchLoading} = mockUseSearchSections();
 

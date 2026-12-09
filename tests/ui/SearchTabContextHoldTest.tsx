@@ -1,8 +1,15 @@
 import {render} from '@testing-library/react-native';
 
-import {SearchQueryContext, SearchResultsContext, SearchShouldUseLiveDataContext, useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
+import {
+    SearchQueryContext,
+    SearchResultsContext,
+    SearchResultsUIContext,
+    SearchShouldUseLiveDataContext,
+    useSearchQueryContext,
+    useSearchResultsUIContext,
+} from '@components/Search/SearchContext';
 import {EMPTY_TRANSACTIONS_BY_REPORT_ID} from '@components/Search/SearchContextDefinitions';
-import type {SearchQueryContextValue, SearchResultsContextValue} from '@components/Search/types';
+import type {SearchQueryContextValue, SearchResultsContextValue, SearchResultsUIContextValue} from '@components/Search/types';
 
 import useHasTabBeenShown from '@hooks/useHasTabBeenShown';
 
@@ -25,7 +32,11 @@ jest.mock('@hooks/useResponsiveLayout', () => ({
 }));
 
 // The query hash changes when the user picks another search, the results version on every expense update.
-function buildContexts(hash: number, resultsVersion: number, shouldUseLiveData: boolean): {query: SearchQueryContextValue; results: SearchResultsContextValue} {
+function buildContexts(
+    hash: number,
+    resultsVersion: number,
+    shouldUseLiveData: boolean,
+): {query: SearchQueryContextValue; results: SearchResultsContextValue; resultsUI: SearchResultsUIContextValue} {
     return {
         query: {
             currentSearchHash: hash,
@@ -42,6 +53,8 @@ function buildContexts(hash: number, resultsVersion: number, shouldUseLiveData: 
             currentSearchTransactionsByReportID: EMPTY_TRANSACTIONS_BY_REPORT_ID,
             currentSearchViolations: {},
             shouldUseLiveData,
+        },
+        resultsUI: {
             sortedReportIDs: CONST.EMPTY_ARRAY,
             shouldShowFiltersBarLoading: false,
             lastSearchType: `${resultsVersion}`,
@@ -54,7 +67,7 @@ const probeRenders: Array<{queryHash: number; resultsType: string | undefined}> 
 const probeLiveDataFlags: boolean[] = [];
 function SearchContextProbe() {
     const {currentSearchHash} = useSearchQueryContext();
-    const {lastSearchType} = useSearchResultsContext();
+    const {lastSearchType} = useSearchResultsUIContext();
     probeRenders.push({queryHash: currentSearchHash, resultsType: lastSearchType});
     probeLiveDataFlags.push(use(SearchShouldUseLiveDataContext));
     return null;
@@ -70,12 +83,14 @@ type HoldProps = {
 };
 
 function HoldWithContexts({hash = 1, resultsVersion, shouldUseLiveData = false, shouldHoldWhenHidden = true}: HoldProps) {
-    const {query, results} = buildContexts(hash, resultsVersion, shouldUseLiveData);
+    const {query, results, resultsUI} = buildContexts(hash, resultsVersion, shouldUseLiveData);
     return (
         <SearchQueryContext value={query}>
             <SearchShouldUseLiveDataContext value={shouldUseLiveData}>
                 <SearchResultsContext value={results}>
-                    <SearchTabContextHold shouldHoldWhenHidden={shouldHoldWhenHidden}>{probe}</SearchTabContextHold>
+                    <SearchResultsUIContext value={resultsUI}>
+                        <SearchTabContextHold shouldHoldWhenHidden={shouldHoldWhenHidden}>{probe}</SearchTabContextHold>
+                    </SearchResultsUIContext>
                 </SearchResultsContext>
             </SearchShouldUseLiveDataContext>
         </SearchQueryContext>
