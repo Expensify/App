@@ -3,7 +3,7 @@ import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleCon
 import type {TransactionCategoryGroupListItemType, TransactionMonthGroupListItemType} from '@components/Search/SearchList/ListItem/types';
 import type {SearchQueryJSON} from '@components/Search/types';
 
-import {convertToDisplayStringWithoutCurrencyForLocale, getCurrencyDecimals} from '@libs/CurrencyUtils';
+import {convertToDisplayStringWithoutCurrencyForLocale} from '@libs/CurrencyUtils';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import {
     getDateDisplayValue,
@@ -21,7 +21,7 @@ import type SearchResults from '@src/types/onyx/SearchResults';
 
 import {buildTransactionRow} from '../../utils/collections/searchListItems';
 import createMock from '../../utils/createMock';
-import currencyList from '../currencyList.json';
+import {getCurrencyDecimalsLocal} from '../../utils/TestHelper';
 
 const localeCompare = (a: string, b: string) => a.localeCompare(b);
 const translate: LocalizedTranslate = <TPath extends TranslationPaths>(path: TPath, ...parameters: TranslationParameters<TPath>) => {
@@ -94,8 +94,7 @@ describe('SearchUIUtils', () => {
         ])('displays $operand as $expected', ({operand, expected}) => {
             // Given a saved amount whose comparison currency determines its display precision.
             const form: Partial<SearchAdvancedFiltersForm> = {type: CONST.SEARCH.DATA_TYPES.EXPENSE, [`${key}EqualTo`]: operand};
-            const formatAmount = (amount: number, currency?: string) =>
-                convertToDisplayStringWithoutCurrencyForLocale(CONST.LOCALES.EN, amount, currency, (currencyCode) => getCurrencyDecimals(currencyCode, currencyList));
+            const formatAmount = (amount: number, currency?: string) => convertToDisplayStringWithoutCurrencyForLocale(CONST.LOCALES.EN, amount, currency, getCurrencyDecimalsLocal);
 
             // When the chip uses the same localized formatter as the currency context.
             const filters = mapFiltersFormToLabelValueList(form, new Set(), undefined, translate, undefined, localeCompare, formatAmount);
