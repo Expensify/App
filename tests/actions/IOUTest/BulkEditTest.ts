@@ -2138,6 +2138,7 @@ describe('actions/IOU/BulkEdit', () => {
 
             // When the expense is bulk edited with a currency and, in some cases, the exempt rate it already has
             updateMultipleMoneyRequests({
+                translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsList: undefined,
                 transactionIDs: [transactionID],

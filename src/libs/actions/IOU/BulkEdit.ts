@@ -364,14 +364,22 @@ function updateMultipleMoneyRequests({
             addChangedField('comment', getParsedComment(changes.comment));
         }
         if (changes.taxCode && supportsExpenseFields && !isSplitChild && canEditField(CONST.EDIT_REQUEST_FIELD.TAX_RATE)) {
-            addChangedField('taxCode', changes.taxCode);
             const taxValue = getTaxValue(transactionPolicy, transaction, changes.taxCode);
-            addChangedField('taxValue', taxValue);
             const decimals = getCurrencyDecimals(getCurrency(transaction));
             // Use the editable amount for tax even if it matched the current value and was omitted from the update.
             const effectiveAmount = Math.abs(editableAmount ?? getAmount(transaction));
-            const taxAmount = calculateTaxAmount(taxValue, effectiveAmount, decimals);
-            addChangedField('taxAmount', convertToBackendAmount(taxAmount));
+            const taxAmount = convertToBackendAmount(calculateTaxAmount(taxValue, effectiveAmount, decimals));
+            // The server gives a currency change sent without a tax rate the new currency's default rate, so a picked rate is
+            // sent along with the currency even when the expense already has it. The currency is only in the changes when it differs.
+            if (transactionChanges.currency) {
+                transactionChanges.taxCode = changes.taxCode;
+                transactionChanges.taxValue = taxValue;
+                transactionChanges.taxAmount = taxAmount;
+            } else {
+                addChangedField('taxCode', changes.taxCode);
+                addChangedField('taxValue', taxValue);
+                addChangedField('taxAmount', taxAmount);
+            }
         }
 
         if (changes.billable !== undefined && supportsExpenseFields && canEditField(CONST.EDIT_REQUEST_FIELD.BILLABLE)) {
