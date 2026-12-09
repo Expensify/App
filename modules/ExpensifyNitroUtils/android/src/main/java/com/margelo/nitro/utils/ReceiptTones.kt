@@ -50,6 +50,7 @@ object ReceiptTones {
     private const val TABLE_SATURATION = 0.25
     private const val TABLE_CHROMA = 35
     private const val TABLE_DARK_SHARE = 0.6
+    private const val TABLE_GROWTH = 2
 
     private const val FAINTEST_STROKE_PERCENTILE = 0.99
     private const val FAINT_STROKE_MARGIN = 4f
@@ -368,7 +369,23 @@ object ReceiptTones {
             reach(x, y - 1)
             reach(x, y + 1)
         }
-        return isTable
+        // Where the paper meets the table the pixels are a blend of both, neither dark nor colored enough to be taken for
+        // table, and they would stay as a thin dark line around the receipt. The table is grown over them.
+        var grownTable = isTable
+        repeat(TABLE_GROWTH) {
+            val grown = grownTable.copyOf()
+            for (y in 0 until height) {
+                for (x in 0 until width) {
+                    val index = y * width + x
+                    if (!grownTable[index]) {
+                        grown[index] = (x > 0 && grownTable[index - 1]) || (x < width - 1 && grownTable[index + 1]) ||
+                            (y > 0 && grownTable[index - width]) || (y < height - 1 && grownTable[index + width])
+                    }
+                }
+            }
+            grownTable = grown
+        }
+        return grownTable
     }
 
     private fun getLocalGain(grey: IntArray, width: Int, height: Int, paper: Int): FloatArray {

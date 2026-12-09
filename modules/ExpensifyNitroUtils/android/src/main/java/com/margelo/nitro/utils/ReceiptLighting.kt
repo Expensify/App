@@ -50,6 +50,14 @@ object ReceiptLighting {
     private const val TABLE_SHARE = 0.55f
     private const val PAPER_SHARE = 0.8f
 
+    private const val REFERENCE_DEPTH = 2
+    private const val TABLE_RUN_LEVEL = 0.5f
+    private const val MAX_TABLE_GAP = 6
+
+    private const val LOCAL_PAPER_RADIUS_SHARE = 0.004
+    private const val MIN_LOCAL_PAPER_RADIUS = 2
+    private const val LOCAL_PAPER_SHRINK = 2
+
     private const val SMOOTHING_RANGE = 0.15f
 
     private const val MIN_TINT = 0.8f
@@ -85,18 +93,21 @@ object ReceiptLighting {
             throw IllegalStateException("evenLighting found no lit paper")
         }
         val paperConfidence = getPaperConfidence(brightestBlocks, litPaper, gridWidth, gridHeight)
-        val gain = getCellGains(paper, paperConfidence, litPaper)
+        val cellGain = getCellGains(paper, paperConfidence, litPaper)
+        val gain = spreadGains(cellGain, paperConfidence, gridWidth, gridHeight)
         val glare = getCellGlare(paper, paperConfidence, litPaper)
-        val tint = getCellTints(paper, paperColor, gain, paperConfidence, litPaper, gridWidth, gridHeight)
+        val tint = getCellTints(paper, paperColor, cellGain, paperConfidence, litPaper, gridWidth, gridHeight)
         val maxGain = gain.maxOrNull() ?: 1f
         val maxGlare = glare.maxOrNull() ?: 0f
-        // No pixel is lifted above the lit paper's brightness. The gain is blended between cells, so beside a shadow's hard
-        // edge the lit side gets part of the shadow's gain, and without this cap it would turn white.
+        // No pixel is lifted above the lit paper's brightness. The gain is spread over the neighboring cells, so beside a
+        // shadow's hard edge the lit side gets the shadow's gain, and without this cap it would turn white. The cap is set by
+        // the paper level nearby (see getLocalPaper), which fills in strokes, so print is lifted as much as its own paper.
         val ceiling = litPaper.roundToInt()
 
         val changedCount = if (maxGain <= 1f && maxGlare <= 0f) {
             0
         } else {
+            val localPaper = getLocalPaper(luma, width, height, max(MIN_LOCAL_PAPER_RADIUS, (min(width, height) * LOCAL_PAPER_RADIUS_SHARE).roundToInt()))
             val fixedGain = IntArray(gain.size) { (gain[it] * GAIN_ONE).roundToInt() }
             val fixedGlare = IntArray(glare.size) { (glare[it] * GAIN_ONE).roundToInt() }
             val fixedTint = IntArray(tint.size) { (tint[it] * GAIN_ONE).roundToInt() }
@@ -164,7 +175,8 @@ object ReceiptLighting {
                         val visibleShare = ((BLOWN_OUT_LEVEL - brightest) * GAIN_ONE / BLOWN_OUT_FADE).coerceIn(0, GAIN_ONE)
                         val dimming = (((pixelGlare * paperShare) shr GAIN_SHIFT) * visibleShare) shr (2 * GAIN_SHIFT)
                         val pixelLuma = luma[index]
-                        val cappedGain = if (pixelLuma >= ceiling) GAIN_ONE else if (pixelLuma == 0) pixelGain else min(pixelGain, ceiling * GAIN_ONE / pixelLuma)
+                        val pixelPaper = localPaper.values[(y / LOCAL_PAPER_SHRINK) * localPaper.width + x / LOCAL_PAPER_SHRINK]
+                        val cappedGain = if (pixelPaper >= ceiling) GAIN_ONE else if (pixelPaper == 0) pixelGain else min(pixelGain, ceiling * GAIN_ONE / pixelPaper)
                         val addedLight = (pixelLuma * ((max(GAIN_ONE, cappedGain) - GAIN_ONE) * paperShare shr GAIN_SHIFT)) shr GAIN_SHIFT
                         val leftTint = leftCell[x] * CHANNELS
                         for (channel in 0 until CHANNELS) {
@@ -186,6 +198,113 @@ object ReceiptLighting {
         output.setPixels(pixels, 0, width, 0, 0, width, height)
         Log.i(TAG, "evened ${width}x$height, changed ${changedCount * 100L / pixels.size}% of pixels, max gain $maxGain, max glare $maxGlare in ${SystemClock.elapsedRealtime() - startedAt}ms")
         return output
+    }
+
+    // Each cell takes the largest gain around it, weighted by how sure it is to be paper. Blending the gain between cells
+    // would leave the shaded side of a shadow's hard edge only partly lifted, a dark band along the edge.
+    private fun spreadGains(gain: FloatArray, paperConfidence: FloatArray, gridWidth: Int, gridHeight: Int): FloatArray =
+        FloatArray(gain.size) { index ->
+            val cellX = index % gridWidth
+            val cellY = index / gridWidth
+            var largest = 1f
+            for (neighborY in max(0, cellY - 1)..min(gridHeight - 1, cellY + 1)) {
+                for (neighborX in max(0, cellX - 1)..min(gridWidth - 1, cellX + 1)) {
+                    largest = max(largest, gain[neighborY * gridWidth + neighborX])
+                }
+            }
+            max(gain[index], 1f + (largest - 1f) * paperConfidence[index])
+        }
+
+    // The paper level under each pixel: the darkest of the brightest values in a square around it. The brightest value fills
+    // strokes narrower than the square with their paper, and the darkest of those keeps a shadow's edge where it is, so the
+    // shaded paper right beside the edge is capped by its own level.
+    // Worked out on an image shrunk by keeping the brightest pixel of each square, so it costs a fraction of the full size.
+    private class LocalPaper(val values: IntArray, val width: Int)
+
+    private fun getLocalPaper(luma: IntArray, width: Int, height: Int, radius: Int): LocalPaper {
+        val smallWidth = (width + LOCAL_PAPER_SHRINK - 1) / LOCAL_PAPER_SHRINK
+        val smallHeight = (height + LOCAL_PAPER_SHRINK - 1) / LOCAL_PAPER_SHRINK
+        val small = IntArray(smallWidth * smallHeight)
+        forEachRowBand(smallHeight) { firstRow, endRow ->
+            for (y in firstRow until endRow) {
+                for (x in 0 until smallWidth) {
+                    var value = 0
+                    for (sourceY in y * LOCAL_PAPER_SHRINK until min(height, (y + 1) * LOCAL_PAPER_SHRINK)) {
+                        for (sourceX in x * LOCAL_PAPER_SHRINK until min(width, (x + 1) * LOCAL_PAPER_SHRINK)) {
+                            value = max(value, luma[sourceY * width + sourceX])
+                        }
+                    }
+                    small[y * smallWidth + x] = value
+                }
+            }
+            0
+        }
+        val smallRadius = max(1, radius / LOCAL_PAPER_SHRINK)
+        val brightest = filterSquare(small, smallWidth, smallHeight, smallRadius) { a, b -> max(a, b) }
+        // The darkest pass reaches one shrunk pixel further: a shrunk pixel that straddles a shadow's edge holds the lit side's
+        // value, and without the extra reach the shaded pixels inside it would be capped by the lit paper, a thin dark line.
+        return LocalPaper(filterSquare(brightest, smallWidth, smallHeight, smallRadius + 1) { a, b -> min(a, b) }, smallWidth)
+    }
+
+    // Inlined so the pick is not called through a boxed function for every pixel.
+    private inline fun filterSquare(values: IntArray, width: Int, height: Int, radius: Int, crossinline pick: (Int, Int) -> Int): IntArray {
+        val across = IntArray(values.size)
+        forEachRowBand(height) { firstRow, endRow ->
+            val forward = IntArray(width)
+            val backward = IntArray(width)
+            for (y in firstRow until endRow) {
+                filterLine(values, across, y * width, 1, width, radius, forward, backward, pick)
+            }
+            0
+        }
+        val result = IntArray(values.size)
+        forEachRowBand(width) { firstColumn, endColumn ->
+            val forward = IntArray(height)
+            val backward = IntArray(height)
+            for (x in firstColumn until endColumn) {
+                filterLine(across, result, x, width, height, radius, forward, backward, pick)
+            }
+            0
+        }
+        return result
+    }
+
+    // Picks over a window of 2 * radius + 1 values along a line in three steps per value, whatever the radius: the line is
+    // cut into blocks of the window's length, picked forward and backward within each block, and any window then spans
+    // the end of one block and the start of the next.
+    private inline fun filterLine(
+        source: IntArray,
+        target: IntArray,
+        start: Int,
+        stride: Int,
+        count: Int,
+        radius: Int,
+        forward: IntArray,
+        backward: IntArray,
+        crossinline pick: (Int, Int) -> Int,
+    ) {
+        val window = 2 * radius + 1
+        for (index in 0 until count) {
+            val value = source[start + index * stride]
+            forward[index] = if (index % window == 0) value else pick(forward[index - 1], value)
+        }
+        for (index in count - 1 downTo 0) {
+            val value = source[start + index * stride]
+            backward[index] = if (index == count - 1 || (index + 1) % window == 0) value else pick(backward[index + 1], value)
+        }
+        for (index in 0 until count) {
+            val first = index - radius
+            val last = index + radius
+            target[start + index * stride] = if (first >= 0 && last < count) {
+                pick(backward[first], forward[last])
+            } else {
+                var value = source[start + index * stride]
+                for (near in max(0, first)..min(count - 1, last)) {
+                    value = pick(value, source[start + near * stride])
+                }
+                value
+            }
+        }
     }
 
     private fun lift(channel: Int, gain: Int): Int = min(MAX_CHANNEL, (channel * gain + GAIN_ONE / 2) shr GAIN_SHIFT)
@@ -251,10 +370,25 @@ object ReceiptLighting {
     private fun getPaperConfidence(paper: FloatArray, litPaper: Float, gridWidth: Int, gridHeight: Int): FloatArray {
         val tableLevel = TABLE_SHARE * litPaper
         val paperLevel = PAPER_SHARE * litPaper
-        val darkness = { index: Int -> ((paper[index] - tableLevel) / (paperLevel - tableLevel)).coerceIn(0f, 1f) }
+        val hasReference = gridWidth > 2 * REFERENCE_DEPTH && gridHeight > 2 * REFERENCE_DEPTH
+        val darkness = { index: Int ->
+            val belowLitPaper = ((paper[index] - tableLevel) / (paperLevel - tableLevel)).coerceIn(0f, 1f)
+            if (!hasReference) {
+                belowLitPaper
+            } else {
+                // A shadow that reaches the crop edge darkens the paper further in as much as the edge, while the table stays
+                // much darker than that paper, even in the shade. So a cell only counts as table when it is also dark next to
+                // the cell two steps further in, and a shaded paper edge is lifted like the rest of the shadow.
+                val referenceX = (index % gridWidth).coerceIn(REFERENCE_DEPTH, gridWidth - 1 - REFERENCE_DEPTH)
+                val referenceY = (index / gridWidth).coerceIn(REFERENCE_DEPTH, gridHeight - 1 - REFERENCE_DEPTH)
+                val share = paper[index] / max(MIN_LIT_PAPER, paper[referenceY * gridWidth + referenceX])
+                max(belowLitPaper, ((share - TABLE_SHARE) / (PAPER_SHARE - TABLE_SHARE)).coerceIn(0f, 1f))
+            }
+        }
         // Dark cells on the grid's edge are the table around the receipt. A cell beside one may hold table too where the
         // paper's edge is crumpled, so it is weighted by its own darkness; cells further in count fully as paper.
         val edge = FloatArray(paper.size) { index -> if (isEdgeCell(index, gridWidth, gridHeight)) darkness(index) else 1f }
+        fillShortTableRuns(edge, gridWidth, gridHeight)
         return FloatArray(paper.size) { index ->
             val cellX = index % gridWidth
             val cellY = index / gridWidth
@@ -265,6 +399,33 @@ object ReceiptLighting {
                 }
             }
             if (isEdgeCell(index, gridWidth, gridHeight) || !touchesTable) edge[index] else darkness(index)
+        }
+    }
+
+    // Where a shadow's tip reaches the crop edge it can be narrower than the reference distance, so a few edge cells there
+    // look like table. Table runs along the edge, so a short run of table cells with paper on both sides is paper.
+    private fun fillShortTableRuns(confidence: FloatArray, gridWidth: Int, gridHeight: Int) {
+        val sides = listOf(
+            IntArray(gridWidth) { it },
+            IntArray(gridWidth) { (gridHeight - 1) * gridWidth + it },
+            IntArray(gridHeight) { it * gridWidth },
+            IntArray(gridHeight) { it * gridWidth + gridWidth - 1 },
+        )
+        for (side in sides) {
+            var start = 0
+            while (start < side.size) {
+                if (confidence[side[start]] >= TABLE_RUN_LEVEL) {
+                    start++
+                    continue
+                }
+                var end = start
+                while (end + 1 < side.size && confidence[side[end + 1]] < TABLE_RUN_LEVEL) end++
+                if (start > 0 && end < side.size - 1 && end - start < MAX_TABLE_GAP) {
+                    val fill = min(confidence[side[start - 1]], confidence[side[end + 1]])
+                    for (position in start..end) confidence[side[position]] = fill
+                }
+                start = end + 1
+            }
         }
     }
 

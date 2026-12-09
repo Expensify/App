@@ -33,6 +33,7 @@ enum ReceiptTones {
     private static let tableSaturation = 0.25
     private static let tableChroma = 35
     private static let tableDarkShare = 0.6
+    private static let tableGrowth = 2
     private static let faintestStrokePercentile = 0.99
     private static let faintStrokeMargin: Float = 4
     private static let minRange: Float = 30
@@ -370,6 +371,18 @@ enum ReceiptTones {
             reach(x + 1, y)
             reach(x, y - 1)
             reach(x, y + 1)
+        }
+        // Where the paper meets the table the pixels are a blend of both, neither dark nor colored enough to be taken for
+        // table, and they would stay as a thin dark line around the receipt. The table is grown over them.
+        for _ in 0..<tableGrowth {
+            var grown = isTable
+            for y in 0..<height {
+                for x in 0..<width where !isTable[y * width + x] {
+                    let index = y * width + x
+                    grown[index] = (x > 0 && isTable[index - 1]) || (x < width - 1 && isTable[index + 1]) || (y > 0 && isTable[index - width]) || (y < height - 1 && isTable[index + width])
+                }
+            }
+            isTable = grown
         }
         return isTable
     }

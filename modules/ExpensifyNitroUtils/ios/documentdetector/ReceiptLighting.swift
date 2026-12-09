@@ -19,6 +19,11 @@ enum ReceiptLighting {
     private static let blownOutFade: CGFloat = 10
     private static let tableShare: Float = 0.55
     private static let paperShare: Float = 0.8
+    private static let referenceDepth = 2
+    private static let tableRunLevel: Float = 0.5
+    private static let maxTableGap = 6
+    private static let localPaperRadiusShare = 0.004
+    private static let minLocalPaperRadius = 2
     private static let smoothingRange: Float = 0.15
     private static let minTint: Float = 0.8
     private static let maxTint: Float = 1.25
@@ -54,9 +59,10 @@ enum ReceiptLighting {
             throw RuntimeError.error(withMessage: "evenLighting found no lit paper")
         }
         let paperConfidence = getPaperConfidence(brightestBlocks, litPaper: litPaper, gridWidth: gridWidth, gridHeight: gridHeight)
-        let gain = getCellGains(paper, paperConfidence: paperConfidence, litPaper: litPaper)
+        let cellGain = getCellGains(paper, paperConfidence: paperConfidence, litPaper: litPaper)
+        let gain = spreadGains(cellGain, paperConfidence: paperConfidence, gridWidth: gridWidth, gridHeight: gridHeight)
         let glare = getCellGlare(paper, paperConfidence: paperConfidence, litPaper: litPaper)
-        let tint = getCellTints(paper, color: paperColor, gain: gain, paperConfidence: paperConfidence, litPaper: litPaper, gridWidth: gridWidth, gridHeight: gridHeight)
+        let tint = getCellTints(paper, color: paperColor, gain: cellGain, paperConfidence: paperConfidence, litPaper: litPaper, gridWidth: gridWidth, gridHeight: gridHeight)
         let gainMap = makeFullSizeMap(gain, cellSize: cellSize, gridWidth: gridWidth, gridHeight: gridHeight, height: height)
         let tintMap = makeFullSizeMap(tint, channelCount: channels, cellSize: cellSize, gridWidth: gridWidth, gridHeight: gridHeight, height: height)
         let glareMap = makeFullSizeMap(glare.map { $0 / maxChannel }, cellSize: cellSize, gridWidth: gridWidth, gridHeight: gridHeight, height: height)
@@ -66,12 +72,21 @@ enum ReceiptLighting {
             "inputBVector": lumaWeights,
             "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1),
         ])
-        // No pixel is lifted above the lit paper's brightness. The gain is blended between cells, so beside a shadow's hard
-        // edge the lit side gets part of the shadow's gain, and without this cap it would turn white.
+        // No pixel is lifted above the lit paper's brightness. The gain is spread over the neighboring cells, so beside a
+        // shadow's hard edge the lit side gets the shadow's gain, and without this cap it would turn white. The cap is set by
+        // the paper level nearby (see localPaper below), which fills in strokes, so print is lifted as much as its own paper.
         let scaledLevel = CGFloat(litPaper.rounded() / maxChannel) / CGFloat(maxGain)
         let scaledCeiling = CIImage(color: CIColor(red: scaledLevel, green: scaledLevel, blue: scaledLevel))
         let unscale = CIVector(x: CGFloat(maxGain), y: 0, z: 0, w: 0)
-        let ceilingGain = luma
+        let localPaperSide = 2 * max(minLocalPaperRadius, Int((Double(min(width, height)) * localPaperRadiusShare).rounded())) + 1
+        // The darkest of the brightest values around each pixel fills strokes narrower than the square with their paper, but
+        // keeps a shadow's edge where it is, so the shaded paper right beside the edge is capped by its own level.
+        let localPaper = luma
+            .clampedToExtent()
+            .applyingFilter("CIMorphologyRectangleMaximum", parameters: ["inputWidth": localPaperSide, "inputHeight": localPaperSide])
+            .applyingFilter("CIMorphologyRectangleMinimum", parameters: ["inputWidth": localPaperSide, "inputHeight": localPaperSide])
+            .cropped(to: image.extent)
+        let ceilingGain = localPaper
             .applyingFilter("CIDivideBlendMode", parameters: [kCIInputBackgroundImageKey: scaledCeiling])
             .applyingFilter("CIColorMatrix", parameters: [
                 "inputRVector": unscale,
@@ -185,10 +200,24 @@ enum ReceiptLighting {
     private static func getPaperConfidence(_ paper: [Float], litPaper: Float, gridWidth: Int, gridHeight: Int) -> [Float] {
         let tableLevel = tableShare * litPaper
         let paperLevel = paperShare * litPaper
-        let darkness = { (index: Int) -> Float in min(max((paper[index] - tableLevel) / (paperLevel - tableLevel), 0), 1) }
+        let hasReference = gridWidth > 2 * referenceDepth && gridHeight > 2 * referenceDepth
+        let darkness = { (index: Int) -> Float in
+            let belowLitPaper = min(max((paper[index] - tableLevel) / (paperLevel - tableLevel), 0), 1)
+            guard hasReference else {
+                return belowLitPaper
+            }
+            // A shadow that reaches the crop edge darkens the paper further in as much as the edge, while the table stays
+            // much darker than that paper, even in the shade. So a cell only counts as table when it is also dark next to
+            // the cell two steps further in, and a shaded paper edge is lifted like the rest of the shadow.
+            let referenceX = min(max(index % gridWidth, referenceDepth), gridWidth - 1 - referenceDepth)
+            let referenceY = min(max(index / gridWidth, referenceDepth), gridHeight - 1 - referenceDepth)
+            let share = paper[index] / max(minLitPaper, paper[referenceY * gridWidth + referenceX])
+            return max(belowLitPaper, min(max((share - tableShare) / (paperShare - tableShare), 0), 1))
+        }
         // Dark cells on the grid's edge are the table around the receipt. A cell beside one may hold table too where the
         // paper's edge is crumpled, so it is weighted by its own darkness; cells further in count fully as paper.
-        let edge = paper.indices.map { isEdgeCell($0, gridWidth: gridWidth, gridHeight: gridHeight) ? darkness($0) : 1 }
+        var edge = paper.indices.map { isEdgeCell($0, gridWidth: gridWidth, gridHeight: gridHeight) ? darkness($0) : 1 }
+        fillShortTableRuns(&edge, gridWidth: gridWidth, gridHeight: gridHeight)
         return paper.indices.map { index in
             let cellX = index % gridWidth
             let cellY = index / gridWidth
@@ -264,6 +293,53 @@ enum ReceiptLighting {
             }
         }
         return tint
+    }
+
+    // Where a shadow's tip reaches the crop edge it can be narrower than the reference distance, so a few edge cells there
+    // look like table. Table runs along the edge, so a short run of table cells with paper on both sides is paper.
+    private static func fillShortTableRuns(_ confidence: inout [Float], gridWidth: Int, gridHeight: Int) {
+        let sides: [[Int]] = [
+            Array(0..<gridWidth),
+            (0..<gridWidth).map { (gridHeight - 1) * gridWidth + $0 },
+            (0..<gridHeight).map { $0 * gridWidth },
+            (0..<gridHeight).map { $0 * gridWidth + gridWidth - 1 },
+        ]
+        for side in sides {
+            var start = 0
+            while start < side.count {
+                guard confidence[side[start]] < tableRunLevel else {
+                    start += 1
+                    continue
+                }
+                var end = start
+                while end + 1 < side.count && confidence[side[end + 1]] < tableRunLevel {
+                    end += 1
+                }
+                if start > 0 && end < side.count - 1 && end - start < maxTableGap {
+                    let fill = min(confidence[side[start - 1]], confidence[side[end + 1]])
+                    for position in start...end {
+                        confidence[side[position]] = fill
+                    }
+                }
+                start = end + 1
+            }
+        }
+    }
+
+    // Each cell takes the largest gain around it, weighted by how sure it is to be paper. Blending the gain between cells
+    // would leave the shaded side of a shadow's hard edge only partly lifted, a dark band along the edge.
+    private static func spreadGains(_ gain: [Float], paperConfidence: [Float], gridWidth: Int, gridHeight: Int) -> [Float] {
+        return gain.indices.map { index in
+            let cellX = index % gridWidth
+            let cellY = index / gridWidth
+            var largest: Float = 1
+            for neighborY in max(0, cellY - 1)...min(gridHeight - 1, cellY + 1) {
+                for neighborX in max(0, cellX - 1)...min(gridWidth - 1, cellX + 1) {
+                    largest = max(largest, gain[neighborY * gridWidth + neighborX])
+                }
+            }
+            return max(gain[index], 1 + (largest - 1) * paperConfidence[index])
+        }
     }
 
     private static func isEdgeCell(_ index: Int, gridWidth: Int, gridHeight: Int) -> Bool {
