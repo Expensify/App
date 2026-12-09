@@ -2,7 +2,7 @@
   "name": "@expensify/react-native-bootsplash",
   "version": "0.0.0",
   "description": "Native boot splash shared by the standalone and HybridApp builds",
-  "main": "src/NativeBootSplash",
+  "main": "src/index",
   "codegenConfig": {
     "name": "RNBootSplashSpec",
     "type": "modules",
