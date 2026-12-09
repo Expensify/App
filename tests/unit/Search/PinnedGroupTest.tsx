@@ -1,6 +1,5 @@
 import {render, renderHook, screen} from '@testing-library/react-native';
 
-import {PINNED_GROUP_TRAILING_INSET} from '@components/Search/pinnedCellStyles';
 import {PINNED_GROUP_DATA_SET} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
 import {PinnedColumnsContext, PinnedGroupBackgroundContext} from '@components/Search/PinnedColumnsContext';
 import type PinnedGroupComponent from '@components/Search/PinnedGroup';
@@ -106,7 +105,7 @@ describe('PinnedGroup', () => {
 
         // Then it pads the half gap its basis reserves, so its border clears the content, and its margin hands that room back to the row,
         // so the column after it stays where it is without pins
-        expect(StyleSheet.flatten(group?.props.style)).toMatchObject({paddingRight: PINNED_GROUP_TRAILING_INSET, marginRight: -PINNED_GROUP_TRAILING_INSET});
-        expect(PINNED_GROUP_TRAILING_INSET).toBe(variables.searchTableColumnGap / 2);
+        const halfGap = variables.searchTableColumnGap / 2;
+        expect(StyleSheet.flatten(group?.props.style)).toMatchObject({paddingRight: halfGap, marginRight: -halfGap});
     });
 });
