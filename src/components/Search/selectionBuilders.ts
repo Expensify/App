@@ -431,7 +431,9 @@ function deselectSharedGroup(
         if (!transaction) {
             continue;
         }
-        let releasedTransaction = releaseGroupChecks(transaction, endedGroupKeys);
+        // A row checked on its own in this group loses that check as it would a header check, so it moves under another group's check that still covers it
+        const storedCheck = isRowCheckedOnItsOwnInGroup(transaction, groupKey) ? {...transaction, isSelectedViaGroup: true} : transaction;
+        let releasedTransaction = releaseGroupChecks(storedCheck, endedGroupKeys);
         // A row checked on its own in another group stays checked there
         const isKeptByItsOwnCheck = !!transaction.groupKey && transaction.groupKey !== groupKey && isRowCheckedOnItsOwnInGroup(transaction, transaction.groupKey);
         if (getClaimedGroupKeys(releasedTransaction).length === 0 && !isKeptByItsOwnCheck) {
