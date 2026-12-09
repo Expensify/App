@@ -13,6 +13,7 @@ import {isMobile} from '@libs/Browser';
 import CONST from '@src/CONST';
 
 import type {ComponentRef, ReactElement} from 'react';
+import type {PickerSelectProps} from 'react-native-picker-select';
 
 import lodashDefer from 'lodash/defer';
 import React, {useEffect, useImperativeHandle, useRef, useState} from 'react';
@@ -257,7 +258,8 @@ function BasePickerImpl({
                             disableHighlight();
                         }),
                     }}
-                    scrollViewRef={context?.scrollViewRef}
+                    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the picker library types this prop as RefObject<ScrollView>, while the scroll context holds a ForwardedRef that may be null or a callback ref; it is passed through unchanged as before
+                    scrollViewRef={context?.scrollViewRef as PickerSelectProps['scrollViewRef']}
                     scrollViewContentOffsetY={context?.contentOffsetY}
                 />
             </View>
