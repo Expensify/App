@@ -1011,7 +1011,6 @@
 "../../src/pages/iou/request/step/DynamicIOURequestStepDistanceManual.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolForm"	1
 "../../src/pages/iou/request/step/DynamicIOURequestStepDistanceManual.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolFormRef"	1
 "../../src/pages/iou/request/step/DynamicIOURequestStepDistanceManual.tsx"	"no-restricted-imports"	1
-"../../src/pages/iou/request/step/DynamicIOURequestStepDistanceRate.tsx"	"unicorn/no-useless-spread"	1
 "../../src/pages/iou/request/step/DynamicIOURequestStepSubrate.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/pages/iou/request/step/DynamicIOURequestStepSubrate.tsx"	"no-restricted-imports"	1
 "../../src/pages/iou/request/step/DynamicIOURequestStepSubrate.tsx"	"react-hooks/set-state-in-effect"	1
@@ -1663,7 +1662,6 @@
 "../../tests/unit/DateUtilsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/DecisionModalTest.tsx"	"@typescript-eslint/no-deprecated/DecisionModal"	1
 "../../tests/unit/DistanceRateTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
-"../../tests/unit/DistanceRateTest.ts"	"unicorn/no-useless-spread"	2
 "../../tests/unit/DistanceRequestUtilsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/ExpenseDefaultRuleUtilsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/FlaggedExpensesTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	4
