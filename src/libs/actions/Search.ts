@@ -1933,6 +1933,10 @@ function getFooterConvertedAmounts({
     });
 
     const queryTotalByCurrency = {[queryJSON.hash]: {[targetCurrency]: null}};
+    // Each transaction's own failure, which only asking for that transaction again clears
+    const transactionIDs = transactionIDList ? transactionIDList.split(',') : [];
+    const getTransactionFailures = (hasFailed: true | null) =>
+        transactionIDs.length > 0 ? {failedTransactions: Object.fromEntries(transactionIDs.map((transactionID) => [transactionID, {[targetCurrency]: hasFailed}]))} : {};
 
     read(
         READ_COMMANDS.GET_TRANSACTIONS_CONVERTED_AMOUNT,
@@ -1953,6 +1957,7 @@ function getFooterConvertedAmounts({
                     value: {
                         ...(sources && {sources}),
                         ...(shouldTrackQueryTotal && {searchTotals: queryTotalByCurrency, failedSearchTotals: queryTotalByCurrency}),
+                        ...getTransactionFailures(null),
                         failedCurrencies: {[targetCurrency]: null},
                     },
                 },
@@ -1963,7 +1968,11 @@ function getFooterConvertedAmounts({
                 {
                     onyxMethod: Onyx.METHOD.MERGE,
                     key: ONYXKEYS.SEARCH_FOOTER_CONVERSION,
-                    value: {failedCurrencies: {[targetCurrency]: true}, ...(shouldTrackQueryTotal && {failedSearchTotals: {[queryJSON.hash]: {[targetCurrency]: true}}})},
+                    value: {
+                        failedCurrencies: {[targetCurrency]: true},
+                        ...(shouldTrackQueryTotal && {failedSearchTotals: {[queryJSON.hash]: {[targetCurrency]: true}}}),
+                        ...getTransactionFailures(true),
+                    },
                 },
             ],
         },

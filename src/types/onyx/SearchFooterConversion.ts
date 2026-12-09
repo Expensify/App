@@ -80,6 +80,12 @@ type SearchFooterConversion = {
     failedSearchTotals?: Record<string, Record<string, boolean>>;
 
     /**
+     * Transactions whose most recent conversion request failed, keyed by transaction ID then by target currency. Kept apart from `failedCurrencies` for
+     * the same reason, so a failure holds until that transaction is asked for again.
+     */
+    failedTransactions?: Record<string, Record<string, boolean>>;
+
+    /**
      * Source figures the footer stamps the above conversions against, mirroring their keys (transaction ID / report ID /
      * group key / search hash, then target currency). Compared to the live snapshot to detect stale conversions.
      */

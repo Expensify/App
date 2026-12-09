@@ -652,10 +652,17 @@ describe('SearchSelectionFooter', () => {
             expect(mockCapturedFooterProps.current?.isTotalLoading).toBe(true);
 
             // When the expense's EUR conversion fails, so it can't be added to the EUR union
-            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {failedCurrencies: {[CONST.CURRENCY.EUR]: true}});
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {failedCurrencies: {[CONST.CURRENCY.EUR]: true}, failedTransactions: {transaction3: {[CONST.CURRENCY.EUR]: true}}});
             await waitForBatchedUpdates();
 
             // Then the footer stops loading and says how many groups are selected, since the figure it waits on isn't coming
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({selectedGroupCount: 2, isTotalLoading: false}));
+
+            // When the union is asked for again, which clears the currency's failure but not the expense's own
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {failedCurrencies: {[CONST.CURRENCY.EUR]: null}});
+            await waitForBatchedUpdates();
+
+            // Then the footer still says how many groups are selected rather than waiting on a conversion that isn't sent again
             expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({selectedGroupCount: 2, isTotalLoading: false}));
         });
 
@@ -891,6 +898,26 @@ describe('SearchSelectionFooter', () => {
                     shouldTrackQueryTotal: true,
                 }),
             );
+        });
+
+        it('stops waiting on a failed whole-search total after a request for another figure clears the currency failure', async () => {
+            // Given nothing selected, the footer on EUR, and the whole-search conversion failed
+            setSearchQuery(`type:expense footer-currency:${CONST.CURRENCY.EUR}`);
+            mockSelectedTransactions.current = {};
+            mockExcludedTransactions.current = {};
+            mockAreAllMatchingItemsSelected.current = false;
+            const searchHash = mockSearchQueryContext.current.currentSearchHash;
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {
+                sources: {searchTotals: {[searchHash]: {[CONST.CURRENCY.EUR]: 20000}}},
+                failedSearchTotals: {[searchHash]: {[CONST.CURRENCY.EUR]: true}},
+            });
+
+            // When the footer shows the search after an expense's EUR conversion cleared the currency's failure
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 3, 20000, CONST.SEARCH.DATA_TYPES.EXPENSE)} />);
+            await waitForBatchedUpdates();
+
+            // Then it shows the search's own total instead of a skeleton, since the whole-search total's own failure still stands
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({isTotalLoading: false, currency: CONST.CURRENCY.USD}));
         });
 
         it('keeps an excluded group in the default currency when the conversion carries no figure for the breakdown', async () => {

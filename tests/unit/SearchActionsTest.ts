@@ -890,6 +890,20 @@ describe('SearchActions', () => {
             expect(conversionUpdate?.value).toEqual({failedCurrencies: {EUR: true}, failedSearchTotals: {[queryJSON.hash]: {EUR: true}}});
         });
 
+        it('records the failure of each transaction it converts under the transaction, and clears it when the transaction is asked for again', () => {
+            // Given a request converting two transactions by ID
+            getFooterConvertedAmounts({queryJSON: getQueryJSON(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES, targetCurrency: 'EUR', transactionIDList: 'transactionA,transactionB'});
+
+            // When the request's data is read
+            const {optimisticData, failureData} = getReadOptions();
+            const optimisticUpdate = optimisticData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
+            const failureUpdate = failureData.find((update) => update.key === ONYXKEYS.SEARCH_FOOTER_CONVERSION);
+
+            // Then each transaction's failure is cleared when the request starts and recorded if it fails, where a request for something else can't clear it
+            expect(optimisticUpdate?.value).toEqual(expect.objectContaining({failedTransactions: {transactionA: {EUR: null}, transactionB: {EUR: null}}}));
+            expect(failureUpdate?.value).toEqual(expect.objectContaining({failedTransactions: {transactionA: {EUR: true}, transactionB: {EUR: true}}}));
+        });
+
         it('marks the target currency as failed on failureData', () => {
             getFooterConvertedAmounts({queryJSON: getQueryJSON(), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES as SearchKey, targetCurrency: 'EUR'});
 

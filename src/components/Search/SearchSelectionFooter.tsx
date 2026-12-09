@@ -450,6 +450,8 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
 
     // The most recent conversion request for this currency failed, so stop waiting on a converted value that isn't coming.
     const hasConversionFailed = hasCustomFooterCurrency && !!selectedCurrency && !!failedConversionCurrencies?.[selectedCurrency];
+    // The whole-search total's own failure, which a request for another figure in the currency can't clear
+    const hasSearchTotalFailed = hasCustomFooterCurrency && !!selectedCurrency && !!footerConversion?.failedSearchTotals?.[currentSearchHash]?.[selectedCurrency];
 
     const selectedCurrencyConvertedTotal = hasCustomFooterCurrency && selectedCurrency ? convertedSearchTotal?.[selectedCurrency] : undefined;
 
@@ -504,7 +506,9 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
         !hasConversionFailed &&
         hasCustomFooterCurrency &&
         (shouldUseClientTotal || canConvertExcludedReports) &&
-        (shouldUseClientTotal ? hasConvertibleSelection && !areAllSelectedConverted : !isSearchTotalFresh || ((hasExcludedExpenses || hasExcludedReports) && !areAllExcludedConverted));
+        (shouldUseClientTotal
+            ? hasConvertibleSelection && !areAllSelectedConverted
+            : (!isSearchTotalFresh && !hasSearchTotalFailed) || ((hasExcludedExpenses || hasExcludedReports) && !areAllExcludedConverted));
     const shouldShowFooter = (!areAllMatchingItemsSelected && selectedTransactionsKeys.length > 0) || (shouldAllowFooterTotals && !!metadata?.count);
 
     // The union comes in the currency the query names, which a picked currency reaches a moment after the footer shows it. Expenses checked on their own
@@ -518,9 +522,16 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
         sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.ANSWERED && isSharedGroupUnionInFooterCurrency && areSharedGroupLooseEntriesConverted ? sharedGroupAnswer : undefined;
     // With no answer coming, the footer says how many groups are selected rather than a figure it can't know. That includes an answer it can't show yet
     // while offline, or once the conversion of an expense checked on its own failed, since the conversion it waits on can't arrive either.
+    // Each expense's own failure is read, since the currency's failure is cleared by any later request in it, the union's included
+    const hasLooseEntryConversionFailed =
+        hasCustomFooterCurrency &&
+        !!selectedCurrency &&
+        !!sharedGroupUnion?.looseEntries.some(
+            (transaction) => !!transaction.transaction?.transactionID && !!footerConversion?.failedTransactions?.[transaction.transaction.transactionID]?.[selectedCurrency],
+        );
     const shouldShowSelectedGroupCount =
         sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.UNAVAILABLE ||
-        (sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.ANSWERED && !sharedGroupAnswerToShow && (isOffline || hasConversionFailed));
+        (sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.ANSWERED && !sharedGroupAnswerToShow && (isOffline || hasLooseEntryConversionFailed));
     const isSharedGroupUnionLoading = !!sharedGroupUnion && !sharedGroupAnswerToShow && !shouldShowSelectedGroupCount;
     const isSharedGroupUnionSelected = !!sharedGroupUnion;
 
