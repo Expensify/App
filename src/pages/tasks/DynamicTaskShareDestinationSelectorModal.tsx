@@ -54,7 +54,7 @@ function DynamicTaskShareDestinationSelectorModal() {
     const selectReportHandler = (option: Pick<OptionData, 'reportID'>) => {
         HttpUtils.cancelPendingRequests(READ_COMMANDS.SEARCH_FOR_REPORTS);
 
-        if (!option.reportID) {
+        if (!option?.reportID) {
             return;
         }
 

@@ -112,11 +112,14 @@ const prepareRequestPayload: PrepareRequestPayload = (command, data, initiatedOf
 
             if ((key === 'file' || CONST.ADDITIONAL_ATTACHMENT_FILE_KEY_REGEX.test(key)) && initiatedOffline) {
                 const {uri: path = '', source, name, type} = getFileParameter(value);
-                // A bundled image id has no file on disk to read, so it is sent as it is, like a file without a source
-                if (!source || typeof source === 'number') {
+                if (!source) {
                     validateFormDataParameter(command, key, value);
                     appendToFormData(formData, key, value);
 
+                    return Promise.resolve();
+                }
+                // A bundled image id has no file on disk, so reading it always failed and nothing was appended
+                if (typeof source === 'number') {
                     return Promise.resolve();
                 }
                 // Use the actual file name if available, otherwise fall back to extracting from path/uri

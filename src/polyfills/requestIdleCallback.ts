@@ -19,7 +19,8 @@ const g = globalThis as GlobalWithIdleCallback;
 const fallbackTimers = new Map<number, ReturnType<typeof setTimeout>>();
 let lastFallbackHandle = 0;
 
-if (typeof g.requestIdleCallback !== 'function') {
+// Both are installed together, so a handle is always cancelled by the function that handed it out
+if (typeof g.requestIdleCallback !== 'function' || typeof g.cancelIdleCallback !== 'function') {
     Object.defineProperty(g, 'requestIdleCallback', {
         value(callback: IdleRequestCallback): number {
             lastFallbackHandle += 1;
@@ -39,9 +40,6 @@ if (typeof g.requestIdleCallback !== 'function') {
         configurable: true,
         writable: true,
     });
-}
-
-if (typeof g.cancelIdleCallback !== 'function') {
     Object.defineProperty(g, 'cancelIdleCallback', {
         value(handle: number) {
             clearTimeout(fallbackTimers.get(handle));
