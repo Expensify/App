@@ -528,8 +528,6 @@ const translations: TranslationDeepObject<typeof en> = {
         vacationDelegate: '休暇代理人',
         expensifyLogo: 'Expensifyロゴ',
         concierge: {
-            greeting: 'こんにちは、どのようにお手伝いできますか？',
-            showHistory: '履歴を表示',
             subtitle: 'あなた専用のAIアシスタント',
             welcomeDescription: 'Conciergeは質問への回答や経費の更新などを行えます。',
             viewChatHistory: 'チャット履歴を表示',
@@ -595,6 +593,8 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: '金額',
         submitter: '申請者',
         clearField: (fieldName: string) => `${fieldName}を消去`,
+        merchants: '加盟店',
+        spenders: '支出者',
         previousExpense: '前回の経費',
         nextExpense: '次の経費',
         previousReport: '前のレポート',
@@ -1355,7 +1355,6 @@ const translations: TranslationDeepObject<typeof en> = {
             over: (percentage: string) => `${percentage} 超過`,
             under: (percentage: string) => `${percentage} 未満`,
             versusMerchantAverage: (amount: string) => `${amount}（この加盟店の平均額との比較）`,
-            versusMemberAverage: (amount: string) => `${amount} 対 このメンバーの平均`,
             versusCategoryAverage: (amount: string) => `${amount}（このカテゴリーの平均との比較）`,
             versusAverageDay: (amount: string) => `平均日との比較：${amount}`,
             versusAverageWeek: (amount: string) => `${amount}（平均的な週との比較）`,
@@ -1372,6 +1371,7 @@ const translations: TranslationDeepObject<typeof en> = {
             monthAverage: (count: number) => `${count}か月平均`,
             quarterAverage: (count: number) => `${count} 四半期の平均`,
             shareOfTotal: '合計に対する割合',
+            versusSpenderAverage: (amount: string) => `${amount}（この支出者の平均との比較）`,
         },
         generatingAIInsights: 'AI インサイトを生成しています…',
         generatingAIInsightsSubtitle: '1 分もかからないはずです',
@@ -1396,6 +1396,8 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'フラグ付き経費',
         noFlaggedExpensesInRange: 'この範囲にはフラグ付き経費はありません',
+        biggestChanges: '主な変更点',
+        noSpenderData: 'この期間の支出者データはありません。',
         chartEmptyState: {
             noExpenses: '経費がありません',
             noTaggedExpenses: 'タグ付き経費はありません',
@@ -2610,6 +2612,7 @@ const translations: TranslationDeepObject<typeof en> = {
             validateSecondaryLogin: 'セキュリティコードが正しくないか無効です。もう一度お試しいただくか、新しいコードをリクエストしてください。',
             deleteContactMethod: '連絡方法の削除に失敗しました。サポートが必要な場合はConciergeまでお問い合わせください。',
             setDefaultContactMethod: '新しいデフォルトの連絡方法を設定できませんでした。サポートが必要な場合はConciergeまでお問い合わせください。',
+            setAlertContactMethod: '連絡方法の更新中にエラーが発生しました。もう一度お試しください。',
             addContactMethod: 'この連絡方法を追加できませんでした。サポートが必要な場合はConciergeまでお問い合わせください。',
             enteredMethodIsAlreadySubmitted: 'この連絡方法はすでに存在します',
             passwordRequired: 'パスワードが必要です。',
@@ -2617,6 +2620,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: '無効な連絡方法',
         },
         newContactMethod: '新しい連絡方法',
+        yourContactMethods: 'あなたの連絡方法',
+        alerts: 'アラート',
+        usedForNotifications: '通知に使用',
+        usedForAlerts: `<a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">緊急のアラート</a>に使用`,
+        usedForNotificationsAndAlerts: `通知と<a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">緊急のアラート</a>に使用`,
+        useForAlerts: 'アラートに使用する',
         goBackContactMethods: '連絡方法に戻る',
         integrationServerLogin: {
             title: '連携',
@@ -4684,6 +4693,9 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             willClearOn: (date: string) => `休暇代理人は${date}に解除されます`,
             until: (date: string) => `${date}まで`,
             removeDelegate: '休暇代理人を削除',
+            unsupportedTimezone: 'プロフィールのタイムゾーンを認識できないため、クリア日を設定できません。プロフィールでタイムゾーンを更新してから、もう一度お試しください。',
+            unsupportedMemberTimezone:
+                'このメンバーのプロフィールのタイムゾーンを認識できないため、クリア日を設定できません。メンバーにプロフィールでタイムゾーンを更新するよう依頼するか、クリア日を削除してください。',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}、完了`,
@@ -7040,6 +7052,19 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             },
             syncExpensifyCardSettlements: 'Expensify カードの清算を同期',
             settlementAccount: {label: 'Expensify カードの決済口座', description: '精算口座を選択すると、DualEntry で支払いを作成します。'},
+            settlementStream: {
+                sync: (currency: string) => `${currency} の Expensify カードの清算を同期`,
+                description: (currency: string) => `${currency} の各清算を、以下の 2 つの口座間の振替として DualEntry に作成します。`,
+                selectAccountsFirst: '有効にするには、両方の口座を選択してください。',
+                bankAccount: {
+                    label: (currency: string) => `${currency} の決済口座`,
+                    description: (currency: string) => `Expensify カードの清算の支払い元となる ${currency} の銀行口座を選択してください。`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `${currency} の Expensify カード口座`,
+                    description: (currency: string) => `DualEntry で Expensify カードの残高を管理する ${currency} の口座を選択してください。`,
+                },
+            },
             syncTravelBillingSettlements: '一括旅行請求の精算を同期',
             travelBillingSettlementAccount: {label: '統合トラベル請求の決済口座', description: '精算口座を選択すると、DualEntry で支払いを作成します。'},
             travelBillingPayableAccount: {label: '統合トラベル請求買掛金勘定'},
@@ -10716,6 +10741,12 @@ ${reportName}`,
         deleteReportField: ({fieldType, fieldName}: {fieldType: string; fieldName?: string}) => `${fieldType}レポートフィールド「${fieldName}」を削除しました`,
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `「自分で承認を防止」を「${newValue === 'true' ? '有効' : '無効'}」（以前は「${oldValue === 'true' ? '有効' : '無効'}」）に更新しました`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `月2回のレポート提出の2回目の提出日を「${newValue}」に設定`;
+            }
+            return `月2回のレポート提出の2回目の提出日を「${newValue}」（以前は「${oldValue}」）に更新しました`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `月次レポートの提出日を「${newValue}」に設定`;
@@ -11714,6 +11745,7 @@ ${reportName}`,
             violationsBySubmitter: '申請者による違反',
             travel: '出張',
             trips: '出張',
+            monthEndClose: '月次決算締め',
         },
         mergeReports: {
             title: 'レポートをマージする',
