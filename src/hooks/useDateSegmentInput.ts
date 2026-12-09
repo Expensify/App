@@ -125,6 +125,10 @@ type UseDateSegmentInputResult = {
      * left holding digits that do not add up to a date, so a consumer saving outside a form knows not to save. */
     onFieldBlur: () => boolean;
 
+    /** Called when a submit is attempted from inside the field, which settles the entry without ending it. Reports
+     * whether the digits on screen do not add up to a date, so the submit knows to stop. */
+    onSubmitAttempt: () => boolean;
+
     /** Called when a date is picked from the calendar, which the segments follow whether or not it changes the date */
     onDateSelected: (isoDate: string) => void;
 
@@ -642,19 +646,17 @@ function useDateSegmentInput({value, isEnabled, minDate, maxDate, onCommit, onLe
         setSegments(getSegmentsFromISODate(isoDate));
     };
 
-    const settleEntry = () => {
-        forgetHistory();
-        setIsEditing(false);
-        setViewDate(undefined);
-        setShouldOverwrite(false);
-        setIsAllSelected(false);
-
-        // A segment showing a zero is one the user moved on from before its second digit, so leaving the field is
-        // where it settles on a number a date can hold
+    /**
+     * Settles what the segments hold into a date the field can report. A submit from inside the field asks for the
+     * same answer as leaving it does, but the caret is still in a segment there, so the entry carries on afterwards.
+     */
+    const settleEntry = (shouldKeepEditing: boolean) => {
+        // A segment showing a zero is one the user moved on from before its second digit, so settling is where it
+        // lands on a number a date can hold
         const completedSegments = completeZeroSegments(segments);
         const settledDate = getISODateFromSegments(completedSegments);
 
-        // Leaving is also what finishes a segment the user only typed one digit into, so a date held back while it
+        // Settling is also what finishes a segment the user only typed one digit into, so a date held back while it
         // could still grow is handed over here rather than being left behind with the field.
         if (settledDate && settledDate !== value) {
             onCommit(settledDate);
@@ -662,6 +664,17 @@ function useDateSegmentInput({value, isEnabled, minDate, maxDate, onCommit, onLe
 
         const hasUnusableEntry = hasAnySegment(completedSegments) && !settledDate;
         setHasInvalidEntry(hasUnusableEntry);
+
+        if (shouldKeepEditing) {
+            setSegments(completedSegments);
+            return hasUnusableEntry;
+        }
+
+        forgetHistory();
+        setIsEditing(false);
+        setViewDate(undefined);
+        setShouldOverwrite(false);
+        setIsAllSelected(false);
         setSegments(hasUnusableEntry ? completedSegments : EMPTY_SEGMENTS);
 
         return hasUnusableEntry;
@@ -695,6 +708,7 @@ function useDateSegmentInput({value, isEnabled, minDate, maxDate, onCommit, onLe
             hasIncompleteEntry: false,
             getSegmentProps: () => ({value: '', onKeyPress: () => {}, onChangeText: () => {}, onFocus: () => {}, onPointerDown: () => {}}),
             onFieldBlur: () => false,
+            onSubmitAttempt: () => false,
             onDateSelected: () => {},
             onClear: () => {},
         };
@@ -782,7 +796,8 @@ function useDateSegmentInput({value, isEnabled, minDate, maxDate, onCommit, onLe
             },
             onPointerDown: () => setIsAllSelected(false),
         }),
-        onFieldBlur: settleEntry,
+        onFieldBlur: () => settleEntry(false),
+        onSubmitAttempt: () => settleEntry(true),
         onDateSelected: followPickedDate,
         onClear: clearEntry,
     };

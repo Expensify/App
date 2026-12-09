@@ -131,11 +131,6 @@ function pressEnter(label: string) {
     return {wasSubmitReached: !stopPropagation.mock.calls.length};
 }
 
-/** Finds the right-hand calendar button, which takes the field's own label since it has no separate one */
-function getCalendarButton() {
-    return screen.getByRole(CONST.ROLE.BUTTON, {name: 'Date'});
-}
-
 async function renderDatePicker(props: Partial<DateInputWithPickerProps> = {}) {
     render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
@@ -419,6 +414,48 @@ describe('DatePicker typing', () => {
         expect(submittingPress.wasSubmitReached).toBe(true);
     });
 
+    it('carries an entry on after a submit has settled it', async () => {
+        // Given a day left holding one digit, which a submit settles into a date of its own
+        const onInputChange = jest.fn();
+        await renderDatePicker({value: '1990-05-15', onInputChange, minDate: new Date('1900-01-01'), maxDate: new Date('2100-12-31')});
+        focusSegment(SEGMENT_LABELS.day);
+        pressKeys(SEGMENT_LABELS.day, ['2']);
+        await waitForBatchedUpdatesWithAct();
+        pressEnter(SEGMENT_LABELS.day);
+        await waitForBatchedUpdatesWithAct();
+        expect(onInputChange).toHaveBeenLastCalledWith('1990-05-02');
+
+        // When the second digit of that day is typed
+        pressKeys(SEGMENT_LABELS.day, ['3']);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it extends the day the submit settled on, rather than starting a date over from nothing
+        expect(onInputChange).toHaveBeenLastCalledWith('1990-05-23');
+        expect(screen.getByLabelText(SEGMENT_LABELS.year)).toHaveDisplayValue('1990');
+        expect(screen.getByLabelText(SEGMENT_LABELS.month)).toHaveDisplayValue('05');
+        expect(screen.getByLabelText(SEGMENT_LABELS.day)).toHaveDisplayValue('23');
+    });
+
+    it('carries an entry on after a submit has called it unusable', async () => {
+        // Given a year a digit has been taken out of, which no submit can be made on
+        const onInputChange = jest.fn();
+        await renderDatePicker({value: '2026-12-08', onInputChange, minDate: new Date('1900-01-01'), maxDate: new Date('2100-12-31')});
+        focusSegment(SEGMENT_LABELS.year);
+        pressKeys(SEGMENT_LABELS.year, [CONST.KEYBOARD_SHORTCUTS.BACKSPACE.shortcutKey]);
+        await waitForBatchedUpdatesWithAct();
+        const blockedPress = pressEnter(SEGMENT_LABELS.year);
+        await waitForBatchedUpdatesWithAct();
+        expect(blockedPress.wasSubmitReached).toBe(false);
+
+        // When the digit is typed back in
+        pressKeys(SEGMENT_LABELS.year, ['6']);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the year it was taken out of is whole again, and the date is handed over
+        expect(screen.getByLabelText(SEGMENT_LABELS.year)).toHaveDisplayValue('2026');
+        expect(onInputChange).toHaveBeenLastCalledWith('2026-12-08');
+    });
+
     it('says a typed date is out of range rather than repeating the form rule it broke', async () => {
         // Given a bounded field a form has already called blank, which is what the empty date a held back entry
         // reports looks like from the outside
@@ -485,7 +522,7 @@ describe('DatePicker typing', () => {
             expect(onPickerVisibilityChange).toHaveBeenLastCalledWith(true);
 
             // When the calendar button is pressed
-            fireEvent.press(getCalendarButton());
+            fireEvent.press(screen.getByLabelText('Show calendar for Date'));
             await waitForBatchedUpdatesWithAct();
 
             // Then it closes, rather than the press being taken as another request to open it
@@ -506,7 +543,7 @@ describe('DatePicker typing', () => {
             expect(onPickerVisibilityChange).not.toHaveBeenCalledWith(true);
 
             // When the calendar button is pressed instead
-            fireEvent.press(getCalendarButton());
+            fireEvent.press(screen.getByLabelText('Show calendar for Date'));
             await waitForBatchedUpdatesWithAct();
 
             // Then it opens, since asking for it outright is the only thing that brings it up there
@@ -520,7 +557,7 @@ describe('DatePicker typing', () => {
 
             // When the field is looked at
             // Then the calendar button is still there, since it is the only way to reach the calendar
-            expect(getCalendarButton()).toBeOnTheScreen();
+            expect(screen.getByLabelText('Show calendar for Date')).toBeOnTheScreen();
         });
     });
 

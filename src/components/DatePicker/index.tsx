@@ -458,12 +458,13 @@ function DatePicker({
         const key = event.nativeEvent.key;
 
         // Enter submits the form from inside the field, and a date part way through blocks that submit. Settling the
-        // entry here is what says which date the submit is waiting on, the same as leaving the field does. The
-        // calendar closes with it, since it would otherwise cover the message.
+        // entry here is what says which date the submit is waiting on, the same as leaving the field does. The caret
+        // stays in its segment, so the entry carries on from what it settled into rather than ending. The calendar
+        // closes, since it would otherwise cover the message.
         if (key === CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey) {
             hasHandedOverDateRef.current = false;
             closeDatePicker();
-            const hasUnusableEntry = segmentInput.onFieldBlur();
+            const hasUnusableEntry = segmentInput.onSubmitAttempt();
             onFieldBlur?.(hasUnusableEntry);
 
             // A press that finishes the date is the one the field needed, and what it settled into has reached
@@ -544,6 +545,7 @@ function DatePicker({
                     forceActiveLabel
                     icon={rightHandSideIcon}
                     onIconPress={shouldAllowTyping ? toggleDatePicker : undefined}
+                    iconAccessibilityLabel={label ? translate('common.showCalendar', label) : undefined}
                     iconContainerStyle={styles.pr0}
                     label={label}
                     accessibilityLabel={label}
