@@ -2,6 +2,7 @@
 import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import FormHelpMessage from '@components/FormHelpMessage';
+import InlineIcon from '@components/Icon/InlineIcon';
 import MenuItem from '@components/MenuItem';
 import RadioButton from '@components/RadioButton';
 
@@ -196,7 +197,12 @@ describe('Approval workflow composed rows', () => {
         // Then the whole workflow is selected immediately, with no card or secondary confirmation
         expect(onSelect).toHaveBeenCalledWith(workflow);
         expect(screen.getByText('Amy, Zed')).toBeOnTheScreen();
-        expect(screen.getAllByText('First › Next (If report is over $10.00)')).toHaveLength(2);
+        expect(screen.getAllByText(/Next \(If report is over \$10\.00\)/)).toHaveLength(2);
+        expect(view.UNSAFE_getAllByType(InlineIcon)).toHaveLength(2);
+        for (const icon of view.UNSAFE_getAllByType(InlineIcon)) {
+            expect(icon.props.size).toBe(CONST.ICON_SIZE.SMALL);
+        }
+        expect(screen.getByTestId('member-workflow-divider')).toBeOnTheScreen();
         expect(view.UNSAFE_getAllByType(RadioButton)).toHaveLength(2);
         expect(workflow.members[0].displayName).toBe('Zed');
         fireEvent.press(screen.getByRole('button', {name: 'workspace.common.everyone, First › Next (If report is over $10.00)'}), pressEvent);

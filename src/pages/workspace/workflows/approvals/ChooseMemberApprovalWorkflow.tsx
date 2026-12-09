@@ -1,5 +1,6 @@
 /** Choose a shared destination when the rules engine has several workflows with the selected first approver. */
 import Header from '@components/Header';
+import InlineIcon from '@components/Icon/InlineIcon';
 import MenuItem from '@components/MenuItem';
 import RadioButton from '@components/RadioButton';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -9,6 +10,7 @@ import Text from '@components/Text';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import sortAlphabetically from '@libs/sortAlphabetically';
@@ -18,6 +20,7 @@ import CONST from '@src/CONST';
 import type ApprovalWorkflow from '@src/types/onyx/ApprovalWorkflow';
 
 import React from 'react';
+import {View} from 'react-native';
 
 type ChooseMemberApprovalWorkflowProps = {
     matches: ApprovalWorkflow[];
@@ -37,19 +40,19 @@ type MemberApprovalWorkflowRowProps = {
 function MemberApprovalWorkflowRow({workflow, currency, onSelect}: MemberApprovalWorkflowRowProps) {
     const {translate, formatPhoneNumber, localeCompare} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
+    const icons = useMemoizedLazyExpensifyIcons(['ArrowRight']);
+    const theme = useTheme();
+    const styles = useThemeStyles();
     const members = workflow.isDefault
         ? translate('workspace.common.everyone')
         : sortAlphabetically([...workflow.members], 'displayName', localeCompare)
               .map((member) => formatPhoneNumber(member.displayName))
               .join(', ');
-    const chain = workflow.approvers
-        .map((approver) => {
-            const name = formatPhoneNumber(approver.displayName);
-            return approver.overLimitAmount === undefined
-                ? name
-                : `${name} (${translate('workflowsPage.ifReportIsOver', {amount: convertToDisplayString(approver.overLimitAmount, currency)})})`;
-        })
-        .join(' › ');
+    const approverLabels = workflow.approvers.map((approver) => {
+        const name = formatPhoneNumber(approver.displayName);
+        return approver.overLimitAmount === undefined ? name : `${name} (${translate('workflowsPage.ifReportIsOver', {amount: convertToDisplayString(approver.overLimitAmount, currency)})})`;
+    });
+    const chain = approverLabels.join(' › ');
     const label = `${members}, ${chain}`;
     const selectWorkflow = () => onSelect(workflow);
 
@@ -63,7 +66,23 @@ function MemberApprovalWorkflowRow({workflow, currency, onSelect}: MemberApprova
             <MenuItem.Row>
                 <MenuItem.Content>
                     <MenuItem.Title numberOfLines={0}>{members}</MenuItem.Title>
-                    <MenuItem.Description numberOfLines={0}>{chain}</MenuItem.Description>
+                    <Text style={[styles.textLabelSupporting, styles.breakWord, styles.textLineHeightNormal]}>
+                        {approverLabels.map((name, index) => (
+                            <React.Fragment key={workflow.approvers.at(index)?.email}>
+                                {index > 0 && (
+                                    <>
+                                        {' '}
+                                        <InlineIcon
+                                            src={icons.ArrowRight}
+                                            size={CONST.ICON_SIZE.SMALL}
+                                            fill={theme.icon}
+                                        />{' '}
+                                    </>
+                                )}
+                                {name}
+                            </React.Fragment>
+                        ))}
+                    </Text>
                 </MenuItem.Content>
                 <MenuItem.Trailing>
                     <RadioButton
@@ -105,6 +124,10 @@ function ChooseMemberApprovalWorkflow({matches, currency = CONST.CURRENCY.USD, a
                         onSelect={onSelect}
                     />
                 ))}
+                <View
+                    style={[styles.mh5, styles.mv3, styles.borderTop]}
+                    testID="member-workflow-divider"
+                />
                 <MenuItem.Root
                     onPress={() => onSelect()}
                     style={styles.mv3}
