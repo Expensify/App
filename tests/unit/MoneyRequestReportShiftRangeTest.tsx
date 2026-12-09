@@ -185,8 +185,8 @@ describe('MoneyRequestReport shift+click', () => {
         // When Select All is pressed while no row can be selected yet
         act(() => result.current.toggleAll([]));
 
-        // Then nothing is written. The selection keeps its own list when an empty one is written over it,
-        // so the next click would take that list for a change made elsewhere and end the session.
+        // Then nothing is written. An empty list written over an empty selection leaves the selection's own array in place,
+        // so the next click would take that array for a change made elsewhere and end the session.
         expect(setSelectedTransactions).not.toHaveBeenCalled();
     });
 

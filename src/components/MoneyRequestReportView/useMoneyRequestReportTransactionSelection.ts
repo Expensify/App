@@ -85,9 +85,6 @@ function useMoneyRequestReportTransactionSelection({
         clearSelectedTransactions(true);
     }, [reportID, clearSelectedTransactions]);
 
-    // Every row asks whether it's selected, so the lookup has to be constant time.
-    const selectedTransactionIDSet = new Set(selectedTransactionIDs);
-
     const {toggleTransaction, toggleGroup, toggleAll} = useReportTransactionShiftRange({
         reportID,
         transactions: visualOrderTransactions,
@@ -96,6 +93,7 @@ function useMoneyRequestReportTransactionSelection({
         clearSelectedTransactions,
     });
 
+    const selectedTransactionIDSet = new Set(selectedTransactionIDs);
     const isTransactionSelected = (transactionID: string) => selectedTransactionIDSet.has(transactionID);
 
     // Narrower than the rows the list renders: a rejected expense still renders and opens, but no checkbox can hold it.
