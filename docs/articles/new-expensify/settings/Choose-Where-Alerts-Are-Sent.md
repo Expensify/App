@@ -20,7 +20,7 @@ Choosing an alert contact method changes where these alerts are sent, not where 
 
 ## How to choose an alert contact method
 
-1. In the navigation tabs, select **Account > Profile > Contact methods**.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Account > Profile > Contact methods**.
 2. Under **Your contact methods**, find the verified email address or phone number where you want alerts sent.
 3. Select **More (⋮)** next to that contact method.
 4. Select **Use for alerts**.
