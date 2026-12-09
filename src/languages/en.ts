@@ -1412,7 +1412,7 @@ const translations = {
         },
         suggestedSection: {
             title: 'Suggested',
-            addToWallet: {title: 'You haven’t added your Expensify Card to your phone’s wallet.', subtitle: 'Add it to pay with a tap.', cta: 'Add to wallet'},
+            addToWallet: {title: 'You haven’t added your Expensify Card to your phone’s wallet.', subtitle: 'Add it to pay with a tap.', cta: 'Add to Wallet'},
             downloadApp: {
                 title: 'You’ve added over 5 receipts on the web.',
                 subtitle: 'Get the Expensify app to scan receipts and approve reports on the go.',
