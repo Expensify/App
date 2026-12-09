@@ -1271,7 +1271,8 @@ function getChangeTransactionsReportOnyxData({
             key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
             value: {
                 reportID: transaction.reportID,
-                pendingFields: {reportID: transaction.pendingFields?.reportID ?? null},
+                // A captured marker can belong to an earlier queued move that has already settled.
+                pendingFields: {reportID: null},
                 comment: transaction.comment,
                 errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericEditFailureMessage'),
                 originalAmount: transaction.originalAmount,
