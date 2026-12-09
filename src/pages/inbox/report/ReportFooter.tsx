@@ -48,6 +48,7 @@ import {Keyboard, View} from 'react-native';
 import EnableNotificationsBanner, {BANNER_COMPOSER_OVERLAP_PX} from './EnableNotificationsBanner';
 import ReportActionCompose from './ReportActionCompose/ReportActionCompose';
 import SystemChatReportFooterMessage from './SystemChatReportFooterMessage';
+import useShouldHideComposerBehindKeyboard from './useShouldHideComposerBehindKeyboard';
 import useShouldShowComposerForActiveEditDraft from './useShouldShowComposerForActiveEditDraft';
 import useShouldShowEnableNotificationsBanner from './useShouldShowEnableNotificationsBanner';
 
@@ -73,6 +74,7 @@ function ReportFooter() {
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {shouldUseNarrowLayout, isSmallScreenWidth} = useResponsiveLayout();
     const shouldUseCompactChrome = useIsMobileWebLandscape();
+    const shouldHideComposerBehindKeyboard = useShouldHideComposerBehindKeyboard();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Lightbulb']);
 
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportIDFromRoute}`);
@@ -143,7 +145,14 @@ function ReportFooter() {
             />
         );
         return (
-            <View style={[chatFooterStyles, shouldShowConciergeWelcome && styles.conciergeAskColumn, isComposerFullSize && styles.chatFooterFullCompose]}>
+            <View
+                style={[
+                    chatFooterStyles,
+                    shouldShowConciergeWelcome && styles.conciergeAskColumn,
+                    isComposerFullSize && styles.chatFooterFullCompose,
+                    shouldHideComposerBehindKeyboard && styles.dNone,
+                ]}
+            >
                 {merchantRuleBanner}
                 {isConciergeHistoryExpanded && !isComposerFullSize && <Text style={[styles.textLabelSupporting, styles.mb5]}>{translate('common.concierge.askNewQuestion')}</Text>}
                 {shouldShowEnableNotificationsBanner ? (

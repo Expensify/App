@@ -50,6 +50,7 @@ import useReportActionsListData from './useReportActionsListData';
 import useReportActionsListRenderItem from './useReportActionsListRenderItem';
 import useReportActionsListScroll from './useReportActionsListScroll';
 import useReportActionsListTelemetry from './useReportActionsListTelemetry';
+import useRevealFocusedInputInList from './useRevealFocusedInputInList';
 
 /**
  * Renders the report-actions list. Reads its data from `ReportActionsListStateContext` / `ReportActionsListActionsContext` and holds the
@@ -167,6 +168,8 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         onScrolledOverThresholdChange: setHasScrolledOverThreshold,
         onLayout: recordTimeToMeasureItemLayout,
     });
+
+    useRevealFocusedInputInList();
 
     const shouldShowActionBadgePill = !isProduction && (isActionBadgeAboveViewport || isActionBadgeBelowViewport);
 

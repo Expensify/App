@@ -12,10 +12,11 @@ type VerticalSpan = {
 /**
  * Returns how far the list has to scroll for the view to be in sight: negative to scroll up, 0 when it already is.
  * A view taller than the visible area is brought in by its bottom edge, where a form field shows its error.
+ * `padding` is the space kept between the view and the edges of the visible area.
  */
-function getScrollDeltaToReveal(view: VerticalSpan, visibleArea: VerticalSpan): number {
-    const visibleTop = visibleArea.top + EXTRA_SCROLL_PADDING;
-    const visibleBottom = visibleArea.top + visibleArea.height - EXTRA_SCROLL_PADDING;
+function getScrollDeltaToReveal(view: VerticalSpan, visibleArea: VerticalSpan, padding = EXTRA_SCROLL_PADDING): number {
+    const visibleTop = visibleArea.top + padding;
+    const visibleBottom = visibleArea.top + visibleArea.height - padding;
     const viewBottom = view.top + view.height;
 
     if (view.height > visibleBottom - visibleTop) {
