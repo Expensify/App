@@ -845,6 +845,34 @@ const nameFieldContinuationTests: Array<{query: string; expected: ExpectedAutoco
         },
         description: 'any-approval user-friendly alias maps to anyApproval',
     },
+    {
+        query: 'export-failed>=2026-11-08',
+        expected: {
+            autocomplete: {
+                key: 'exportFailed',
+                value: '2026-11-08',
+                negated: false,
+                start: 15,
+                length: 10,
+            },
+            ranges: [{key: 'exportFailed', value: '2026-11-08', negated: false, start: 15, length: 10}],
+        },
+        description: 'export-failed user-friendly alias maps to exportFailed',
+    },
+    {
+        query: '-exportFailed:never',
+        expected: {
+            autocomplete: {
+                key: 'exportFailed',
+                value: 'never',
+                negated: true,
+                start: 14,
+                length: 5,
+            },
+            ranges: [{key: 'exportFailed', value: 'never', negated: true, start: 14, length: 5}],
+        },
+        description: 'negated exportFailed date filter keeps the negation',
+    },
 ];
 
 describe('autocomplete parser', () => {

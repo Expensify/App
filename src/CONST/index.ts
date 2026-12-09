@@ -6288,6 +6288,8 @@ const CONST = {
             FAILED_EXPORT_RETRY_DEFAULT_LOOKBACK_DAYS: 30,
             /** The lookback periods, in days, that an admin can pick when they review failed exports */
             FAILED_EXPORT_RETRY_LOOKBACK_DAYS_OPTIONS: [7, 30, 60, 90],
+            /** The admin gets a link to the failed exports in Search when the list has more reports than this number */
+            FAILED_EXPORT_RETRY_SEARCH_LINK_THRESHOLD: 10,
         },
         ACCESS_VARIANTS: {
             PAID: 'paid',
@@ -9725,6 +9727,7 @@ const CONST = {
             PAID: 'paid',
             WORKFLOW_STAGE: 'workflowStage',
             EXPORTED: 'exported',
+            EXPORT_FAILED: 'exportFailed',
             POSTED: 'posted',
             WITHDRAWAL_TYPE: 'withdrawalType',
             WITHDRAWAL_STATUS: 'withdrawalStatus',
@@ -9832,6 +9835,7 @@ const CONST = {
             ANY_SUBMISSION: 'any-submission',
             PAID: 'paid',
             EXPORTED: 'exported',
+            EXPORT_FAILED: 'export-failed',
             POSTED: 'posted',
             WITHDRAWAL_TYPE: 'withdrawal-type',
             WITHDRAWAL_STATUS: 'withdrawal-status',

@@ -8,6 +8,7 @@ import SelectionList from '@components/SelectionList';
 import MultiSelectListItem from '@components/SelectionList/ListItem/MultiSelectListItem';
 import type {ConfirmButtonOptions, ListItem} from '@components/SelectionList/types';
 import Text from '@components/Text';
+import TextLink from '@components/TextLink';
 import type {ValuePickerItem} from '@components/ValuePicker/types';
 import ValueSelectorModal from '@components/ValuePicker/ValueSelectorModal';
 
@@ -19,7 +20,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {exportToIntegrationOnSearch} from '@libs/actions/Search';
 import DateUtils from '@libs/DateUtils';
-import {getExportFailureMessages} from '@libs/FailedExportRetryUtils';
+import {getExportFailureMessages, getFailedExportsSearchQuery} from '@libs/FailedExportRetryUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 
@@ -31,6 +32,7 @@ import withPolicyConnections from '@pages/workspace/withPolicyConnections';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
 import React, {useState} from 'react';
@@ -49,7 +51,7 @@ function RetryFailedExportsPage({policy, route}: RetryFailedExportsPageProps) {
     // Store the reports the admin cleared, so that every report starts selected, also after the lookback period changes.
     const [deselectedReportIDs, setDeselectedReportIDs] = useState<string[]>([]);
 
-    const {connectionName, integrationName = '', reports} = useFailedExportsToRetry(policy, lookbackDays);
+    const {connectionName, integrationName = '', retryWindow, reports} = useFailedExportsToRetry(policy, lookbackDays);
     const reportIDs = reports.map((report) => report.reportID);
     const [failureMessages] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS, {selector: (allReportActions) => getExportFailureMessages(allReportActions, reportIDs)});
     const deselectedReportIDSet = new Set(deselectedReportIDs);
@@ -97,6 +99,13 @@ function RetryFailedExportsPage({policy, route}: RetryFailedExportsPageProps) {
         setIsLookbackPickerVisible(false);
     };
 
+    const openFailedExportsInSearch = () => {
+        if (!retryWindow) {
+            return;
+        }
+        Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: getFailedExportsSearchQuery(policyID, retryWindow), searchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS}));
+    };
+
     const exportSelectedReports = () => {
         if (!connectionName || selectedReportIDs.length === 0) {
             return;
@@ -141,6 +150,16 @@ function RetryFailedExportsPage({policy, route}: RetryFailedExportsPageProps) {
                     onPress={() => setIsLookbackPickerVisible(true)}
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.FAILED_EXPORTS_LOOKBACK}
                 />
+                {reports.length > CONST.POLICY.CONNECTIONS.FAILED_EXPORT_RETRY_SEARCH_LINK_THRESHOLD && (
+                    <View style={[styles.ph5, styles.pt3]}>
+                        <TextLink
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.FAILED_EXPORTS_VIEW_ALL}
+                            onPress={openFailedExportsInSearch}
+                        >
+                            {translate('workspace.accounting.failedExportsToRetry.viewAllInReports')}
+                        </TextLink>
+                    </View>
+                )}
                 <View style={[styles.flex1, styles.mt3]}>
                     <SelectionList
                         data={listItems}
