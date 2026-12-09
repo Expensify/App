@@ -45,7 +45,7 @@ Every layer defaults to `UNMASK`, and chats follow their own rules:
 | Popovers | `PopoverWithoutOverlay` (`forwardedFSClass`, default `UNMASK`) |
 | Chats | `getChatFSClass(report)` in `src/libs/Fullstory/common.ts`, used by the report actions list, the composer, the LHN previews and the Search chat items |
 
-These are readable by design, even inside a masked container: input labels (`TextInputLabel`), `MenuItemField` names, top descriptions of `MenuItem`, help messages (`FormHelpMessage`), error messages (`DotIndicatorMessage`) and tooltips. They describe a field, they don't hold its value.
+These are readable by design, even inside a masked container: input labels (`TextInputLabel`), `MenuItemField` names, top descriptions of `MenuItem`, help messages (`FormHelpMessage`) and error messages (`DotIndicatorMessage`). They describe a field, they don't hold its value. Tooltips are the exception: they often repeat what they're anchored to (a link's URL, a truncated name), so they take the class of the screen they're anchored to and are masked inside a masked container.
 
 ## How to mask
 

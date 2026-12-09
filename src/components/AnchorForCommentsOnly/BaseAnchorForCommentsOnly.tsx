@@ -67,7 +67,7 @@ function BaseAnchorForCommentsOnly({
     const isEmail = Str.isValidEmail(href.replaceAll(/mailto:/gi, ''));
     const linkHref = !linkHasImage ? href : undefined;
     const isFocused = useIsFocused();
-    // In a masked chat the URL stays out of the label and the tooltip, which renders outside the chat's mask
+    // In a masked chat the URL stays out of the label, which FullStory records as it is
     const isLinkMasked = useIsFSMasked();
 
     return (
@@ -100,7 +100,7 @@ function BaseAnchorForCommentsOnly({
             wrapperStyle={wrapperStyle}
         >
             <Tooltip
-                text={isLinkMasked ? undefined : linkHref}
+                text={linkHref}
                 isFocused={isFocused}
             >
                 <Text
