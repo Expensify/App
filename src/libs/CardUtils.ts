@@ -271,7 +271,7 @@ function getCardDescriptionForSearchTable(card: Card, translate: LocalizedTransl
     if (isCSVCard) {
         return card.nameValuePairs?.cardTitle ?? card.cardName ?? '';
     }
-    const finalName = getDefaultCardName(displayName ?? '') ?? card.cardName;
+    const finalName = card.nameValuePairs?.cardTitle ?? getDefaultCardName(displayName ?? '') ?? card.cardName;
     return card.lastFourPAN ? `${finalName} ${CONST.DOT_SEPARATOR} ${card.lastFourPAN}` : `${finalName}`;
 }
 
@@ -297,6 +297,10 @@ function getCompanyCardDescription(translate: LocalizedTranslate, transactionCar
         return formattedTransactionCardName;
     }
 
+    const cardTitle = card.nameValuePairs?.cardTitle;
+    if (cardTitle) {
+        return card.lastFourPAN ? `${cardTitle} ${CONST.DOT_SEPARATOR} ${card.lastFourPAN}` : cardTitle;
+    }
     return card.cardName === CONST.EXPENSE.TYPE.CASH_CARD_NAME ? '' : card.cardName;
 }
 
@@ -1567,16 +1571,17 @@ function getExpensifyCardLimitErrorMessage(translate: LocaleContextProps['transl
     }
 }
 
-/** Resolves a company card's custom name, preferring the shared workspace NVP over the personal NVP. */
+/** Resolves a company card's custom name. cardTitle is the authoritative value; the shared and personal NVPs are legacy fallbacks for cards not yet reached by the backfill. */
 function getCompanyCardCustomName(
     cardID: string | number | undefined,
     sharedCardCustomNames: OnyxEntry<Record<string, string>>,
     customCardNames: OnyxEntry<Record<string, string>>,
+    cardTitle?: string,
 ): string | undefined {
     if (!cardID) {
         return undefined;
     }
-    return sharedCardCustomNames?.[cardID] ?? customCardNames?.[cardID];
+    return cardTitle ?? sharedCardCustomNames?.[cardID] ?? customCardNames?.[cardID];
 }
 
 /** Returns the date option for a card assignment — CUSTOM when not editing, or the existing option when editing. */

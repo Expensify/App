@@ -3818,33 +3818,40 @@ function getCardSections(
             }
             const transactionsQueryJSON = getGroupTransactionsQueryJSON(queryJSON, CONST.SEARCH.GROUP_BY.CARD, cardGroup);
 
-            let formattedCardName = customCardNames?.[cardGroup.cardID];
+            const card = cardList?.[cardGroup.cardID];
+            // Company cards from card feeds can lack a `fundID`, so `isPersonalCard` alone can misclassify them.
+            // Presence in the non-personal list definitively identifies workspace/company-feed cards as NOT personal.
+            const isPersonal = !!card && isPersonalCard(card) && !nonPersonalAndWorkspaceCardList?.[cardGroup.cardID];
+
+            // Personal-card renames live in the per-viewer NVP. For company cards, cardTitle is the authoritative
+            // source; the per-viewer NVP is a legacy fallback for cards not yet reached by the backfill or absent
+            // from the viewer's card lists.
+            let formattedCardName = isPersonal ? customCardNames?.[cardGroup.cardID] : (card?.nameValuePairs?.cardTitle ?? customCardNames?.[cardGroup.cardID]);
             if (formattedCardName === undefined) {
                 const cached = cardDescriptionByCardID.get(cardGroup.cardID);
                 if (cached !== undefined) {
                     formattedCardName = cached;
                 } else {
-                    formattedCardName = getCardDescriptionForSearchTable(
-                        {
-                            cardID: cardGroup.cardID,
-                            bank: cardGroup.bank,
-                            cardName: cardGroup.cardName,
-                            lastFourPAN: cardGroup.lastFourPAN,
-                        } as OnyxTypes.Card,
-                        translate,
-                        personalDetails?.displayName,
-                    );
+                    if (cardGroup.feedCountry === CONST.TRAVEL.PROGRAM_TRAVEL_US) {
+                        formattedCardName = translate('cardTransactions.travelBilling');
+                    } else {
+                        formattedCardName = getCardDescriptionForSearchTable(
+                            {
+                                cardID: cardGroup.cardID,
+                                bank: cardGroup.bank,
+                                cardName: cardGroup.cardName,
+                                lastFourPAN: cardGroup.lastFourPAN,
+                                nameValuePairs: {cardTitle: card?.nameValuePairs?.cardTitle},
+                            } as OnyxTypes.Card,
+                            translate,
+                            personalDetails?.displayName,
+                        );
+                    }
                     cardDescriptionByCardID.set(cardGroup.cardID, formattedCardName);
                 }
             } else if (cardGroup.lastFourPAN) {
                 formattedCardName = formattedCardNameWithDotAndLastFour(formattedCardName, cardGroup.lastFourPAN);
             }
-
-            const card = cardList?.[cardGroup.cardID];
-            // A workspace/company card from a card feed can also lack a `fundID`, so `isPersonalCard` alone would misclassify it.
-            // The non-personal card list keeps every company/workspace-feed card while filtering personal cards out, so presence
-            // there means the card is definitively NOT personal.
-            const isPersonal = !!card && isPersonalCard(card) && !nonPersonalAndWorkspaceCardList?.[cardGroup.cardID];
             cardSections[key] = {
                 groupedBy: CONST.SEARCH.GROUP_BY.CARD,
                 transactions: [],
