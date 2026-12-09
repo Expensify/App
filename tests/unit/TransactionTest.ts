@@ -2711,6 +2711,146 @@ describe('Transaction', () => {
             });
         });
 
+        describe('commuter exclusion of a distance expense leaving and returning to its workspace', () => {
+            const POLICY_ID = '301';
+            const RATE_ID = 'workspace_rate';
+            const RATE = 6550;
+
+            // A workspace that excludes 2 mi of every trip
+            const policy: Policy = {
+                ...createRandomPolicy(Number(POLICY_ID), CONST.POLICY.TYPE.TEAM),
+                id: POLICY_ID,
+                outputCurrency: 'USD',
+                commuterExclusions: {
+                    method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE,
+                    fixedDistance: 2,
+                    fixedDistanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                },
+                customUnits: {
+                    distanceUnit: {
+                        attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
+                        customUnitID: 'distanceUnit',
+                        defaultCategory: '',
+                        enabled: true,
+                        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                        rates: {
+                            [RATE_ID]: {
+                                currency: 'USD',
+                                customUnitRateID: RATE_ID,
+                                enabled: true,
+                                name: 'Default Rate',
+                                rate: RATE,
+                            },
+                        },
+                    },
+                },
+            };
+
+            function buildExpenseReport(reportID: string) {
+                return {
+                    ...createExpenseReport(Number(reportID)),
+                    reportID,
+                    policyID: POLICY_ID,
+                    ownerAccountID: CURRENT_USER_ID,
+                    currency: 'USD',
+                };
+            }
+
+            // Moves a 10 mi map distance expense on the workspace's rate from `reportID` to `destinationReport`, or out of
+            // its report when there is no destination
+            async function moveDistanceExpense(reportID: string, customUnit: TransactionCustomUnit, destinationReport?: Report) {
+                const transaction = generateTransaction({
+                    reportID,
+                    amount: -500,
+                    currency: 'USD',
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP,
+                    comment: {
+                        type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT,
+                        customUnit: {
+                            name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                            distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                            quantity: 10,
+                            customUnitRateID: RATE_ID,
+                            ...customUnit,
+                        },
+                    },
+                });
+                const sourceReport = reportID === CONST.REPORT.UNREPORTED_REPORT_ID ? undefined : buildExpenseReport(reportID);
+
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+                if (sourceReport) {
+                    const oldIOUAction = createIOUAction(transaction);
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, sourceReport);
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {[oldIOUAction.reportActionID]: oldIOUAction});
+                }
+
+                changeTransactionsReport({
+                    isVendorMatchingBetaEnabled: false,
+                    transactionIDs: [transaction.transactionID],
+                    isASAPSubmitBetaEnabled: false,
+                    accountID: CURRENT_USER_ID,
+                    email: CURRENT_USER_EMAIL,
+                    currentUserPersonalDetails,
+                    newReport: destinationReport,
+                    // Removing an expense from its report passes the personal policy, and the workspace only through policies
+                    policy: destinationReport ? policy : undefined,
+                    policies: {[`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`]: policy},
+                    allTransactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`]: transaction},
+                    policyTagList: undefined,
+                    reports: {
+                        ...reports,
+                        ...(sourceReport ? {[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]: sourceReport} : {}),
+                        ...(destinationReport ? {[`${ONYXKEYS.COLLECTION.REPORT}${destinationReport.reportID}`]: destinationReport} : {}),
+                    },
+                    transactionViolations: {},
+                    isTrackIntentUser: false,
+                    cardList: undefined,
+                });
+                await waitForBatchedUpdates();
+
+                return getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
+            }
+
+            function getExpectedAmount(miles: number) {
+                return -DistanceRequestUtils.getDistanceRequestAmount(
+                    DistanceRequestUtils.convertToDistanceInMeters(miles, CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES),
+                    CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                    RATE,
+                );
+            }
+
+            it('removes the exclusion and prices the full distance when the expense leaves its report', async () => {
+                // Given a 10 mi expense that reimburses 8 mi under its workspace's 2 mi commuter exclusion
+                // When it is removed from its report
+                const unreportedTransaction = await moveDistanceExpense(FAKE_OLD_REPORT_ID, {
+                    commuterExclusion: 2,
+                    reimbursableDistance: 8,
+                    commuterExclusionMethod: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE,
+                });
+
+                // Then the exclusion, a setting of the workspace it left, is gone and all 10 mi are priced on its rate, as the server does
+                expect(unreportedTransaction?.reportID).toBe(CONST.REPORT.UNREPORTED_REPORT_ID);
+                expect(unreportedTransaction?.comment?.customUnit?.customUnitRateID).toBe(RATE_ID);
+                expect(unreportedTransaction?.comment?.customUnit?.commuterExclusion).toBeUndefined();
+                expect(unreportedTransaction?.comment?.customUnit?.reimbursableDistance).toBeUndefined();
+                expect(unreportedTransaction?.comment?.customUnit?.commuterExclusionMethod).toBeUndefined();
+                expect(unreportedTransaction?.modifiedAmount).toBe(getExpectedAmount(10));
+            });
+
+            it("applies the workspace's exclusion when an unreported expense returns to the workspace that has its rate", async () => {
+                // Given an unreported 10 mi expense on the workspace's rate, which reimburses its full distance while unreported
+                // When it is added to a report on that workspace
+                const reportedTransaction = await moveDistanceExpense(CONST.REPORT.UNREPORTED_REPORT_ID, {}, buildExpenseReport(FAKE_NEW_REPORT_ID));
+
+                // Then it keeps its rate, and the workspace's 2 mi exclusion leaves 8 mi to price
+                expect(reportedTransaction?.comment?.customUnit?.customUnitRateID).toBe(RATE_ID);
+                expect(reportedTransaction?.comment?.customUnit?.commuterExclusion).toBe(2);
+                expect(reportedTransaction?.comment?.customUnit?.reimbursableDistance).toBe(8);
+                expect(reportedTransaction?.comment?.customUnit?.commuterExclusionMethod).toBe(CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE);
+                expect(reportedTransaction?.modifiedAmount).toBe(getExpectedAmount(8));
+            });
+        });
+
         describe('distance rate selection on workspace changes', () => {
             const SOURCE_POLICY_ID = 'sourcePolicy';
             const DESTINATION_POLICY_ID = 'destinationPolicy';

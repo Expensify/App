@@ -4,8 +4,6 @@ import utils from '@components/MapView/utils';
 import type {UnreportedExpenseListItemType} from '@components/Search/SearchList/ListItem/types';
 import type {TransactionWithOptionalSearchFields} from '@components/TransactionItemRow/types';
 
-import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
-
 import {convertAttendeesToArray, normalizeAttendees} from '@libs/AttendeeUtils';
 import {isTravelCardTransaction} from '@libs/CardUtils';
 import type {MachineDateFormat} from '@libs/DateUtils';
@@ -76,7 +74,7 @@ import {
 import getDistanceInMeters from './getDistanceInMeters';
 import getSelectedRouteKey from './getSelectedRouteKey';
 import getTagArrayFromName from './getTagArrayFromName';
-import {getClearedPendingFields, getDistanceMerchantForTransaction, getUpdatedTransaction} from './getUpdatedTransaction';
+import {getClearedPendingFields, getUpdatedTransaction} from './getUpdatedTransaction';
 import hasCreateFailed from './hasCreateFailed';
 import isCategoryBeingAnalyzed from './isCategoryBeingAnalyzed';
 import {
@@ -188,65 +186,6 @@ function isMapDistanceRequest(transaction: OnyxEntry<Transaction>): boolean {
 
 function isGPSDistanceRequest(transaction: OnyxEntry<Transaction>): boolean {
     return transaction?.iouRequestType === CONST.IOU.REQUEST_TYPE.DISTANCE_GPS;
-}
-
-function getDisplayTransactionWithoutInvalidCommuterExclusion({
-    transaction,
-    isPolicyExpenseChat,
-    policy,
-    policies,
-    translate,
-    getCurrencySymbol,
-}: {
-    transaction: OnyxEntry<Transaction>;
-    isPolicyExpenseChat: boolean;
-    policy?: OnyxEntry<Policy>;
-    policies?: OnyxCollection<Policy>;
-    translate: LocaleContextProps['translate'];
-    getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
-}): OnyxEntry<Transaction> {
-    const hasCommuterExclusion = hasAppliedCommuterExclusion(transaction);
-    if (!transaction || (hasCommuterExclusion && isPolicyExpenseChat)) {
-        return transaction;
-    }
-
-    const customUnit = transaction.comment?.customUnit;
-    const fullDistance = customUnit?.quantity;
-    if (!hasCommuterExclusion || typeof fullDistance !== 'number') {
-        return transaction;
-    }
-
-    const mileageRate = DistanceRequestUtils.getRateByCustomUnitRateIDAcrossPolicies({customUnitRateID: customUnit?.customUnitRateID, policy, policies});
-    const rate = mileageRate?.rate;
-    const unit = customUnit?.distanceUnit ?? mileageRate?.unit;
-    if (!unit || rate === undefined) {
-        return transaction;
-    }
-
-    const fullDistanceInMeters = DistanceRequestUtils.convertToDistanceInMeters(fullDistance, unit);
-    const fullDistanceAmount = DistanceRequestUtils.getDistanceRequestAmount(fullDistanceInMeters, unit, rate);
-    const storedAmount = hasValidModifiedAmount(transaction) ? Number(transaction.modifiedAmount) : (transaction.amount ?? 0);
-    const normalizedAmount = storedAmount < 0 ? -fullDistanceAmount : fullDistanceAmount;
-    const currency = mileageRate?.currency ?? getCurrency(transaction);
-    const normalizedMerchant = getDistanceMerchantForTransaction({
-        transaction,
-        distanceInMeters: fullDistanceInMeters,
-        unit,
-        rate,
-        currency,
-        translate,
-        getCurrencySymbol,
-    });
-
-    return {
-        ...transaction,
-        amount: normalizedAmount,
-        convertedAmount: undefined,
-        modifiedAmount: undefined,
-        merchant: normalizedMerchant,
-        modifiedMerchant: undefined,
-        currency,
-    };
 }
 
 /**
@@ -1709,7 +1648,6 @@ export {
     isManualDistanceRequest,
     isOdometerDistanceRequest,
     hasAppliedCommuterExclusion,
-    getDisplayTransactionWithoutInvalidCommuterExclusion,
     isDistanceExpenseType,
     isFetchingWaypointsFromServer,
     hasLocallyKnownDistance,

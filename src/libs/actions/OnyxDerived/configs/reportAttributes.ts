@@ -323,7 +323,6 @@ export default createOnyxDerivedValueConfig({
         // Non-React computation: there is no component to inject the currency formatters from CurrencyListContextProvider,
         // so mirror the provider's implementations here using the CURRENCY_LIST dependency and the preferred locale.
         const getCurrencyDecimals = (currencyCode: string): number => currencyList?.[currencyCode]?.decimals ?? CONST.DEFAULT_CURRENCY_DECIMALS;
-        const getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'] = (currencyCode) => currencyList?.[currencyCode]?.symbol;
         const convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'] = (amountInCents, currencyCode) => {
             const sanitizedCurrency = sanitizeCurrencyCode(currencyCode);
             const decimals = getCurrencyDecimals(sanitizedCurrency);
@@ -809,7 +808,6 @@ export default createOnyxDerivedValueConfig({
                               isTrackIntentUser: isTrackIntentUserSelector(introSelected),
                               convertToDisplayString,
                               convertToDisplayStringWithoutCurrency,
-                              getCurrencySymbol,
                               pendingDeleteMemberAccountIDs,
                               formatPhoneNumber,
                               rules,
