@@ -27,7 +27,10 @@ const createHasUntouchedSeededSearchSelector = (seedSavedSearchID: string | unde
     return String(buildSearchQueryJSON(savedSearch.query)?.hash) === seedSavedSearchID;
 };
 
-/** `isEnabled` is true once the app has loaded and the user has the flat nav beta. */
+/**
+ * `isEnabled` is true once the server has sent this session's data and the user has the flat nav beta. The delete must be decided on that data,
+ * because a cached copy may predate an edit made on another device.
+ */
 function useDeleteSeededMyExpensesSearch(isEnabled: boolean) {
     const [currentUserAccountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
     const [currentUserEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
@@ -37,13 +40,21 @@ function useDeleteSeededMyExpensesSearch(isEnabled: boolean) {
     const [hasSeededMyExpensesSearch] = useOnyx(ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH);
     // The fixed item is shown only to these users, so for everyone else the saved search stays their only "My expenses"
     const [isSubmitterAndApproverUser] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: createIsSubmitterAndApproverSelector(currentUserEmail)});
-    const hasDeletedRef = useRef(false);
+    // The ID and not a flag, because switching to a delegator account keeps this mounted, and that account has its own seeded search
+    const deletedSeedSavedSearchIDRef = useRef<string | undefined>(undefined);
 
     useEffect(() => {
-        if (!isEnabled || hasDeletedRef.current || !seedSavedSearchID || !hasSeededMyExpensesSearch || !hasUntouchedSeededSearch || !isSubmitterAndApproverUser) {
+        if (
+            !isEnabled ||
+            !seedSavedSearchID ||
+            deletedSeedSavedSearchIDRef.current === seedSavedSearchID ||
+            !hasSeededMyExpensesSearch ||
+            !hasUntouchedSeededSearch ||
+            !isSubmitterAndApproverUser
+        ) {
             return;
         }
-        hasDeletedRef.current = true;
+        deletedSeedSavedSearchIDRef.current = seedSavedSearchID;
         deleteSavedSearch(seedSavedSearchID);
     }, [isEnabled, seedSavedSearchID, hasSeededMyExpensesSearch, hasUntouchedSeededSearch, isSubmitterAndApproverUser]);
 }

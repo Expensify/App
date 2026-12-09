@@ -308,8 +308,8 @@ function AuthScreensInitHandler() {
         <>
             {/* Only the host that serves both products uses the cookie, so the repair's Onyx reads exist nowhere else */}
             {isSharedProductHost() && <ExperienceCookieRepairHandler />}
-            {/* Its own component, so its Onyx reads re-render only the cleanup. Rendered here to reuse isLoadingApp. */}
-            <DeleteSeededMyExpensesSearchHandler isLoadingApp={isLoadingApp} />
+            {/* Its own component, so its Onyx reads re-render only the cleanup. */}
+            <DeleteSeededMyExpensesSearchHandler />
             {/* Its own component, so its Onyx reads re-render only the preload. Rendered here to reuse isLoadingApp and tabNavigatorStateKey. */}
             <SearchTabPreload
                 isLoadingApp={isLoadingApp}

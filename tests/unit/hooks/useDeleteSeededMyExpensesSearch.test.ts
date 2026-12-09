@@ -21,6 +21,7 @@ jest.mock('@libs/actions/Search', () => ({
 }));
 
 const ACCOUNT_ID = 12345;
+const OTHER_ACCOUNT_ID = 67890;
 const EMAIL = 'approver@test.com';
 const SEED_ID = getMyExpensesSeedSavedSearchID(ACCOUNT_ID) ?? '';
 const OTHER_SAVED_SEARCH_ID = 'otherSearch';
@@ -33,11 +34,16 @@ function createSubmitOnlyPolicy(): Policy {
     return {...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM), approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL, approver: undefined};
 }
 
-async function setupOnyx({policy = createDualRolePolicy(), savedSearches, hasSeeded = true}: {policy?: Policy; savedSearches?: SaveSearch; hasSeeded?: boolean} = {}) {
-    await Onyx.set(ONYXKEYS.SESSION, {accountID: ACCOUNT_ID, email: EMAIL});
+async function setupOnyx({
+    policy = createDualRolePolicy(),
+    savedSearches,
+    hasSeeded = true,
+    accountID = ACCOUNT_ID,
+}: {policy?: Policy; savedSearches?: SaveSearch; hasSeeded?: boolean; accountID?: number} = {}) {
+    await Onyx.set(ONYXKEYS.SESSION, {accountID, email: EMAIL});
     await Onyx.set(ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH, hasSeeded);
     await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
-    await Onyx.set(ONYXKEYS.SAVED_SEARCHES, savedSearches ?? {[SEED_ID]: {name: 'My expenses', query: getMyExpensesSeedQuery(ACCOUNT_ID)}});
+    await Onyx.set(ONYXKEYS.SAVED_SEARCHES, savedSearches ?? {[getMyExpensesSeedSavedSearchID(accountID) ?? '']: {name: 'My expenses', query: getMyExpensesSeedQuery(accountID)}});
     await waitForBatchedUpdates();
 }
 
@@ -56,7 +62,7 @@ describe('useDeleteSeededMyExpensesSearch', () => {
         // Given a dual-role user whose seeded saved search is untouched
         await setupOnyx();
 
-        // When the cleanup is enabled, as it is once the app has loaded with the beta on
+        // When the cleanup is enabled, as it is once fresh app data has arrived with the beta on
         renderHook(() => useDeleteSeededMyExpensesSearch(true));
         await waitForBatchedUpdates();
 
@@ -66,7 +72,7 @@ describe('useDeleteSeededMyExpensesSearch', () => {
     });
 
     it('does not delete while it is disabled', async () => {
-        // Given a dual-role user with the seeded search, before the app has loaded or without the beta
+        // Given a dual-role user with the seeded search, before fresh app data has arrived or without the beta
         await setupOnyx();
 
         // When the cleanup is disabled
@@ -180,5 +186,24 @@ describe('useDeleteSeededMyExpensesSearch', () => {
 
         // Then it does not send a second delete
         expect(deleteSavedSearch).toHaveBeenCalledTimes(1);
+    });
+
+    it('deletes the seeded search of another account it switches to while staying mounted', async () => {
+        // Given the seeded search of the first account was already deleted by the hook
+        await setupOnyx();
+        const {rerender} = renderHook(() => useDeleteSeededMyExpensesSearch(true));
+        await waitForBatchedUpdates();
+        expect(deleteSavedSearch).toHaveBeenCalledWith(SEED_ID);
+
+        // When the user switches to a delegator account with its own untouched seeded search, which keeps the hook mounted
+        await act(async () => {
+            await setupOnyx({accountID: OTHER_ACCOUNT_ID});
+        });
+        rerender({});
+        await waitForBatchedUpdates();
+
+        // Then that account's seeded search is deleted too, so it doesn't show next to the fixed My expenses item
+        expect(deleteSavedSearch).toHaveBeenCalledTimes(2);
+        expect(deleteSavedSearch).toHaveBeenLastCalledWith(getMyExpensesSeedSavedSearchID(OTHER_ACCOUNT_ID));
     });
 });
