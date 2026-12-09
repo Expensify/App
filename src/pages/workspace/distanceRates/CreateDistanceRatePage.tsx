@@ -138,10 +138,11 @@ function CreateDistanceRatePage({
     const isTaxEnabled = isPolicyTaxEnabled(policy);
     const isDistanceTaxEnabled = isTaxTrackingEnabled(true, policy, true);
     const isTaxImported = isPolicyTaxImported(policy);
-    const [pickedIsReclaimVATOn, setPickedIsReclaimVATOn] = useState<boolean>();
+    // Each kind has its own default, so each keeps its own choice and switching tabs back doesn't lose it
+    const [pickedIsReclaimVATOnByKind, setPickedIsReclaimVATOnByKind] = useState<Partial<Record<DistanceRateKind, boolean>>>({});
 
     // The government rate copies the fuel bands exactly when distance Track tax is on, so its toggle starts from that setting
-    const isReclaimVATOn = shouldShowTaxSection && (pickedIsReclaimVATOn ?? (isGovernmentKind && isDistanceTaxEnabled));
+    const isReclaimVATOn = shouldShowTaxSection && (pickedIsReclaimVATOnByKind[kind] ?? (isGovernmentKind && isDistanceTaxEnabled));
     const ukFuelVATTaxRateCode = getUKFuelVATTaxRateCode(policy);
 
     const isAddingUKFuelVATTaxRate = shouldAddUKFuelVATTaxRate(policy, isReclaimVATOn, isGovernmentKind);
@@ -186,7 +187,7 @@ function CreateDistanceRatePage({
         openPolicyDistanceRatesPage(policyID);
     };
 
-    useNetwork({onReconnect: fetchDistanceRates});
+    const {isOffline} = useNetwork({onReconnect: fetchDistanceRates});
 
     useEffect(() => {
         fetchDistanceRates();
@@ -211,13 +212,12 @@ function CreateDistanceRatePage({
             Keyboard.dismiss();
         }
         setPickedKind(selectedKind);
-        setPickedIsReclaimVATOn(undefined);
         setHasTriedSavingWithoutTaxRate(false);
         formRef.current?.resetErrors();
     };
 
     const toggleReclaimVAT = (isOn: boolean) => {
-        setPickedIsReclaimVATOn(isOn);
+        setPickedIsReclaimVATOnByKind((picked) => ({...picked, [kind]: isOn}));
         setHasTriedSavingWithoutTaxRate(false);
         if (!isOn) {
             formRef.current?.resetFormFieldError(INPUT_IDS.TAX_CLAIMABLE_VALUE);
@@ -537,7 +537,8 @@ function CreateDistanceRatePage({
                                             {translate('workspace.distanceRates.rate')}
                                         </Text>
                                         <View style={styles.mhn5}>
-                                            {governmentAmount ? (
+                                            {/* Offline, the rate can't load, so the field shows as not filled in rather than loading forever */}
+                                            {governmentAmount || isOffline ? (
                                                 <MenuItemField
                                                     name={governmentAmountLabel}
                                                     value={governmentAmount}
