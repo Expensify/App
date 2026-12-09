@@ -71,21 +71,7 @@ function BillPaymentButton({report, isDisabled = false}: BillPaymentButtonProps)
         retry?.();
     });
 
-    const executePay = async (paymentMethod: PaymentMethodType, bankAccountID?: number) => {
-        const [introSelected, rules] = await Onyx.multiGet([ONYXKEYS.NVP_INTRO_SELECTED, ONYXKEYS.COLLECTION.RULE]);
-        payBill({
-            report,
-            paymentMethodType: paymentMethod,
-            bankAccountID,
-            accountNumber: bankAccountID ? payableBankAccounts?.[bankAccountID]?.accountData?.accountNumber : undefined,
-            getCurrencyDecimals,
-            delegateAccountID,
-            isTrackIntentUser: isTrackOnboardingChoice(introSelected?.choice),
-            rules,
-        });
-    };
-
-    const pay = (paymentMethod: PaymentMethodType, bankAccountID?: number) => {
+    const pay = async (paymentMethod: PaymentMethodType, bankAccountID?: number) => {
         if (isAccountLocked) {
             showLockedAccountModal();
             return;
@@ -95,13 +81,27 @@ function BillPaymentButton({report, isDisabled = false}: BillPaymentButtonProps)
             return;
         }
 
+        // Read these on press, because verification can resume the payment later from an effect.
+        const [introSelected, rules] = await Onyx.multiGet([ONYXKEYS.NVP_INTRO_SELECTED, ONYXKEYS.COLLECTION.RULE]);
+        const payReport = () =>
+            payBill({
+                report,
+                paymentMethodType: paymentMethod,
+                bankAccountID,
+                accountNumber: bankAccountID ? payableBankAccounts?.[bankAccountID]?.accountData?.accountNumber : undefined,
+                getCurrencyDecimals,
+                delegateAccountID,
+                isTrackIntentUser: isTrackOnboardingChoice(introSelected?.choice),
+                rules,
+            });
+
         // Paying outside Expensify doesn't move money, so only bank payments need a validated account.
         if (!isUserValidated && paymentMethod !== CONST.IOU.PAYMENT_TYPE.ELSEWHERE) {
-            verifyAccountAndResume(() => executePay(paymentMethod, bankAccountID));
+            verifyAccountAndResume(payReport);
             return;
         }
 
-        executePay(paymentMethod, bankAccountID);
+        payReport();
     };
 
     const markAsPaidOption: DropdownOption<string> = {
