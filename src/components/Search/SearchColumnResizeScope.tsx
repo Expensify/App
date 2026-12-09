@@ -3,6 +3,8 @@ import ColumnResizeContext from '@components/Table/columnResize/ColumnResizeCont
 import ColumnResizeScope from '@components/Table/columnResize/ColumnResizeScope';
 import useColumnResize from '@components/Table/columnResize/useColumnResize';
 
+import {getSearchTableDataColumns} from '@libs/SearchUIUtils';
+
 import variables from '@styles/variables';
 
 import type {StyleProp, ViewStyle} from 'react-native';
@@ -41,9 +43,10 @@ function SearchColumnResizeScope({tableSizing, style, children}: SearchColumnRes
         hasStoredColumnWidths,
     });
 
+    const dataColumns = getSearchTableDataColumns(columns);
     const resizableColumnWidths: Partial<Record<SearchColumnType, number>> = {};
 
-    for (const column of columns) {
+    for (const column of dataColumns) {
         if (resizableLayout?.resizableColumnKeys.includes(column)) {
             resizableColumnWidths[column] = resizableLayout.resolvedColumnWidths[column];
         }
@@ -59,7 +62,7 @@ function SearchColumnResizeScope({tableSizing, style, children}: SearchColumnRes
         >
             <SearchColumnWidthsProvider
                 columnWidths={columnWidths}
-                sizedColumns={new Set(columns)}
+                sizedColumns={new Set(dataColumns)}
                 columnOptions={columnSizeOptions}
                 resizableColumnWidths={resizableLayout ? resizableColumnWidths : undefined}
             >

@@ -12,6 +12,8 @@ import type {ValueOf} from 'type-fest';
 
 import {getDocumentDetectorNitroModule} from '@expensify/nitro-utils';
 
+import type {QuadPoint} from './types';
+
 import getReceiptCropQuad from './getReceiptCropQuad';
 
 const ENHANCE_TIMEOUT_MS = 1500;
@@ -68,7 +70,7 @@ function setStepOutcome(result: CropResult, step: StepName, outcome: StepOutcome
     return {...result, tonesOutcome: outcome, tonesDurationMs: durationMs};
 }
 
-function enhanceReceipt(image: Image, minConfidence: number, timeoutMs = ENHANCE_TIMEOUT_MS): Promise<EnhancedReceipt> {
+function enhanceReceipt(image: Image, minConfidence: number, timeoutMs = ENHANCE_TIMEOUT_MS, outline?: QuadPoint[]): Promise<EnhancedReceipt> {
     const detector = getDocumentDetectorNitroModule();
     if (!detector) {
         return Promise.resolve({image, outcome: CONST.TELEMETRY.ENHANCE_OUTCOME.SKIPPED, sourceReleased: Promise.resolve(), imageReleased: Promise.resolve()});
@@ -81,7 +83,7 @@ function enhanceReceipt(image: Image, minConfidence: number, timeoutMs = ENHANCE
     const startedAt = performance.now();
     // Started inside a promise, so a detector that throws before it begins still falls back to the capture as taken.
     const crop: Promise<CropResult> = Promise.resolve()
-        .then(() => detector.detectInImage(image))
+        .then(() => detector.detectInImage(image, outline))
         .then((detection): Promise<CropResult> | CropResult => {
             const detectDurationMs = Math.round(performance.now() - startedAt);
             if (!detection) {
