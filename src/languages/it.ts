@@ -594,6 +594,8 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Importo',
         submitter: 'Mittente',
         clearField: (fieldName: string) => `Cancella ${fieldName}`,
+        merchants: 'Esercenti',
+        spenders: 'Utenti che spendono',
         previousExpense: 'Spesa precedente',
         nextExpense: 'Spesa successiva',
         previousReport: 'Report precedente',
@@ -1368,7 +1370,6 @@ const translations: TranslationDeepObject<typeof en> = {
             over: (percentage: string) => `${percentage} in più`,
             under: (percentage: string) => `${percentage} in meno`,
             versusMerchantAverage: (amount: string) => `${amount} rispetto alla media di questo esercente`,
-            versusMemberAverage: (amount: string) => `${amount} rispetto alla media di questo membro`,
             versusCategoryAverage: (amount: string) => `${amount} rispetto alla media di questa categoria`,
             versusAverageDay: (amount: string) => `${amount} vs giorno medio`,
             versusAverageWeek: (amount: string) => `${amount} rispetto a una settimana media`,
@@ -1385,6 +1386,7 @@ const translations: TranslationDeepObject<typeof en> = {
             monthAverage: (count: number) => `media di ${count} mesi`,
             quarterAverage: (count: number) => `Media di ${count} trimestri`,
             shareOfTotal: 'Quota del totale',
+            versusSpenderAverage: (amount: string) => `${amount} rispetto alla media di questo utente`,
         },
         generatingAIInsights: 'Generazione di approfondimenti IA in corso...',
         generatingAIInsightsSubtitle: 'Non dovrebbe volerci più di un minuto',
@@ -1409,6 +1411,8 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Spese contrassegnate',
         noFlaggedExpensesInRange: 'Nessuna spesa contrassegnata in questo intervallo',
+        biggestChanges: 'Cambiamenti principali',
+        noSpenderData: 'Nessun dato sugli utenti che spendono per questo periodo.',
         chartEmptyState: {
             noExpenses: 'Nessuna spesa',
             noTaggedExpenses: 'Nessuna spesa con tag',
@@ -2630,6 +2634,7 @@ const translations: TranslationDeepObject<typeof en> = {
             validateSecondaryLogin: 'Codice di sicurezza errato o non valido. Riprova oppure richiedi un nuovo codice.',
             deleteContactMethod: 'Impossibile eliminare il metodo di contatto. Contatta Concierge per ricevere aiuto.',
             setDefaultContactMethod: 'Impossibile impostare un nuovo metodo di contatto predefinito. Contatta Concierge per ricevere assistenza.',
+            setAlertContactMethod: 'Errore durante l’aggiornamento del metodo di contatto. Riprova.',
             addContactMethod: 'Impossibile aggiungere questo metodo di contatto. Contatta Concierge per assistenza.',
             enteredMethodIsAlreadySubmitted: 'Questo metodo di contatto esiste già',
             passwordRequired: 'password obbligatoria.',
@@ -2637,6 +2642,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: 'Metodo di contatto non valido',
         },
         newContactMethod: 'Nuovo metodo di contatto',
+        yourContactMethods: 'I tuoi metodi di contatto',
+        alerts: 'Avvisi',
+        usedForNotifications: 'Usato per le notifiche',
+        usedForAlerts: `Usato per gli <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">avvisi urgenti</a>`,
+        usedForNotificationsAndAlerts: `Usato per notifiche e <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">avvisi urgenti</a>`,
+        useForAlerts: 'Usa per gli avvisi',
         goBackContactMethods: 'Torna ai metodi di contatto',
         integrationServerLogin: {
             title: 'Integrazioni',
@@ -4149,6 +4160,10 @@ ${amount} per ${merchant} - ${date}`,
             incorrectSecurityCode: 'Codice di sicurezza errato o non valido. Riprova oppure richiedi un nuovo codice.',
             pleaseFillTwoFactorAuth: 'Inserisci il tuo codice di autenticazione a due fattori',
         },
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: 'Richiedi un nuovo codice tra 1 secondo',
+            other: `Richiedi un nuovo codice tra ${count} secondi`,
+        }),
     },
     passwordForm: {
         pleaseFillOutAllFields: 'Compila tutti i campi',
@@ -4725,6 +4740,9 @@ ${amount} per ${merchant} - ${date}`,
             willClearOn: (date: string) => `La delega ferie verrà rimossa il ${date}`,
             until: (date: string) => `Fino al ${date}`,
             removeDelegate: 'Rimuovi delega ferie',
+            unsupportedTimezone: 'Impossibile impostare una data di cancellazione perché il fuso orario del profilo non è riconosciuto. Aggiorna il fuso orario nel Profilo e riprova.',
+            unsupportedMemberTimezone:
+                'Impossibile impostare una data di cancellazione perché il fuso orario del profilo di questo membro non è riconosciuto. Chiedigli di aggiornare il fuso orario nel suo Profilo oppure rimuovi la data di cancellazione.',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}, completato`,
@@ -7121,6 +7139,19 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
             },
             syncExpensifyCardSettlements: 'Sincronizza le liquidazioni della Carta Expensify',
             settlementAccount: {label: 'Conto di regolamento Carta Expensify', description: 'Scegli il tuo conto di regolamento e creeremo il pagamento in DualEntry.'},
+            settlementStream: {
+                sync: (currency: string) => `Sincronizza le liquidazioni della Carta Expensify in ${currency}`,
+                description: (currency: string) => `Creeremo ogni liquidazione in ${currency} in DualEntry come trasferimento tra i due conti qui sotto.`,
+                selectAccountsFirst: 'Seleziona entrambi i conti per attivare questa opzione.',
+                bankAccount: {
+                    label: (currency: string) => `Conto di regolamento in ${currency}`,
+                    description: (currency: string) => `Scegli il conto bancario in ${currency} da cui vengono pagate le liquidazioni della tua Carta Expensify.`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `Conto della Carta Expensify in ${currency}`,
+                    description: (currency: string) => `Scegli il conto in ${currency} che tiene traccia del saldo della tua Carta Expensify in DualEntry.`,
+                },
+            },
             syncTravelBillingSettlements: 'Sincronizza le liquidazioni della fatturazione di viaggio consolidata',
             travelBillingSettlementAccount: {
                 label: 'Conto di regolamento per la fatturazione di viaggio consolidata',
@@ -10879,6 +10910,12 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
         deleteReportField: ({fieldType, fieldName}: {fieldType: string; fieldName?: string}) => `ha rimosso il campo del report ${fieldType} "${fieldName}"`,
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `aggiornato "Impedisci auto-approvazione" a "${newValue === 'true' ? 'Abilitato' : 'Disattivato'}" (precedentemente "${oldValue === 'true' ? 'Abilitato' : 'Disattivato'}")`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `imposta la seconda data di invio del report semimensile su "${newValue}"`;
+            }
+            return `ha aggiornato la seconda data di invio del report semimensile a "${newValue}" (in precedenza "${oldValue}")`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `imposta la data di invio del report mensile su "${newValue}"`;
@@ -11904,6 +11941,8 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             violationsBySubmitter: 'Violazioni da parte dell’autore dell’invio',
             travel: 'Viaggi',
             trips: 'Viaggi',
+            invoices: 'Fatture',
+            monthEndClose: 'Chiusura di fine mese',
         },
         mergeReports: {
             title: 'Unisci report',

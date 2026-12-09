@@ -149,6 +149,7 @@ import {
     canMemberRead as canMemberReadPolicyUtils,
     canMemberWrite as canMemberWritePolicyUtils,
     canCreateExpensesOnPolicy,
+    canCreateReportOnPolicy,
     canSendInvoiceFromWorkspace,
     canSubmitOwnReportOnPolicy,
     canSubmitPerDiemExpenseFromWorkspace,
@@ -162,6 +163,7 @@ import {
     getPolicyByCustomUnitID,
     getPolicyRole,
     canAdminPayReport,
+    getReimburserEmail,
     getReimbursementChoice,
     getRuleApprovers,
     getSubmitToAccountID,
@@ -177,9 +179,7 @@ import {
     isGroupPolicyByType,
     isInstantSubmitEnabled,
     isPaidGroupPolicyByType,
-    isPendingDeletePolicy,
     isPerDiemEnabled,
-    isPolicyAccessible,
     isPolicyAdmin as isPolicyAdminPolicyUtils,
     isPolicyAuditor,
     isPolicyGuest,
@@ -3213,7 +3213,7 @@ function isPayer(
             return false;
         }
 
-        const reimburserEmail = policy?.reimburser ?? policy?.achAccount?.reimburser ?? (isManualReimbursement ? policy?.owner : '');
+        const reimburserEmail = getReimburserEmail(policy ?? undefined);
 
         // No designated reimburser means any workspace admin can pay.
         if (!reimburserEmail) {
@@ -13972,13 +13972,9 @@ function canDuplicateExpenseIntoSourceReport({
     isASAPSubmitBetaEnabled,
     rules,
 }: CanDuplicateExpenseIntoSourceReportParams): boolean {
-    if (!isExpenseReport(sourceReport) || isSourceReportArchived || !chatReport || isChatReportArchived || !isPolicyAccessible(policy, currentUserLogin)) {
-        return false;
-    }
-
-    // Duplicating always creates a new expense, so members who cannot create expenses on the
-    // source policy, like approve-only members, copy into their default workspace instead
-    if (!canCreateExpensesOnPolicy(policy, currentUserLogin)) {
+    // Duplicating always creates a new expense, so a source workspace that can't take one (archived, approve-only
+    // members, Teachers Unite) makes the copy go to the default workspace instead
+    if (!isExpenseReport(sourceReport) || isSourceReportArchived || !chatReport || isChatReportArchived || !canCreateReportOnPolicy(policy, currentUserLogin)) {
         return false;
     }
 
@@ -15458,6 +15454,34 @@ function getLastApprovalResetTime(reportActionList: ReportAction[]): string {
     return reportActionList.reduce((latest, action) => (RESET_APPROVAL_ACTION_TYPES.has(action.actionName) && action.created > latest ? action.created : latest), '');
 }
 
+/** Whether the server saved this action. An action that failed or is being deleted was never saved, so it hasn't changed the report on the server. */
+function isReportActionSaved(action: OnyxEntry<ReportAction>): action is ReportAction {
+    return !!action && isEmptyObject(action.errors) && action.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+}
+
+/** Actions that leave a report approved or closed until an approval reset */
+const STANDING_APPROVAL_ACTION_TYPES = new Set<string>([CONST.REPORT.ACTIONS.TYPE.APPROVED, CONST.REPORT.ACTIONS.TYPE.CLOSED, CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED]);
+
+/**
+ * The report's latest approval or close that no later approval reset undid, or undefined when there is none. A report
+ * keeps this when it moves to another workspace, so it tells what state a paid report had before it was paid. Approvals
+ * and resets that failed or are being deleted are skipped, because the server never saved them.
+ */
+function getLatestStandingApprovalAction(reportActionList: ReportAction[]): ReportAction | undefined {
+    const savedActions = reportActionList.filter(isReportActionSaved);
+    const lastResetTime = getLastApprovalResetTime(savedActions);
+    let latestApprovalAction: ReportAction | undefined;
+    for (const action of savedActions) {
+        if (!STANDING_APPROVAL_ACTION_TYPES.has(action.actionName) || action.created <= lastResetTime) {
+            continue;
+        }
+        if (!latestApprovalAction || action.created > latestApprovalAction.created) {
+            latestApprovalAction = action;
+        }
+    }
+    return latestApprovalAction;
+}
+
 function isExported(reportActions: OnyxEntry<ReportActions> | ReportAction[], report?: OnyxEntry<Report>): boolean {
     if (report?.isExportedToIntegration !== undefined) {
         return report.isExportedToIntegration;
@@ -15594,7 +15618,7 @@ function isWorkspaceEligibleForReportChange(submitterEmail: string | undefined, 
     if (!canCreateExpensesOnPolicy(newPolicy, submitterEmail)) {
         return false;
     }
-    return !!newPolicy.role && !isPendingDeletePolicy(newPolicy);
+    return !!newPolicy.role && !newPolicy.isJoinRequestPending && !isArchivedOrPendingDeletePolicy(newPolicy);
 }
 
 /**
@@ -15677,11 +15701,6 @@ function getApprovalChain(policy: OnyxEntry<Policy>, expenseReport: OnyxEntry<Re
         fullApprovalChain.pop();
     }
     return fullApprovalChain;
-}
-
-function hasInvoiceReports() {
-    const reports = Object.values(deprecatedAllReports ?? {});
-    return reports.some((report) => isInvoiceReport(report));
 }
 
 function getReportMetadata(reportID: string | undefined) {
@@ -15974,7 +15993,12 @@ function selectFilteredReportActionsForReports(
 ): Record<string, ReportAction[]> {
     const result: Record<string, ReportAction[]> = {};
     for (const reportActionsKey of reportActionsKeys) {
-        result[reportActionsKey] = Object.values(reportActions?.[reportActionsKey] ?? {}).filter(isSearchRelevantReportAction);
+        const actionsGroup = reportActions?.[reportActionsKey];
+        // Leave out reports with no live actions, like selectFilteredReportActions does, so Search falls back to the snapshot's actions
+        if (!actionsGroup) {
+            continue;
+        }
+        result[reportActionsKey] = Object.values(actionsGroup).filter(isSearchRelevantReportAction);
     }
     return result;
 }
@@ -16394,7 +16418,7 @@ function getReportCustomColumnValue(key: SearchColumnType, report: OnyxEntry<Rep
  * Type guard to check if a column name is sortable
  */
 function isSortableColumnName(key: unknown): key is SortableColumnName {
-    return !!sortableColumnNames.find((val) => val === key);
+    return sortableColumnNames.some((val) => val === key);
 }
 
 /**
@@ -16783,6 +16807,7 @@ export {
     getIndicatedMissingPaymentMethod,
     getMissingPaymentMethodForQueuedPayment,
     getLastVisibleMessage,
+    getLatestStandingApprovalAction,
     getMoneyRequestSpendBreakdown,
     getNegatedReportTotals,
     getNonHeldAndFullAmount,
@@ -16931,6 +16956,7 @@ export {
     getSubmitterUnfixableViolationNames,
     isAwaitingFirstLevelApproval,
     isPublicRoom,
+    isReportActionSaved,
     isReportApproved,
     isReportManuallyReimbursed,
     isReportFieldDisabled,
@@ -17033,7 +17059,6 @@ export {
     getBadgeFromIOUReport,
     getIOUReportActionWithBadge,
     getAllReportActionsErrorsAndReportActionThatRequiresAttention,
-    hasInvoiceReports,
     shouldExcludeAncestorReportAction,
     getReportMetadata,
     buildOptimisticSelfDMReport,

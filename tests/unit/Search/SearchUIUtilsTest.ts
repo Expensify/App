@@ -65,6 +65,7 @@ import type {WorkspaceTravelSettings} from '@src/types/onyx/TravelSettings';
 
 /* eslint-disable @typescript-eslint/naming-convention */
 import type {OnyxCollection} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
 import {setDefaultOptions} from 'date-fns';
 import Onyx from 'react-native-onyx';
@@ -12359,6 +12360,127 @@ describe('SearchUIUtils', () => {
                 expect(menuKeys).toContain(CONST.SEARCH.SEARCH_KEYS.EXPENSES);
             });
         });
+
+        describe('Invoices section', () => {
+            const createSections = ({role, areInvoicesEnabled}: {role: ValueOf<typeof CONST.POLICY.ROLE>; areInvoicesEnabled: boolean}) =>
+                SearchUIUtils.createTypeMenuSections({
+                    currentUserEmail: adminEmail,
+                    currentUserAccountID: adminAccountID,
+                    cardFeedsByPolicy: {},
+                    defaultCardFeed: undefined,
+                    policies: {
+                        [`${ONYXKEYS.COLLECTION.POLICY}1`]: {
+                            ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
+                            role,
+                            areInvoicesEnabled,
+                            pendingAction: null,
+                            archivedDate: undefined,
+                        },
+                    },
+                    savedSearches: {},
+                    isOffline: false,
+                    defaultExpensifyCard: undefined,
+                    draftTransactionIDs: [],
+                    isTrackIntentUser: false,
+                    session: undefined,
+                });
+            const getInvoicesSection = (sections: SearchUIUtils.SearchTypeMenuSection[]) => sections.find((section) => section.translationPath === 'search.tabs.invoices');
+
+            it('should show the Invoices section to an admin of a workspace with invoices enabled', () => {
+                // Given an admin of a workspace that sends invoices, without any invoice yet
+                const sections = createSections({role: CONST.POLICY.ROLE.ADMIN, areInvoicesEnabled: true});
+
+                // When looking for the Invoices section in the Spend menu
+                const invoicesSection = getInvoicesSection(sections);
+
+                // Then it holds only the Invoices search, which opens the invoice type, so they can find the invoices they send
+                expect(invoicesSection?.menuItems.map((item) => item.key)).toEqual([CONST.SEARCH.SEARCH_KEYS.INVOICES]);
+                expect(invoicesSection?.menuItems.at(0)?.searchQueryJSON?.type).toBe(CONST.SEARCH.DATA_TYPES.INVOICE);
+            });
+
+            it('should not show the Invoices section to a user who cannot send invoices', () => {
+                // Given a member of a workspace with invoices enabled, who cannot send invoices since only admins can
+                const sections = createSections({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: true});
+
+                // When looking for the Invoices search in the Spend menu
+                const menuKeys = sections.flatMap((section) => section.menuItems.map((item) => item.key));
+
+                // Then there is no Invoices section and no Invoices search, since it lists only sent invoices and received ones belong to Bill Pay
+                expect(getInvoicesSection(sections)).toBeUndefined();
+                expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.INVOICES);
+            });
+
+            it('should not show the Invoices section once invoices are turned off in every workspace', () => {
+                // Given an admin who sent invoices before turning invoices off in their only workspace
+                const sections = createSections({role: CONST.POLICY.ROLE.ADMIN, areInvoicesEnabled: false});
+
+                // When looking for the Invoices section in the Spend menu
+                // Then it is gone, and the old invoices stay reachable only through a type:invoice search
+                expect(getInvoicesSection(sections)).toBeUndefined();
+            });
+
+            it('should remove the Invoices section for users without the FlatNav beta', () => {
+                // Given an admin of a workspace that sends invoices
+                const sections = createSections({role: CONST.POLICY.ROLE.ADMIN, areInvoicesEnabled: true});
+                expect(getInvoicesSection(sections)).toBeDefined();
+
+                // When the menu drops the items added for the flat nav, as it does when the FlatNav beta is off
+                const menuSections = SearchUIUtils.omitFlatNavOnlyMenuItems(sections);
+                const menuKeys = menuSections.flatMap((section) => section.menuItems.map((item) => item.key));
+
+                // Then the empty Invoices section is removed and the other sections stay as they are, so the classic Spend menu is unchanged
+                expect(getInvoicesSection(menuSections)).toBeUndefined();
+                expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.INVOICES);
+                expect(menuSections).toHaveLength(sections.length - 1);
+                expect(menuKeys).toContain(CONST.SEARCH.SEARCH_KEYS.EXPENSES);
+            });
+        });
+    });
+
+    describe('getTypeOptions', () => {
+        const getTypeValues = ({role, areInvoicesEnabled, hasSentInvoiceReport}: {role: ValueOf<typeof CONST.POLICY.ROLE>; areInvoicesEnabled: boolean; hasSentInvoiceReport: boolean}) =>
+            SearchUIUtils.getTypeOptions(
+                translateLocal,
+                {
+                    [`${ONYXKEYS.COLLECTION.POLICY}1`]: {
+                        ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
+                        role,
+                        areInvoicesEnabled,
+                        pendingAction: null,
+                        archivedDate: undefined,
+                    },
+                },
+                adminEmail,
+                hasSentInvoiceReport,
+            ).map((option) => option.value);
+
+        it('should offer the invoice type to an admin of a workspace with invoices enabled', () => {
+            // Given an admin who can send invoices, without any invoice yet
+            // When the type filter lists its options
+            const values = getTypeValues({role: CONST.POLICY.ROLE.ADMIN, areInvoicesEnabled: true, hasSentInvoiceReport: false});
+
+            // Then the invoice type is offered, so they can find the invoices they are about to send
+            expect(values).toContain(CONST.SEARCH.DATA_TYPES.INVOICE);
+        });
+
+        it('should offer the invoice type to a user who sent invoices but cannot send them anymore', () => {
+            // Given a member who cannot send invoices anymore but has sent an invoice before
+            // When the type filter lists its options
+            const values = getTypeValues({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: true, hasSentInvoiceReport: true});
+
+            // Then the invoice type is offered, so they can still find the invoices they sent, even though the Invoices search is hidden
+            expect(values).toContain(CONST.SEARCH.DATA_TYPES.INVOICE);
+        });
+
+        it('should hide the invoice type from a user who cannot send invoices and has not sent any', () => {
+            // Given a member who cannot send invoices and has not sent any, even if they have received some
+            // When the type filter lists its options
+            const values = getTypeValues({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: true, hasSentInvoiceReport: false});
+
+            // Then the invoice type is hidden while the other types stay, since there is nothing for them to filter
+            expect(values).not.toContain(CONST.SEARCH.DATA_TYPES.INVOICE);
+            expect(values).toContain(CONST.SEARCH.DATA_TYPES.EXPENSE);
+        });
     });
 
     describe('Test isSearchDataLoaded', () => {
@@ -13852,7 +13974,7 @@ describe('SearchUIUtils', () => {
 
         test('Should only return default expense columns that the table header renders', () => {
             // Given the column headings the expense table renders
-            const headerColumns = new Set(getExpenseHeaders().map((header) => header.columnName));
+            const headerColumns = new Set(getExpenseHeaders({}).map((header) => header.columnName));
 
             // When the default expense columns are resolved, with no columns picked
             const columns = SearchUIUtils.getColumnsToShow({currentAccountID: 1, data: [createRandomTransaction(1)], type: CONST.SEARCH.DATA_TYPES.EXPENSE});
@@ -14442,7 +14564,7 @@ describe('SearchUIUtils', () => {
                 },
             ]);
 
-            const categoryGLCodeHeader = getExpenseHeaders().find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.CATEGORY_GL_CODE);
+            const categoryGLCodeHeader = getExpenseHeaders({}).find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.CATEGORY_GL_CODE);
             expect(categoryGLCodeHeader?.isColumnSortable).not.toBe(false);
             expect(categoryGLCodeHeader?.sortColumnName).toBe(CONST.SEARCH.SORT_BY_COLUMNS.CATEGORY_GL_CODE);
         });
@@ -14496,7 +14618,7 @@ describe('SearchUIUtils', () => {
                 {text: translateLocal('common.tagGLCode'), value: CONST.SEARCH.SORT_BY_COLUMNS.TAG_GL_CODE},
             ]);
 
-            const tagGLCodeHeader = getExpenseHeaders().find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE);
+            const tagGLCodeHeader = getExpenseHeaders({}).find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE);
             expect(tagGLCodeHeader?.sortColumnName).toBe(CONST.SEARCH.SORT_BY_COLUMNS.TAG_GL_CODE);
         });
 
@@ -14516,7 +14638,7 @@ describe('SearchUIUtils', () => {
 
         test('Should make the Violations header sortable', () => {
             // Given the expense table headers
-            const headers = getExpenseHeaders();
+            const headers = getExpenseHeaders({});
 
             // When the Violations header is looked up
             const violationsHeader = headers.find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS);
@@ -14554,7 +14676,7 @@ describe('SearchUIUtils', () => {
 
             // When the Sort by options and the expense table headers are built
             const sortByOptions = SearchUIUtils.getSortByOptions(columns, translateLocal);
-            const transactionIDHeader = getExpenseHeaders().find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID);
+            const transactionIDHeader = getExpenseHeaders({}).find(({columnName}) => columnName === CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID);
 
             // Then both offer a Transaction ID sort, so the column sorts like the other ID columns
             expect(sortByOptions).toEqual([{text: translateLocal('common.transactionID'), value: CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID}]);

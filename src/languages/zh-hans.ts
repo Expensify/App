@@ -589,6 +589,8 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: '金额',
         submitter: '提交人',
         clearField: (fieldName: string) => `清除${fieldName}`,
+        merchants: '商户',
+        spenders: '消费人',
         previousExpense: '上一笔费用',
         nextExpense: '下一笔报销',
         previousReport: '上一份报表',
@@ -1319,7 +1321,6 @@ const translations: TranslationDeepObject<typeof en> = {
             over: (percentage: string) => `超出 ${percentage}`,
             under: (percentage: string) => `低于 ${percentage}`,
             versusMerchantAverage: (amount: string) => `${amount} 与该商家平均值对比`,
-            versusMemberAverage: (amount: string) => `${amount} 对比此成员的平均值`,
             versusCategoryAverage: (amount: string) => `${amount} 对比此类别的平均值`,
             versusAverageDay: (amount: string) => `${amount} 对比平均日`,
             versusAverageWeek: (amount: string) => `${amount} 对比平均周`,
@@ -1336,6 +1337,7 @@ const translations: TranslationDeepObject<typeof en> = {
             monthAverage: (count: number) => `${count} 个月平均值`,
             quarterAverage: (count: number) => `${count} 个季度平均值`,
             shareOfTotal: '总份额',
+            versusSpenderAverage: (amount: string) => `${amount} 对比此消费人的平均值`,
         },
         generatingAIInsights: '正在生成 AI 洞察…',
         generatingAIInsightsSubtitle: '这不会花费超过一分钟',
@@ -1360,6 +1362,8 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: '被标记的报销费用',
         noFlaggedExpensesInRange: '此范围内没有被标记的报销费用',
+        biggestChanges: '最大变更',
+        noSpenderData: '此期间没有消费人数据。',
         chartEmptyState: {
             noExpenses: '暂无报销费用',
             noTaggedExpenses: '没有已标记的报销记录',
@@ -2538,6 +2542,7 @@ const translations: TranslationDeepObject<typeof en> = {
             validateSecondaryLogin: '安全码不正确或无效。请重试或请求新代码。',
             deleteContactMethod: '删除联系方法失败。请联系 Concierge 获取帮助。',
             setDefaultContactMethod: '未能设置新的默认联系方式。请联系 Concierge 获取帮助。',
+            setAlertContactMethod: '更新联系方式时出错。请重试。',
             addContactMethod: '添加此联系方法失败。请联系 Concierge 获取帮助。',
             enteredMethodIsAlreadySubmitted: '此联系方式已存在',
             passwordRequired: '需要密码。',
@@ -2545,6 +2550,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: '联系方式无效',
         },
         newContactMethod: '新联系方式',
+        yourContactMethods: '你的联系方式',
+        alerts: '提醒',
+        usedForNotifications: '用于通知',
+        usedForAlerts: `用于<a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">紧急提醒</a>`,
+        usedForNotificationsAndAlerts: `用于通知和<a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">紧急提醒</a>`,
+        useForAlerts: '设为提醒方式',
         goBackContactMethods: '返回联系方式',
         integrationServerLogin: {
             title: '集成',
@@ -4006,6 +4017,10 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             incorrectSecurityCode: '安全码不正确或无效。请重试或请求新代码。',
             pleaseFillTwoFactorAuth: '请输入您的双重身份验证代码',
         },
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: '1 秒后可重新获取验证码',
+            other: `${count} 秒后可再次请求验证码`,
+        }),
     },
     passwordForm: {
         pleaseFillOutAllFields: '请填写所有字段',
@@ -4570,6 +4585,8 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             willClearOn: (date: string) => `休假代理将于 ${date} 清除`,
             until: (date: string) => `直到 ${date}`,
             removeDelegate: '移除休假代理',
+            unsupportedTimezone: '无法识别个人资料中的时区，因此无法设置清除日期。请在个人资料中更新时区后重试。',
+            unsupportedMemberTimezone: '无法识别该成员个人资料中的时区，因此无法设置清除日期。请让对方在其个人资料中更新时区，或移除清除日期。',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}，已完成`,
@@ -6865,6 +6882,19 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             fxExpenseAccount: {label: 'DualEntry 货币转换手续费科目', description: '当您的公司承担一笔境外付款的货币兑换成本时，我们会在 DualEntry 中将该成本作为一条日记账分录记入此科目。'},
             syncExpensifyCardSettlements: '同步 Expensify 卡结算',
             settlementAccount: {label: 'Expensify 卡结算账户', description: '选择您的结算账户，我们会在 DualEntry 中创建这笔付款。'},
+            settlementStream: {
+                sync: (currency: string) => `同步 ${currency} 的 Expensify 卡结算`,
+                description: (currency: string) => `我们会在 DualEntry 中将每笔 ${currency} 结算创建为以下两个账户之间的转账。`,
+                selectAccountsFirst: '请选择两个账户以启用此功能。',
+                bankAccount: {
+                    label: (currency: string) => `${currency} 结算账户`,
+                    description: (currency: string) => `选择用于支付 Expensify 卡结算的 ${currency} 银行账户。`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `${currency} Expensify 卡账户`,
+                    description: (currency: string) => `选择在 DualEntry 中记录 Expensify 卡余额的 ${currency} 账户。`,
+                },
+            },
             syncTravelBillingSettlements: '同步合并差旅结算',
             travelBillingSettlementAccount: {label: '合并差旅账单结算账户', description: '选择您的结算账户，我们会在 DualEntry 中创建这笔付款。'},
             travelBillingPayableAccount: {label: '合并差旅账单应付账户'},
@@ -10440,6 +10470,12 @@ ${reportName}`,
         deleteReportField: ({fieldType, fieldName}: {fieldType: string; fieldName?: string}) => `已移除 ${fieldType} 报告字段“${fieldName}”`,
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `已将“禁止自我审批”更新为“${newValue === 'true' ? '已启用' : '已禁用'}”（之前为“${oldValue === 'true' ? '已启用' : '已禁用'}”）`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `将每月两次的报告提交安排中的第二次提交日期设置为“${newValue}”`;
+            }
+            return `将每月两次的报告提交安排中的第二次提交日期更新为“${newValue}”（之前为“${oldValue}”）`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `将月度报告提交日期设置为“${newValue}”`;
@@ -11413,6 +11449,8 @@ ${reportName}`,
             violationsBySubmitter: '提交人违规',
             travel: '差旅',
             trips: '行程',
+            invoices: '发票',
+            monthEndClose: '月末关账',
         },
         mergeReports: {
             title: '合并报表',
