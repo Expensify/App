@@ -145,4 +145,3 @@ function PayFinalBillContent({testID, title, note, sentryLabel, onBackButtonPres
 }
 
 export default PayFinalBillContent;
-export type {PayFinalBillContentProps};
