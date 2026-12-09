@@ -119,10 +119,6 @@ function useSavedAmountInput({amount, isAmountPlaceholder = false, currency, dec
         const typedAmount = finishEditing();
         // Leaving the input untouched is not an edit, so it neither validates nor saves.
         if (typedAmount === undefined) {
-            if (inputError) {
-                setInputError('');
-                showSavedAmount();
-            }
             return;
         }
         saveAmount(typedAmount);

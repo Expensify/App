@@ -365,7 +365,7 @@ describe('CardFeedErrors Derived Value', () => {
             });
 
             // The broken connection is also surfaced as a server-set `card.errors` entry (this is what lights the Account
-            // button via hasPaymentMethodError). Past the grace period that must not light the RBR either. It is not
+            // button via useHasPaymentMethodError). Past the grace period that must not light the RBR either. It is not
             // separable from a co-located card error, so a past-grace broken card whose card-level error is the dismissed
             // connection stops prompting.
             it('should NOT show the RBR for a past-grace broken card whose card-level error is the dismissed connection', () => {

@@ -1292,16 +1292,6 @@ describe('SubscriptionUtils', () => {
     });
 
     describe('getFreeTrialText', () => {
-        const accountID = 42;
-        const paidPolicyID = '200099';
-        const ownedPaidPolicies = {
-            [`${ONYXKEYS.COLLECTION.POLICY}${paidPolicyID}`]: {
-                ...createRandomPolicy(Number(paidPolicyID)),
-                ownerAccountID: accountID,
-                type: CONST.POLICY.TYPE.CORPORATE,
-            },
-        };
-
         const translateImplementation: LocalizedTranslate = (key, ...parameters) => {
             // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
             const remainingDays = (parameters.at(0) as {count?: number} | undefined)?.count;
@@ -1324,7 +1314,7 @@ describe('SubscriptionUtils', () => {
         });
 
         it('returns undefined when the user has no owned paid workspace', () => {
-            expect(getFreeTrialText(accountID, translate, {}, undefined, undefined, undefined, undefined)).toBeUndefined();
+            expect(getFreeTrialText(false, translate, undefined, undefined, undefined, undefined)).toBeUndefined();
             expect(translateMock).not.toHaveBeenCalled();
         });
 
@@ -1335,7 +1325,7 @@ describe('SubscriptionUtils', () => {
                 choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM,
             };
 
-            expect(getFreeTrialText(accountID, translate, ownedPaidPolicies, introSelected, firstDayFreeTrial, lastDayFreeTrial, undefined)).toBe('preTrial');
+            expect(getFreeTrialText(true, translate, introSelected, firstDayFreeTrial, lastDayFreeTrial, undefined)).toBe('preTrial');
             expect(translateMock).toHaveBeenCalledWith('subscription.billingBanner.preTrial.title');
         });
 
@@ -1347,7 +1337,7 @@ describe('SubscriptionUtils', () => {
             };
 
             const expectedRemainingDays = calculateRemainingFreeTrialDays(lastDayFreeTrial);
-            const result = getFreeTrialText(accountID, translate, ownedPaidPolicies, introSelected, firstDayFreeTrial, lastDayFreeTrial, undefined);
+            const result = getFreeTrialText(true, translate, introSelected, firstDayFreeTrial, lastDayFreeTrial, undefined);
 
             expect(translateMock).toHaveBeenCalledWith('subscription.billingBanner.trialStarted.badgeTitle', {count: expectedRemainingDays});
             expect(result).toBe(`trialStarted:${expectedRemainingDays}`);
@@ -1357,7 +1347,7 @@ describe('SubscriptionUtils', () => {
             const firstDayFreeTrial = formatDate(subDays(new Date(), 20), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
             const lastDayFreeTrial = formatDate(subDays(new Date(), 2), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
 
-            expect(getFreeTrialText(accountID, translate, ownedPaidPolicies, undefined, firstDayFreeTrial, lastDayFreeTrial, undefined)).toBeUndefined();
+            expect(getFreeTrialText(true, translate, undefined, firstDayFreeTrial, lastDayFreeTrial, undefined)).toBeUndefined();
             expect(translateMock).not.toHaveBeenCalled();
         });
 
@@ -1378,7 +1368,7 @@ describe('SubscriptionUtils', () => {
             };
 
             // When the badge text is computed
-            const result = getFreeTrialText(accountID, translate, ownedPaidPolicies, introSelected, firstDayFreeTrial, lastDayFreeTrial, privateSubscription);
+            const result = getFreeTrialText(true, translate, introSelected, firstDayFreeTrial, lastDayFreeTrial, privateSubscription);
 
             // Then no trial badge is shown, so it matches the expiring-soon banner on the Subscription page
             expect(result).toBeUndefined();

@@ -29,10 +29,12 @@ function getUKFuelRatesWithInvalidTax(policy: OnyxEntry<Policy>) {
     if (!isPolicyAdmin(policy) || !policy?.areDistanceRatesEnabled || !isTaxTrackingEnabled(true, policy, true) || !customUnit || customUnit.attributes?.isUKFuelRateTaxErrorDismissed) {
         return [];
     }
+    // A fuel band still being added gets its tax rate from the server's response, so it has nothing to fix yet
     return Object.values(customUnit.rates ?? {}).filter(
         (rate) =>
             rate.enabled &&
             rate.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&
+            !(rate.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD && !rate.attributes?.taxRateExternalID) &&
             !!rate.attributes?.governmentRate?.sourceRateID &&
             isFuelBandGovernmentRate(rate.attributes.governmentRate.sourceRateID) &&
             !isSelectableTaxCode(policy, rate.attributes?.taxRateExternalID),

@@ -14,7 +14,7 @@ import type Report from '@src/types/onyx/Report';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {getCustomAgentParticipantAccountID, getReportParticipantAccountIDs} from '@selectors/AgentZeroChat';
-import {getReportChatType, getReportParentReportID} from '@selectors/Report';
+import {getReportChatType, getReportParentReportID, isConciergeDescendantSelector} from '@selectors/Report';
 import {getNewestCommentActionSelector, getNewestReportActionSelector} from '@selectors/ReportAction';
 import {agentZeroProcessingAgentIDsSelector} from '@selectors/ReportNameValuePairs';
 import {accountIDSelector} from '@selectors/Session';
@@ -95,8 +95,8 @@ function AgentZeroStatusProvider({reportID, children}: React.PropsWithChildren<{
     // actively-processing agents changes.
     const [serverAgentIDs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, {selector: agentZeroProcessingAgentIDsSelector});
 
-    // Concierge answers each question in a thread off the Concierge DM, so those threads carry its indicator too.
-    const isConciergeThread = !!conciergeReportID && parentReportID === conciergeReportID;
+    // Concierge answers each question in a thread off the Concierge DM, so those threads and the replies nested in them carry its indicator too.
+    const [isConciergeThread = false] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: isConciergeDescendantSelector(parentReportID ? reportID : undefined, conciergeReportID)});
     const isConciergeChat = (!!conciergeReportID && reportID === conciergeReportID) || isConciergeThread;
     const isAdmin = chatType === CONST.REPORT.CHAT_TYPE.POLICY_ADMINS;
     const isCustomAgentChat = agentParticipantAccountID !== undefined;

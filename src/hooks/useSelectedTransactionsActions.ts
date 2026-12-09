@@ -359,6 +359,8 @@ function useSelectedTransactionsActions({
                 rules,
                 reportOwnerLogin,
                 reportManagerLogin,
+                // The paginated `reportActions` prop can miss the report's latest forward, so the hold check reads its combined history like the delete check
+                getCombinedReportActions(report?.reportID),
             );
 
             canHoldTransactions = canHoldTransactions && canHoldRequest;
@@ -589,7 +591,19 @@ function useSelectedTransactionsActions({
             selectedTransactionsList.length === 1 &&
             report &&
             !(isExpenseSplit && hasMultipleSplits) &&
-            isSplitAction(report, [firstTransaction], originalTransaction, login ?? '', currentUserAccountID, rules, reportOwnerLogin, policy, parentReport);
+            isSplitAction(
+                report,
+                [firstTransaction],
+                originalTransaction,
+                login ?? '',
+                currentUserAccountID,
+                rules,
+                reportOwnerLogin,
+                policy,
+                parentReport,
+                // The paginated `reportActions` prop can miss the report's latest forward, so the split check reads its combined history like the delete check
+                getCombinedReportActions(report?.reportID),
+            );
 
         if (canSplitTransaction) {
             options.push({
