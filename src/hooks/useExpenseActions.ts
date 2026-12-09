@@ -15,7 +15,7 @@ import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/crea
 import Navigation from '@libs/Navigation/Navigation';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {getDistanceExpenseTypeForPolicy} from '@libs/PolicyDistanceRatesUtils';
-import {canCreateExpensesOnPolicy, isPolicyAccessible, isPolicyAdmin} from '@libs/PolicyUtils';
+import {canCreateReportOnPolicy, isPolicyAdmin} from '@libs/PolicyUtils';
 import {getIOUActionForTransactionID} from '@libs/ReportActionsUtils';
 import {
     canDuplicateExpenseIntoSourceReport,
@@ -202,6 +202,8 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
         rules,
     });
     const duplicateTargetPolicy = canDuplicateIntoSourceReport ? policy : defaultExpensePolicy;
+    // The copy also needs the report's chat as its parent, so without it the copy falls back to the default workspace
+    const canDuplicateReportIntoSourcePolicy = !!chatReport && canCreateReportOnPolicy(policy, currentUserLogin);
     const duplicateTargetReport = canDuplicateIntoSourceReport ? moneyRequestReport : activePolicyExpenseChat;
 
     // Duplicate detection
@@ -317,6 +319,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                 targetPolicyCategories: activePolicyCategories,
                 targetReport: duplicateTargetReport,
                 existingTransactionDraft,
+                optimisticTransactionDraft: transactionDrafts?.[CONST.IOU.OPTIMISTIC_TRANSACTION_ID],
                 personalDetails,
                 recentWaypoints,
                 targetPolicyTags,
@@ -468,15 +471,15 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
             iconFill: isDuplicateReportActive ? undefined : theme.icon,
             value: CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_REPORT,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.DUPLICATE_REPORT,
-            shouldShow: !!defaultExpensePolicy,
+            // The copy goes to the report's own workspace when it can still receive reports, so a default workspace is only needed otherwise
+            shouldShow: canDuplicateReportIntoSourcePolicy || !!defaultExpensePolicy,
             shouldCloseModalOnSelect: false,
             onSelected: async () => {
                 if (!isDuplicateReportActive) {
                     return;
                 }
 
-                const isSourcePolicyValid = !!policy && isPolicyAccessible(policy, currentUserLogin ?? '') && canCreateExpensesOnPolicy(policy, currentUserLogin ?? '');
-                const targetPolicyForDuplicate = isSourcePolicyValid ? policy : defaultExpensePolicy;
+                const targetPolicyForDuplicate = canDuplicateReportIntoSourcePolicy ? policy : defaultExpensePolicy;
 
                 if (targetPolicyForDuplicate && shouldRestrictUserBillableActions(targetPolicyForDuplicate, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
                     onDuplicateReset?.();
@@ -490,7 +493,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                 const [allPolicyCategories, quickAction, policyRecentlyUsedCurrencies, recentWaypoints, conciergeChat, introSelected, onboarding, allPolicyTags] =
                     await Onyx.multiGet(duplicateOnyxKeys);
                 const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
-                const targetChatForDuplicate = isSourcePolicyValid ? chatReport : activePolicyExpenseChat;
+                const targetChatForDuplicate = canDuplicateReportIntoSourcePolicy ? chatReport : activePolicyExpenseChat;
                 const activePolicyCategories = allPolicyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${targetPolicyForDuplicate?.id}`] ?? {};
                 const reportDuplicateParticipants = getMoneyRequestParticipantsFromReport(targetChatForDuplicate, currentUserPersonalDetails?.accountID);
                 const reportDuplicateParticipantsPolicyTags = getPolicyTagsSelector(reportDuplicateParticipants)(allPolicyTags);
