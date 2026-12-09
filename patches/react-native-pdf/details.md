@@ -138,4 +138,4 @@
 
 - Upstream PR/issue: https://github.com/wonday/react-native-pdf/pull/1054
 - E/App issue: https://github.com/Expensify/App/issues/96908
-- PR introducing patch: 🛑 TODO
+- PR introducing patch: https://github.com/Expensify/App/pull/109446
