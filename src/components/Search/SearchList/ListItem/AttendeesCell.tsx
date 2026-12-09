@@ -5,11 +5,12 @@ import UserDetailsTooltip from '@components/UserDetailsTooltip';
 
 import useDefaultAvatars from '@hooks/useDefaultAvatars';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
+import {usePersonalDetailsForLogins} from '@hooks/usePersonalDetails';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {getAttendeeLogins} from '@libs/AttendeeUtils';
 import {getUserDetailTooltipText, sortIconsByName} from '@libs/ReportUtils';
 import {getAccountIDFromAvatarID, getDefaultAvatar} from '@libs/UserAvatarUtils';
 
@@ -17,7 +18,6 @@ import colors from '@styles/theme/colors';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
 import type {Attendee} from '@src/types/onyx/IOU';
 import type {Icon as IconType} from '@src/types/onyx/OnyxCommon';
 
@@ -32,9 +32,10 @@ type AttendeesCellProps = {
 
 function AttendeesCell({attendees, isHovered, isPressed}: AttendeesCellProps) {
     const defaultAvatars = useDefaultAvatars();
-    const [loginToAccountIDMap] = useOnyx(ONYXKEYS.DERIVED.LOGIN_TO_ACCOUNT_ID_MAP);
-    const attendeeIcons: IconType[] = attendees.map((attendee) => {
-        const accountID = loginToAccountIDMap?.[attendee.email ?? ''] ?? CONST.DEFAULT_NUMBER_ID;
+    const attendeeLogins = getAttendeeLogins(attendees);
+    const [attendeePersonalDetails] = usePersonalDetailsForLogins(attendeeLogins);
+    const attendeeIcons: IconType[] = attendees.map((attendee, index) => {
+        const accountID = attendeePersonalDetails?.at(index)?.accountID ?? CONST.DEFAULT_NUMBER_ID;
         return {
             id: accountID,
             name: attendee.displayName ?? attendee.email,

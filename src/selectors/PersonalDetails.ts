@@ -113,6 +113,47 @@ const optimisticPersonalDetailsSelector = (personalDetailsList: OnyxEntry<Person
     return optimisticPersonalDetails;
 };
 
+type PersonalDetailsForLogin = Pick<PersonalDetails, 'accountID' | 'displayName' | 'avatar'>;
+
+const personalDetailsByLoginCache = new WeakMap<PersonalDetailsList, Map<string, PersonalDetails>>();
+
+/**
+ * Indexes personal details by lowercased login. When two accounts share a login, a closed or optimistic one loses to the other.
+ * Only walks the values, so it works whether the list is keyed by accountID or by collection member key.
+ * Cached on the list reference, so every Search row that reads it after the same write shares one build.
+ */
+function getPersonalDetailsByLogin(personalDetailsList: PersonalDetailsList): Map<string, PersonalDetails> {
+    const cachedPersonalDetailsByLogin = personalDetailsByLoginCache.get(personalDetailsList);
+    if (cachedPersonalDetailsByLogin) {
+        return cachedPersonalDetailsByLogin;
+    }
+
+    const personalDetailsByLogin = new Map<string, PersonalDetails>();
+    for (const personalDetails of Object.values(personalDetailsList)) {
+        if (!personalDetails?.login) {
+            continue;
+        }
+        const login = personalDetails.login.toLowerCase();
+        const existingPersonalDetails = personalDetailsByLogin.get(login);
+        if (!existingPersonalDetails || existingPersonalDetails.isClosed || existingPersonalDetails.isOptimisticPersonalDetail) {
+            personalDetailsByLogin.set(login, personalDetails);
+        }
+    }
+    personalDetailsByLoginCache.set(personalDetailsList, personalDetailsByLogin);
+    return personalDetailsByLogin;
+}
+
+/** Selects the accountID, display name and avatar of each login, in order, so a write that doesn't touch these people selects an equal array */
+const personalDetailsForLoginsSelector =
+    (logins: Array<string | undefined>) =>
+    (personalDetailsList: OnyxEntry<PersonalDetailsList>): Array<PersonalDetailsForLogin | undefined> => {
+        const personalDetailsByLogin = personalDetailsList ? getPersonalDetailsByLogin(personalDetailsList) : undefined;
+        return logins.map((login) => {
+            const personalDetails = login ? personalDetailsByLogin?.get(login) : undefined;
+            return personalDetails && {accountID: personalDetails.accountID, displayName: personalDetails.displayName, avatar: personalDetails.avatar};
+        });
+    };
+
 const newAccountIDsAndLoginsSelector = (invitedEmailsToAccountIDs: InvitedEmailsToAccountIDs | undefined) => (personalDetailsList: OnyxEntry<PersonalDetailsList>) =>
     getNewAccountIDsAndLogins(invitedEmailsToAccountIDs, personalDetailsList);
 
@@ -143,6 +184,7 @@ export {
     accountIDToLoginSelector,
     isPersonalDetailOptimistic,
     optimisticPersonalDetailsSelector,
+    personalDetailsForLoginsSelector,
     createDisplayDetailsByAccountIDsSelector,
     newAccountIDsAndLoginsSelector,
     displayNameSelector,
@@ -152,3 +194,5 @@ export {
     displayNameOrDefaultSelector,
     doesPersonalDetailExist,
 };
+
+export type {PersonalDetailsForLogin};

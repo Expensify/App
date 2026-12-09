@@ -1,10 +1,10 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
 import CONST from '@src/CONST';
-import type {LoginToAccountIDMapDerivedValue, PersonalDetailsList, PolicyCategories} from '@src/types/onyx';
+import type {PolicyCategories} from '@src/types/onyx';
 import type {Attendee} from '@src/types/onyx/IOU';
 
-import type {OnyxEntry} from 'react-native-onyx';
+import type {PersonalDetailsForLogin} from '@selectors/PersonalDetails';
 
 import sortAlphabetically from './sortAlphabetically';
 
@@ -132,22 +132,25 @@ function syncMissingAttendeesViolation<T extends {name: string}>(
 
 type AttendeeWithAccountID = Attendee & {accountID?: number};
 
+function getAttendeeLogins(attendees: Attendee[] | undefined): Array<string | undefined> {
+    return Array.isArray(attendees) ? attendees.map((attendee) => attendee.email) : [];
+}
+
 /**
- * Enrich each attendee with live `personalDetails` and return them sorted alphabetically by displayName.
+ * Enrich each attendee with its live personal details (same order as `attendees`) and return them sorted alphabetically by displayName.
  */
 function enrichAndSortAttendees(
     attendees: Attendee[] | undefined,
-    loginToAccountIDMap: OnyxEntry<LoginToAccountIDMapDerivedValue>,
-    personalDetailsList: OnyxEntry<PersonalDetailsList>,
+    attendeePersonalDetails: Array<PersonalDetailsForLogin | undefined> | undefined,
     localeCompare: LocaleContextProps['localeCompare'],
 ): AttendeeWithAccountID[] | undefined {
     if (!Array.isArray(attendees)) {
         return attendees;
     }
     return sortAlphabetically(
-        attendees.map((a) => {
-            const accountID = loginToAccountIDMap?.[a.email ?? ''] ?? CONST.DEFAULT_NUMBER_ID;
-            const pd = personalDetailsList?.[accountID];
+        attendees.map((a, index) => {
+            const pd = attendeePersonalDetails?.at(index);
+            const accountID = pd?.accountID ?? CONST.DEFAULT_NUMBER_ID;
             const freshAvatar = typeof pd?.avatar === 'string' ? pd.avatar : undefined;
             return {
                 ...a,
@@ -163,4 +166,13 @@ function enrichAndSortAttendees(
     );
 }
 
-export {enrichAndSortAttendees, getAttendeesMinusOwnerCount, getIsMissingAttendeesViolation, normalizeAttendee, normalizeAttendees, syncMissingAttendeesViolation, convertAttendeesToArray};
+export {
+    enrichAndSortAttendees,
+    getAttendeeLogins,
+    getAttendeesMinusOwnerCount,
+    getIsMissingAttendeesViolation,
+    normalizeAttendee,
+    normalizeAttendees,
+    syncMissingAttendeesViolation,
+    convertAttendeesToArray,
+};
