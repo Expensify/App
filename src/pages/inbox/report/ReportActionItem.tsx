@@ -473,10 +473,11 @@ function ReportActionItem({
 
     const hasActionErrors = !isEmptyValueObject(visibleActionErrors);
 
-    // Receipt upload errors should still allow the context menu so the user can access "Delete expense"
-    const hasOnlyReceiptErrors = hasActionErrors && Object.values(visibleActionErrors ?? {}).every((error) => error === null || isReceiptError(error));
+    // Only the message error that the error row would show, with its Dismiss, blocks the menu.
+    // Receipt upload errors are not messages, so they still allow the context menu and the user can access "Delete expense".
+    const latestMessageError = getLatestMessageError(visibleActionErrors, translate);
 
-    const isContextMenuDisabled = hasDraft || (hasActionErrors && !hasOnlyReceiptErrors) || !shouldDisplayContextMenu;
+    const isContextMenuDisabled = hasDraft || !isEmptyValueObject(latestMessageError) || !shouldDisplayContextMenu;
 
     /**
      * Show the ReportActionContextMenu modal popover.
@@ -684,7 +685,7 @@ function ReportActionItem({
                                                 shouldHideOnDelete={!isDeletedParentAction}
                                                 errors={
                                                     (linkedTransactionRouteError ?? !isOnSearch)
-                                                        ? getLatestErrorMessageField({errors: getLatestMessageError(visibleActionErrors, translate)})
+                                                        ? getLatestErrorMessageField({errors: latestMessageError})
                                                         : {}
                                                 }
                                                 errorRowStyles={styles.ml10}
