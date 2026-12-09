@@ -85,8 +85,7 @@ function useInsightsTopExpenses(queryJSON: Readonly<SearchQueryJSON> | undefined
     const itemViolation = String(queryJSON.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION)?.filters.at(0)?.value ?? '');
     const violationsByTransactionID = Object.fromEntries(
         expenses.map((expense) => {
-            const reportActions = Object.values(snapshot.data[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expense.reportID}`] ?? {});
-            const names = getViolationNamesForTransaction(reportActions, expense.transactionID, hasFilterValues);
+            const names = getViolationNamesForTransaction(expense, hasFilterValues);
             const otherLabels = [...names]
                 .filter((name) => name !== itemViolation)
                 .map((name) => getViolationDisplayName(name, translate))
