@@ -24,6 +24,7 @@ type ModalNavigatorProps = React.ComponentProps<ModalNavigator['Navigator']>;
 type ModalScreenRegistration = {
     name: React.ComponentProps<ModalNavigator['Screen']>['name'];
     isLazyLoaderDefined: boolean;
+    loadComponent: (() => unknown) | undefined;
     getOptions: (routeKey: string) => PlatformStackNavigationOptions;
 };
 const mockScreenRegistrations: ModalScreenRegistration[] = [];
@@ -41,6 +42,7 @@ jest.mock('@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator
             mockScreenRegistrations.push({
                 name,
                 isLazyLoaderDefined: typeof getComponent === 'function',
+                loadComponent: getComponent,
                 getOptions: (routeKey) => {
                     if (typeof options !== 'function') {
                         throw new Error('Expected a modal screen option callback');
@@ -62,6 +64,12 @@ jest.mock('@pages/Travel/MyTripsPage', () => {
 jest.mock('@pages/Search/SearchHoldReasonPage', () => {
     throw new Error('A lazy search page was loaded during registration');
 });
+jest.mock('@pages/settings/Security/CloseAccount/CloseAccountPayFinalBillPage', () => ({
+    __esModule: true,
+    default: function MockCloseAccountPayFinalBillPage() {
+        return null;
+    },
+}));
 
 beforeEach(() => {
     mockScreenRegistrations.length = 0;
@@ -159,5 +167,19 @@ describe('modal screen registrations', () => {
         expect(holdOptions).toEqual({...commonOptions, animation: Animations.NONE});
         expect(defaultOptions).toEqual(commonOptions);
         expect(getCommonOptions).toHaveBeenCalledTimes(2);
+    });
+
+    it('lazily loads the final bill page of the close account flow', () => {
+        // Given the settings navigator uses the common modal options
+        jest.mocked(useModalStackScreenOptions).mockReturnValue(jest.fn(() => ({})));
+
+        // When the real settings navigator registers its screens
+        render(<SettingsModalStackNavigator />);
+
+        // Then the final bill screen is registered and its lazy loader returns the page only when called
+        const finalBillScreen = mockScreenRegistrations.find(({name}) => name === SCREENS.SETTINGS.CLOSE_ACCOUNT_PAY_FINAL_BILL);
+        expect(finalBillScreen).toBeDefined();
+        const expectedPage = jest.requireMock<{default: React.ComponentType}>('@pages/settings/Security/CloseAccount/CloseAccountPayFinalBillPage').default;
+        expect(finalBillScreen?.loadComponent?.()).toBe(expectedPage);
     });
 });
