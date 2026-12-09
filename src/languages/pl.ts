@@ -534,8 +534,6 @@ const translations: TranslationDeepObject<typeof en> = {
         vacationDelegate: 'Zastępca urlopowy',
         expensifyLogo: 'Logo Expensify',
         concierge: {
-            greeting: 'Cześć, w czym mogę pomóc?',
-            showHistory: 'Pokaż historię',
             subtitle: 'Twój osobisty asystent AI',
             welcomeDescription: 'Concierge może odpowiadać na pytania, aktualizować wydatki i nie tylko.',
             viewChatHistory: 'Pokaż historię czatu',
@@ -607,6 +605,8 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Kwota',
         submitter: 'Zgłaszający',
         clearField: (fieldName: string) => `Wyczyść pole ${fieldName}`,
+        merchants: 'Sprzedawcy',
+        spenders: 'Wydający',
         previousExpense: 'Poprzedni wydatek',
         nextExpense: 'Następny wydatek',
         previousReport: 'Poprzedni raport',
@@ -1408,7 +1408,6 @@ const translations: TranslationDeepObject<typeof en> = {
             over: (percentage: string) => `${percentage} powyżej`,
             under: (percentage: string) => `${percentage} poniżej`,
             versusMerchantAverage: (amount: string) => `${amount} vs średnia u tego sprzedawcy`,
-            versusMemberAverage: (amount: string) => `${amount} vs średnia tego członka`,
             versusCategoryAverage: (amount: string) => `${amount} vs średnia dla tej kategorii`,
             versusAverageDay: (amount: string) => `${amount} vs przeciętny dzień`,
             versusAverageWeek: (amount: string) => `${amount} vs przeciętny tydzień`,
@@ -1425,6 +1424,7 @@ const translations: TranslationDeepObject<typeof en> = {
             monthAverage: (count: number) => `średnia z ${count} miesięcy`,
             quarterAverage: (count: number) => `Średnia z ${count} kwartałów`,
             shareOfTotal: 'Udział w sumie',
+            versusSpenderAverage: (amount: string) => `${amount} vs średnia tego wydającego`,
         },
         generatingAIInsights: 'Generowanie podpowiedzi AI...',
         generatingAIInsightsSubtitle: 'To nie powinno zająć więcej niż minutę',
@@ -1449,6 +1449,8 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Oznaczone wydatki',
         noFlaggedExpensesInRange: 'Brak oznaczonych wydatków w tym zakresie',
+        biggestChanges: 'Największe zmiany',
+        noSpenderData: 'Brak danych o wydających w tym okresie.',
         chartEmptyState: {
             noExpenses: 'Brak wydatków',
             noTaggedExpenses: 'Brak oznaczonych wydatków',
@@ -2720,6 +2722,7 @@ const translations: TranslationDeepObject<typeof en> = {
             validateSecondaryLogin: 'Nieprawidłowy lub nieważny kod zabezpieczający. Spróbuj ponownie albo poproś o nowy kod.',
             deleteContactMethod: 'Nie udało się usunąć metody kontaktu. Skontaktuj się z Concierge, aby uzyskać pomoc.',
             setDefaultContactMethod: 'Nie udało się ustawić nowej domyślnej metody kontaktu. Skontaktuj się z Concierge, aby uzyskać pomoc.',
+            setAlertContactMethod: 'Błąd podczas aktualizowania metody kontaktu. Spróbuj ponownie.',
             addContactMethod: 'Nie udało się dodać tej metody kontaktu. Skontaktuj się z Concierge, aby uzyskać pomoc.',
             enteredMethodIsAlreadySubmitted: 'Ta metoda kontaktu już istnieje',
             passwordRequired: 'wymagane hasło.',
@@ -2727,6 +2730,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: 'Nieprawidłowa metoda kontaktu',
         },
         newContactMethod: 'Nowy sposób kontaktu',
+        yourContactMethods: 'Twoje sposoby kontaktu',
+        alerts: 'Alerty',
+        usedForNotifications: 'Używane do powiadomień',
+        usedForAlerts: `Używane do <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">pilnych alertów</a>`,
+        usedForNotificationsAndAlerts: `Używane do powiadomień i <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">pilnych alertów</a>`,
+        useForAlerts: 'Używaj do alertów',
         goBackContactMethods: 'Wróć do metod kontaktu',
         integrationServerLogin: {
             title: 'Integracje',
@@ -4816,6 +4825,9 @@ ${amount} dla ${merchant} - ${date}`,
             willClearOn: (date: string) => `Zastępca urlopowy zostanie usunięty ${date}`,
             until: (date: string) => `Do ${date}`,
             removeDelegate: 'Usuń zastępcę urlopowego',
+            unsupportedTimezone: 'Nie można ustawić daty wyczyszczenia, ponieważ strefa czasowa w profilu nie została rozpoznana. Zaktualizuj strefę czasową w Profilu i spróbuj ponownie.',
+            unsupportedMemberTimezone:
+                'Nie można ustawić daty wyczyszczenia, ponieważ strefa czasowa w profilu tego członka nie została rozpoznana. Poproś go o zaktualizowanie strefy czasowej w Profilu lub usuń datę wyczyszczenia.',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}, ukończony`,
@@ -7208,6 +7220,19 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             },
             syncExpensifyCardSettlements: 'Synchronizuj rozliczenia Karty Expensify',
             settlementAccount: {label: 'Rachunek rozliczeniowy Karty Expensify', description: 'Wybierz swoje konto rozliczeniowe, a my utworzymy płatność w DualEntry.'},
+            settlementStream: {
+                sync: (currency: string) => `Synchronizuj rozliczenia Karty Expensify w ${currency}`,
+                description: (currency: string) => `Każde rozliczenie w ${currency} utworzymy w DualEntry jako przelew między dwoma poniższymi kontami.`,
+                selectAccountsFirst: 'Wybierz oba konta, aby to włączyć.',
+                bankAccount: {
+                    label: (currency: string) => `Rachunek rozliczeniowy w ${currency}`,
+                    description: (currency: string) => `Wybierz rachunek bankowy w ${currency}, z którego opłacane są rozliczenia Twojej Karty Expensify.`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `Konto Karty Expensify w ${currency}`,
+                    description: (currency: string) => `Wybierz konto w ${currency}, które śledzi saldo Twojej Karty Expensify w DualEntry.`,
+                },
+            },
             syncTravelBillingSettlements: 'Synchronizuj rozliczenia Consolidated Travel Billing',
             travelBillingSettlementAccount: {
                 label: 'Konto rozliczeniowe skonsolidowanego rozliczania podróży',
@@ -9925,6 +9950,8 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                 createRule: 'Utwórz regułę',
                 saveAnyway: 'Zapisz mimo to',
                 checkingRule: 'Sprawdzanie reguły...',
+                standardRuleExplanation: 'Standardowa reguła może to zrobić bez agenta, a przed zapisaniem możesz ją sprawdzić.',
+                useStandardRule: 'Użyj standardowej reguły',
                 fallbackBanner:
                     'To nie jest standardowa reguła, więc przygotowaliśmy regułę agenta. Reguły agenta są uruchamiane, gdy wydatek lub raport zostanie utworzony albo zaktualizowany.',
                 fallbackBannerWithExplanation: (explanation: string) =>
@@ -10020,9 +10047,9 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                     historyLimit: 'Reguły nie mogą sięgać tak daleko wstecz.',
                     useSuggestion: 'Użyj sugestii',
                     explanationWithSuggestion: (explanation: string) => `${explanation} Zamiast tego wypróbuj poniższą sugestię:`,
-                    quotedSuggestion: (suggestedPrompt: string) => `„${suggestedPrompt}”`,
-                    createAnyway: 'Utwórz mimo to',
                 },
+                quotedText: (text: string) => `„${text}”`,
+                createAnyway: 'Utwórz mimo to',
             },
             expenseDefaultsTable: {
                 tableColumnType: 'Typ',
@@ -10947,6 +10974,12 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         deleteReportField: ({fieldType, fieldName}: {fieldType: string; fieldName?: string}) => `usunięto pole raportu ${fieldType} „${fieldName}”`,
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `zaktualizowano „Zapobiegaj samodzielnemu zatwierdzaniu” na „${newValue === 'true' ? 'Włączone' : 'Wyłączone'}” (wcześniej „${oldValue === 'true' ? 'Włączone' : 'Wyłączone'}”)`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `ustawiono drugi termin przesyłania raportu przy przesyłaniu dwa razy w miesiącu na „${newValue}”`;
+            }
+            return `zaktualizowano drugi termin przesyłania raportu przy przesyłaniu dwa razy w miesiącu na „${newValue}” (wcześniej „${oldValue}”)`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `ustaw miesięczną datę przesyłania raportu na „${newValue}”`;
@@ -11965,6 +11998,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             violationsBySubmitter: 'Naruszenia przez zgłaszającego',
             travel: 'Podróże',
             trips: 'Podróże',
+            monthEndClose: 'Zamknięcie miesiąca',
         },
         mergeReports: {
             title: 'Połącz raporty',
