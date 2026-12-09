@@ -13,7 +13,7 @@ import type {TodoCounts} from './useTodoCounts';
 
 import useDebounce from './useDebounce';
 import useTodoClassificationParams from './useTodoClassificationParams';
-import {TODO_KEYS} from './useTodoCounts';
+import {getTodoCounts, TODO_KEYS} from './useTodoCounts';
 
 type ClassifiedCounts = {
     params: CreateTodosReportsAndTransactionsParams;
@@ -50,13 +50,7 @@ function useDeferredTodoCounts(): TodoCounts | undefined {
         return classified?.counts;
     }
 
-    const {reportsToSubmit, reportsToApprove, reportsToPay, reportsToExport} = getTodosReportsAndTransactions(params);
-    const nextCounts: TodoCounts = {
-        [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: reportsToSubmit.length,
-        [CONST.SEARCH.SEARCH_KEYS.APPROVE]: reportsToApprove.length,
-        [CONST.SEARCH.SEARCH_KEYS.PAY]: reportsToPay.length,
-        [CONST.SEARCH.SEARCH_KEYS.EXPORT]: reportsToExport.length,
-    };
+    const nextCounts = getTodoCounts(getTodosReportsAndTransactions(params));
 
     // Keeps the stored object while the numbers are the same, so consumers do not re-render on writes that change no count.
     const previousCounts = classified?.counts;

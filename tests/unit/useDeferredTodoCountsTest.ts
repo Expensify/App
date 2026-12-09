@@ -10,6 +10,10 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 
+import Onyx from 'react-native-onyx';
+
+import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
+
 jest.mock('@hooks/useTodoClassificationParams', () => jest.fn());
 jest.mock('@libs/TodosUtils', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/TodosUtils'),
@@ -70,6 +74,10 @@ function countPasses() {
 }
 
 describe('useDeferredTodoCounts', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
     beforeEach(() => {
         jest.useFakeTimers();
         jest.clearAllMocks();
@@ -225,5 +233,41 @@ describe('useDeferredTodoCounts', () => {
         // Then no render classifies again, so a cache another consumer has since overwritten cannot cost a pass
         expect(passesPerRender.slice(rendersBeforeRerender).reduce((sum, passes) => sum + passes, 0)).toBe(0);
         expect(result.current?.[SEARCH_KEYS.SUBMIT]).toBe(2);
+    });
+
+    it('should stop rendering once live Onyx data has settled', async () => {
+        // Given the hook reading live Onyx data, whose params object is rebuilt on every render
+        jest.useRealTimers();
+        const actualParamsHook = jest.requireActual<{default: typeof useTodoClassificationParams}>('@hooks/useTodoClassificationParams').default;
+        jest.mocked(useTodoClassificationParams).mockImplementation(actualParamsHook);
+        mockTodos(2, 1);
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, email: 'tester@mail.com'});
+        await waitForBatchedUpdates();
+        let renderCount = 0;
+        const {result} = renderHook(() => {
+            renderCount++;
+            return useDeferredTodoCounts();
+        });
+        const waitLongerThanSettle = () =>
+            act(async () => {
+                await new Promise<void>((resolve) => {
+                    setTimeout(resolve, CONST.TIMING.TODO_COUNTS_SETTLE_WAIT * 3);
+                });
+            });
+
+        // When a write lands and the data settles
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}1`, {reportID: '1'});
+        });
+        await waitLongerThanSettle();
+        const passesAfterSettle = countPasses();
+        const rendersAfterSettle = renderCount;
+        await waitLongerThanSettle();
+
+        // Then the write cost one pass and nothing renders or classifies afterwards, since settling on unchanged data must not schedule another settle
+        expect(result.current?.[SEARCH_KEYS.SUBMIT]).toBe(2);
+        expect(passesAfterSettle).toBeGreaterThanOrEqual(1);
+        expect(countPasses()).toBe(passesAfterSettle);
+        expect(renderCount).toBe(rendersAfterSettle);
     });
 });
