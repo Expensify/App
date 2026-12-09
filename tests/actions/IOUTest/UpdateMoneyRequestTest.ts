@@ -12,6 +12,7 @@ import {
     updateMoneyRequestMerchant,
     updateMoneyRequestReimbursable,
     updateMoneyRequestTag,
+    updateMoneyRequestTaxAmount,
     updateMoneyRequestTaxRate,
 } from '@libs/actions/IOU/UpdateMoneyRequest';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
@@ -1149,6 +1150,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 violations: [backendOnlyViolation],
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                parentReportNameValuePairs: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -3854,6 +3856,31 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                     updateMoneyRequestDescription({
                         ...sharedParams,
                         comment: 'New description',
+                        policyTagList: {},
+                        violations: undefined,
+                    }),
+            },
+            {
+                name: 'updateMoneyRequestTaxAmount',
+                command: WRITE_COMMANDS.UPDATE_MONEY_REQUEST_TAX_AMOUNT,
+                expectedReportName: 'Trip from Jan 10 to Jan 10, 2025',
+                update: () =>
+                    updateMoneyRequestTaxAmount({
+                        ...sharedParams,
+                        taxAmount: 100,
+                        policyTagList: {},
+                    }),
+            },
+            {
+                name: 'updateMoneyRequestTaxRate',
+                command: WRITE_COMMANDS.UPDATE_MONEY_REQUEST_TAX_RATE,
+                expectedReportName: 'Trip from Jan 10 to Jan 10, 2025',
+                update: () =>
+                    updateMoneyRequestTaxRate({
+                        ...sharedParams,
+                        taxCode: 'id_TAX_EXEMPT',
+                        taxAmount: 0,
+                        taxValue: '0%',
                         policyTagList: {},
                         violations: undefined,
                     }),

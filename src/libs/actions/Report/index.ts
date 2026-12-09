@@ -288,7 +288,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {Dimensions} from '@src/types/utils/Layout';
 
 import type {NullishDeep, OnyxCollection, OnyxCollectionInputValue, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
-import type {PartialDeep, ValueOf} from 'type-fest';
+import type {ValueOf} from 'type-fest';
 
 import {isConciergeDescendantSelector} from '@selectors/Report';
 /* eslint-disable max-lines */
@@ -854,9 +854,7 @@ function subscribeToReportReasoningEvents(reportID: string) {
 
     const pusherChannelName = getReportChannelName(reportID);
 
-    const handle = Pusher.subscribe(pusherChannelName, Pusher.TYPE.CONCIERGE_REASONING, (data: Record<string, unknown>) => {
-        const eventData = data as {reasoning: string; agentZeroRequestID: string; loopCount: number; actorAccountID?: number};
-
+    const handle = Pusher.subscribe(pusherChannelName, Pusher.TYPE.CONCIERGE_REASONING, (eventData) => {
         // Attribute the reasoning to the agent the server names (Concierge or a custom agent).
         // Older backends omit actorAccountID; those payloads default to Concierge.
         const agentAccountID = typeof eventData.actorAccountID === 'number' && eventData.actorAccountID > 0 ? eventData.actorAccountID : CONST.ACCOUNT_ID.CONCIERGE;
@@ -1112,7 +1110,7 @@ function addActions({
     }
 
     // Optimistically add the new actions to the store before waiting to save them to the server
-    const optimisticReportActions: OnyxCollection<OptimisticAddCommentReportAction | ReportAction> = {};
+    const optimisticReportActions: Record<string, OptimisticAddCommentReportAction | ReportAction> = {};
 
     // Only add the reportCommentAction when there is no file attachment. If there is both a file attachment and text, that will all be contained in the attachmentAction.
     if (text && reportCommentAction?.reportActionID && !file) {
@@ -1211,7 +1209,7 @@ function addActions({
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
-            value: optimisticReportActions as ReportActions,
+            value: optimisticReportActions,
         },
     ];
 
@@ -1255,7 +1253,7 @@ function addActions({
 
     for (const [actionKey, action] of Object.entries(optimisticReportActions)) {
         failureReportActions[actionKey] = {
-            ...(action as OptimisticAddCommentReportAction),
+            ...action,
             errors: getMicroSecondOnyxErrorWithTranslationKey('report.genericAddCommentFailureMessage'),
         };
     }
@@ -1278,7 +1276,7 @@ function addActions({
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
-            value: failureReportActions as ReportActions,
+            value: failureReportActions,
         },
     ];
 
@@ -1708,7 +1706,7 @@ function updatePolicyRoomAvatar(reportID: string, currentUserAccountID: number, 
         value: {
             lastActorAccountID: currentUserAccountID,
             lastVisibleActionCreated: optimisticAction.created,
-            lastMessageText: (optimisticAction.message as Message[]).at(0)?.text,
+            lastMessageText: ReportActionsUtils.getReportActionMessage(optimisticAction)?.text,
         },
     });
 
@@ -1746,12 +1744,13 @@ function clearAvatarErrors(reportID: string) {
     });
 }
 
-type GuidedSetupOptimisticOnyxUpdate = OnyxUpdate<
-    typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.NVP_INTRO_SELECTED | typeof ONYXKEYS.NVP_ONBOARDING | typeof ONYXKEYS.COLLECTION.POLICY
->;
+/** The report keys the onboarding tasks write in both the optimistic and the success data */
+type GuidedSetupReportOnyxKey = typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_METADATA | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS;
+
+type GuidedSetupOptimisticOnyxUpdate = OnyxUpdate<GuidedSetupReportOnyxKey | typeof ONYXKEYS.NVP_INTRO_SELECTED | typeof ONYXKEYS.NVP_ONBOARDING | typeof ONYXKEYS.COLLECTION.POLICY>;
 
 type GuidedSetupSuccessOnyxUpdate =
-    | OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.NVP_ONBOARDING>
+    | OnyxUpdate<GuidedSetupReportOnyxKey | typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.NVP_ONBOARDING>
     | PersonalDetailsUtils.PersonalDetailsOnyxUpdate;
 
 type GuidedSetupFailureOnyxUpdate =
@@ -1848,8 +1847,8 @@ function getGuidedSetupDataForOpenReport(
                     isInviteOnboardingComplete: true,
                 },
             },
-        ] as GuidedSetupOptimisticOnyxUpdate[],
-        successData: onboardingData.successData as GuidedSetupSuccessOnyxUpdate[],
+        ],
+        successData: onboardingData.successData,
         failureData: onboardingData.failureData as GuidedSetupFailureOnyxUpdate[],
         guidedSetupData: JSON.stringify(onboardingData.guidedSetupData),
     };
@@ -3793,7 +3792,7 @@ function deleteReportComment({
             isDeletedParentAction,
         },
     ];
-    const optimisticReportActions: NullishDeep<ReportActions> = {
+    const optimisticReportActions: Record<string, NullishDeep<ReportAction>> = {
         [reportActionID]: {
             pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
             previousMessage: reportAction.message,
@@ -3854,13 +3853,7 @@ function deleteReportComment({
     // If we are deleting the last visible message, let's find the previous visible one (or set an empty one if there are none) and update the lastMessageText in the LHN.
     // Similarly, if we are deleting the last read comment we will want to update the lastVisibleActionCreated to use the previous visible message.
     const canUserPerformWriteAction = canUserPerformWriteActionReportUtils(report, isReportArchived);
-    const optimisticLastReportData = optimisticReportLastData(
-        originalReportID,
-        currentUserAccountID,
-        optimisticReportActions as ReportActions,
-        canUserPerformWriteAction,
-        isOriginalReportArchived,
-    );
+    const optimisticLastReportData = optimisticReportLastData(originalReportID, currentUserAccountID, optimisticReportActions, canUserPerformWriteAction, isOriginalReportArchived);
 
     const optimisticReport: Partial<Report> = {
         ...optimisticLastReportData,
@@ -4125,7 +4118,7 @@ function editReportComment(
     const optimisticHtml = buildEditedCommentWithAttachment(htmlForNewComment, uploadingAttachmentHtml);
     const optimisticText = uploadingAttachmentHtml ? Parser.htmlToText(optimisticHtml, {accountIDToName}) : reportComment;
 
-    const optimisticReportActions: PartialDeep<ReportActions> = {
+    const optimisticReportActions: Record<string, NullishDeep<ReportAction>> = {
         [reportActionID]: {
             pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
             message: [
@@ -4149,14 +4142,7 @@ function editReportComment(
         },
     ];
 
-    const lastVisibleAction = ReportActionsUtils.getLastVisibleAction(
-        originalReportID,
-        canUserPerformWriteAction,
-        optimisticReportActions as ReportActions,
-        undefined,
-        undefined,
-        currentUserAccountID,
-    );
+    const lastVisibleAction = ReportActionsUtils.getLastVisibleAction(originalReportID, canUserPerformWriteAction, optimisticReportActions, undefined, undefined, currentUserAccountID);
     if (reportActionID === lastVisibleAction?.reportActionID) {
         const lastMessageText = formatReportLastMessageText(reportComment);
         const optimisticReport = {
@@ -4827,7 +4813,7 @@ function updateDescription(report: Report, newMarkdownValue: string, currentUser
                 pendingFields: {description: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
                 lastActorAccountID: currentUserAccountID,
                 lastVisibleActionCreated: optimisticDescriptionUpdatedReportAction.created,
-                lastMessageText: (optimisticDescriptionUpdatedReportAction?.message as Message[])?.at(0)?.text,
+                lastMessageText: ReportActionsUtils.getReportActionMessage(optimisticDescriptionUpdatedReportAction)?.text,
             },
         },
         {
@@ -7088,7 +7074,7 @@ function clearNewRoomFormError() {
 function buildParticipantsInviteData(
     targetReport: OnyxEntry<Report>,
     inviteeAccountIDs: number[],
-): {optimistic: Pick<Report, 'participants'>; failure: Pick<Report, 'participants'>} | undefined {
+): {optimistic: Pick<Report, 'participants'>; failure: {participants: Record<number, null>}} | undefined {
     if (!targetReport || inviteeAccountIDs.length === 0) {
         return undefined;
     }
@@ -7118,7 +7104,7 @@ function buildParticipantsInviteData(
 
     return {
         optimistic: {participants: participantsAfterInvitation},
-        failure: {participants: rollback as unknown as Participants},
+        failure: {participants: rollback},
     };
 }
 
@@ -7153,7 +7139,7 @@ function resolveActionableMentionWhisper(
         },
     };
 
-    const reportUpdateDataWithPreviousLastMessage = getReportLastMessage(reportID, isReportArchived, optimisticReportActions as ReportActions, currentUserAccountID);
+    const reportUpdateDataWithPreviousLastMessage = getReportLastMessage(reportID, isReportArchived, optimisticReportActions, currentUserAccountID);
 
     const reportUpdateDataWithCurrentLastMessage = {
         lastMessageText: report.lastMessageText,
@@ -7164,7 +7150,7 @@ function resolveActionableMentionWhisper(
     // When the resolution is 'invited', optimistically add the invited users to report.participants
     // so the members list updates immediately without waiting for the server response.
     const isInviteResolution = resolution === CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE;
-    const originalMessage = ReportActionsUtils.getOriginalMessage(reportAction as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_MENTION_WHISPER>);
+    const originalMessage = ReportActionsUtils.isActionableMentionWhisper(reportAction) ? ReportActionsUtils.getOriginalMessage(reportAction) : undefined;
     const inviteeAccountIDs = isInviteResolution ? (originalMessage?.inviteeAccountIDs ?? []) : [];
 
     const participantsInviteData = isInviteResolution && report ? buildParticipantsInviteData(report, inviteeAccountIDs) : undefined;
@@ -7304,7 +7290,7 @@ function resolveActionableReportMentionWhisper(
         },
     };
 
-    const reportUpdateDataWithPreviousLastMessage = getReportLastMessage(reportId, isReportArchived, optimisticReportActions as ReportActions, currentUserAccountID);
+    const reportUpdateDataWithPreviousLastMessage = getReportLastMessage(reportId, isReportArchived, optimisticReportActions, currentUserAccountID);
 
     const reportUpdateDataWithCurrentLastMessage = {
         lastMessageText: report.lastMessageText,
@@ -7322,7 +7308,7 @@ function resolveActionableReportMentionWhisper(
                         resolution,
                     },
                 },
-            } as ReportActions,
+            },
         },
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -8968,7 +8954,7 @@ function buildOptimisticChangePolicyData({
             oldWorkspaceChatReportID,
             isReportLastVisibleArchived,
             {
-                [oldReportPreviewActionID]: updatedReportPreviewAction as ReportAction,
+                [oldReportPreviewActionID]: updatedReportPreviewAction,
             },
             currentUserAccountID,
         )?.lastMessageText;
@@ -8976,7 +8962,7 @@ function buildOptimisticChangePolicyData({
             oldWorkspaceChatReportID,
             isReportLastVisibleArchived,
             {
-                [oldReportPreviewActionID]: updatedReportPreviewAction as ReportAction,
+                [oldReportPreviewActionID]: updatedReportPreviewAction,
             },
             currentUserAccountID,
         )?.lastVisibleActionCreated;
@@ -9742,11 +9728,9 @@ function resolveConciergeOptions(
 
     Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {
         [reportActionID]: {
-            originalMessage: {
-                [selectedField]: selectedValue,
-            },
+            originalMessage: selectedField === 'selectedCategory' ? {selectedCategory: selectedValue} : {selectedDescription: selectedValue},
         },
-    } as Partial<ReportActions>);
+    });
 }
 
 /**

@@ -399,7 +399,10 @@ type TaskListItemProps<TItem extends ListItem> = ListItemProps<TItem> & {
 };
 
 type TaskListItemType = ListItem &
-    SearchTask & {
+    Omit<SearchTask, 'parentReportID'> & {
+        /** The chat report that the task was created in. The row is built from a report-typed search entry, which may lack it */
+        parentReportID?: string;
+
         /** The personal details of the user who is assigned to the task */
         assignee: PersonalDetails;
 
