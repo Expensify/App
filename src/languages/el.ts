@@ -1100,8 +1100,8 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             retryFailedExports: {
                 title: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `Re-export 1 failed report to ${integrationName}`,
-                    other: `Re-export ${count} failed reports to ${integrationName}`,
+                    one: `Επανεξαγωγή 1 αποτυχημένης αναφοράς στο ${integrationName}`,
+                    other: `Επαναεξαγωγή ${count} αποτυχημένων αναφορών στο ${integrationName}`,
                 }),
                 subtitle: ({policyName}: {policyName: string}) => policyName,
             },
@@ -1813,7 +1813,7 @@ const translations: TranslationDeepObject<typeof en> = {
         scanMultipleReceipts: 'Σαρώστε πολλές αποδείξεις',
         scanMultipleReceiptsDescription: 'Βγάλτε φωτογραφία όλες τις αποδείξεις σας ταυτόχρονα και μετά επιβεβαιώστε οι ίδιοι τα στοιχεία ή αφήστε μας να το κάνουμε για εσάς.',
         receiptScanInProgress: 'Σάρωση απόδειξης σε εξέλιξη',
-        failedExportToRetry: ({integrationName}: {integrationName: string}) => `This report failed to export to ${integrationName}. You can export it again now.`,
+        failedExportToRetry: ({integrationName}: {integrationName: string}) => `Αυτή η αναφορά δεν έγινε εξαγωγή στο ${integrationName}. Μπορείτε να την εξαγάγετε ξανά τώρα.`,
         receiptScanInProgressDescription: 'Σάρωση απόδειξης σε εξέλιξη. Επιστρέψτε αργότερα ή εισαγάγετε τώρα τα στοιχεία.',
         removeFromReport: 'Αφαίρεση από αναφορά',
         moveToPersonalSpace: 'Μεταφέρετε τα έξοδα στον προσωπικό σας χώρο',
@@ -8900,19 +8900,19 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             qboConnectionExpiring: ({date}: {date: string}) => `Η σύνδεσή σας με το QuickBooks Online λήγει στις ${date}.`,
             failedExportsToRetry: {
                 message: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `1 report failed to export to ${integrationName}.`,
-                    other: `${count} reports failed to export to ${integrationName}.`,
+                    one: `1 αναφορά απέτυχε να εξαχθεί στο ${integrationName}.`,
+                    other: `${count} αναφορές απέτυχαν να εξαχθούν στο ${integrationName}.`,
                 }),
-                title: 'Failed exports',
+                title: 'Αποτυχημένες εξαγωγές',
                 description: ({integrationName}: {integrationName: string}) =>
-                    `These reports failed to export to ${integrationName} before its latest successful sync. Choose the reports to export again.`,
-                lookbackLabel: 'Failed in the last',
-                reportDetails: ({date, errorMessage}: {date: string; errorMessage?: string}) => (errorMessage ? `Failed ${date} · ${errorMessage}` : `Failed ${date}`),
+                    `Αυτές οι αναφορές δεν στάλθηκαν με επιτυχία στο ${integrationName} πριν από τον πιο πρόσφατο επιτυχημένο συγχρονισμό. Επιλέξτε ποιες αναφορές θέλετε να εξαχθούν ξανά.`,
+                lookbackLabel: 'Απέτυχε τις τελευταίες',
+                reportDetails: ({date, errorMessage}: {date: string; errorMessage?: string}) => (errorMessage ? `Απέτυχε στις ${date} · ${errorMessage}` : `Απέτυχε στις ${date}`),
                 exportReports: ({count}: {count: number}) => ({
-                    one: 'Export 1 report',
-                    other: `Export ${count} reports`,
+                    one: 'Εξαγωγή 1 αναφοράς',
+                    other: `Εξαγωγή ${count} αναφορών`,
                 }),
-                emptyState: 'No reports failed to export in this period.',
+                emptyState: 'Καμία αναφορά δεν απέτυχε να εξαχθεί σε αυτήν την περίοδο.',
                 viewAllInReports: 'Προβολή όλων στις Αναφορές',
             },
             qboConnectionExpired: ({date}: {date: string}) => `Η σύνδεσή σας με το QuickBooks Online έληξε στις ${date}.`,

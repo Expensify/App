@@ -1086,8 +1086,8 @@ const translations: TranslationDeepObject<typeof en> = {
             },
             retryFailedExports: {
                 title: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `Re-export 1 failed report to ${integrationName}`,
-                    other: `Re-export ${count} failed reports to ${integrationName}`,
+                    one: `失敗したレポート 1 件を ${integrationName} に再エクスポートします`,
+                    other: `${count} 件のエクスポートに失敗したレポートを ${integrationName} に再エクスポートします`,
                 }),
                 subtitle: ({policyName}: {policyName: string}) => policyName,
             },
@@ -1752,7 +1752,7 @@ const translations: TranslationDeepObject<typeof en> = {
         scanMultipleReceipts: '複数のレシートをスキャン',
         scanMultipleReceiptsDescription: 'すべてのレシートを一度に撮影し、内容を自分で確認するか、私たちにお任せください。',
         receiptScanInProgress: 'レシートのスキャンを実行中',
-        failedExportToRetry: ({integrationName}: {integrationName: string}) => `This report failed to export to ${integrationName}. You can export it again now.`,
+        failedExportToRetry: ({integrationName}: {integrationName: string}) => `このレポートは ${integrationName} へのエクスポートに失敗しました。今すぐ再度エクスポートできます。`,
         receiptScanInProgressDescription: 'レシートのスキャンを実行中です。後で確認するか、今すぐ詳細を入力してください。',
         removeFromReport: 'レポートから削除',
         moveToPersonalSpace: '経費を自分のパーソナルスペースに移動',
@@ -8618,19 +8618,19 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
             qboConnectionExpiring: ({date}: {date: string}) => `QuickBooks Online との接続は ${date} に有効期限が切れます。`,
             failedExportsToRetry: {
                 message: ({count, integrationName}: {count: number; integrationName: string}) => ({
-                    one: `1 report failed to export to ${integrationName}.`,
-                    other: `${count} reports failed to export to ${integrationName}.`,
+                    one: `1 件のレポートを ${integrationName} へのエクスポートに失敗しました。`,
+                    other: `${count} 件のレポートを ${integrationName} へエクスポートできませんでした。`,
                 }),
-                title: 'Failed exports',
+                title: 'エクスポート失敗',
                 description: ({integrationName}: {integrationName: string}) =>
-                    `These reports failed to export to ${integrationName} before its latest successful sync. Choose the reports to export again.`,
-                lookbackLabel: 'Failed in the last',
-                reportDetails: ({date, errorMessage}: {date: string; errorMessage?: string}) => (errorMessage ? `Failed ${date} · ${errorMessage}` : `Failed ${date}`),
+                    `これらのレポートは、直近の正常な同期が行われる前に ${integrationName} へのエクスポートに失敗しました。再度エクスポートするレポートを選択してください。`,
+                lookbackLabel: '過去に失敗しました',
+                reportDetails: ({date, errorMessage}: {date: string; errorMessage?: string}) => (errorMessage ? `失敗しました ${date} · ${errorMessage}` : `${date} に失敗しました`),
                 exportReports: ({count}: {count: number}) => ({
-                    one: 'Export 1 report',
-                    other: `Export ${count} reports`,
+                    one: '1件のレポートをエクスポート',
+                    other: `${count} 件のレポートをエクスポート`,
                 }),
-                emptyState: 'No reports failed to export in this period.',
+                emptyState: 'この期間にエクスポートに失敗したレポートはありませんでした。',
                 viewAllInReports: 'レポートですべて表示',
             },
             qboConnectionExpired: ({date}: {date: string}) => `QuickBooks Online との接続は ${date} に期限切れになりました。`,
