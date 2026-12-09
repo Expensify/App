@@ -10,6 +10,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {isMobile} from '@libs/Browser';
 
+import formSpacingStyles from '@styles/formSpacing';
+
 import CONST from '@src/CONST';
 
 import type {ComponentRef, ReactElement, ReactNode} from 'react';
@@ -193,7 +195,7 @@ function BasePickerImpl({
                     </Text>
                 )}
                 <Text numberOfLines={1}>{value as ReactNode}</Text>
-                {!!hintText && <Text style={[styles.textLabel, styles.colorMuted, styles.mt2]}>{hintText}</Text>}
+                {!!hintText && <Text style={[styles.textLabel, styles.colorMuted, formSpacingStyles.fieldHelpMessage]}>{hintText}</Text>}
             </View>
         );
     }
@@ -262,8 +264,11 @@ function BasePickerImpl({
                     scrollViewContentOffsetY={context?.contentOffsetY}
                 />
             </View>
-            <FormHelpMessage message={errorText} />
-            {!!hintText && <Text style={[styles.textLabel, styles.colorMuted, styles.mt2]}>{hintText}</Text>}
+            <FormHelpMessage
+                message={errorText}
+                style={formSpacingStyles.fieldHelpMessage}
+            />
+            {!!hintText && <Text style={[styles.textLabel, styles.colorMuted, formSpacingStyles.fieldHelpMessage]}>{hintText}</Text>}
         </>
     );
 }

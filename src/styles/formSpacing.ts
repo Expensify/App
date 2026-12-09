@@ -1,7 +1,8 @@
 /**
  * Vertical spacing for forms, agreed with design in https://github.com/Expensify/App/issues/109125. The numbers are the
- * single source of truth, and the shared form components (`FormHeader`, `FormFields`, `FormSection`) read the styles
- * derived from them, so a form doesn't write margin helpers and a change to the form rhythm happens in this one file.
+ * single source of truth. The shared form components (`FormHeader`, `FormFields`, `FormSection`) and the field components
+ * that render their own hint (`BaseTextInput`, `BasePicker`, `DropdownFieldRow`) read the styles derived from them, so a
+ * form doesn't write margin helpers and a change to the form rhythm happens in this one file.
  */
 
 const formSpacing = {
@@ -14,7 +15,10 @@ const formSpacing = {
      */
     pushRowOverlap: 8,
 
-    /** From a field to the hint or error message under it. The field components read it, not the forms */
+    /**
+     * From a field to the hint or error message under it. Text inputs, pickers and dropdown fields place their own message,
+     * so a field and its message end where the text ends and the next field follows after `fieldGap`
+     */
     hintGap: 8,
 
     /** From a form title to the description under it */
@@ -42,6 +46,7 @@ const formSpacing = {
 const formSpacingStyles = {
     fieldGap: {gap: formSpacing.fieldGap},
     pushRow: {marginVertical: -formSpacing.pushRowOverlap},
+    fieldHelpMessage: {marginTop: formSpacing.hintGap, marginBottom: 0},
     header: {gap: formSpacing.titleToDescriptionGap, marginBottom: formSpacing.headerToFieldsGap},
     // A section is a chunk, so the field gap separates it from the fields above before the divider's own gap starts.
     // The first section has no divider and its label starts at the top, so the label's top gap also goes on the divider
