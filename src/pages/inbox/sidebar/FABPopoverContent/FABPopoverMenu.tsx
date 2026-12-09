@@ -89,8 +89,9 @@ function FABPopoverMenu({
         menuPaddingTopStyle = styles.pt3;
         menuPaddingBottom = variables.flatNavigationBarCreateMenuPaddingVertical;
     }
+    // Only the bottom docked menu reaches the bottom edge of the screen. The floating one sits above the button that opens it.
     const bottomSafeAreaPaddingStyle = useBottomSafeSafeAreaPaddingStyle({
-        addBottomSafeAreaPadding: true,
+        addBottomSafeAreaPadding: shouldUseNarrowLayout,
         style: menuPaddingTopStyle,
         additionalPaddingBottom: menuPaddingBottom,
     });
@@ -134,7 +135,7 @@ function FABPopoverMenu({
         onClose();
     };
 
-    const onItemPress = (onSelected: () => void, options?: {shouldCallAfterModalHide?: boolean}) => {
+    const onItemPress = (onSelected: () => void | Promise<void>, options?: {shouldCallAfterModalHide?: boolean}) => {
         onClose();
         if (options?.shouldCallAfterModalHide && !isSafari()) {
             close(() => {

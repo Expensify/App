@@ -140,5 +140,10 @@ function isQAServerActive(): boolean {
     return getCurrentActiveServerState().activeServer === CONST.SERVER.QA;
 }
 
+/** Whether a session from one server works on the other. QA is the only server with its own database. */
+function doServersShareDatabase(server1: Server, server2: Server): boolean {
+    return (server1 === CONST.SERVER.QA) === (server2 === CONST.SERVER.QA);
+}
+
 export type {ActiveServerState, Server};
-export {getApiRoot, getCommandURL, isQAServerActive, isUsingNonProductionAPI, resolveActiveServer};
+export {doServersShareDatabase, getApiRoot, getCommandURL, isQAServerActive, isUsingNonProductionAPI, resolveActiveServer};

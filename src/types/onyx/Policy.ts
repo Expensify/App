@@ -2155,6 +2155,9 @@ type DualEntryExport = {
 
     /** Accounting method used during export. */
     accountingMethod: ValueOf<typeof COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD>;
+
+    /** Whether missing submitter vendors are automatically created in DualEntry during export. */
+    autoCreateVendor: boolean;
 };
 
 /** Offline feedback key for card program account */
@@ -2174,6 +2177,29 @@ type DualEntryAutoSync = {
 
     /** Unique identifier of the automatic synchronization job. */
     jobID?: string | null;
+};
+
+/** Key the backend stores a UK/EU settlement stream under, made of the card program and the currency. */
+type DualEntrySettlementStreamKey = ValueOf<typeof CONST.DUALENTRY_SETTLEMENT_STREAM>;
+
+/** Currency a UK/EU settlement stream settles in. */
+type DualEntrySettlementStreamCurrency = keyof typeof CONST.DUALENTRY_SETTLEMENT_STREAM;
+
+/** The two account settings of a settlement stream that an admin picks from the DualEntry accounts. */
+type DualEntrySettlementStreamAccountSetting = typeof CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID | typeof CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID;
+
+/**
+ * Settings of one UK/EU Expensify Card settlement stream in DualEntry.
+ */
+type DualEntrySettlementStream = {
+    /** Whether the stream's settlements are synced. The backend only accepts true once both accounts are selected. */
+    enabled?: boolean;
+
+    /** Bank account the stream's settlements are paid from. It must be in the stream's currency. */
+    bankAccountID?: string;
+
+    /** Account that tracks the Expensify Card balance the stream's settlements clear. It must be in the stream's currency. */
+    cardAccountID?: string;
 };
 
 /**
@@ -2200,7 +2226,13 @@ type DualEntrySync = {
 
     /** Bank account used for travel billing settlements. */
     travelInvoicingSettlementsBankAccountID: string;
+
+    /** UK/EU Expensify Card settlement streams. US settlements use syncExpensifyCardSettlements and settlementsBankAccountID. */
+    settlementStreams?: Partial<Record<DualEntrySettlementStreamKey, DualEntrySettlementStream>>;
 };
+
+/** Offline feedback key for one setting of a settlement stream */
+type DualEntrySettlementStreamOfflineFeedbackKey = `${typeof CONST.DUALENTRY_CONFIG.SETTLEMENT_STREAM_PREFIX}${DualEntrySettlementStreamKey}_${keyof DualEntrySettlementStream}`;
 
 /**
  * Connection config for DualEntry.
@@ -2233,7 +2265,11 @@ type DualEntryConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Collection of form field errors  */
         errorFields?: OnyxCommon.ErrorFields;
     },
-    DualEntryCodingOfflineFeedbackKeys | DualEntryExportOfflineFeedbackKeys | keyof DualEntryAutoSync | keyof DualEntrySync
+    | DualEntryCodingOfflineFeedbackKeys
+    | DualEntryExportOfflineFeedbackKeys
+    | keyof DualEntryAutoSync
+    | keyof Omit<DualEntrySync, 'settlementStreams'>
+    | DualEntrySettlementStreamOfflineFeedbackKey
 >;
 
 /**
@@ -3718,6 +3754,106 @@ type OdooConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
     typeof CONST.ODOO_CONFIG.SUBSIDIARY_ID | typeof CONST.ODOO_CONFIG.ENABLE_NEW_CATEGORIES | typeof CONST.ODOO_CONFIG.SYNC_TAX_RATES | OdooCodingFieldMappingsOfflineFeedbackKey
 >;
 
+/**
+ * The COUNT workspace the connection is authorized for. A COUNT sign-in covers exactly one COUNT workspace.
+ */
+type CountWorkspace = {
+    id: string;
+
+    name: string;
+
+    /** ISO 4217 code of the currency the COUNT workspace operates in. */
+    currency: string;
+
+    country: string;
+};
+
+/**
+ * Chart of accounts entry retrieved from COUNT.
+ */
+type CountAccount = {
+    id: string;
+
+    name: string;
+};
+
+/**
+ * Vendor retrieved from COUNT.
+ */
+type CountVendor = {
+    id: string;
+
+    name: string;
+};
+
+/**
+ * A COUNT tag group, which admins can import as an Expensify tag list.
+ */
+type CountTagGroup = {
+    id: string;
+
+    name: string;
+};
+
+/**
+ * Connection data retrieved from COUNT.
+ */
+type CountConnectionData = {
+    workspace?: CountWorkspace;
+
+    accounts?: CountAccount[];
+
+    vendors?: CountVendor[];
+
+    tagGroups?: CountTagGroup[];
+};
+
+/**
+ * How a COUNT tag group imports into Expensify.
+ */
+type CountMappingValue = ValueOf<typeof CONST.COUNT_MAPPING_VALUE>;
+
+/**
+ * Coding configuration used when importing data from COUNT.
+ */
+type CountCoding = {
+    /** How each COUNT tag group imports into Expensify, keyed by tag group ID. */
+    fieldMappings?: Record<string, CountMappingValue>;
+};
+
+/** Offline feedback key for a tag group's field mapping */
+type CountCodingFieldMappingsOfflineFeedbackKey = `${typeof CONST.COUNT_CONFIG.FIELD_MAPPING_PREFIX}${string}`;
+
+/**
+ * Automatic synchronization settings for COUNT.
+ */
+type CountAutoSync = {
+    enabled: boolean;
+};
+
+/**
+ * Connection config for COUNT. Credentials stay on the server.
+ */
+type CountConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
+    {
+        isConfigured: boolean;
+
+        /** Whether accounts newly created in COUNT are enabled as categories when they're imported */
+        enableNewCategories: boolean;
+
+        coding?: CountCoding;
+
+        /** Auto-sync settings, which the Advanced page adds in a later release */
+        autoSync?: CountAutoSync;
+
+        /** Collection of errors coming from BE */
+        errors?: OnyxCommon.Errors;
+
+        errorFields?: OnyxCommon.ErrorFields;
+    },
+    CountCodingFieldMappingsOfflineFeedbackKey
+>;
+
 /** State of integration connection */
 type Connection<ConnectionData, ConnectionConfig, TLastSync extends ConnectionLastSync = ConnectionLastSync> = {
     lastSync?: TLastSync;
@@ -3767,6 +3903,9 @@ type Connections = {
     [CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: Connection<BusinessCentralConnectionData, BusinessCentralConnectionsConfig>;
 
     [CONST.POLICY.CONNECTIONS.NAME.ODOO]: Connection<OdooConnectionData, OdooConnectionsConfig>;
+
+    /** COUNT integration connection */
+    [CONST.POLICY.CONNECTIONS.NAME.COUNT]: Connection<CountConnectionData, CountConnectionsConfig>;
 
     /** Gusto integration connection */
     [CONST.POLICY.CONNECTIONS.NAME.GUSTO]: Connection<GustoConnectionData, GustoConnectionConfig>;
@@ -4678,6 +4817,12 @@ export type {
     DualEntryExportDate,
     DualEntryVendor,
     DualEntryAccount,
+    DualEntryConnectionData,
+    DualEntrySettlementStream,
+    DualEntrySettlementStreamAccountSetting,
+    DualEntrySettlementStreamCurrency,
+    DualEntrySettlementStreamKey,
+    DualEntrySettlementStreamOfflineFeedbackKey,
     DualEntryExport,
     DualEntryAutoSync,
     DualEntrySync,
@@ -4706,6 +4851,8 @@ export type {
     BusinessCentralSync,
     BusinessCentralBankAccountSettingName,
     BusinessCentralCodingOfflineFeedbackKeys,
+    CountConnectionsConfig,
+    CountMappingValue,
 };
 
 /**

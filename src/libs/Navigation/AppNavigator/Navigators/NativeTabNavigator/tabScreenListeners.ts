@@ -4,7 +4,7 @@ import ROUTE_TO_NAVIGATION_TAB from '@components/Navigation/NavigationTabBar/ROU
 
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import getFocusedLeafScreenName from '@libs/Navigation/helpers/getFocusedLeafScreenName';
-import {startNavigateToInboxTabSpan, startNavigateToReportsTabSpans} from '@libs/telemetry/startTabNavigationSpans';
+import {startNavigateToInboxTabSpan, startNavigateToInsightsTabSpan, startNavigateToReportsTabSpans} from '@libs/telemetry/startTabNavigationSpans';
 
 import SCREENS from '@src/SCREENS';
 import type {Session} from '@src/types/onyx';
@@ -37,7 +37,7 @@ function isInboxTabAtChatList(inboxRoute: TabRoute | undefined) {
 const NAVIGATION_TAB_PRESS_HANDLERS: Partial<Record<NavigationTab, (route: TabRoute, session: OnyxEntry<Session>) => void>> = {
     [NAVIGATION_TABS.INBOX]: (route) => (isInboxTabAtChatList(route) ? startNavigateToInboxTabSpan({isWideLayout: false}) : navigateToInboxTab()),
     [NAVIGATION_TABS.SEARCH]: (route, session) => interceptAnonymousUser(startNavigateToReportsTabSpans, session),
-    [NAVIGATION_TABS.INSIGHTS]: (route, session) => interceptAnonymousUser(() => {}, session),
+    [NAVIGATION_TABS.INSIGHTS]: (route, session) => interceptAnonymousUser(startNavigateToInsightsTabSpan, session),
     [NAVIGATION_TABS.SETTINGS]: (route, session) => interceptAnonymousUser(() => {}, session),
 };
 
