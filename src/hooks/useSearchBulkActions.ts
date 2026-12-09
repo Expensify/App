@@ -1826,7 +1826,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             const policyExpenseChatReportActions = getAllPolicyExpenseChatReportActions(allReports, allReportActions);
             // Group once so each selected item doesn't scan every transaction in Onyx.
             const onyxTransactionsByReportID = getTransactionsByReportID(allTransactions ?? {});
-            // Selected expenses can share an IOU report, and Auth rejects a second move of the same report.
+            // Selected expenses can share an IOU report, and a report can only move once.
             const movedIOUReportIDs = new Set<string>();
             for (const item of bulkPaySelectedOptions) {
                 const itemPolicyID = item.policyID;

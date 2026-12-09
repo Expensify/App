@@ -1117,7 +1117,7 @@ describe('DistanceRequestUtils', () => {
             // When selecting the rate for the policy change
             const result = DistanceRequestUtils.getRateForPolicyChange({transaction: buildTransaction(), policy, currentRate: {...currentRate, currency: 'CAD'}});
 
-            // Then the 70 CAD fallback isn't equivalent, because the expense is priced in USD and Auth reprices it
+            // Then the 70 CAD fallback isn't equivalent, because the expense is priced in USD
             expect(result).toMatchObject({rate: {customUnitRateID: 'DEFAULT_RATE_ID'}, isMatchingRate: false, isEquivalentRate: false});
         });
 

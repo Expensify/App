@@ -445,7 +445,7 @@ describe('useSearchBulkActions - Pay option', () => {
             await getPayOptionFromResult(result.current.headerButtonsOptions)?.onSelected?.();
         });
 
-        // Then the report moves once, because Auth rejects a second move and its rollback would undo the first
+        // Then the report moves once, because a second move fails and its rollback would undo the first
         expect(moveIOUReportToPolicy).toHaveBeenCalledTimes(1);
     });
 
