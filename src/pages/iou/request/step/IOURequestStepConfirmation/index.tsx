@@ -753,7 +753,7 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
                             shouldSkipFocusAfterTransition
                         >
                             {hasMultipleTransactions ? (
-                                <>
+                                <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap2]}>
                                     <ThreeDotsMenu
                                         shouldSelfPosition
                                         anchorAlignment={{horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT, vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP}}
@@ -796,7 +796,7 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
                                         previousAccessibilityLabel={translate('common.previousExpense')}
                                         nextAccessibilityLabel={translate('common.nextExpense')}
                                     />
-                                </>
+                                </View>
                             ) : null}
                         </HeaderWithBackButton>
                     )}
