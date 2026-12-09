@@ -7444,6 +7444,25 @@ const dynamicStyles = (theme: ThemeColors) =>
             } satisfies TextStyle;
         },
 
+        /** The part of the screen the More menu covers: everything above the bar, laid over the floating buttons. */
+        moreMenuArea: (bottom: number) =>
+            ({
+                ...StyleSheet.absoluteFill,
+                bottom,
+                zIndex: variables.moreMenuAreaZIndex,
+                justifyContent: 'flex-end',
+            }) satisfies ViewStyle,
+
+        moreMenuCard: (bottomOffset: number, leftInset: number, rightInset: number) =>
+            ({
+                marginLeft: Math.max(variables.floatingTabBarHorizontalInset, leftInset),
+                marginRight: Math.max(variables.floatingTabBarHorizontalInset, rightInset),
+                marginBottom: bottomOffset + variables.moreMenuCardGap,
+                borderRadius: variables.componentBorderRadiusCard,
+                backgroundColor: theme.componentBG,
+                boxShadow: theme.shadow,
+            }) satisfies ViewStyle,
+
         statusIndicatorColor: (backgroundColor: string = theme.danger) =>
             ({
                 backgroundColor,

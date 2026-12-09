@@ -236,6 +236,7 @@ const SENTRY_LABEL = {
             INSIGHTS: 'NavigationTabBar-MoreMenu-Insights',
             WORKSPACES: 'NavigationTabBar-MoreMenu-Workspaces',
         },
+        MORE_MENU_BACKDROP: 'NavigationTabBar-MoreMenuBackdrop',
         FLAT_NAV_SECTION: {
             EXPENSES: 'NavigationTabBar-FlatNavSection-Expenses',
             REPORTS: 'NavigationTabBar-FlatNavSection-Reports',
