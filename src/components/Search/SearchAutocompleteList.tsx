@@ -353,6 +353,7 @@ function SearchAutocompleteList({
         const options = getSearchOptions({
             dateFnsLocale,
             convertToDisplayString,
+            convertToDisplayStringWithoutCurrency,
             options: {
                 reports: listOptions.reports.filter((option) => reportIDs.has(option.reportID)),
                 personalDetails: [],

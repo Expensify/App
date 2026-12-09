@@ -6,6 +6,7 @@ import type {SearchKey} from '@libs/SearchKeyUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchSuggestionUtils';
 
 import type CONST from '@src/CONST';
+import type {TranslationPaths} from '@src/languages/types';
 import type {Report, ReportAction, SearchResults, Transaction, TransactionViolation} from '@src/types/onyx';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 import type IconAsset from '@src/types/utils/IconAsset';
@@ -187,6 +188,12 @@ type BulkPaySelectionData = {
 
 type SortOrder = ValueOf<typeof CONST.SEARCH.SORT_ORDER>;
 type SearchColumnType = ValueOf<typeof CONST.SEARCH.TABLE_COLUMNS>;
+
+/** A row child that isn't a data column: the selection checkbox before the columns, or the arrow after them. */
+type SearchTableRowSlot = ValueOf<typeof CONST.SEARCH.TABLE_ROW_SLOTS>;
+
+/** Everything a Search table row lays out in order, so the table can be sized to exactly what its rows render. */
+type SearchTableColumn = SearchColumnType | SearchTableRowSlot;
 type SearchSortBy = SearchColumnType | ValueOf<typeof CONST.SEARCH.SORT_BY_COLUMNS>;
 type ExpenseSearchStatus = ValueOf<typeof CONST.SEARCH.STATUS.EXPENSE>;
 type ExpenseReportSearchStatus = ValueOf<typeof CONST.SEARCH.STATUS.EXPENSE_REPORT>;
@@ -205,6 +212,16 @@ type SearchChartCountDimension = ValueOf<typeof CONST.SEARCH.CHART_COUNT_DIMENSI
 // PieChart is not implemented so we exclude it here to prevent TypeScript errors in `SearchChartView.tsx`.
 type ChartView = Exclude<SearchView, 'table'>;
 type TableColumnSize = ValueOf<typeof CONST.SEARCH.TABLE_COLUMN_SIZES>;
+
+/** A table column's heading: its label or icon, and how it sorts. */
+type SearchColumnConfig = {
+    columnName: SearchColumnType;
+    translationKey: TranslationPaths | undefined;
+    icon?: IconAsset;
+    isColumnSortable: boolean;
+    sortColumnName?: SearchSortBy;
+    canEdit?: boolean;
+};
 type SearchDatePreset = ValueOf<typeof CONST.SEARCH.DATE_PRESETS>;
 type SearchWithdrawalType = ValueOf<typeof CONST.SEARCH.WITHDRAWAL_TYPE>;
 type SearchWithdrawalStatus = Array<ValueOf<typeof CONST.SEARCH.SETTLEMENT_STATUS>>;
@@ -576,6 +593,8 @@ export type {
     SelectedTransactionInfo,
     SelectedTransactions,
     SearchColumnType,
+    SearchTableColumn,
+    SearchTableRowSlot,
     SearchSortBy,
     SearchDateFilterKeys,
     SearchDateKey,
@@ -616,6 +635,7 @@ export type {
     SearchAutocompleteQueryRange,
     SearchParams,
     TableColumnSize,
+    SearchColumnConfig,
     SearchGroupBy,
     SearchView,
     SearchFooterCount,
