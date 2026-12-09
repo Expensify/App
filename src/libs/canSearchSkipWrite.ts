@@ -7,7 +7,7 @@ import {WRITE_COMMANDS} from './API/types';
 
 // None of them changes on the server what an expense search returns.
 // Attachments are left out, because a file in an expense's thread makes that expense match has:attachment.
-const EXPENSE_SEARCH_SKIPPABLE_WRITES = new Set<WriteCommand>([
+const EXPENSE_SEARCH_SKIPPABLE_WRITES: ReadonlySet<string> = new Set<WriteCommand>([
     WRITE_COMMANDS.READ_NEWEST_ACTION,
     WRITE_COMMANDS.ADD_COMMENT,
     WRITE_COMMANDS.ADD_EMOJI_REACTION,
@@ -19,7 +19,7 @@ function canSearchSkipWrite(searchType: SearchDataTypes, command: string): boole
     if (searchType !== CONST.SEARCH.DATA_TYPES.EXPENSE) {
         return false;
     }
-    return EXPENSE_SEARCH_SKIPPABLE_WRITES.has(command as WriteCommand);
+    return EXPENSE_SEARCH_SKIPPABLE_WRITES.has(command);
 }
 
 export default canSearchSkipWrite;
