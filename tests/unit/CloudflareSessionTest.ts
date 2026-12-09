@@ -563,6 +563,21 @@ describe('exchangeCodeForCloudflareSession', () => {
     });
 });
 
+describe('isSessionNearExpiry', () => {
+    it.each([
+        {when: 'with less than a minute left', expiresIn: 30_000, isNearExpiry: true},
+        {when: 'already expired', expiresIn: -1_000, isNearExpiry: true},
+        {when: 'with more than a minute left', expiresIn: 5 * 60_000, isNearExpiry: false},
+    ])('is $isNearExpiry for a session $when', ({expiresIn, isNearExpiry}) => {
+        // Given a session expiring at this point
+        const session = {...SESSION_A, expiresAt: Date.now() + expiresIn};
+
+        // When the caller checks whether to renew before sending
+        // Then a session inside the last minute counts as near expiry, so it is renewed before a request can carry a dead token
+        expect(SessionActions.isSessionNearExpiry(session)).toBe(isNearExpiry);
+    });
+});
+
 describe('web session storage', () => {
     it('never subscribes to the Onyx session key on web', () => {
         // Given a build with QA auth configured

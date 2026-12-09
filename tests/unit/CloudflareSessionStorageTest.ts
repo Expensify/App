@@ -125,6 +125,19 @@ describe('CloudflareSessionStorage on web', () => {
         expect(JSON.stringify(mockLogAlert.mock.calls)).not.toContain('oauth:');
     });
 
+    it('alerts and reads no session when the browser provides no storage', () => {
+        // Given a browser with no `localStorage` at all
+        Object.defineProperty(window, 'localStorage', {value: undefined, writable: true, configurable: true});
+
+        // When a session is saved
+        expect(() => saveCloudflareSession(SESSION)).not.toThrow();
+
+        // Then the lost save still writes an alert, the read counts as no session, and the removal gives up quietly
+        expect(mockLogAlert).toHaveBeenCalledWith(expect.any(String), {message: 'Local storage is unavailable'});
+        expect(readCloudflareSession()).toBeNull();
+        expect(() => removeCloudflareSession()).not.toThrow();
+    });
+
     it('removes the session', () => {
         // Given a saved session
         saveCloudflareSession(SESSION);
