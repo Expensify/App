@@ -109,7 +109,7 @@ function useSearchListViewState({data, listData = data, isMobileSelectionModeEna
         listRef.current.scrollToIndex({index, animated, viewOffset: shouldScrollMainHeader ? 0 : -contentHeaderHeight});
     };
 
-    useScrollRestoration(listRef);
+    useScrollRestoration(listRef, data.length);
 
     // Lets a fling that hides the scroll-away header carry on into the rows (see SearchListScrollLockContext).
     useRegisterSearchListScroller({
