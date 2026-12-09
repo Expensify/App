@@ -149,7 +149,7 @@ type RecentlyAddedData = {
  * fall back to the snapshot and reappear as a live expense. Deleted IDs are therefore remembered and suppressed
  * until the snapshot stops listing them.
  */
-/** The search behind Recently added: every expense the user created, newest first. Other Home slots read its snapshot too. */
+/** The search behind Recently added: every expense the user created, newest first. */
 function buildRecentlyAddedQueryJSON(accountID: number) {
     const query = buildQueryStringFromFilterFormValues({
         type: CONST.SEARCH.DATA_TYPES.EXPENSE,

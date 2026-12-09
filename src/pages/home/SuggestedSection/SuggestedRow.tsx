@@ -28,7 +28,6 @@ type SuggestedRowProps = {
     item: SuggestedItem;
 };
 
-/** One suggestion: the user's own data as the title, what they gain below it, and a button to act on it. */
 function SuggestedRow({item}: SuggestedRowProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
