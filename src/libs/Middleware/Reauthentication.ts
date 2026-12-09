@@ -91,7 +91,6 @@ function retryReauthenticate(authTokenAtFlowStart: string | null, commandName?: 
                     }
                 }
 
-                // The next session starts with no give-ups counted against it.
                 consecutiveNetworkGiveUps = 0;
                 trackAuthenticationError(error, {
                     errorType: 'retries_exhausted',
