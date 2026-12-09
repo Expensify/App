@@ -12891,6 +12891,7 @@ describe('planDistanceRequest and commitDistanceRequest', () => {
         recentWaypoints: Awaited<ReturnType<typeof getOnyxValue<typeof ONYXKEYS.NVP_RECENT_WAYPOINTS>>> = [],
     ): CreateDistanceRequestInformation {
         return {
+            existingTransactionDraft: undefined,
             personalDetailsByLogins: distanceMockPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -13019,6 +13020,33 @@ describe('planDistanceRequest and commitDistanceRequest', () => {
         // Then the request carries the parsed comment while the caller keeps what the user typed, so the same information can be planned again
         expect(plan.parameters.comment).toBe(getParsedComment('**Client visit**'));
         expect(distanceRequestInformation.transactionParams.comment).toBe('**Client visit**');
+    });
+
+    it('merges the distance draft transaction into the optimistic transaction of a split distance request', async () => {
+        // Given a split distance request and a distance draft transaction
+        const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];
+        const existingTransactionDraft: Transaction = {
+            transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
+            reportID: '123',
+            amount: 1000,
+            currency: CONST.CURRENCY.USD,
+            created: '',
+            merchant: '',
+            comment: {},
+            iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
+        };
+
+        // When the split distance request is planned with that draft
+        const plan = planDistanceRequest({
+            ...getDefaultDistanceRequestParams({reportID: '123'}, {amount: 1000}, recentWaypoints),
+            iouType: CONST.IOU.TYPE.SPLIT,
+            existingTransactionDraft,
+        });
+
+        // Then the optimistic split transaction is a distance request with its waypoints pending
+        const splitTransactionUpdate = plan.onyxData.optimisticData?.find((update) => update.key === `${ONYXKEYS.COLLECTION.TRANSACTION}${plan.parameters.transactionID}`);
+        expect(splitTransactionUpdate?.value).toHaveProperty('iouRequestType', CONST.IOU.REQUEST_TYPE.DISTANCE);
+        expect(splitTransactionUpdate?.value).toHaveProperty(['pendingFields', 'waypoints'], CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
     });
 
     it('does not trigger notifyNewAction when creating distance request in an expense report', async () => {
@@ -13392,7 +13420,7 @@ describe('planDistanceRequest and commitDistanceRequest', () => {
 
     it('keeps the selected rate on the optimistic transaction for a split distance request', async () => {
         const customUnitRateID = 'splitDistanceRate';
-        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`, {
+        const existingTransactionDraft: Transaction = {
             transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
             reportID: CONST.REPORT.SPLIT_REPORT_ID,
             amount: 3000,
@@ -13401,13 +13429,13 @@ describe('planDistanceRequest and commitDistanceRequest', () => {
             merchant: '',
             iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
             comment: {customUnit: {customUnitRateID, quantity: 30, name: CONST.CUSTOM_UNITS.NAME_DISTANCE}},
-        });
-        await waitForBatchedUpdates();
+        };
         const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];
 
         const result = planAndCommitDistanceRequest({
             ...getDefaultDistanceRequestParams(undefined, {amount: 3000, distance: 30, customUnitRateID}, recentWaypoints),
             iouType: CONST.IOU.TYPE.SPLIT,
+            existingTransactionDraft,
             participants: [
                 {accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL},
                 {accountID: VIT_ACCOUNT_ID, login: VIT_EMAIL},
@@ -14029,6 +14057,7 @@ describe('resolveOptimisticSplitChatReportID', () => {
         expect(chatReportID).toBe(optimisticSplitChatReportID);
 
         splitBillAndOpenReport({
+            existingTransactionDraft: undefined,
             personalDetailsByLogins: mockPersonalDetailsByLogins,
             isVendorMatchingBetaEnabled: false,
             participants,
@@ -14057,6 +14086,61 @@ describe('resolveOptimisticSplitChatReportID', () => {
 
         const splitChatReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${optimisticSplitChatReportID}`);
         expect(splitChatReport?.reportID).toBe(optimisticSplitChatReportID);
+    });
+});
+
+describe('splitBillAndOpenReport', () => {
+    it('merges the distance draft transaction into the optimistic split transaction', async () => {
+        // Given a workspace expense chat and a distance draft split transaction
+        const workspaceReportID = '1';
+        const transactionAmount = 100;
+        const draftTransaction = {
+            amount: transactionAmount,
+            currency: CONST.CURRENCY.USD,
+            merchant: 'test',
+            created: '',
+            iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
+            splitShares: {
+                [workspaceReportID]: {amount: 100},
+            },
+        };
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${workspaceReportID}`, {reportID: workspaceReportID, isOwnPolicyExpenseChat: true});
+
+        // When the split is created with that draft
+        splitBillAndOpenReport({
+            existingTransactionDraft: {
+                ...draftTransaction,
+                transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
+                reportID: workspaceReportID,
+                comment: {},
+            },
+            personalDetailsByLogins: mockPersonalDetailsByLogins,
+            isVendorMatchingBetaEnabled: false,
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
+            participants: [{reportID: workspaceReportID}],
+            currentUserLogin: RORY_EMAIL,
+            currentUserAccountID: RORY_ACCOUNT_ID,
+            existingSplitChatReportID: workspaceReportID,
+            ...draftTransaction,
+            comment: '',
+            isASAPSubmitBetaEnabled: false,
+            transactionViolations: {},
+            quickAction: undefined,
+            policyRecentlyUsedCurrencies: [],
+            policyRecentlyUsedTags: undefined,
+            personalDetails: mockPersonalDetails,
+            delegateAccountID: undefined,
+            isTrackIntentUser: false,
+            formatPhoneNumber,
+            participantsPolicyTags: {},
+            rules: undefined,
+        });
+        await waitForBatchedUpdates();
+
+        // Then the optimistic split transaction keeps the draft's distance request type
+        const transactions = await getOnyxValue(ONYXKEYS.COLLECTION.TRANSACTION);
+        const optimisticTransaction = Object.values(transactions ?? {}).find((transaction) => transaction?.amount === -(transactionAmount / 2));
+        expect(optimisticTransaction?.iouRequestType).toBe(CONST.IOU.REQUEST_TYPE.DISTANCE);
     });
 });
 
