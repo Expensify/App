@@ -33,7 +33,6 @@ import {rejectExpenseReport} from '@userActions/IOU/RejectMoneyRequest';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import {currentCycleForwardedActorAccountIDsSelector, submitterAndLastForwardedActorEmailSelector} from '@src/selectors/RejectExpenseReport';
 import INPUT_IDS from '@src/types/form/ReportRejectForm';
@@ -146,31 +145,27 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
         if (!report) {
             return;
         }
-        rejectExpenseReport(
-            report,
-            targetAccountID,
-            values[INPUT_IDS.COMMENT],
-            currentUserPersonalDetails?.accountID,
-            currentUserPersonalDetails?.displayName,
-            currentUserPersonalDetails?.avatar,
-            isTrackIntentUser,
-            delegateAccountID,
-            rules,
-        );
+        const reject = () =>
+            rejectExpenseReport(
+                report,
+                targetAccountID,
+                values[INPUT_IDS.COMMENT],
+                currentUserPersonalDetails?.accountID,
+                currentUserPersonalDetails?.displayName,
+                currentUserPersonalDetails?.avatar,
+                isTrackIntentUser,
+                delegateAccountID,
+                rules,
+            );
 
-        // Rejecting a bill back to the start deletes it, so close the reject modal and leave the deleted bill screen.
+        // Rejecting a bill back to the start deletes it. Close the reject modal first, so the bill screen is focused
+        // when the bill is removed and ReportNavigateAwayHandler navigates away from it like from any deleted report.
         if (isBill && targetAccountID === submitterAccountID) {
-            Navigation.dismissModal({
-                afterTransition: () => {
-                    if (!Navigation.isActiveRoute(ROUTES.REPORT_WITH_ID.getRoute(report.reportID))) {
-                        return;
-                    }
-                    Navigation.goBack(ROUTES.INBOX);
-                },
-            });
+            Navigation.dismissModal({afterTransition: reject});
             return;
         }
 
+        reject();
         Navigation.goBack();
     };
 
