@@ -1,7 +1,6 @@
 import Button from '@components/Button';
 import Text from '@components/Text';
 
-import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -16,6 +15,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 
+import {accountIDSelector} from '@selectors/Session';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
@@ -34,13 +34,13 @@ type SubscriptionPlanCardActionButtonProps = {
 function SubscriptionPlanCardActionButton({subscriptionPlan, isFromComparisonModal, isSelected, closeComparisonModal}: SubscriptionPlanCardActionButtonProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
 
     const changePlan = async (planType: PersonalPolicyTypeExcludedProps) => {
         closeComparisonModal?.();
 
         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the Search snapshot redirection only applies inside a SearchScopeProvider, and this component is never rendered in one
-        const [policies, account, privateSubscription] = await Onyx.multiGet([ONYXKEYS.COLLECTION.POLICY, ONYXKEYS.ACCOUNT, ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION]);
+        const [policies, account, privateSubscription, session] = await Onyx.multiGet([ONYXKEYS.COLLECTION.POLICY, ONYXKEYS.ACCOUNT, ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION, ONYXKEYS.SESSION]);
+        const currentUserAccountID = accountIDSelector(session) ?? CONST.DEFAULT_NUMBER_ID;
         const ownerPolicies = getOwnedPaidPolicies(policies, currentUserAccountID);
 
         // If user has no policies, return.

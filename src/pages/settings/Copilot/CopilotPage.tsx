@@ -52,6 +52,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {ComponentRef, RefObject} from 'react';
 import type {GestureResponderEvent} from 'react-native';
 
+import {emailSelector} from '@selectors/Session';
 import debounce from 'lodash/debounce';
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {Dimensions, View} from 'react-native';
@@ -92,7 +93,7 @@ function CopilotPage() {
     const [account] = useOnyx(ONYXKEYS.ACCOUNT, {selector: accountDelegationSelector});
     const isAgentAccount = useIsAgentAccount();
     const actingDelegateEmail = account?.delegatedAccess?.delegate?.toLowerCase();
-    const [session] = useOnyx(ONYXKEYS.SESSION);
+    const [sessionEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const isUserValidated = account?.validated;
     const delegateButtonRef = useRef<HTMLDivElement | null>(null);
     const switchToDelegator = useSwitchToDelegator();
@@ -308,7 +309,7 @@ function CopilotPage() {
         const connectError = getLatestError(errorFields?.connect?.[email]);
         const removeDelegatorError = getLatestError(errorFields?.removeDelegator?.[email]);
         const error = getLatestError({...connectError, ...removeDelegatorError});
-        const isCurrentUser = email === session?.email;
+        const isCurrentUser = email === sessionEmail;
         const isPending = !!pendingAction;
         const {titleText, descriptionText} = getCopilotRowText(personalDetail?.displayName, email, formatPhoneNumber);
 
@@ -384,7 +385,7 @@ function CopilotPage() {
                             if (selectedDelegate?.email === account?.delegatedAccess?.delegate && isActingAsDelegate) {
                                 const [stashedCredentials = CONST.EMPTY_OBJECT, stashedSession] = await Onyx.multiGet([ONYXKEYS.STASHED_CREDENTIALS, ONYXKEYS.STASHED_SESSION]);
                                 removeSelfAsDelegate({
-                                    delegatorEmail: session?.email ?? '',
+                                    delegatorEmail: sessionEmail ?? '',
                                     delegateEmail: selectedDelegate?.email ?? '',
                                     stashedCredentials,
                                     stashedSession,

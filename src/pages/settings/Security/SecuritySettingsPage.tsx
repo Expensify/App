@@ -9,7 +9,6 @@ import ScrollView from '@components/ScrollView';
 import Section from '@components/Section';
 
 import useConfirmModal from '@hooks/useConfirmModal';
-import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDocumentTitle from '@hooks/useDocumentTitle';
 import useIsAgentAccount from '@hooks/useIsAgentAccount';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -27,6 +26,7 @@ import {DISCONNECT_RESULT, disconnect, openSecuritySettingsPage} from '@libs/act
 import {clearDraftValues} from '@libs/actions/FormActions';
 import {getRuleBotEnforcedPolicy} from '@libs/AgentRulesUtils';
 import Navigation from '@libs/Navigation/Navigation';
+import {getPersonalDetail} from '@libs/PersonalDetailsStore';
 import {hasDeviceManagementError} from '@libs/UserUtils';
 
 import colors from '@styles/theme/colors';
@@ -70,7 +70,6 @@ function SecuritySettingsPage() {
     const [mfaCredentialIDs] = useOnyx(ONYXKEYS.ACCOUNT, {selector: mfaCredentialIDsSelector});
     const [hasDeviceManagementErrorValue] = useOnyx(ONYXKEYS.LOGINS, {selector: hasDeviceManagementError});
     const {isOffline} = useNetwork();
-    const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {getTwoFactorAuthRoute} = useTwoFactorAuthRoute();
     const {showConfirmModal} = useConfirmModal();
     const showRuleBotGuardModal = useRuleBotGuardModal();
@@ -136,11 +135,12 @@ function SecuritySettingsPage() {
                     showLockedAccountModal();
                     return;
                 }
-                const privateSubscription = await Onyx.get(ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION);
+                const [privateSubscription, session] = await Onyx.multiGet([ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION, ONYXKEYS.SESSION]);
+                const currentUserPersonalDetails = getPersonalDetail(session?.accountID);
                 if (privateSubscription?.type === CONST.SUBSCRIPTION.TYPE.INVOICING) {
                     Navigation.navigate(
                         ROUTES.SETTINGS_MERGE_ACCOUNTS_RESULT.getRoute(
-                            currentUserPersonalDetails.login ?? '',
+                            currentUserPersonalDetails?.login ?? '',
                             CONST.MERGE_ACCOUNT_RESULTS.ERR_INVOICING,
                             ROUTES.SETTINGS_SECURITY.getRoute(),
                         ),
@@ -218,6 +218,7 @@ function SecuritySettingsPage() {
                     ONYXKEYS.STASHED_SESSION,
                     ONYXKEYS.COLLECTION.POLICY,
                 ]);
+                const currentUserPersonalDetails = getPersonalDetail(session?.accountID);
                 const ruleBotEnforcedPolicy = getRuleBotEnforcedPolicy(session?.accountID, allPolicies);
                 if (ruleBotEnforcedPolicy) {
                     showRuleBotGuardModal('deleteAgent', ruleBotEnforcedPolicy.id);
@@ -238,7 +239,7 @@ function SecuritySettingsPage() {
                 // (which restores the owner's session and auth token), and only then delete the agent as the
                 // owner. Skip the delete unless the owner was restored with fresh tokens.
                 const agentAccountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
-                const agentLogin = currentUserPersonalDetails.login;
+                const agentLogin = currentUserPersonalDetails?.login;
                 const disconnectResult = await disconnect({
                     stashedCredentials,
                     stashedSession,

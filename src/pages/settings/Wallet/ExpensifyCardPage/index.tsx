@@ -90,6 +90,7 @@ import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {useFocusEffect} from '@react-navigation/native';
+import {isActingAsDelegateSelector} from '@selectors/Account';
 import React, {useCallback} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
@@ -120,7 +121,7 @@ function getLimitTypeTranslationKeys(limitType: ValueOf<typeof CONST.EXPENSIFY_C
 function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
     const {cardID} = route.params;
     const {convertToDisplayString} = useCurrencyListActions();
-    const [account] = useOnyx(ONYXKEYS.ACCOUNT);
+    const [isSignedInAsDelegate = false] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isActingAsDelegateSelector});
     const [isOfflinePINCountry] = useOnyx(ONYXKEYS.COUNTRY, {selector: isOfflinePINMarket});
     const cardList = useNonPersonalCardList();
     const [hasLoadedApp] = useOnyx(ONYXKEYS.HAS_LOADED_APP);
@@ -186,8 +187,6 @@ function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
     const {limitTitleKey} = getLimitTypeTranslationKeys(currentCard?.nameValuePairs?.limitType);
     const currentCardLimitTypeTranslationKey = getTranslationKeyForLimitType(currentCard?.nameValuePairs?.limitType);
     const remainingLimitHint = limitTitleKey ? translate(limitTitleKey, formattedAvailableSpendAmount) : undefined;
-
-    const isSignedInAsDelegate = !!account?.delegatedAccess?.delegate || false;
 
     const session = useSession();
     const isCardHolder = currentCard?.accountID === session?.accountID;
