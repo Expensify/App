@@ -16,7 +16,8 @@ const prepareRequestPayload: PrepareRequestPayload = (command, data) => {
         }
 
         validateFormDataParameter(command, key, value);
-        formData.append(key, value as string | Blob);
+        // FormData turns every value that is not a Blob into a string, so String() sends exactly what it sent before
+        formData.append(key, value instanceof Blob ? value : String(value));
     }
 
     return Promise.resolve(formData);

@@ -863,7 +863,7 @@ function getPolicyExpenseReportOption(
  * Note: We can't migrate this off of using logins because this is used to check if you're trying to start a chat with
  * yourself or a different user, and people won't be starting new chats via accountID usually.
  */
-function isCurrentUser(userDetails: PersonalDetails, loginList: OnyxEntry<Login>, currentUserEmail: string): boolean {
+function isCurrentUser(userDetails: Partial<PersonalDetails>, loginList: OnyxEntry<Login>, currentUserEmail: string): boolean {
     if (!userDetails) {
         return false;
     }
@@ -1035,7 +1035,8 @@ function processReport(
     }
 
     // Determine if this report should be mapped to a personal detail
-    const reportMapEntry = accountIDs.length <= 1 && isOneOnOneChat ? ([accountIDs.at(0), report] as [number, Report]) : undefined;
+    const firstAccountID = accountIDs.at(0);
+    const reportMapEntry: [number, Report] | undefined = accountIDs.length <= 1 && isOneOnOneChat && firstAccountID !== undefined ? [firstAccountID, report] : undefined;
 
     return {
         reportMapEntry,
@@ -1908,7 +1909,7 @@ function getUserToInviteOption({
     }
 
     const parsedPhoneNumber = parsePhoneNumber(appendCountryCode(Str.removeSMSDomain(searchValue), countryCode));
-    const isCurrentUserLogin = isCurrentUser({login: searchValue} as PersonalDetails, loginList, currentUserEmail);
+    const isCurrentUserLogin = isCurrentUser({login: searchValue}, loginList, currentUserEmail);
     const isInSelectedOption = selectedOptions.some((option) => 'login' in option && option.login === searchValue);
     const isValidEmail = Str.isValidEmail(searchValue) && !Str.isDomainEmail(searchValue) && !Str.endsWith(searchValue, CONST.SMS.DOMAIN);
     const isValidPhoneNumber = parsedPhoneNumber.possible && Str.isValidE164Phone(getPhoneNumberWithoutSpecialChars(parsedPhoneNumber.number?.input ?? ''));
@@ -2673,6 +2674,8 @@ function getValidOptions(
             recentReportOptions = recentReportOptions.filter((report) => !report.reportID || !reportIDsToExclude.has(report.reportID));
         }
     } else if (recentAttendees && recentAttendees?.length > 0) {
+        // Recent attendees are attendee options, not report options, but Options keeps one list type for both; splitting it would change every consumer of Options
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
         recentReportOptions = filterReports(recentAttendees as SearchOptionData[], searchTerms, translate) as Array<SearchOption<Report>>;
 
         // Only cap the recent attendees when there's no active search. During a search we surface every match, since

@@ -14,15 +14,27 @@ type GlobalWithIdleCallback = typeof globalThis & {
 
 const g = globalThis as GlobalWithIdleCallback;
 
+// requestIdleCallback hands out number handles, but setTimeout's handle type depends on the platform's typings,
+// so the fallback hands out its own numbers and keeps each one's timer here
+const fallbackTimers = new Map<number, ReturnType<typeof setTimeout>>();
+let lastFallbackHandle = 0;
+
 if (typeof g.requestIdleCallback !== 'function') {
     Object.defineProperty(g, 'requestIdleCallback', {
         value(callback: IdleRequestCallback): number {
-            return setTimeout(() => {
-                callback({
-                    didTimeout: false,
-                    timeRemaining: () => 0,
-                });
-            }, 1) as unknown as number;
+            lastFallbackHandle += 1;
+            const handle = lastFallbackHandle;
+            fallbackTimers.set(
+                handle,
+                setTimeout(() => {
+                    fallbackTimers.delete(handle);
+                    callback({
+                        didTimeout: false,
+                        timeRemaining: () => 0,
+                    });
+                }, 1),
+            );
+            return handle;
         },
         configurable: true,
         writable: true,
@@ -32,7 +44,8 @@ if (typeof g.requestIdleCallback !== 'function') {
 if (typeof g.cancelIdleCallback !== 'function') {
     Object.defineProperty(g, 'cancelIdleCallback', {
         value(handle: number) {
-            clearTimeout(handle as unknown as ReturnType<typeof setTimeout>);
+            clearTimeout(fallbackTimers.get(handle));
+            fallbackTimers.delete(handle);
         },
         configurable: true,
         writable: true,

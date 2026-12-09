@@ -1,5 +1,6 @@
 import type {ApiCommand} from '@libs/API/types';
 import Log from '@libs/Log';
+import {isRecord} from '@libs/ObjectUtils';
 import {mergeAndSortContinuousPages, mergePagesByIDOverlap} from '@libs/PaginationUtils';
 
 import CONST from '@src/CONST';
@@ -61,21 +62,12 @@ function registerPaginationConfig<TResourceKey extends OnyxCollectionKey, TPageK
     const pageSnapshot = Promise.withResolvers<void>();
     const readyPromise = Promise.all([resourceSnapshot.promise, pageSnapshot.promise, additionalReadyPromise]).then(() => undefined);
 
-    paginationConfigs.set(initialCommand, {
-        ...config,
-        readyPromise,
-        type: 'initial',
-    } as unknown as PaginationConfigMapValue);
-    paginationConfigs.set(previousCommand, {
-        ...config,
-        readyPromise,
-        type: 'previous',
-    } as unknown as PaginationConfigMapValue);
-    paginationConfigs.set(nextCommand, {
-        ...config,
-        readyPromise,
-        type: 'next',
-    } as unknown as PaginationConfigMapValue);
+    // One map holds the configs of every paginated resource, so each config's own resource and page types are dropped here
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- sortItems and getItemID take this config's resource type, and processResponse only passes them items of that same resource collection
+    const commonConfig = {...config, readyPromise} as unknown as Omit<PaginationConfigMapValue, 'type'>;
+    paginationConfigs.set(initialCommand, {...commonConfig, type: 'initial'});
+    paginationConfigs.set(previousCommand, {...commonConfig, type: 'previous'});
+    paginationConfigs.set(nextCommand, {...commonConfig, type: 'next'});
     Onyx.connectWithoutView<OnyxCollectionKey>({
         key: config.resourceCollectionKey,
         callback: (data) => {
@@ -110,8 +102,8 @@ function processResponse<TKey extends OnyxKey>(requestResponse: Promise<Response
         const pageKey = `${pageCollectionKey}${resourceID}` as const;
 
         // Create a new page based on the response
-        const pageData = response.onyxData.find((data) => data.key === resourceKey) as {value?: PaginatedResourceCollection} | undefined;
-        const pageItems: PaginatedResourceCollection = pageData?.value ?? {};
+        const pageValue = response.onyxData.find((data) => data.key === resourceKey)?.value;
+        const pageItems: PaginatedResourceCollection = isRecord(pageValue) ? pageValue : {};
         const sortedPageItems = sortItems(pageItems, resourceID);
         if (sortedPageItems.length === 0) {
             // Must have at least 1 action to create a page.
@@ -130,7 +122,8 @@ function processResponse<TKey extends OnyxKey>(requestResponse: Promise<Response
         }
 
         const resourceCollections = resources.get(resourceCollectionKey) ?? {};
-        const existingItems = (resourceCollections[resourceKey] ?? {}) as PaginatedResourceCollection;
+        const existingResource = resourceCollections[resourceKey];
+        const existingItems: PaginatedResourceCollection = isRecord(existingResource) ? existingResource : {};
         const allItems = fastMerge(existingItems, pageItems, true);
         const sortedAllItems = sortItems(allItems, resourceID);
 
