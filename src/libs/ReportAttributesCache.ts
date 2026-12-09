@@ -9,7 +9,7 @@
 import IntlStore from '@src/languages/IntlStore';
 import type {OnyxKey} from '@src/ONYXKEYS';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ReportAttributesDerivedValue} from '@src/types/onyx';
+import type {Report, ReportAttributesDerivedValue} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxStateView} from 'react-native-onyx';
@@ -32,6 +32,16 @@ let cachedValue: ReportAttributesDerivedValue | undefined;
 // The inputs the last compute threw on, so every other reader of the same state doesn't run it again.
 let failedDependencyValues: ReportAttributesDependencyValues | undefined;
 let loadedLocale: ReturnType<typeof IntlStore.getCurrentLocale>;
+let lastCheckedReports: OnyxCollection<Report> | undefined;
+let lastReportsAreEmpty = true;
+
+function areReportsEmpty(reports: OnyxCollection<Report> | undefined): boolean {
+    if (reports !== lastCheckedReports) {
+        lastCheckedReports = reports;
+        lastReportsAreEmpty = isEmptyObject(reports);
+    }
+    return lastReportsAreEmpty;
+}
 
 function resetReportAttributesCache() {
     resetReportAttributesComputeState();
@@ -110,9 +120,13 @@ function getReportAttributes(state: OnyxStateView): ReportAttributesDerivedValue
         loadedLocale = IntlStore.getCurrentLocale() ?? loadedLocale;
     }
 
+    if (state[ONYXKEYS.RAM_ONLY_IS_REPORT_ATTRIBUTES_COMPUTE_DEFERRED]) {
+        return cachedValue ?? EMPTY_REPORT_ATTRIBUTES;
+    }
+
     const reports = state[ONYXKEYS.COLLECTION.REPORT];
     // No reports means Onyx was cleared (sign out) or has not loaded yet, so the next compute must start from scratch.
-    if (!reports || isEmptyObject(reports)) {
+    if (areReportsEmpty(reports)) {
         resetReportAttributesCache();
         return EMPTY_REPORT_ATTRIBUTES;
     }

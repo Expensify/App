@@ -6,6 +6,7 @@ import type ChildrenProps from './types/utils/ChildrenProps';
 
 import CONFIG from './CONFIG';
 import CONST from './CONST';
+import {allowReportAttributesCompute} from './libs/actions/ReportAttributesCompute';
 import {addBootsplashBreadcrumb} from './libs/telemetry/bootsplashTelemetry';
 
 type SplashScreenState = ValueOf<typeof CONST.BOOT_SPLASH_STATE>;
@@ -47,6 +48,7 @@ function SplashScreenStateContextProvider({children}: ChildrenProps) {
             return;
         }
         loadPostSplashScreenModules();
+        allowReportAttributesCompute();
     }, [splashScreenState]);
 
     // Because of the React Compiler we don't need to memoize these context values manually
