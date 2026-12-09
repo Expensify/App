@@ -101,7 +101,12 @@ function WiseOnboardingStatusPage({route, navigation}: WiseOnboardingStatusPageP
             break;
         case CONST.WISE.ONBOARDING_STATUS.APPROVED:
             title = 'walletPage.wiseOnboarding.approved.title';
-            content = <ApprovedContent onDone={goBackToEntryPoint} />;
+            content = (
+                <ApprovedContent
+                    bankAccountID={bankAccountID}
+                    onDone={goBackToEntryPoint}
+                />
+            );
             break;
         case CONST.WISE.ONBOARDING_STATUS.NOT_APPROVED:
             title = 'walletPage.wiseOnboarding.rejected.title';
@@ -110,7 +115,12 @@ function WiseOnboardingStatusPage({route, navigation}: WiseOnboardingStatusPageP
         default:
             // A business without a status reaches this page only by a link, so it shows the review like right after the form
             title = 'walletPage.wiseOnboarding.inReview.title';
-            content = <InReviewContent onDone={goBackToEntryPoint} />;
+            content = (
+                <InReviewContent
+                    bankAccountID={bankAccountID}
+                    onDone={goBackToEntryPoint}
+                />
+            );
     }
 
     return (

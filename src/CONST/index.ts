@@ -1117,6 +1117,38 @@ const CONST = {
         /** The value of that param when the user finished the form */
         KYC_REVIEW_REDIRECT_STATUS_SUCCESS: 'success',
 
+        /** What testers can make the Wise sandbox do to a test payment, from the report's Wise sandbox panel */
+        SIMULATION_EVENT: {
+            PROCESSING: 'processing',
+            OUTGOING_PAYMENT_SENT: 'outgoing_payment_sent',
+            BOUNCED_BACK: 'bounced_back',
+            PAYOUT_FAILURE: 'payout_failure',
+            FUNDS_REFUNDED: 'funds_refunded',
+            DIRECT_DEBIT_SETTLED: 'direct_debit_settled',
+            DIRECT_DEBIT_FAILED: 'direct_debit_failed',
+        },
+
+        /** Wise's transfer states the server copies onto sandbox pay actions */
+        TRANSFER_STATE: {
+            INCOMING_PAYMENT_WAITING: 'incoming_payment_waiting',
+            INCOMING_PAYMENT_INITIATED: 'incoming_payment_initiated',
+            PROCESSING: 'processing',
+            FUNDS_CONVERTED: 'funds_converted',
+            OUTGOING_PAYMENT_SENT: 'outgoing_payment_sent',
+            BOUNCED_BACK: 'bounced_back',
+        },
+
+        /** Email domains of the Expensify and Applause testers, the only users who can simulate Wise events */
+        SIMULATION_TESTER_DOMAINS: ['expensify.com', 'expensifail.com', EMAIL.QA_DOMAIN] as string[],
+
+        /** What testers can make the Wise sandbox do to a business's onboarding, from the onboarding status page */
+        SIMULATION_ONBOARDING_EVENT: {
+            APPROVE: 'approve',
+            SKIP_HOSTED_PAGE: 'skip_hosted_page',
+            REQUEST_MORE_INFO: 'request_more_info',
+            DISCONNECT_DIRECT_DEBIT: 'disconnect_direct_debit',
+        },
+
         /** Countries missing from Wise's supported list, so the bank account picker leaves them out */
         EXCLUDED_BANK_ACCOUNT_COUNTRIES: [
             'AC',

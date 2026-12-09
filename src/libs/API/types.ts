@@ -788,6 +788,8 @@ const WRITE_COMMANDS = {
     GET_CORPAY_BANK_ACCOUNT_FIELDS: 'GetCorpayBankAccountFields',
     BANK_ACCOUNT_CREATE_CORPAY: 'BankAccount_CreateCorpay',
     CREATE_WISE_BANK_ACCOUNT: 'CreateWiseBankAccount',
+    SIMULATE_WISE_EVENT: 'SimulateWiseEvent',
+    SIMULATE_WISE_ONBOARDING_EVENT: 'SimulateWiseOnboardingEvent',
     SHARE_BANK_ACCOUNT: 'ShareBankAccount',
     SHARE_BANK_ACCOUNT_AND_UPDATE_POLICY_REIMBURSER: 'ShareBankAccountAndUpdatePolicyReimburser',
     UPDATE_WORKSPACE_CUSTOM_UNIT: 'UpdateWorkspaceCustomUnit',
@@ -1360,6 +1362,8 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.REJECT_MONEY_REQUEST_IN_BULK]: Parameters.RejectMoneyRequestInBulkParams;
     [WRITE_COMMANDS.BANK_ACCOUNT_CREATE_CORPAY]: Parameters.BankAccountCreateCorpayParams;
     [WRITE_COMMANDS.CREATE_WISE_BANK_ACCOUNT]: Parameters.CreateWiseBankAccountParams;
+    [WRITE_COMMANDS.SIMULATE_WISE_EVENT]: Parameters.SimulateWiseEventParams;
+    [WRITE_COMMANDS.SIMULATE_WISE_ONBOARDING_EVENT]: Parameters.SimulateWiseOnboardingEventParams;
 
     [WRITE_COMMANDS.REQUEST_REFUND]: null;
     [WRITE_COMMANDS.CONNECT_POLICY_TO_SAGE_INTACCT]: Parameters.ConnectPolicyToSageIntacctParams;

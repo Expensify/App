@@ -3,7 +3,10 @@ import MoneyReportHeaderPrimaryAction from '@components/MoneyReportHeaderPrimary
 import {useMoneyReportTransactionThread} from '@components/MoneyReportTransactionThreadContext';
 import {usePaymentAnimationsContext} from '@components/PaymentAnimationsContext';
 import {useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
+import {getLatestWiseSandboxTransferState} from '@components/WisePaymentSummary/utils/getPaidWisePaymentAmounts';
 
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useEnvironment from '@hooks/useEnvironment';
 import useExportAgainModal from '@hooks/useExportAgainModal';
 import useHomeTodoReview from '@hooks/useHomeTodoReview';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
@@ -14,6 +17,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {isHomeTodoResultAnimation} from '@libs/HomeTodoReviewUtils';
+import isWiseSimulationTester from '@libs/isWiseSimulationTester';
+import {isSettled} from '@libs/ReportTypeAndStatus';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -28,6 +33,7 @@ import type {MoneyReportHeaderActionsProps} from './types';
 import HomeTodoActionResultButton from './HomeTodoActionResultButton';
 import MoneyReportHeaderSecondaryActions from './MoneyReportHeaderSecondaryActions';
 import MoneyReportHeaderSelectionDropdown from './MoneyReportHeaderSelectionDropdown';
+import WiseSandboxButton from './WiseSandboxButton';
 
 /**
  * Narrow the wide primaryAction union to what report-level secondary actions accept.
@@ -78,6 +84,14 @@ function MoneyReportHeaderActions({reportID, primaryAction, isReportInSearch, ba
     const shouldShowHomeTodoResult =
         isInHomeTodoReview && isHomeTodoResultAnimation(homeTodoReview?.searchKey, {isApprovedAnimationRunning, isPaidAnimationRunning, isSubmittingAnimationRunning});
     const [primaryActionWidth, setPrimaryActionWidth] = useState(0);
+    const {isProduction} = useEnvironment();
+    const {login} = useCurrentUserPersonalDetails();
+    const [latestWiseSandboxTransferState] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {selector: getLatestWiseSandboxTransferState});
+    // A canceled sandbox payment keeps its pay action but returns the report to Approved, so the report must still be settled
+    const wiseSandboxTransferState = !isProduction && isWiseSimulationTester(login) && isSettled(moneyRequestReport) ? latestWiseSandboxTransferState : undefined;
+
+    // The More button stretches across a narrow header with no primary action, so a wrapper makes it share that width with the Wise sandbox button.
+    const shouldSecondaryActionsShareWidth = !!wiseSandboxTransferState && shouldDisplayNarrowVersion && !narrowedPrimaryAction && !isInLandscapeMode;
 
     // A wide layout acts on the selection through the bulk action bar floating over the list instead, so the report's own
     // actions stay in the header but are disabled while a selection is being built up.
@@ -93,6 +107,17 @@ function MoneyReportHeaderActions({reportID, primaryAction, isReportInSearch, ba
             </View>
         );
     }
+
+    const secondaryActions = (
+        <MoneyReportHeaderSecondaryActions
+            reportID={reportID}
+            primaryAction={narrowedPrimaryAction}
+            isReportInSearch={isReportInSearch}
+            backTo={backTo}
+            dropdownMenuRef={dropdownMenuRef}
+            isDisabled={shouldDisableReportActions}
+        />
+    );
 
     return (
         <View style={[styles.flexRow, styles.gap2, ...(!shouldDisplayNarrowMoreButton ? [styles.pb3, pageGutter, styles.w100, styles.alignItemsCenter, styles.justifyContentCenter] : [])]}>
@@ -126,14 +151,13 @@ function MoneyReportHeaderActions({reportID, primaryAction, isReportInSearch, ba
                     )}
                 </View>
             )}
-            <MoneyReportHeaderSecondaryActions
-                reportID={reportID}
-                primaryAction={narrowedPrimaryAction}
-                isReportInSearch={isReportInSearch}
-                backTo={backTo}
-                dropdownMenuRef={dropdownMenuRef}
-                isDisabled={shouldDisableReportActions}
-            />
+            {shouldSecondaryActionsShareWidth ? <View style={[styles.flex1, styles.mnw0]}>{secondaryActions}</View> : secondaryActions}
+            {!!wiseSandboxTransferState && !!reportID && (
+                <WiseSandboxButton
+                    reportID={reportID}
+                    transferState={wiseSandboxTransferState}
+                />
+            )}
         </View>
     );
 }

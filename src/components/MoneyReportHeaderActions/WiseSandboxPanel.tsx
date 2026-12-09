@@ -1,0 +1,215 @@
+/**
+ * The Wise sandbox test tool: shows testers where a sandbox payment is and lets them play Wise's part from there. Never shown on production.
+ */
+import Badge from '@components/Badge';
+import Button from '@components/Button';
+import Icon from '@components/Icon';
+import MenuItem from '@components/MenuItem';
+import Text from '@components/Text';
+
+import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLocalize from '@hooks/useLocalize';
+import useTheme from '@hooks/useTheme';
+import useThemeStyles from '@hooks/useThemeStyles';
+
+import {simulateWiseEvent} from '@userActions/Wise';
+
+import CONST from '@src/CONST';
+import type {TranslationPaths} from '@src/languages/types';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
+
+import type {ValueOf} from 'type-fest';
+
+import React from 'react';
+import {View} from 'react-native';
+
+type WiseSandboxPanelProps = {
+    reportID: string;
+
+    /** Wise's raw transfer state of the report's sandbox payment */
+    transferState: string;
+};
+
+type WiseSandboxEventRowProps = {
+    reportID: string;
+    event: ValueOf<typeof CONST.WISE.SIMULATION_EVENT>;
+    title: string;
+    description: string;
+    sentryLabel: SentryLabel;
+
+    /** What the payment has to go through before Wise accepts the event, shown instead of the description while the row is locked */
+    lockedReason?: string;
+};
+
+const {TRANSFER_STATE, SIMULATION_EVENT} = CONST.WISE;
+
+const PAYMENT_STEPS: Array<{states: string[]; title: TranslationPaths; description: TranslationPaths}> = [
+    {
+        states: [TRANSFER_STATE.INCOMING_PAYMENT_WAITING, TRANSFER_STATE.INCOMING_PAYMENT_INITIATED],
+        title: 'iou.wiseSandboxPanel.paidStep',
+        description: 'iou.wiseSandboxPanel.paidStepDescription',
+    },
+    {states: [TRANSFER_STATE.PROCESSING, TRANSFER_STATE.FUNDS_CONVERTED], title: 'iou.wiseSandboxPanel.processingStep', description: 'iou.wiseSandboxPanel.processingStepDescription'},
+    {states: [TRANSFER_STATE.OUTGOING_PAYMENT_SENT], title: 'iou.wiseSandboxPanel.sentStep', description: 'iou.wiseSandboxPanel.sentStepDescription'},
+];
+
+function WiseSandboxEventRow({reportID, event, title, description, sentryLabel, lockedReason}: WiseSandboxEventRowProps) {
+    return (
+        <MenuItem.Root
+            onPress={lockedReason ? undefined : () => simulateWiseEvent(reportID, event)}
+            sentryLabel={sentryLabel}
+            isDisabled={!!lockedReason}
+        >
+            <MenuItem.Row>
+                <MenuItem.Content>
+                    <MenuItem.Title>{title}</MenuItem.Title>
+                    <MenuItem.Description>{lockedReason ?? description}</MenuItem.Description>
+                </MenuItem.Content>
+            </MenuItem.Row>
+        </MenuItem.Root>
+    );
+}
+
+function WiseSandboxPanel({reportID, transferState}: WiseSandboxPanelProps) {
+    const styles = useThemeStyles();
+    const theme = useTheme();
+    const {translate} = useLocalize();
+    const icons = useMemoizedLazyExpensifyIcons(['Checkmark']);
+    const stepIndex = PAYMENT_STEPS.findIndex((step) => step.states.includes(transferState));
+    // A transfer off the happy path, such as bounced_back, went through every step
+    const currentStepIndex = stepIndex === -1 ? PAYMENT_STEPS.length : stepIndex;
+    const isWaiting = currentStepIndex === 0;
+
+    const testToolBadge = (
+        <Badge
+            text={translate('iou.wiseSandboxPanel.testTool')}
+            isCondensed
+        />
+    );
+    const directDebitFailedRow = (
+        <WiseSandboxEventRow
+            reportID={reportID}
+            event={SIMULATION_EVENT.DIRECT_DEBIT_FAILED}
+            title={translate('iou.wiseSandboxPanel.directDebitFailed')}
+            description={translate('iou.wiseSandboxPanel.directDebitFailedDescription')}
+            sentryLabel={CONST.SENTRY_LABEL.WISE_SANDBOX_PANEL.SIMULATE_EVENT.DIRECT_DEBIT_FAILED}
+            lockedReason={isWaiting ? undefined : translate('iou.wiseSandboxPanel.beforeProcessing')}
+        />
+    );
+    const makeItFailLabel = <Text style={[styles.textMicroSupporting, styles.ph5, styles.pt3, styles.pb1]}>{translate('iou.wiseSandboxPanel.makeItFail')}</Text>;
+
+    if (isWaiting) {
+        return (
+            <View style={styles.pv2}>
+                <View style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween, styles.ph5, styles.pv2]}>
+                    <Text>
+                        {translate('iou.wiseSandboxPanel.paymentIs')} <Text style={styles.textStrong}>{translate('iou.wiseSandboxPanel.paidStep')}</Text>
+                    </Text>
+                    {testToolBadge}
+                </View>
+                <WiseSandboxEventRow
+                    reportID={reportID}
+                    event={SIMULATION_EVENT.PROCESSING}
+                    title={translate('iou.wiseSandboxPanel.startProcessing')}
+                    description={translate('iou.wiseSandboxPanel.startProcessingDescription')}
+                    sentryLabel={CONST.SENTRY_LABEL.WISE_SANDBOX_PANEL.SIMULATE_EVENT.PROCESSING}
+                />
+                <WiseSandboxEventRow
+                    reportID={reportID}
+                    event={SIMULATION_EVENT.DIRECT_DEBIT_SETTLED}
+                    title={translate('iou.wiseSandboxPanel.directDebitSettled')}
+                    description={translate('iou.wiseSandboxPanel.directDebitSettledDescription')}
+                    sentryLabel={CONST.SENTRY_LABEL.WISE_SANDBOX_PANEL.SIMULATE_EVENT.DIRECT_DEBIT_SETTLED}
+                />
+                <View style={[styles.sectionDividerLine, styles.mv2]} />
+                {makeItFailLabel}
+                {directDebitFailedRow}
+            </View>
+        );
+    }
+
+    const isBouncedBack = transferState === TRANSFER_STATE.BOUNCED_BACK;
+
+    return (
+        <View style={styles.pv2}>
+            <View style={[styles.ph5, styles.pv2]}>
+                <View style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween]}>
+                    <Text style={styles.textStrong}>{translate('iou.wiseSandboxPanel.title')}</Text>
+                    {testToolBadge}
+                </View>
+                <Text style={[styles.textLabelSupporting, styles.mt1]}>{translate('iou.wiseSandboxPanel.description')}</Text>
+            </View>
+            <View style={[styles.sectionDividerLine, styles.mv2]} />
+            {PAYMENT_STEPS.map((step, index) => (
+                <MenuItem.Root
+                    key={step.title}
+                    isDisabled={index > currentStepIndex}
+                    shouldBeAccessible={false}
+                >
+                    <MenuItem.Row>
+                        <MenuItem.Content>
+                            <MenuItem.Title>{translate(step.title)}</MenuItem.Title>
+                            <MenuItem.Description>{translate(step.description)}</MenuItem.Description>
+                            {index === currentStepIndex && <Text style={[styles.textMicroSupporting, styles.textMono, styles.mt1]}>{transferState}</Text>}
+                        </MenuItem.Content>
+                        <MenuItem.Trailing>
+                            {index < currentStepIndex && (
+                                <Icon
+                                    src={icons.Checkmark}
+                                    fill={theme.success}
+                                />
+                            )}
+                            {index === currentStepIndex && (
+                                <Badge
+                                    text={translate('iou.wiseSandboxPanel.now')}
+                                    success
+                                    isCondensed
+                                />
+                            )}
+                            {index === PAYMENT_STEPS.length - 1 && transferState === TRANSFER_STATE.FUNDS_CONVERTED && (
+                                <Button
+                                    size={CONST.BUTTON_SIZE.SMALL}
+                                    variant={CONST.BUTTON_VARIANT.SUCCESS}
+                                    sentryLabel={CONST.SENTRY_LABEL.WISE_SANDBOX_PANEL.MARK_SENT}
+                                    onPress={() => simulateWiseEvent(reportID, SIMULATION_EVENT.OUTGOING_PAYMENT_SENT)}
+                                >
+                                    <Button.Text>{translate('iou.wiseSandboxPanel.markSent')}</Button.Text>
+                                </Button>
+                            )}
+                        </MenuItem.Trailing>
+                    </MenuItem.Row>
+                </MenuItem.Root>
+            ))}
+            <View style={[styles.sectionDividerLine, styles.mv2]} />
+            {makeItFailLabel}
+            {directDebitFailedRow}
+            <WiseSandboxEventRow
+                reportID={reportID}
+                event={SIMULATION_EVENT.BOUNCED_BACK}
+                title={translate('iou.wiseSandboxPanel.bouncedBack')}
+                description={translate('iou.wiseSandboxPanel.bouncedBackDescription')}
+                sentryLabel={CONST.SENTRY_LABEL.WISE_SANDBOX_PANEL.SIMULATE_EVENT.BOUNCED_BACK}
+                lockedReason={transferState === TRANSFER_STATE.OUTGOING_PAYMENT_SENT ? undefined : translate('iou.wiseSandboxPanel.afterSent')}
+            />
+            <WiseSandboxEventRow
+                reportID={reportID}
+                event={SIMULATION_EVENT.PAYOUT_FAILURE}
+                title={translate('iou.wiseSandboxPanel.payoutFailure')}
+                description={translate('iou.wiseSandboxPanel.payoutFailureDescription')}
+                sentryLabel={CONST.SENTRY_LABEL.WISE_SANDBOX_PANEL.SIMULATE_EVENT.PAYOUT_FAILURE}
+                lockedReason={isBouncedBack ? undefined : translate('iou.wiseSandboxPanel.afterBouncedBack')}
+            />
+            <WiseSandboxEventRow
+                reportID={reportID}
+                event={SIMULATION_EVENT.FUNDS_REFUNDED}
+                title={translate('iou.wiseSandboxPanel.fundsRefunded')}
+                description={translate('iou.wiseSandboxPanel.fundsRefundedDescription')}
+                sentryLabel={CONST.SENTRY_LABEL.WISE_SANDBOX_PANEL.SIMULATE_EVENT.FUNDS_REFUNDED}
+                lockedReason={isBouncedBack ? undefined : translate('iou.wiseSandboxPanel.afterBouncedBack')}
+            />
+        </View>
+    );
+}
+
+export default WiseSandboxPanel;
+export type {WiseSandboxPanelProps};

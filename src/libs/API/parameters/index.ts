@@ -659,6 +659,8 @@ export type {default as TogglePlatformMuteParams} from './TogglePlatformMutePara
 export type {default as GetCorpayBankAccountFieldsParams} from './GetCorpayBankAccountFieldsParams';
 export type {default as GetWiseBankAccountFieldsParams} from './GetWiseBankAccountFieldsParams';
 export type {default as CreateWiseBankAccountParams} from './CreateWiseBankAccountParams';
+export type {default as SimulateWiseEventParams} from './SimulateWiseEventParams';
+export type {default as SimulateWiseOnboardingEventParams} from './SimulateWiseOnboardingEventParams';
 export type {default as BankAccountCreateCorpayParams} from './BankAccountCreateCorpayParams';
 export type {default as JoinAccessiblePolicyParams} from './JoinAccessiblePolicyParams';
 export type {default as JoinAccountingIntegrationWaitlistParams} from './JoinAccountingIntegrationWaitlistParams';

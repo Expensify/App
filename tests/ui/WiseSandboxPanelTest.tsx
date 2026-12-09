@@ -1,0 +1,95 @@
+import {fireEvent, render, screen} from '@testing-library/react-native';
+
+import WiseSandboxPanel from '@components/MoneyReportHeaderActions/WiseSandboxPanel';
+
+import * as API from '@libs/API';
+import {WRITE_COMMANDS} from '@libs/API/types';
+
+import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+
+import React from 'react';
+import Onyx from 'react-native-onyx';
+
+import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
+
+const REPORT_ID = '4242';
+
+jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
+
+async function renderPanel(transferState: string) {
+    render(
+        <WiseSandboxPanel
+            reportID={REPORT_ID}
+            transferState={transferState}
+        />,
+    );
+    await waitForBatchedUpdatesWithAct();
+}
+
+describe('WiseSandboxPanel', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    let writeSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+        jest.restoreAllMocks();
+        writeSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
+    });
+
+    it.each([
+        ['iou.wiseSandboxPanel.startProcessing', CONST.WISE.SIMULATION_EVENT.PROCESSING],
+        ['iou.wiseSandboxPanel.directDebitSettled', CONST.WISE.SIMULATION_EVENT.DIRECT_DEBIT_SETTLED],
+        ['iou.wiseSandboxPanel.directDebitFailed', CONST.WISE.SIMULATION_EVENT.DIRECT_DEBIT_FAILED],
+    ])('asks the Wise sandbox for the event behind %s while Wise waits for the money', async (rowTitle, simulationEvent) => {
+        // Given a sandbox payment Wise hasn't collected yet, which shows the compact panel
+        await renderPanel(CONST.WISE.TRANSFER_STATE.INCOMING_PAYMENT_WAITING);
+        expect(screen.queryByText('iou.wiseSandboxPanel.processingStep')).not.toBeOnTheScreen();
+
+        // When the tester presses one of its rows
+        fireEvent.press(screen.getByText(rowTitle), {nativeEvent: {}});
+
+        // Then the server asks the sandbox for that event, and the payment's new state arrives later from Wise's webhooks
+        expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.SIMULATE_WISE_EVENT, {reportID: REPORT_ID, simulationEvent});
+    });
+
+    it('marks a converted payment sent from the timeline', async () => {
+        // Given a sandbox payment whose funds Wise converted, which shows the full panel with its raw state on the current step
+        await renderPanel(CONST.WISE.TRANSFER_STATE.FUNDS_CONVERTED);
+        expect(screen.getByText(CONST.WISE.TRANSFER_STATE.FUNDS_CONVERTED)).toBeOnTheScreen();
+
+        // When the tester presses the Sent step's button
+        fireEvent.press(screen.getByText('iou.wiseSandboxPanel.markSent'));
+
+        // Then the server asks the sandbox to send the money to the employee
+        expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.SIMULATE_WISE_EVENT, {reportID: REPORT_ID, simulationEvent: CONST.WISE.SIMULATION_EVENT.OUTGOING_PAYMENT_SENT});
+    });
+
+    it('does nothing when the tester presses a failure Wise does not accept yet', async () => {
+        // Given a sandbox payment whose funds Wise converted, where every failure is still locked
+        await renderPanel(CONST.WISE.TRANSFER_STATE.FUNDS_CONVERTED);
+
+        // When the tester presses each locked failure
+        for (const rowTitle of ['iou.wiseSandboxPanel.directDebitFailed', 'iou.wiseSandboxPanel.bouncedBack', 'iou.wiseSandboxPanel.payoutFailure', 'iou.wiseSandboxPanel.fundsRefunded']) {
+            fireEvent.press(screen.getByText(rowTitle), {nativeEvent: {}});
+        }
+
+        // Then nothing reaches the server, since Wise would reject those events from where the payment is
+        expect(writeSpy).not.toHaveBeenCalled();
+        expect(screen.getByText('iou.wiseSandboxPanel.afterSent')).toBeOnTheScreen();
+    });
+
+    it('lets the tester bounce a sent payment, and hides the Mark sent button', async () => {
+        // Given a sandbox payment Wise sent to the employee
+        await renderPanel(CONST.WISE.TRANSFER_STATE.OUTGOING_PAYMENT_SENT);
+        expect(screen.queryByText('iou.wiseSandboxPanel.markSent')).not.toBeOnTheScreen();
+
+        // When the tester makes the employee's bank return the deposit
+        fireEvent.press(screen.getByText('iou.wiseSandboxPanel.bouncedBack'), {nativeEvent: {}});
+
+        // Then the server asks the sandbox to bounce the payment, the only failure Wise accepts after sending
+        expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.SIMULATE_WISE_EVENT, {reportID: REPORT_ID, simulationEvent: CONST.WISE.SIMULATION_EVENT.BOUNCED_BACK});
+    });
+});

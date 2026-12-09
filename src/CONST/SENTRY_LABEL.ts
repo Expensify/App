@@ -189,10 +189,26 @@ const SENTRY_LABEL = {
     },
     WISE_MORE_INFO_NEEDED: {
         CONTINUE: 'WiseMoreInfoNeeded-Continue',
+        SANDBOX_SKIP_HOSTED_PAGE: 'WiseMoreInfoNeeded-SandboxSkipHostedPage',
+        SANDBOX_APPROVE: 'WiseMoreInfoNeeded-SandboxApprove',
     },
     WISE_ONBOARDING_IN_REVIEW: {
         CHAT_WITH_CONCIERGE: 'WiseOnboardingInReview-ChatWithConcierge',
         DONE: 'WiseOnboardingInReview-Done',
+        SANDBOX_APPROVE: 'WiseOnboardingInReview-SandboxApprove',
+        SANDBOX_REQUEST_MORE_INFO: 'WiseOnboardingInReview-SandboxRequestMoreInfo',
+    },
+    WISE_SANDBOX_PANEL: {
+        OPEN: 'WiseSandboxPanel-Open',
+        MARK_SENT: 'WiseSandboxPanel-MarkSent',
+        SIMULATE_EVENT: {
+            PROCESSING: 'WiseSandboxPanel-SimulateEvent-Processing',
+            DIRECT_DEBIT_SETTLED: 'WiseSandboxPanel-SimulateEvent-DirectDebitSettled',
+            DIRECT_DEBIT_FAILED: 'WiseSandboxPanel-SimulateEvent-DirectDebitFailed',
+            BOUNCED_BACK: 'WiseSandboxPanel-SimulateEvent-BouncedBack',
+            PAYOUT_FAILURE: 'WiseSandboxPanel-SimulateEvent-PayoutFailure',
+            FUNDS_REFUNDED: 'WiseSandboxPanel-SimulateEvent-FundsRefunded',
+        },
     },
     WISE_ONBOARDING_REJECTED: {
         CHAT_WITH_CONCIERGE: 'WiseOnboardingRejected-ChatWithConcierge',
@@ -200,6 +216,7 @@ const SENTRY_LABEL = {
     },
     WISE_ONBOARDING_APPROVED: {
         DONE: 'WiseOnboardingApproved-Done',
+        SANDBOX_DISCONNECT_DIRECT_DEBIT: 'WiseOnboardingApproved-SandboxDisconnectDirectDebit',
     },
     WISE_QUOTE_CAROUSEL: {
         PREVIOUS: 'WiseQuoteCarousel-Previous',

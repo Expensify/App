@@ -1,7 +1,8 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
-import {read} from '@libs/API';
-import {READ_COMMANDS} from '@libs/API/types';
+import {read, write} from '@libs/API';
+import type {SimulateWiseEventParams, SimulateWiseOnboardingEventParams} from '@libs/API/parameters';
+import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getCommandURL} from '@libs/ApiUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
@@ -118,4 +119,26 @@ function setOptimisticWiseOnboardingInReview(bankAccountID: number) {
     Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {[bankAccountID]: {accountData: {additionalData: {wise: {status: CONST.WISE.ONBOARDING_STATUS.IN_REVIEW}}}}});
 }
 
-export {clearWiseKYCReviewEmbeddedLink, downloadWiseTransferReceipt, getWiseKYCReviewEmbeddedLink, getWiseQuote, setOptimisticWiseOnboardingInReview};
+/** The new transfer state reaches the report later, through Wise's webhooks */
+function simulateWiseEvent(reportID: string, simulationEvent: SimulateWiseEventParams['simulationEvent']) {
+    const parameters: SimulateWiseEventParams = {reportID, simulationEvent};
+
+    write(WRITE_COMMANDS.SIMULATE_WISE_EVENT, parameters);
+}
+
+/** The new onboarding status reaches the bank account later, through Wise's webhooks */
+function simulateWiseOnboardingEvent(bankAccountID: number, simulationEvent: SimulateWiseOnboardingEventParams['simulationEvent']) {
+    const parameters: SimulateWiseOnboardingEventParams = {bankAccountID, simulationEvent};
+
+    write(WRITE_COMMANDS.SIMULATE_WISE_ONBOARDING_EVENT, parameters);
+}
+
+export {
+    clearWiseKYCReviewEmbeddedLink,
+    downloadWiseTransferReceipt,
+    getWiseKYCReviewEmbeddedLink,
+    getWiseQuote,
+    setOptimisticWiseOnboardingInReview,
+    simulateWiseEvent,
+    simulateWiseOnboardingEvent,
+};

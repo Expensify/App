@@ -2,6 +2,11 @@ import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import type useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import type useEnvironment from '@hooks/useEnvironment';
+
+import * as API from '@libs/API';
+import {WRITE_COMMANDS} from '@libs/API/types';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
@@ -29,6 +34,19 @@ type OnboardingStatus = ValueOf<typeof CONST.WISE.ONBOARDING_STATUS>;
 
 jest.mock('@hooks/useDynamicBackPath', () => jest.fn(() => 'settings/wallet/global-reimbursements/9053192'));
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
+
+let mockIsProduction = false;
+jest.mock('@hooks/useEnvironment', () => {
+    const actualUseEnvironment = jest.requireActual<{default: typeof useEnvironment}>('@hooks/useEnvironment').default;
+    return () => ({...actualUseEnvironment(), isProduction: mockIsProduction});
+});
+
+const TESTER_LOGIN = 'tester@applause.expensifail.com';
+let mockCurrentUserLogin = TESTER_LOGIN;
+jest.mock('@hooks/useCurrentUserPersonalDetails', () => {
+    const actualUseCurrentUserPersonalDetails = jest.requireActual<{default: typeof useCurrentUserPersonalDetails}>('@hooks/useCurrentUserPersonalDetails').default;
+    return () => ({...actualUseCurrentUserPersonalDetails(), login: mockCurrentUserLogin});
+});
 
 const Stack = createPlatformStackNavigator<SettingsNavigatorParamList>();
 
@@ -65,8 +83,56 @@ describe('WiseOnboardingStatusPage', () => {
 
     beforeEach(async () => {
         jest.restoreAllMocks();
+        mockIsProduction = false;
+        mockCurrentUserLogin = TESTER_LOGIN;
         await Onyx.clear();
     });
+
+    it.each([
+        [CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, 'walletPage.wiseOnboarding.sandbox.skipHostedPage', CONST.WISE.SIMULATION_ONBOARDING_EVENT.SKIP_HOSTED_PAGE],
+        [CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, 'common.approve', CONST.WISE.SIMULATION_ONBOARDING_EVENT.APPROVE],
+        [CONST.WISE.ONBOARDING_STATUS.IN_REVIEW, 'common.approve', CONST.WISE.SIMULATION_ONBOARDING_EVENT.APPROVE],
+        [CONST.WISE.ONBOARDING_STATUS.IN_REVIEW, 'walletPage.wiseOnboarding.sandbox.requestMoreInfo', CONST.WISE.SIMULATION_ONBOARDING_EVENT.REQUEST_MORE_INFO],
+        [CONST.WISE.ONBOARDING_STATUS.APPROVED, 'walletPage.wiseOnboarding.sandbox.disconnectDirectDebit', CONST.WISE.SIMULATION_ONBOARDING_EVENT.DISCONNECT_DIRECT_DEBIT],
+    ])('asks the Wise sandbox to act on the %s onboarding from the test tool card', async (onboardingStatus, buttonText, simulationEvent) => {
+        // Given a tester outside production on a status the sandbox can move on from
+        const writeSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
+        await renderPage(onboardingStatus);
+
+        // When the tester presses one of the card's buttons
+        fireEvent.press(screen.getByText(buttonText));
+
+        // Then the server asks the sandbox for that event, and the new status arrives later from Wise's webhooks
+        expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.SIMULATE_WISE_ONBOARDING_EVENT, {bankAccountID: BANK_ACCOUNT_ID, simulationEvent});
+    });
+
+    it.each([CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, CONST.WISE.ONBOARDING_STATUS.IN_REVIEW])(
+        'hides the Wise sandbox card on production for the %s onboarding',
+        async (onboardingStatus) => {
+            // Given the app runs on production, where no account goes through the Wise sandbox
+            mockIsProduction = true;
+
+            // When the page opens
+            await renderPage(onboardingStatus);
+
+            // Then the test tool card is not there
+            expect(screen.queryByText('walletPage.wiseOnboarding.sandbox.title')).not.toBeOnTheScreen();
+        },
+    );
+
+    it.each([CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, CONST.WISE.ONBOARDING_STATUS.IN_REVIEW])(
+        'hides the Wise sandbox card from a user outside the test domains for the %s onboarding',
+        async (onboardingStatus) => {
+            // Given a customer signed in outside production, whose email is not an Expensify or Applause test email
+            mockCurrentUserLogin = 'owner@customer.com';
+
+            // When the page opens
+            await renderPage(onboardingStatus);
+
+            // Then the test tool card is not there, since the server refuses their simulations
+            expect(screen.queryByText('walletPage.wiseOnboarding.sandbox.title')).not.toBeOnTheScreen();
+        },
+    );
 
     it.each([
         [CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED, 'walletPage.wiseOnboarding.moreInfoNeeded.title'],

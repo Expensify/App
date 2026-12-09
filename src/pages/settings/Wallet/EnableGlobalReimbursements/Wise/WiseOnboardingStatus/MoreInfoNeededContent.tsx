@@ -1,6 +1,7 @@
 /**
  * The status page content while Wise needs details only its own hosted form can collect.
  */
+import Button from '@components/Button';
 import ConfirmationPage from '@components/ConfirmationPage';
 import FixedFooter from '@components/FixedFooter';
 
@@ -14,12 +15,14 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import splitPathAndQuery from '@libs/Navigation/helpers/dynamicRoutesUtils/splitPathAndQuery';
 import openWiseKYCReview, {getWiseKYCRedirectURL} from '@libs/openWiseKYCReview';
 
-import {clearWiseKYCReviewEmbeddedLink, getWiseKYCReviewEmbeddedLink} from '@userActions/Wise';
+import {clearWiseKYCReviewEmbeddedLink, getWiseKYCReviewEmbeddedLink, simulateWiseOnboardingEvent} from '@userActions/Wise';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import React, {useEffect, useState} from 'react';
+
+import WiseSandboxTestToolCard from './WiseSandboxTestToolCard';
 
 type MoreInfoNeededContentProps = {
     bankAccountID: number;
@@ -71,6 +74,22 @@ function MoreInfoNeededContent({bankAccountID, statusPath}: MoreInfoNeededConten
                 <ConfirmationPage.Heading>{translate('walletPage.wiseOnboarding.moreInfoNeeded.title')}</ConfirmationPage.Heading>
                 <ConfirmationPage.Description style={styles.textSupporting}>{translate('walletPage.wiseOnboarding.moreInfoNeeded.subtitle')}</ConfirmationPage.Description>
             </ConfirmationPage.Content>
+            <WiseSandboxTestToolCard>
+                <Button
+                    size={CONST.BUTTON_SIZE.SMALL}
+                    sentryLabel={CONST.SENTRY_LABEL.WISE_MORE_INFO_NEEDED.SANDBOX_SKIP_HOSTED_PAGE}
+                    onPress={() => simulateWiseOnboardingEvent(bankAccountID, CONST.WISE.SIMULATION_ONBOARDING_EVENT.SKIP_HOSTED_PAGE)}
+                >
+                    <Button.Text>{translate('walletPage.wiseOnboarding.sandbox.skipHostedPage')}</Button.Text>
+                </Button>
+                <Button
+                    size={CONST.BUTTON_SIZE.SMALL}
+                    sentryLabel={CONST.SENTRY_LABEL.WISE_MORE_INFO_NEEDED.SANDBOX_APPROVE}
+                    onPress={() => simulateWiseOnboardingEvent(bankAccountID, CONST.WISE.SIMULATION_ONBOARDING_EVENT.APPROVE)}
+                >
+                    <Button.Text>{translate('common.approve')}</Button.Text>
+                </Button>
+            </WiseSandboxTestToolCard>
             <FixedFooter>
                 {/* A read is not queued offline, so the link can only be fetched online */}
                 <ConfirmationPage.PrimaryButton
