@@ -1414,7 +1414,7 @@ const translations = {
             title: 'Suggested',
             addToWallet: {title: 'You haven’t added your Expensify Card to your phone’s wallet.', subtitle: 'Add it to pay with a tap.', cta: 'Add to wallet'},
             downloadApp: {
-                title: 'You’ve added over 5 receipts on desktop.',
+                title: 'You’ve added over 5 receipts on the web.',
                 subtitle: 'Get the Expensify app to scan receipts and approve reports on the go.',
                 memberSubtitle: 'Get the Expensify app to scan receipts on the go.',
                 cta: 'Get the app',

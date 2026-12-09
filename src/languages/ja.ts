@@ -1190,14 +1190,14 @@ const translations: TranslationDeepObject<typeof en> = {
             title: 'おすすめ',
             addToWallet: {title: 'Expensify カードをまだスマートフォンのウォレットに追加していません。', subtitle: 'タップで支払えるように追加しましょう。', cta: 'ウォレットに追加'},
             downloadApp: {
-                title: 'デスクトップで5件以上の領収書を追加しました。',
+                title: 'ウェブで5件を超える領収書を追加しました。',
                 subtitle: 'Expensify アプリを入手すると、外出先で領収書をスキャンしてレポートを承認できます。',
                 memberSubtitle: 'Expensify アプリを入手すると、外出先で領収書をスキャンできます。',
                 cta: 'アプリを入手',
             },
             addDisplayName: {title: '表示名がまだ追加されていません。', subtitle: 'チームメイトがひと目であなただとわかるように追加しましょう。', cta: '名前を追加'},
             connectCard: {
-                title: '払い戻し対象外の経費に5件以上の領収書を追加しました。',
+                title: '払い戻し対象外の経費に5件を超える領収書を追加しました。',
                 subtitle: 'カードを接続すれば、これらの経費を手動でマークする必要がなくなります。',
                 cta: 'カードを接続',
             },

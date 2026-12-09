@@ -1205,7 +1205,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 cta: 'Aan wallet toevoegen',
             },
             downloadApp: {
-                title: 'Je hebt meer dan 5 bonnetjes op de desktop toegevoegd.',
+                title: 'Je hebt meer dan 5 bonnetjes op het web toegevoegd.',
                 subtitle: 'Download de Expensify-app om onderweg bonnetjes te scannen en rapporten goed te keuren.',
                 memberSubtitle: 'Download de Expensify-app om onderweg bonnetjes te scannen.',
                 cta: 'App downloaden',

@@ -1207,7 +1207,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 cta: 'Zur Wallet hinzufügen',
             },
             downloadApp: {
-                title: 'Sie haben auf dem Desktop über 5 Belege hinzugefügt.',
+                title: 'Sie haben im Web über 5 Belege hinzugefügt.',
                 subtitle: 'Holen Sie sich die Expensify-App, um unterwegs Belege zu scannen und Berichte zu genehmigen.',
                 memberSubtitle: 'Holen Sie sich die Expensify-App, um unterwegs Belege zu scannen.',
                 cta: 'App holen',

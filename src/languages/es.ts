@@ -1254,7 +1254,7 @@ const translations: TranslationDeepObject<typeof en> = {
             title: 'Sugerencias',
             addToWallet: {title: 'Aún no has añadido tu Tarjeta Expensify a la billetera de tu teléfono.', subtitle: 'Añádela para pagar con un toque.', cta: 'Añadir a la billetera'},
             downloadApp: {
-                title: 'Has añadido más de 5 recibos desde el ordenador.',
+                title: 'Has añadido más de 5 recibos en la web.',
                 subtitle: 'Descarga la app de Expensify para escanear recibos y aprobar informes desde cualquier lugar.',
                 memberSubtitle: 'Descarga la app de Expensify para escanear recibos desde cualquier lugar.',
                 cta: 'Descargar la app',

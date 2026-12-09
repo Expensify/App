@@ -1231,7 +1231,7 @@ const translations: TranslationDeepObject<typeof en> = {
             title: 'Sugerowane',
             addToWallet: {title: 'Nie dodano jeszcze Karty Expensify do portfela w telefonie.', subtitle: 'Dodaj ją, aby płacić jednym dotknięciem.', cta: 'Dodaj do portfela'},
             downloadApp: {
-                title: 'Dodano ponad 5 paragonów na komputerze.',
+                title: 'Dodano ponad 5 paragonów w przeglądarce.',
                 subtitle: 'Pobierz aplikację Expensify, aby skanować paragony i zatwierdzać raporty w drodze.',
                 memberSubtitle: 'Pobierz aplikację Expensify, aby skanować paragony w drodze.',
                 cta: 'Pobierz aplikację',

@@ -124,10 +124,10 @@ describe('useSuggestedItems on the iOS app', () => {
     });
 
     it('does not suggest getting the app to someone already using it', async () => {
-        // Given five receipts in the Recently added snapshot and no card
+        // Given six receipts in the Recently added snapshot and no card
         mockWalletState(null);
         const transactions: Record<`${typeof ONYXKEYS.COLLECTION.TRANSACTION}${string}`, Transaction> = {};
-        for (let index = 1; index <= 5; index++) {
+        for (let index = 1; index <= 6; index++) {
             const transaction: Transaction = {
                 transactionID: String(index),
                 reportID: '1',

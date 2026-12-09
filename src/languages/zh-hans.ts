@@ -1169,7 +1169,7 @@ const translations: TranslationDeepObject<typeof en> = {
             title: '建议',
             addToWallet: {title: '您尚未将 Expensify 卡添加到手机钱包。', subtitle: '添加后轻触即可付款。', cta: '添加到钱包'},
             downloadApp: {
-                title: '您已在电脑上添加了超过 5 张收据。',
+                title: '您已在网页端添加了超过 5 张收据。',
                 subtitle: '下载 Expensify 应用，随时随地扫描收据并审批报告。',
                 memberSubtitle: '下载 Expensify 应用，随时随地扫描收据。',
                 cta: '获取应用',

@@ -168,9 +168,9 @@ describe('useSuggestedItems', () => {
     });
 
     describe('download the app', () => {
-        it('suggests the app after five receipts when the user has never signed in to it', async () => {
-            // Given five receipts and no mobile app sign-in
-            await setSnapshotExpenses(5, {hasReceipt: true});
+        it('suggests the app after more than five receipts when the user has never signed in to it', async () => {
+            // Given six receipts and no mobile app sign-in
+            await setSnapshotExpenses(6, {hasReceipt: true});
 
             // When the suggestions are built
             const {result} = renderHook(() => useSuggestedItems());
@@ -180,9 +180,9 @@ describe('useSuggestedItems', () => {
             expect(result.current.at(0)?.subtitle).toBe('homePage.suggestedSection.downloadApp.memberSubtitle');
         });
 
-        it('does not suggest it below five receipts', async () => {
-            // Given four receipts
-            await setSnapshotExpenses(4, {hasReceipt: true});
+        it('does not suggest it at exactly five receipts', async () => {
+            // Given five receipts
+            await setSnapshotExpenses(5, {hasReceipt: true});
 
             // When the suggestions are built
             const {result} = renderHook(() => useSuggestedItems());
@@ -193,8 +193,8 @@ describe('useSuggestedItems', () => {
         });
 
         it('does not count eReceipts the card feed created', async () => {
-            // Given five expenses whose only receipts are eReceipts
-            await setSnapshotExpenses(5, {hasEReceipt: true});
+            // Given six expenses whose only receipts are eReceipts
+            await setSnapshotExpenses(6, {hasEReceipt: true});
 
             // When the suggestions are built
             const {result} = renderHook(() => useSuggestedItems());
@@ -205,8 +205,8 @@ describe('useSuggestedItems', () => {
         });
 
         it('does not suggest it once the user has signed in to the mobile app', async () => {
-            // Given five receipts and a past iPhone sign-in
-            await setSnapshotExpenses(5, {hasReceipt: true});
+            // Given six receipts and a past iPhone sign-in
+            await setSnapshotExpenses(6, {hasReceipt: true});
             await Onyx.set(ONYXKEYS.NVP_LAST_IPHONE_LOGIN, '2026-11-01 10:00:00');
             await waitForBatchedUpdates();
 
@@ -219,8 +219,8 @@ describe('useSuggestedItems', () => {
         });
 
         it('mentions approving reports for a workspace admin', async () => {
-            // Given an admin with five receipts
-            await setSnapshotExpenses(5, {hasReceipt: true});
+            // Given an admin with six receipts
+            await setSnapshotExpenses(6, {hasReceipt: true});
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildPolicy({role: CONST.POLICY.ROLE.ADMIN}));
             await waitForBatchedUpdates();
 
@@ -233,7 +233,7 @@ describe('useSuggestedItems', () => {
 
         it.each([CONST.POLICY.ROLE.EDITOR, CONST.POLICY.ROLE.CARD_ADMIN, CONST.POLICY.ROLE.APPROVE_ONLY])('mentions approving reports for the %s role', async (role) => {
             // Given a user with a workspace role other than member
-            await setSnapshotExpenses(5, {hasReceipt: true});
+            await setSnapshotExpenses(6, {hasReceipt: true});
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildPolicy({role}));
             await waitForBatchedUpdates();
 
@@ -246,7 +246,7 @@ describe('useSuggestedItems', () => {
 
         it('mentions approving reports for an approver without an admin role', async () => {
             // Given a member whom a coworker submits to
-            await setSnapshotExpenses(5, {hasReceipt: true});
+            await setSnapshotExpenses(6, {hasReceipt: true});
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildPolicy({employeeList: {[COWORKER_EMAIL]: {email: COWORKER_EMAIL, submitsTo: EMAIL}}}));
             await waitForBatchedUpdates();
 
@@ -259,9 +259,9 @@ describe('useSuggestedItems', () => {
     });
 
     describe('connect a card', () => {
-        it('suggests connecting a card after five non-reimbursable cash expenses', async () => {
-            // Given five non-reimbursable cash expenses and no card
-            await setSnapshotExpenses(5, {isReimbursable: false});
+        it('suggests connecting a card after more than five non-reimbursable cash expenses', async () => {
+            // Given six non-reimbursable cash expenses and no card
+            await setSnapshotExpenses(6, {isReimbursable: false});
 
             // When the suggestions are built
             const {result} = renderHook(() => useSuggestedItems());
@@ -270,9 +270,33 @@ describe('useSuggestedItems', () => {
             await waitFor(() => expect(getKeys(result.current)).toEqual(['connectCard']));
         });
 
+        it('does not suggest it at exactly five non-reimbursable cash expenses', async () => {
+            // Given five non-reimbursable cash expenses and no card
+            await setSnapshotExpenses(5, {isReimbursable: false});
+
+            // When the suggestions are built
+            const {result} = renderHook(() => useSuggestedItems());
+            await waitForBatchedUpdates();
+
+            // Then nothing is suggested, because the copy says "over 5"
+            expect(result.current).toEqual([]);
+        });
+
+        it('does not suggest it at exactly five non-reimbursable cash expenses', async () => {
+            // Given five non-reimbursable cash expenses and no card
+            await setSnapshotExpenses(5, {isReimbursable: false});
+
+            // When the suggestions are built
+            const {result} = renderHook(() => useSuggestedItems());
+            await waitForBatchedUpdates();
+
+            // Then nothing is suggested, because the copy says "over 5"
+            expect(result.current).toEqual([]);
+        });
+
         it('does not count card expenses or reimbursable ones', async () => {
-            // Given five non-reimbursable card expenses
-            await setSnapshotExpenses(5, {isReimbursable: false, isCardExpense: true});
+            // Given six non-reimbursable card expenses
+            await setSnapshotExpenses(6, {isReimbursable: false, isCardExpense: true});
 
             // When the suggestions are built
             const {result} = renderHook(() => useSuggestedItems());
@@ -283,8 +307,8 @@ describe('useSuggestedItems', () => {
         });
 
         it('does not suggest it when the user already has an active card', async () => {
-            // Given five matching expenses and an open assigned card
-            await setSnapshotExpenses(5, {isReimbursable: false});
+            // Given six matching expenses and an open assigned card
+            await setSnapshotExpenses(6, {isReimbursable: false});
             await Onyx.set(ONYXKEYS.CARD_LIST, {[CARD_ID]: createRandomCard(CARD_ID, {bank: CONST.EXPENSIFY_CARD.BANK, state: CONST.EXPENSIFY_CARD.STATE.OPEN})});
             await waitForBatchedUpdates();
 
@@ -306,8 +330,8 @@ describe('useSuggestedItems', () => {
                 })(),
             ],
         ])('still suggests it when the only card is %s', async (_label, card) => {
-            // Given five matching expenses and a card Wallet doesn't list
-            await setSnapshotExpenses(5, {isReimbursable: false});
+            // Given six matching expenses and a card Wallet doesn't list
+            await setSnapshotExpenses(6, {isReimbursable: false});
             await Onyx.set(ONYXKEYS.CARD_LIST, {[CARD_ID]: card});
             await waitForBatchedUpdates();
 
@@ -320,7 +344,7 @@ describe('useSuggestedItems', () => {
 
         it('opens the personal card flow for a user who is not a workspace admin', async () => {
             // Given the card suggestion for a member
-            await setSnapshotExpenses(5, {isReimbursable: false});
+            await setSnapshotExpenses(6, {isReimbursable: false});
             const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
             const {result} = renderHook(() => useSuggestedItems());
             await waitFor(() => expect(result.current).toHaveLength(1));
@@ -334,7 +358,7 @@ describe('useSuggestedItems', () => {
 
         it('opens Company cards of the default workspace for its admin', async () => {
             // Given the card suggestion for an admin of a default workspace with company cards on
-            await setSnapshotExpenses(5, {isReimbursable: false});
+            await setSnapshotExpenses(6, {isReimbursable: false});
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildPolicy({role: CONST.POLICY.ROLE.ADMIN, areCompanyCardsEnabled: true}));
             await Onyx.set(ONYXKEYS.NVP_ACTIVE_POLICY_ID, POLICY_ID);
             await waitForBatchedUpdates();
@@ -353,7 +377,7 @@ describe('useSuggestedItems', () => {
     it('orders the suggestions as the issue lists them', async () => {
         // Given a user who qualifies for every web suggestion
         await setFirstName('');
-        await setSnapshotExpenses(5, {hasReceipt: true, isReimbursable: false});
+        await setSnapshotExpenses(6, {hasReceipt: true, isReimbursable: false});
 
         // When the suggestions are built
         const {result} = renderHook(() => useSuggestedItems());

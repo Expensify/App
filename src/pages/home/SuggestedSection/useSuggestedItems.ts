@@ -29,7 +29,7 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import {filterOutPersonalCards} from '@selectors/Card';
 import {emailSelector} from '@selectors/Session';
 
-/** How many matching expenses a user needs before the receipt based suggestions show */
+/** The receipt based suggestions show once a user has more matching expenses than this, as their copy says "over 5" */
 const SUGGESTION_EXPENSE_THRESHOLD = 5;
 
 /** Each platform is a separate bundle, so this never changes at runtime */
@@ -167,7 +167,7 @@ function useSuggestedItems(): SuggestedItem[] {
         });
     }
 
-    if (!IS_MOBILE_APP && !hasLoggedIntoMobileApp && (expenseCounts?.addedReceiptCount ?? 0) >= SUGGESTION_EXPENSE_THRESHOLD) {
+    if (!IS_MOBILE_APP && !hasLoggedIntoMobileApp && (expenseCounts?.addedReceiptCount ?? 0) > SUGGESTION_EXPENSE_THRESHOLD) {
         items.push({
             key: 'downloadApp',
             icon: icons.Phone,
@@ -189,7 +189,7 @@ function useSuggestedItems(): SuggestedItem[] {
         });
     }
 
-    if (!hasActiveAssignedCard && (expenseCounts?.nonReimbursableCashCount ?? 0) >= SUGGESTION_EXPENSE_THRESHOLD) {
+    if (!hasActiveAssignedCard && (expenseCounts?.nonReimbursableCashCount ?? 0) > SUGGESTION_EXPENSE_THRESHOLD) {
         // Admins connect cards for the whole workspace. The Company cards page handles account validation before adding a feed.
         const canAddCompanyCards = !!activePolicyID && isPolicyAdmin(activePolicy) && isGroupPolicy(activePolicy) && !!activePolicy?.areCompanyCardsEnabled;
         items.push({

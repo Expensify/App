@@ -1210,7 +1210,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 cta: 'Ajouter au portefeuille',
             },
             downloadApp: {
-                title: 'Vous avez ajouté plus de 5 reçus depuis un ordinateur.',
+                title: 'Vous avez ajouté plus de 5 reçus sur le Web.',
                 subtitle: 'Téléchargez l’application Expensify pour scanner des reçus et approuver des notes de frais en déplacement.',
                 memberSubtitle: 'Téléchargez l’application Expensify pour scanner des reçus en déplacement.',
                 cta: 'Obtenir l’application',
