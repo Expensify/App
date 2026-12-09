@@ -19,10 +19,10 @@ type PlaidCardFeedIconProps = {
     style?: StyleProp<ViewStyle>;
     isLarge?: boolean;
     isSmall?: boolean;
-    useSkeletonLoader?: boolean;
+    useSkeleton?: boolean;
 };
 
-function PlaidCardFeedIcon({plaidUrl, style, isLarge, isSmall, useSkeletonLoader = false}: PlaidCardFeedIconProps) {
+function PlaidCardFeedIcon({plaidUrl, style, isLarge, isSmall, useSkeleton = false}: PlaidCardFeedIconProps) {
     const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
     const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
     const isBrokenImage = brokenUrl === plaidUrl;
@@ -58,13 +58,13 @@ function PlaidCardFeedIcon({plaidUrl, style, isLarge, isSmall, useSkeletonLoader
                         onError={() => setBrokenUrl(plaidUrl)}
                         onLoadEnd={() => setLoadedUrl(plaidUrl)}
                     />
-                    {loading && useSkeletonLoader && (
+                    {loading && useSkeleton && (
                         <CardIconSkeleton
                             width={iconWidth}
                             height={iconHeight}
                         />
                     )}
-                    {loading && !useSkeletonLoader && (
+                    {loading && !useSkeleton && (
                         <View style={[styles.justifyContentCenter, {width: iconWidth, height: iconHeight}]}>
                             <ActivityIndicator size={isSmall ? 10 : 20} />
                         </View>

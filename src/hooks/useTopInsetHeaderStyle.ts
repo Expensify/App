@@ -40,20 +40,15 @@ function useTopInsetHeaderStyle(headerStyle?: StyleProp<ViewStyle>): ViewStyle |
 
     const {topOffset, bottomOffset, left, right, height} = statusRingHeaderLayout;
     const ownStyle = StyleSheet.flatten(headerStyle) ?? {};
-    const topInsetHeaderStyle: ViewStyle = {
+    return {
         paddingTop: topOffset,
         paddingBottom: bottomOffset,
         // Some headers have a fixed height for their row, and a minimum height wins over it, so the row keeps its height
         // inside the padding.
         minHeight: height,
+        ...(left > 0 && {paddingLeft: getSpacing(ownStyle, ['paddingLeft', 'paddingHorizontal', 'padding']) + left}),
+        ...(right > 0 && {paddingRight: getSpacing(ownStyle, ['paddingRight', 'paddingHorizontal', 'padding']) + right}),
     };
-    if (left > 0) {
-        topInsetHeaderStyle.paddingLeft = getSpacing(ownStyle, ['paddingLeft', 'paddingHorizontal', 'padding']) + left;
-    }
-    if (right > 0) {
-        topInsetHeaderStyle.paddingRight = getSpacing(ownStyle, ['paddingRight', 'paddingHorizontal', 'padding']) + right;
-    }
-    return topInsetHeaderStyle;
 }
 
 export default useTopInsetHeaderStyle;
