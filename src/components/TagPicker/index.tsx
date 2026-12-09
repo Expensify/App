@@ -75,15 +75,16 @@ const getSelectedOptions = (selectedTag: string): SelectedTagOption[] => {
     ];
 };
 
-type TagPickerDataProps = Pick<TagPickerProps, 'policyID' | 'tagListIndex'> & Partial<Pick<TagPickerProps, 'tagListName' | 'additionalTagsToInclude'>> & {shouldLoadTags?: boolean};
+type TagPickerDataProps = Pick<TagPickerProps, 'policyID' | 'tagListIndex'> &
+    Partial<Pick<TagPickerProps, 'tagListName' | 'additionalTagsToInclude'>> & {shouldLoadTags?: boolean; pickerSessionKey?: number};
 
-function useTagPickerData({policyID, tagListIndex, tagListName, additionalTagsToInclude, shouldLoadTags = true}: TagPickerDataProps) {
+function useTagPickerData({policyID, tagListIndex, tagListName, additionalTagsToInclude, shouldLoadTags, pickerSessionKey}: TagPickerDataProps) {
     const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`);
     const [shouldShowGLCodeFromPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
         selector: (policy) => !!policy?.showTagGLCodes && !!policy?.glCodes,
     });
     // Backfill the policy's tags on demand so lazy-loaded accounts don't get stuck showing only the selected tag.
-    const {isLoadingPolicyTags} = useLoadPolicyTags(shouldLoadTags ? policyID : undefined);
+    const {isLoadingPolicyTags} = useLoadPolicyTags(policyID, {shouldLoadTags, pickerSessionKey});
 
     const currentPolicyTagList = getTagList(policyTags, tagListIndex);
     const recentTagListName = tagListName ?? currentPolicyTagList.name;

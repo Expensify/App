@@ -54,8 +54,8 @@ function TagPickerModal({
     onModalHide,
     ...popoverProps
 }: TagPickerModalProps) {
-    const {searchKey, shouldPrepareOptions, finishClosing} = usePickerPopoverSession(isVisible, onModalHide);
-    const data = useTagPickerData({policyID, tagListIndex, shouldLoadTags: shouldPrepareOptions});
+    const {searchKey, openKey, shouldPrepareOptions, finishClosing} = usePickerPopoverSession(isVisible, onModalHide);
+    const data = useTagPickerData({policyID, tagListIndex, shouldLoadTags: shouldPrepareOptions, pickerSessionKey: openKey});
     const {translate, localeCompare} = useLocalize();
     const model = shouldPrepareOptions ? getTagPickerModel(data, {selectedTag, transactionTag, hasDependentTags, shouldShowGLCode, tagListIndex, searchInputThreshold}) : undefined;
     const {rowCount, setRowCountFrozen, unfilteredSections} = usePickerPopoverRowCount(
