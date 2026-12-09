@@ -17,6 +17,9 @@ import isCardStatusInWallet from './isCardStatusInWallet';
 // The backend accepts a token requestor ID of up to 15 digits
 const TOKEN_REQUESTOR_ID_REGEX = /^\d{1,15}$/;
 
+// Google sends this value for every phone, so only other dropped IDs are worth logging
+const PHONE_TOKEN_REQUESTOR_ID = 'androidpay';
+
 /** Google only asks for the Google OPC when isGoogleOpaquePaymentCardSupported is set, so this guards the handler the library requires */
 function rejectPaymentCredentials(): Promise<AndroidPaymentCredentialsResponse> {
     return Promise.reject(new Error('Google OPC is not supported for this card'));
@@ -34,7 +37,7 @@ function createPaymentCredentialsHandler(card: Card, walletData: AndroidWalletDa
             const isTokenRequestorIDSupported = !!tokenRequestorId && TOKEN_REQUESTOR_ID_REGEX.test(tokenRequestorId);
 
             // The backend tracks token requestor IDs it can't accept through this log, the ID itself is left out
-            if (tokenRequestorId && !isTokenRequestorIDSupported) {
+            if (tokenRequestorId && !isTokenRequestorIDSupported && tokenRequestorId !== PHONE_TOKEN_REQUESTOR_ID) {
                 Log.info('[GoogleUPP] Dropped an unsupported tokenRequestorID', false, {length: tokenRequestorId.length});
             }
             const credentials = await createGoogleOpaquePaymentCard({

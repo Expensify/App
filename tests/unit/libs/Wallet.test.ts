@@ -406,6 +406,7 @@ describe('Android Unified Push Provisioning', () => {
     it.each([
         [null, false],
         ['', false],
+        ['androidpay', false],
         ['abc', true],
         ['1234567890123456', true],
     ])('leaves a token requestor ID of %p out of the second call', async (tokenRequestorId, shouldLogDrop) => {
@@ -417,7 +418,7 @@ describe('Android Unified Push Provisioning', () => {
         // When the credentials handler runs.
         await handler({...credentialsRequest, tokenRequestorId});
 
-        // Then the second call carries the server session only, and a dropped ID is logged so the backend can track it.
+        // Then the second call carries the server session only, and a dropped ID other than the phone one is logged.
         expect(mockRequest.mock.calls.at(1)?.[1]).not.toHaveProperty('tokenRequestorID');
         expect(mockRequest.mock.calls.at(1)?.[1]).toHaveProperty('serverSessionID', credentialsRequest.serverSessionId);
         expect(logSpy.mock.calls.some(([message]) => message === '[GoogleUPP] Dropped an unsupported tokenRequestorID')).toBe(shouldLogDrop);
