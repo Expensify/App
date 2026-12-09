@@ -1,3 +1,7 @@
+/**
+ * Computes the report attributes (name, red and green dot status, action badge and errors of every report) from their
+ * Onyx dependencies, recomputing only the reports a change touched. ReportAttributesCache is its only caller.
+ */
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
 
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
@@ -20,6 +24,7 @@ import type {
 } from '@src/types/onyx';
 import type {ReportAttributes} from '@src/types/onyx/DerivedValues';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import type {OnyxCollection, OnyxEntry, OnyxValue} from 'react-native-onyx';
 
@@ -36,7 +41,7 @@ import {getIsOffline} from './NetworkState';
 import {format, formatToParts} from './NumberFormatUtils';
 import {getLoginByAccountID} from './PersonalDetailsUtils';
 import {isPolicyFieldListEmpty} from './PolicyUtils';
-import {getLinkedTransactionID, getOriginalMessage, isActionableCardFraudAlert, isDeletedAction, isReportPreviewAction} from './ReportActionsUtils';
+import {getLinkedTransactionID, getOriginalMessage, isDeletedAction, isReportPreviewAction} from './ReportActionsUtils';
 import {
     generateIsEmptyReport,
     generateReportAttributes,
@@ -315,18 +320,24 @@ const areReportErrorsEqual = (previous: Errors, next: Errors): boolean => {
     return previousKeys.length === Object.keys(next).length && previousKeys.every((key) => key in next && previous[key] === next[key]);
 };
 
-// Compares every ReportAttributes field, so a field added to the type has to be added here too.
+// Lists every ReportAttributes field, so a field added to the type fails the typecheck until it's compared below.
+const REPORT_ATTRIBUTES_FIELDS: Record<keyof ReportAttributes, true> = {
+    reportName: true,
+    rawReportName: true,
+    isEmpty: true,
+    brickRoadStatus: true,
+    requiresAttention: true,
+    actionBadge: true,
+    actionTargetReportActionID: true,
+    reportErrors: true,
+    oneTransactionThreadReportID: true,
+    needsParentChatErrorPropagation: true,
+};
+
+const REPORT_ATTRIBUTES_FIELD_NAMES = ObjectUtils.typedKeys(REPORT_ATTRIBUTES_FIELDS);
+
 const areReportAttributesEqual = (previous: ReportAttributes, next: ReportAttributes): boolean =>
-    previous.reportName === next.reportName &&
-    previous.rawReportName === next.rawReportName &&
-    previous.isEmpty === next.isEmpty &&
-    previous.brickRoadStatus === next.brickRoadStatus &&
-    previous.requiresAttention === next.requiresAttention &&
-    previous.actionBadge === next.actionBadge &&
-    previous.actionTargetReportActionID === next.actionTargetReportActionID &&
-    previous.oneTransactionThreadReportID === next.oneTransactionThreadReportID &&
-    previous.needsParentChatErrorPropagation === next.needsParentChatErrorPropagation &&
-    areReportErrorsEqual(previous.reportErrors, next.reportErrors);
+    REPORT_ATTRIBUTES_FIELD_NAMES.every((field) => (field === 'reportErrors' ? areReportErrorsEqual(previous.reportErrors, next.reportErrors) : previous[field] === next[field]));
 
 /**
  * Computes the report attributes map (name, RBR/GBR status and action badge for every report). From the changed
@@ -419,8 +430,8 @@ function computeReportAttributes(
     }
 
     // A full recompute is needed when locale changes (report names are locale-dependent) or display names change.
-    // We compare preferredLocale against currentValue?.locale so that the first locale load on startup
-    // (where both equal the same persisted value) does not trigger an unnecessary full recompute.
+    // We compare preferredLocale against currentValue?.locale so that a locale write that keeps the locale the
+    // attributes were computed in does not trigger an unnecessary full recompute.
     const needsFullRecompute =
         (hasKeyTriggeredCompute(ONYXKEYS.NVP_PREFERRED_LOCALE, triggeredKeys) && preferredLocale !== currentValue?.locale) ||
         displayNameChanges === RECOMPUTE_ALL ||
@@ -512,21 +523,6 @@ function computeReportAttributes(
     const cardChangedReportKeys: string[] = [];
 
     const isFirstCompute = previousFraudAlertReportIDs === undefined;
-    if (isFirstCompute) {
-        // REPORT_ATTRIBUTES is persisted, so a stored fraud alert dot may come from older code or from before the fraud
-        // was cleared, with no card pointing at its report anymore. A fraud alert dot stores the alert as its target action.
-        previousFraudAlertReportIDs = new Set(
-            Object.entries(currentValue?.reports ?? {})
-                .filter(
-                    ([reportID, {requiresAttention, actionTargetReportActionID}]) =>
-                        requiresAttention &&
-                        !!actionTargetReportActionID &&
-                        isActionableCardFraudAlert(reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`]?.[actionTargetReportActionID]),
-                )
-                .map(([reportID]) => reportID),
-        );
-    }
-
     if (isFirstCompute || previousCardList !== cardList) {
         const fraudAlertReportIDs = new Set(
             Object.values(cardList ?? {}).flatMap((card) => {

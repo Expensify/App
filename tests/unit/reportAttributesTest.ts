@@ -1133,14 +1133,6 @@ describe('reportAttributes compute — policy change code flow', () => {
         });
         const FRAUD_ACTION_ID = '1001';
         const APPROVE_ACTION_ID = '1002';
-        const cardReportActions: OnyxCollection<ReportActions> = {
-            [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${FRAUD_REPORT_ID}`]: {
-                [FRAUD_ACTION_ID]: createMock<ReportAction>({reportActionID: FRAUD_ACTION_ID, actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_ALERT}),
-            },
-            [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${OTHER_REPORT_ID}`]: {
-                [APPROVE_ACTION_ID]: createMock<ReportAction>({reportActionID: APPROVE_ACTION_ID, actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW}),
-            },
-        };
         const seededValue: ReportAttributesDerivedValue = {
             reports: {
                 [FRAUD_REPORT_ID]: {
@@ -1207,31 +1199,6 @@ describe('reportAttributes compute — policy change code flow', () => {
             // Then the fraud report is still recomputed instead of keeping its stale green dot
             expect(generateReportAttributes).toHaveBeenCalledTimes(1);
             expect(generateReportAttributes).toHaveBeenCalledWith(expect.objectContaining({report: fraudChatReport}));
-        });
-
-        it.each([
-            ['a card list without fraud', {[CARD_ID]: createRandomExpensifyCard(CARD_ID, {state: CONST.EXPENSIFY_CARD.STATE.OPEN})}],
-            ['no card list', undefined],
-        ])('recomputes persisted fraud alert green dots on the first compute after app start with %s', (_, cardList: CardList | undefined) => {
-            const {generateReportAttributes} = jest.requireMock<{generateReportAttributes: jest.Mock}>('@libs/ReportUtils');
-            const computeReportNameMock = jest.requireMock<{default: jest.Mock}>('@libs/computeReportName').default;
-            computeReportNameMock.mockClear();
-
-            // Given REPORT_ATTRIBUTES restored from disk with a fraud alert green dot no card points at anymore, and an approval green dot
-            const args = buildArgs(policies, cardReports);
-            args[4] = cardReportActions;
-            args[16] = cardList;
-
-            // When the first compute after app start runs without source values
-            const result = config.compute(args, {currentValue: seededValue, sourceValues: undefined});
-
-            // Then only the fraud report is recomputed, so app start stays cheap for approvers with many green dots
-            expect(generateReportAttributes).toHaveBeenCalledTimes(1);
-            expect(generateReportAttributes).toHaveBeenCalledWith(expect.objectContaining({report: fraudChatReport}));
-
-            // And a card change can't move the report name, so the cached name is reused
-            expect(computeReportNameMock).not.toHaveBeenCalled();
-            expect(result.reports[FRAUD_REPORT_ID]?.reportName).toBe('Stale');
         });
 
         it.each([

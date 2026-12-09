@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable @typescript-eslint/naming-convention -- Onyx collection keys and account IDs are used as object keys */
 /**
  * What the report attributes hold for given Onyx data: names, errors, RBR/GBR and their propagation to parent chats.
  */
