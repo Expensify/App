@@ -570,8 +570,10 @@ function isCancelPaymentAction(
         return everyPayActionHasPaymentType(payActions, (paymentType) => paymentType === CONST.IOU.PAYMENT_TYPE.EXPENSIFY);
     }
 
-    const payActions = getReportPayActions(report.reportID);
-    const latestPayAction = getLatestPayAction(payActions);
+    // Only pay actions after the latest payment cancellation describe the current payment. Otherwise a canceled ACH
+    // payment would still hide Cancel payment after someone marks the report as paid in Classic.
+    const currentPayActions = getLivePaymentActions(Object.values(getAllReportActions(report.reportID))).filter((action) => isPayAction(action));
+    const latestPayAction = getLatestPayAction(currentPayActions);
     const latestPaymentType = getPayActionPaymentType(latestPayAction);
 
     // An undetermined payment type (no pay action) is treated as paid elsewhere below so we still surface Cancel.

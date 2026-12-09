@@ -386,6 +386,40 @@ describe('Bill Pay', () => {
         expect(getSecondaryActions({...paidBill, canCancelReimbursement: true})).toContain(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT);
     });
 
+    it('shows Cancel payment on a bill marked as paid in Classic after its ACH payment was canceled', async () => {
+        // Given a bill whose ACH payment was canceled and which someone then marked as paid in Classic
+        const paidBill: Report = {...bill, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED};
+        const bankPayAction = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>>({
+            reportActionID: '1005',
+            reportID: paidBill.reportID,
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            created: '2026-11-02 00:00:00.000',
+            message: {type: CONST.IOU.REPORT_ACTION_TYPE.PAY, paymentType: CONST.IOU.PAYMENT_TYPE.VBBA, amount: 125, currency: CONST.CURRENCY.USD},
+        });
+        const cancelAction = createMock<ReportAction>({
+            reportActionID: '1006',
+            reportID: paidBill.reportID,
+            actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED,
+            created: '2026-11-03 00:00:00.000',
+        });
+        const markedPaidAction = createMock<ReportAction>({
+            reportActionID: '1007',
+            reportID: paidBill.reportID,
+            actionName: CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED,
+            created: '2026-11-04 00:00:00.000',
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${paidBill.reportID}`, {
+            [bankPayAction.reportActionID]: bankPayAction,
+            [cancelAction.reportActionID]: cancelAction,
+            [markedPaidAction.reportActionID]: markedPaidAction,
+        });
+        await waitForBatchedUpdates();
+
+        // When the payer opens the More menu
+        // Then they can cancel the current payment, because the canceled ACH payment no longer describes it
+        expect(getSecondaryActions(paidBill)).toContain(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT);
+    });
+
     it('hides Cancel payment on a paid bill from users who cannot pay it', () => {
         // Given a bill marked as paid, and a member of the policy who isn't its owner, reimburser or admin
         const paidBill: Report = {...bill, ownerAccountID: 456, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED};
