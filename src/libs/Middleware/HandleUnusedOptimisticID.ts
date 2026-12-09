@@ -120,7 +120,7 @@ const handleUnusedOptimisticID: Middleware = (requestResponse, request, isFromSe
             if (typeof preexistingReportID !== 'string' || !preexistingReportID) {
                 continue;
             }
-            const oldReportID = key.slice(key.lastIndexOf(ONYXKEYS.COLLECTION.REPORT) + ONYXKEYS.COLLECTION.REPORT.length);
+            const oldReportID = key.slice(ONYXKEYS.COLLECTION.REPORT.length);
 
             if (isCreatingNewReport && currentRequestReportID === oldReportID) {
                 // move optimistic data to preexisting reportID, so it'll be cleaned up after preexisting report is returned successfully

@@ -76,8 +76,7 @@ function Tooltip({children, shouldHandleScroll = false, shouldUseNativeHoverEven
     };
 
     // The target is an element that takes mouse handlers, as Hoverable expects of its child.
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- React cannot check an element's props at runtime
-    const targetElement = React.isValidElement(children) ? (children as React.ReactElement<HTMLAttributes<HTMLElement>>) : undefined;
+    const targetElement = React.isValidElement<HTMLAttributes<HTMLElement>>(children) ? children : undefined;
 
     const updateTargetPositionOnMouseEnter = (e: React.MouseEvent<HTMLElement>) => {
         updateTargetAndMousePosition(e);
@@ -114,9 +113,7 @@ function Tooltip({children, shouldHandleScroll = false, shouldUseNativeHoverEven
                             shouldHandleScroll={shouldHandleScroll}
                             shouldUseNativeHoverEvents={shouldUseNativeHoverEvents}
                         >
-                            {React.cloneElement(targetElement, {
-                                onMouseEnter: updateTargetPositionOnMouseEnter,
-                            } as HTMLAttributes<HTMLElement>)}
+                            {React.cloneElement(targetElement, {onMouseEnter: updateTargetPositionOnMouseEnter})}
                         </Hoverable>
                     </BoundsObserver>
                 ) : (

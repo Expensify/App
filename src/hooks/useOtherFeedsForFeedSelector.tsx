@@ -23,9 +23,9 @@ import useOnyx from './useOnyx';
 import useThemeIllustrations from './useThemeIllustrations';
 import useThemeStyles from './useThemeStyles';
 
-type CardFeedListItem = ListItem & {
-    /** Combined feed key */
-    value: CompanyCardFeedWithDomainID;
+type CardFeedListItem<TValue extends string = CompanyCardFeedWithDomainID> = ListItem & {
+    /** Combined feed key; the feed id for a feed from another workspace */
+    value: TValue;
     /** Key the feed has in the active policy's feed list (`${feed}${separator}${fundID}`), set for feeds from other workspaces. Undefined when the fundID is missing. */
     selectionValue?: CompanyCardFeedWithDomainID;
     /** Card feed value */
@@ -34,11 +34,14 @@ type CardFeedListItem = ListItem & {
     country?: string;
 };
 
+/** A feed from another workspace. Its value is the feed id (`${fundID}_${feed}`), because the feed has no key in the active policy's feed list until it is linked. */
+type OtherWorkspaceCardFeedListItem = CardFeedListItem<string>;
+
 /**
  * Returns feed list items for card feeds from other workspaces (not the current policy),
  * excluding feeds already linked to the current policy. Used in the workspace company card feed selector.
  */
-function useOtherFeedsForFeedSelector(policyID: string): CardFeedListItem[] {
+function useOtherFeedsForFeedSelector(policyID: string): OtherWorkspaceCardFeedListItem[] {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const illustrations = useThemeIllustrations();
@@ -54,7 +57,7 @@ function useOtherFeedsForFeedSelector(policyID: string): CardFeedListItem[] {
     const visibleFeeds = getVisibleCompanyCardFeedsForSelector(allFeeds, translate, feedKeysWithCards, allPolicies, allDomains, currentUserAccountID);
 
     const getOtherFeeds = () => {
-        const otherPolicyFeeds: CardFeedListItem[] = [];
+        const otherPolicyFeeds: OtherWorkspaceCardFeedListItem[] = [];
         // `policyID` is stable for this hook invocation, so uppercase it once instead of per feed/linked-policy evaluation.
         const upperPolicyID = policyID.toUpperCase();
         for (const feed of visibleFeeds) {
@@ -80,8 +83,7 @@ function useOtherFeedsForFeedSelector(policyID: string): CardFeedListItem[] {
             const shouldShowRBR = shouldShowRbrForFeedNameWithDomainID[feed.id];
 
             otherPolicyFeeds.push({
-                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the value is the feed id (`${fundID}_${feed}`), not `feed#domainID`; the work-email routes pass this id on to find the feed
-                value: feed.id as CompanyCardFeedWithDomainID,
+                value: feed.id,
                 selectionValue: feedValueForActivePolicy,
                 feed: feedName,
                 fundID,
@@ -113,4 +115,4 @@ function useOtherFeedsForFeedSelector(policyID: string): CardFeedListItem[] {
 }
 
 export default useOtherFeedsForFeedSelector;
-export type {CardFeedListItem};
+export type {CardFeedListItem, OtherWorkspaceCardFeedListItem};

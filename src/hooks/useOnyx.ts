@@ -69,7 +69,11 @@ const useOnyx: UseOnyxWithoutSnapshots = <TKey extends OnyxKey, TReturnValue = O
     const selector = !shouldUseSnapshot
         ? selectorProp
         : (data: OnyxValue<OnyxKey> | undefined) => {
-              return selectorProp ? selectorProp(readSnapshotKeyData<OnyxKey, OnyxValue<OnyxKey>>(data, key)) : readSnapshotKeyData<OnyxKey, TReturnValue>(data, key);
+              // The key's value inside the snapshot; with no selector it is what the caller reads
+              if (selectorProp) {
+                  return selectorProp(readSnapshotKeyData<OnyxKey, OnyxValue<OnyxKey>>(data, key));
+              }
+              return readSnapshotKeyData<OnyxKey, TReturnValue>(data, key);
           };
 
     const onyxOptions: UseOnyxOptions<OnyxKey, TReturnValue> = {...optionsWithoutSelector, selector};
