@@ -126,12 +126,12 @@ describe('Bill Pay green dot', () => {
     });
 
     it('shows Pay on an approved bill for its payer', () => {
-        // Given an approved bill on a policy that pays bills, with the current user as its owner
-        const paymentPolicy: Policy = {...policy, reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES};
+        // Given an approved bill on a policy that pays bills, with the current user as its owner and the policy's reimburser
+        const paymentPolicy: Policy = {...policy, reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES, reimburser: 'bob@receiver.com'};
         const approvedBill: Report = {...submittedBill, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED};
 
         // When the Inbox checks whether the bill needs the payer's attention
-        // Then the owner sees the Pay green dot on the bill itself, because a bill has no parent chat to carry a report preview badge
+        // Then the reimburser sees the Pay green dot on the bill itself, because a bill has no parent chat to carry a report preview badge
         expect(getBadge(approvedBill, 172, 'bob@receiver.com', paymentPolicy)).toEqual({
             reason: CONST.REQUIRES_ATTENTION_REASONS.IS_WAITING_FOR_ASSIGNEE_TO_COMPLETE_ACTION,
             actionBadge: CONST.REPORT.ACTION_BADGE.PAY,
@@ -140,7 +140,7 @@ describe('Bill Pay green dot', () => {
 
     it('shows no Pay dot to users who cannot pay, or after payment', () => {
         // Given the same approved bill
-        const paymentPolicy: Policy = {...policy, reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES};
+        const paymentPolicy: Policy = {...policy, reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES, reimburser: 'bob@receiver.com'};
         const approvedBill: Report = {...submittedBill, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED};
 
         // When a member who isn't a payer checks it, or the owner checks it after paying it
@@ -150,11 +150,11 @@ describe('Bill Pay green dot', () => {
     });
 
     it('shows no Pay dot on a bill whose linked invoice was deleted', () => {
-        // Given an approved bill that its owner can pay, with name value pairs that have no invoiceID
-        const paymentPolicy: Policy = {...policy, reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES};
+        // Given an approved bill that the policy's reimburser can pay, with name value pairs that have no invoiceID
+        const paymentPolicy: Policy = {...policy, reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES, reimburser: 'bob@receiver.com'};
         const approvedBill: Report = {...submittedBill, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED};
 
-        // When the Inbox checks whether the bill needs the owner's attention
+        // When the Inbox checks whether the bill needs the reimburser's attention
         // Then only the linked bill gets the Pay dot, matching the header, which hides Pay on the unlinked bill
         expect(getBadge(approvedBill, 172, 'bob@receiver.com', paymentPolicy, {})?.actionBadge).not.toBe(CONST.REPORT.ACTION_BADGE.PAY);
         expect(getBadge(approvedBill, 172, 'bob@receiver.com', paymentPolicy, {invoiceID: 4321})?.actionBadge).toBe(CONST.REPORT.ACTION_BADGE.PAY);

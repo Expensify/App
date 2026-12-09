@@ -156,7 +156,7 @@ function canPay(
     invoiceReceiverPolicy?: Policy,
 ) {
     if (isBillReport(report)) {
-        return canPayBill(report, policy, currentUserAccountID, currentUserLogin);
+        return canPayBill(report, policy, currentUserLogin);
     }
 
     const isExpense = isExpenseReport(report);

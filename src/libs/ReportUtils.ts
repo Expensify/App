@@ -3581,28 +3581,17 @@ function canApproveBill(
     return isBillReport(report) && canApproveExpenseReport(report, reportTransactions, currentUserAccountID, reportMetadata, policy);
 }
 
-/** As in Classic, the bill's owner, the policy's reimburser, and the policy's admins and payments admins pay the bill. */
-function isBillPayer(report: OnyxInputOrEntry<Report>, policy: OnyxInputOrEntry<Policy>, currentUserAccountID: number, currentUserLogin: string): boolean {
+/** As in Auth's PayMoneyRequest, the policy's reimburser and the policy's admins and payments admins pay the bill. */
+function isBillPayer(policy: OnyxInputOrEntry<Policy>, currentUserLogin: string): boolean {
     const reimburser = policy?.reimburser ?? policy?.achAccount?.reimburser;
-    return (
-        report?.ownerAccountID === currentUserAccountID ||
-        (!!reimburser && reimburser === currentUserLogin) ||
-        policy?.role === CONST.POLICY.ROLE.ADMIN ||
-        policy?.role === CONST.POLICY.ROLE.PAYMENTS_ADMIN
-    );
+    return (!!reimburser && reimburser === currentUserLogin) || policy?.role === CONST.POLICY.ROLE.ADMIN || policy?.role === CONST.POLICY.ROLE.PAYMENTS_ADMIN;
 }
 
 /**
  * Whether the current user can pay the bill. The header's Pay button, the green dot and the Pay badge all use it. Pass
  * the bill's name value pairs where they're available. Without them the bill counts as linked to the vendor's invoice.
  */
-function canPayBill(
-    report: OnyxInputOrEntry<Report>,
-    policy: OnyxInputOrEntry<Policy>,
-    currentUserAccountID: number,
-    currentUserLogin: string,
-    reportNameValuePairs?: OnyxEntry<ReportNameValuePairs>,
-): boolean {
+function canPayBill(report: OnyxInputOrEntry<Report>, policy: OnyxInputOrEntry<Policy>, currentUserLogin: string, reportNameValuePairs?: OnyxEntry<ReportNameValuePairs>): boolean {
     // A bill stores the amount owed as a negative total, so a total of zero or more leaves nothing to pay.
     if (!report || !isBillReport(report) || report.isWaitingOnBankAccount || (report.total ?? 0) >= 0 || isPayBlocked(report, policy, false) || !arePaymentsEnabled(policy)) {
         return false;
@@ -3623,7 +3612,7 @@ function canPayBill(
         return false;
     }
 
-    return isBillPayer(report, policy, currentUserAccountID, currentUserLogin);
+    return isBillPayer(policy, currentUserLogin);
 }
 
 function canIOUBePaid(
@@ -3646,7 +3635,7 @@ function canIOUBePaid(
     }
 
     if (isBillReport(iouReport)) {
-        return canPayBill(iouReport, policy, currentUserAccountID, currentUserLogin);
+        return canPayBill(iouReport, policy, currentUserLogin);
     }
 
     if (isInvoiceReport(iouReport)) {
@@ -5636,7 +5625,7 @@ function getReasonAndReportActionThatRequiresAttention({
     const policy = resolvePolicy(optionOrReport.policyID);
 
     // Bills have no parent chat to show a report preview badge, so the payer's green dot goes on the bill itself.
-    if (canPayBill(optionOrReport, policy, currentUserAccountID, currentUserLogin, reportNameValuePairs)) {
+    if (canPayBill(optionOrReport, policy, currentUserLogin, reportNameValuePairs)) {
         return {
             reason: CONST.REQUIRES_ATTENTION_REASONS.IS_WAITING_FOR_ASSIGNEE_TO_COMPLETE_ACTION,
             actionBadge: CONST.REPORT.ACTION_BADGE.PAY,

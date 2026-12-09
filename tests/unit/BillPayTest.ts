@@ -285,9 +285,9 @@ describe('Bill Pay', () => {
         // When the header resolves its primary action, with the pairs missing, linked and unlinked
         // Then Pay shows unless the loaded pairs have no invoice, because PayMoneyRequest pays the owner of the linked invoice
         expect(getPrimaryAction(approvedBill, unlinkedPairs)).not.toBe(CONST.REPORT.PRIMARY_ACTIONS.PAY);
-        expect(canPayBill(approvedBill, policy, accountID, email, unlinkedPairs)).toBe(false);
+        expect(canPayBill(approvedBill, policy, email, unlinkedPairs)).toBe(false);
         expect(getPrimaryAction(approvedBill, linkedPairs)).toBe(CONST.REPORT.PRIMARY_ACTIONS.PAY);
-        expect(canPayBill(approvedBill, policy, accountID, email, linkedPairs)).toBe(true);
+        expect(canPayBill(approvedBill, policy, email, linkedPairs)).toBe(true);
 
         // And a bill whose pairs haven't loaded yet keeps Pay, so Pay doesn't flash off and on while the bill opens
         expect(getPrimaryAction(approvedBill)).toBe(CONST.REPORT.PRIMARY_ACTIONS.PAY);
@@ -297,13 +297,13 @@ describe('Bill Pay', () => {
         // Given a submitted bill
         // When it moves through approval and payment
         // Then the payer can pay it only after final approval, and not after it's paid or while a payment waits for a bank account
-        expect(canPayBill(bill, policy, accountID, email)).toBe(false);
-        expect(canPayBill(approvedBill, policy, accountID, email)).toBe(true);
-        expect(canPayBill({...approvedBill, statusNum: CONST.REPORT.STATUS_NUM.CLOSED}, policy, accountID, email)).toBe(true);
-        expect(canPayBill({...approvedBill, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED}, policy, accountID, email)).toBe(false);
-        expect(canPayBill({...approvedBill, isWaitingOnBankAccount: true}, policy, accountID, email)).toBe(false);
-        expect(canPayBill({...approvedBill, total: 0}, policy, accountID, email)).toBe(false);
-        expect(canPayBill(approvedExpenseReport, policy, accountID, email)).toBe(false);
+        expect(canPayBill(bill, policy, email)).toBe(false);
+        expect(canPayBill(approvedBill, policy, email)).toBe(true);
+        expect(canPayBill({...approvedBill, statusNum: CONST.REPORT.STATUS_NUM.CLOSED}, policy, email)).toBe(true);
+        expect(canPayBill({...approvedBill, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED}, policy, email)).toBe(false);
+        expect(canPayBill({...approvedBill, isWaitingOnBankAccount: true}, policy, email)).toBe(false);
+        expect(canPayBill({...approvedBill, total: 0}, policy, email)).toBe(false);
+        expect(canPayBill(approvedExpenseReport, policy, email)).toBe(false);
     });
 
     it('lets the payer pay a bill again after its payment is canceled on a policy with approvals turned off', () => {
@@ -312,24 +312,23 @@ describe('Bill Pay', () => {
 
         // When the payer checks whether they can pay it
         // Then they can when approvals are turned off, but not when the policy requires approval
-        expect(canPayBill(canceledBill, {...policy, approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL}, accountID, email)).toBe(true);
-        expect(canPayBill(canceledBill, policy, accountID, email)).toBe(false);
+        expect(canPayBill(canceledBill, {...policy, approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL}, email)).toBe(true);
+        expect(canPayBill(canceledBill, policy, email)).toBe(false);
     });
 
-    it('lets the bill owner, the reimburser, and the policy and payments admins pay the bill', () => {
+    it('lets the reimburser and the policy and payments admins pay the bill', () => {
         // Given an approved bill that its owner received, on a policy whose reimburser is another user
         const memberPolicy: Policy = {...policy, role: CONST.POLICY.ROLE.USER, reimburser: 'reimburser@example.com'};
-        const otherAccountID = 456;
 
         // When each user checks whether they can pay the bill
-        // Then the owner, the reimburser, a policy admin and a payments admin can pay it, as in Classic
-        expect(canPayBill(approvedBill, memberPolicy, accountID, email)).toBe(true);
-        expect(canPayBill(approvedBill, memberPolicy, otherAccountID, 'reimburser@example.com')).toBe(true);
-        expect(canPayBill(approvedBill, {...memberPolicy, role: CONST.POLICY.ROLE.ADMIN}, otherAccountID, 'admin@example.com')).toBe(true);
-        expect(canPayBill(approvedBill, {...memberPolicy, role: CONST.POLICY.ROLE.PAYMENTS_ADMIN}, otherAccountID, 'payments@example.com')).toBe(true);
+        // Then the reimburser, a policy admin and a payments admin can pay it, as Auth's PayMoneyRequest allows
+        expect(canPayBill(approvedBill, memberPolicy, 'reimburser@example.com')).toBe(true);
+        expect(canPayBill(approvedBill, {...memberPolicy, role: CONST.POLICY.ROLE.ADMIN}, 'admin@example.com')).toBe(true);
+        expect(canPayBill(approvedBill, {...memberPolicy, role: CONST.POLICY.ROLE.PAYMENTS_ADMIN}, 'payments@example.com')).toBe(true);
 
-        // And other members of the policy can't
-        expect(canPayBill(approvedBill, memberPolicy, otherAccountID, 'member@example.com')).toBe(false);
+        // And the bill owner and other members of the policy can't, because Auth rejects their payment
+        expect(canPayBill(approvedBill, memberPolicy, email)).toBe(false);
+        expect(canPayBill(approvedBill, memberPolicy, 'member@example.com')).toBe(false);
     });
 
     it.each([CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO, CONST.POLICY.DEPRECATED_REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO])(
@@ -340,7 +339,7 @@ describe('Bill Pay', () => {
 
             // When the payer checks whether they can pay the bill
             // Then they can't
-            expect(canPayBill(approvedBill, disabledPolicy, accountID, email)).toBe(false);
+            expect(canPayBill(approvedBill, disabledPolicy, email)).toBe(false);
         },
     );
 
@@ -348,7 +347,7 @@ describe('Bill Pay', () => {
         // Given an approved bill on a policy that is being deleted
         // When the payer checks whether they can pay the bill
         // Then they can't, because payments can't go out from a deleted policy
-        expect(canPayBill(approvedBill, {...policy, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}, accountID, email)).toBe(false);
+        expect(canPayBill(approvedBill, {...policy, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}, email)).toBe(false);
     });
 
     it('keeps Unapprove on an approved bill', () => {

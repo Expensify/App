@@ -554,9 +554,7 @@ function isCancelPaymentAction(
     }
 
     // Bills have their own payers, who aren't always payers of the policy's expense reports.
-    const isPayer = isBillReport(report)
-        ? isBillPayer(report, policy, currentAccountID, currentUserEmail)
-        : isPayerUtils(currentAccountID, currentUserEmail, report, bankAccountList, policy, false);
+    const isPayer = isBillReport(report) ? isBillPayer(policy, currentUserEmail) : isPayerUtils(currentAccountID, currentUserEmail, report, bankAccountList, policy, false);
 
     // A P2P "send money" payment made with the Expensify wallet that is waiting for the receiver to set up their
     // wallet is held until they onboard. The sender (payer) can cancel it while it is waiting, which returns the
