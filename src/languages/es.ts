@@ -10431,7 +10431,6 @@ ${reportName}`,
             noAccountsFoundDescription: 'Añade cuentas en Odoo y sincroniza la conexión de nuevo',
             defaultCompanyCardVendor: {
                 label: 'Proveedor predeterminado de tarjeta de empresa',
-                description: 'Los gastos que no coincidan automáticamente se asignarán a este proveedor de forma predeterminada.',
             },
         },
         zohoBooks: {

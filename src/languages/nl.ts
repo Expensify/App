@@ -10457,7 +10457,6 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             noAccountsFoundDescription: 'Voeg accounts toe in Odoo en synchroniseer de verbinding opnieuw',
             defaultCompanyCardVendor: {
                 label: 'Standaardleverancier voor bedrijfskaarten',
-                description: 'Uitgaven die niet automatisch worden gekoppeld, krijgen standaard deze leverancier.',
             },
         },
         zohoBooks: {

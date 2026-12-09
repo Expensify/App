@@ -10473,7 +10473,6 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             noAccountsFoundDescription: 'Adicione contas no Odoo e sincronize a conexão novamente',
             defaultCompanyCardVendor: {
                 label: 'Fornecedor padrão do cartão corporativo',
-                description: 'As despesas que não forem associadas automaticamente usarão este fornecedor por padrão.',
             },
         },
         zohoBooks: {

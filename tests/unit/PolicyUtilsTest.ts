@@ -9941,6 +9941,24 @@ describe('PolicyUtils', () => {
                 // Then the Digits exporter is listed, so that member gets the Export button and the warnings when they leave the workspace
                 expect(exporters).toContain('digits-exporter@example.com');
             });
+
+            it('includes the Odoo preferred exporter', () => {
+                // Given a workspace connected to Odoo whose preferred exporter isn't an admin
+                const policy = createMock<Policy>({
+                    ...createRandomPolicy(0),
+                    connections: {
+                        [CONST.POLICY.CONNECTIONS.NAME.ODOO]: {
+                            config: {export: {exporter: 'odoo-exporter@example.com'}},
+                        },
+                    },
+                });
+
+                // When the workspace's connection exporters are read
+                const exporters = getConnectionExporters(policy);
+
+                // Then the Odoo exporter is listed, so that member gets the Export button and the warnings when they leave the workspace
+                expect(exporters).toContain('odoo-exporter@example.com');
+            });
         });
     });
 

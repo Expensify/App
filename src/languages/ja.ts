@@ -10325,7 +10325,6 @@ ${reportName}`,
             noAccountsFoundDescription: 'Odoo に口座を追加して、もう一度同期してください',
             defaultCompanyCardVendor: {
                 label: '法人カードのデフォルト仕入先',
-                description: '自動で照合されない経費は、この仕入先がデフォルトで使用されます。',
             },
         },
         zohoBooks: {

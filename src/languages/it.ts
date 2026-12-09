@@ -10480,7 +10480,6 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             noAccountsFoundDescription: 'Aggiungi degli account in Odoo e sincronizza di nuovo la connessione',
             defaultCompanyCardVendor: {
                 label: 'Fornitore predefinito della carta aziendale',
-                description: 'Le spese che non vengono abbinate automaticamente verranno assegnate per impostazione predefinita a questo fornitore.',
             },
         },
         zohoBooks: {

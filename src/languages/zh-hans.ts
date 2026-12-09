@@ -10053,7 +10053,6 @@ ${reportName}`,
             noAccountsFoundDescription: '请在 Odoo 中添加账户，然后再次同步连接',
             defaultCompanyCardVendor: {
                 label: '默认公司卡供应商',
-                description: '未自动匹配的费用将默认使用此供应商。',
             },
         },
         zohoBooks: {

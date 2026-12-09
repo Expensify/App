@@ -10538,7 +10538,6 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             noAccountsFoundDescription: 'Dodaj proszę konta w Odoo i zsynchronizuj połączenie ponownie',
             defaultCompanyCardVendor: {
                 label: 'Domyślny dostawca karty firmowej',
-                description: 'Wydatki, które nie zostaną dopasowane automatycznie, zostaną domyślnie przypisane do tego dostawcy.',
             },
         },
         zohoBooks: {

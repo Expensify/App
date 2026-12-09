@@ -10570,7 +10570,6 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             noAccountsFoundDescription: 'Veuillez ajouter des comptes dans Odoo et synchroniser à nouveau la connexion',
             defaultCompanyCardVendor: {
                 label: 'Fournisseur par défaut des cartes d’entreprise',
-                description: 'Les dépenses qui ne sont pas associées automatiquement seront attribuées par défaut à ce fournisseur.',
             },
         },
         zohoBooks: {

@@ -66,7 +66,9 @@ function OdooDefaultCompanyCardVendorPage({policy}: WithPolicyConnectionsProps) 
 
     const headerContent = (
         <View>
-            <Text style={[styles.ph5, styles.pb5]}>{translate('workspace.odoo.defaultCompanyCardVendor.description')}</Text>
+            <Text style={[styles.ph5, styles.pb5]}>
+                {translate('workspace.accounting.defaultVendorHelperText', !!defaultCompanyCardVendorID, CONST.NON_REIMBURSABLE_FALLBACK_VENDOR_NAME.CREDIT_CARD)}
+            </Text>
         </View>
     );
 

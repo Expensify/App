@@ -1772,6 +1772,21 @@ describe('ReportActionsUtils', () => {
             ]);
         });
 
+        it('links several Odoo card journal entries to their Odoo journal entries list', () => {
+            // Given an Odoo export that created a journal entry for each of two company card expenses
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.ODOO, ['https://acme.odoo.com/odoo/journal-entries/101', 'https://acme.odoo.com/odoo/journal-entries/102']);
+
+            // When the export confirmation is formatted
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then the company card link opens the Odoo journal entries list instead of falling back to QuickBooks Online
+            expect(fragments).toEqual([
+                {text: `exported to ${CONST.EXPORT_LABELS.ODOO}`, url: ''},
+                {text: 'and successfully created a record for', url: ''},
+                {text: 'company card expenses', url: 'https://acme.odoo.com/odoo/journal-entries'},
+            ]);
+        });
+
         it('does not link Business Central export record IDs', () => {
             // Given an export with one out-of-pocket record and multiple company card records stored as IDs
             const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.BUSINESS_CENTRAL, ['card-record-1', 'card-record-2'], ['reimbursable-record-1']);

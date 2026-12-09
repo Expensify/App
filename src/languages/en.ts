@@ -7770,7 +7770,6 @@ const translations = {
             noAccountsFoundDescription: 'Please add accounts in Odoo and sync the connection again',
             defaultCompanyCardVendor: {
                 label: 'Default company card vendor',
-                description: "Expenses that don't auto-match will default to this vendor.",
             },
         },
         zohoBooks: {
