@@ -236,6 +236,39 @@ describe('PaymentMethodList', () => {
         expect(screen.getByText('Admin virtual card')).toBeOnTheScreen();
     });
 
+    it('opens a card waiting for activation on the last four digits step, on top of its card details', async () => {
+        // Given a physical Expensify Card that has shipped but isn't activated yet
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.CARD_LIST, createCardList({...createExpensifyCard(1, DOMAIN_NAME), state: CONST.EXPENSIFY_CARD.STATE.NOT_ACTIVATED}));
+        });
+        renderAssignedCardsList();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the cardholder presses the card in Wallet
+        fireEvent.press(screen.getByText(CONST.EXPENSIFY_CARD.BANK), {type: 'press'});
+
+        // Then activation starts right away like it does from Home, and going back lands on the card details
+        const route = jest.mocked(Navigation.navigate).mock.lastCall?.[0];
+        expect(route).toContain(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute('1'));
+        expect(route?.endsWith(DYNAMIC_ROUTES.WALLET_CARD_ACTIVATE.getRoute('1'))).toBe(true);
+    });
+
+    it('opens the card details for an active card', async () => {
+        // Given an active Expensify Card
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.CARD_LIST, createCardList(createExpensifyCard(1, DOMAIN_NAME)));
+        });
+        renderAssignedCardsList();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the cardholder presses the card in Wallet
+        fireEvent.press(screen.getByText(CONST.EXPENSIFY_CARD.BANK), {type: 'press'});
+
+        // Then the card details open, since there's nothing to activate
+        const route = jest.mocked(Navigation.navigate).mock.lastCall?.[0];
+        expect(route?.endsWith(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute('1'))).toBe(true);
+    });
+
     it('asks the admin to review a bank account Wise needs more info on', async () => {
         // Given a business bank account Wise asked for more info on, with global reimbursements in beta
         await act(async () => {
