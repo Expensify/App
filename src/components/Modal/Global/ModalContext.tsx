@@ -24,10 +24,9 @@ type ModalProps = {
 
 type ModalContextType = {
     /** Pending interactions are abandoned on session changes unless their caller explicitly opts into settlement. */
-    showModal<P extends Record<string, unknown>>(options: {
-        /** `NoInfer` makes the props below set P, so the component is checked against them instead of widening P. */
-        component: React.FunctionComponent<NoInfer<P> & ModalProps>;
-        props?: P;
+    showModal<P extends ModalProps>(options: {
+        component: React.FunctionComponent<P>;
+        props?: Omit<P, 'closeModal' | 'resolveModal'>;
         id?: string;
         isCloseable?: boolean;
         /** If true, this modal's promise resolves with DISMISS on sign-out or account switch. If false, the promise neither resolves nor rejects in that case. */
@@ -49,8 +48,8 @@ const useModal = () => useContext(ModalContext);
 
 type ModalInfo = {
     id: string;
-    /** Renders the modal with the props it was shown with, so entries with different props can share the stack. */
-    render: () => React.ReactNode;
+    component: React.FunctionComponent<ModalProps>;
+    props?: Record<string, unknown>;
     isCloseable: boolean;
 };
 
@@ -83,6 +82,41 @@ function ModalProvider({children}: {children: React.ReactNode}) {
     };
 
     useDismissModalsOnSessionChange(dismissModals);
+
+    const showModal: ModalContextType['showModal'] = ({component, props, id, isCloseable = true, settleOnSessionChange = false}) => {
+        // This is a promise that will resolve when the modal is closed
+        let closeModalPromise: CloseModalPromiseWithResolvers | null = id ? modalPromisesStack.current?.[id] : null;
+
+        const modalID = id ?? String(modalIDRef.current++);
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- one stack holds modals with different props, kept beside each component as a plain record; TypeScript cannot prove those props plus the two callbacks make up the component's own props
+        const modalComponent = component as React.FunctionComponent<ModalProps>;
+
+        if (!closeModalPromise) {
+            // Create a new promise with resolvers to be resolved when the modal is closed
+            const promiseWithResolvers = Promise.withResolvers<ModalStateChangePayload>();
+            closeModalPromise = {...promiseWithResolvers, settleOnSessionChange};
+
+            // New modal => update modals stack
+            setModalStack((prevState) => ({
+                ...prevState,
+                modals: [...prevState.modals, {component: modalComponent, props, isCloseable, id: modalID}],
+            }));
+            modalPromisesStack.current[modalID] = closeModalPromise;
+        } else {
+            // If it is an existing modal, update props in place instead of stacking a new modal
+            setModalStack((prevState) => {
+                const modals = prevState.modals.map((modal) => {
+                    if (modal.id === id) {
+                        return {component: modalComponent, props, isCloseable, id: modalID};
+                    }
+                    return modal;
+                });
+                return {...prevState, modals};
+            });
+        }
+
+        return closeModalPromise.promise;
+    };
 
     // Resolves the modal promise without closing the modal
     // Used for async confirmation flows where the modal stays open with loading state
@@ -145,63 +179,20 @@ function ModalProvider({children}: {children: React.ReactNode}) {
         });
     };
 
-    // Typed from `Options['props']` so `props` stays one type that can be spread, even when a caller shows a modal without props.
-    const showModal: ModalContextType['showModal'] = <Options extends {props?: Record<string, unknown>}>({
-        component: ModalComponent,
-        props,
-        id,
-        isCloseable = true,
-        settleOnSessionChange = false,
-    }: Options &
-        Omit<Parameters<ModalContextType['showModal']>[0], 'component' | 'props'> & {
-            component: React.FunctionComponent<NoInfer<Options['props']> & ModalProps>;
-        }) => {
-        // This is a promise that will resolve when the modal is closed
-        let closeModalPromise: CloseModalPromiseWithResolvers | null = id ? modalPromisesStack.current?.[id] : null;
-
-        const modalID = id ?? String(modalIDRef.current++);
-        const render = () => (
-            <ModalComponent
-                {...props}
-                key={modalID}
-                closeModal={closeModal}
-                resolveModal={resolveModal}
-            />
-        );
-
-        if (!closeModalPromise) {
-            // Create a new promise with resolvers to be resolved when the modal is closed
-            const promiseWithResolvers = Promise.withResolvers<ModalStateChangePayload>();
-            closeModalPromise = {...promiseWithResolvers, settleOnSessionChange};
-
-            // New modal => update modals stack
-            setModalStack((prevState) => ({
-                ...prevState,
-                modals: [...prevState.modals, {render, isCloseable, id: modalID}],
-            }));
-            modalPromisesStack.current[modalID] = closeModalPromise;
-        } else {
-            // If it is an existing modal, update props in place instead of stacking a new modal
-            setModalStack((prevState) => {
-                const modals = prevState.modals.map((modal) => {
-                    if (modal.id === id) {
-                        return {render, isCloseable, id: modalID};
-                    }
-                    return modal;
-                });
-                return {...prevState, modals};
-            });
-        }
-
-        return closeModalPromise.promise;
-    };
-
     const modalToRender = modalStack.modals.length > 0 ? modalStack.modals.at(modalStack.modals.length - 1) : null;
+    const ModalComponent = modalToRender?.component;
 
     return (
         <ModalContext.Provider value={{showModal, closeModal, closeModalByID, resolveModal}}>
             {children}
-            {!!modalToRender && modalToRender.render()}
+            {!!ModalComponent && (
+                <ModalComponent
+                    {...modalToRender.props}
+                    key={modalToRender.id}
+                    closeModal={closeModal}
+                    resolveModal={resolveModal}
+                />
+            )}
         </ModalContext.Provider>
     );
 }

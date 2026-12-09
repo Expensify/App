@@ -112,7 +112,7 @@ function FlatListRenderImpl(props: AnimatedFlatListWithCellRendererProps<unknown
 // We need explicit any here, because this is the exact same type that is used in React Native types.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function FlatListRender<Item = any>(props: AnimatedFlatListWithCellRendererProps<Item>) {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- OXC's React Compiler cannot compile a generic component, so the implementation takes unknown items; it only forwards them to the list
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the outer cell renderer goes through one context shared by every list, typed for unknown items, so a generic implementation would need this cast where it stores that renderer
     return <FlatListRenderImpl {...(props as AnimatedFlatListWithCellRendererProps<unknown>)} />;
 }
 

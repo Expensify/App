@@ -81,7 +81,7 @@ function usePayViaABA() {
             onPaid,
         });
         deferModalPresentationAfterPopoverDismiss(() => {
-            modal.showModal({component: PayViaABADownloadModal, props: {abaFileRequest, getDownloadFailedMessage: (error?: HttpsError) => getDownloadFailedPrompt(reports, error)}});
+            modal.showModal({component: PayViaABADownloadModal, props: {abaFileRequest, getDownloadFailedMessage: (error) => getDownloadFailedPrompt(reports, error)}});
         });
         abaFileRequest.catch(noop).finally(() => setIsDownloadingABAFile(false));
     };

@@ -66,7 +66,8 @@ function useFlatListHandle<T>({ref, listRef, setCurrentDataId, remainingItemsToD
                     if (prop === 'scrollToIndex') {
                         return scrollToIndexFn;
                     }
-                    return listRef.current ? Reflect.get(listRef.current, prop) : undefined;
+                    const list = listRef.current;
+                    return list ? Reflect.get(list, prop) : undefined;
                 },
             },
         ) as RNFlatList;
