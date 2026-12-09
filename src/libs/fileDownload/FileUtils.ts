@@ -178,9 +178,8 @@ function isErrorResponseForFileDownload(contentType: string | null, fileName?: s
 }
 
 /**
- * Pulls the validated error metadata off a failed download response. PHP surfaces Auth failures as a
- * jsonCode in the JSON body (and an X-JsonCode header) while still returning HTTP 200. The body is read
- * first because the X-JsonCode header is not CORS-exposed, so a cross-origin download cannot see it.
+ * Reads the error code off a failed download. Auth failures arrive as a jsonCode in the body with HTTP 200,
+ * and we prefer the body over the X-JsonCode header because that header is not exposed cross-origin.
  */
 function getFileDownloadErrorMetadata(response: Response, body?: unknown): DownloadError {
     const jsonCodeFromBody = typeof body === 'object' && body !== null && 'jsonCode' in body ? Number((body as {jsonCode?: unknown}).jsonCode) : undefined;
@@ -193,10 +192,7 @@ function getFileDownloadErrorMetadata(response: Response, body?: unknown): Downl
     };
 }
 
-/**
- * Error thrown when a download response is an identified API error, carrying the metadata the failure
- * handler needs to tell a specific failure (such as an oversized export) from a generic one.
- */
+/** Thrown when a download response is an API error, carrying the code the failure handler needs. */
 class FileDownloadError extends Error {
     metadata: DownloadError;
 
@@ -206,9 +202,7 @@ class FileDownloadError extends Error {
     }
 }
 
-/**
- * Reads the download error metadata off a caught error, or undefined when it is a generic/network failure.
- */
+/** Returns the error code off a caught error, or undefined for a generic or network failure. */
 function getDownloadErrorMetadata(error: unknown): DownloadError | undefined {
     return error instanceof FileDownloadError ? error.metadata : undefined;
 }

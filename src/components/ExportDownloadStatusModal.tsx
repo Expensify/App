@@ -67,7 +67,7 @@ function ExportDownloadStatusModal({exportID, isVisible, onClose, failedBody}: E
     const shouldSendFromConcierge = displayedExport?.shouldSendFromConcierge;
     const fileName = displayedExport?.fileName;
     const exportType = displayedExport?.exportType;
-    const failureReason = displayedExport?.reason;
+    const failureReason = displayedExport?.failureReason;
     const failedReportCount = displayedExport?.failedReportCount ?? 0;
     const reportCount = displayedExport?.reportCount ?? 0;
     const receiptCount = displayedExport?.receiptCount;

@@ -4,9 +4,9 @@ import type {RequestType} from '@src/types/onyx/Request';
 
 import type {Asset} from 'react-native-image-picker';
 
-/** Validated metadata about a failed file download, passed to the failure handler so consumers can react to specific errors */
+/** Why a file download failed, so the handler can react to a specific error instead of showing generic copy */
 type DownloadError = {
-    /** Expensify API jsonCode from the error response body header (responses can be HTTP 200 with a jsonCode failure) */
+    /** Expensify API jsonCode, read from the response body since a failure can still come back as HTTP 200 */
     jsonCode?: number;
 
     /** HTTP status of the response */
