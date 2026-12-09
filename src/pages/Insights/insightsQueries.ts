@@ -6,7 +6,7 @@ import {hashText} from '@libs/UserUtils';
 import CONST from '@src/CONST';
 import type {SearchAdvancedFiltersForm} from '@src/types/form';
 import FILTER_KEYS from '@src/types/form/SearchAdvancedFiltersForm';
-import type {InsightsDashboard, InsightsDashboardID, InsightsExclusions, InsightsGraphKey} from '@src/types/onyx';
+import type {InsightsDashboardID, InsightsExclusions, InsightsGraphKey} from '@src/types/onyx';
 
 import type {Duration} from 'date-fns';
 
@@ -262,33 +262,6 @@ type InsightsChartQuery = {
     averageQueryJSON?: Readonly<SearchQueryJSON>;
 };
 
-type InsightsGraphHashes = {
-    snapshotHash: number;
-    previousPeriodSnapshotHash?: number;
-    averageSnapshotHash?: number;
-};
-type InsightsGraphHashEntry = [InsightsGraphKey, InsightsGraphHashes];
-
-/** Returns the chart's graph slot paired with the hashes its current period, previous period and average are stored under. */
-function buildSnapshotHashEntry(
-    {chart, queryJSON, previousPeriodQueryJSON, averageQueryJSON}: InsightsChartQuery,
-    dashboard: InsightsDashboardID,
-    filters: InsightsFilters,
-    excludedItemKeys: string[],
-): InsightsGraphHashEntry | undefined {
-    const snapshotHash = queryJSON?.hash;
-    if (!snapshotHash) {
-        return undefined;
-    }
-    const previousPeriodSnapshotHash = previousPeriodQueryJSON?.hash;
-    const averageSnapshotHash = (averageQueryJSON ?? buildChartSnapshotQueryJSON(dashboard, chart, filters, CONST.SEARCH.COMPARE.AVERAGE, excludedItemKeys))?.hash;
-    if (!previousPeriodSnapshotHash || !averageSnapshotHash) {
-        return undefined;
-    }
-
-    return [chart.graphKey, {snapshotHash, previousPeriodSnapshotHash, averageSnapshotHash}];
-}
-
 type InsightsRequest = {
     /** Request payload for GetInsights. */
     jsonQuery: string;
@@ -368,10 +341,13 @@ function buildInsightsPayload(
     if (hasViolationStages || hasExclusions) {
         hash = hashText(JSON.stringify([queryJSON.hash, ...(hasViolationStages ? [requestedViolationStages] : []), ...(hasExclusions ? [exclusions] : [])]), INSIGHTS_HASH_RANGE);
     }
-    const graphEntries = chartQueries
-        .map((chartQuery) => buildSnapshotHashEntry(chartQuery, dashboard, filters, exclusions[chartQuery.chart.graphKey] ?? []))
-        .filter((entry): entry is InsightsGraphHashEntry => !!entry);
-    const insightsHashes: InsightsDashboard['graphs'] = Object.fromEntries(graphEntries);
+    const insightsHashes = Object.fromEntries(
+        chartQueries.flatMap(({chart, queryJSON: chartQueryJSON, previousPeriodQueryJSON, averageQueryJSON}) =>
+            chartQueryJSON?.hash && previousPeriodQueryJSON?.hash
+                ? [[chart.graphKey, {snapshotHash: chartQueryJSON.hash, previousPeriodSnapshotHash: previousPeriodQueryJSON.hash, averageSnapshotHash: averageQueryJSON?.hash}]]
+                : [],
+        ),
+    );
 
     return {
         payload: {
@@ -390,7 +366,9 @@ function buildInsightsPayload(
         },
         hash,
         inputQuery,
-        snapshotHashes: graphEntries.flatMap(([, hashes]) => Object.values(hashes).filter((snapshotHash): snapshotHash is number => snapshotHash !== undefined)),
+        snapshotHashes: Object.values(insightsHashes).flatMap((graph) =>
+            [graph.snapshotHash, graph.previousPeriodSnapshotHash, graph.averageSnapshotHash].filter((snapshotHash): snapshotHash is number => snapshotHash !== undefined),
+        ),
     };
 }
 

@@ -71,7 +71,11 @@ function buildExpectedHashes(filters: InsightsFilters) {
             };
             return [
                 chart.graphKey,
-                {snapshotHash: getHashOf(), previousPeriodSnapshotHash: getHashOf(CONST.SEARCH.COMPARE.PREVIOUS_PERIOD), averageSnapshotHash: getHashOf(CONST.SEARCH.COMPARE.AVERAGE)},
+                {
+                    snapshotHash: getHashOf(),
+                    previousPeriodSnapshotHash: getHashOf(CONST.SEARCH.COMPARE.PREVIOUS_PERIOD),
+                    averageSnapshotHash: chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS ? getHashOf(CONST.SEARCH.COMPARE.AVERAGE) : undefined,
+                },
             ];
         }),
     );
@@ -82,17 +86,15 @@ describe('insightsQueries', () => {
         it('keeps every Top spenders snapshot separate from ordinary Search', () => {
             // Given a Top spenders chart with a matching grouped Search query
             const [chart] = SPEND_SPEC.supportingCharts;
-            const searchHashes = [undefined, CONST.SEARCH.COMPARE.PREVIOUS_PERIOD, CONST.SEARCH.COMPARE.AVERAGE].map(
-                (compare) => buildSearchQueryJSON(applyInsightsFilters(chart, FILTERS, compare))?.hash,
-            );
+            const searchHashes = [undefined, CONST.SEARCH.COMPARE.PREVIOUS_PERIOD].map((compare) => buildSearchQueryJSON(applyInsightsFilters(chart, FILTERS, compare))?.hash);
 
             // When Insights requests its ranking and comparisons
             const request = buildInsightsJsonQuery(CONST.INSIGHTS.DASHBOARD.SPEND, FILTERS, [chart]);
             const snapshotHashes = Object.values(parsePayload(request)?.insightsHashes.topSpenders ?? {});
 
             // Then only GetInsights can fill those snapshots, even if Search ran the same queries
-            expect(snapshotHashes).toHaveLength(3);
-            expect(new Set(snapshotHashes).size).toBe(3);
+            expect(snapshotHashes).toHaveLength(2);
+            expect(new Set(snapshotHashes).size).toBe(2);
             for (const hash of snapshotHashes) {
                 expect(searchHashes).not.toContain(hash);
             }
@@ -174,7 +176,7 @@ describe('insightsQueries', () => {
             });
             expect(request?.headlineChart.chart.graphKey).toBe(COMPLIANCE_SPEC.headlineChart.graphKey);
             expect(Object.keys(parsePayload(request)?.insightsHashes ?? {})).toEqual(['violationsOverTime']);
-            expect(new Set(request?.snapshotHashes).size).toBe(3);
+            expect(new Set(request?.snapshotHashes).size).toBe(2);
             // The violation filter keeps Compliance snapshots apart from Spend's
             for (const hash of request?.snapshotHashes ?? []) {
                 expect(spend?.snapshotHashes).not.toContain(hash);
@@ -293,12 +295,11 @@ describe('insightsQueries', () => {
                     violationsOverTime: {
                         snapshotHash: request?.headlineChart.queryJSON?.hash,
                         previousPeriodSnapshotHash: request?.headlineChart.previousPeriodQueryJSON?.hash,
-                        averageSnapshotHash: request?.snapshotHashes.at(2),
                     },
                 },
                 numberOfPeriods: 1,
             });
-            expect(request?.snapshotHashes).toEqual([request?.headlineChart.queryJSON?.hash, request?.headlineChart.previousPeriodQueryJSON?.hash, expect.any(Number)]);
+            expect(request?.snapshotHashes).toEqual([request?.headlineChart.queryJSON?.hash, request?.headlineChart.previousPeriodQueryJSON?.hash]);
         });
 
         it('uses a single selected day for both Compliance action stages', () => {
