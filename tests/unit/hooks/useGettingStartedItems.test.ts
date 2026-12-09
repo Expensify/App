@@ -417,6 +417,31 @@ describe('useGettingStartedItems', () => {
             microtaskQueueSpy.mockRestore();
         });
 
+        it('should route to Connections instead of Connect while the initial QBO sync is in progress', async () => {
+            // Given an incomplete QBO connection whose initial sync is still running
+            await setupManageTeamScenario({accounting: CONST.POLICY.CONNECTIONS.NAME.QBO, policy: {areConnectionsEnabled: true}});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${POLICY_ID}`, {
+                connectionName: CONST.POLICY.CONNECTIONS.NAME.QBO,
+                stageInProgress: CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.STARTING_IMPORT_QBO,
+                timestamp: new Date().toISOString(),
+            });
+
+            // When Home builds the item and the admin tries to open it
+            const {result} = renderHook(() => useGettingStartedItems());
+            await waitForBatchedUpdates();
+            const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+            const microtaskQueueSpy = jest.spyOn(Navigation, 'setNavigationActionToMicrotaskQueue').mockImplementation((callback: () => void) => callback());
+            const connectItem = result.current.items.find((item) => item.key === 'connectAccounting');
+            connectItem?.onPress?.();
+
+            // Then the item uses Connections to show the sync, without opening Connect or marking setup complete
+            expect(connectItem?.route).toBe(ROUTES.WORKSPACE_CONNECTIONS.getRoute(POLICY_ID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.ACCOUNTING));
+            expect(connectItem?.isComplete).toBe(false);
+            expect(navigateSpy).not.toHaveBeenCalledWith(ROUTES.POLICY_ACCOUNTING_CONNECT.getRoute(POLICY_ID, CONST.POLICY.CONNECTIONS.NAME.QBO));
+            navigateSpy.mockRestore();
+            microtaskQueueSpy.mockRestore();
+        });
+
         it('should navigate to the Intuit Enterprise Suite Connect page when the user picked it in onboarding', async () => {
             // Given a user who picked Intuit Enterprise Suite, which onboarding reports by its own name while it connects through QBO
             await setupManageTeamScenario({accounting: CONST.POLICY.CONNECTIONS.ACCOUNTING_INTEGRATION_ALIASES.INTUIT_ENTERPRISE_SUITE, policy: {areConnectionsEnabled: true}});

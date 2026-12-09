@@ -120,6 +120,10 @@ function ConnectAccountingIntegrationPage({route, policy}: ConnectAccountingInte
         startIntegrationFlow(isThisIntegration(connectedIntegration) ? integrationToConnect : getActiveIntegrationToConnect(integrationToConnect, connectedIntegration));
     };
 
+    if (isConnectedToIntegration) {
+        return null;
+    }
+
     return (
         <AccessOrNotFoundWrapper
             policyID={policyID}
