@@ -11921,6 +11921,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             violationsBySubmitter: 'Violações por quem enviou',
             travel: 'Viagem',
             trips: 'Viagens',
+            invoices: 'Faturas',
             monthEndClose: 'Fechamento de fim de mês',
         },
         mergeReports: {
