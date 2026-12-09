@@ -216,6 +216,48 @@ describe('actions/Policy', () => {
             await waitForBatchedUpdates();
         });
 
+        it.each([
+            {type: CONST.POLICY.TYPE.CORPORATE, currency: CONST.CURRENCY.USD, shouldCreateControlPolicy: false, expectedEReceipts: true},
+            {type: undefined, currency: CONST.CURRENCY.USD, shouldCreateControlPolicy: true, expectedEReceipts: true},
+            {type: CONST.POLICY.TYPE.CORPORATE, currency: CONST.CURRENCY.GBP, shouldCreateControlPolicy: false, expectedEReceipts: undefined},
+            {type: CONST.POLICY.TYPE.TEAM, currency: CONST.CURRENCY.USD, shouldCreateControlPolicy: false, expectedEReceipts: undefined},
+            {type: CONST.POLICY.TYPE.SUBMIT, currency: CONST.CURRENCY.USD, shouldCreateControlPolicy: false, expectedEReceipts: undefined},
+        ])(
+            'initializes optimistic eReceipts to $expectedEReceipts for type=$type, currency=$currency, shouldCreateControlPolicy=$shouldCreateControlPolicy',
+            async ({type, currency, shouldCreateControlPolicy, expectedEReceipts}) => {
+                // Given the creation response cannot arrive, only optimistic defaults can enable eReceipts.
+                mockFetch?.pause?.();
+                const policyID = Policy.generatePolicyID();
+
+                // When creating a workspace with the selected plan and currency.
+                Policy.createWorkspace({
+                    conciergeChat: undefined,
+                    policyOwner: {email: ESH_EMAIL, accountID: ESH_ACCOUNT_ID},
+                    makeMeAdmin: true,
+                    policyName: WORKSPACE_NAME,
+                    policyID,
+                    type,
+                    shouldCreateControlPolicy,
+                    engagementChoice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM,
+                    introSelected: {choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM},
+                    currentUserAccountIDParam: ESH_ACCOUNT_ID,
+                    currentUserEmailParam: ESH_EMAIL,
+                    currency,
+                    isSelfTourViewed: false,
+                    hasActiveAdminPolicies: false,
+                    hasOwnedPaidPolicy: false,
+                    activePolicy: undefined,
+                    delegateAccountID: undefined,
+                });
+                await waitForBatchedUpdates();
+
+                // Then USD Control enables eReceipts without a response, leaving other defaults unchanged.
+                const policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+                expect(policy?.type).toBe(type ?? CONST.POLICY.TYPE.CORPORATE);
+                expect(policy?.eReceipts).toBe(expectedEReceipts);
+            },
+        );
+
         it('creates a new workspace', async () => {
             mockFetch?.pause?.();
             await Onyx.set(ONYXKEYS.SESSION, {email: ESH_EMAIL, accountID: ESH_ACCOUNT_ID});
