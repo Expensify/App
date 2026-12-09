@@ -174,6 +174,8 @@ export default {
     iosVerticalBarItemViewPadding: 5,
     /** The size UIKit draws its own items at in the vertical bar. The floating buttons take it there so they match the items of other apps. */
     iosVerticalBarItemSize: 48,
+    /** Narrowest navigation bar that keeps vertical bar items full size and centered (Duo's bar is 84 wide). */
+    iosVerticalBarNavigationBarMinWidth: 92,
     iconHeader: 48,
     iconSection: 68,
     iouAmountTextSize: 40,
@@ -218,6 +220,8 @@ export default {
     insightsRankingTableShareLabelSpace: 56,
     insightsRankingTableAverageMarkerWidth: 2,
     insightsRankingTableAverageMarkerOverhang: 6,
+    insightsBiggestChangeIconFrameWidth: 36,
+    insightsBiggestChangeIconFrameHeight: 40,
     minScanTooltipWidth: 320,
     chartTooltipMinWidth: 200,
     uploadViewMargin: 20,
@@ -439,6 +443,7 @@ export default {
     reportActionImagesMultipleImageHeight: 110,
     reportActionItemImagesMoreCornerTriangleWidth: 40,
     growlNotificationZIndex: 10001,
+    modalVerticalBarZIndex: 10002,
     popoverZIndex: 10000,
     modalBaseZIndex: 9999,
     autoCompleteSuggestionsZIndex: 9999,
