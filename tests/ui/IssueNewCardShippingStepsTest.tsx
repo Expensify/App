@@ -12,6 +12,8 @@ import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 
 import CardNameStep from '@pages/workspace/expensifyCard/issueNew/CardNameStep';
 import ConfirmationStep from '@pages/workspace/expensifyCard/issueNew/ConfirmationStep';
+import DynamicIssueNewCardPage from '@pages/workspace/expensifyCard/issueNew/DynamicIssueNewCardPage';
+import InviteNewMemberStep from '@pages/workspace/expensifyCard/issueNew/InviteNewMemberStep';
 import PhoneNumberStep from '@pages/workspace/expensifyCard/issueNew/PhoneNumberStep';
 import ShippingAddressStep from '@pages/workspace/expensifyCard/issueNew/ShippingAddressStep';
 
@@ -27,6 +29,7 @@ import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import * as LHNTestUtils from '../utils/LHNTestUtils';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -38,6 +41,9 @@ jest.mock('@rnmapbox/maps', () => ({
 
 // The real modal doesn't render in tests, so show the country and state lists inline while they're open
 jest.mock('@components/Modal', () => jest.fn(({isVisible, children}: {isVisible: boolean; children: React.ReactNode}) => (isVisible ? children : null)));
+
+// The invite step is checked through the steps it gets, the invite page has its own tests
+jest.mock('@pages/workspace/expensifyCard/issueNew/InviteNewMemberStep', () => jest.fn(() => null));
 
 const POLICY_ID = 'A6D48964EA47D654';
 const ISSUE_NEW_CARD_KEY = `${ONYXKEYS.COLLECTION.RAM_ONLY_ISSUE_NEW_EXPENSIFY_CARD}${POLICY_ID}` as const;
@@ -70,6 +76,24 @@ function renderStep(Step: React.ComponentType<StepProps>) {
                         <Stack.Screen
                             name={SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_EXPENSIFY_CARD_ISSUE_NEW}
                             component={StepScreen}
+                        />
+                    </Stack.Navigator>
+                </NavigationContainer>
+            </PortalProvider>
+        </ComposeProviders>,
+    );
+}
+
+function renderIssueNewCardPage() {
+    return render(
+        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentReportIDContextProvider]}>
+            <PortalProvider>
+                <NavigationContainer ref={navigationRef}>
+                    <Stack.Navigator>
+                        <Stack.Screen
+                            name={SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_EXPENSIFY_CARD_ISSUE_NEW}
+                            component={DynamicIssueNewCardPage}
+                            initialParams={{policyID: POLICY_ID}}
                         />
                     </Stack.Navigator>
                 </NavigationContainer>
@@ -425,6 +449,43 @@ describe('Issue card shipping steps', () => {
             // Then the error is gone and the card can be issued
             expect(screen.queryByText(TestHelper.translateLocal('common.error.fieldRequired'))).toBeNull();
             expect(screen.getByRole('button', {name: TestHelper.translateLocal('workspace.card.issueCard')})).toBeEnabled();
+        });
+    });
+
+    describe('DynamicIssueNewCardPage', () => {
+        it('shows the shipping address and phone number steps while the admin invites a new cardholder', async () => {
+            // Given an admin who entered an address for a cardholder without a phone number, then changed the cardholder to someone not on the workspace
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.IS_LOADING_REPORT_DATA, false);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {...LHNTestUtils.getFakePolicy(POLICY_ID), role: CONST.POLICY.ROLE.ADMIN, areExpensifyCardsEnabled: true});
+            });
+            await setFlow({
+                ...physicalCardFlow,
+                currentStep: CONST.EXPENSIFY_CARD.STEP.INVITE_NEW_MEMBER,
+                isEditing: true,
+                data: {
+                    ...physicalCardFlow.data,
+                    invitingMemberEmail: 'new@example.com',
+                    shippingAddress: {
+                        legalFirstName: 'Zany',
+                        legalLastName: 'Smith',
+                        addressStreet: '224 Main Street',
+                        addressCity: 'San Francisco',
+                        addressState: 'CA',
+                        addressZip: '94123',
+                        addressCountry: CONST.COUNTRY.US,
+                    },
+                },
+            });
+
+            // When the invite page opens
+            renderIssueNewCardPage();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then it shows all seven steps from the first one, like the steps before it
+            const inviteStepProps = jest.mocked(InviteNewMemberStep).mock.lastCall?.[0];
+            expect(inviteStepProps?.stepNames).toHaveLength(7);
+            expect(inviteStepProps?.startStepIndex).toBe(0);
         });
     });
 });
