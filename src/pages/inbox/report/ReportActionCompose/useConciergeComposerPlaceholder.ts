@@ -68,7 +68,7 @@ function getReportEligibility(reports: OnyxCollection<Report>, isConciergeInboxD
         if (!report || report.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || report.errorFields?.notFound) {
             continue;
         }
-        const isExpenseOrIOUReport = isMoneyRequestReport(report);
+        const isExpenseOrIOUReport = isMoneyRequestReport(report) && !isBillReport(report);
         // Bills and invoices are paid like expense reports, so they count as reports the user can act on.
         if (!(isExpenseOrIOUReport || isInvoiceReport(report) || isBillReport(report)) || (report.transactionCount ?? 0) <= 0) {
             continue;

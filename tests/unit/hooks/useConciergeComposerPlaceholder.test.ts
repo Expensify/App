@@ -45,7 +45,7 @@ const otherUsersExpenseReport: Report = {...expenseReport, ownerAccountID: OTHER
 const receivedInvoice: Report = {...expenseReport, type: CONST.REPORT.TYPE.INVOICE, ownerAccountID: OTHER_ACCOUNT_ID, managerID: ACCOUNT_ID};
 const sentInvoice: Report = {...expenseReport, type: CONST.REPORT.TYPE.INVOICE, ownerAccountID: ACCOUNT_ID, managerID: OTHER_ACCOUNT_ID};
 // Bill intake records the bill under the receiver, so the receiver is its owner.
-const receivedBill: Report = {...expenseReport, type: CONST.REPORT.UNSUPPORTED_TYPE.BILL, ownerAccountID: ACCOUNT_ID, managerID: ACCOUNT_ID};
+const receivedBill: Report = {...expenseReport, type: CONST.REPORT.TYPE.BILL, ownerAccountID: ACCOUNT_ID, managerID: ACCOUNT_ID};
 const otherAdminsBill: Report = {...receivedBill, ownerAccountID: OTHER_ACCOUNT_ID, managerID: OTHER_ACCOUNT_ID};
 
 const reportedTransaction: Transaction = {transactionID: '1', reportID: REPORT_ID, amount: 3000, currency: 'USD', merchant: 'Lunch', created: '2026-11-08'};
