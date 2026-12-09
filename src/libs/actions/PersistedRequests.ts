@@ -505,7 +505,7 @@ function rollbackOngoingRequest() {
     });
 
     // Prepend ongoingRequest to persistedRequests
-    persistedRequests.unshift(requestToRollback);
+    persistedRequests = [requestToRollback, ...persistedRequests];
 
     // Clear the ongoingRequest
     ongoingRequest = null;
