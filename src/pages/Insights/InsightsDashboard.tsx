@@ -85,6 +85,8 @@ import useInsightsTagLevelOptions from './useInsightsTagLevelOptions';
 import useReusableAverageGraph from './useReusableAverageGraph';
 
 const INSIGHTS_ROW_LAYOUT_TRANSITION = LinearTransition.duration(CONST.ANIMATED_TRANSITION);
+// Fades in while the charts slide down, so they don't cover the row as it appears.
+const INSIGHTS_ROW_ENTERING = FadeIn.duration(CONST.ANIMATED_TRANSITION);
 const LOADING_CONTENT_KEY = 'loading';
 
 type InsightsDashboardContentProps = {
@@ -400,7 +402,10 @@ function InsightsDashboardContent({
                     style={[styles.insightsDashboardLayout(shouldUseNarrowLayout), shouldUseNarrowLayout && pageGutter]}
                 >
                     {aiRowContent?.length !== 0 && (
-                        <Animated.View layout={layoutTransition}>
+                        <Animated.View
+                            layout={layoutTransition}
+                            entering={layoutTransition ? INSIGHTS_ROW_ENTERING : undefined}
+                        >
                             <InsightsAICardRow
                                 insights={aiInsights}
                                 insightsScope={insightsScope}
