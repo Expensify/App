@@ -4,6 +4,7 @@ import {isRecord} from '@libs/ObjectUtils';
 import {mergeAndSortContinuousPages, mergePagesByIDOverlap} from '@libs/PaginationUtils';
 
 import CONST from '@src/CONST';
+import type {OnyxPagesKey} from '@src/ONYXKEYS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportAction, ReportActions, Request} from '@src/types/onyx';
 import type Pages from '@src/types/onyx/Pages';
@@ -18,12 +19,11 @@ import Onyx from 'react-native-onyx';
 import type Middleware from './types';
 
 type ReportActionsCollectionKey = typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS;
-type ReportActionsPagesKey = typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES;
 
 // Report actions are the only paginated resource (see registerReportActionsPagination), so the config is typed for them
 type PaginationCommonConfig = {
     resourceCollectionKey: ReportActionsCollectionKey;
-    pageCollectionKey: ReportActionsPagesKey;
+    pageCollectionKey: OnyxPagesKey;
     sortItems: (items: ReportActions, reportID: string) => ReportAction[];
     getItemID: (item: ReportAction) => string;
 };
@@ -47,7 +47,7 @@ const paginationConfigs = new Map<string, PaginationConfigMapValue>();
 const resources = new Map<ReportActionsCollectionKey, OnyxCollection<ReportActions>>();
 
 // Local cache of Onyx pages objects
-const pages = new Map<ReportActionsPagesKey, OnyxCollection<Pages>>();
+const pages = new Map<OnyxPagesKey, OnyxCollection<Pages>>();
 
 function registerPaginationConfig({initialCommand, previousCommand, nextCommand, additionalReadyPromise = Promise.resolve(), ...config}: PaginationConfig): Promise<void> {
     const resourceSnapshot = Promise.withResolvers<void>();
@@ -65,7 +65,7 @@ function registerPaginationConfig({initialCommand, previousCommand, nextCommand,
             resourceSnapshot.resolve();
         },
     });
-    Onyx.connectWithoutView<ReportActionsPagesKey>({
+    Onyx.connectWithoutView<OnyxPagesKey>({
         key: config.pageCollectionKey,
         callback: (data) => {
             pages.set(config.pageCollectionKey, data);
