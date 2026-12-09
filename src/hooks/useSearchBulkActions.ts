@@ -3615,6 +3615,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 currentUserPersonalDetails.accountID,
                 rules,
                 getLoginByAccountID(selectedMergeReports.at(0)?.ownerAccountID, personalDetails),
+                getLoginByAccountID(selectedMergeReports.at(0)?.managerID, personalDetails),
                 allReportNameValuePairs,
                 policies?.[`${ONYXKEYS.COLLECTION.POLICY}${selectedMergeReports.at(0)?.policyID}`],
             )
