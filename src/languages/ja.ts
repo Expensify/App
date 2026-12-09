@@ -528,8 +528,6 @@ const translations: TranslationDeepObject<typeof en> = {
         vacationDelegate: '休暇代理人',
         expensifyLogo: 'Expensifyロゴ',
         concierge: {
-            greeting: 'こんにちは、どのようにお手伝いできますか？',
-            showHistory: '履歴を表示',
             subtitle: 'あなた専用のAIアシスタント',
             welcomeDescription: 'Conciergeは質問への回答や経費の更新などを行えます。',
             viewChatHistory: 'チャット履歴を表示',
@@ -595,6 +593,8 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: '金額',
         submitter: '申請者',
         clearField: (fieldName: string) => `${fieldName}を消去`,
+        merchants: '加盟店',
+        spenders: '支出者',
         previousExpense: '前回の経費',
         nextExpense: '次の経費',
         previousReport: '前のレポート',
@@ -1185,6 +1185,8 @@ const translations: TranslationDeepObject<typeof en> = {
             allReportsApproved: '承認の To-do をすべて完了しました。お見事です。',
             allReportsPaid: '支払いの To-do をすべて完了しました。お見事です。',
             allReportsExported: 'エクスポートの To-do をすべて完了しました。お見事です。',
+            reportMarkedAsDone: 'レポートを完了済みにしました',
+            allReportsMarkedAsDone: 'すべてのレポートを完了済みにしました。お疲れさまでした。',
         },
         upcomingTravel: '今後の出張',
         upcomingTravelSection: {
@@ -1353,7 +1355,6 @@ const translations: TranslationDeepObject<typeof en> = {
             over: (percentage: string) => `${percentage} 超過`,
             under: (percentage: string) => `${percentage} 未満`,
             versusMerchantAverage: (amount: string) => `${amount}（この加盟店の平均額との比較）`,
-            versusMemberAverage: (amount: string) => `${amount} 対 このメンバーの平均`,
             versusCategoryAverage: (amount: string) => `${amount}（このカテゴリーの平均との比較）`,
             versusAverageDay: (amount: string) => `平均日との比較：${amount}`,
             versusAverageWeek: (amount: string) => `${amount}（平均的な週との比較）`,
@@ -1370,6 +1371,7 @@ const translations: TranslationDeepObject<typeof en> = {
             monthAverage: (count: number) => `${count}か月平均`,
             quarterAverage: (count: number) => `${count} 四半期の平均`,
             shareOfTotal: '合計に対する割合',
+            versusSpenderAverage: (amount: string) => `${amount}（この支出者の平均との比較）`,
         },
         generatingAIInsights: 'AI インサイトを生成しています…',
         generatingAIInsightsSubtitle: '1 分もかからないはずです',
@@ -1394,6 +1396,8 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'フラグ付き経費',
         noFlaggedExpensesInRange: 'この範囲にはフラグ付き経費はありません',
+        biggestChanges: '主な変更点',
+        noSpenderData: 'この期間の支出者データはありません。',
         chartEmptyState: {
             noExpenses: '経費がありません',
             noTaggedExpenses: 'タグ付き経費はありません',
@@ -2608,6 +2612,7 @@ const translations: TranslationDeepObject<typeof en> = {
             validateSecondaryLogin: 'セキュリティコードが正しくないか無効です。もう一度お試しいただくか、新しいコードをリクエストしてください。',
             deleteContactMethod: '連絡方法の削除に失敗しました。サポートが必要な場合はConciergeまでお問い合わせください。',
             setDefaultContactMethod: '新しいデフォルトの連絡方法を設定できませんでした。サポートが必要な場合はConciergeまでお問い合わせください。',
+            setAlertContactMethod: '連絡方法の更新中にエラーが発生しました。もう一度お試しください。',
             addContactMethod: 'この連絡方法を追加できませんでした。サポートが必要な場合はConciergeまでお問い合わせください。',
             enteredMethodIsAlreadySubmitted: 'この連絡方法はすでに存在します',
             passwordRequired: 'パスワードが必要です。',
@@ -2615,6 +2620,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: '無効な連絡方法',
         },
         newContactMethod: '新しい連絡方法',
+        yourContactMethods: 'あなたの連絡方法',
+        alerts: 'アラート',
+        usedForNotifications: '通知に使用',
+        usedForAlerts: `<a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">緊急のアラート</a>に使用`,
+        usedForNotificationsAndAlerts: `通知と<a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">緊急のアラート</a>に使用`,
+        useForAlerts: 'アラートに使用する',
         goBackContactMethods: '連絡方法に戻る',
         integrationServerLogin: {
             title: '連携',
@@ -4108,6 +4119,10 @@ ${date} の ${merchant} への ${amount}`,
             incorrectSecurityCode: 'セキュリティコードが正しくないか無効です。もう一度お試しいただくか、新しいコードをリクエストしてください。',
             pleaseFillTwoFactorAuth: '2 要素認証コードを入力してください',
         },
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: '1秒後に新しいコードをリクエストできます',
+            other: `${count}秒後に新しいコードを再送信できます`,
+        }),
     },
     passwordForm: {
         pleaseFillOutAllFields: 'すべての項目を入力してください',
@@ -4600,6 +4615,10 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
         subtitle: `すべてのデータを読み込むことができませんでした。問題を確認する通知を受け取り、現在調査しています。この状態が続く場合は、次にご連絡ください:`,
         refreshAndTryAgain: '更新して、もう一度お試しください',
     },
+    cloudflareChallengeModal: {
+        title: 'セキュリティチェック',
+        body: '続行するにはチェックを完了してください',
+    },
     smsDeliveryFailurePage: {
         smsDeliveryFailureMessage: (login: string) => `${login} に SMS メッセージを送信できないため、一時的に利用を停止しました。次の手順で番号の確認を行ってください。`,
         validationSuccess: '電話番号が認証されました！下をクリックして、新しいセキュリティサインインコードを送信します。',
@@ -4678,6 +4697,9 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             willClearOn: (date: string) => `休暇代理人は${date}に解除されます`,
             until: (date: string) => `${date}まで`,
             removeDelegate: '休暇代理人を削除',
+            unsupportedTimezone: 'プロフィールのタイムゾーンを認識できないため、クリア日を設定できません。プロフィールでタイムゾーンを更新してから、もう一度お試しください。',
+            unsupportedMemberTimezone:
+                'このメンバーのプロフィールのタイムゾーンを認識できないため、クリア日を設定できません。メンバーにプロフィールでタイムゾーンを更新するよう依頼するか、クリア日を削除してください。',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}、完了`,
@@ -4832,6 +4854,8 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             malaysianNonResidentLimit:
                 'マレーシアに銀行口座をお持ちの非居住者は、1日に受け取れるマレーシアリンギットは10,000リンギットまでです。この上限を超える支払いを受け取ると、銀行口座が閉鎖される可能性があります。',
         },
+        nameCheckMismatch: (nameOnAccount: string) => `口座上の名前（${nameOnAccount}）と一致しません。修正するか、それでもこの詳細を使用する場合はもう一度確認してください。`,
+        nameCheckUnmatched: 'この情報に該当する口座が見つかりませんでした。内容を確認するか、このままこの情報を使用する場合は、もう一度確認してください。',
     },
     addPersonalBankAccountPage: {
         enterPassword: 'Expensify のパスワードを入力',
@@ -7034,6 +7058,19 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             },
             syncExpensifyCardSettlements: 'Expensify カードの清算を同期',
             settlementAccount: {label: 'Expensify カードの決済口座', description: '精算口座を選択すると、DualEntry で支払いを作成します。'},
+            settlementStream: {
+                sync: (currency: string) => `${currency} の Expensify カードの清算を同期`,
+                description: (currency: string) => `${currency} の各清算を、以下の 2 つの口座間の振替として DualEntry に作成します。`,
+                selectAccountsFirst: '有効にするには、両方の口座を選択してください。',
+                bankAccount: {
+                    label: (currency: string) => `${currency} の決済口座`,
+                    description: (currency: string) => `Expensify カードの清算の支払い元となる ${currency} の銀行口座を選択してください。`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `${currency} の Expensify カード口座`,
+                    description: (currency: string) => `DualEntry で Expensify カードの残高を管理する ${currency} の口座を選択してください。`,
+                },
+            },
             syncTravelBillingSettlements: '一括旅行請求の精算を同期',
             travelBillingSettlementAccount: {label: '統合トラベル請求の決済口座', description: '精算口座を選択すると、DualEntry で支払いを作成します。'},
             travelBillingPayableAccount: {label: '統合トラベル請求買掛金勘定'},
@@ -9724,6 +9761,8 @@ ${reportName}`,
                 createRule: 'ルールを作成',
                 saveAnyway: 'このまま保存',
                 checkingRule: 'ルールを確認しています...',
+                standardRuleExplanation: '標準ルールならエージェントなしでこれを実行でき、保存する前に確認できます。',
+                useStandardRule: '標準ルールを使用',
                 fallbackBanner: 'これは標準ルールではないため、エージェントルールを作成しました。エージェントルールは、経費またはレポートが作成または更新されたときに実行されます。',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `これは標準ルールではないため、エージェントルールを作成しました。エージェントルールは、経費またはレポートが作成または更新されたときに実行されます。${explanation}`,
@@ -9818,9 +9857,9 @@ ${reportName}`,
                     historyLimit: 'ルールはそれほど前までさかのぼることができません。',
                     useSuggestion: '提案を使用',
                     explanationWithSuggestion: (explanation: string) => `${explanation}代わりに以下の提案をお試しください：`,
-                    quotedSuggestion: (suggestedPrompt: string) => `「${suggestedPrompt}」`,
-                    createAnyway: 'このまま作成',
                 },
+                quotedText: (text: string) => `「${text}」`,
+                createAnyway: 'このまま作成',
             },
             expenseDefaultsTable: {
                 tableColumnType: '種類',
@@ -10708,6 +10747,12 @@ ${reportName}`,
         deleteReportField: ({fieldType, fieldName}: {fieldType: string; fieldName?: string}) => `${fieldType}レポートフィールド「${fieldName}」を削除しました`,
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `「自分で承認を防止」を「${newValue === 'true' ? '有効' : '無効'}」（以前は「${oldValue === 'true' ? '有効' : '無効'}」）に更新しました`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `月2回のレポート提出の2回目の提出日を「${newValue}」に設定`;
+            }
+            return `月2回のレポート提出の2回目の提出日を「${newValue}」（以前は「${oldValue}」）に更新しました`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `月次レポートの提出日を「${newValue}」に設定`;
@@ -11569,6 +11614,28 @@ ${reportName}`,
             searchFilters: '検索フィルター',
             noFiltersSelected: 'フィルターが選択されていません',
             anySubmission: 'すべての申請',
+            travelType: {
+                label: '出張の種類',
+                [CONST.SEARCH.TRAVEL_TYPE.FLIGHT]: 'フライト',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL]: 'ホテル',
+                [CONST.SEARCH.TRAVEL_TYPE.CAR]: 'レンタカー',
+                [CONST.SEARCH.TRAVEL_TYPE.TRAIN]: 'レール',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL_BLOCK]: 'ホテルブロック',
+            },
+            travelPlatform: {
+                label: '出張プラットフォーム',
+                [CONST.SEARCH.TRAVEL_PLATFORM.EXPENSIFY_TRAVEL]: 'Expensify Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.AMEX_GBT]: 'Amex GBT/Egencia',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CONCUR]: 'SAP Concur',
+                [CONST.SEARCH.TRAVEL_PLATFORM.NAVAN]: 'Navan',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FCM]: 'FCM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FLIGHT_CENTRE]: 'Flight Centre',
+                [CONST.SEARCH.TRAVEL_PLATFORM.SERKO]: 'Serko',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CTM]: 'CTM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.BCD_TRAVEL]: 'BCD Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
+                [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'その他',
+            },
         },
         display: {
             label: '表示',
@@ -11642,6 +11709,10 @@ ${reportName}`,
         exportedTo: 'エクスポート先',
         exportIntegrationAccessibilityLabel: (name: string) => `${name}、インテグレーション`,
         exportTemplateAccessibilityLabel: (name: string) => `${name}、エクスポートテンプレート`,
+        groupsSelected: () => ({
+            one: '1 グループを選択済み',
+            other: (count: number) => `${count} グループ選択中`,
+        }),
         exportAll: {selectAllMatchingItems: '一致する項目をすべて選択', allMatchingItemsSelected: '一致する項目をすべて選択済み', selectAllOnThisPage: 'このページのすべてを選択'},
         errors: {
             pleaseSelectDatesForBothFromAndTo: '開始日と終了日の両方を選択してください',
@@ -11680,6 +11751,8 @@ ${reportName}`,
             violationsBySubmitter: '申請者による違反',
             travel: '出張',
             trips: '出張',
+            invoices: '請求書',
+            monthEndClose: '月次決算締め',
         },
         mergeReports: {
             title: 'レポートをマージする',

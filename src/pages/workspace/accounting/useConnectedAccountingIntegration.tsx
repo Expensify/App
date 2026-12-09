@@ -110,6 +110,7 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
         'BusinessCentralSquare',
         'ZohoBooksSquare',
         'OdooSquare',
+        'CountSquare',
     ]);
     const [cardFeeds] = useCardFeeds(policyID);
     const [cardLists] = useCardsLists();
@@ -174,7 +175,11 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
     const shouldShowReinstallConnectorMenuItem = shouldShowSynchronizationError && connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.QBD;
     const shouldShowCardReconciliationOption = Object.values(allCardSettings ?? {})?.some((cardSetting) => isExpensifyCardFullySetUp(policy, cardSetting));
     const shouldShowReconnect =
-        hasAuthError && (connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.CERTINIA || connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.ODOO || isNetSuiteOAuthConnection);
+        hasAuthError &&
+        (connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.CERTINIA ||
+            connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.ODOO ||
+            connectedIntegration === CONST.POLICY.CONNECTIONS.NAME.COUNT ||
+            isNetSuiteOAuthConnection);
     let credentialsMenuTextKey: Parameters<typeof translate>[0] = 'workspace.accounting.enterCredentials';
     let credentialsMenuSentryLabel: SentryLabel = CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_MENU_ENTER_CREDENTIALS;
     if (shouldShowReconnect || isQBOTokenExpiringSoon) {
@@ -479,8 +484,10 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
 
         // The Odoo Export and Advanced pages are added in later releases, so their rows stay hidden until then.
         const shouldShowExportAndAdvancedOptions = connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.ODOO;
+        // COUNT's Import, Export and Advanced pages are all added in later releases, so it shows none of these rows yet.
+        const hasConfigurationPages = connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.COUNT;
         const configurationRows: AccountingConfigurationRow[] =
-            canWriteAccounting && hasAccountingConnection && isConnectionVerified
+            canWriteAccounting && hasAccountingConnection && isConnectionVerified && hasConfigurationPages
                 ? [
                       {
                           icon: icons.Pencil,

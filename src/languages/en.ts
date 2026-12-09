@@ -256,6 +256,8 @@ const translations = {
         settings: 'Settings',
         termsOfService: 'Terms of Service',
         members: 'Members',
+        merchants: 'Merchants',
+        spenders: 'Spenders',
         invite: 'Invite',
         here: 'here',
         avatar: 'Avatar',
@@ -648,8 +650,6 @@ const translations = {
         restrictions: 'Restrictions',
         tagGLCode: 'Tag GL code',
         concierge: {
-            greeting: 'Hi there, how can I help?',
-            showHistory: 'Show history',
             subtitle: 'Your personal AI assistant',
             welcomeDescription: 'Concierge can answer questions, update expenses, and more.',
             viewChatHistory: 'View chat history',
@@ -1323,11 +1323,13 @@ const translations = {
             }),
             begin: 'Begin',
             reportSubmitted: 'Report submitted',
+            reportMarkedAsDone: 'Report marked as done',
             reportApproved: 'Report approved',
             reportPaid: 'Report paid',
             reportExported: 'Report exported',
             allDone: 'All done!',
             allReportsSubmitted: "You've completed all your submit to-dos, nice work.",
+            allReportsMarkedAsDone: "You've marked all your reports as done, nice work.",
             allReportsApproved: "You've completed all your approval to-dos, nice work.",
             allReportsPaid: "You've completed all your payment to-dos, nice work.",
             allReportsExported: "You've completed all your export to-dos, nice work.",
@@ -1474,7 +1476,7 @@ const translations = {
             over: (percentage: string) => `${percentage} over`,
             under: (percentage: string) => `${percentage} under`,
             versusMerchantAverage: (amount: string) => `${amount} vs this merchant's average`,
-            versusMemberAverage: (amount: string) => `${amount} vs this member's average`,
+            versusSpenderAverage: (amount: string) => `${amount} vs this spender's average`,
             versusCategoryAverage: (amount: string) => `${amount} vs this category's average`,
             versusAverageDay: (amount: string) => `${amount} vs average day`,
             versusAverageWeek: (amount: string) => `${amount} vs average week`,
@@ -1499,6 +1501,8 @@ const translations = {
             monthAverageFor: (count: number, item: string) => `${count}-month average for ${item}`,
             quarterAverageFor: (count: number, item: string) => `${count}-quarter average for ${item}`,
         },
+        biggestChanges: 'Biggest changes',
+        noSpenderData: 'No spender data for this period.',
         compliance: 'Compliance',
         violationsOverTime: 'Violations over time',
         topViolations: 'Top violations',
@@ -2789,6 +2793,7 @@ const translations = {
             validateSecondaryLogin: 'Incorrect or invalid security code. Please try again or request a new code.',
             deleteContactMethod: 'Failed to delete contact method. Please reach out to Concierge for help.',
             setDefaultContactMethod: 'Failed to set a new default contact method. Please reach out to Concierge for help.',
+            setAlertContactMethod: 'Error updating contact method. Please try again.',
             addContactMethod: 'Failed to add this contact method. Please reach out to Concierge for help.',
             enteredMethodIsAlreadySubmitted: 'This contact method already exists',
             passwordRequired: 'password required.',
@@ -2796,6 +2801,16 @@ const translations = {
             invalidContactMethod: 'Invalid contact method',
         },
         newContactMethod: 'New contact method',
+        yourContactMethods: 'Your contact methods',
+        // @context Badge on the contact method that gets time-sensitive alerts. Alerts are a subset of notifications, so translate “alerts” and “notifications” with different words, and use the same word for “alerts” in every string about them.
+        alerts: 'Alerts',
+        usedForNotifications: 'Used for notifications',
+        // @context Alerts are a subset of notifications, so translate “alerts” and “notifications” with different words, and use the same word for “alerts” in every string about them.
+        usedForAlerts: `Used for <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">time-sensitive alerts</a>`,
+        // @context Alerts are a subset of notifications, so translate “alerts” and “notifications” with different words, and use the same word for “alerts” in every string about them.
+        usedForNotificationsAndAlerts: `Used for notifications and <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">time-sensitive alerts</a>`,
+        // @context Menu item that makes this contact method get time-sensitive alerts. Alerts are a subset of notifications, so translate “alerts” and “notifications” with different words, and use the same word for “alerts” in every string about them.
+        useForAlerts: 'Use for alerts',
         goBackContactMethods: 'Go back to contact methods',
         integrationServerLogin: {
             title: 'Integrations',
@@ -4363,6 +4378,11 @@ const translations = {
         enterRecoveryCode: 'Please enter your recovery code',
         requiredWhen2FAEnabled: 'Required when 2FA is enabled',
         requestNewCode: ({timeRemaining}: {timeRemaining: string}) => `Request a new code in <a>${timeRemaining}</a>`,
+        // @context Screen reader label for the countdown shown before a new magic code can be requested. Read instead of the visible "Request a new code in 00:26" text.
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: 'Request a new code in 1 second',
+            other: `Request a new code in ${count} seconds`,
+        }),
         requestNewCodeAfterErrorOccurred: 'Request a new code',
         timeRemainingAnnouncement: ({count}: {count: number}) => ({
             one: 'Time remaining: 1 second',
@@ -4890,6 +4910,10 @@ const translations = {
         subtitle: `We have not been able to load all of your data. We have been notified and are looking into the problem. If this persists, please reach out to`,
         refreshAndTryAgain: 'Refresh and try again',
     },
+    cloudflareChallengeModal: {
+        title: 'Security check',
+        body: 'Please complete the check to continue',
+    },
     smsDeliveryFailurePage: {
         smsDeliveryFailureMessage: (login: string) => `We've been unable to deliver SMS messages to ${login}, so we've suspended it temporarily. Please try validating your number:`,
         validationSuccess: 'Your number has been validated! Click below to send a new security sign-in code.',
@@ -4976,6 +5000,9 @@ const translations = {
             willClearOn: (date: string) => `Vacation delegate will clear on ${date}`,
             until: (date: string) => `Until ${date}`,
             removeDelegate: 'Remove vacation delegate',
+            unsupportedTimezone: "A clear date can't be set because the profile timezone isn't recognized. Update the timezone in Profile and try again.",
+            unsupportedMemberTimezone:
+                "A clear date can't be set because this member's profile timezone isn't recognized. Ask them to update the timezone in their Profile, or remove the clear date.",
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}, completed`,
@@ -5126,6 +5153,8 @@ const translations = {
         currencyHeader: "What's your bank account's currency?",
         confirmationStepHeader: 'Check your info.',
         confirmationStepSubHeader: 'Double check the details below, and check the terms box to confirm.',
+        nameCheckMismatch: (nameOnAccount: string) => `This doesn't match the name on the account: ${nameOnAccount}. Fix it, or confirm again to use these details anyway.`,
+        nameCheckUnmatched: "We couldn't match this to the account. Check it, or confirm again to use these details anyway.",
         toGetStarted: 'Add a personal bank account to receive reimbursements, pay invoices, or enable the Expensify Wallet.',
         updatePersonalInfo: 'Update bank account',
         updatePersonalInfoFailure: 'Unable to update bank account information. Please try again later.',
@@ -7414,6 +7443,19 @@ const translations = {
             settlementAccount: {
                 label: 'Expensify Card settlement account',
                 description: "Choose your settlement account and we'll create the payment in DualEntry.",
+            },
+            settlementStream: {
+                sync: (currency: string) => `Sync ${currency} Expensify Card settlements`,
+                description: (currency: string) => `We'll create each ${currency} settlement in DualEntry as a transfer between the two accounts below.`,
+                selectAccountsFirst: 'Select both accounts to turn this on.',
+                bankAccount: {
+                    label: (currency: string) => `${currency} settlement account`,
+                    description: (currency: string) => `Choose the ${currency} bank account your Expensify Card settlements are paid from.`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `${currency} Expensify Card account`,
+                    description: (currency: string) => `Choose the ${currency} account that tracks your Expensify Card balance in DualEntry.`,
+                },
             },
             syncTravelBillingSettlements: 'Sync Consolidated Travel Billing settlements',
             travelBillingSettlementAccount: {
@@ -10681,9 +10723,9 @@ const translations = {
                     historyLimit: "Rules can't look back that far.",
                     useSuggestion: 'Use suggestion',
                     explanationWithSuggestion: (explanation: string) => `${explanation} Try the suggestion below instead:`,
-                    quotedSuggestion: (suggestedPrompt: string) => `"${suggestedPrompt}"`,
-                    createAnyway: 'Create anyway',
                 },
+                quotedText: (text: string) => `"${text}"`,
+                createAnyway: 'Create anyway',
             },
             expenseDefaultsTable: {
                 tableColumnType: 'Type',
@@ -10999,6 +11041,8 @@ const translations = {
                 createRule: 'Create rule',
                 saveAnyway: 'Save anyway',
                 checkingRule: 'Checking your rule...',
+                standardRuleExplanation: 'A standard rule can do this without an agent, and you can review it before you save it.',
+                useStandardRule: 'Use standard rule',
                 fallbackBanner: "This isn't a standard rule, so we drafted an agent rule. Agent rules run when an expense or report is created or updated.",
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `This isn't a standard rule, so we drafted an agent rule. Agent rules run when an expense or report is created or updated. ${explanation}`,
@@ -11382,6 +11426,12 @@ const translations = {
             `updated "Prevent self-approval" to "${newValue === 'true' ? 'Enabled' : 'Disabled'}" (previously "${oldValue === 'true' ? 'Enabled' : 'Disabled'}")`,
         preventPayoutNonReimbursableReports: (oldValue: string, newValue: string) =>
             `updated "Prevent marking non-reimbursable reports as paid" to "${newValue === 'true' ? 'Enabled' : 'Disabled'}" (previously "${oldValue === 'true' ? 'Enabled' : 'Disabled'}")`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `set the second semi-monthly report submission date to "${newValue}"`;
+            }
+            return `updated the second semi-monthly report submission date to "${newValue}" (previously "${oldValue}")`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `set the monthly report submission date to "${newValue}"`;
@@ -11915,6 +11965,7 @@ const translations = {
             approve: 'Needs approval',
             pay: 'Ready to pay',
             accounting: 'Accounting',
+            monthEndClose: 'Month end close',
             export: 'Awaiting export',
             unapprovedCash: 'Cash accruals',
             unapprovedCard: 'Card accruals',
@@ -11928,6 +11979,7 @@ const translations = {
             violationsBySubmitter: 'Violations by submitter',
             travel: 'Travel',
             trips: 'Trips',
+            invoices: 'Invoices',
         },
         resultsAreLimited: 'Search results are limited.',
         viewResults: 'View results',
@@ -12200,6 +12252,28 @@ const translations = {
                 [CONST.SEARCH.TRANSACTION_STATUS.POSTED]: 'Posted',
                 hint: 'Only applies to card transactions.',
             },
+            travelType: {
+                label: 'Travel type',
+                [CONST.SEARCH.TRAVEL_TYPE.FLIGHT]: 'Flight',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL]: 'Hotel',
+                [CONST.SEARCH.TRAVEL_TYPE.CAR]: 'Car rental',
+                [CONST.SEARCH.TRAVEL_TYPE.TRAIN]: 'Rail',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL_BLOCK]: 'Hotel block',
+            },
+            travelPlatform: {
+                label: 'Travel platform',
+                [CONST.SEARCH.TRAVEL_PLATFORM.EXPENSIFY_TRAVEL]: 'Expensify Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.AMEX_GBT]: 'Amex GBT/Egencia',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CONCUR]: 'SAP Concur',
+                [CONST.SEARCH.TRAVEL_PLATFORM.NAVAN]: 'Navan',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FCM]: 'FCM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FLIGHT_CENTRE]: 'Flight Centre',
+                [CONST.SEARCH.TRAVEL_PLATFORM.SERKO]: 'Serko',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CTM]: 'CTM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.BCD_TRAVEL]: 'BCD Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
+                [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Other',
+            },
             withdrawalType: {
                 [CONST.SEARCH.WITHDRAWAL_TYPE.EXPENSIFY_CARD]: 'Expensify Card',
                 [CONST.SEARCH.WITHDRAWAL_TYPE.REIMBURSEMENT]: 'Reimbursement',
@@ -12304,6 +12378,11 @@ const translations = {
         exportIntegrationAccessibilityLabel: (name: string) => `${name}, integration`,
         // @context Screen reader label for a saved CSV export template. “Export template” is the noun for a reusable file format, never an instruction to export a template.
         exportTemplateAccessibilityLabel: (name: string) => `${name}, export template`,
+        // @context Shown in place of the selection's count and total while the selected groups can't be counted, because one expense can sit in several of them.
+        groupsSelected: () => ({
+            one: '1 group selected',
+            other: (count: number) => `${count} groups selected`,
+        }),
         exportAll: {
             selectAllMatchingItems: 'Select all matching items',
             allMatchingItemsSelected: 'All matching items selected',
