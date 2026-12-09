@@ -13,6 +13,7 @@ import {isUnreadConciergeMessage} from '@libs/ConciergeConversationUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getReportActionMessageText} from '@libs/ReportActionsUtils';
 import {isUnread} from '@libs/ReportUtils';
+import StringUtils from '@libs/StringUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -40,7 +41,7 @@ type ConciergeConversationPressableProps = {
 type ConciergeConversationTextProps = {
     title: string;
 
-    /** The most recent message, whose first sentence follows the title as far as it fits */
+    /** The most recent message, which follows the title on one line as far as it fits */
     lastMessage: string;
 
     isUnread: boolean;
@@ -71,11 +72,6 @@ function getFirstLine(text: string): string {
             .find((line) => !!line.trim())
             ?.trim() ?? ''
     );
-}
-
-function getFirstSentence(text: string): string {
-    const singleLineText = text.replaceAll(/\s+/g, ' ').trim();
-    return singleLineText.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? singleLineText;
 }
 
 function getThreadSummary(report: OnyxEntry<Report>) {
@@ -114,7 +110,7 @@ function ConciergeConversationPressable({accessibilityLabel, isSelected, onPress
 function ConciergeConversationText({title, lastMessage, isUnread: isConversationUnread}: ConciergeConversationTextProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
-    const lastMessageFirstSentence = getFirstSentence(lastMessage);
+    const lastMessageText = StringUtils.normalize(lastMessage);
 
     return (
         <View style={[styles.chatLinkRowPressable, styles.flexGrow1, styles.optionItemAvatarNameWrapper, styles.optionRowCompact, styles.justifyContentCenter]}>
@@ -135,12 +131,12 @@ function ConciergeConversationText({title, lastMessage, isUnread: isConversation
                             {title}
                         </Text>
                     </View>
-                    {!!lastMessageFirstSentence && (
+                    {!!lastMessageText && (
                         <Text
                             numberOfLines={1}
                             style={[styles.sidebarLinkText, styles.textLabelSupporting, styles.optionAlternateTextCompact, styles.pre, styles.ml2]}
                         >
-                            {lastMessageFirstSentence}
+                            {lastMessageText}
                         </Text>
                     )}
                 </View>

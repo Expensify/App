@@ -1,10 +1,9 @@
 import Navigation from '@libs/Navigation/Navigation';
 
-import NAVIGATORS from '@src/NAVIGATORS';
 import type {Route} from '@src/ROUTES';
 import ROUTES from '@src/ROUTES';
 
-import getTopmostFullScreenRoute from './getTopmostFullScreenRoute';
+import isConciergeTopmostFullScreenRoute from './isConciergeTopmostFullScreenRoute';
 import isSearchTopmostFullScreenRoute from './isSearchTopmostFullScreenRoute';
 
 type GetReportRouteForCurrentContextParams = {
@@ -20,7 +19,7 @@ function getReportRouteForCurrentContext({reportID, reportActionID, isPendingCre
 
     // Reports opened from the Concierge page stay on it, and the report screen moves any that aren't Concierge conversations to the Inbox.
     // A report still being created opens in the Inbox, which keeps it waiting for the server.
-    if (!isPendingCreation && getTopmostFullScreenRoute()?.name === NAVIGATORS.CONCIERGE_SPLIT_NAVIGATOR) {
+    if (!isPendingCreation && isConciergeTopmostFullScreenRoute()) {
         return ROUTES.CONCIERGE_CONVERSATION.getRoute(reportID);
     }
 

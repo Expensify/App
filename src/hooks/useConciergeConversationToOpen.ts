@@ -12,9 +12,9 @@ import useCreateConciergeMessageThread from './useCreateConciergeMessageThread';
 import useOnyx from './useOnyx';
 
 /**
- * Returns a function that gives the reportID the Concierge page should open on: the conversation with the most recent
- * unread activity, or the Concierge DM, where a new conversation starts, when nothing is unread. An unread Concierge
- * message without a thread gets its thread created first.
+ * Returns a function that gives the reportID the Concierge page should open on: the newer of the latest unread thread
+ * and the latest unread Concierge message without a thread, whose thread gets created first. When nothing is unread,
+ * it is the Concierge DM, where a new conversation starts.
  */
 function useConciergeConversationToOpen() {
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
