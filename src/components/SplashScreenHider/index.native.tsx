@@ -1,5 +1,6 @@
-import BootSplash from '@libs/BootSplash';
+import Log from '@libs/Log';
 
+import BootSplash from '@expensify/react-native-bootsplash';
 import {useEffect} from 'react';
 
 import type {SplashScreenHiderProps, SplashScreenHiderReturnType} from './types';
@@ -16,6 +17,7 @@ function SplashScreenHider({onHide, shouldHideSplash}: SplashScreenHiderProps): 
         // Fabric mounts on the main thread in order, so that content lands before the animation.
         const idleCallbackID = requestIdleCallback(
             () => {
+                Log.info('[BootSplash] hiding splash screen', false);
                 BootSplash.hide().then(() => onHide());
             },
             {timeout: MAX_WAIT_FOR_IDLE_MS},

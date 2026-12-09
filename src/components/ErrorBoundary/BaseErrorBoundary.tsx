@@ -1,4 +1,4 @@
-import BootSplash from '@libs/BootSplash';
+import Log from '@libs/Log';
 
 import GenericErrorPage from '@pages/ErrorPage/GenericErrorPage';
 import UpdateRequiredView from '@pages/ErrorPage/UpdateRequiredView';
@@ -6,6 +6,7 @@ import UpdateRequiredView from '@pages/ErrorPage/UpdateRequiredView';
 import CONST from '@src/CONST';
 import {useSplashScreenActions} from '@src/SplashScreenStateContext';
 
+import BootSplash from '@expensify/react-native-bootsplash';
 import React, {useState} from 'react';
 import {ErrorBoundary} from 'react-error-boundary';
 
@@ -24,6 +25,7 @@ function BaseErrorBoundary({logError = () => {}, errorMessage, children}: BaseEr
     const catchError = (errorObject: Error, errorInfo: React.ErrorInfo) => {
         logError(errorMessage, errorObject, JSON.stringify(errorInfo));
         // We hide the splash screen since the error might happened during app init
+        Log.info('[BootSplash] hiding splash screen', false);
         BootSplash.hide().then(() => setSplashScreenState(CONST.BOOT_SPLASH_STATE.HIDDEN));
         setErrorContent(errorObject.message);
     };
