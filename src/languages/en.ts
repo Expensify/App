@@ -7305,7 +7305,7 @@ const translations = {
                 },
             },
             autoCreateVendor: 'Auto-create vendors',
-            autoCreateVendorDescription: "Expensify will automatically create vendors in Rillet if they don't exist already.",
+            autoCreateVendorDescription: 'Automatically create employees’ vendor records in Rillet if they don’t exist already.',
             syncReimbursedReports: 'Sync reimbursed reports',
             syncReimbursedReportsDescription: 'When a report is paid via ACH or marked as paid, a payment will be generated in this account.',
             achPaymentAccount: {
