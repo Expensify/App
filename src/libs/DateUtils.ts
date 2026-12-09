@@ -1682,6 +1682,7 @@ const DateUtils = {
     startCurrentDateUpdater,
     getLocalDateFromDatetime,
     getCurrentDateInTimezone,
+    getSupportedTimezone,
     getCurrentTimezone,
     canUpdateTimezone,
     setTimezoneUpdated,

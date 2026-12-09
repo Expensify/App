@@ -2693,6 +2693,7 @@ const translations: TranslationDeepObject<typeof en> = {
             validateSecondaryLogin: 'Εσφαλμένος ή μη έγκυρος κωδικός ασφαλείας. Δοκιμάστε ξανά ή ζητήστε έναν νέο κωδικό.',
             deleteContactMethod: 'Δεν ήταν δυνατή η διαγραφή της μεθόδου επικοινωνίας. Παρακαλούμε επικοινωνήστε με το Concierge για βοήθεια.',
             setDefaultContactMethod: 'Αποτυχία ορισμού νέας προεπιλεγμένης μεθόδου επικοινωνίας. Παρακαλούμε επικοινωνήστε με το Concierge για βοήθεια.',
+            setAlertContactMethod: 'Σφάλμα κατά την ενημέρωση της μεθόδου επικοινωνίας. Παρακαλούμε δοκιμάστε ξανά.',
             addContactMethod: 'Αποτυχία προσθήκης αυτής της μεθόδου επικοινωνίας. Παρακαλούμε επικοινωνήστε με το Concierge για βοήθεια.',
             enteredMethodIsAlreadySubmitted: 'Αυτή η μέθοδος επικοινωνίας υπάρχει ήδη',
             passwordRequired: 'απαιτείται κωδικός πρόσβασης.',
@@ -2700,6 +2701,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: 'Μη έγκυρη μέθοδος επικοινωνίας',
         },
         newContactMethod: 'Νέος τρόπος επικοινωνίας',
+        yourContactMethods: 'Οι τρόποι επικοινωνίας σας',
+        alerts: 'Προειδοποιήσεις',
+        usedForNotifications: 'Χρησιμοποιείται για ειδοποιήσεις',
+        usedForAlerts: `Χρησιμοποιείται για <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">επείγουσες προειδοποιήσεις</a>`,
+        usedForNotificationsAndAlerts: `Χρησιμοποιείται για ειδοποιήσεις και <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">επείγουσες προειδοποιήσεις</a>`,
+        useForAlerts: 'Χρήση για προειδοποιήσεις',
         goBackContactMethods: 'Επιστρέψτε στις μεθόδους επικοινωνίας',
         integrationServerLogin: {
             title: 'Ενσωματώσεις',
@@ -4807,6 +4814,10 @@ ${amount} για ${merchant} - ${date}`,
             willClearOn: (date: string) => `Ο εκπρόσωπος διακοπών θα καταργηθεί στις ${date}`,
             until: (date: string) => `Έως ${date}`,
             removeDelegate: 'Κατάργηση εκπροσώπου διακοπών',
+            unsupportedTimezone:
+                'Δεν είναι δυνατός ο ορισμός ημερομηνίας εκκαθάρισης επειδή η ζώνη ώρας του προφίλ δεν αναγνωρίζεται. Ενημερώστε τη ζώνη ώρας στο Προφίλ και δοκιμάστε ξανά.',
+            unsupportedMemberTimezone:
+                'Δεν είναι δυνατός ο ορισμός ημερομηνίας εκκαθάρισης επειδή η ζώνη ώρας του προφίλ αυτού του μέλους δεν αναγνωρίζεται. Ζητήστε του να ενημερώσει τη ζώνη ώρας στο Προφίλ του ή αφαιρέστε την ημερομηνία εκκαθάρισης.',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}, ολοκληρώθηκε`,
@@ -7275,6 +7286,19 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             },
             syncExpensifyCardSettlements: 'Συγχρονισμός διακανονισμών κάρτας Expensify',
             settlementAccount: {label: 'λογαριασμός διακανονισμού κάρτας Expensify', description: 'Επιλέξτε τον λογαριασμό εκκαθάρισης και θα δημιουργήσουμε την πληρωμή στο DualEntry.'},
+            settlementStream: {
+                sync: (currency: string) => `Συγχρονισμός διακανονισμών κάρτας Expensify σε ${currency}`,
+                description: (currency: string) => `Θα δημιουργούμε κάθε διακανονισμό σε ${currency} στο DualEntry ως μεταφορά μεταξύ των δύο παρακάτω λογαριασμών.`,
+                selectAccountsFirst: 'Επιλέξτε και τους δύο λογαριασμούς για να το ενεργοποιήσετε.',
+                bankAccount: {
+                    label: (currency: string) => `Λογαριασμός διακανονισμού σε ${currency}`,
+                    description: (currency: string) => `Επιλέξτε τον τραπεζικό λογαριασμό σε ${currency} από τον οποίο πληρώνονται οι διακανονισμοί της κάρτας Expensify.`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `Λογαριασμός κάρτας Expensify σε ${currency}`,
+                    description: (currency: string) => `Επιλέξτε τον λογαριασμό σε ${currency} που παρακολουθεί το υπόλοιπο της κάρτας Expensify στο DualEntry.`,
+                },
+            },
             syncTravelBillingSettlements: 'Συγχρονισμός διακανονισμών ενοποιημένης χρέωσης ταξιδιών',
             travelBillingSettlementAccount: {
                 label: 'λογαριασμός εκκαθάρισης συγκεντρωτικής χρέωσης ταξιδιών',
@@ -11223,6 +11247,12 @@ ${reportName}`,
         },
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `ενημερώθηκε το «αποτροπή αυτοέγκρισης» σε «${newValue === 'true' ? 'Ενεργοποιημένο' : 'Απενεργοποιημένο'}» (προηγουμένως «${oldValue === 'true' ? 'Ενεργοποιημένο' : 'Απενεργοποιημένο'}»)`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `όρισε τη δεύτερη ημερομηνία υποβολής αναφοράς για δύο υποβολές τον μήνα σε «${newValue}»`;
+            }
+            return `ενημέρωσε τη δεύτερη ημερομηνία υποβολής αναφοράς για δύο υποβολές τον μήνα σε «${newValue}» (προηγουμένως «${oldValue}»)`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `ορίστε την ημερομηνία υποβολής της μηνιαίας αναφοράς σε «${newValue}»`;
@@ -11765,6 +11795,7 @@ ${reportName}`,
             violationsBySubmitter: 'Παραβάσεις από τον υποβάλλοντα',
             travel: 'Ταξίδι',
             trips: 'Ταξίδια',
+            monthEndClose: 'Κλείσιμο μήνα',
         },
         resultsAreLimited: 'Τα αποτελέσματα αναζήτησης είναι περιορισμένα.',
         viewResults: 'Προβολή αποτελεσμάτων',

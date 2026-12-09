@@ -2633,6 +2633,7 @@ const translations: TranslationDeepObject<typeof en> = {
             validateSecondaryLogin: 'Código de segurança incorreto ou inválido. Tente novamente ou solicite um novo código.',
             deleteContactMethod: 'Falha ao excluir método de contato. Entre em contato com o Concierge para obter ajuda.',
             setDefaultContactMethod: 'Falha ao definir um novo método de contato padrão. Entre em contato com o Concierge para obter ajuda.',
+            setAlertContactMethod: 'Erro ao atualizar o método de contato. Tente novamente.',
             addContactMethod: 'Falha ao adicionar este método de contato. Entre em contato com o Concierge para obter ajuda.',
             enteredMethodIsAlreadySubmitted: 'Este método de contato já existe',
             passwordRequired: 'senha obrigatória.',
@@ -2640,6 +2641,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: 'Método de contato inválido',
         },
         newContactMethod: 'Novo método de contato',
+        yourContactMethods: 'Seus métodos de contato',
+        alerts: 'Alertas',
+        usedForNotifications: 'Usado para notificações',
+        usedForAlerts: `Usado para <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">alertas urgentes</a>`,
+        usedForNotificationsAndAlerts: `Usado para notificações e <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">alertas urgentes</a>`,
+        useForAlerts: 'Usar para alertas',
         goBackContactMethods: 'Voltar para métodos de contato',
         integrationServerLogin: {
             title: 'Integrações',
@@ -4730,6 +4737,9 @@ ${amount} para ${merchant} - ${date}`,
             willClearOn: (date: string) => `O delegado de férias será removido em ${date}`,
             until: (date: string) => `Até ${date}`,
             removeDelegate: 'Remover delegado de férias',
+            unsupportedTimezone: 'Não é possível definir uma data de limpeza porque o fuso horário do perfil não foi reconhecido. Atualize o fuso horário no Perfil e tente novamente.',
+            unsupportedMemberTimezone:
+                'Não é possível definir uma data de limpeza porque o fuso horário do perfil deste membro não foi reconhecido. Peça que ele atualize o fuso horário no Perfil ou remova a data de limpeza.',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}, concluído`,
@@ -7136,6 +7146,19 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
             },
             syncExpensifyCardSettlements: 'Sincronizar liquidações do Cartão Expensify',
             settlementAccount: {label: 'Conta de liquidação do Cartão Expensify', description: 'Escolha sua conta de liquidação e nós criaremos o pagamento no DualEntry.'},
+            settlementStream: {
+                sync: (currency: string) => `Sincronizar liquidações do Cartão Expensify em ${currency}`,
+                description: (currency: string) => `Criaremos cada liquidação em ${currency} no DualEntry como uma transferência entre as duas contas abaixo.`,
+                selectAccountsFirst: 'Selecione as duas contas para ativar esta opção.',
+                bankAccount: {
+                    label: (currency: string) => `Conta de liquidação em ${currency}`,
+                    description: (currency: string) => `Escolha a conta bancária em ${currency} da qual as liquidações do seu Cartão Expensify são pagas.`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `Conta do Cartão Expensify em ${currency}`,
+                    description: (currency: string) => `Escolha a conta em ${currency} que acompanha o saldo do seu Cartão Expensify no DualEntry.`,
+                },
+            },
             syncTravelBillingSettlements: 'Sincronizar liquidações de Faturamento Consolidado de Viagem',
             travelBillingSettlementAccount: {
                 label: 'Conta de liquidação de faturamento consolidado de viagens',
@@ -10877,6 +10900,12 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         deleteReportField: ({fieldType, fieldName}: {fieldType: string; fieldName?: string}) => `removeu o campo de relatório ${fieldType} "${fieldName}"`,
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `atualizou "Impedir autoaprovação" para "${newValue === 'true' ? 'Ativado' : 'Desativado'}" (anteriormente "${oldValue === 'true' ? 'Ativado' : 'Desativado'}")`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `definir a segunda data de envio do relatório semimensal para "${newValue}"`;
+            }
+            return `atualizou a segunda data de envio do relatório semimensal para "${newValue}" (anteriormente "${oldValue}")`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `definir a data de envio do relatório mensal para "${newValue}"`;
@@ -11888,6 +11917,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             violationsBySubmitter: 'Violações por quem enviou',
             travel: 'Viagem',
             trips: 'Viagens',
+            monthEndClose: 'Fechamento de fim de mês',
         },
         mergeReports: {
             title: 'Mesclar relatórios',

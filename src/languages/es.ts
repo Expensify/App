@@ -2624,6 +2624,7 @@ const translations: TranslationDeepObject<typeof en> = {
             validateSecondaryLogin: 'Código de seguridad incorrecto o no válido. Inténtalo de nuevo o solicita un código nuevo.',
             deleteContactMethod: 'No se ha podido eliminar este método de contacto. Por favor, contacta con Concierge para obtener ayuda.',
             setDefaultContactMethod: 'No se pudo establecer un nuevo método de contacto predeterminado. Por favor contacta con Concierge para obtener ayuda.',
+            setAlertContactMethod: 'Error al actualizar el método de contacto. Por favor, inténtalo de nuevo.',
             addContactMethod: 'Se ha producido un error al añadir este método de contacto. Por favor, contacta con Concierge para obtener ayuda.',
             enteredMethodIsAlreadySubmitted: 'El método de contacto ingresado ya existe',
             passwordRequired: 'Se requiere contraseña',
@@ -2631,6 +2632,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: 'Método de contacto no válido',
         },
         newContactMethod: 'Nuevo método de contacto',
+        yourContactMethods: 'Tus métodos de contacto',
+        alerts: 'Alertas',
+        usedForNotifications: 'Usado para notificaciones',
+        usedForAlerts: `Usado para <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">alertas urgentes</a>`,
+        usedForNotificationsAndAlerts: `Usado para notificaciones y <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">alertas urgentes</a>`,
+        useForAlerts: 'Usar para alertas',
         goBackContactMethods: 'Volver a métodos de contacto',
         integrationServerLogin: {
             title: 'Integraciones',
@@ -4732,6 +4739,9 @@ ${amount} para ${merchant} - ${date}`,
             willClearOn: (date: string) => `El delegado de vacaciones se eliminará el ${date}`,
             until: (date: string) => `Hasta el ${date}`,
             removeDelegate: 'Eliminar delegado de vacaciones',
+            unsupportedTimezone: 'No se puede establecer una fecha de borrado porque no se reconoce la zona horaria del perfil. Actualiza la zona horaria en Perfil e inténtalo de nuevo.',
+            unsupportedMemberTimezone:
+                'No se puede establecer una fecha de borrado porque no se reconoce la zona horaria del perfil de este miembro. Pídele que actualice la zona horaria en su Perfil o quita la fecha de borrado.',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}, completado`,
@@ -7121,6 +7131,19 @@ ${amount} para ${merchant} - ${date}`,
             },
             syncExpensifyCardSettlements: 'Sincronizar liquidaciones de la Tarjeta Expensify',
             settlementAccount: {label: 'Cuenta de liquidación de la Tarjeta Expensify', description: 'Elige tu cuenta de liquidación y crearemos el pago en DualEntry.'},
+            settlementStream: {
+                sync: (currency: string) => `Sincronizar liquidaciones de la Tarjeta Expensify en ${currency}`,
+                description: (currency: string) => `Crearemos cada liquidación en ${currency} en DualEntry como una transferencia entre las dos cuentas siguientes.`,
+                selectAccountsFirst: 'Selecciona ambas cuentas para activarlo.',
+                bankAccount: {
+                    label: (currency: string) => `Cuenta de liquidación en ${currency}`,
+                    description: (currency: string) => `Elige la cuenta bancaria en ${currency} desde la que se pagan las liquidaciones de tu Tarjeta Expensify.`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `Cuenta de la Tarjeta Expensify en ${currency}`,
+                    description: (currency: string) => `Elige la cuenta en ${currency} que registra el saldo de tu Tarjeta Expensify en DualEntry.`,
+                },
+            },
             syncTravelBillingSettlements: 'Sincronizar liquidaciones de facturación de viajes consolidadas',
             travelBillingSettlementAccount: {
                 label: 'Cuenta de liquidación de facturación de viajes consolidada',
@@ -10934,6 +10957,12 @@ ${reportName}`,
         removedMaxExpenseAge: (oldValue) => `eliminó la antigüedad máxima del gasto (anteriormente "${oldValue}" días)`,
         updateDefaultBillable: (oldValue, newValue) => `actualizó "Volver a facturar gastos a clientes" a "${newValue}" (previamente "${oldValue}")`,
         updateDefaultReimbursable: (oldValue, newValue) => `actualizó "Valor predeterminado para gastos en efectivo" a "${newValue}" (previamente "${oldValue}")`,
+        updateSecondSemiMonthlyOffset: (oldValue, newValue) => {
+            if (!oldValue) {
+                return `establecer la segunda fecha de envío del informe semimensual a "${newValue}"`;
+            }
+            return `actualizar la segunda fecha de envío del informe semimensual a "${newValue}" (previamente "${oldValue}")`;
+        },
         updateMonthlyOffset: (oldValue, newValue) => {
             if (!oldValue) {
                 return `establecer la fecha de envío del informe mensual a "${newValue}"`;
@@ -11477,6 +11506,7 @@ ${reportName}`,
             violationsBySubmitter: 'Infracciones por remitente',
             travel: 'Viajes',
             trips: 'Viajes',
+            monthEndClose: 'Cierre de fin de mes',
         },
         resultsAreLimited: 'Los resultados de búsqueda están limitados.',
         viewResults: 'Ver resultados',

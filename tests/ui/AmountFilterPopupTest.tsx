@@ -4,13 +4,13 @@ import {CurrencyListActionsContext} from '@components/CurrencyListContextProvide
 import {defaultCurrencyListActionsContextValue} from '@components/CurrencyListContextProvider/default';
 import AmountPopup from '@components/Search/FilterDropdowns/AmountPopup';
 
-import {convertToDisplayStringWithoutCurrencyForLocale, getCurrencyDecimals} from '@libs/CurrencyUtils';
+import {convertToDisplayStringWithoutCurrencyForLocale} from '@libs/CurrencyUtils';
 
 import CONST from '@src/CONST';
 
 import {NavigationContainer} from '@react-navigation/native';
 
-import currencyList from '../unit/currencyList.json';
+import {getCurrencyDecimalsLocal} from '../utils/TestHelper';
 
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}));
 jest.mock('@hooks/useResponsiveLayout', () => () => ({isSmallScreenWidth: false}));
@@ -25,7 +25,7 @@ describe('AmountPopup', () => {
         };
         const updateFilterForm = jest.fn();
         const convertToDisplayStringWithoutCurrency = (amount: number, currency?: string) =>
-            convertToDisplayStringWithoutCurrencyForLocale(CONST.LOCALES.EN, amount, currency, (currencyCode) => getCurrencyDecimals(currencyCode, currencyList));
+            convertToDisplayStringWithoutCurrencyForLocale(CONST.LOCALES.EN, amount, currency, getCurrencyDecimalsLocal);
 
         // When the chip popup displays the saved range.
         render(

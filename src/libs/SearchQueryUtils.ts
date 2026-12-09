@@ -2843,22 +2843,15 @@ function getDisplayQueryFiltersForKey(
     bankAccountList?: OnyxTypes.BankAccountList,
 ) {
     if (key === CONST.SEARCH.SYNTAX_FILTER_KEYS.TAX_RATE) {
-        const taxRateIDs = queryFilter.map((filter) => filter.value.toString());
-        const taxRateNames = taxRateIDs
-            .map((id) => {
-                const taxRate = Object.entries(taxRates)
-                    .filter(([, IDs]) => IDs.includes(id))
-                    .map(([name]) => name);
-                return taxRate.length > 0 ? taxRate : id;
-            })
-            .flat();
+        const operator = queryFilter.at(0)?.operator ?? CONST.SEARCH.SYNTAX_OPERATORS.AND;
+        const taxRateEntries = Object.entries(taxRates);
+        const taxRateNames = queryFilter.flatMap((filter) => {
+            const taxRateID = filter.value.toString();
+            const names = taxRateEntries.filter(([, taxRateIDs]) => taxRateIDs.includes(taxRateID)).map(([name]) => name);
+            return names.length > 0 ? names : taxRateID;
+        });
 
-        const uniqueTaxRateNames = [...new Set(taxRateNames)];
-
-        return uniqueTaxRateNames.map((taxRate) => ({
-            operator: queryFilter.at(0)?.operator ?? CONST.SEARCH.SYNTAX_OPERATORS.AND,
-            value: taxRate,
-        }));
+        return Array.from(new Set(taxRateNames), (value) => ({operator, value}));
     }
 
     if (key === CONST.SEARCH.SYNTAX_FILTER_KEYS.FEED) {
