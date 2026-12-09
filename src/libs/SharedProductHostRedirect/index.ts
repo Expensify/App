@@ -165,7 +165,7 @@ const shouldRedirectToSharedProductHost: ShouldRedirectToSharedProductHost = () 
         return false;
     }
 
-    // Plaid Link resumes its OAuth flow only on the origin that opened it, so the page Plaid returns to stays
+    // Plaid sends its OAuth return to this host, and Plaid Link has to resume the flow on the page it returned to
     if (getPlaidOAuthReceivedRedirectURI()) {
         Log.info('[SharedProductHostRedirect] Staying on this host for the Plaid OAuth return');
         return false;
@@ -206,13 +206,11 @@ const redirectToSharedProductHost: RedirectToSharedProductHost = async (session)
         return false;
     }
     const {pathname, search, hash} = window.location;
-
-    // A /transition link carries its own token, and a signed out page needs no session, so both move as they are
     const isTransitionLink = pathname === `/${ROUTES.TRANSITION_BETWEEN_APPS}`;
     const isSignedIn = !!session?.authToken && !isAnonymousSessionSelector(session);
 
-    // The shared host has its own storage, so a sign-in started here would lose its progress there and start again.
-    // The credentials can't tell a finished sign-in apart, so only a signed out page checks them.
+    // The shared host has its own storage, so a sign-in started here would start again there.
+    // The credentials keep the login and validate code after a sign-in completes, so only a signed out page checks them, once NetworkStore has read them from storage.
     if (!isSignedIn) {
         await hasReadRequiredDataFromStorage();
         if (hasStartedSignInSelector(getCredentials() ?? undefined)) {
@@ -220,6 +218,8 @@ const redirectToSharedProductHost: RedirectToSharedProductHost = async (session)
             return false;
         }
     }
+
+    // A /transition link carries its own token, and a signed out page needs no session, so both move as they are
     if (!isSignedIn || isTransitionLink) {
         // A signed in tab sends its queued requests first, and stays if the App went offline or some are still queued after the wait
         if (isSignedIn) {

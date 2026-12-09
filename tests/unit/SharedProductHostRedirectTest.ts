@@ -1,3 +1,4 @@
+import * as NetworkStore from '@libs/Network/NetworkStore';
 import * as NativeSharedProductHostRedirect from '@libs/SharedProductHostRedirect/index.native';
 import type * as WebSharedProductHostRedirect from '@libs/SharedProductHostRedirect/index.ts';
 
@@ -268,7 +269,7 @@ describe('SharedProductHostRedirect', () => {
         it.each([
             ['a page', `${OWN_HOST_ORIGIN}/r/123`],
             ['a SAML /transition return', `${OWN_HOST_ORIGIN}/transition?isSAML=true&shortLivedAuthToken=abc&email=a%40b.com`],
-        ])('keeps %s here while a signed out sign-in is in progress', async (_, href) => {
+        ])('keeps %s here while a sign-in is in progress on a signed out page', async (_, href) => {
             // Given a signed out page whose sign-in started on this host
             arrangeLocation(href);
             await Onyx.set(ONYXKEYS.CREDENTIALS, {login: 'user@example.com'});
@@ -280,6 +281,26 @@ describe('SharedProductHostRedirect', () => {
             await expect(redirect).resolves.toBe(false);
             expect(mockReplace).not.toHaveBeenCalled();
             expect(sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.SHARED_PRODUCT_HOST_REDIRECT)).toBeNull();
+        });
+
+        it('waits for the stored credentials before a signed out page decides', async () => {
+            // Given a signed out page whose credentials haven't been read from storage yet
+            let resolveStorageRead: (value?: unknown) => void = () => {};
+            jest.spyOn(NetworkStore, 'hasReadRequiredDataFromStorage').mockReturnValue(
+                new Promise((resolve) => {
+                    resolveStorageRead = resolve;
+                }),
+            );
+            const getCredentials = jest.spyOn(NetworkStore, 'getCredentials').mockReturnValue(undefined);
+
+            // When the page redirects and storage then yields a sign-in at the validate code step
+            const redirect = redirectToSharedProductHost(undefined);
+            getCredentials.mockReturnValue({validateCode: '123456'});
+            resolveStorageRead();
+
+            // Then it stays, because it decided with the stored credentials
+            await expect(redirect).resolves.toBe(false);
+            expect(mockReplace).not.toHaveBeenCalled();
         });
 
         it('moves a signed in page through /transition even though its sign-in left credentials behind', async () => {
