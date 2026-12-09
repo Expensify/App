@@ -434,7 +434,8 @@ describe('useSearchBulkActions - Pay option', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}1`, {reportID: '1', type: CONST.REPORT.TYPE.IOU, chatReportID: '2'});
         mockSelectedTransactions = {tx1: makeSelectedTransaction(), tx2: makeSelectedTransaction()};
         // The last payment method of an IOU paid through a workspace is that workspace's ID
-        jest.mocked(getLastPolicyPaymentMethod).mockReturnValue('policy1' as ValueOf<typeof CONST.IOU.PAYMENT_TYPE>);
+        await Onyx.merge(ONYXKEYS.NVP_LAST_PAYMENT_METHOD, {policy1: 'policy1'});
+        jest.mocked(getLastPolicyPaymentMethod).mockImplementation(jest.requireActual<typeof SearchActions>('@libs/actions/Search').getLastPolicyPaymentMethod);
         const {result} = renderHook(() => useSearchBulkActions({queryJSON: expenseQueryJSON}), {wrapper: OnyxListItemProvider});
         await waitFor(() => {
             expect(getPayOptionFromResult(result.current.headerButtonsOptions)).toBeDefined();
