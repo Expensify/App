@@ -3513,16 +3513,14 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             options.push(unapproveButtonOption);
         }
 
-        const hasNoRejectedTransaction = selectedTransactionsKeys.every(
-            (id) => !hasTransactionBeenRejected(allTransactionViolations?.[ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS + id] ?? []),
-        );
-
+        // On the Reports view Reject rejects whole reports, so like Unapprove every selected expense must belong to a selected report and every report must be rejectable.
         const shouldShowRejectOption =
-            queryJSON?.type !== CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT &&
             !isOffline &&
-            selectedTransactionsKeys.length > 0 &&
-            selectedTransactionsKeys.every((id) => selectedTransactions[id].canReject) &&
-            hasNoRejectedTransaction;
+            (isExpenseReportType
+                ? areSelectedTransactionsIncludedInReports && selectedReports.length > 0 && selectedReports.every((report) => report.canReject)
+                : selectedTransactionsKeys.length > 0 &&
+                  selectedTransactionsKeys.every((id) => selectedTransactions[id].canReject) &&
+                  selectedTransactionsKeys.every((id) => !hasTransactionBeenRejected(allTransactionViolations?.[ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS + id] ?? [])));
 
         if (shouldShowRejectOption) {
             options.push(rejectOption);

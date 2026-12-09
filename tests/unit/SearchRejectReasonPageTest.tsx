@@ -1,9 +1,9 @@
 import {render} from '@testing-library/react-native';
 
 import type * as OnyxListItemProvider from '@components/OnyxListItemProvider';
-import type {SearchQueryJSON, SelectedTransactionInfo} from '@components/Search/types';
+import type {SearchQueryJSON, SelectedReports, SelectedTransactionInfo} from '@components/Search/types';
 
-import {queueBulkExpenseAction, rejectMoneyRequestsOnSearch} from '@libs/actions/Search';
+import {queueBulkExpenseAction, rejectExpenseReportsOnSearch, rejectMoneyRequestsOnSearch} from '@libs/actions/Search';
 
 import SearchRejectReasonPage from '@pages/Search/SearchRejectReasonPage';
 
@@ -28,28 +28,39 @@ const mockQueryJSON: SearchQueryJSON = {
     view: CONST.SEARCH.VIEW.TABLE,
     filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.AND, left: 'type', right: 'expense'},
 };
+const mockExpenseReportQueryJSON: SearchQueryJSON = {
+    ...mockQueryJSON,
+    inputQuery: 'type:expense-report status:all',
+    type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+    filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.AND, left: 'type', right: 'expense-report'},
+};
+let mockCurrentQueryJSON = mockQueryJSON;
 const mockClearSelectedTransactions = jest.fn();
 let mockAreAllMatchingItemsSelected = false;
 let mockSubmitRejectReason: ((values: {comment: string}) => void) | undefined;
 let mockEnabledWhenOffline: boolean | undefined;
+let mockFormTitle: string | undefined;
 let mockSelectedTransactions: Record<string, Partial<SelectedTransactionInfo>> = {};
 let mockExcludedTransactions: Record<string, Partial<SelectedTransactionInfo>> = {};
+let mockSelectedReports: Array<Partial<SelectedReports>> = [];
 
 jest.mock('@pages/iou/RejectReasonFormView', () => {
-    function MockRejectReasonFormView({onSubmit, enabledWhenOffline}: {onSubmit: (values: {comment: string}) => void; enabledWhenOffline?: boolean}) {
+    function MockRejectReasonFormView({onSubmit, enabledWhenOffline, title}: {onSubmit: (values: {comment: string}) => void; enabledWhenOffline?: boolean; title?: string}) {
         mockSubmitRejectReason = onSubmit;
         mockEnabledWhenOffline = enabledWhenOffline;
+        mockFormTitle = title;
         return null;
     }
     return MockRejectReasonFormView;
 });
 jest.mock('@components/Search/SearchContext', () => ({
-    useSearchQueryContext: () => ({currentSearchHash: 12345, currentSearchQueryJSON: mockQueryJSON}),
+    useSearchQueryContext: () => ({currentSearchHash: 12345, currentSearchQueryJSON: mockCurrentQueryJSON}),
     useSearchResultsContext: () => ({currentSearchResults: undefined}),
     useSearchSelectionActions: () => ({clearSelectedTransactions: mockClearSelectedTransactions}),
     useSearchSelectionContext: () => ({
         selectedTransactionIDs: [],
         selectedTransactions: mockSelectedTransactions,
+        selectedReports: mockSelectedReports,
         excludedTransactions: mockExcludedTransactions,
         areAllMatchingItemsSelected: mockAreAllMatchingItemsSelected,
     }),
@@ -60,7 +71,13 @@ jest.mock('@components/OnyxListItemProvider', () => ({
 }));
 jest.mock('@libs/actions/Search', () => ({
     queueBulkExpenseAction: jest.fn(),
+    rejectExpenseReportsOnSearch: jest.fn(),
     rejectMoneyRequestsOnSearch: jest.fn(),
+}));
+// Returns the key, so a test can tell which copy the page picked
+jest.mock('@hooks/useLocalize', () => ({
+    __esModule: true,
+    default: () => ({translate: (key: string) => key}),
 }));
 jest.mock('@libs/Navigation/Navigation', () => ({
     dismissToSuperWideRHP: jest.fn(),
@@ -84,8 +101,11 @@ describe('SearchRejectReasonPage', () => {
         jest.clearAllMocks();
         mockSubmitRejectReason = undefined;
         mockEnabledWhenOffline = undefined;
+        mockFormTitle = undefined;
+        mockCurrentQueryJSON = mockQueryJSON;
         mockSelectedTransactions = {tx1: {reportID: 'report1'}};
         mockExcludedTransactions = {tx2: {reportID: 'report1'}};
+        mockSelectedReports = [];
         await Onyx.clear();
     });
 
@@ -156,5 +176,50 @@ describe('SearchRejectReasonPage', () => {
 
         // Then the form still works offline, since each selected expense is updated optimistically
         expect(mockEnabledWhenOffline).toBe(true);
+    });
+
+    it('rejects the selected reports with one reason on the Reports view', async () => {
+        // Given the reject reason page opened from the Reports view with two selected reports
+        mockCurrentQueryJSON = mockExpenseReportQueryJSON;
+        mockSelectedTransactions = {tx1: {reportID: 'report1'}, tx2: {reportID: 'report2'}};
+        mockExcludedTransactions = {};
+        mockSelectedReports = [{reportID: 'report1'}, {reportID: 'report2'}];
+        renderPage(false);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user submits a reason
+        mockSubmitRejectReason?.({comment: 'missing receipts'});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then both reports are rejected with that reason, and their expenses aren't rejected one by one
+        const [params] = jest.mocked(rejectExpenseReportsOnSearch).mock.calls.at(0) ?? [];
+        expect(params?.reportIDs).toEqual(['report1', 'report2']);
+        expect(params?.comment).toBe('missing receipts');
+        expect(rejectMoneyRequestsOnSearch).not.toHaveBeenCalled();
+        expect(queueBulkExpenseAction).not.toHaveBeenCalled();
+        expect(mockClearSelectedTransactions).toHaveBeenCalled();
+    });
+
+    it('titles the page for reports on the Reports view', async () => {
+        // Given the user is on the Reports view
+        mockCurrentQueryJSON = mockExpenseReportQueryJSON;
+
+        // When the reject reason page opens
+        renderPage(false);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the page asks for a reason to reject the report, not an expense
+        expect(mockFormTitle).toBe('iou.rejectReport.title');
+    });
+
+    it('keeps the expense title on the Expenses view', async () => {
+        // Given the user is on the Expenses view, which the default query in this file is
+
+        // When the reject reason page opens
+        renderPage(false);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the form keeps its default expense copy
+        expect(mockFormTitle).toBeUndefined();
     });
 });
