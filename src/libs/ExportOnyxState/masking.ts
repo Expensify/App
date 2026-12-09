@@ -44,6 +44,9 @@ const onyxKeysToRemove = new Set<ValueOf<typeof ONYXKEYS> | ValueOf<typeof ONYXK
     ONYXKEYS.AVATAR_CROP_RESULT,
     ONYXKEYS.AGENT_NEW_AVATAR_DRAFT,
     ...Object.values(ONYXKEYS.DERIVED),
+    // Report attributes the app no longer stores, kept only until the migration deletes them
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- every key must sit in an export bucket, including this leftover
+    ONYXKEYS.LEGACY_REPORT_ATTRIBUTES,
 ]);
 
 // Collection keys (matched by prefix) whose every entry is removed from the export. Used for RAM-only
