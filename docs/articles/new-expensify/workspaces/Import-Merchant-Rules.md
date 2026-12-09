@@ -9,7 +9,7 @@ internalScope: Audience is workspace admins on the Control plan with Rules enabl
 
 Importing a spreadsheet lets Workspace Admins create many Merchant Rules at once instead of adding them one at a time. Map each column in your file to a merchant rule field, and Expensify creates a rule for every row so matching expenses are automatically coded.
 
-If your workspace is connected to QuickBooks Online, you can import the bank rules file QuickBooks Online exports without mapping any columns. Learn how to [import QuickBooks Online rules as merchant rules](/articles/new-expensify/connections/quickbooks-online/Import-QuickBooks-Online-Rules-as-Merchant-Rules).
+If your workspace is connected to QuickBooks Online, you can import the bank rules file QuickBooks Online exports without mapping any columns. Learn how to [import QuickBooks Online rules as merchant rules](/articles/new-expensify/connections/accounting/quickbooks-online/Import-QuickBooks-Online-Rules-as-Merchant-Rules).
 
 ---
 

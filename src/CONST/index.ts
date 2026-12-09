@@ -1677,6 +1677,7 @@ const CONST = {
         PINNABLE_TABLE_COLUMNS: 'pinnableTableColumns',
         TRAVEL_APPROVAL: 'travelApproval',
         FLAT_NAV: 'flatNav',
+        ACCOUNTING_WORKFLOWS: 'accountingWorkflows',
         RECEIPT_TRANSLATION: 'receiptTranslation',
         RECEIPT_ENHANCEMENT: 'receiptEnhancement',
         NEW_DOT_BILL_PAY: 'newDotBillPay',
@@ -1684,6 +1685,7 @@ const CONST = {
         MILEAGE_UI: 'mileageUI',
         MERGE_DOMAIN_ACCOUNTS: 'mergeDomainAccounts',
         RECEIPT_SYNC: 'receiptSync',
+        SMS_CARD_ALERTS: 'smsCardAlerts',
     },
     OAUTH_CONNECTIONS: {
         PROVIDER: {
@@ -6391,6 +6393,7 @@ const CONST = {
         Certinia: 'https://help.expensify.com/articles/expensify-classic/connections/certinia/Connect-To-Certinia',
         MERGE_EXPENSES: 'https://help.expensify.com/articles/new-expensify/reports-and-expenses/Merging-expenses',
         WORKSPACE_ROLES_AND_PERMISSIONS: 'https://help.expensify.com/articles/new-expensify/workspaces/Understand-Workspace-Roles-and-Permissions',
+        ALERT_CONTACT_METHOD: 'https://help.expensify.com/articles/new-expensify/settings/Choose-Where-Alerts-Are-Sent',
     },
 
     CUSTOM_UNITS: {
@@ -7385,6 +7388,8 @@ const CONST = {
     // Number of approval workflow cards rendered before the "Load more" affordance on Workspace → Workflows.
     WORKFLOW_APPROVALS_INITIAL_BATCH: 5,
     LOGIN_CHARACTER_LIMIT: 254,
+    // Lives in our own CONST until the reason is added to expensify-common's VALIDATE_CODE_REASONS
+    CHANGE_ALERT_LOGIN_VALIDATE_CODE_REASON: 'change_alert_login',
     CATEGORY_NAME_LIMIT: 256,
     WORKSPACE_REPORT_FIELD_POLICY_MAX_LENGTH: 256,
     REPORT_NAME_LIMIT: 100,
