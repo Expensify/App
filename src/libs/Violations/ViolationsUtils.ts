@@ -509,17 +509,18 @@ function buildRuleViolationMessage(
 function extractErrorMessages(errors: Errors | ReceiptErrors, errorActions: ReportAction[], translate: LocaleContextProps['translate']): string[] {
     const uniqueMessages = new Set<string>();
 
-    // Combine transaction and action errors
-    let allErrors: Record<string, string | Errors | ReceiptError | null | undefined> = {...errors};
+    const errorsByKey = new Map<string, string | Errors | ReceiptError | null | undefined>(Object.entries(errors));
     for (const action of errorActions) {
         if (!action.errors) {
             continue;
         }
-        allErrors = {...allErrors, ...action.errors};
+        for (const [key, error] of Object.entries<string | Errors | null | undefined>(action.errors)) {
+            errorsByKey.set(key, error);
+        }
     }
 
-    // Extract error messages
-    for (const errorValue of Object.values(allErrors)) {
+    // Use object key order so numeric index keys still appear in ascending order when actions add them later.
+    for (const errorValue of Object.values(Object.fromEntries(errorsByKey))) {
         if (!errorValue) {
             continue;
         }
@@ -795,7 +796,7 @@ const ViolationsUtils = {
 
         // Calculate client-side category violations. Also run when the transaction has a category (not just
         // when the policy requires one) so disabling that category flags it optimistically. Mirrors tags below.
-        const policyRequiresCategories = (!!policy.requiresCategory || !!updatedTransaction.category) && !isSelfDM;
+        const policyRequiresCategories = (!!policy.requiresCategory || !isCategoryMissing(updatedTransaction.category)) && !isSelfDM;
         if (policyRequiresCategories) {
             const hasCategoryOutOfPolicyViolation = transactionViolations.some((violation) => violation.name === 'categoryOutOfPolicy');
             const hasMissingCategoryViolation = transactionViolations.some((violation) => violation.name === 'missingCategory');
