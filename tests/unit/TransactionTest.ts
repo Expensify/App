@@ -2854,6 +2854,23 @@ describe('Transaction', () => {
                 expect(unreportedTransaction?.modifiedAmount).toBe(getExpectedAmount(6.21));
             });
 
+            it('keeps the exclusion when the workspace the expense leaves no longer has its rate', async () => {
+                // Given a 10 mi expense that reimburses 8 mi under its workspace's 2 mi commuter exclusion, on a rate the workspace has since deleted
+                // When it is removed from its report
+                const unreportedTransaction = await moveDistanceExpense(FAKE_OLD_REPORT_ID, {
+                    customUnitRateID: 'deletedRate',
+                    commuterExclusion: 2,
+                    reimbursableDistance: 8,
+                    commuterExclusionMethod: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE,
+                });
+
+                // Then without a rate to price its full distance it keeps its exclusion, as the server does
+                expect(unreportedTransaction?.reportID).toBe(CONST.REPORT.UNREPORTED_REPORT_ID);
+                expect(unreportedTransaction?.comment?.customUnit?.commuterExclusion).toBe(2);
+                expect(unreportedTransaction?.comment?.customUnit?.reimbursableDistance).toBe(8);
+                expect(unreportedTransaction?.comment?.customUnit?.commuterExclusionMethod).toBe(CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE);
+            });
+
             it('releases the hold of a held expense that leaves its report', async () => {
                 // Given a held 10 mi expense that reimburses 8 mi under its workspace's 2 mi commuter exclusion
                 // When it is removed from its report
