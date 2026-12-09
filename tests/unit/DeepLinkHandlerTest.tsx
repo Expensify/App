@@ -141,7 +141,7 @@ describe('DeepLinkHandler', () => {
         expect(deepLinkArgs?.[6]).toBe(hasCompletedGuidedSetupFlow);
     });
 
-    it('treats a missing onboarding NVP as a completed guided setup for a cold public room deep link (#108342)', async () => {
+    it('leaves the guided setup flag undefined for a cold public room deep link when the onboarding NVP is missing (#108342)', async () => {
         // Given a signed-out visitor who has no onboarding NVP at all, which is the usual state for a public room visitor
         await prepareDeepLinkSession();
         setInitialURL(`new-expensify://r/${PUBLIC_ROOM_ID}`);
@@ -150,8 +150,8 @@ describe('DeepLinkHandler', () => {
         render(<DeepLinkHandler onInitialUrl={jest.fn()} />);
         await waitForBatchedUpdatesWithAct();
 
-        // Then the selector's value for a missing NVP is passed on, so openReport does not create guided setup tasks for the visitor
-        expect(jest.mocked(openReportFromDeepLink).mock.calls.at(0)?.[6]).toBe(true);
+        // Then the stored flag is passed on as undefined instead of the selector's `true`, so openReport applies its own fallback
+        expect(jest.mocked(openReportFromDeepLink).mock.calls.at(0)?.[6]).toBeUndefined();
     });
 
     it('does not refetch when the public room is already present in Onyx', async () => {

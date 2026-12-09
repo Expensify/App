@@ -68,9 +68,8 @@ Onyx.connectWithoutView({
 
 /**
  * Fetches the one-transaction parent report the user is already viewing, after its optimistic child report was replaced.
- * This is only a data refresh, so the guided setup inputs are passed as undefined on purpose: with introSelected
- * undefined, openReport returns before building guided setup data, so conciergeChat and hasCompletedGuidedSetupFlow have no effect.
- * Passing them explicitly records that this call was checked, and keeps it compiling once they become required.
+ * Data refresh only: introSelected is undefined, so no guided setup data is built.
+ * The guided setup inputs are passed explicitly so the compiler flags this call once these params become required.
  * Refactor issues: https://github.com/Expensify/App/issues/66424 and https://github.com/Expensify/App/issues/108342
  */
 function refetchParentOneTransactionReport(parentReportID: string, hasReportActions: boolean, currentUserAccountID: number) {

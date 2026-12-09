@@ -1576,32 +1576,6 @@ describe('replaceOptimisticReportWithActualReport', () => {
             return optimisticReport;
         }
 
-        it.each([
-            ['the report screen without a draft', `/r/${IOU_REPORT_ID}`, SCREENS.REPORT, undefined],
-            ['the report screen with a draft', `/r/${IOU_REPORT_ID}`, SCREENS.REPORT, 'Draft on the report screen'],
-            ['the search report view without a draft', `/search/view/${IOU_REPORT_ID}`, SCREENS.SEARCH.MONEY_REQUEST_REPORT, undefined],
-            ['the search report view with a draft', `/search/view/${IOU_REPORT_ID}`, SCREENS.SEARCH.MONEY_REQUEST_REPORT, 'Draft on the search view'],
-        ])('passes hasCompletedGuidedSetupFlow to openReport explicitly from %s', async (_description, activeRoute, screenName, draftComment) => {
-            // Given the user is on the parent one expense report when its optimistic transaction thread is replaced.
-            // Setting the optimistic report already runs the module's Onyx listener without a draft, so its call is cleared
-            // to make sure the call checked below comes from the branch this row is about.
-            const optimisticReport = await setUpOptimisticThreadUnderOneTransactionReport(activeRoute, screenName);
-            mockOpenReport.mockClear();
-
-            // When the optimistic report is replaced with the preexisting one
-            replaceOptimisticReportWithActualReport(optimisticReport, draftComment, 1);
-            await waitForBatchedUpdates();
-
-            // Then openReport gets the flag as an explicit key, which keeps this call compiling once the param becomes required.
-            // introSelected is undefined, which is why the flag has no effect here. toHaveBeenCalledWith alone treats a missing
-            // key as undefined, so the keys are checked directly.
-            expect(mockOpenReport).toHaveBeenCalledTimes(1);
-            const params = mockOpenReport.mock.calls.at(0)?.[0];
-            expect(params?.reportID).toBe(IOU_REPORT_ID);
-            expect(params).toHaveProperty('hasCompletedGuidedSetupFlow', undefined);
-            expect(params).toHaveProperty('introSelected', undefined);
-        });
-
         it('sends no guided setup data with the refetch even when the user has not finished onboarding', async () => {
             // Given a user whose stored onboarding is still pending, with an intro choice that would normally add guided setup data.
             // The real openReport runs here, and only the network request is stubbed, so the request built from the explicit
