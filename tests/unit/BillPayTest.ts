@@ -296,13 +296,15 @@ describe('Bill Pay', () => {
     it('moves a bill from approval to payment only after final approval', () => {
         // Given a submitted bill
         // When it moves through approval and payment
-        // Then the payer can pay it only after final approval, and not after it's paid or while a payment waits for a bank account
+        // Then the payer can pay it only after final approval, and not after it's paid or while a payment waits for a bank account. It also
+        // can't pay a bill with nothing reimbursable on it, because the payment sends only the reimbursable total
         expect(canPayBill(bill, policy, email)).toBe(false);
         expect(canPayBill(approvedBill, policy, email)).toBe(true);
         expect(canPayBill({...approvedBill, statusNum: CONST.REPORT.STATUS_NUM.CLOSED}, policy, email)).toBe(true);
         expect(canPayBill({...approvedBill, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED}, policy, email)).toBe(false);
         expect(canPayBill({...approvedBill, isWaitingOnBankAccount: true}, policy, email)).toBe(false);
         expect(canPayBill({...approvedBill, total: 0}, policy, email)).toBe(false);
+        expect(canPayBill({...approvedBill, reimbursableTotal: 0}, policy, email)).toBe(false);
         expect(canPayBill(approvedExpenseReport, policy, email)).toBe(false);
     });
 

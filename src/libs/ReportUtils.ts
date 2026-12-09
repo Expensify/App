@@ -3592,8 +3592,8 @@ function isBillPayer(policy: OnyxInputOrEntry<Policy>, currentUserLogin: string)
  * the bill's name value pairs where they're available. Without them the bill counts as linked to the vendor's invoice.
  */
 function canPayBill(report: OnyxInputOrEntry<Report>, policy: OnyxInputOrEntry<Policy>, currentUserLogin: string, reportNameValuePairs?: OnyxEntry<ReportNameValuePairs>): boolean {
-    // A bill stores the amount owed as a negative total, so a total of zero or more leaves nothing to pay.
-    if (!report || !isBillReport(report) || report.isWaitingOnBankAccount || (report.total ?? 0) >= 0 || isPayBlocked(report, policy, false) || !arePaymentsEnabled(policy)) {
+    // A bill stores the amount owed as a negative reimbursable total, so a total of zero or more leaves nothing to pay.
+    if (!report || !isBillReport(report) || report.isWaitingOnBankAccount || getReimbursableTotal(report) >= 0 || isPayBlocked(report, policy, false) || !arePaymentsEnabled(policy)) {
         return false;
     }
 
