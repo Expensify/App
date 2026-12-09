@@ -58,7 +58,7 @@ describe('selectionBuilders', () => {
             expect(snapshotReads).toBe(0);
 
             // When rows are looked up
-            const row = buildTransactionRow(1, 'transaction1', {violations: [{name: CONST.VIOLATIONS.RECEIPT_REQUIRED, type: CONST.VIOLATION_TYPES.VIOLATION}]});
+            const row = buildTransactionRow(1, 'transaction1', {violationNames: [CONST.VIOLATIONS.RECEIPT_REQUIRED]});
             expect(getSharedGroupKeys?.(row)).toEqual([violationGroupKey]);
             expect(getSharedGroupKeys?.(row)).toEqual([violationGroupKey]);
 
@@ -78,7 +78,7 @@ describe('selectionBuilders', () => {
                 transaction1: {
                     groupKey,
                     isSelectedViaGroup: true,
-                    transaction: buildTransactionRow(1, 'transaction1', {violations: [{name: CONST.VIOLATIONS.RECEIPT_REQUIRED, type: CONST.VIOLATION_TYPES.VIOLATION}]}),
+                    transaction: buildTransactionRow(1, 'transaction1', {violationNames: [CONST.VIOLATIONS.RECEIPT_REQUIRED]}),
                 },
             });
 
