@@ -100,6 +100,7 @@ function WorkspaceSettlementFrequencyPage({route}: WorkspaceSettlementFrequencyP
             shouldEnableNewFocusManagement: true,
         }).then(({action}) => {
             if (action !== ModalActions.CONFIRM) {
+                setSelectedFrequencyDraft(undefined);
                 return;
             }
             saveSettlementFrequency();

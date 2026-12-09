@@ -219,6 +219,11 @@ describe('WorkspaceSettlementFrequencyPage', () => {
         TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.UPDATE_CARD_SETTLEMENT_FREQUENCY, 0);
         const cardSettings = await getOnyxValue(cardSettingsKey);
         expect(cardSettings?.[programKey]?.monthlySettlementDate).toBe(existingSettlementDay);
+
+        // Then the list goes back to Monthly with nothing to save, so it matches what the workspace still settles on
+        expect(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}${CONST.EXPENSIFY_CARD.FREQUENCY_SETTING.MONTHLY}`).props.accessibilityState).toMatchObject({selected: true});
+        expect(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}${CONST.EXPENSIFY_CARD.FREQUENCY_SETTING.DAILY}`).props.accessibilityState).toMatchObject({selected: false});
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Save'})).toBeDisabled();
     });
 
     it('blocks the page when the workspace already settles daily and monthly is not selectable', async () => {
