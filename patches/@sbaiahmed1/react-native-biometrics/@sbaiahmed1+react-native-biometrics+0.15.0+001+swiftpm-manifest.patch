@@ -1,0 +1,175 @@
+diff --git a/node_modules/@sbaiahmed1/react-native-biometrics/Package.swift b/node_modules/@sbaiahmed1/react-native-biometrics/Package.swift
+new file mode 100644
+index 0000000..91064dd
+--- /dev/null
++++ b/node_modules/@sbaiahmed1/react-native-biometrics/Package.swift
+@@ -0,0 +1,81 @@
++// swift-tools-version: 6.0
++
++// Swift Package Manager manifest, used by React Native's SwiftPM autolinking
++// (React Native 0.88 and newer). CocoaPods builds use the podspec instead.
++//
++// SwiftPM cannot compile Swift and Objective-C++ in one target, so ios/ builds
++// as two: the Swift implementation of the module, and the Objective-C++ file
++// that exports it to React Native with RCT_EXTERN_MODULE.
++//
++// The Objective-C++ target refers to the Swift class by its symbol, so
++// `ReactNativeBiometrics` in ios/ReactNativeBiometrics.swift has to be public:
++// a Release build keeps the symbol of an internal class local, and the app
++// then fails to link.
++
++import Foundation
++import PackageDescription
++
++let reactHeaders: [Target.Dependency] = [
++    .product(name: "ReactHeaders", package: "ReactNative"),
++    .product(name: "ReactNativeHeaders", package: "ReactNative"),
++    .product(name: "ReactNativeDependenciesHeaders", package: "ReactNative"),
++    .product(name: "ReactAppHeaders", package: "React-GeneratedCode"),
++]
++
++let swiftSources = [
++    "ios/ReactNativeBiometrics.swift",
++    "ios/ReactNativeBiometricsError.swift",
++    "ios/ReactNativeBiometricDebug.swift",
++    "ios/Utils.swift",
++]
++
++let usedRootEntries: Set<String> = ["ios", "spm-headers", "Package.swift"]
++let unusedRootEntries = try! FileManager.default.contentsOfDirectory(atPath: Context.packageDirectory)
++    .filter { !usedRootEntries.contains($0) }
++    .sorted()
++
++let package = Package(
++    name: "ReactNativeBiometrics",
++    platforms: [.iOS("15.1")],
++    products: [
++        .library(
++            name: "ReactNativeBiometrics",
++            targets: ["ReactNativeBiometrics", "ReactNativeBiometricsObjC"]
++        ),
++    ],
++    dependencies: [
++        .package(name: "ReactNative", path: "../../../../xcframeworks"),
++        .package(name: "React-GeneratedCode", path: "../../../ios"),
++    ],
++    targets: [
++        .target(
++            name: "ReactNativeBiometrics",
++            dependencies: reactHeaders,
++            path: ".",
++            exclude: unusedRootEntries + [
++                "spm-headers",
++                "ios/ReactNativeBiometrics.h",
++                "ios/ReactNativeBiometricsBridge.mm",
++            ],
++            sources: swiftSources
++        ),
++        .target(
++            name: "ReactNativeBiometricsObjC",
++            dependencies: ["ReactNativeBiometrics"] + reactHeaders,
++            path: ".",
++            exclude: unusedRootEntries + swiftSources,
++            sources: ["ios/ReactNativeBiometricsBridge.mm"],
++            publicHeadersPath: "spm-headers/public",
++            cSettings: [
++                .define("DEBUG", .when(configuration: .debug)),
++                .define("NDEBUG", .when(configuration: .release)),
++            ],
++            cxxSettings: [
++                .define("DEBUG", .when(configuration: .debug)),
++                .define("NDEBUG", .when(configuration: .release)),
++            ]
++        ),
++    ],
++    swiftLanguageModes: [.v5],
++    cxxLanguageStandard: .cxx20
++)
+diff --git a/node_modules/@sbaiahmed1/react-native-biometrics/ios/ReactNativeBiometrics.swift b/node_modules/@sbaiahmed1/react-native-biometrics/ios/ReactNativeBiometrics.swift
+index 58143f3..a4e2bee 100644
+--- a/node_modules/@sbaiahmed1/react-native-biometrics/ios/ReactNativeBiometrics.swift
++++ b/node_modules/@sbaiahmed1/react-native-biometrics/ios/ReactNativeBiometrics.swift
+@@ -6,7 +6,7 @@ import CryptoKit
+ import CryptoTokenKit
+ 
+ @objc(ReactNativeBiometrics)
+-class ReactNativeBiometrics: RCTEventEmitter {
++public class ReactNativeBiometrics: RCTEventEmitter {
+ 
+   private var configuredKeyAlias: String?
+   private var biometricChangeObserver: NSObjectProtocol?
+@@ -19,7 +19,7 @@ class ReactNativeBiometrics: RCTEventEmitter {
+     let domainState: Data?
+   }
+ 
+-  override init() {
++  public override init() {
+     super.init()
+     // Load configured key alias from UserDefaults
+     configuredKeyAlias = UserDefaults.standard.string(forKey: "ReactNativeBiometricsKeyAlias")
+@@ -95,17 +95,17 @@ class ReactNativeBiometrics: RCTEventEmitter {
+   }
+ 
+   @objc
+-  override static func requiresMainQueueSetup() -> Bool {
++  public override static func requiresMainQueueSetup() -> Bool {
+     return false
+   }
+ 
+   // MARK: - Event Emitter Support
+ 
+-  override func supportedEvents() -> [String]! {
++  public override func supportedEvents() -> [String]! {
+     return ["onBiometricChange"]
+   }
+ 
+-  override func startObserving() {
++  public override func startObserving() {
+     // Called when JS side starts listening
+     ReactNativeBiometricDebug.debugLog("Started observing biometric changes")
+     if biometricChangeObserver == nil {
+@@ -114,7 +114,7 @@ class ReactNativeBiometrics: RCTEventEmitter {
+     }
+   }
+ 
+-  override func stopObserving() {
++  public override func stopObserving() {
+     // Called when JS side stops listening
+     ReactNativeBiometricDebug.debugLog("Stopped observing biometric changes")
+     if let observer = biometricChangeObserver {
+@@ -125,12 +125,12 @@ class ReactNativeBiometrics: RCTEventEmitter {
+   }
+ 
+   @objc
+-  override func addListener(_ eventName: String) {
++  public override func addListener(_ eventName: String) {
+     super.addListener(eventName)
+   }
+ 
+   @objc
+-  override func removeListeners(_ count: Double) {
++  public override func removeListeners(_ count: Double) {
+     super.removeListeners(count)
+   }
+ 
+diff --git a/node_modules/@sbaiahmed1/react-native-biometrics/package.json b/node_modules/@sbaiahmed1/react-native-biometrics/package.json
+index 5cde5e4..88d4460 100644
+--- a/node_modules/@sbaiahmed1/react-native-biometrics/package.json
++++ b/node_modules/@sbaiahmed1/react-native-biometrics/package.json
+@@ -201,5 +201,8 @@
+     "languages": "kotlin-objc",
+     "type": "turbo-module",
+     "version": "0.51.0"
++  },
++  "swiftpmConfig": {
++    "name": "ReactNativeBiometrics"
+   }
+ }
+diff --git a/node_modules/@sbaiahmed1/react-native-biometrics/spm-headers/public/ReactNativeBiometrics/ReactNativeBiometrics.h b/node_modules/@sbaiahmed1/react-native-biometrics/spm-headers/public/ReactNativeBiometrics/ReactNativeBiometrics.h
+new file mode 100644
+index 0000000..6e00243
+--- /dev/null
++++ b/node_modules/@sbaiahmed1/react-native-biometrics/spm-headers/public/ReactNativeBiometrics/ReactNativeBiometrics.h
+@@ -0,0 +1,2 @@
++#pragma once
++// This module has no public native API; React Native finds the module by class name.
