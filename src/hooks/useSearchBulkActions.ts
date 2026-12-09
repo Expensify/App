@@ -911,7 +911,8 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
     // An ABA file pays from one workspace's withdrawal account, so reports from several workspaces can't be paid together.
     const bulkPayPolicy = payScopedPolicyIDs.length === 1 ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${payScopedPolicyIDs.at(0)}`] : undefined;
-    const shouldShowPayViaABAOption = payScopedPolicyIDs.some((policyID) => canPayViaABA(policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`], isBetaEnabled(CONST.BETAS.PAY_VIA_ABA)));
+    const isPayViaABABetaEnabled = isBetaEnabled(CONST.BETAS.PAY_VIA_ABA);
+    const shouldShowPayViaABAOption = payScopedPolicyIDs.some((policyID) => canPayViaABA(policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`], isPayViaABABetaEnabled));
     const hasSelectedBulkPayReport = !!selectedBulkPayReportID;
     const {payReportsViaABA, payAllMatchingReportsViaABA} = usePayViaABA();
 
