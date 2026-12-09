@@ -1,15 +1,20 @@
+import getSearchTimeGroupingDateKey from '@libs/getSearchTimeGroupingDateKey';
+import Log from '@libs/Log';
 import {isSplitAction} from '@libs/ReportSecondaryActionUtils';
 import {canHoldUnholdReportAction, canRejectReportAction, getReimbursableTotal, isMoneyRequestReport, isOneTransactionReport} from '@libs/ReportUtils';
+import {buildSearchQueryJSON, buildSearchQueryString} from '@libs/SearchQueryUtils';
 import {
     getGroupTotalsByBreakdown,
+    getSelectedGroupFilterEntry,
     isGroupedItemArray,
     isGroupEntry,
     isTransactionGroupListItemType,
     isTransactionListItemType,
     isTransactionReportGroupListItemType,
     isTripListItemType,
+    replaceIncludedFilterValues,
 } from '@libs/SearchUIUtils';
-import type {SearchGroupKey} from '@libs/SearchUIUtils';
+import type {SearchDateRange, SearchGroupKey, SelectedGroupValueFilter} from '@libs/SearchUIUtils';
 import type {ShiftRangeBatch} from '@libs/shiftRangeSelection';
 import {getOriginalTransactionWithSplitInfo, hasValidModifiedAmount, isExpenseUnreported, isOnHold, isTransactionPendingDelete} from '@libs/TransactionUtils';
 
@@ -25,7 +30,7 @@ import {deepEqual} from 'fast-equals';
 
 import type {OpenGroupKeys} from './hooks/useOpenGroupsRegistry';
 import type {SearchListItem, TransactionGroupListItemType, TransactionListItemType, TransactionReportGroupListItemType} from './SearchList/ListItem/types';
-import type {OtherGroupCheck, SearchData, SelectedReports, SelectedTransactionInfo, SelectedTransactions} from './types';
+import type {ASTNode, OtherGroupCheck, SearchData, SearchGroupBy, SearchQueryJSON, SelectedReports, SelectedTransactionInfo, SelectedTransactions} from './types';
 
 /**
  * Group-by snapshot rows carry the total number of transactions in the group. That total can be larger than the
@@ -323,7 +328,7 @@ function getClaimedGroupKeys(transaction: SelectedTransactionInfo | undefined): 
         return [];
     }
     const claimedGroupKey = getClaimedGroupKey(transaction);
-    const otherGroupKeys = Object.keys(transaction.otherGroupChecks ?? {}).filter((groupKey): groupKey is SearchGroupKey => isGroupEntry(groupKey) && groupKey !== claimedGroupKey);
+    const otherGroupKeys = Object.keys(transaction.otherGroupChecks ?? {}).filter((groupKey): groupKey is SearchGroupKey => isGroupEntry(groupKey));
     return claimedGroupKey ? [claimedGroupKey, ...otherGroupKeys] : otherGroupKeys;
 }
 
@@ -332,14 +337,21 @@ function getOtherGroupChecksField(otherGroupChecks: Record<string, OtherGroupChe
     return otherGroupChecks && !isEmptyObject(otherGroupChecks) ? {otherGroupChecks: {...otherGroupChecks}} : {};
 }
 
-/** A header check as an entry of a row's other group checks, which drops a missing count for the same reason the field does. */
-function buildOtherGroupCheck(claimedGroupCount: number | undefined): OtherGroupCheck {
-    return getClaimedGroupCountField(claimedGroupCount);
-}
-
 /** The count a row's header check on a group was made at, whether the row is stored under that group or lists it among its other checks. */
 function getGroupCheckCount(transaction: SelectedTransactionInfo, groupKey: string): number | undefined {
     return getClaimedGroupKey(transaction) === groupKey ? transaction.claimedGroupCount : transaction.otherGroupChecks?.[groupKey]?.claimedGroupCount;
+}
+
+/** Every header check covering a row other than the given group's, each at the count it was made at, which is what the row lists once that group's check is the one it is stored with. */
+function getOtherGroupChecksExcept(transaction: SelectedTransactionInfo | undefined, groupKey: string | undefined): Record<string, OtherGroupCheck> {
+    if (!transaction) {
+        return {};
+    }
+    return Object.fromEntries(
+        getClaimedGroupKeys(transaction)
+            .filter((claimedGroupKey) => claimedGroupKey !== groupKey)
+            .map((claimedGroupKey) => [claimedGroupKey, getClaimedGroupCountField(getGroupCheckCount(transaction, claimedGroupKey))]),
+    );
 }
 
 /**
@@ -386,10 +398,7 @@ function getViolationGroupKeyByName(searchData: SearchResultDataType | undefined
     return groupKeyByViolationName;
 }
 
-/**
- * The violation groups a row sits in, read from the violations it carries, which a list row has and a selection entry keeps on the row it was checked from.
- * They tell which groups hold the expense, including a group checked while collapsed, whose rows never loaded.
- */
+/** The violation groups a row sits in, read from the violations it carries, which a list row has and a selection entry keeps on the row it was checked from. */
 function getRowViolationGroupKeys(row: unknown, groupKeyByViolationName: ReadonlyMap<string, SearchGroupKey>): SearchGroupKey[] {
     const rowViolations: unknown = row && typeof row === 'object' && 'violations' in row ? row.violations : undefined;
     const violations: unknown[] = Array.isArray(rowViolations) ? rowViolations : [];
@@ -404,6 +413,21 @@ function getRowViolationGroupKeys(row: unknown, groupKeyByViolationName: Readonl
     return [...groupKeys];
 }
 
+/** The groups a row sits in, read from the row itself, which tells which groups hold an expense even while they are collapsed. */
+type SharedGroupKeysLookup = (row: unknown) => SearchGroupKey[];
+
+/**
+ * Where one expense can sit in several groups, as with violations, which groups a row sits in. Undefined for any other grouping, which is how the
+ * selection code tells the two apart.
+ */
+function getSharedGroupKeysLookup(doGroupsShareExpenses: boolean, searchData: SearchResultDataType | undefined): SharedGroupKeysLookup | undefined {
+    if (!doGroupsShareExpenses) {
+        return undefined;
+    }
+    const groupKeyByViolationName = getViolationGroupKeyByName(searchData);
+    return (row) => getRowViolationGroupKeys(row, groupKeyByViolationName);
+}
+
 /**
  * Unchecks one group's header when groups share expenses. Only that group's check ends: an expense another checked group still holds stays selected and moves
  * under that group, while the group's other expenses are unchecked. Besides the group's loaded rows, every selected row stored under the group goes too,
@@ -414,7 +438,7 @@ function deselectSharedGroup(
     selectedTransactions: SelectedTransactions,
     groupKey: string,
     loadedRowKeys: string[],
-    groupKeyByViolationName: ReadonlyMap<string, SearchGroupKey>,
+    getSharedGroupKeys: SharedGroupKeysLookup,
 ): {selectedTransactions: SelectedTransactions; touchedGroupKeys: Set<string>} {
     const nextSelectedTransactions = {...selectedTransactions};
     delete nextSelectedTransactions[groupKey];
@@ -434,7 +458,7 @@ function deselectSharedGroup(
         let releasedTransaction = releaseGroupChecks(transaction, endedGroupKeys);
         if (getClaimedGroupKeys(releasedTransaction).length === 0) {
             // A collapsed group's entry holds the expense through the expense's violations, so the expense moves under that group's check
-            const holdingGroupKey = getRowViolationGroupKeys(transaction.transaction, groupKeyByViolationName).find(
+            const holdingGroupKey = getSharedGroupKeys(transaction.transaction).find(
                 (violationGroupKey) => violationGroupKey !== groupKey && !!nextSelectedTransactions[violationGroupKey]?.isSelected,
             );
             if (!holdingGroupKey) {
@@ -498,7 +522,7 @@ function getGroupClaims(selectedTransactions: SelectedTransactions): Map<SearchG
     for (const transaction of Object.values(selectedTransactions)) {
         const groupKey = getClaimedGroupKey(transaction);
         for (const [otherGroupKey, {claimedGroupCount}] of Object.entries(transaction.otherGroupChecks ?? {})) {
-            if (otherGroupKey === groupKey || !isGroupEntry(otherGroupKey)) {
+            if (!isGroupEntry(otherGroupKey)) {
                 continue;
             }
             const otherClaim = claimByGroupKey.get(otherGroupKey) ?? {isEntireGroupSelected: false, claimedGroupCount: undefined};
@@ -607,10 +631,8 @@ function mergeRowsIntoPartlyLoadedGroups(
         // Where groups share expenses, the rows can be the only record that another group's header is checked, so the entry keeps those checks.
         const otherGroupChecks: Record<string, OtherGroupCheck> = {};
         for (const row of rows) {
-            for (const claimedGroupKey of getClaimedGroupKeys(row)) {
-                if (claimedGroupKey !== groupKey) {
-                    otherGroupChecks[claimedGroupKey] = buildOtherGroupCheck(getLowerCount(otherGroupChecks[claimedGroupKey]?.claimedGroupCount, getGroupCheckCount(row, claimedGroupKey)));
-                }
+            for (const [otherGroupKey, {claimedGroupCount}] of Object.entries(getOtherGroupChecksExcept(row, groupKey))) {
+                otherGroupChecks[otherGroupKey] = getClaimedGroupCountField(getLowerCount(otherGroupChecks[otherGroupKey]?.claimedGroupCount, claimedGroupCount));
             }
         }
         // The Export menu reads the workspace, and whether every expense is from a one-expense report, to decide which options apply.
@@ -950,11 +972,8 @@ type GroupLookups = {
     /** How many expenses the group holds, which can be more or fewer than the rows it has loaded */
     getGroupCount: (groupKey: string) => number | undefined;
 
-    /** Whether one expense can sit in several groups, so a row checked through one header keeps the other groups' checks on it */
-    canGroupsShareExpenses?: boolean;
-
-    /** Where groups share expenses, each violation group's key by its violation, so a row's violations tell which collapsed groups hold it */
-    groupKeyByViolationName?: ReadonlyMap<string, SearchGroupKey>;
+    /** Set where one expense can sit in several groups, so a row checked through one header keeps the other groups' checks on it */
+    getSharedGroupKeys?: SharedGroupKeysLookup;
 };
 
 /** Undefined under select-all-matching, where the group is selected without its rows being known. */
@@ -1024,21 +1043,13 @@ function applyShiftRangeBatchToSelection(
         const [key, info] = lookups.buildSelectedEntry(transaction);
         const parentGroupKey = blockGroupKey ?? lookups.groupKeyByChildKey.get(transaction.keyForList);
         // A row stored under another group can already be covered by this group's header, so re-covering it leaves the row and both claims as they are.
-        if (lookups.canGroupsShareExpenses && !blockGroupKey && !!parentGroupKey && updated[key]?.groupKey !== parentGroupKey && !!updated[key]?.otherGroupChecks?.[parentGroupKey]) {
+        if (!!lookups.getSharedGroupKeys && !blockGroupKey && !!parentGroupKey && updated[key]?.groupKey !== parentGroupKey && !!updated[key]?.otherGroupChecks?.[parentGroupKey]) {
             return;
         }
         // A row the range only re-covers keeps its group claim. Only a row the range gives back makes the group partial.
         const isAlreadySelectedViaGroup = !!parentGroupKey && updated[key]?.groupKey === parentGroupKey && !!updated[key]?.isSelectedViaGroup;
         // A row another header already covers stays covered by it when this range checks the row through a group of its own.
-        const previousEntry = updated[key];
-        const otherGroupChecks =
-            lookups.canGroupsShareExpenses && previousEntry
-                ? Object.fromEntries(
-                      getClaimedGroupKeys(previousEntry)
-                          .filter((groupKey) => groupKey !== parentGroupKey)
-                          .map((groupKey) => [groupKey, buildOtherGroupCheck(getGroupCheckCount(previousEntry, groupKey))]),
-                  )
-                : undefined;
+        const otherGroupChecks = lookups.getSharedGroupKeys ? getOtherGroupChecksExcept(updated[key], parentGroupKey) : undefined;
         if (parentGroupKey) {
             if (blockGroupKey) {
                 wholeGroupKeys.add(parentGroupKey);
@@ -1075,7 +1086,7 @@ function applyShiftRangeBatchToSelection(
                 // Every other header that covered the row stops covering its group as well, since the row is now unchecked in it. The row can be
                 // stored under one of those groups rather than the one listed last, so each is recounted, or Delete would still take it whole.
                 // A group checked while collapsed holds the row through the row's violations, so its check ends too.
-                const violationGroupKeys = lookups.groupKeyByViolationName ? getRowViolationGroupKeys(row, lookups.groupKeyByViolationName) : [];
+                const violationGroupKeys = lookups.getSharedGroupKeys?.(row) ?? [];
                 for (const claimedGroupKey of new Set([...getClaimedGroupKeys(updated[row.keyForList]), ...violationGroupKeys])) {
                     partialGroupKeys.add(claimedGroupKey);
                     touchGroup(claimedGroupKey, lookups.childrenByGroupKey.get(claimedGroupKey) ?? []);
@@ -1145,7 +1156,7 @@ function applyShiftRangeBatchToSelection(
     const releasedGroupKeys = new Set([...partialGroupKeys].filter((groupKey) => !wholeGroupKeys.has(groupKey)));
     for (const [key, transaction] of Object.entries(updated)) {
         // Where groups share expenses, a group checked while collapsed has only its own entry, which goes with its check.
-        if (lookups.canGroupsShareExpenses && isGroupEntry(key) && releasedGroupKeys.has(key)) {
+        if (!!lookups.getSharedGroupKeys && isGroupEntry(key) && releasedGroupKeys.has(key)) {
             dropKey(key);
             continue;
         }
@@ -1269,7 +1280,137 @@ function getGroupKeysSelectedViaGroup(selectedTransactions: SelectedTransactions
     return [...groupKeys];
 }
 
+/**
+ * Scopes a time-grouped query to the selected groups' dates by ORing their ranges into the `filters` AST.
+ * Only `filters` changes, so rebuilding the query from its text drops this scope.
+ */
+function addSelectedDateRangesFilter(queryJSON: SearchQueryJSON, dateRanges: SearchDateRange[]): SearchQueryJSON {
+    const dateFilterKey = getSearchTimeGroupingDateKey(queryJSON);
+    const [firstRangeNode, ...otherRangeNodes] = dateRanges.map((range): ASTNode => ({
+        operator: CONST.SEARCH.SYNTAX_OPERATORS.AND,
+        left: {operator: CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN_OR_EQUAL_TO, left: dateFilterKey, right: range.start},
+        right: {operator: CONST.SEARCH.SYNTAX_OPERATORS.LOWER_THAN_OR_EQUAL_TO, left: dateFilterKey, right: range.end},
+    }));
+    if (!firstRangeNode) {
+        return queryJSON;
+    }
+
+    const datesNode = otherRangeNodes.reduce((left, right): ASTNode => ({operator: CONST.SEARCH.SYNTAX_OPERATORS.OR, left, right}), firstRangeNode);
+    const filters: ASTNode = queryJSON.filters ? {operator: CONST.SEARCH.SYNTAX_OPERATORS.AND, left: queryJSON.filters, right: datesNode} : datesNode;
+    return {...queryJSON, filters};
+}
+
+/**
+ * Scopes a group export to the selected groups. Returns undefined unless every group can be scoped,
+ * because their row IDs aren't sent, so an unscoped group would be exported wrongly or dropped.
+ */
+function addSelectedGroupsFilter(queryJSON: SearchQueryJSON, selectedTransactions: SelectedTransactions, searchData: SearchResultDataType | undefined): SearchQueryJSON | undefined {
+    const {groupBy} = queryJSON;
+    if (!groupBy || !searchData) {
+        return undefined;
+    }
+
+    const groupKeys = getGroupKeysSelectedViaGroup(selectedTransactions);
+    if (groupKeys.length === 0) {
+        return undefined;
+    }
+
+    const filterEntries: SelectedGroupValueFilter[] = [];
+    const dateRanges: SearchDateRange[] = [];
+    for (const key of groupKeys) {
+        const group = searchData[key];
+        const entry = group ? getSelectedGroupFilterEntry(groupBy, group) : undefined;
+        if (!entry) {
+            Log.warn('[Export] Dropping group export: selected group cannot be turned into a filter', {groupBy, key, hasGroup: !!group});
+            return undefined;
+        }
+        if (entry.kind === 'dateRange') {
+            dateRanges.push(entry.dateRange);
+        } else {
+            filterEntries.push(entry);
+        }
+    }
+
+    if (dateRanges.length > 0) {
+        return addSelectedDateRangesFilter(queryJSON, dateRanges);
+    }
+
+    const filterKey = filterEntries.at(0)?.key;
+    if (!filterKey) {
+        return undefined;
+    }
+    const newFlatFilters = replaceIncludedFilterValues(
+        queryJSON.flatFilters,
+        filterKey,
+        filterEntries.map((e) => e.value),
+    );
+
+    return buildSearchQueryJSON(buildSearchQueryString({...queryJSON, flatFilters: newFlatFilters}));
+}
+
+/**
+ * Removes groupBy and limit from a query so a template export returns one row per expense.
+ * ExportSearchWithTemplate has no isGroupExport flag, so with groupBy it would return one row per group.
+ * Without groupBy, limit would cap the number of expenses, so we remove it as well.
+ * For card groupings, re-attaches `isCardGroupedExport: true` so the backend keeps card-group eligibility.
+ */
+function getUngroupedTemplateExportQuery(queryJSON: SearchQueryJSON): (SearchQueryJSON & {isCardGroupedExport?: boolean}) | undefined {
+    if (!queryJSON.groupBy) {
+        return queryJSON;
+    }
+
+    const ungroupedQuery = buildSearchQueryJSON(
+        buildSearchQueryString({
+            ...queryJSON,
+            groupBy: undefined,
+            limit: undefined,
+            sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE,
+            sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+        }),
+    );
+
+    if (!ungroupedQuery || queryJSON.groupBy !== CONST.SEARCH.GROUP_BY.CARD) {
+        return ungroupedQuery;
+    }
+
+    // Card-group eligibility can't be encoded in the search text, so add it as metadata on the parsed query.
+    return {...ungroupedQuery, isCardGroupedExport: true};
+}
+
+/**
+ * The groupings a template export can scope to the selected groups. Keep this in sync with the groupings `getSelectedGroupFilterEntry` returns a `kind: 'value'` entry for.
+ * Time-based groupings are left out because the template export would drop their date scope.
+ */
+const TEMPLATE_EXPORTABLE_GROUP_BYS = new Set<SearchGroupBy>([
+    CONST.SEARCH.GROUP_BY.FROM,
+    CONST.SEARCH.GROUP_BY.APPROVER,
+    CONST.SEARCH.GROUP_BY.CARD,
+    CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID,
+    CONST.SEARCH.GROUP_BY.CATEGORY,
+    CONST.SEARCH.GROUP_BY.MERCHANT,
+    CONST.SEARCH.GROUP_BY.TAG,
+    CONST.SEARCH.GROUP_BY.VIOLATION,
+]);
+
+/**
+ * The query a template export sends for a group selection.
+ *
+ * Returns undefined when the selected groups can't be turned into a filter, so the export never widens to the whole search.
+ */
+function getTemplateGroupExportQuery(queryJSON: SearchQueryJSON, selectedTransactions: SelectedTransactions, searchData: SearchResultDataType | undefined): SearchQueryJSON | undefined {
+    // A date scope lives only in the `filters` AST, and the ungrouped query is rebuilt from text, which would drop it
+    if (!queryJSON.groupBy || !TEMPLATE_EXPORTABLE_GROUP_BYS.has(queryJSON.groupBy)) {
+        return undefined;
+    }
+    const groupFilteredQueryJSON = addSelectedGroupsFilter(queryJSON, selectedTransactions, searchData);
+    return groupFilteredQueryJSON ? getUngroupedTemplateExportQuery(groupFilteredQueryJSON) : undefined;
+}
+
 export {
+    addSelectedGroupsFilter,
+    getTemplateGroupExportQuery,
+    getUngroupedTemplateExportQuery,
+    TEMPLATE_EXPORTABLE_GROUP_BYS,
     getCoveredGroupCount,
     mapTransactionItemToSelectedEntry,
     mapEmptyReportToSelectedEntry,
@@ -1290,11 +1431,10 @@ export {
     getSearchGroupCountByKey,
     getClaimedGroupKeys,
     getGroupCheckCount,
-    buildOtherGroupCheck,
+    getOtherGroupChecksExcept,
+    getSharedGroupKeysLookup,
     getOtherGroupChecksField,
     releaseGroupChecks,
-    getViolationGroupKeyByName,
-    getRowViolationGroupKeys,
     deselectSharedGroup,
     getGroupClaims,
     getLowerCount,
@@ -1305,3 +1445,4 @@ export {
     mergeRowsIntoPartlyLoadedGroups,
     stampGroupCoverageFlags,
 };
+export type {SharedGroupKeysLookup};

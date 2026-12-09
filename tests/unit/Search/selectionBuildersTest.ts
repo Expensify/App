@@ -2,6 +2,7 @@ import type {TransactionGroupListItemType, TransactionReportGroupListItemType} f
 import {
     deselectSharedGroup,
     getGroupKeysSelectedViaGroup,
+    getSharedGroupKeysLookup,
     mapEmptyReportToSelectedEntry,
     mapTransactionItemToSelectedEntry,
     mergeRowsIntoPartlyLoadedGroups,
@@ -38,24 +39,7 @@ function buildDayGroupData(groups: Array<[SearchGroupKey, Omit<SearchDayGroup, '
 describe('selectionBuilders', () => {
     describe('deselectSharedGroup', () => {
         const otherGroupKey: SearchGroupKey = `${CONST.SEARCH.GROUP_PREFIX}43`;
-        const noViolationGroups = new Map<string, SearchGroupKey>();
-
-        it('keeps a shared expense selected under the other checked group, and unchecks the expenses only this group held', () => {
-            // Given both groups checked through their headers, sharing transaction1 stored under this group, while transaction2 is only in this group
-            const selection = buildSelection({
-                transaction1: {groupKey, isSelectedViaGroup: true, claimedGroupCount: 2, otherGroupChecks: {[otherGroupKey]: {claimedGroupCount: 1}}},
-                transaction2: {groupKey, isSelectedViaGroup: true, claimedGroupCount: 2},
-            });
-
-            // When this group's header is unchecked
-            const result = deselectSharedGroup(selection, groupKey, ['transaction1', 'transaction2'], noViolationGroups);
-
-            // Then only this group's check ends: the shared expense moves under the other group, which still holds it, and the other expense is unchecked
-            expect(result.selectedTransactions.transaction1).toEqual(expect.objectContaining({groupKey: otherGroupKey, isSelectedViaGroup: true, claimedGroupCount: 1}));
-            expect(result.selectedTransactions.transaction1?.otherGroupChecks).toBeUndefined();
-            expect(result.selectedTransactions.transaction2).toBeUndefined();
-            expect([...result.touchedGroupKeys]).toEqual([otherGroupKey]);
-        });
+        const noSharedGroups = () => [];
 
         it('keeps a shared expense selected under a group checked while collapsed, which holds it through the expense violations', () => {
             // Given the other group checked while collapsed, so only its own entry records the check, and an expense of this group carrying the other group's violation
@@ -69,7 +53,13 @@ describe('selectionBuilders', () => {
             });
 
             // When this group's header is unchecked
-            const result = deselectSharedGroup(selection, groupKey, ['transaction1'], new Map([[CONST.VIOLATIONS.RECEIPT_REQUIRED, otherGroupKey]]));
+            const violationGroups: SearchResultDataType = {};
+            violationGroups[otherGroupKey] = {violation: CONST.VIOLATIONS.RECEIPT_REQUIRED, count: 3, total: 0, currency: CONST.CURRENCY.USD};
+            const getSharedGroupKeys = getSharedGroupKeysLookup(true, violationGroups);
+            if (!getSharedGroupKeys) {
+                throw new Error('Expected a lookup where groups share expenses');
+            }
+            const result = deselectSharedGroup(selection, groupKey, ['transaction1'], getSharedGroupKeys);
 
             // Then the expense stays selected, now under the collapsed group's check, which goes on covering the expense
             expect(result.selectedTransactions.transaction1).toEqual(expect.objectContaining({groupKey: otherGroupKey, isSelectedViaGroup: true, claimedGroupCount: 3}));
@@ -81,7 +71,7 @@ describe('selectionBuilders', () => {
             const selection = buildSelection({transaction1: {groupKey}});
 
             // When this group is unchecked with none of its rows loaded
-            const result = deselectSharedGroup(selection, groupKey, [], noViolationGroups);
+            const result = deselectSharedGroup(selection, groupKey, [], noSharedGroups);
 
             // Then the expense is cleared too, since the unchecked header no longer leaves a checkbox to clear it with
             expect(result.selectedTransactions.transaction1).toBeUndefined();

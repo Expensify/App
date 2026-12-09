@@ -1904,6 +1904,7 @@ function getFooterConvertedAmounts({
     transactionIDList,
     reportIDList,
     sources,
+    shouldTrackQueryTotal = false,
 }: {
     queryJSON: Readonly<SearchQueryJSON>;
     searchKey: SearchKey | undefined;
@@ -1912,6 +1913,11 @@ function getFooterConvertedAmounts({
     reportIDList?: string;
     /** Default-currency source figures to stamp the requested conversions against (for stale detection on edit). */
     sources?: SearchFooterConversion['sources'];
+    /**
+     * Whether the request asks for the query's own total, read under the query's hash. That total is cleared while the request is in flight, so an
+     * earlier answer never stands in for this one, and a failure is recorded under the hash, where only asking that query again clears it.
+     */
+    shouldTrackQueryTotal?: boolean;
 }) {
     if (!targetCurrency) {
         return;
@@ -1926,13 +1932,7 @@ function getFooterConvertedAmounts({
         filters: backendQueryJSON.filters ?? null,
     });
 
-    // The new stamp would otherwise vouch for the total an earlier request left, both while this one is in flight and
-    // after it fails, so each search total it re-stamps is cleared until this request answers.
-    const staleSearchTotals = sources?.searchTotals
-        ? Object.fromEntries(
-              Object.entries(sources.searchTotals).map(([hash, sourceByCurrency]) => [hash, Object.fromEntries(Object.keys(sourceByCurrency ?? {}).map((currency) => [currency, null]))]),
-          )
-        : undefined;
+    const queryTotalByCurrency = {[queryJSON.hash]: {[targetCurrency]: null}};
 
     read(
         READ_COMMANDS.GET_TRANSACTIONS_CONVERTED_AMOUNT,
@@ -1950,12 +1950,22 @@ function getFooterConvertedAmounts({
                 {
                     onyxMethod: Onyx.METHOD.MERGE,
                     key: ONYXKEYS.SEARCH_FOOTER_CONVERSION,
-                    value: {...(sources && {sources}), ...(staleSearchTotals && {searchTotals: staleSearchTotals}), failedCurrencies: {[targetCurrency]: null}},
+                    value: {
+                        ...(sources && {sources}),
+                        ...(shouldTrackQueryTotal && {searchTotals: queryTotalByCurrency, failedSearchTotals: queryTotalByCurrency}),
+                        failedCurrencies: {[targetCurrency]: null},
+                    },
                 },
             ],
             // A failed read leaves no converted value, so record the failure; the footer then falls back to the default
             // total instead of the stale converted value (or a skeleton that would stay until the next edit/reconnect).
-            failureData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SEARCH_FOOTER_CONVERSION, value: {failedCurrencies: {[targetCurrency]: true}}}],
+            failureData: [
+                {
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: ONYXKEYS.SEARCH_FOOTER_CONVERSION,
+                    value: {failedCurrencies: {[targetCurrency]: true}, ...(shouldTrackQueryTotal && {failedSearchTotals: {[queryJSON.hash]: {[targetCurrency]: true}}})},
+                },
+            ],
         },
     );
 }
