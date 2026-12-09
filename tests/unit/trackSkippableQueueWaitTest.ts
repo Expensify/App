@@ -68,7 +68,7 @@ describe('trackSkippableQueueWait', () => {
         await waitForBatchedUpdates();
 
         // Then there are no commands and no time to save
-        expect(queueWait.finish()).toEqual({commands: '', skippableMs: 0});
+        expect(queueWait.finish()).toEqual({queuedCommands: '', skippableMs: 0});
     });
 
     it('reports nothing for writes queued offline, where the READ does not wait for them', async () => {
@@ -83,7 +83,7 @@ describe('trackSkippableQueueWait', () => {
         await waitForBatchedUpdates();
 
         // Then the backlog is not reported, because the READ went without waiting for it
-        expect(queueWait.finish()).toEqual({commands: '', skippableMs: 0});
+        expect(queueWait.finish()).toEqual({queuedCommands: '', skippableMs: 0});
     });
 
     it('lists every command the READ waited for, including writes queued during the wait, sorted and without repeats', async () => {
@@ -102,7 +102,7 @@ describe('trackSkippableQueueWait', () => {
         await respondToInFlightRequest();
 
         // Then each command appears once, in a fixed order, so equal queues group together in Sentry
-        expect(queueWait.finish().commands).toBe('AddComment,OpenReport,RequestMoney');
+        expect(queueWait.finish().queuedCommands).toBe('AddComment,OpenReport,RequestMoney');
     });
 
     it('measures the time from the moment only skippable writes were left to the end of the wait', async () => {

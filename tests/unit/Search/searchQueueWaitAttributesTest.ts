@@ -21,7 +21,7 @@ jest.mock('@libs/telemetry/activeSpans', () => ({
 }));
 
 const mockedTrackSkippableQueueWait = jest.mocked(trackSkippableQueueWait);
-const finishQueueWait = jest.fn(() => ({commands: 'AddComment,ReconnectApp', skippableMs: 300}));
+const finishQueueWait = jest.fn(() => ({queuedCommands: 'AddComment,ReconnectApp', skippableMs: 300}));
 
 function getQueryJSON(query: string) {
     const queryJSON = buildSearchQueryJSON(query);

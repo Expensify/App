@@ -1,19 +1,21 @@
 import {getAllIncludingOngoing} from '@libs/actions/PersistedRequests';
 
+import type {CanSkipWrite} from './SequentialQueue';
+
 import {isReadGateClosed, waitForSkippableWrites, whenQueueChanges} from './SequentialQueue';
 
 type SkippableQueueWait = {
-    /** Every command that was on the write queue while the READ waited, sorted and without repeats. */
-    commands: string;
+    /** Every command that was on the write queue while the READ waited, sorted, without repeats and joined with commas. */
+    queuedCommands: string;
 
     /** How much of the wait a READ skipping the writes accepted by canSkipWrite would not have spent. */
     skippableMs: number;
 };
 
 /** Measures, without changing the wait, how long a READ waiting for the write queue would have saved by skipping some writes. */
-function trackSkippableQueueWait(canSkipWrite: (command: string) => boolean): {finish: () => SkippableQueueWait} {
+function trackSkippableQueueWait(canSkipWrite: CanSkipWrite): {finish: () => SkippableQueueWait} {
     if (!isReadGateClosed()) {
-        return {finish: () => ({commands: '', skippableMs: 0})};
+        return {finish: () => ({queuedCommands: '', skippableMs: 0})};
     }
 
     const commands = new Set<string>();
@@ -54,7 +56,7 @@ function trackSkippableQueueWait(canSkipWrite: (command: string) => boolean): {f
             resolveFinished();
             const finishedAt = performance.now();
             return {
-                commands: [...commands].sort().join(','),
+                queuedCommands: [...commands].sort().join(','),
                 skippableMs: skippableSince === undefined ? 0 : Math.round(finishedAt - skippableSince),
             };
         },

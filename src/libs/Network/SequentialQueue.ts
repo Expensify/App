@@ -184,6 +184,9 @@ function claimReadGateForDeferredWrite(): () => void {
     };
 }
 
+/** Whether a READ can be sent while a write with this command is still queued. */
+type CanSkipWrite = (command: string) => boolean;
+
 let queueChanged: Promise<void> | undefined;
 let resolveQueueChanged: (() => void) | undefined;
 
@@ -1020,11 +1023,8 @@ async function waitForDeferredWrites() {
     }
 }
 
-/**
- * Resolves when a READ that skips the writes accepted by canSkipWrite would stop waiting: deferred writes have landed,
- * the queue is not paused and every write left on it is skippable. It does not hold anything back.
- */
-async function waitForSkippableWrites(canSkipWrite: (command: string) => boolean): Promise<void> {
+/** Resolves when a READ that skips the writes accepted by canSkipWrite would stop waiting. It holds nothing back. */
+async function waitForSkippableWrites(canSkipWrite: CanSkipWrite): Promise<void> {
     await waitForDeferredWrites();
 
     // Going offline does not end the request in flight, so only the queue itself ends this wait, as it ends waitForIdle().
@@ -1042,7 +1042,8 @@ function isReadGateClosed(): boolean {
     return isReadyPromisePending || (deferredWriteClaims > 0 && !isOfflineNetwork());
 }
 
-function hasWriteToWaitFor(canSkipWrite: (command: string) => boolean): boolean {
+function hasWriteToWaitFor(canSkipWrite: CanSkipWrite): boolean {
+    // A paused queue is applying fetched updates, and a READ response landing in between could be overwritten by them.
     return isQueuePaused || getAllPersistedRequestsIncludingOngoing().some((request) => !canSkipWrite(request.command));
 }
 
@@ -1087,4 +1088,4 @@ export {
     saveQueueFlushedData,
     clearQueueFlushedData,
 };
-export type {RequestError};
+export type {CanSkipWrite, RequestError};

@@ -1896,13 +1896,13 @@ function search({
         },
     });
 
-    // Records what the search waits for and how much of it skipping chat writes and ReconnectApp would remove, without skipping them.
+    // Records what the search waits for and how much of it canSearchSkipWrite would let it skip, without skipping anything.
     const queueWait = trackSkippableQueueWait((writeCommand) => canSearchSkipWrite(queryJSON.type, writeCommand));
     inFlightRequestState.promise = waitForWrites(READ_COMMANDS.SEARCH)
         .then(() => {
-            const {commands, skippableMs} = queueWait.finish();
+            const {queuedCommands, skippableMs} = queueWait.finish();
             endSpanWithAttributes(queueSpanId, {
-                [CONST.TELEMETRY.ATTRIBUTE_QUEUED_COMMANDS]: commands,
+                [CONST.TELEMETRY.ATTRIBUTE_QUEUED_COMMANDS]: queuedCommands,
                 [CONST.TELEMETRY.ATTRIBUTE_SKIPPABLE_WAIT_MS]: skippableMs,
             });
             return startRequest();

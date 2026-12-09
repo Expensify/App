@@ -3330,7 +3330,7 @@ const CONST = {
         ATTRIBUTE_LOCATION_SOURCE: 'location_source',
         ATTRIBUTE_FAST_PATH_HANDLER: 'fast_path_handler',
         ATTRIBUTE_COMMAND: 'command',
-        // What a search waited for on the write queue, and how much of that wait skipping chat writes and ReconnectApp would remove.
+        // What a search waited for on the write queue, and how much of that wait canSearchSkipWrite would remove.
         ATTRIBUTE_QUEUED_COMMANDS: 'queued_commands',
         ATTRIBUTE_SKIPPABLE_WAIT_MS: 'skippable_wait_ms',
         ATTRIBUTE_CONTENT_LENGTH: 'content_length',
