@@ -6375,7 +6375,7 @@ const translations = {
             advancedConfig: {
                 autoSyncDescription: 'Expensify will automatically sync with QuickBooks Desktop every day.',
                 createEntities: 'Auto-create entities',
-                createEntitiesDescription: 'Automatically create employees’ vendor records in QuickBooks Desktop if they don’t exist already.',
+                createEntitiesDescription: "Automatically create employees' vendor records in QuickBooks Desktop if they don't exist already.",
                 fxExpenseAccount: 'Currency conversion fee account',
                 fxExpenseAccountDescription:
                     "When your company covers the currency conversion cost on a reimbursement paid abroad, we'll add it to the export as an extra line coded to this account.",
@@ -6468,7 +6468,7 @@ const translations = {
                 inviteEmployeesDescription: (integrationName = 'QuickBooks Online') => `Import ${integrationName} employee records and invite employees to this workspace.`,
                 createEntities: 'Auto-create entities',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
-                    `Automatically create employees’ vendor records in ${integrationName} if they don’t exist already, and auto-create customers when exporting invoices.`,
+                    `Automatically create employees' vendor records in ${integrationName} if they don't exist already, and auto-create customers when exporting invoices.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Any time a report is paid using Expensify ACH, the corresponding bill payment will be created in the ${integrationName} account below.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `${integrationName} bill payment account`,
@@ -7305,7 +7305,7 @@ const translations = {
                 },
             },
             autoCreateVendor: 'Auto-create vendors',
-            autoCreateVendorDescription: 'Automatically create employees’ vendor records in Rillet if they don’t exist already.',
+            autoCreateVendorDescription: "Automatically create employees' vendor records in Rillet if they don't exist already.",
             syncReimbursedReports: 'Sync reimbursed reports',
             syncReimbursedReportsDescription: 'When a report is paid via ACH or marked as paid, a payment will be generated in this account.',
             achPaymentAccount: {
@@ -7430,7 +7430,7 @@ const translations = {
                 },
             },
             autoCreateVendor: 'Auto-create vendors',
-            autoCreateVendorDescription: 'Automatically create employees’ vendor records in DualEntry if they don’t exist already.',
+            autoCreateVendorDescription: "Automatically create employees' vendor records in DualEntry if they don't exist already.",
             syncReimbursedReports: 'Sync reimbursed reports',
             syncReimbursedReportsDescription: 'When a report is paid via ACH or marked as paid, a bill payment will be generated in this account.',
             billPaymentAccount: {
