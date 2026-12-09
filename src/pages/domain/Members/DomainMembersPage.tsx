@@ -127,7 +127,7 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
     const isLoadingMergeRequests = canUseMergeDomainAccounts && isLoadingMembers && hasRequestMissingDetails;
 
     if (isLoadingMergeRequests) {
-        return <FullscreenLoadingIndicator />;
+        return <FullscreenLoadingIndicator shouldUseGoBackButton />;
     }
 
     const mergeRequests: DomainMembersMergeRequestRowData[] = Object.values(mergeRequestsToReview ?? {})
