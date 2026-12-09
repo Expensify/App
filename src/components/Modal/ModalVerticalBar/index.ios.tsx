@@ -11,7 +11,7 @@ import React, {useRef, useState} from 'react';
 import type ModalVerticalBarProps from './types';
 
 import ModalVerticalBarContext from './ModalVerticalBarContext';
-import ModalVerticalBarStrip from './ModalVerticalBarStrip';
+import ModalVerticalBarStrip from './ModalVerticalBarStrip.ios';
 
 /** A header in the modal that has a back button. */
 type BackButtonOwner = {
