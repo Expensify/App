@@ -13,6 +13,7 @@ function useConciergeConversations(): ConciergeConversation[] {
     const [conciergeReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(conciergeReportID)}`);
 
     const {messageConversations, emptyThreadMessageTimes} = getConciergeDMConversations(conciergeReportActions);
+    // Opening a Concierge message creates its thread, so a thread without replies keeps the message's place in the list
     const threadConversations = getConciergeThreadConversations(conciergeThreads).map((conversation) => {
         const messageTime = emptyThreadMessageTimes[conversation.reportID];
         return messageTime ? {...conversation, lastActivity: messageTime} : conversation;
