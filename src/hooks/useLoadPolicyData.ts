@@ -18,12 +18,11 @@ import type {PolicyFeature} from '@libs/PolicyUtils';
 
 import type {RefObject} from 'react';
 
-import {useEffect, useRef} from 'react';
+import {useEffect, useRef, useState} from 'react';
 
 import useCanReadPolicyFeature from './useCanReadPolicyFeature';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
-import usePolicyReadAttempt from './usePolicyReadAttempt';
 
 type PolicyDataRead = {
     /** The RAM-only loading states the read writes, one per policy */
@@ -46,6 +45,7 @@ type PolicyDataReadState = {
     /** A read this caller saw in flight settled without loading, and only the next mount, a reconnect or a retry sends it again */
     hasFailed: boolean;
 
+    /** Sends the read again unless one in this session succeeded or one is on its way */
     retry: () => void;
 };
 
@@ -58,6 +58,13 @@ function useLoadPolicyData(policyID: string | undefined, {loadingStateCollection
     const canRead = useCanReadPolicyFeature(policyID, feature);
     const isLoading = !!loadingState?.isLoading;
     const hasOnceLoaded = !!loadingState?.hasOnceLoaded;
+
+    // Set while rendering, so a read that failed before this caller saw one in flight never counts as its failure
+    const [seenPolicyID, setSeenPolicyID] = useState<string>();
+    if (policyID && isLoading && seenPolicyID !== policyID) {
+        setSeenPolicyID(policyID);
+    }
+    const hasSeenReadInFlight = !!policyID && (isLoading || seenPolicyID === policyID);
 
     // The loading state key of the read this instance has already sent. A failed read clears `isLoading` without setting `hasOnceLoaded`, which
     // would otherwise re-satisfy the effect's guard and retry in a tight loop. Scoping the attempt to this instance keeps the retry cadence at
@@ -119,14 +126,20 @@ function useLoadPolicyData(policyID: string | undefined, {loadingStateCollection
         };
     }, []);
 
-    const {hasFailed, retry} = usePolicyReadAttempt(policyID, loadingState, canRead && !isOffline, sendRead);
+    const canSendRead = canRead && !isOffline;
+    const retry = () => {
+        if (!policyID || !canSendRead || isLoading || hasOnceLoaded) {
+            return;
+        }
+        sendRead(policyID);
+    };
 
     return {
         // The `policyID` and `canRead` checks mirror the effect's guard: when no read is ever dispatched, the absent loading state would otherwise
         // keep callers waiting forever
         isLoading: !!policyID && canRead && !isOffline && !hasOnceLoaded && loadingState?.isLoading !== false,
         hasLoaded: hasOnceLoaded,
-        hasFailed,
+        hasFailed: canSendRead && hasSeenReadInFlight && loadingState?.isLoading === false && !hasOnceLoaded,
         retry,
     };
 }

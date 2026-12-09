@@ -6,6 +6,7 @@ import type * as PolicyTag from '@libs/actions/Policy/Tag';
 import type * as PolicyVendor from '@libs/actions/Policy/Vendor';
 import type * as PolicyConnections from '@libs/actions/PolicyConnections';
 import {buildExpenseDefaultRule} from '@libs/ExpenseDefaultRuleUtils';
+import {setForceOffline} from '@libs/NetworkState';
 
 import useQuickbooksOnlineRulesImport from '@pages/workspace/rules/QuickbooksOnlineRules/useQuickbooksOnlineRulesImport';
 
@@ -263,7 +264,25 @@ describe('useQuickbooksOnlineRulesImport', () => {
         expect(mockOpenPolicyAccountingPage).toHaveBeenCalledWith(POLICY_ID);
     });
 
-    it('fetches the connection data itself when the saved flag skips the prefetch and no import settings are cached, without showing an earlier failure', async () => {
+    it('fetches the connection data again when the connection comes back after its fetch failed', async () => {
+        // Given a workspace whose connection data was never cached, and whose fetch of it on the review screen failed
+        await setUpLoadedWorkspace({hasQuickbooksOnlineData: false});
+        const {result} = await renderImport();
+        await failRead(ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_CONNECTIONS_LOADING_STATE);
+        expect(result.current.hasFailedToLoad).toBe(true);
+
+        // When the device goes offline and the connection comes back
+        mockOpenPolicyAccountingPage.mockClear();
+        act(() => setForceOffline(true));
+        act(() => setForceOffline(false));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the fetch is sent again without the admin pressing Try again, as the other reads the review waits for are
+        expect(mockOpenPolicyAccountingPage).toHaveBeenCalledWith(POLICY_ID);
+        expect(result.current.hasFailedToLoad).toBe(false);
+    });
+
+    it('fetches the connection data when no import settings are cached though the saved flag says it was fetched, without showing an earlier failure', async () => {
         // Given a workspace with no cached import settings, whose saved fetched flag a read without them set, as the HR page's read does,
         // and whose connection fetch failed earlier in the session on another screen
         await setUpLoadedWorkspace({hasQuickbooksOnlineData: false});
