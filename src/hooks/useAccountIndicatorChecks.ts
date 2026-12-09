@@ -1,5 +1,4 @@
-import {hasPaymentMethodError} from '@libs/actions/PaymentMethods';
-import {hasAgentErrorsSelector} from '@libs/AgentUtils';
+import {hasPersonalAgentErrors} from '@libs/AgentUtils';
 import {hasPartiallySetupBankAccount, hasPersonalBankAccountMissingInfo} from '@libs/BankAccountUtils';
 import {hasCardPendingDigitalWalletApproval, hasPendingExpensifyCardAction} from '@libs/CardUtils';
 import {hasGmailConnectionErrorSelector} from '@libs/OAuthConnectionUtils';
@@ -14,6 +13,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type IndicatorStatus from '@src/types/utils/IndicatorStatus';
 
 import useCardFeedErrors from './useCardFeedErrors';
+import useHasPaymentMethodError from './useHasPaymentMethodError';
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
 import usePoliciesWithCardFeedErrors from './usePoliciesWithCardFeedErrors';
@@ -46,10 +46,10 @@ function useAccountIndicatorChecks(): AccountIndicatorChecksResult {
     const [ownerTravelBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_TRAVEL_BILLING_GRACE_PERIOD_END);
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [reimbursementAccount] = useOnyx(ONYXKEYS.REIMBURSEMENT_ACCOUNT);
-    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
+    const hasPaymentMethodErrorValue = useHasPaymentMethodError(bankAccountList, fundList, allCards, session?.email);
     const [hasDeviceManagementErrorValue] = useOnyx(ONYXKEYS.LOGINS, {selector: hasDeviceManagementError});
     const [hasIntegrationServerError] = useOnyx(ONYXKEYS.LOGINS, {selector: hasIntegrationServerLoginError});
-    const [hasAgentError] = useOnyx(ONYXKEYS.COLLECTION.AGENT, {selector: hasAgentErrorsSelector});
+    const [hasAgentError] = useOnyx(ONYXKEYS.COLLECTION.AGENT, {selector: (agents) => hasPersonalAgentErrors(agents, session?.accountID)});
     const [hasGmailConnectionError] = useOnyx(ONYXKEYS.NVP_PRIVATE_OAUTH_CONNECTIONS, {selector: hasGmailConnectionErrorSelector});
     const {isBetaEnabled} = usePermissions();
 
@@ -62,7 +62,7 @@ function useAccountIndicatorChecks(): AccountIndicatorChecksResult {
 
     const accountChecks: Array<[IndicatorStatus, boolean | undefined]> = [
         [CONST.INDICATOR_STATUS.HAS_USER_WALLET_ERRORS, Object.keys(userWallet?.errors ?? {}).length > 0],
-        [CONST.INDICATOR_STATUS.HAS_PAYMENT_METHOD_ERROR, hasPaymentMethodError(bankAccountList, fundList, allCards, session, policies)],
+        [CONST.INDICATOR_STATUS.HAS_PAYMENT_METHOD_ERROR, hasPaymentMethodErrorValue],
         [
             CONST.INDICATOR_STATUS.HAS_SUBSCRIPTION_ERRORS,
             hasSubscriptionRedDotError(

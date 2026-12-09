@@ -534,8 +534,6 @@ const translations: TranslationDeepObject<typeof en> = {
         vacationDelegate: 'Zastępca urlopowy',
         expensifyLogo: 'Logo Expensify',
         concierge: {
-            greeting: 'Cześć, w czym mogę pomóc?',
-            showHistory: 'Pokaż historię',
             subtitle: 'Twój osobisty asystent AI',
             welcomeDescription: 'Concierge może odpowiadać na pytania, aktualizować wydatki i nie tylko.',
             viewChatHistory: 'Pokaż historię czatu',
@@ -607,6 +605,8 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Kwota',
         submitter: 'Zgłaszający',
         clearField: (fieldName: string) => `Wyczyść pole ${fieldName}`,
+        merchants: 'Sprzedawcy',
+        spenders: 'Wydający',
         previousExpense: 'Poprzedni wydatek',
         nextExpense: 'Następny wydatek',
         previousReport: 'Poprzedni raport',
@@ -1226,6 +1226,8 @@ const translations: TranslationDeepObject<typeof en> = {
             allReportsApproved: 'Wszystkie zadania do zatwierdzenia są ukończone. Świetna robota.',
             allReportsPaid: 'Wszystkie zadania do opłacenia są ukończone. Świetna robota.',
             allReportsExported: 'Wszystkie zadania do eksportu są ukończone. Świetna robota.',
+            reportMarkedAsDone: 'Raport oznaczony jako ukończony',
+            allReportsMarkedAsDone: 'Oznaczyłeś wszystkie swoje raporty jako ukończone, dobra robota.',
         },
         upcomingTravel: 'Nadchodząca podróż',
         upcomingTravelSection: {
@@ -1317,7 +1319,7 @@ const translations: TranslationDeepObject<typeof en> = {
     },
     insightsPage: {
         headline: {
-            averageExpense: (amount) => `Średnio ${amount}`,
+            averageExpense: (amount: string) => `${amount} za wydatek`,
             flaggedExpenses: ({formattedCount}) => ({
                 one: `W ${formattedCount} wydatku`,
                 few: `W ${formattedCount} wydatkach`,
@@ -1369,6 +1371,11 @@ const translations: TranslationDeepObject<typeof en> = {
             allApproverAverage: 'Średnia wszystkich zatwierdzających',
             allPayerAverage: 'Średnia dla wszystkich płatników',
             allStageAverage: 'Średnia dla wszystkich etapów',
+            dailyAverageValue: (amount: string) => `${amount} średnio dziennie`,
+            weeklyAverageValue: (amount: string) => `średnio ${amount} tygodniowo`,
+            monthlyAverageValue: (amount: string) => `${amount} średnio miesięcznie`,
+            quarterlyAverageValue: (amount: string) => `Średnio kwartalnie: ${amount}`,
+            yearlyAverageValue: (amount: string) => `średnio ${amount} rocznie`,
         },
         compliance: 'Zgodność',
         runningTotal: 'Suma narastająco',
@@ -1401,7 +1408,6 @@ const translations: TranslationDeepObject<typeof en> = {
             over: (percentage: string) => `${percentage} powyżej`,
             under: (percentage: string) => `${percentage} poniżej`,
             versusMerchantAverage: (amount: string) => `${amount} vs średnia u tego sprzedawcy`,
-            versusMemberAverage: (amount: string) => `${amount} vs średnia tego członka`,
             versusCategoryAverage: (amount: string) => `${amount} vs średnia dla tej kategorii`,
             versusAverageDay: (amount: string) => `${amount} vs przeciętny dzień`,
             versusAverageWeek: (amount: string) => `${amount} vs przeciętny tydzień`,
@@ -1418,6 +1424,7 @@ const translations: TranslationDeepObject<typeof en> = {
             monthAverage: (count: number) => `średnia z ${count} miesięcy`,
             quarterAverage: (count: number) => `Średnia z ${count} kwartałów`,
             shareOfTotal: 'Udział w sumie',
+            versusSpenderAverage: (amount: string) => `${amount} vs średnia tego wydającego`,
         },
         generatingAIInsights: 'Generowanie podpowiedzi AI...',
         generatingAIInsightsSubtitle: 'To nie powinno zająć więcej niż minutę',
@@ -1442,6 +1449,8 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Oznaczone wydatki',
         noFlaggedExpensesInRange: 'Brak oznaczonych wydatków w tym zakresie',
+        biggestChanges: 'Największe zmiany',
+        noSpenderData: 'Brak danych o wydających w tym okresie.',
         chartEmptyState: {
             noExpenses: 'Brak wydatków',
             noTaggedExpenses: 'Brak oznaczonych wydatków',
@@ -1712,6 +1721,7 @@ const translations: TranslationDeepObject<typeof en> = {
             alreadyInLanguage: 'Ten paragon jest już w twoim języku.',
             generic: 'Nie udało się przetłumaczyć tego paragonu. Spróbuj ponownie.',
         },
+        translationCurrency: ({currency}: {currency: string}) => `Waluta: ${currency}`,
     },
     quickAction: {
         scanReceipt: 'Zeskanuj paragon',
@@ -2712,6 +2722,7 @@ const translations: TranslationDeepObject<typeof en> = {
             validateSecondaryLogin: 'Nieprawidłowy lub nieważny kod zabezpieczający. Spróbuj ponownie albo poproś o nowy kod.',
             deleteContactMethod: 'Nie udało się usunąć metody kontaktu. Skontaktuj się z Concierge, aby uzyskać pomoc.',
             setDefaultContactMethod: 'Nie udało się ustawić nowej domyślnej metody kontaktu. Skontaktuj się z Concierge, aby uzyskać pomoc.',
+            setAlertContactMethod: 'Błąd podczas aktualizowania metody kontaktu. Spróbuj ponownie.',
             addContactMethod: 'Nie udało się dodać tej metody kontaktu. Skontaktuj się z Concierge, aby uzyskać pomoc.',
             enteredMethodIsAlreadySubmitted: 'Ta metoda kontaktu już istnieje',
             passwordRequired: 'wymagane hasło.',
@@ -2719,6 +2730,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: 'Nieprawidłowa metoda kontaktu',
         },
         newContactMethod: 'Nowy sposób kontaktu',
+        yourContactMethods: 'Twoje sposoby kontaktu',
+        alerts: 'Alerty',
+        usedForNotifications: 'Używane do powiadomień',
+        usedForAlerts: `Używane do <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">pilnych alertów</a>`,
+        usedForNotificationsAndAlerts: `Używane do powiadomień i <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">pilnych alertów</a>`,
+        useForAlerts: 'Używaj do alertów',
         goBackContactMethods: 'Wróć do metod kontaktu',
         integrationServerLogin: {
             title: 'Integracje',
@@ -4233,6 +4250,12 @@ ${amount} dla ${merchant} - ${date}`,
             incorrectSecurityCode: 'Nieprawidłowy lub nieważny kod zabezpieczający. Spróbuj ponownie albo poproś o nowy kod.',
             pleaseFillTwoFactorAuth: 'Wprowadź swój kod uwierzytelniania dwuskładnikowego',
         },
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: 'Poproś o nowy kod za 1 sekundę',
+            few: `Poproś o nowy kod za ${count} sekundy`,
+            many: `Poproś o nowy kod za ${count} sekund`,
+            other: `Poproś o nowy kod za ${count} sekundy`,
+        }),
     },
     passwordForm: {
         pleaseFillOutAllFields: 'Proszę wypełnić wszystkie pola',
@@ -4726,6 +4749,10 @@ ${amount} dla ${merchant} - ${date}`,
         subtitle: `Nie udało nam się wczytać wszystkich Twoich danych. Zostaliśmy o tym powiadomieni i sprawdzamy problem. Jeśli będzie się powtarzał, skontaktuj się z`,
         refreshAndTryAgain: 'Odśwież i spróbuj ponownie',
     },
+    cloudflareChallengeModal: {
+        title: 'Kontrola bezpieczeństwa',
+        body: 'Ukończ kontrolę, aby kontynuować',
+    },
     smsDeliveryFailurePage: {
         smsDeliveryFailureMessage: (login: string) => `Nie mogliśmy dostarczyć wiadomości SMS na numer ${login}, więc tymczasowo go zawiesiliśmy. Spróbuj zweryfikować swój numer:`,
         validationSuccess: 'Twój numer został zweryfikowany! Kliknij poniżej, aby wysłać nowy kod zabezpieczający do logowania.',
@@ -4804,6 +4831,9 @@ ${amount} dla ${merchant} - ${date}`,
             willClearOn: (date: string) => `Zastępca urlopowy zostanie usunięty ${date}`,
             until: (date: string) => `Do ${date}`,
             removeDelegate: 'Usuń zastępcę urlopowego',
+            unsupportedTimezone: 'Nie można ustawić daty wyczyszczenia, ponieważ strefa czasowa w profilu nie została rozpoznana. Zaktualizuj strefę czasową w Profilu i spróbuj ponownie.',
+            unsupportedMemberTimezone:
+                'Nie można ustawić daty wyczyszczenia, ponieważ strefa czasowa w profilu tego członka nie została rozpoznana. Poproś go o zaktualizowanie strefy czasowej w Profilu lub usuń datę wyczyszczenia.',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}, ukończony`,
@@ -7196,6 +7226,19 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             },
             syncExpensifyCardSettlements: 'Synchronizuj rozliczenia Karty Expensify',
             settlementAccount: {label: 'Rachunek rozliczeniowy Karty Expensify', description: 'Wybierz swoje konto rozliczeniowe, a my utworzymy płatność w DualEntry.'},
+            settlementStream: {
+                sync: (currency: string) => `Synchronizuj rozliczenia Karty Expensify w ${currency}`,
+                description: (currency: string) => `Każde rozliczenie w ${currency} utworzymy w DualEntry jako przelew między dwoma poniższymi kontami.`,
+                selectAccountsFirst: 'Wybierz oba konta, aby to włączyć.',
+                bankAccount: {
+                    label: (currency: string) => `Rachunek rozliczeniowy w ${currency}`,
+                    description: (currency: string) => `Wybierz rachunek bankowy w ${currency}, z którego opłacane są rozliczenia Twojej Karty Expensify.`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `Konto Karty Expensify w ${currency}`,
+                    description: (currency: string) => `Wybierz konto w ${currency}, które śledzi saldo Twojej Karty Expensify w DualEntry.`,
+                },
+            },
             syncTravelBillingSettlements: 'Synchronizuj rozliczenia Consolidated Travel Billing',
             travelBillingSettlementAccount: {
                 label: 'Konto rozliczeniowe skonsolidowanego rozliczania podróży',
@@ -8077,7 +8120,7 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
                 deleteFailureMessage: 'Wystąpił błąd podczas usuwania stawki podatku. Spróbuj ponownie lub poproś Concierge o pomoc.',
                 updateFailureMessage: 'Wystąpił błąd podczas aktualizowania stawki podatku. Spróbuj ponownie lub poproś Concierge o pomoc.',
                 createFailureMessage: 'Wystąpił błąd podczas tworzenia stawki podatku. Spróbuj ponownie lub poproś Concierge o pomoc.',
-                updateTaxClaimableFailureMessage: 'Część podlegająca zwrotowi musi być mniejsza niż kwota stawki za przejazd',
+                updateTaxClaimableFailureMessage: 'Część podlegająca zwrotowi nie może być większa niż kwota według stawki za przejazd',
             },
             deleteTaxConfirmation: 'Czy na pewno chcesz usunąć ten podatek?',
             deleteMultipleTaxConfirmation: (taxAmount: number) => `Czy na pewno chcesz usunąć podatek ${taxAmount}?`,
@@ -8897,6 +8940,8 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                 nameRequired: 'Imię jest wymagane.',
                 startDateMustBeBeforeEndDate: 'Data początkowa musi być wcześniejsza niż data końcowa',
                 amountRequired: 'Kwota jest wymagana.',
+                taxReclaimableRequired: 'Wymagane jest określenie kwoty podlegającej zwrotowi podatku.',
+                taxReclaimableMoreThanRate: (rate: string) => `Kwota możliwa do odzyskania z tytułu podatku nie może być wyższa niż stawka (${rate}).`,
             },
             amountPerUnit: (unit: string) => `Kwota za ${unit}`,
             startDate: 'Data rozpoczęcia',
@@ -8978,6 +9023,15 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                 },
                 governmentRateIndexedQuarterly: (date: string) => `Indeksowane co kwartał. To jest stawka z dnia ${date}`,
                 governmentRatePerSwedishMil: (amount: string) => `Skatteverket publikuje stawkę za szwedzką milę (10 km): ${amount} za milę dla samochodu`,
+                tax: 'Podatek',
+                reclaimVATOnFuel: 'Odzyskaj VAT od paliwa',
+                fuelType: 'Rodzaj paliwa',
+                taxOnlyReclaimableOnFuel: 'Podatek można odzyskać tylko od paliwa',
+                savingTurnsOnTaxes: 'Zapisanie włącza podatki dla tego miejsca pracy i dodaje standardową stawkę VAT (20%).',
+                savingTurnsOffTrackTax: 'Zapisanie spowoduje wyłączenie śledzenia podatku dla wszystkich stawek za przejechany dystans w tym obszarze roboczym.',
+                addTaxRateInIntegration: (integrationName: string) => `Dodaj stawkę podatku 20% w ${integrationName}, żeby odzyskać VAT. Połączymy ją automatycznie z tymi stawkami.`,
+                savingTurnsOnTaxesOnly: 'Zapisanie włącza podatki dla tego obszaru roboczego.',
+                savingAddsUKFuelVATTaxRate: 'Zapisanie doda standardową stawkę VAT (20%).',
             },
         },
         editor: {
@@ -9902,6 +9956,8 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                 createRule: 'Utwórz regułę',
                 saveAnyway: 'Zapisz mimo to',
                 checkingRule: 'Sprawdzanie reguły...',
+                standardRuleExplanation: 'Standardowa reguła może to zrobić bez agenta, a przed zapisaniem możesz ją sprawdzić.',
+                useStandardRule: 'Użyj standardowej reguły',
                 fallbackBanner:
                     'To nie jest standardowa reguła, więc przygotowaliśmy regułę agenta. Reguły agenta są uruchamiane, gdy wydatek lub raport zostanie utworzony albo zaktualizowany.',
                 fallbackBannerWithExplanation: (explanation: string) =>
@@ -9997,9 +10053,9 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                     historyLimit: 'Reguły nie mogą sięgać tak daleko wstecz.',
                     useSuggestion: 'Użyj sugestii',
                     explanationWithSuggestion: (explanation: string) => `${explanation} Zamiast tego wypróbuj poniższą sugestię:`,
-                    quotedSuggestion: (suggestedPrompt: string) => `„${suggestedPrompt}”`,
-                    createAnyway: 'Utwórz mimo to',
                 },
+                quotedText: (text: string) => `„${text}”`,
+                createAnyway: 'Utwórz mimo to',
             },
             expenseDefaultsTable: {
                 tableColumnType: 'Typ',
@@ -10415,6 +10471,35 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             },
             travelBillingPayableAccount: {label: 'Konto zobowiązań skonsolidowanego rozliczania podróży'},
             missingSettlementAccount: (accountName: string) => `Rozliczenia nie będą się synchronizować, dopóki nie wybierzesz ${accountName}.`,
+            exportToMultipleAccounts: 'Skonfiguruj eksport do wielu kont',
+            cardProgramAccount: {
+                label: 'Konto programu kartowego',
+                description: 'Zastąp konto przestrzeni roboczej dla tych programów kart.',
+                descriptionLevel2: 'Nadpisz konto przestrzeni roboczej dla tego programu kart.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Wszystkie programy używają domyślnego konta';
+                    }
+                    return {
+                        one: `${count} program z niestandardowym kontem`,
+                        other: `${count} programy z własnymi kontami`,
+                    };
+                },
+            },
+            cardAccount: {
+                label: 'Konto dla każdej karty',
+                description: 'Zastąp konto programu dla poszczególnych kart.',
+                descriptionLevel2: 'Zastąp konto programu dla tych kart.',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'Wszystkie karty używają kont programowych';
+                    }
+                    return {
+                        one: `${count} karta z niestandardowym kontem`,
+                        other: `${count} karty z kontami niestandardowymi`,
+                    };
+                },
+            },
         },
         odoo: {
             odooSetup: 'Konfiguracja Odoo',
@@ -10895,6 +10980,12 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         deleteReportField: ({fieldType, fieldName}: {fieldType: string; fieldName?: string}) => `usunięto pole raportu ${fieldType} „${fieldName}”`,
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `zaktualizowano „Zapobiegaj samodzielnemu zatwierdzaniu” na „${newValue === 'true' ? 'Włączone' : 'Wyłączone'}” (wcześniej „${oldValue === 'true' ? 'Włączone' : 'Wyłączone'}”)`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `ustawiono drugi termin przesyłania raportu przy przesyłaniu dwa razy w miesiącu na „${newValue}”`;
+            }
+            return `zaktualizowano drugi termin przesyłania raportu przy przesyłaniu dwa razy w miesiącu na „${newValue}” (wcześniej „${oldValue}”)`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `ustaw miesięczną datę przesyłania raportu na „${newValue}”`;
@@ -11598,6 +11689,13 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             }),
             editMultipleDescription: 'Zmiany zostaną ustawione dla wszystkich wybranych wydatków i nadpiszą wszystkie wcześniej ustawione wartości.',
             approve: 'Zatwierdź',
+            unapprove: 'Cofnij zatwierdzenie',
+            unapproveExportedReportsWarning: ({count}: {count: number}) => ({
+                one: '1 z tych raportów został już wyeksportowany do integracji księgowej. Zmiana może prowadzić do rozbieżności w danych. Czy na pewno chcesz cofnąć jego zatwierdzenie?',
+                other: `${count} z tych raportów zostało już wyeksportowanych do integracji księgowej. Zmiana może prowadzić do rozbieżności w danych. Czy na pewno chcesz cofnąć ich zatwierdzenie?`,
+            }),
+            unapproveMayIncludeExportedReportsWarning:
+                'Niektóre z tych raportów mogły już zostać wyeksportowane do integracji księgowej. Zmiana może prowadzić do rozbieżności w danych. Czy na pewno chcesz cofnąć ich zatwierdzenie?',
             pay: 'Zapłać',
             delete: 'Usuń',
             hold: 'Wstrzymaj',
@@ -11759,6 +11857,28 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             searchFilters: 'Filtry wyszukiwania',
             noFiltersSelected: 'Nie wybrano filtrów',
             anySubmission: 'Dowolne zgłoszenie',
+            travelType: {
+                label: 'Typ podróży',
+                [CONST.SEARCH.TRAVEL_TYPE.FLIGHT]: 'Lot',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL]: 'Hotel',
+                [CONST.SEARCH.TRAVEL_TYPE.CAR]: 'Wypożyczenie samochodu',
+                [CONST.SEARCH.TRAVEL_TYPE.TRAIN]: 'Kolej',
+                [CONST.SEARCH.TRAVEL_TYPE.HOTEL_BLOCK]: 'Blok hotelowy',
+            },
+            travelPlatform: {
+                label: 'Platforma podróży',
+                [CONST.SEARCH.TRAVEL_PLATFORM.EXPENSIFY_TRAVEL]: 'Expensify Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.AMEX_GBT]: 'Amex GBT/Egencia',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CONCUR]: 'SAP Concur',
+                [CONST.SEARCH.TRAVEL_PLATFORM.NAVAN]: 'Navan',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FCM]: 'FCM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FLIGHT_CENTRE]: 'Flight Centre',
+                [CONST.SEARCH.TRAVEL_PLATFORM.SERKO]: 'Serko',
+                [CONST.SEARCH.TRAVEL_PLATFORM.CTM]: 'CTM',
+                [CONST.SEARCH.TRAVEL_PLATFORM.BCD_TRAVEL]: 'BCD Travel',
+                [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
+                [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Inne',
+            },
         },
         display: {
             label: 'Wyświetl',
@@ -11838,6 +11958,10 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         exportedTo: 'Wyeksportowano do',
         exportIntegrationAccessibilityLabel: (name: string) => `${name}, integracja`,
         exportTemplateAccessibilityLabel: (name: string) => `${name}, szablon eksportu`,
+        groupsSelected: () => ({
+            one: 'Wybrano 1 grupę',
+            other: (count: number) => `Wybrane grupy: ${count}`,
+        }),
         exportAll: {
             selectAllMatchingItems: 'Zaznacz wszystkie pasujące elementy',
             allMatchingItemsSelected: 'Zaznaczono wszystkie pasujące elementy',
@@ -11880,6 +12004,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             violationsBySubmitter: 'Naruszenia przez zgłaszającego',
             travel: 'Podróże',
             trips: 'Podróże',
+            monthEndClose: 'Zamknięcie miesiąca',
         },
         mergeReports: {
             title: 'Połącz raporty',
@@ -13712,6 +13837,7 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
     },
     bulkAction: {
         approvingTitle: 'Zatwierdzanie raportów...',
+        unapprovingTitle: 'Cofanie zatwierdzenia raportów...',
         submittingTitle: 'Wysyłanie raportów...',
         payingTitle: 'Oznaczanie raportów jako opłacone...',
         payingWithBankTitle: 'Płacenie raportów...',
@@ -13729,6 +13855,10 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
         approvedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Zatwierdzono ${doneCount} z ${count} raportu`,
             other: `Zatwierdzono ${doneCount} z ${count} raportów`,
+        }),
+        unapprovedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `Cofnięto zatwierdzenie ${doneCount} z ${count} raportu`,
+            other: `Cofnięto zatwierdzenie ${doneCount} z ${count} raportów`,
         }),
         submittedTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Przesłano ${doneCount} z ${count} raportu`,
@@ -13775,6 +13905,10 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
         notApprovedBody: ({count}: {count: number}) => ({
             one: 'Nie udało się zatwierdzić 1 raportu.',
             other: `Nie udało się zatwierdzić ${count} raportów.`,
+        }),
+        notUnapprovedBody: ({count}: {count: number}) => ({
+            one: 'Nie udało się cofnąć zatwierdzenia 1 raportu.',
+            other: `Nie udało się cofnąć zatwierdzenia ${count} raportów.`,
         }),
         notSubmittedBody: ({count}: {count: number}) => ({
             one: 'Nie udało się przesłać 1 raportu.',
