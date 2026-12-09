@@ -60,7 +60,7 @@ describe('pinned columns', () => {
         // When a row asks for its group and error line style
         const {split, lineStyle} = renderHook(() => ({
             split: usePinnedColumnSplit({columns: [MERCHANT, DATE], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: true, columnStyleOptions: {}}),
-            lineStyle: usePinnedLineStyle(ROW_PADDING, false),
+            lineStyle: usePinnedLineStyle(ROW_PADDING),
         })).result.current;
 
         // Then nothing is grouped, so it renders as before
@@ -92,7 +92,7 @@ describe('pinned columns', () => {
             [MERCHANT],
             () => ({
                 split: usePinnedColumnSplit({columns: [MERCHANT, DATE], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: true, columnStyleOptions: {}}),
-                lineStyle: usePinnedLineStyle(ROW_PADDING, false),
+                lineStyle: usePinnedLineStyle(ROW_PADDING),
             }),
             {
                 isScrollingBothAxes: false,
@@ -107,7 +107,7 @@ describe('pinned columns', () => {
     it("keeps a row's error line where it rests and ends it where the pinned group does", () => {
         // Given a pinned column (design cuts error lines at the group)
         // When a row asks for its error line style
-        const lineStyle = renderWithLeftPins([DATE], () => usePinnedLineStyle(ROW_PADDING, false));
+        const lineStyle = renderWithLeftPins([DATE], () => usePinnedLineStyle(ROW_PADDING));
 
         // Then the line starts after the padding and ends at the group's border
         expect(lineStyle).toMatchObject({position: 'sticky', left: ROW_PADDING, width: `calc(var(${PINNED_LINE_WIDTH_VARIABLE}) - ${ROW_PADDING}px)`, borderRightWidth: 1});
