@@ -634,6 +634,31 @@ describe('SearchSelectionFooter', () => {
             expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 2, total: 500, currency: CONST.CURRENCY.EUR, isTotalLoading: false}));
         });
 
+        it('says how many groups are selected once the conversion of an expense checked on its own fails', async () => {
+            // Given both groups checked in a footer showing EUR, next to an expense of another group checked on its own, and the union answered
+            setSearchQuery(`type:expense group-by:${CONST.SEARCH.GROUP_BY.VIOLATION} footerCurrency:${CONST.CURRENCY.EUR}`);
+            mockSelectedTransactions.current = {
+                [missingCategoryKey]: buildSelectedTransaction(CONST.CURRENCY.USD),
+                [receiptRequiredKey]: buildSelectedTransaction(CONST.CURRENCY.USD),
+                transaction3: {
+                    ...buildSelectedTransaction(CONST.CURRENCY.USD),
+                    groupKey: `${CONST.SEARCH.GROUP_PREFIX}${CONST.VIOLATIONS.OVER_LIMIT}`,
+                    transaction: createMock<Transaction>({transactionID: 'transaction3'}),
+                },
+            };
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 3, 500)} />);
+            await waitForBatchedUpdates();
+            await answerUnionRequest(1, 300);
+            expect(mockCapturedFooterProps.current?.isTotalLoading).toBe(true);
+
+            // When the expense's EUR conversion fails, so it can't be added to the EUR union
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {failedCurrencies: {[CONST.CURRENCY.EUR]: true}});
+            await waitForBatchedUpdates();
+
+            // Then the footer stops loading and says how many groups are selected, since the figure it waits on isn't coming
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({selectedGroupCount: 2, isTotalLoading: false}));
+        });
+
         it('says how many groups are selected offline, and asks for the union once back online', async () => {
             // Given both groups checked while offline, with no union answer cached
             mockIsOffline.current = true;
@@ -844,6 +869,28 @@ describe('SearchSelectionFooter', () => {
             // Then it stays on the converted figure: a selected group is never converted on its own here, so there is
             // nothing a plain-total conversion could spoil
             expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({total: 18000, currency: CONST.CURRENCY.EUR}));
+        });
+
+        it('clears the whole-search total it re-stamps until its request answers', async () => {
+            // Given nothing selected and the footer on EUR, so it shows the search's own total converted
+            setSearchQuery(`type:expense footer-currency:${CONST.CURRENCY.EUR}`);
+            mockSelectedTransactions.current = {};
+            mockExcludedTransactions.current = {};
+            mockAreAllMatchingItemsSelected.current = false;
+            const searchHash = mockSearchQueryContext.current.currentSearchHash;
+
+            // When the footer asks for the converted total
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 3, 20000, CONST.SEARCH.DATA_TYPES.EXPENSE)} />);
+            await waitForBatchedUpdates();
+
+            // Then the request tracks its own total, so an answer from before an inline edit is cleared rather than shown under the new stamp
+            expect(getFooterConvertedAmounts).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    targetCurrency: CONST.CURRENCY.EUR,
+                    sources: {searchTotals: {[searchHash]: {[CONST.CURRENCY.EUR]: 20000}}},
+                    shouldTrackQueryTotal: true,
+                }),
+            );
         });
 
         it('keeps an excluded group in the default currency when the conversion carries no figure for the breakdown', async () => {

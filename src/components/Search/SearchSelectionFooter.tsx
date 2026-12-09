@@ -517,9 +517,10 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
     const sharedGroupAnswerToShow =
         sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.ANSWERED && isSharedGroupUnionInFooterCurrency && areSharedGroupLooseEntriesConverted ? sharedGroupAnswer : undefined;
     // With no answer coming, the footer says how many groups are selected rather than a figure it can't know. That includes an answer it can't show yet
-    // while offline, since the conversion it waits on can't arrive either.
+    // while offline, or once the conversion of an expense checked on its own failed, since the conversion it waits on can't arrive either.
     const shouldShowSelectedGroupCount =
-        sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.UNAVAILABLE || (sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.ANSWERED && !sharedGroupAnswerToShow && isOffline);
+        sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.UNAVAILABLE ||
+        (sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.ANSWERED && !sharedGroupAnswerToShow && (isOffline || hasConversionFailed));
     const isSharedGroupUnionLoading = !!sharedGroupUnion && !sharedGroupAnswerToShow && !shouldShowSelectedGroupCount;
     const isSharedGroupUnionSelected = !!sharedGroupUnion;
 
@@ -769,6 +770,8 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
                 searchKey: currentSearchKey,
                 targetCurrency: selectedCurrency,
                 sources: metadataTotal !== undefined ? {searchTotals: {[currentSearchHash]: {[selectedCurrency]: metadataTotal}}} : undefined,
+                // The new stamp would otherwise vouch for the total an earlier request left, such as one from before an inline edit, so it is cleared until this request answers
+                shouldTrackQueryTotal: true,
             });
         }
     }, [
