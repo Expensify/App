@@ -1,10 +1,12 @@
+import mergeRefs from '@libs/mergeRefs';
+
 import CONST from '@src/CONST';
 
-import type {ComponentRef, ForwardedRef, ReactNode} from 'react';
+import type {ComponentRef, ReactNode, RefObject} from 'react';
 // eslint-disable-next-line no-restricted-imports
 import type {NativeScrollEvent, NativeSyntheticEvent, ScrollView as RNScrollView} from 'react-native';
 
-import React, {createContext, useRef, useState} from 'react';
+import React, {createContext, useState} from 'react';
 
 import type {ScrollViewProps} from './ScrollView';
 
@@ -12,12 +14,12 @@ import ScrollView from './ScrollView';
 
 type ScrollContextValue = {
     contentOffsetY: number;
-    scrollViewRef?: ForwardedRef<ComponentRef<typeof RNScrollView>>;
+    /** The mounted scroll view. The picker reads `.current` from it, so it is an object ref, set once the scroll view mounts. */
+    scrollViewRef?: RefObject<ComponentRef<typeof RNScrollView>>;
 };
 
 const ScrollContext = createContext<ScrollContextValue>({
     contentOffsetY: 0,
-    scrollViewRef: null,
 });
 
 type ScrollViewWithContextProps = Partial<ScrollViewProps> & {
@@ -35,8 +37,15 @@ type ScrollViewWithContextProps = Partial<ScrollViewProps> & {
  */
 function ScrollViewWithContext({onScroll, scrollEventThrottle, children, ref, ...restProps}: ScrollViewWithContextProps) {
     const [contentOffsetY, setContentOffsetY] = useState(0);
-    const defaultScrollViewRef = useRef<ComponentRef<typeof RNScrollView>>(null);
-    const scrollViewRef = ref ?? defaultScrollViewRef;
+    const [mountedScrollViewRef, setMountedScrollViewRef] = useState<RefObject<ComponentRef<typeof RNScrollView>>>();
+
+    // The caller's ref may be a callback ref, so the context gets its own object ref. A null (unmount) keeps the last value, because the context unmounts with the scroll view.
+    const publishScrollView = (scrollView: ComponentRef<typeof RNScrollView> | null) => {
+        if (!scrollView) {
+            return;
+        }
+        setMountedScrollViewRef((currentRef) => (currentRef?.current === scrollView ? currentRef : {current: scrollView}));
+    };
 
     const setContextScrollPosition = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
         if (onScroll) {
@@ -46,14 +55,14 @@ function ScrollViewWithContext({onScroll, scrollEventThrottle, children, ref, ..
     };
 
     const contextValue = {
-        scrollViewRef,
+        scrollViewRef: mountedScrollViewRef,
         contentOffsetY,
     };
 
     return (
         <ScrollView
             {...restProps}
-            ref={scrollViewRef}
+            ref={mergeRefs(ref, publishScrollView)}
             onScroll={setContextScrollPosition}
             // It's possible for scrollEventThrottle to be 0, so we must use "||" to fallback to MIN_SMOOTH_SCROLL_EVENT_THROTTLE.
             scrollEventThrottle={scrollEventThrottle || CONST.TIMING.MIN_SMOOTH_SCROLL_EVENT_THROTTLE}
