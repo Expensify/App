@@ -5,8 +5,14 @@
  */
 
 const formSpacing = {
-    /** Between fields, where a field and its hint count as one, and between rows like Country with a chevron */
+    /** Between fields, where a field and its hint count as one */
     fieldGap: 16,
+
+    /**
+     * How far a push row, like Country with a chevron, reaches into the field gap above and below it. The row pads its text
+     * by 12px, so without this its text sits 28px from the field next to it and two rows in a row sit 40px apart
+     */
+    pushRowOverlap: 8,
 
     /** From a field to the hint or error message under it. The field components read it, not the forms */
     hintGap: 8,
@@ -17,11 +23,11 @@ const formSpacing = {
     /** From the title, or the description when there is one, to the first field */
     headerToFieldsGap: 24,
 
-    /** Above the divider line that opens a section */
-    sectionDividerTop: 12,
+    /** Above and below the divider line that opens a section */
+    sectionDividerGap: 12,
 
-    /** From the divider line to the section label */
-    sectionDividerToLabelGap: 16,
+    /** From the space under the divider line to the section label, so the label sits 28px under the line */
+    sectionLabelTop: 16,
 
     /** From a section label to its first field */
     sectionLabelToFieldsGap: 8,
@@ -30,13 +36,15 @@ const formSpacing = {
     fieldsToSubmitGap: 16,
 
     /** From the step progress bar of a multi-step flow to the form title */
-    progressBarToTitleGap: 12,
+    progressBarToTitleGap: 24,
 } as const satisfies Record<string, number>;
 
 const formSpacingStyles = {
     fieldGap: {gap: formSpacing.fieldGap},
+    pushRow: {marginVertical: -formSpacing.pushRowOverlap},
     header: {gap: formSpacing.titleToDescriptionGap, marginBottom: formSpacing.headerToFieldsGap},
-    sectionDivider: {marginTop: formSpacing.sectionDividerTop, marginBottom: formSpacing.sectionDividerToLabelGap},
+    // The first section has no divider and its label starts at the top, so the label's top gap goes on the divider
+    sectionDivider: {marginTop: formSpacing.sectionDividerGap, marginBottom: formSpacing.sectionDividerGap + formSpacing.sectionLabelTop},
     sectionLabel: {marginBottom: formSpacing.sectionLabelToFieldsGap},
     submitButton: {marginTop: formSpacing.fieldsToSubmitGap},
     progressBar: {marginBottom: formSpacing.progressBarToTitleGap},

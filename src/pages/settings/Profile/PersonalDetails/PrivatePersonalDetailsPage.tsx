@@ -363,7 +363,7 @@ function PrivatePersonalDetailsPage() {
                         {selectedCountry === CONST.COUNTRY.US ? (
                             <FSClassView
                                 forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-                                style={styles.mhn5}
+                                style={[styles.mhn5, formSpacingStyles.pushRow]}
                             >
                                 <InputWrapper
                                     InputComponent={StateSelector}
@@ -404,7 +404,7 @@ function PrivatePersonalDetailsPage() {
                         </FSClassView>
                         <FSClassView
                             forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-                            style={styles.mhn5}
+                            style={[styles.mhn5, formSpacingStyles.pushRow]}
                         >
                             <InputWrapper
                                 InputComponent={CountrySelector}

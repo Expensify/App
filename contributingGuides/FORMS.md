@@ -407,13 +407,14 @@ Use `FormHeader`, `FormSection` and `FormFields` for the vertical spacing in a f
 
 | Element | Spacing |
 |---|---|
-| Between fields, and rows like Country with a chevron | 16px |
+| Between fields | 16px |
+| Push row, like Country with a chevron, to the field next to it | 8px to the row's edge, its text sits 20px away |
 | Hint or error under a field | 8px |
 | Title to description | 12px |
 | Title or description to the first field | 24px |
-| Section | 12px above a divider line, 16px from the line to the label, 8px from the label to the first field |
+| Section | 12px above and below a divider line, then 16px to the label (28px from the line), 8px from the label to the first field |
 | Above the submit button | 16px when the fields push it down |
-| Step progress bar to the title | 12px |
+| Step progress bar to the title | 24px |
 
 - `FormHeader` lays out a title and an optional description and leaves the gap before the first field.
 - `FormFields` puts the field gap between its children.
@@ -426,7 +427,7 @@ Use `FormHeader`, `FormSection` and `FormFields` for the vertical spacing in a f
 
 - Move the title and description into `FormHeader` and drop their `mb3`/`mb5`/`mb6`.
 - Move the fields into `FormFields` or `FormSection` and drop `mb4`/`mt4`/`mt5`/`mv2` on the fields and their wrapper views. Give each `DatePicker` `wrapperStyle={styles.mv0}`.
-- Give each field at most one wrapper view (`FSClassView`, an `mhn5` row). Never wrap several fields in one view, because `FormFields` only spaces its direct children. An input that renders several sibling views, like `AddressSearch`, needs its own wrapper.
+- Give each field at most one wrapper view (`FSClassView`, an `mhn5` row). Give a push row's wrapper `formSpacingStyles.pushRow` too, so the row's own padding doesn't add to the field gap. Never wrap several fields in one view, because `FormFields` only spaces its direct children. An input that renders several sibling views, like `AddressSearch`, needs its own wrapper.
 - `{condition && <Field />}` is fine, but a child component that renders an empty view adds a gap.
 - Keep FullStory masking on sensitive fields: `FSClassView`, `forwardedFSClass` or a sensitive `autoComplete`.
 - Leave content after the fields, like help links, as is.

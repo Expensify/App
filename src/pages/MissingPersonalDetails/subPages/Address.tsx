@@ -189,7 +189,7 @@ function AddressStep({isEditing, onNext, personalDetailsValues}: CustomSubPagePr
                         spellCheck={false}
                         autoComplete="address-line2"
                     />
-                    <View style={styles.mhn5}>
+                    <View style={[styles.mhn5, formSpacingStyles.pushRow]}>
                         <InputWrapper
                             InputComponent={CountryPicker}
                             inputID={INPUT_IDS.COUNTRY}
@@ -199,7 +199,7 @@ function AddressStep({isEditing, onNext, personalDetailsValues}: CustomSubPagePr
                         />
                     </View>
                     {isUSAForm ? (
-                        <View style={styles.mhn5}>
+                        <View style={[styles.mhn5, formSpacingStyles.pushRow]}>
                             <InputWrapper
                                 InputComponent={StatePicker}
                                 inputID={INPUT_IDS.STATE}
