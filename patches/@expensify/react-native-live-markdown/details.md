@@ -13,4 +13,4 @@
 - Reason: On web, `MarkdownTextInput` only passes its own props down to the editable element, so the app can't give it a class. FullStory's input rules match the input element itself, so the composer, the search bar and the Concierge prompt box couldn't get the `fs-mask` / `fs-unmask` class the app gives them. The patch adds a web-only `className` prop, added after the input's own class. Native ignores it.
 - Upstream PR/issue: https://github.com/Expensify/react-native-live-markdown/pull/838 (drop this patch once the app upgrades to a release that contains it)
 - E/App issue: https://github.com/Expensify/Expensify/issues/693315
-- PR introducing patch: TBD
+- PR introducing patch: https://github.com/Expensify/App/pull/109461
