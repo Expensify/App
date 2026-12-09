@@ -108,7 +108,11 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
     const containerWidthRef = useRef(0);
     const measurementGenerationRef = useRef(0);
     const measurementPhaseRef = useRef<MeasurementPhase>('normal');
+    // The content height, the cap it was measured at and the height of the content around the input, if known, when the last clamp or probe settled.
+    // A floor clears it.
+    const settledContentRef = useRef<{contentHeight: number; maxAutoGrowHeight: number; reservedContentHeight: number | null} | null>(null);
     const maxAutoGrowHeightRef = useRef<number>(variables.textInputAutoGrowMaxHeight);
+    const renderedMaxAutoGrowHeightRef = useRef<number>(variables.textInputAutoGrowMaxHeight);
     const [measurementPhase, setMeasurementPhase] = useState<MeasurementPhase>('normal');
     const [measurementRequestVersion, setMeasurementRequestVersion] = useState(0);
     const [maxAutoGrowHeight, setMaxAutoGrowHeight] = useState<number>(variables.textInputAutoGrowMaxHeight);
@@ -185,6 +189,10 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
             startMeasurement('clamp', availableHeight);
         });
     }, [startMeasurement]);
+
+    useLayoutEffect(() => {
+        renderedMaxAutoGrowHeightRef.current = maxAutoGrowHeight;
+    }, [maxAutoGrowHeight]);
 
     // A cap change can move the focused input away from the end of its text, so scroll it back once the new cap is applied.
     useLayoutEffect(() => {
@@ -339,11 +347,23 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
             }
 
             const availableHeight = availableHeightRef.current;
-            if (measurementPhase === 'clamp') {
-                if (contentHeight > availableHeight && maxAutoGrowHeight > variables.componentSizeLarge) {
+            let reservedContentHeight = Math.max(0, contentHeight - variables.componentSizeLarge);
+            if (measurementPhase === 'clamp' && contentHeight > availableHeight && maxAutoGrowHeight > variables.componentSizeLarge) {
+                // On Android the probe below renders the input at one row, and that frame is shown. While the keyboard opens, the slot shrinks in
+                // several steps and each step probed again, so the input flickered. When the cap holds the input, the rest of the content is what
+                // the probe would measure. It holds it when the input got shorter as its cap went down, or when the content around it kept its height.
+                const settledContent = settledContentRef.current;
+                const isInputHeldAtCap =
+                    !!settledContent &&
+                    (settledContent.reservedContentHeight === null
+                        ? maxAutoGrowHeight < settledContent.maxAutoGrowHeight && contentHeight < settledContent.contentHeight - 1
+                        : areHeightsEqual(contentHeight - maxAutoGrowHeight, settledContent.reservedContentHeight));
+                if (!isAndroid || !isInputHeldAtCap) {
                     startMeasurement('probe', variables.componentSizeLarge);
                     return;
                 }
+                reservedContentHeight = contentHeight - maxAutoGrowHeight;
+            } else if (measurementPhase === 'clamp') {
                 if (contentHeight > availableHeight) {
                     // Already at one row and the slot still cannot hold it. A slot that keeps a minimum height grows to hold the fixed cap, any other keeps one row.
                     floorCapRef.current = shouldKeepMinimumHeight ? variables.textInputAutoGrowMaxHeight : variables.componentSizeLarge;
@@ -359,7 +379,9 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
                 const isHeldAtMinimum = minimumSlotHeightRef.current > 0 && availableHeight <= minimumSlotHeightRef.current + 1;
                 measurementPhaseRef.current = 'normal';
                 setMeasurementPhase('normal');
+                settledContentRef.current = {contentHeight, maxAutoGrowHeight, reservedContentHeight: null};
                 if (shouldKeepMinimumHeight && isHeldAtMinimum && maxAutoGrowHeight > variables.textInputAutoGrowMaxHeight) {
+                    settledContentRef.current = null;
                     maxAutoGrowHeightRef.current = variables.textInputAutoGrowMaxHeight;
                     setMaxAutoGrowHeight(variables.textInputAutoGrowMaxHeight);
                 }
@@ -368,6 +390,7 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
 
             if (measurementPhase === 'floor') {
                 // The content with the input at the fixed cap is what the slot must hold.
+                settledContentRef.current = null;
                 updateMinimumSlotHeight(contentHeight);
                 measurementPhaseRef.current = 'normal';
                 maxAutoGrowHeightRef.current = floorCapRef.current;
@@ -376,7 +399,6 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
                 return;
             }
 
-            const reservedContentHeight = Math.max(0, contentHeight - variables.componentSizeLarge);
             const minimumAutoGrowHeight = getMinimumAutoGrowHeight(availableHeight, shouldKeepMinimumHeight);
             if (availableHeight - reservedContentHeight < minimumAutoGrowHeight) {
                 // The content around the input leaves it less than the fixed cap, so the floor holds. Measure the content at the fixed cap first.
@@ -387,6 +409,7 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
             reservedContentHeightRef.current = reservedContentHeight;
             measurementPhaseRef.current = 'normal';
             maxAutoGrowHeightRef.current = availableHeight - reservedContentHeight;
+            settledContentRef.current = {contentHeight: availableHeight, maxAutoGrowHeight: maxAutoGrowHeightRef.current, reservedContentHeight};
             setMeasurementPhase('normal');
             setMaxAutoGrowHeight(maxAutoGrowHeightRef.current);
         });
@@ -527,6 +550,12 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
                         if (didContentLayoutChange) {
                             startMeasurement(activeMeasurementPhase, activeMaxAutoGrowHeight, true);
                         }
+                        return;
+                    }
+
+                    // A new slot height was applied directly and its cap has not rendered yet, so this layout is still the old cap's, taller than the new slot.
+                    // Probing it dropped the input to one row for a frame. The new cap's layout follows.
+                    if (isAndroid && !areHeightsEqual(activeMaxAutoGrowHeight, renderedMaxAutoGrowHeightRef.current)) {
                         return;
                     }
 
