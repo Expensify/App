@@ -2,6 +2,7 @@ import Button from '@components/Button';
 import ButtonWithDropdownMenu from '@components/ButtonWithDropdownMenu';
 import type {DomainMemberBulkActionType, DropdownOption} from '@components/ButtonWithDropdownMenu/types';
 import FeatureList from '@components/FeatureList';
+import FullscreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
@@ -48,7 +49,14 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
-import {domainNameSelector, domainValidatedSelector, memberAccountIDsSelector, memberPendingActionSelector, selectSecurityGroupForAccount} from '@selectors/Domain';
+import {
+    domainIsLoadingMembersSelector,
+    domainNameSelector,
+    domainValidatedSelector,
+    memberAccountIDsSelector,
+    memberPendingActionSelector,
+    selectSecurityGroupForAccount,
+} from '@selectors/Domain';
 import React, {useState} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
@@ -101,6 +109,9 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
     ];
     const [personalDetails] = usePersonalDetailsByIDs(personalDetailsAccountIDs);
 
+    // Merge-request account details arrive in the OpenDomainPage response, so block the page on that read instead of flashing "Hidden".
+    const [isLoadingMembers] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {selector: domainIsLoadingMembersSelector});
+
     const {filterConfig, isItemInFilter, shouldShowGroupFilter, shouldShowGroupColumn, groups} = useDomainGroupFilter(domainAccountID);
 
     useClearSelectedDomainMembersOnMoveComplete(clearSelectedMembers);
@@ -110,6 +121,14 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         onClearSelection: clearSelectedMembers,
         onNavigationCallBack: () => Navigation.goBack(),
     });
+
+    // Account details land with the OpenDomainPage response, so block the page until every request has its source details rather than flashing "Hidden". Gated behind the merge-accounts beta.
+    const hasRequestMissingDetails = Object.values(mergeRequestsToReview ?? {}).some((request) => !!request && !personalDetails?.[request.sourceAccountID]);
+    const isLoadingMergeRequests = canUseMergeDomainAccounts && isLoadingMembers && hasRequestMissingDetails;
+
+    if (isLoadingMergeRequests) {
+        return <FullscreenLoadingIndicator />;
+    }
 
     const mergeRequests: DomainMembersMergeRequestRowData[] = Object.values(mergeRequestsToReview ?? {})
         .filter((request): request is NonNullable<typeof request> => !!request)
