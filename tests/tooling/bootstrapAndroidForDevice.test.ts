@@ -79,7 +79,6 @@ describe('bootstrapAndroidForDevice', () => {
     });
 
     test('uses local debug signing and disables R8 for release builds', () => {
-        // Given the release build type of the Mobile-Expensify Kotlin DSL build script
         const buildGradle = `
             defaultConfig {
                 applicationId = "org.me.mobiexpensifyg"
@@ -92,20 +91,15 @@ describe('bootstrapAndroidForDevice', () => {
                 }
             }`;
 
-        // When it is patched for a side-by-side install
         const patched = patchAndroidBuildGradle(buildGradle, 'com.example.expensify.branch');
-
-        // Then it uses debug signing without R8 in Kotlin DSL syntax, so Gradle can still compile the script
         expect(patched).toContain('applicationId = "com.example.expensify.branch"');
         expect(patched).toContain('signingConfig = signingConfigs.getByName("debug")');
         expect(patched).toContain('isMinifyEnabled = false');
         expect(patched).toContain('// proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")');
-        // Then a second run changes nothing, so the script can be rerun on an already patched checkout
         expect(patchAndroidBuildGradle(patched, 'com.example.expensify.branch')).toBe(patched);
     });
 
     test('only patches the selected release-derived Android build types', () => {
-        // Given an adhoc build type that inherits the release one
         const buildGradle = `
             defaultConfig {
                 applicationId = "org.me.mobiexpensifyg"
@@ -121,10 +115,7 @@ describe('bootstrapAndroidForDevice', () => {
                 }
             }`;
 
-        // When only adhoc is selected
         const patched = patchAndroidBuildGradle(buildGradle, 'com.example.expensify.branch', ['adhoc']);
-
-        // Then release keeps its settings, and adhoc overrides the inherited ones right after initWith so the overrides win
         expect(patched).toContain('applicationId = "com.example.expensify.branch"');
         expect(patched).toContain('signingConfig = signingConfigs.getByName("release")');
         expect(patched).toContain('isMinifyEnabled = true');
