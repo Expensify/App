@@ -331,7 +331,7 @@ function MoneyRequestReportTransactionList({
     const columnEditing = useReportColumnEditing(report.reportID, columnsToShow);
 
     // A medium window lays the rows out as cards unless the table already scrolls, so only a wide one resizes.
-    const isColumnResizingEnabled = !isEmptyTransactions && !shouldUseNarrowLayout && !isMediumScreenWidth && canMeasureText() && isBetaEnabled(CONST.BETAS.RESIZABLE_TABLE_COLUMNS);
+    const isColumnResizingEnabled = !isEmptyTransactions && !shouldUseNarrowLayout && !isMediumScreenWidth && canMeasureText();
 
     useCopySelectionEvent();
     useMoneyRequestReportActiveTransactionIDs(visualOrderTransactionIDs, report?.reportID);
