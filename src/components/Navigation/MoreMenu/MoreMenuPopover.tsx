@@ -5,11 +5,9 @@
  */
 import FloatingButtonGlass, {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 import FocusableMenuItem from '@components/FocusableMenuItem';
-import IconWithStatusIndicator from '@components/Navigation/IconWithStatusIndicator';
 import getTabAccessibilityLabel from '@components/Navigation/NavigationTabBar/getTabAccessibilityLabel';
 import getTabIconFill from '@components/Navigation/NavigationTabBar/getTabIconFill';
 import useInsightsTabNavigation from '@components/Navigation/NavigationTabBar/useInsightsTabNavigation';
-import StatusIndicator from '@components/Navigation/StatusIndicator';
 import {PressableWithoutFeedback} from '@components/Pressable';
 
 import useArrowKeyFocusManager from '@hooks/useArrowKeyFocusManager';
@@ -54,6 +52,7 @@ import React, {useEffect, useState} from 'react';
 import {BackHandler, Animated as NativeDrivenAnimated, StyleSheet, View} from 'react-native';
 
 import {getMoreMenuCardMotionStyles, startMoreMenuCardEntry} from './moreMenuCardMotion';
+import MoreMenuItemIcon from './MoreMenuItemIcon';
 
 type MoreMenuPopoverProps = {
     isVisible: boolean;
@@ -223,20 +222,14 @@ function MoreMenuPopover({isVisible, onClose, visibility, focusedTabRouteName}: 
                                     onFocus={() => setFocusedIndex(index)}
                                     // The icon is drawn by the row itself, with the dot the bar draws on its tab and the bar's selected color.
                                     leftComponent={
-                                        <IconWithStatusIndicator
+                                        <MoreMenuItemIcon
+                                            itemID={item.id}
                                             src={icons[item.iconName]}
                                             fill={getTabIconFill(item.isActive, isPressed, theme)}
-                                            size={variables.iconSizeNormal}
-                                        >
-                                            {!!indicatorColor && (
-                                                <StatusIndicator
-                                                    color={indicatorColor}
-                                                    borderColor={getMoreMenuRowBackgroundColor(item.isActive, isPressed, theme)}
-                                                    shouldHideStroke={isFloatingButtonGlassAvailable}
-                                                    testID={`MoreMenuItemStatusIndicator-${item.id}`}
-                                                />
-                                            )}
-                                        </IconWithStatusIndicator>
+                                            indicatorColor={indicatorColor}
+                                            backgroundColor={getMoreMenuRowBackgroundColor(item.isActive, isPressed, theme)}
+                                            testID={`MoreMenuItemStatusIndicator-${item.id}`}
+                                        />
                                     }
                                     innerContainerStyle={styles.alignItemsCenter}
                                     wrapperStyle={[

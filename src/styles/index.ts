@@ -6977,14 +6977,6 @@ const staticStyles = (theme: ThemeColors) =>
             width: 12,
             zIndex: 10,
         },
-        // Keeps the dot where the fill of navigationTabBarStatusIndicator sits inside its stroke.
-        navigationTabBarStatusIndicatorWithoutStroke: {
-            borderWidth: 0,
-            right: 0,
-            top: -1,
-            height: 8,
-            width: 8,
-        },
         modalStackNavigatorContainer: toViewStyle({
             height: '100%',
             right: 0,

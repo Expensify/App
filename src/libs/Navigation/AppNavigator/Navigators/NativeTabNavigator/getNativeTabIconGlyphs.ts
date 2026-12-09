@@ -48,3 +48,4 @@ function getNativeTabIconGlyphs(routeName: NativeTabRouteName, moreTabItemID: Mo
 }
 
 export default getNativeTabIconGlyphs;
+export {MORE_TAB_ITEM_GLYPH_NAMES};

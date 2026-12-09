@@ -13,25 +13,17 @@ type StatusIndicatorProps = {
     /** The dot's stroke reads as a gap cut out of what is behind the icon, so it takes that background. Defaults to the bar's. */
     borderColor?: ColorValue;
 
-    /** Over a see-through background no color can draw the gap, so the dot is drawn without its stroke. */
-    shouldHideStroke?: boolean;
-
     testID?: string;
 };
 
-function StatusIndicator({color, borderColor, shouldHideStroke = false, testID}: StatusIndicatorProps) {
+function StatusIndicator({color, borderColor, testID}: StatusIndicatorProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
 
     return (
         <View
             testID={testID}
-            style={[
-                styles.navigationTabBarStatusIndicator,
-                styles.statusIndicatorColor(color),
-                !!borderColor && StyleUtils.getBorderColorStyle(borderColor),
-                shouldHideStroke && styles.navigationTabBarStatusIndicatorWithoutStroke,
-            ]}
+            style={[styles.navigationTabBarStatusIndicator, styles.statusIndicatorColor(color), !!borderColor && StyleUtils.getBorderColorStyle(borderColor)]}
         />
     );
 }

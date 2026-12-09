@@ -344,5 +344,5 @@ function getTabBarIcon(layout: TabIconLayout, getParams: (isSelected: boolean) =
 }
 
 export default getTabBarIcon;
-export {getAccessoryWidth, getTabIconFrame};
+export {getAccessoryWidth, getTabIcon, getTabIconFrame};
 export type {TabIconLayout};
