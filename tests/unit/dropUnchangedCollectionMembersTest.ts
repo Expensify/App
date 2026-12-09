@@ -1,4 +1,4 @@
-import dropUnchangedCollectionMembers, {MIN_DELTA_SIZE_FOR_VALUE_CHECK} from '@libs/dropUnchangedCollectionMembers';
+import dropUnchangedCollectionMembers, {MIN_DELTA_SIZE_FOR_VALUE_CHECK} from '@libs/actions/OnyxDerived/dropUnchangedCollectionMembers';
 
 type Member = {name: string; nested: {amount: number}};
 

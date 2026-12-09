@@ -410,7 +410,8 @@ function BaseReportActionContextMenu({
     // eslint-disable-next-line @typescript-eslint/non-nullable-type-assertion-style
     const card = useGetExpensifyCardFromReportAction({reportAction: (reportAction ?? null) as ReportAction, policyID});
 
-    const bottomSafeAreaPaddingStyle = useBottomSafeSafeAreaPaddingStyle({addBottomSafeAreaPadding: enableEdgeToEdgeBottomSafeAreaPadding, style: wrapperStyle});
+    // The popover is bottom docked only on small screens. Elsewhere it floats next to its anchor, away from the bottom edge.
+    const bottomSafeAreaPaddingStyle = useBottomSafeSafeAreaPaddingStyle({addBottomSafeAreaPadding: enableEdgeToEdgeBottomSafeAreaPadding && isSmallScreenWidth, style: wrapperStyle});
 
     const reportIDToName = useReportIDToNameMap();
     const accountIDToName = useAccountIDToNameMap();

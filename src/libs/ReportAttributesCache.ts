@@ -19,7 +19,7 @@ import OnyxKeys from 'react-native-onyx/dist/OnyxKeys';
 import type {ReportAttributesComputeContext, ReportAttributesDependencyValues} from './computeReportAttributes';
 
 import computeReportAttributes, {REPORT_ATTRIBUTES_DEPENDENCIES, resetReportAttributesComputeState} from './computeReportAttributes';
-import dropUnchangedCollectionMembers from './dropUnchangedCollectionMembers';
+import dropUnchangedCollectionMembers from './actions/OnyxDerived/dropUnchangedCollectionMembers';
 import getCollectionDelta from './getCollectionDelta';
 import Log from './Log';
 
