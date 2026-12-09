@@ -184,21 +184,21 @@ function claimReadGateForDeferredWrite(): () => void {
     };
 }
 
-let requestSettled: Promise<void> | undefined;
-let resolveRequestSettled: (() => void) | undefined;
+let queueChanged: Promise<void> | undefined;
+let resolveQueueChanged: (() => void) | undefined;
 
-/** One shared wake-up for every waiter that re-checks the queue each time a write leaves it. */
-function whenRequestSettles(): Promise<void> {
-    requestSettled ??= new Promise<void>((resolve) => {
-        resolveRequestSettled = resolve;
+/** One shared wake-up for every waiter that re-checks the queue: a request settles, a conflict check edits the queue, or the queue unpauses or resets. */
+function whenQueueChanges(): Promise<void> {
+    queueChanged ??= new Promise<void>((resolve) => {
+        resolveQueueChanged = resolve;
     });
-    return requestSettled;
+    return queueChanged;
 }
 
-function notifyRequestSettled() {
-    resolveRequestSettled?.();
-    resolveRequestSettled = undefined;
-    requestSettled = undefined;
+function notifyQueueChanged() {
+    resolveQueueChanged?.();
+    resolveQueueChanged = undefined;
+    queueChanged = undefined;
 }
 
 let isSequentialQueueRunning = false;
@@ -390,7 +390,7 @@ function getQueueFlushedData() {
  */
 function process(): Promise<void> {
     // Runs again after every request leaves the queue, whether it succeeded, failed or was rolled back.
-    notifyRequestSettled();
+    notifyQueueChanged();
 
     // A sleeping retry always wakes up back into process(), so these two guards are where the throttle
     // stops. One throttle serves every command, so shed this run's retry count and backoff here rather
@@ -814,7 +814,7 @@ function unpause() {
     clearPauseWatchdog();
 
     // A waiter held only by the pause can go now, without waiting for the request in flight.
-    notifyRequestSettled();
+    notifyQueueChanged();
 
     // If there are no persisted requests, we need to flush the Onyx updates queue
     if (numberOfPersistedRequests === 0 && !currentOngoingRequest) {
@@ -934,7 +934,7 @@ async function push<TKey extends OnyxKey>(newRequest: OnyxRequest<TKey>): Promis
         // don't try to serialize a function.
         // eslint-disable-next-line no-param-reassign
         delete newRequest.checkAndFixConflictingRequest;
-        persistencePromise = handleConflictActions(conflictAction, newRequest);
+        persistencePromise = handleConflictActions(conflictAction, newRequest).then(notifyQueueChanged);
     } else {
         persistencePromise = savePersistedRequest(newRequest);
     }
@@ -1030,7 +1030,7 @@ async function waitForSkippableWrites(canSkipWrite: (command: string) => boolean
     // Going offline does not end the request in flight, so only the queue itself ends this wait, as it ends waitForIdle().
     while (isReadyPromisePending && hasWriteToWaitFor(canSkipWrite)) {
         // eslint-disable-next-line no-await-in-loop
-        await Promise.race([isReadyPromise, whenRequestSettles()]);
+        await Promise.race([isReadyPromise, whenQueueChanges()]);
         // A write deferred during this wait claims the gate again.
         // eslint-disable-next-line no-await-in-loop
         await waitForDeferredWrites();
@@ -1064,7 +1064,7 @@ function resetQueue(): void {
     unsubscribePendingNetworkStateChange?.();
     unsubscribePendingNetworkStateChange = undefined;
     pendingNetworkStateChange = undefined;
-    notifyRequestSettled();
+    notifyQueueChanged();
 }
 
 export {
@@ -1082,7 +1082,7 @@ export {
     waitForIdle,
     isReadGateClosed,
     waitForSkippableWrites,
-    whenRequestSettles,
+    whenQueueChanges,
     getQueueFlushedData,
     saveQueueFlushedData,
     clearQueueFlushedData,

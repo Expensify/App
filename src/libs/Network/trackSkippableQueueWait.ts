@@ -1,6 +1,6 @@
 import {getAllIncludingOngoing} from '@libs/actions/PersistedRequests';
 
-import {isReadGateClosed, waitForSkippableWrites, whenRequestSettles} from './SequentialQueue';
+import {isReadGateClosed, waitForSkippableWrites, whenQueueChanges} from './SequentialQueue';
 
 type SkippableQueueWait = {
     /** Every command that was on the write queue while the READ waited, sorted and without repeats. */
@@ -36,7 +36,7 @@ function trackSkippableQueueWait(canSkipWrite: (command: string) => boolean): {f
     const collectCommands = async () => {
         while (!isFinished) {
             // eslint-disable-next-line no-await-in-loop
-            await Promise.race([whenRequestSettles(), finished]);
+            await Promise.race([whenQueueChanges(), finished]);
             if (!isFinished) {
                 addQueuedCommands();
             }

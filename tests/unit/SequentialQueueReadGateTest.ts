@@ -317,6 +317,31 @@ describe('SequentialQueue.waitForSkippableWrites', () => {
         expect(SequentialQueue.isRunning()).toBe(true);
     });
 
+    it('stops waiting when a conflicting request removes the blocking write from the queue', async () => {
+        // Given a skippable write in flight with a blocking write queued behind it
+        mockFetch.pause();
+        SequentialQueue.push(skippableWrite);
+        await waitForBatchedUpdates();
+        SequentialQueue.push(blockingWrite);
+        await waitForBatchedUpdates();
+        const skippable = trackSkippableWrites();
+        await waitForBatchedUpdates();
+        expect(skippable.hasResolved).toBe(false);
+
+        // When a new request's conflict check deletes the blocking write without taking its place
+        SequentialQueue.push({
+            ...request,
+            checkAndFixConflictingRequest: (persistedRequests) => ({
+                conflictAction: {type: 'delete', indices: [persistedRequests.findIndex((persistedRequest) => persistedRequest.command === blockingWrite.command)]},
+            }),
+        });
+        await waitForBatchedUpdates();
+
+        // Then the READ stops waiting, while the skippable write is still in flight
+        expect(skippable.hasResolved).toBe(true);
+        expect(SequentialQueue.isRunning()).toBe(true);
+    });
+
     it('waits while the queue is paused, even with only skippable writes on it', async () => {
         // Given a paused queue holding a skippable write
         mockFetch.pause();
