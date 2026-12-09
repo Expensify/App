@@ -27,7 +27,7 @@ import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {getCurrentAddress, getStreetLines} from '@libs/PersonalDetailsUtils';
 import {doesContainReservedWord, getAgeRequirementError, getCountryZipRegexDetails, isRequiredFulfilled, isValidDisplayName, isValidPhoneNumber} from '@libs/ValidationUtils';
 
-import {formSpacingStyles} from '@styles/formSpacing';
+import formSpacingStyles from '@styles/formSpacing';
 
 import CONST from '@src/CONST';
 import type {Country} from '@src/CONST';

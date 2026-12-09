@@ -2,7 +2,7 @@
  * Lays out a group of form fields with the shared field gap from `formSpacing`, so fields don't set their own vertical
  * margins. The gap applies between every rendered child, so render fields directly and avoid empty wrapper views.
  */
-import {formSpacingStyles} from '@styles/formSpacing';
+import formSpacingStyles from '@styles/formSpacing';
 
 import type {ReactNode} from 'react';
 import type {StyleProp, ViewStyle} from 'react-native';

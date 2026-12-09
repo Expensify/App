@@ -17,7 +17,7 @@ import {isRequiredFulfilled} from '@libs/ValidationUtils';
 
 import type {CountryZipRegex, CustomSubPageProps} from '@pages/MissingPersonalDetails/types';
 
-import {formSpacingStyles} from '@styles/formSpacing';
+import formSpacingStyles from '@styles/formSpacing';
 
 import CONST from '@src/CONST';
 import type {Country} from '@src/CONST';

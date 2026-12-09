@@ -42,4 +42,4 @@ const formSpacingStyles = {
     progressBar: {marginBottom: formSpacing.progressBarToTitleGap},
 } as const;
 
-export {formSpacingStyles};
+export default formSpacingStyles;
