@@ -1165,18 +1165,6 @@ const translations: TranslationDeepObject<typeof en> = {
             reportMarkedAsDone: '报表已标记为完成',
             allReportsMarkedAsDone: '你已将所有报销报告标记为完成，干得不错。',
         },
-        suggestedSection: {
-            title: '建议',
-            addToWallet: {title: '您尚未将 Expensify 卡添加到手机钱包。', subtitle: '添加后轻触即可付款。', cta: '添加到钱包'},
-            downloadApp: {
-                title: '您已在网页端添加了超过 5 张收据。',
-                subtitle: '下载 Expensify 应用，随时随地扫描收据并审批报告。',
-                memberSubtitle: '下载 Expensify 应用，随时随地扫描收据。',
-                cta: '获取应用',
-            },
-            addDisplayName: {title: '您尚未添加显示名称。', subtitle: '添加一个显示名称，让同事一眼就能认出您。', cta: '添加名称'},
-            connectCard: {title: '您已为不可报销费用添加了超过 5 张收据。', subtitle: '关联您的卡，无需再手动标记这些费用。', cta: '关联卡片'},
-        },
         upcomingTravel: '即将出行',
         upcomingTravelSection: {
             flightTo: ({destination}: {destination: string}) => `飞往 ${destination} 的航班`,

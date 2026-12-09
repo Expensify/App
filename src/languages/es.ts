@@ -1250,22 +1250,6 @@ const translations: TranslationDeepObject<typeof en> = {
             downloadApp: 'Descarga la app',
             downloadAppSubText: 'Escanea recibos, envía gastos y aprueba informes donde estés.',
         },
-        suggestedSection: {
-            title: 'Sugerencias',
-            addToWallet: {title: 'Aún no has añadido tu Tarjeta Expensify a la billetera de tu teléfono.', subtitle: 'Añádela para pagar con un toque.', cta: 'Añadir a la billetera'},
-            downloadApp: {
-                title: 'Has añadido más de 5 recibos en la web.',
-                subtitle: 'Descarga la app de Expensify para escanear recibos y aprobar informes desde cualquier lugar.',
-                memberSubtitle: 'Descarga la app de Expensify para escanear recibos desde cualquier lugar.',
-                cta: 'Descargar la app',
-            },
-            addDisplayName: {title: 'Aún no has añadido un nombre para mostrar.', subtitle: 'Añade uno para que tus compañeros te reconozcan de un vistazo.', cta: 'Añadir nombre'},
-            connectCard: {
-                title: 'Has añadido más de 5 recibos de gastos no reembolsables.',
-                subtitle: 'Conecta tu tarjeta para dejar de marcar esos gastos a mano.',
-                cta: 'Conectar tarjeta',
-            },
-        },
         upcomingTravel: 'Próximos viajes',
         upcomingTravelSection: {
             flightTo: ({destination}: {destination: string}) => `Vuelo a ${destination}`,

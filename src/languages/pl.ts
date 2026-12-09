@@ -1227,18 +1227,6 @@ const translations: TranslationDeepObject<typeof en> = {
             reportMarkedAsDone: 'Raport oznaczony jako ukończony',
             allReportsMarkedAsDone: 'Oznaczyłeś wszystkie swoje raporty jako ukończone, dobra robota.',
         },
-        suggestedSection: {
-            title: 'Sugerowane',
-            addToWallet: {title: 'Nie dodano jeszcze Karty Expensify do portfela w telefonie.', subtitle: 'Dodaj ją, aby płacić jednym dotknięciem.', cta: 'Dodaj do portfela'},
-            downloadApp: {
-                title: 'Dodano ponad 5 paragonów w przeglądarce.',
-                subtitle: 'Pobierz aplikację Expensify, aby skanować paragony i zatwierdzać raporty w drodze.',
-                memberSubtitle: 'Pobierz aplikację Expensify, aby skanować paragony w drodze.',
-                cta: 'Pobierz aplikację',
-            },
-            addDisplayName: {title: 'Nie dodano jeszcze nazwy wyświetlanej.', subtitle: 'Dodaj ją, aby współpracownicy od razu cię rozpoznawali.', cta: 'Dodaj nazwę'},
-            connectCard: {title: 'Dodano ponad 5 paragonów do wydatków bez zwrotu kosztów.', subtitle: 'Połącz kartę, aby nie oznaczać tych wydatków ręcznie.', cta: 'Połącz kartę'},
-        },
         upcomingTravel: 'Nadchodząca podróż',
         upcomingTravelSection: {
             flightTo: ({destination}: {destination: string}) => `Lot do ${destination}`,
