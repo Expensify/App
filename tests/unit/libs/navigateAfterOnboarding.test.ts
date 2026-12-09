@@ -1,6 +1,6 @@
 import SidePanelActions from '@libs/actions/SidePanel';
 import {setOnboardingRHPVariant} from '@libs/actions/Welcome';
-import {navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue} from '@libs/navigateAfterOnboarding';
+import {navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue, setDeepLinkToOpenAfterOnboarding} from '@libs/navigateAfterOnboarding';
 import Navigation from '@libs/Navigation/Navigation';
 
 import ROUTES from '@src/ROUTES';
@@ -69,5 +69,18 @@ describe('navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue', () => {
         // Then they go to the Concierge route, which finds or creates the Concierge DM
         expect(navigationMock.navigate).toHaveBeenCalledTimes(1);
         expect(navigationMock.navigate).toHaveBeenCalledWith(ROUTES.CONCIERGE);
+    });
+
+    it('opens a parked deep link instead of the Concierge DM', () => {
+        // Given a route the user asked for before signing up, parked while onboarding owned the screen
+        const openDeepLink = jest.fn(() => true);
+        setDeepLinkToOpenAfterOnboarding(openDeepLink);
+
+        // When a Submit workspace user is navigated after onboarding
+        navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue('test-policy-id', 'concierge-report-id');
+
+        // Then the parked deep link opens and the Concierge landing is skipped, because the user's own destination wins
+        expect(openDeepLink).toHaveBeenCalledTimes(1);
+        expect(navigationMock.navigate).not.toHaveBeenCalled();
     });
 });
