@@ -60,6 +60,12 @@ type SearchPageFooterProps = {
     /** Whether the footer total is currently refreshing */
     isTotalLoading: boolean;
 
+    /**
+     * How many groups are selected, shown instead of the count and the total when neither can be known. Where one expense can sit in several groups,
+     * the groups' own figures can't be added up, and offline or after a failed request there is no answer for them either.
+     */
+    selectedGroupCount?: number;
+
     /** Function to call when the footer currency changes */
     onCurrencyChange: (currency: string) => void;
 
@@ -80,6 +86,7 @@ function SearchPageFooter({
     currency,
     defaultCurrency,
     isTotalLoading,
+    selectedGroupCount,
     onCurrencyChange,
     onCountChange,
     onTotalChange,
@@ -152,12 +159,14 @@ function SearchPageFooter({
     const totalLabel =
         totalType && totalType !== CONST.SEARCH.FOOTER_TOTAL.TOTAL ? getFooterTotalItems(translate).find((item) => item.value === totalType)?.text : translate('common.totalSpend');
 
-    const hasTotal = typeof total === 'number';
+    // A total still loading keeps its row, so the skeleton stands in for it
+    const hasTotal = selectedGroupCount === undefined && (typeof total === 'number' || isTotalLoading);
     const totalDisplayValue = convertToDisplayString(total, currency);
 
     // The whole footer is one control now, so its label has to carry both figures: the text inside a labelled button is
     // not read out on its own.
-    const footerAccessibilityLabel = [`${countLabel}: ${count ?? ''}`, hasTotal ? `${totalLabel}: ${totalDisplayValue}` : undefined].filter(Boolean).join(', ');
+    const selectedGroupsLabel = selectedGroupCount === undefined ? undefined : translate('search.groupsSelected', {count: selectedGroupCount});
+    const footerAccessibilityLabel = selectedGroupsLabel ?? [`${countLabel}: ${count ?? ''}`, hasTotal ? `${totalLabel}: ${totalDisplayValue}` : undefined].filter(Boolean).join(', ');
 
     // Rendered inside the last group, so it wraps along with the total and stays visible.
     const arrow = (
@@ -176,19 +185,25 @@ function SearchPageFooter({
             sentryLabel={CONST.SENTRY_LABEL.SEARCH.FOOTER_BUTTON}
             ref={props.ref}
             accessibilityLabel={footerAccessibilityLabel}
-            style={styles.flexShrink1}
-            innerStyles={[styles.bgTransparent, styles.mnh0, styles.ph0, styles.pv0, styles.flexShrink1]}
+            style={[styles.flexShrink1, shouldUseNarrowLayout && styles.flexGrow1]}
+            innerStyles={[styles.bgTransparent, styles.mnh0, styles.ph0, styles.pv0, styles.flexShrink1, shouldUseNarrowLayout && [styles.flexGrow1, styles.justifyContentStart]]}
             size={CONST.BUTTON_SIZE.SMALL}
             hoverStyles={styles.bgTransparent}
             onPress={props.onPress}
             onFocus={() => setIsFooterButtonFocused(true)}
             onBlur={() => setIsFooterButtonFocused(false)}
         >
-            <View style={[styles.flexRow, styles.flexWrap, styles.alignItemsCenter, styles.flexShrink1, styles.columnGap3, styles.rowGap1]}>
+            <View style={[styles.flexRow, styles.flexWrap, styles.alignItemsCenter, styles.flexShrink1, styles.columnGap3, styles.rowGap1, shouldUseNarrowLayout && styles.flexGrow1]}>
                 <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap1]}>
-                    <Text style={[styles.textLabelSupporting, styles.pointerEventsNone]}>{`${countLabel}:`}</Text>
-                    {/* The count never loads: both counts come back on every search, so it holds still while the total reloads. */}
-                    <Text style={[valueTextStyle, styles.pointerEventsNone]}>{count}</Text>
+                    {selectedGroupsLabel ? (
+                        <Text style={[valueTextStyle, styles.pointerEventsNone]}>{selectedGroupsLabel}</Text>
+                    ) : (
+                        <>
+                            <Text style={[styles.textLabelSupporting, styles.pointerEventsNone]}>{`${countLabel}:`}</Text>
+                            {/* The count never loads: both counts come back on every search, so it holds still while the total reloads. */}
+                            <Text style={[valueTextStyle, styles.pointerEventsNone]}>{count}</Text>
+                        </>
+                    )}
                     {!hasTotal && arrow}
                 </View>
                 {hasTotal && (
@@ -235,8 +250,9 @@ function SearchPageFooter({
             ]}
         >
             <View style={[shouldUseNarrowLayout ? styles.justifyContentStart : styles.justifyContentEnd, styles.flexRow, styles.alignItemsCenter]}>
+                {/* On narrow layouts the trigger fills the row, so its figures wrap against the row's width instead of flipping between one and two lines as the footer moves with the keyboard. */}
                 <FilterPopupButton
-                    wrapperStyle={styles.flexShrink1}
+                    wrapperStyle={[styles.flexShrink1, shouldUseNarrowLayout && styles.flexGrow1]}
                     PopoverComponent={renderFooterPopup}
                     renderButton={footerButton}
                     popoverAnchorAlignment={{
