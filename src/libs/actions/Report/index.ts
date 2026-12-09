@@ -8525,11 +8525,15 @@ function convertIOUReportToExpenseReport(
         }
     }
 
+    // Search can load only some of a report's expenses, while its cached total counts all of them.
+    const isEveryTransactionLoaded = iouReport.transactionCount !== undefined && reportTransactions.length >= iouReport.transactionCount;
     // Auth moves the report to the workspace currency and totals the repriced expenses in it. Converting the other expenses needs
     // exchange rates only Auth has, so the report keeps its currency and total until Auth responds unless every expense is already in the workspace currency.
-    const isEveryExpenseInWorkspaceCurrency = updatedTransactions.length > 0 && updatedTransactions.every((transaction) => getCurrency(transaction) === policy.outputCurrency);
+    const isEveryExpenseInWorkspaceCurrency =
+        isEveryTransactionLoaded && updatedTransactions.length > 0 && updatedTransactions.every((transaction) => getCurrency(transaction) === policy.outputCurrency);
     const reportCurrency = isEveryExpenseInWorkspaceCurrency ? policy.outputCurrency : iouReport.currency;
-    if (reportCurrency && (reportCurrency !== iouReport.currency || hasRepricedTransaction)) {
+    const isReportCurrencyChanged = reportCurrency !== iouReport.currency;
+    if (reportCurrency && (isReportCurrencyChanged || hasRepricedTransaction)) {
         Object.assign(expenseReport, {
             currency: reportCurrency,
             ...getPolicyChangeReportTotals({
@@ -8538,6 +8542,7 @@ function convertIOUReportToExpenseReport(
                 updatedTransactions,
                 sourceCurrency: iouReport.currency,
                 destinationCurrency: reportCurrency,
+                isEveryTransactionLoaded,
             }),
         });
     }
@@ -8837,12 +8842,15 @@ function getPolicyChangeReportTotals({
     updatedTransactions,
     sourceCurrency,
     destinationCurrency,
+    isEveryTransactionLoaded = true,
 }: {
     report: ReportTotals;
     originalTransactions: Transaction[];
     updatedTransactions: Transaction[];
     sourceCurrency: string | undefined;
     destinationCurrency: string;
+    /** Whether the transactions are all of the report's, so its totals can be rebuilt from them */
+    isEveryTransactionLoaded?: boolean;
 }): ReportTotals {
     const isReportCurrencyUnchanged = sourceCurrency === destinationCurrency;
     const getReportCurrencyAmount = (transaction: Transaction, canUseConversion: boolean): number | undefined => {
@@ -8859,9 +8867,9 @@ function getPolicyChangeReportTotals({
         const isPriceUnchanged = !hasPolicyChangePriceChanged(originalTransaction, transaction);
         return getReportCurrencyAmount(transaction, isReportCurrencyUnchanged && isPriceUnchanged) === undefined;
     });
-    // Unknown FX may already be included in cached totals, or excluded for an expense added offline.
+    // Unknown FX may already be included in cached totals, or excluded for an expense added offline, and expenses that aren't loaded are only in cached totals.
     // Apply only known differences to that baseline and leave absent subtotals unknown.
-    const shouldAdjustCachedTotals = isReportCurrencyUnchanged && hasUnvaluedTransaction;
+    const shouldAdjustCachedTotals = isReportCurrencyUnchanged && (hasUnvaluedTransaction || !isEveryTransactionLoaded);
     let newTotals: ReportTotals = shouldAdjustCachedTotals
         ? {
               total: report.total,
