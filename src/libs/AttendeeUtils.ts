@@ -38,15 +38,12 @@ function normalizeAttendees(attendees: Attendee[] | undefined): Attendee[] {
  * Onyx may deserialize arrays as plain objects, so both shapes are handled.
  */
 function convertAttendeesToArray(rawAttendees: unknown): Attendee[] {
-    let attendees: unknown[] = [];
-    if (Array.isArray(rawAttendees)) {
-        attendees = rawAttendees;
-    } else if (rawAttendees && typeof rawAttendees === 'object') {
-        attendees = Object.values(rawAttendees);
+    if (!rawAttendees || typeof rawAttendees !== 'object') {
+        return [];
     }
     // Attendees are stored without a runtime shape check, and checking each one here would copy or drop entries that callers read today.
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-    return attendees as Attendee[];
+    return (Array.isArray(rawAttendees) ? rawAttendees : Object.values(rawAttendees)) as Attendee[];
 }
 
 /**

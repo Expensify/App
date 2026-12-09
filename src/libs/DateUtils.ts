@@ -7,7 +7,6 @@ import type Locale from '@src/types/onyx/Locale';
 import type {SelectedTimezone, Timezone} from '@src/types/onyx/PersonalDetails';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
-import type {FormatOptionsWithTZ} from 'date-fns-tz';
 import type {ValueOf} from 'type-fest';
 
 import {
@@ -53,6 +52,7 @@ import {setCurrentDate} from './actions/CurrentDate';
 import {translate as translateLocalize} from './Localize';
 import Log from './Log';
 import memoize from './memoize';
+import {hasKey} from './ObjectUtils';
 
 type CustomStatusTypes = ValueOf<typeof CONST.CUSTOM_STATUS_TYPES>;
 
@@ -1364,13 +1364,14 @@ function formatToLongDate(date: Date, dateFnsLocale: DateFnsLocale | undefined):
  */
 const formatToReadableString = (date: string, dateFnsLocale: DateFnsLocale | undefined): string => formatToLongDate(parse(date, CONST.DATE.FNS_FORMAT_STRING, new Date()), dateFnsLocale);
 
-const formatInTimeZoneWithFallback = (date: Date | string | number, timeZone: SelectedTimezone, formatStr: string, options?: FormatOptionsWithTZ): string => {
+const formatInTimeZoneWithFallback: typeof formatInTimeZone = (date, timeZone, formatStr, options?) => {
     try {
         return formatInTimeZone(date, timeZone, formatStr, options);
         // On macOs and iOS devices some platform use deprecated old timezone values which results in invalid time string error.
         // Try with backward timezone values on error.
     } catch {
-        return formatInTimeZone(date, timezoneNewToBackwardMap[timeZone], formatStr, options);
+        // With no older name for the zone, an empty zone formats in UTC, as the missing lookup result did before
+        return formatInTimeZone(date, hasKey(timezoneNewToBackwardMap, timeZone) ? timezoneNewToBackwardMap[timeZone] : '', formatStr, options);
     }
 };
 

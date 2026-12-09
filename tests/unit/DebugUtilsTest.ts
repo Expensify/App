@@ -581,7 +581,7 @@ describe('DebugUtils', () => {
                         // Then it fails like any other value that is not an object, so the Debug page can show the expected type
                         expect(() => {
                             DebugUtils.validateObject(collection, {foo: 'string'}, 'string');
-                        }).toThrow(new SyntaxError('debug.invalidValue'));
+                        }).toThrow('debug.invalidValue');
                     });
 
                     describe('collection value type is not valid', () => {
@@ -867,15 +867,26 @@ describe('DebugUtils', () => {
             }).toThrow(new SyntaxError('debug.missingProperty', {cause: {propertyName: 'reportActionID'}}));
         });
 
-        it('throws SyntaxError when a required property is empty', () => {
+        it('throws SyntaxError naming a required property that is empty', () => {
             // Given a report action whose required created date is empty, which used to fail with a TypeError because that error has no expected values
             const draftReportAction = DebugUtils.onyxDataToString({...MOCK_REPORT_ACTION, created: ''});
 
             // When it is validated
-            // Then it is reported as an invalid property, like the other property errors
+            // Then the empty required property is reported as missing
             expect(() => {
                 DebugUtils.validateReportActionJSON(draftReportAction);
-            }).toThrow(new SyntaxError('debug.invalidProperty'));
+            }).toThrow(new SyntaxError('debug.missingProperty', {cause: {propertyName: 'created'}}));
+        });
+
+        it('throws SyntaxError expecting JSON when an object property is plain text', () => {
+            // Given a report action whose receipt is text that is not JSON, which used to fail with a TypeError because JSON.parse gives no expected values
+            const draftReportAction = DebugUtils.onyxDataToString({...MOCK_REPORT_ACTION, receipt: 'not json'});
+
+            // When it is validated
+            // Then the receipt is reported as an invalid property that expects JSON
+            expect(() => {
+                DebugUtils.validateReportActionJSON(draftReportAction);
+            }).toThrow(new SyntaxError('debug.invalidProperty', {cause: {propertyName: 'receipt', expectedType: 'JSON'}}));
         });
 
         it('throws SyntaxError when property is missing', () => {

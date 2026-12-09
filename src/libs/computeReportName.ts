@@ -22,6 +22,7 @@ import {isBillReport} from './BillUtils';
 import {getForReportAction, getMovedReportID} from './ModifiedExpenseMessage';
 import createDynamicRoute from './Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import {getCurrentUserEmail} from './Network/NetworkStore';
+import {isRecord} from './ObjectUtils';
 import Parser from './Parser';
 import {getPersonalDetailsByID, temporaryGetDisplayNameOrDefault} from './PersonalDetailsUtils';
 import {getPolicyReimburserAccountID, wasPaidWithPolicyBankAccount} from './PolicyPaymentUtils';
@@ -149,7 +150,6 @@ import {buildReportNameFromParticipantNames, getGroupChatName, getInvoiceReportN
 import {
     formatReportLastMessageText,
     getDisplayNameForParticipant,
-    getInvoiceReceiverPolicyID,
     getMovedActionMessage,
     getMovedTransactionMessage,
     getPolicyChangeLogCopyMessage,
@@ -1083,7 +1083,8 @@ function computeReportName({
 
     if (isInvoiceReport(report)) {
         const chatReport = reports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.chatReportID}`];
-        const chatReceiverPolicyID = getInvoiceReceiverPolicyID(chatReport);
+        const chatReceiver: unknown = chatReport?.invoiceReceiver;
+        const chatReceiverPolicyID = isRecord(chatReceiver) && typeof chatReceiver.policyID === 'string' ? chatReceiver.policyID : undefined;
         const invoiceReceiverPolicy = chatReceiverPolicyID ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${chatReceiverPolicyID}`] : undefined;
         formattedName = getInvoiceReportName(
             report,
@@ -1098,7 +1099,8 @@ function computeReportName({
     }
 
     if (isInvoiceRoom(report)) {
-        const receiverPolicyID = getInvoiceReceiverPolicyID(report);
+        const receiver: unknown = report?.invoiceReceiver;
+        const receiverPolicyID = isRecord(receiver) && typeof receiver.policyID === 'string' ? receiver.policyID : undefined;
         const invoiceReceiverPolicy = receiverPolicyID ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${receiverPolicyID}`] : undefined;
         formattedName = getInvoicesChatName({
             report,

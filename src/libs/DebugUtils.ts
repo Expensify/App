@@ -251,7 +251,7 @@ function validateDate(value: string) {
 /**
  * Validates if a string is a valid representation of an enum value.
  */
-function validateConstantEnum(value: unknown, constEnum: Record<string, unknown>) {
+function validateConstantEnum(value: unknown, constEnum: ConstantEnum) {
     const enumValues = Object.values(constEnum).flatMap((val) => {
         if (val && typeof val === 'object') {
             return Object.values(val).map(String);
@@ -294,11 +294,12 @@ function validateArray<T extends 'string' | 'number' | 'boolean' | Record<string
     for (const element of array) {
         // Element is an object
         if (element && typeof element === 'object' && typeof arrayType === 'object') {
-            const expectedTypes: Record<string, unknown> = arrayType;
+            // A property type, or an enum value when the array holds enum values
+            const expectedTypes: Record<string, string | number | boolean | PropertyTypes | ConstantEnum> = arrayType;
             for (const [key, val] of Object.entries(element)) {
                 const expectedType = expectedTypes[key];
                 // Property is a constant enum, so we apply validateConstantEnum
-                if (isRecord(expectedType)) {
+                if (typeof expectedType === 'object' && !Array.isArray(expectedType)) {
                     validateConstantEnum(String(val), expectedType);
                     continue;
                 }
@@ -311,7 +312,7 @@ function validateArray<T extends 'string' | 'number' | 'boolean' | Record<string
                     continue;
                 }
                 // Property type is not one of the valid types
-                if (Array.isArray(expectedType) ? !expectedType.includes(typeof val) : typeof val !== expectedType) {
+                if (Array.isArray(expectedType) ? !expectedType.some((propertyType) => propertyType === typeof val) : typeof val !== expectedType) {
                     throw new ArrayError(arrayType);
                 }
             }
@@ -1537,6 +1538,25 @@ function validateTransactionViolationDraftProperty(key: string, value: string) {
 }
 
 /**
+ * Turns the error a property validator threw into the error shown for that property of the JSON
+ */
+function getInvalidPropertyError(propertyName: string, error: unknown): Error {
+    const cause = error instanceof Error && isRecord(error.cause) ? error.cause : undefined;
+    if (typeof cause?.expectedValues === 'string') {
+        return new SyntaxError('debug.invalidProperty', {cause: {propertyName, expectedType: cause.expectedValues}});
+    }
+    // A required property left empty fails without expected values, so it is shown as missing
+    if (error instanceof SyntaxError && error.message === 'debug.missingValue') {
+        return new SyntaxError('debug.missingProperty', {cause: {propertyName}});
+    }
+    // Text that is not valid JSON, given for an object or array property, fails in JSON.parse without expected values
+    if (error instanceof SyntaxError) {
+        return new SyntaxError('debug.invalidProperty', {cause: {propertyName, expectedType: 'JSON'}});
+    }
+    return error instanceof Error ? error : new Error(String(error));
+}
+
+/**
  * Validates if the ReportAction JSON that the user provided is of the expected type
  */
 function validateReportActionJSON(json: string) {
@@ -1559,9 +1579,7 @@ function validateReportActionJSON(json: string) {
             }
             validateReportActionDraftProperty(key, onyxDataToString(val));
         } catch (e) {
-            throw new SyntaxError('debug.invalidProperty', {
-                cause: {propertyName: key, expectedType: e instanceof Error && isRecord(e.cause) ? e.cause.expectedValues : undefined},
-            });
+            throw getInvalidPropertyError(key, e);
         }
     }
 }
@@ -1583,9 +1601,7 @@ function validateTransactionViolationJSON(json: string) {
         try {
             validateTransactionViolationDraftProperty(key, onyxDataToString(val));
         } catch (e) {
-            throw new SyntaxError('debug.invalidProperty', {
-                cause: {propertyName: key, expectedType: e instanceof Error && isRecord(e.cause) ? e.cause.expectedValues : undefined},
-            });
+            throw getInvalidPropertyError(key, e);
         }
     }
 }
