@@ -1012,7 +1012,7 @@ const ONYXKEYS = {
     /** Stores the user's report details columns preference */
     NVP_REPORT_DETAILS_COLUMNS: 'nvp_reportDetailsColumns',
 
-    /** Stores the user's chosen columns for the workspace tables that offer custom columns, keyed by table ID */
+    /** The user's custom columns for each workspace table, keyed by table ID */
     NVP_TABLE_COLUMNS: 'nvp_tableColumns',
 
     /** Dragged table column widths, keyed by `columnResizingID` then column key. Per device, since ideal widths depend on window size. */

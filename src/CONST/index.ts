@@ -11114,12 +11114,12 @@ const CONST = {
             MAX_FREE_TEXT_COLUMN_WIDTH: 180,
         },
 
-        /** The workspace tables whose columns each user can choose, as the `table` the column selection is saved under */
+        /** IDs that workspace tables save their custom columns under */
         WORKSPACE_CUSTOM_COLUMNS_TABLE_IDS: {
             MEMBERS: 'members',
         },
 
-        /** The workspace Members table's columns, in default display order */
+        /** Workspace Members table columns in their default order */
         WORKSPACE_MEMBERS_COLUMNS: {
             MEMBER: 'member',
             APPROVER: 'approver',

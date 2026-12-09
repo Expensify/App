@@ -65,12 +65,12 @@ type WorkspaceMembersTableProps = {
     canSelectMembers: boolean;
     selectedKeys: string[];
 
-    /** The columns the wide layout shows, in order. They also decide the Sort by options on every layout. */
+    /** Columns the wide layout shows. They also set the Sort by options on every layout. */
     visibleColumns: WorkspaceMembersColumn[];
 
     shouldUseOrdinalApproverLabel: boolean;
 
-    /** Opens the columns settings page, offered in the Display popup in the wide layout */
+    /** Opens the columns settings page */
     onEditColumns: () => void;
     onRowSelectionChange: (selectedRowKeys: string[]) => void;
     headerComponent?: React.ReactElement;
@@ -189,7 +189,6 @@ export default function WorkspaceMembersTable({
         },
     };
 
-    // The header follows the same ordered list as the rows, so each label stays above its cells
     const workspaceMembersColumns: Array<TableColumn<WorkspaceMembersTableColumnKey, WorkspaceMemberRowData>> = [
         ...visibleColumns.map((columnName) => columnDefinitions[columnName]),
         {

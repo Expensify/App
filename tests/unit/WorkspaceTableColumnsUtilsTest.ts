@@ -112,7 +112,7 @@ describe('TableColumnsUtils', () => {
             // When the user saves without the rate column
             const columnsToSave = getTableColumnsToSave(['status', 'name'], ['name', 'rate', 'status'], savedColumns, ['status', 'name', 'rate']);
 
-            // Then both unavailable columns follow the name column, in their saved order
+            // Then both unavailable columns keep their saved order after the name column
             expect(columnsToSave).toEqual(['status', 'name', 'tax', 'endDate']);
         });
     });

@@ -1,13 +1,10 @@
-/**
- * Helpers for the workspace tables whose columns each user can choose. They turn a table's columns and the user's saved
- * selection into the columns to show, and the user's pick into the list to save.
- */
+/** Helpers for workspace tables whose columns each user can choose */
 
 type VisibleTableColumnsParams<TColumn extends string> = {
-    /** The columns the workspace supports, in default order */
+    /** Columns the workspace supports in their default order */
     availableColumns: TColumn[];
 
-    /** The columns the table shows without a saved selection, in default order */
+    /** Columns the table shows when the user has saved none */
     defaultColumns: TColumn[];
 
     /** Columns that always show */
@@ -20,10 +17,7 @@ type VisibleTableColumnsParams<TColumn extends string> = {
     isWideLayout: boolean;
 };
 
-/**
- * Returns the columns to show, in display order. Saved columns the workspace doesn't support, or that the table doesn't
- * know, are skipped. A required column missing from the selection goes back to its default position.
- */
+/** Returns the columns to show. It skips saved columns the workspace doesn't support and puts a missing required column back at its default position. */
 function getVisibleTableColumns<TColumn extends string>({availableColumns, defaultColumns, requiredColumns, savedColumns, isWideLayout}: VisibleTableColumnsParams<TColumn>): TColumn[] {
     if (!isWideLayout || !savedColumns?.length) {
         return defaultColumns;
@@ -47,12 +41,11 @@ function getVisibleTableColumns<TColumn extends string>({availableColumns, defau
 }
 
 /**
- * Returns the list to save for the columns the user picked, or undefined when the pick matches what the table shows.
- * Saving an unchanged pick would pin columns that today come and go with the data, e.g. a custom field that shows once a
- * member has a value. The selection applies on every workspace, so saved columns this workspace doesn't offer are kept,
- * each right after the saved column it followed.
+ * Returns the columns to save, or undefined when the pick matches what the table shows. Saving an unchanged pick would
+ * stop default columns from following the data, such as a custom field that appears once a member has a value.
+ * Saved columns this workspace doesn't offer are kept for other workspaces, each after the column it followed.
  *
- * @param currentColumns - what the table shows, which the columns settings page opened with
+ * @param currentColumns - what the table shows
  */
 function getTableColumnsToSave(
     selectedColumns: readonly string[],

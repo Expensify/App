@@ -1,7 +1,4 @@
-/**
- * Which columns the workspace Members table offers and shows by default. The Members page and its columns settings page
- * both use these, so the settings page opens on exactly what the table shows.
- */
+/** Columns the workspace Members table offers and shows by default */
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
 import CONST from '@src/CONST';
@@ -43,7 +40,7 @@ const WORKSPACE_MEMBERS_COLUMN_TRANSLATION_KEYS: Record<Exclude<WorkspaceMembers
 };
 
 /**
- * Returns a column's label, shown in the table header and the columns settings page.
+ * Returns a column's label for the table header and the columns settings page.
  *
  * @param shouldUseOrdinalApproverLabel - whether any approval workflow has more than one approver
  */
@@ -52,21 +49,17 @@ function getWorkspaceMembersColumnLabel(
     {translate, toLocaleOrdinalWithWords}: Pick<LocaleContextProps, 'translate' | 'toLocaleOrdinalWithWords'>,
     shouldUseOrdinalApproverLabel: boolean,
 ): string {
-    // One header for the whole table, so it follows the deepest workflow in the workspace.
     if (column === CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.APPROVER) {
         return getFirstApproverLabel(shouldUseOrdinalApproverLabel, translate, toLocaleOrdinalWithWords);
     }
     return translate(WORKSPACE_MEMBERS_COLUMN_TRANSLATION_KEYS[column]);
 }
 
-/** Returns the columns this workspace supports, in default order. The columns settings page offers only these. */
+/** Returns the columns this workspace supports in their default order */
 function getAvailableWorkspaceMembersColumns({policy, isOfficeLocationsBetaEnabled}: WorkspaceMembersColumnsParams): WorkspaceMembersColumn[] {
     const isControlWorkspace = isControlPolicy(policy);
     const isAvailable: Record<WorkspaceMembersColumn, boolean> = {
         [CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.MEMBER]: true,
-        // Unlike the custom fields, this column applies to every workspace type, so it isn't gated on Control.
-        // A Dynamic External Workflow set to hide people takes the approval configuration off screen everywhere it is
-        // surfaced, so the column goes with it rather than showing approvers the workspace is hiding.
         [CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.APPROVER]: areApprovalsEnabled(policy) && !shouldHideDynamicExternalWorkflowPeople(policy),
         [CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.OFFICE_LOCATION]: isOfficeLocationsBetaEnabled && hasOfficeLocations(policy),
         [CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.CUSTOM_FIELD_1]: isControlWorkspace,
@@ -77,10 +70,7 @@ function getAvailableWorkspaceMembersColumns({policy, isOfficeLocationsBetaEnabl
     return Object.values(CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS).filter((column) => isAvailable[column]);
 }
 
-/**
- * Returns the columns the table shows without a saved selection, in default order. These are the rules the table used
- * before custom columns, layout part included, so nothing changes on any screen size, including the Sort by options.
- */
+/** Returns the columns the table shows when the user has saved none */
 function getDefaultWorkspaceMembersColumns(
     params: WorkspaceMembersColumnsParams,
     {shouldUseNarrowLayout, isMediumScreenWidth}: {shouldUseNarrowLayout: boolean; isMediumScreenWidth: boolean},

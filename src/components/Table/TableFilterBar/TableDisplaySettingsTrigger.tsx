@@ -32,7 +32,7 @@ function shouldShowTableDisplaySettingsTrigger({columns}: ShouldShowTableDisplay
 }
 
 type TableDisplaySettingsTriggerProps = {
-    /** Opens the table's columns settings page, offered as "Edit columns" in the popup */
+    /** Opens the table's columns settings page */
     onEditColumns?: () => void;
 };
 
@@ -43,9 +43,6 @@ export default function TableDisplaySettingsTrigger({onEditColumns}: TableDispla
     const icons = useMemoizedLazyExpensifyIcons(['Eye']);
     const {columns, shouldUseNarrowTableLayout} = useTableContext();
 
-    // FilterPopupButton invokes PopoverComponent as a plain function during its own render, so the popover must be
-    // wrapped in a JSX element here — otherwise its hooks would run inside FilterPopupButton's hook list and crash React.
-    // It's built here rather than at module level so the popover gets onEditColumns, since FilterPopupButton only passes closeOverlay.
     const renderTableDisplaySettingsPopover = ({closeOverlay}: PopoverComponentProps) => (
         <ListFilterHeightContextProvider>
             <TableDisplaySettingsPopoverComponent

@@ -34,7 +34,7 @@ type WorkspaceMembersTableRowProps = {
     rowIndex: number;
     shouldUseNarrowTableLayout: boolean;
 
-    /** The columns the wide layout shows, in order. The narrow layout shows only the member cell. */
+    /** Columns the wide layout shows. The narrow layout shows only the member cell. */
     visibleColumns: WorkspaceMembersColumn[];
 
     /** Policy used to determine which roles can be assigned from the inline editor */
@@ -66,8 +66,6 @@ export default function WorkspaceMembersTableRow({item, rowIndex, visibleColumns
     const accessibilityLabel = [item.name, ownerLabel, item.email, approverLabel, bankAccountAccessibilityLabel, roleLabel].filter(Boolean).join(', ');
     const memberSubtitle = !shouldUseNarrowTableLayout ? item.email : `${roleLabel} • ${item.email}`;
 
-    // Every cell is built here and the visible ones are picked in order below, so a cell can't end up under the wrong
-    // header. The selection checkbox and the caret aren't columns, so they stay outside.
     const cells: Record<WorkspaceMembersColumn, React.ReactNode> = {
         member: (
             <View
