@@ -93,35 +93,37 @@ function InsightsRecentHistory({query, history, summary, state, currency, color,
             {state === INSIGHTS_DETAILS_SECTION_STATE.LOADING && <InsightsRecentHistorySkeleton />}
             {state === INSIGHTS_DETAILS_SECTION_STATE.READY && (
                 <>
-                    {rows.map((row) => {
-                        const amount = convertToDisplayString(row.total, currency);
-                        return (
-                            <View
-                                key={row.start}
-                                style={[styles.p4, styles.gap1]}
-                            >
-                                <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap4]}>
-                                    <Text style={styles.flex1}>
-                                        {getInsightsDetailsPeriodName(periodGroupBy, row.start, getYear(parseISO(row.start)) !== currentYear, dateFnsLocale, translate)}
-                                    </Text>
-                                    <View style={styles.flex2}>
-                                        <InsightsMeterBar
-                                            widthPercent={row.widthPercent}
-                                            color={color}
-                                            isHatched={row.isInProgress}
-                                            averageWidthPercent={averageWidthPercent}
-                                        />
-                                    </View>
-                                </View>
-                                <Text
-                                    variant="label"
-                                    style={styles.textSupporting}
+                    <View style={[styles.ph4, styles.pv2, styles.gap5]}>
+                        {rows.map((row) => {
+                            const amount = convertToDisplayString(row.total, currency);
+                            return (
+                                <View
+                                    key={row.start}
+                                    style={styles.gap1}
                                 >
-                                    {row.isInProgress ? translate('search.periodSoFar', {period: amount}) : amount}
-                                </Text>
-                            </View>
-                        );
-                    })}
+                                    <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap4]}>
+                                        <Text style={styles.flex1}>
+                                            {getInsightsDetailsPeriodName(periodGroupBy, row.start, getYear(parseISO(row.start)) !== currentYear, dateFnsLocale, translate)}
+                                        </Text>
+                                        <View style={styles.flex2}>
+                                            <InsightsMeterBar
+                                                widthPercent={row.widthPercent}
+                                                color={color}
+                                                isHatched={row.isInProgress}
+                                                averageWidthPercent={averageWidthPercent}
+                                            />
+                                        </View>
+                                    </View>
+                                    <Text
+                                        variant="label"
+                                        style={styles.textSupporting}
+                                    >
+                                        {row.isInProgress ? translate('search.periodSoFar', {period: amount}) : amount}
+                                    </Text>
+                                </View>
+                            );
+                        })}
+                    </View>
                     {shouldShowAverageKey && (
                         <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap2, styles.p4]}>
                             <InsightsAverageMarker
