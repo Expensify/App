@@ -2077,8 +2077,8 @@ describe('actions/Domain revokeDomainMemberSessions', () => {
     const DOMAIN_ACCOUNT_ID = 100;
     const MEMBER_ACCOUNT_ID = 200;
     // The outcome fields aren't on the shared Response type, so these are declared up front rather than passed as object literals.
-    const memberSignedOutResponse = {jsonCode: CONST.JSON_CODE.SUCCESS, status: CONST.DOMAIN.REVOKE_MEMBER_SESSIONS_STATUS.COMPLETED, callerSignedOut: false};
-    const callerSignedOutResponse = {...memberSignedOutResponse, callerSignedOut: true};
+    const memberSignedOutResponse = {jsonCode: CONST.JSON_CODE.SUCCESS, status: CONST.DOMAIN.REVOKE_MEMBER_SESSIONS_STATUS.COMPLETED, wasCallerSignedOut: false};
+    const callerSignedOutResponse = {...memberSignedOutResponse, wasCallerSignedOut: true};
 
     let makeRequestWithSideEffectsSpy: jest.SpiedFunction<typeof makeRequestWithSideEffects>;
     let writeSpy: jest.SpiedFunction<typeof write>;

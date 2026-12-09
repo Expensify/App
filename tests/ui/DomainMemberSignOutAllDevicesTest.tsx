@@ -83,8 +83,8 @@ const MEMBER_SUCCESS_TEXT = 'This member has been signed out on all devices.';
 const SELF_CONFIRMATION_TEXT = 'You’ll be signed out on all devices, including this one. You’ll need to sign in again to use Expensify.';
 const SELF_SUCCESS_TEXT = 'You’ve been signed out on all devices.';
 // The outcome fields aren't on the shared Response type, so these are declared up front rather than passed as object literals.
-const COMPLETED_RESPONSE = {jsonCode: CONST.JSON_CODE.SUCCESS, status: CONST.DOMAIN.REVOKE_MEMBER_SESSIONS_STATUS.COMPLETED, callerSignedOut: false};
-const CALLER_SIGNED_OUT_RESPONSE = {...COMPLETED_RESPONSE, callerSignedOut: true};
+const COMPLETED_RESPONSE = {jsonCode: CONST.JSON_CODE.SUCCESS, status: CONST.DOMAIN.REVOKE_MEMBER_SESSIONS_STATUS.COMPLETED, wasCallerSignedOut: false};
+const CALLER_SIGNED_OUT_RESPONSE = {...COMPLETED_RESPONSE, wasCallerSignedOut: true};
 
 const mockAPI = jest.mocked(API);
 

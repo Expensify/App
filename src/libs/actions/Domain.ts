@@ -2181,7 +2181,7 @@ async function revokeDomainMemberSessions(domainAccountID: number, accountID: nu
         }
 
         // An admin who signs out their own account loses this session too, so they follow the self-service sign-out.
-        if (outcome.callerSignedOut === true) {
+        if (outcome.wasCallerSignedOut === true) {
             await finishSigningOutOnAllDevices(translate);
             return true;
         }
