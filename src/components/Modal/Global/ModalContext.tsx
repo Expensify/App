@@ -54,18 +54,6 @@ type ModalInfo = {
     isCloseable: boolean;
 };
 
-/** Renders a modal with the props it was shown with. Its own type parameter lets the props be spread when the caller passed none. */
-function renderModal<TProps>(ModalComponent: React.FunctionComponent<TProps & ModalProps>, props: TProps, key: string, {closeModal, resolveModal}: ModalProps) {
-    return (
-        <ModalComponent
-            {...props}
-            key={key}
-            closeModal={closeModal}
-            resolveModal={resolveModal}
-        />
-    );
-}
-
 type CloseModalPromiseWithResolvers = ReturnType<typeof Promise.withResolvers<ModalStateChangePayload>> & {settleOnSessionChange: boolean};
 
 function ModalProvider({children}: {children: React.ReactNode}) {
@@ -157,13 +145,29 @@ function ModalProvider({children}: {children: React.ReactNode}) {
         });
     };
 
-    const showModal: ModalContextType['showModal'] = ({component: ModalComponent, props, id, isCloseable = true, settleOnSessionChange = false}) => {
+    // Typed from `Options['props']` so `props` stays one type that can be spread, even when a caller shows a modal without props.
+    const showModal: ModalContextType['showModal'] = <Options extends {props?: Record<string, unknown>}>({
+        component: ModalComponent,
+        props,
+        id,
+        isCloseable = true,
+        settleOnSessionChange = false,
+    }: Options &
+        Omit<Parameters<ModalContextType['showModal']>[0], 'component' | 'props'> & {
+            component: React.FunctionComponent<NoInfer<Options['props']> & ModalProps>;
+        }) => {
         // This is a promise that will resolve when the modal is closed
         let closeModalPromise: CloseModalPromiseWithResolvers | null = id ? modalPromisesStack.current?.[id] : null;
 
         const modalID = id ?? String(modalIDRef.current++);
-        // The type argument keeps `undefined` in the props type, because a caller may show a modal without props.
-        const render = () => renderModal<typeof props>(ModalComponent, props, modalID, {closeModal, resolveModal});
+        const render = () => (
+            <ModalComponent
+                {...props}
+                key={modalID}
+                closeModal={closeModal}
+                resolveModal={resolveModal}
+            />
+        );
 
         if (!closeModalPromise) {
             // Create a new promise with resolvers to be resolved when the modal is closed
