@@ -7898,7 +7898,8 @@ const translations = {
             },
             defaultCompanyCardVendor: {
                 label: 'Default company card vendor',
-                description: "Choose a default Dynamics 365 Business Central vendor for expenses that don't match automatically.",
+                description:
+                    "Choose a default Dynamics 365 Business Central vendor for expenses that don't match automatically. A vendor is optional for general journal exports when a company card account is set.",
             },
             companyCardAccount: {
                 label: 'Company card account',

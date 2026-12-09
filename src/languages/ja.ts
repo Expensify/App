@@ -10432,7 +10432,8 @@ ${reportName}`,
             },
             defaultCompanyCardVendor: {
                 label: 'デフォルトの会社カードベンダー',
-                description: '自動的に一致しない経費に使用する、デフォルトの Dynamics 365 Business Central ベンダーを選択してください。',
+                description:
+                    '自動的に一致しない経費に使用する、デフォルトの Dynamics 365 Business Central ベンダーを選択してください。会社カード口座が設定されている場合、一般仕訳帳へのエクスポートではベンダーは任意です。',
             },
             companyCardAccount: {
                 label: '会社カード口座',

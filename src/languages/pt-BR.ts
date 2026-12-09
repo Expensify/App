@@ -10589,7 +10589,8 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             },
             defaultCompanyCardVendor: {
                 label: 'Fornecedor padrão do cartão corporativo',
-                description: 'Escolha um fornecedor padrão do Dynamics 365 Business Central para despesas que não forem correspondidas automaticamente.',
+                description:
+                    'Escolha um fornecedor padrão do Dynamics 365 Business Central para despesas que não forem correspondidas automaticamente. Um fornecedor é opcional para exportações para o diário geral quando uma conta de cartão corporativo está configurada.',
             },
             companyCardAccount: {
                 label: 'Conta de cartão corporativo',

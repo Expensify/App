@@ -10547,7 +10547,8 @@ ${reportName}`,
             },
             defaultCompanyCardVendor: {
                 label: 'Proveedor predeterminado de la tarjeta de empresa',
-                description: 'Elige un proveedor predeterminado de Dynamics 365 Business Central para los gastos que no se asignen automáticamente.',
+                description:
+                    'Elige un proveedor predeterminado de Dynamics 365 Business Central para los gastos que no se asignen automáticamente. El proveedor es opcional para las exportaciones al diario general si se ha configurado una cuenta de tarjeta de empresa.',
             },
             companyCardAccount: {
                 label: 'Cuenta de tarjeta de empresa',
