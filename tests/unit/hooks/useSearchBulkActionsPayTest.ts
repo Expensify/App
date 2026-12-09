@@ -14,6 +14,7 @@ import {followGlobalReimbursementsBulkPay} from '@libs/actions/GlobalReimburseme
 import {payInvoice, payMoneyRequest} from '@libs/actions/IOU/PayMoneyRequest';
 import type * as PayMoneyRequestActions from '@libs/actions/IOU/PayMoneyRequest';
 import {openPaymentMethods} from '@libs/actions/PaymentMethods';
+import {moveIOUReportToPolicy} from '@libs/actions/Report';
 import {getLastPolicyPaymentMethod, queueBulkPayReports} from '@libs/actions/Search';
 import type * as SearchActions from '@libs/actions/Search';
 import {getWiseQuote} from '@libs/actions/Wise';
@@ -426,6 +427,25 @@ describe('useSearchBulkActions - Pay option', () => {
         // payment method, and only Mark as paid can be queued offline
         expect(mockShowDecisionModal).toHaveBeenCalledWith(expect.objectContaining({title: 'common.youAppearToBeOffline', prompt: 'common.offlinePrompt'}));
         expect(payMoneyRequest).not.toHaveBeenCalled();
+    });
+
+    it('moves an IOU report to the paying workspace once when several of its expenses are selected', async () => {
+        // Given two selected expenses of the same IOU report, paid through workspace policy1
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}1`, {reportID: '1', type: CONST.REPORT.TYPE.IOU, chatReportID: '2'});
+        mockSelectedTransactions = {tx1: makeSelectedTransaction(), tx2: makeSelectedTransaction()};
+        jest.mocked(getLastPolicyPaymentMethod).mockReturnValue('policy1');
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: expenseQueryJSON}), {wrapper: OnyxListItemProvider});
+        await waitFor(() => {
+            expect(getPayOptionFromResult(result.current.headerButtonsOptions)).toBeDefined();
+        });
+
+        // When the user selects bulk Pay
+        await act(async () => {
+            await getPayOptionFromResult(result.current.headerButtonsOptions)?.onSelected?.();
+        });
+
+        // Then the report moves once, because Auth rejects a second move and its rollback would undo the first
+        expect(moveIOUReportToPolicy).toHaveBeenCalledTimes(1);
     });
 
     it('queues a server-side bulk payment instead of paying per report when all matching items are selected', async () => {
