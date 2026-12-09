@@ -21,7 +21,7 @@ function MemberDetailsSection({title, children}: MemberDetailsSectionProps) {
 
     return (
         <View>
-            <Text style={[styles.textLabel, styles.textStrong, styles.lh16, styles.ph5, styles.pv3]}>{title}</Text>
+            <Text style={[styles.textLabel, styles.textStrong, styles.lh16, styles.ph5, styles.pt4, styles.pb2]}>{title}</Text>
             {children}
         </View>
     );

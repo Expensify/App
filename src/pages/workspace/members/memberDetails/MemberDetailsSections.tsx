@@ -15,7 +15,7 @@ function MemberDetailsSections({children}: MemberDetailsSectionsProps) {
     const styles = useThemeStyles();
 
     return (
-        <View style={[styles.w100, styles.mt5, styles.mb5]}>
+        <View style={[styles.w100, styles.mt6, styles.mb3]}>
             {Children.toArray(children).map((section, index) => (
                 <Fragment key={isValidElement(section) && section.key ? section.key : index}>
                     {index > 0 && <View style={[styles.sectionDividerLine, styles.mh5, styles.mv3]} />}

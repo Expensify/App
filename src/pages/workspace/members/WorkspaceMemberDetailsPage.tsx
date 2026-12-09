@@ -600,7 +600,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const shouldShowWorkArrangement = policy?.commuterExclusions?.method === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE && isWorkArrangementBetaEnabled;
     const shouldShowApprover = isApprovalsEnabled && !shouldHideApprovalWorkflows;
     const shouldShowExpenseDetails = shouldShowCategoryVisibility || isControlPolicy(policy);
-    const memberLoginTextStyle = hasDisplayNameSet ? [styles.textSupporting, styles.textNormal] : styles.textHeadline;
+    const memberLoginTextStyle = hasDisplayNameSet ? [styles.textLabelSupporting, styles.lh16] : styles.textHeadline;
 
     return (
         <AccessOrNotFoundWrapper
@@ -652,7 +652,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                         >
                             {hasDisplayNameSet && (
                                 <Text
-                                    style={[styles.textHeadline, styles.pre, styles.w100, styles.textAlignCenter]}
+                                    style={[styles.textHeadline, styles.pre, styles.w100, styles.textAlignCenter, styles.mb2]}
                                     numberOfLines={1}
                                     testID="member-display-name"
                                 >
@@ -661,7 +661,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                             )}
                             <MenuItem.Root
                                 shouldAllowTextSelection
-                                style={[styles.alignSelfCenter, styles.wAuto, styles.mw100, styles.ph2, styles.pv1]}
+                                style={[styles.alignSelfCenter, styles.wAuto, styles.mw100, styles.ph2, styles.pb1]}
                             >
                                 <MenuItem.Row>
                                     <View style={[styles.flexShrink1, styles.ph9]}>
