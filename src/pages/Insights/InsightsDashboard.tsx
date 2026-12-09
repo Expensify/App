@@ -417,7 +417,8 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     const {isOffline} = useNetwork();
     const isFocused = useIsFocused();
     const isDashboardVisible = useIsTabVisible(SCREENS.INSIGHTS);
-    const previousRequestConditionsRef = useRef<{key: string; isFocused: boolean} | undefined>(undefined);
+    const previousRequestConditionsRef = useRef<{key: string; isFocused: boolean; expensesSignature: number} | undefined>(undefined);
+    const [spendDataSignature] = useOnyx(ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE);
     const {login} = useCurrentUserPersonalDetails();
     const isSpendDashboard = dashboardID === CONST.INSIGHTS.DASHBOARD.SPEND;
     // Both policy selectors return IDs and chart keys rather than policies, so a policy write that changes none of them doesn't render the dashboard
@@ -568,20 +569,23 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
         hadPreviousPeriodResponseID && !previousPeriodHasResponseID && !!headlineChart.previousPeriodSnapshot?.data && filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD;
     // Search can replace rows without an Insights response ID. Refresh once when that happens to the chart on screen.
     const shouldRefreshHeadline = previousHash === hash && (didLoseCurrentPeriodResponseID || didLosePreviousPeriodResponseID);
+    // Moves on every expense change, so the stored totals are requested again.
+    const expensesSignature = spendDataSignature?.expenses ?? 0;
     // Compare mode needs no request. Include the snapshot hashes because the dashboard hash does not cover the effective bucket or eligible charts.
-    const requestConditionsKey = [dashboardID, hash, queryGroupBy, snapshotHashes, isDashboardVisible, isFocused, isOffline].join(':');
+    const requestConditionsKey = [dashboardID, hash, queryGroupBy, snapshotHashes, isDashboardVisible, isFocused, isOffline, expensesSignature].join(':');
     useEffect(() => {
         const previous = previousRequestConditionsRef.current;
-        previousRequestConditionsRef.current = {key: requestConditionsKey, isFocused};
-        // Opening a side panel can leave the dashboard visible. Refetch on close, since the panel may have changed expenses.
-        if (!isDashboardVisible || (previous?.isFocused && !isFocused)) {
+        previousRequestConditionsRef.current = {key: requestConditionsKey, isFocused, expensesSignature};
+        const didExpensesChange = !!previous && previous.expensesSignature !== expensesSignature;
+        // Opening a side panel is no reason to refetch unless expenses changed too. Closing it is.
+        if (!isDashboardVisible || (previous?.isFocused && !isFocused && !didExpensesChange)) {
             return;
         }
         if (previous?.key === requestConditionsKey && !(isFocused && shouldRefreshHeadline)) {
             return;
         }
         onRequestConditionsChanged();
-    }, [requestConditionsKey, shouldRefreshHeadline, isDashboardVisible, isFocused]);
+    }, [requestConditionsKey, shouldRefreshHeadline, isDashboardVisible, isFocused, expensesSignature]);
 
     const state = getDashboardState(dashboard, isOffline, charts, shouldUpsell, hasLoadedBefore);
 

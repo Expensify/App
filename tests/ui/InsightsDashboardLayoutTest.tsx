@@ -231,3 +231,38 @@ describe('Insights Spend headline cache', () => {
         expect(getHeadline()?.headlineSummary).toEqual({current: levelTwoSummary.current});
     });
 });
+
+describe('Insights dashboard expense changes', () => {
+    afterEach(() => {
+        jest.restoreAllMocks();
+        mockOnyxValues = () => undefined;
+    });
+
+    it('requests the totals again when an expense changes', () => {
+        // Given a visible Spend dashboard that already requested its totals
+        const dashboardID = CONST.INSIGHTS.DASHBOARD.SPEND;
+        const filters = {...DEFAULT_INSIGHTS_FILTERS[dashboardID], groupCurrency: CONST.CURRENCY.USD};
+        let expenses = 0;
+        mockLayout(false);
+        jest.spyOn(useIsTabVisibleModule, 'default').mockReturnValue(true);
+        jest.spyOn(useInsightsFiltersModule, 'default').mockReturnValue(createMock<ReturnType<typeof useInsightsFiltersModule.default>>({filters}));
+        mockOnyxValues = (key) => {
+            if (key === ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE) {
+                return {expenses, cardExpenses: 0};
+            }
+            return key === ONYXKEYS.COLLECTION.POLICY ? {} : undefined;
+        };
+        const getInsights = jest.spyOn(insightsActions, 'getInsights').mockReturnValue(undefined);
+        const {rerender} = render(getDashboard());
+        expect(getInsights).toHaveBeenCalledTimes(1);
+        getInsights.mockClear();
+
+        // When the spend signature moves once, as it does on each step of an expense change
+        expenses = 1;
+        rerender(getDashboard());
+        rerender(getDashboard());
+
+        // Then the totals are requested once more, since the stored ones don't follow the change
+        expect(getInsights).toHaveBeenCalledTimes(1);
+    });
+});
