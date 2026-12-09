@@ -467,6 +467,23 @@ describe('PolicyDistanceRatesUtils', () => {
             expect(shouldDeletingRatesTurnOffAutoUpdate(policy, customUnit, ['germany2025', 'spain2026', 'custom'], today)).toBe(false);
         });
 
+        it('treats a rate without an end date as in effect until a later rate from its series starts', () => {
+            // Given German rates the admin edited while each was the latest, which the server leaves without an end date once the next rate is added
+            const customUnitWithEditedRates: CustomUnit = {
+                ...customUnit,
+                rates: {
+                    ...customUnit.rates,
+                    germany2024: getRate('germany2024', {sourceRateID: 'DE_2024-01-01', rate: 30, startDate: '2024-01-01'}),
+                    germany2026: getRate('germany2026', {sourceRateID: 'DE_2026-01-01', rate: 30, startDate: '2026-01-01'}),
+                },
+            };
+
+            // When the admin deletes the 2024 rate, which the 2025 rate replaced, or the 2026 rate, which the 2027 rate replaces next year
+            // Then only deleting the 2026 rate turns auto-update off, since it is still in effect
+            expect(shouldDeletingRatesTurnOffAutoUpdate(policy, customUnitWithEditedRates, ['germany2024'], today)).toBe(false);
+            expect(shouldDeletingRatesTurnOffAutoUpdate(policy, customUnitWithEditedRates, ['germany2026'], today)).toBe(true);
+        });
+
         it('is false when auto-update is already off', () => {
             // Given a workspace with auto-update off
             // When the admin deletes the current government rate

@@ -418,7 +418,8 @@ function hasGovernmentRateForCurrency(policy: OnyxEntry<Policy>): boolean {
 /**
  * Whether the server turns auto-update off when these rates are deleted. Auto-update keeps the government rates that are
  * in effect or start later, so deleting one of those for the auto-update country turns it off. Past rates don't count. The
- * governmentRate snapshot dates each rate, since the admin can edit the rate's own dates.
+ * governmentRate snapshot dates each rate, since the admin can edit the rate's own dates. A rate without an end date is in
+ * effect until a later rate from its series starts.
  */
 function shouldDeletingRatesTurnOffAutoUpdate(
     policy: OnyxEntry<Policy>,
@@ -431,14 +432,34 @@ function shouldDeletingRatesTurnOffAutoUpdate(
         return false;
     }
 
+    const latestStartedDateBySeries = new Map<string, string>();
+    for (const rate of Object.values(customUnit?.rates ?? {})) {
+        const snapshot = rate.attributes?.governmentRate;
+        if (!snapshot?.sourceRateID || !snapshot.startDate || snapshot.startDate > today) {
+            continue;
+        }
+        const series = getGovernmentRateSeries(snapshot.sourceRateID);
+        const latestStartedDate = latestStartedDateBySeries.get(series);
+        if (!latestStartedDate || snapshot.startDate > latestStartedDate) {
+            latestStartedDateBySeries.set(series, snapshot.startDate);
+        }
+    }
+
     return rateIDsToDelete.some((rateID) => {
         const governmentRate = customUnit?.rates?.[rateID]?.attributes?.governmentRate;
         if (!governmentRate?.sourceRateID || getGovernmentRateCountryCode(governmentRate.sourceRateID) !== autoUpdateCountry) {
             return false;
         }
 
-        // ISO 8601 dates sort chronologically as plain strings, and the latest rate of a series has no end date
-        return !governmentRate.endDate || governmentRate.endDate >= today;
+        // ISO 8601 dates sort chronologically as plain strings
+        if (governmentRate.endDate) {
+            return governmentRate.endDate >= today;
+        }
+
+        // The server adds the end date only to rates the admin left unmodified, so a rate without one has also ended once a
+        // later rate from its series started
+        const latestStartedDate = latestStartedDateBySeries.get(getGovernmentRateSeries(governmentRate.sourceRateID)) ?? '';
+        return latestStartedDate <= (governmentRate.startDate ?? '');
     });
 }
 
