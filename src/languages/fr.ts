@@ -6103,7 +6103,7 @@ ${amount} pour ${merchant} - ${date}`,
             advancedConfig: {
                 autoSyncDescription: 'Expensify se synchronisera automatiquement avec QuickBooks Desktop chaque jour.',
                 createEntities: 'Créer automatiquement les entités',
-                createEntitiesDescription: "Expensify créera automatiquement des fournisseurs dans QuickBooks Desktop s'ils n'existent pas déjà.",
+                createEntitiesDescription: "Créer automatiquement les fiches fournisseurs des employés dans QuickBooks Desktop si elles n'existent pas déjà.",
                 fxExpenseAccount: 'Compte de frais de conversion de devise',
                 fxExpenseAccountDescription:
                     'Lorsque votre entreprise prend en charge les frais de conversion de devise pour un remboursement payé à l’étranger, nous l’ajouterons à l’export comme une ligne supplémentaire imputée à ce compte.',
@@ -6199,7 +6199,7 @@ ${amount} pour ${merchant} - ${date}`,
                     `Importer les fiches des employés ${integrationName} et inviter les employés dans cet espace de travail.`,
                 createEntities: 'Créer automatiquement les entités',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
-                    `Expensify créera automatiquement les fournisseurs dans ${integrationName} s’ils n’existent pas encore, et créera automatiquement les clients lors de l’exportation des factures.`,
+                    `Créer automatiquement les fiches fournisseurs des employés dans ${integrationName} si elles n’existent pas déjà, et créer automatiquement les clients lors de l’exportation des factures.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Chaque fois qu’une note de frais est payée via Expensify ACH, le paiement de facture correspondant sera créé dans le compte ${integrationName} ci-dessous.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `Compte de paiement de facture ${integrationName}`,
