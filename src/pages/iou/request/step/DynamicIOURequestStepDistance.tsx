@@ -1,5 +1,5 @@
+import type {AmountEditingRef} from '@components/AmountEditingController';
 import DistanceRequestRenderItem from '@components/DistanceRequest/DistanceRequestRenderItem';
-import type {NumberWithSymbolFormRef} from '@components/NumberWithSymbolForm';
 import TabSelector from '@components/TabSelector/TabSelector';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 import withCurrentUserPersonalDetails from '@components/withCurrentUserPersonalDetails';
@@ -192,7 +192,7 @@ function DynamicIOURequestStepDistance({
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
 
     // Manual distance editing state
-    const manualNumberFormRef = useRef<NumberWithSymbolFormRef | null>(null);
+    const manualNumberFormRef = useRef<AmountEditingRef | null>(null);
     const manualTextInputRef = useRef<BaseTextInputRef | null>(null);
     const [manualFormError, setManualFormError] = useState<string>('');
 
