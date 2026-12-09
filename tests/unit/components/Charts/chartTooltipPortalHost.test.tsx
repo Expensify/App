@@ -59,7 +59,7 @@ function PortalContextConsumer({onValue}: {onValue: (value: ChartTooltipPortalCo
 }
 
 function getFlattenedViewStyle({props}: {props: ViewProps}): ViewStyle {
-    return StyleSheet.flatten(props.style);
+    return StyleSheet.flatten(props.style) ?? {};
 }
 
 describe('ChartTooltipPortalHost, ChartTooltipPortal, and ChartTooltipAnchor', () => {

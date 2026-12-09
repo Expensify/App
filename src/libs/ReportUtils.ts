@@ -3401,6 +3401,7 @@ function isMoneyRequestReportEligibleForMerge(
     isAdmin: boolean,
     rules: OnyxCollection<Rule>,
     reportOwnerLogin: string | undefined,
+    reportManagerLogin: string | undefined,
     currentUserAccountID?: number,
     allowReportApprovedForAdmin?: boolean,
 ): boolean {
@@ -3419,7 +3420,7 @@ function isMoneyRequestReportEligibleForMerge(
     }
 
     if (isSubmitter) {
-        return isOpenReport(report) || isAwaitingFirstLevelApproval(report, rules, reportOwnerLogin);
+        return isOpenReport(report) || isAwaitingFirstLevelApproval(report, rules, reportOwnerLogin, reportManagerLogin);
     }
 
     return isManager && isExpenseReport(report) && isProcessingReport(report);
@@ -7823,6 +7824,11 @@ function getReportSubtitlePrefix(report: OnyxEntry<Report>, currentUserEmail?: s
     return `${policyName} ${CONST.DOT_SEPARATOR} `;
 }
 
+type ChatRoomSubtitleApproverLookup = {
+    personalDetailsByLogin: PersonalDetailsByLogin;
+    rules: OnyxCollection<Rule>;
+};
+
 /**
  * Get either the policyName or domainName the chat is tied to
  */
@@ -7831,8 +7837,7 @@ function getChatRoomSubtitle(
     policy: OnyxEntry<Policy>,
     conciergeReportID: string | undefined,
     translate: LocalizedTranslate,
-    rules: OnyxCollection<Rule>,
-    isPolicyNamePreferred = false,
+    approverLookup: ChatRoomSubtitleApproverLookup | undefined,
     isReportArchived = false,
 ): string | undefined {
     if (isChatThread(report)) {
@@ -7855,19 +7860,13 @@ function getChatRoomSubtitle(
         return report?.reportName?.substring(1) ?? '';
     }
     if ((isPolicyExpenseChat(report) && !!report?.isOwnPolicyExpenseChat) || isExpenseReport(report)) {
-        // Finding the approver scans every approval rule, so skip it when the workspace name is shown anyway
-        if (!isPolicyNamePreferred) {
+        const submitToLogin = approverLookup ? getSubmitToEmail(policy, report, getLoginByAccountID(report?.ownerAccountID, getAllPersonalDetails()), approverLookup.rules) : undefined;
+        const submitToDetails = submitToLogin ? approverLookup?.personalDetailsByLogin[submitToLogin] : undefined;
+        const submitToName = submitToDetails?.displayName ?? submitToDetails?.login;
+        if (!submitToName) {
             return getPolicyName({report, policy, unavailableTranslation: translate('workspace.common.unavailable')});
         }
-
-        const submitToAccountID = getSubmitToAccountID(policy, report, getLoginByAccountID(report?.ownerAccountID, getAllPersonalDetails()), rules);
-        const submitsToAccountDetails = getPersonalDetail(submitToAccountID);
-        const subtitle = submitsToAccountDetails?.displayName ?? submitsToAccountDetails?.login;
-
-        if (!subtitle) {
-            return getPolicyName({report, policy, unavailableTranslation: translate('workspace.common.unavailable')});
-        }
-        return `${getReportSubtitlePrefix(report)}${translate('iou.submitsTo', subtitle ?? '')}`;
+        return `${getReportSubtitlePrefix(report)}${translate('iou.submitsTo', submitToName)}`;
     }
 
     if (isReportArchived) {
@@ -15266,7 +15265,7 @@ function findPolicyExpenseChatByPolicyID(policyID: string): OnyxEntry<Report> {
 function getReportLastMessage(
     reportID: string,
     isReportArchived: boolean | undefined,
-    actionsToMerge: ReportActions | undefined,
+    actionsToMerge: Record<string, NullishDeep<ReportAction> | null> | undefined,
     currentUserAccountID: number,
     reportIDToName?: Record<string, string>,
 ) {
@@ -15299,7 +15298,7 @@ function getReportLastMessage(
     return result;
 }
 
-function getReportLastVisibleActionCreated(report: OnyxEntry<Report>, oneTransactionThreadReport: OnyxEntry<Report>) {
+function getReportLastVisibleActionCreated(report: OnyxEntry<Pick<Report, 'lastVisibleActionCreated'>>, oneTransactionThreadReport: OnyxEntry<Pick<Report, 'lastVisibleActionCreated'>>) {
     const reportLastVisibleActionCreated = report?.lastVisibleActionCreated ?? '';
     const threadLastVisibleActionCreated = oneTransactionThreadReport?.lastVisibleActionCreated ?? '';
     return reportLastVisibleActionCreated > threadLastVisibleActionCreated ? reportLastVisibleActionCreated : threadLastVisibleActionCreated;
@@ -16616,6 +16615,8 @@ function canMergeReports(
     rules: OnyxCollection<Rule>,
     // Every selected report shares an owner, because cross-account merges are rejected below.
     reportOwnerLogin: string | undefined,
+    // Every selected processing report shares a manager, because merges across managers are rejected below.
+    reportManagerLogin: string | undefined,
     reportNameValuePairs: OnyxCollection<ReportNameValuePairs>,
     policy: OnyxEntry<Policy>,
 ): boolean {
@@ -16662,7 +16663,7 @@ function canMergeReports(
         const isReportArchived = isArchivedReport(reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`]);
         const hasWriteAccess = canUserPerformWriteAction(report, isReportArchived);
         const isAdmin = policy?.role === CONST.POLICY.ROLE.ADMIN;
-        const isReportEligibleForMerge = isMoneyRequestReportEligibleForMerge(report, isAdmin, rules, reportOwnerLogin, currentUserAccountID, true);
+        const isReportEligibleForMerge = isMoneyRequestReportEligibleForMerge(report, isAdmin, rules, reportOwnerLogin, reportManagerLogin, currentUserAccountID, true);
 
         if (!hasWriteAccess || !isReportEligibleForMerge) {
             return false;
