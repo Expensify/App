@@ -48,7 +48,7 @@ jest.mock('@hooks/useLocalize', () =>
 
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn(() => ({shouldUseNarrowLayout: false})));
 
-const renderGettingStartedSection = (onVisibilityChange?: (isVisible: boolean) => void) =>
+const renderGettingStartedSection = (onVisibilityChange?: (isVisible: boolean | undefined) => void) =>
     render(
         <OnyxListItemProvider>
             <GettingStartedSection onVisibilityChange={onVisibilityChange} />
@@ -637,6 +637,9 @@ describe('GettingStartedSection', () => {
 
             // Then the employee list reports that it shows
             expect(onVisibilityChange).toHaveBeenLastCalledWith(true);
+
+            // And it never reported hidden while loading, which would let Suggested flash in first
+            expect(onVisibilityChange).not.toHaveBeenCalledWith(false);
         });
     });
 

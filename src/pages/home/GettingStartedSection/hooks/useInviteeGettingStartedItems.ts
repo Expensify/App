@@ -21,6 +21,12 @@ import useAddFirstReceiptItem from './useAddFirstReceiptItem';
 
 /** Builds the Getting started steps for a user who signed up through a workspace invite. */
 type UseInviteeGettingStartedItemsResult = {
+    /** Workspaces have not loaded, so it is not known yet which list applies */
+    isLoadingPolicies: boolean;
+
+    /** The steps' completion has not loaded, so it is not known yet whether the list shows */
+    isLoadingCompletion: boolean;
+
     /** An invitee who became an admin or owner of any workspace gets the intent-based list instead */
     isMemberWithoutAdminRole: boolean;
     shouldShowSection: boolean;
@@ -70,6 +76,8 @@ function useInviteeGettingStartedItems(): UseInviteeGettingStartedItemsResult {
     const areAllStepsComplete = addNameItem.isComplete && addFirstReceiptItem.isComplete && downloadAppItem.isComplete;
 
     return {
+        isLoadingPolicies: inviteePolicyState === undefined,
+        isLoadingCompletion,
         isMemberWithoutAdminRole: !!inviteePolicyState?.isMemberWithoutAdminRole,
 
         // The invited workspace can be years old, so the window starts when the invitee's account was created instead.

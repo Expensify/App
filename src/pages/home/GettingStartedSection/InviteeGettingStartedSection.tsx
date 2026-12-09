@@ -21,15 +21,24 @@ function InviteeGettingStartedSection({onVisibilityChange}: GettingStartedSectio
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const styles = useThemeStyles();
-    const {isMemberWithoutAdminRole, shouldShowSection, addNameItem, addFirstReceiptItem, downloadAppItem} = useInviteeGettingStartedItems();
+    const {isLoadingPolicies, isLoadingCompletion, isMemberWithoutAdminRole, shouldShowSection, addNameItem, addFirstReceiptItem, downloadAppItem} = useInviteeGettingStartedItems();
 
     useEffect(() => {
+        if (isLoadingPolicies) {
+            onVisibilityChange?.(undefined);
+            return;
+        }
         // The default section reports for itself when it renders instead of this list
         if (!isMemberWithoutAdminRole) {
             return;
         }
-        onVisibilityChange?.(shouldShowSection);
-    }, [isMemberWithoutAdminRole, onVisibilityChange, shouldShowSection]);
+        onVisibilityChange?.(isLoadingCompletion ? undefined : shouldShowSection);
+    }, [isLoadingPolicies, isLoadingCompletion, isMemberWithoutAdminRole, onVisibilityChange, shouldShowSection]);
+
+    // Until workspaces load, the default list would mount and report hidden for an invitee whose own list shows
+    if (isLoadingPolicies) {
+        return null;
+    }
 
     if (!isMemberWithoutAdminRole) {
         return <DefaultGettingStartedSection onVisibilityChange={onVisibilityChange} />;

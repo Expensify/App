@@ -231,6 +231,19 @@ describe('useSuggestedItems', () => {
             await waitFor(() => expect(result.current.at(0)?.subtitle).toBe('homePage.suggestedSection.downloadApp.subtitle'));
         });
 
+        it.each([CONST.POLICY.ROLE.EDITOR, CONST.POLICY.ROLE.CARD_ADMIN, CONST.POLICY.ROLE.APPROVE_ONLY])('mentions approving reports for the %s role', async (role) => {
+            // Given a user with a workspace role other than member
+            await setSnapshotExpenses(5, {hasReceipt: true});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildPolicy({role}));
+            await waitForBatchedUpdates();
+
+            // When the suggestions are built
+            const {result} = renderHook(() => useSuggestedItems());
+
+            // Then the copy covers approving reports too
+            await waitFor(() => expect(result.current.at(0)?.subtitle).toBe('homePage.suggestedSection.downloadApp.subtitle'));
+        });
+
         it('mentions approving reports for an approver without an admin role', async () => {
             // Given a member whom a coworker submits to
             await setSnapshotExpenses(5, {hasReceipt: true});

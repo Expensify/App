@@ -1,4 +1,4 @@
-import {fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ExpensifyCardIcon from '@assets/images/expensify-card-icon.svg';
 
@@ -9,7 +9,7 @@ import useSuggestedItems from '@pages/home/SuggestedSection/useSuggestedItems';
 import OnyxListItemProvider from '@src/components/OnyxListItemProvider';
 import ONYXKEYS from '@src/ONYXKEYS';
 
-import React from 'react';
+import React, {useSyncExternalStore} from 'react';
 import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdates from '../../../../utils/waitForBatchedUpdates';
@@ -45,6 +45,7 @@ describe('SuggestedSection', () => {
     });
 
     beforeEach(async () => {
+        mockUseSuggestedItems.mockClear();
         mockUseSuggestedItems.mockReturnValue([buildItem('downloadApp'), buildItem('addDisplayName')]);
         await Onyx.clear();
         await waitForBatchedUpdates();
@@ -60,6 +61,9 @@ describe('SuggestedSection', () => {
 
         // Then it stays hidden, so the two never show together
         expect(screen.queryByTestId('suggested-section')).not.toBeOnTheScreen();
+
+        // And it doesn't read the suggestions' data, which includes the device wallet on iOS
+        expect(mockUseSuggestedItems).not.toHaveBeenCalled();
     });
 
     it('stays hidden when nothing applies to the user', () => {
@@ -102,21 +106,65 @@ describe('SuggestedSection', () => {
         expect(screen.queryByLabelText('common.next')).not.toBeOnTheScreen();
     });
 
-    it('stays on a valid suggestion when the one shown is completed', () => {
-        // Given the user is on the second of two suggestions
-        const {rerender} = renderSection(false);
-        fireEvent.press(screen.getByLabelText('common.next'));
+    describe('when a suggestion is completed', () => {
+        /** Feeds the section from a store that re-renders it when the list changes, like Onyx does */
+        function renderWithLiveItems(initialKeys: Array<SuggestedItem['key']>) {
+            let currentItems = initialKeys.map((key) => buildItem(key));
+            const listeners = new Set<() => void>();
+            const subscribe = (listener: () => void) => {
+                listeners.add(listener);
+                return () => listeners.delete(listener);
+            };
+            mockUseSuggestedItems.mockImplementation(() => useSyncExternalStore(subscribe, () => currentItems));
+            renderSection(false);
+            return (keys: Array<SuggestedItem['key']>) =>
+                act(() => {
+                    currentItems = keys.map((key) => buildItem(key));
+                    for (const listener of listeners) {
+                        listener();
+                    }
+                });
+        }
 
-        // When the second one is completed and drops out
-        mockUseSuggestedItems.mockReturnValue([buildItem('downloadApp')]);
-        rerender(
-            <OnyxListItemProvider>
-                <SuggestedSection isGettingStartedVisible={false} />
-            </OnyxListItemProvider>,
-        );
+        it('moves to the next suggestion when the one shown is completed', () => {
+            // Given the user is on the second of three suggestions
+            const setItems = renderWithLiveItems(['downloadApp', 'addDisplayName', 'connectCard']);
+            fireEvent.press(screen.getByLabelText('common.next'));
 
-        // Then the remaining suggestion shows
-        expect(screen.getByText('downloadApp title')).toBeOnTheScreen();
+            // When that suggestion is completed
+            setItems(['downloadApp', 'connectCard']);
+
+            // Then the one after it shows
+            expect(screen.getByText('connectCard title')).toBeOnTheScreen();
+            expect(screen.getByText('common.currentOfTotal:2/2')).toBeOnTheScreen();
+        });
+
+        it('moves back one when the last suggestion is completed', () => {
+            // Given the user is on the last of three suggestions
+            const setItems = renderWithLiveItems(['downloadApp', 'addDisplayName', 'connectCard']);
+            fireEvent.press(screen.getByLabelText('common.next'));
+            fireEvent.press(screen.getByLabelText('common.next'));
+
+            // When that suggestion is completed
+            setItems(['downloadApp', 'addDisplayName']);
+
+            // Then the one before it shows
+            expect(screen.getByText('addDisplayName title')).toBeOnTheScreen();
+            expect(screen.getByText('common.currentOfTotal:2/2')).toBeOnTheScreen();
+        });
+
+        it('stays on the suggestion shown when an earlier one is completed', () => {
+            // Given the user is on the second of three suggestions
+            const setItems = renderWithLiveItems(['downloadApp', 'addDisplayName', 'connectCard']);
+            fireEvent.press(screen.getByLabelText('common.next'));
+
+            // When the first suggestion is completed elsewhere
+            setItems(['addDisplayName', 'connectCard']);
+
+            // Then the same suggestion still shows, now first
+            expect(screen.getByText('addDisplayName title')).toBeOnTheScreen();
+            expect(screen.getByText('common.currentOfTotal:1/2')).toBeOnTheScreen();
+        });
     });
 
     it('runs the suggestion action from its button', () => {

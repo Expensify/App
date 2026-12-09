@@ -13,7 +13,7 @@ import {hasAssignedCardMatching, isActiveExpensifyCard, isTravelCard} from '@lib
 import getPlatform from '@libs/getPlatform';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
-import {isGroupPolicy, isPendingDeletePolicy, isPolicyAdmin, isPolicyApprover, isPolicyAuditor, isPolicyOwner} from '@libs/PolicyUtils';
+import {isGroupPolicy, isPendingDeletePolicy, isPolicyAdmin, isPolicyApprover, isPolicyOwner} from '@libs/PolicyUtils';
 import {getReimbursable, getTransactionType, hasEReceipt, hasReceipt, isDeletedTransaction, isTransactionPendingDelete} from '@libs/TransactionUtils';
 
 import {buildRecentlyAddedQueryJSON} from '@pages/home/RecentlyAddedSection/useRecentlyAddedData';
@@ -107,7 +107,7 @@ function hasActiveAssignedCardSelector(cardList: OnyxEntry<CardList>): boolean {
     return hasAssignedCardMatching(cardList, (card) => CONST.EXPENSIFY_CARD.ACTIVE_STATES.includes(card.state ?? 0));
 }
 
-/** Members see the receipt-only copy. Anyone with another role in a workspace also approves or manages reports. */
+/** Members see the receipt-only copy. Any other workspace role, an owner or an approver also approves or manages reports. */
 function useIsMemberOnly(): boolean {
     const {accountID} = useCurrentUserPersonalDetails();
     const [email] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
@@ -118,7 +118,7 @@ function useIsMemberOnly(): boolean {
                     !!policy &&
                     policy.type !== CONST.POLICY.TYPE.PERSONAL &&
                     !isPendingDeletePolicy(policy) &&
-                    (isPolicyAdmin(policy) || isPolicyAuditor(policy) || isPolicyOwner(policy, accountID) || (!!email && isPolicyApprover(policy, email))),
+                    ((!!policy.role && policy.role !== CONST.POLICY.ROLE.USER) || isPolicyOwner(policy, accountID) || (!!email && isPolicyApprover(policy, email))),
             ),
     });
     return !hasOtherRole;

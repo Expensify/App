@@ -9,6 +9,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import React, {useState} from 'react';
 import {View} from 'react-native';
 
+import type {SuggestedItemKey} from './useSuggestedItems';
+
 import SuggestedRow from './SuggestedRow';
 import useSuggestedItems from './useSuggestedItems';
 
@@ -19,19 +21,30 @@ type SuggestedSectionProps = {
 
 /** Optional suggestions for features that would help the user, shown one at a time with paging. */
 function SuggestedSection({isGettingStartedVisible}: SuggestedSectionProps) {
+    // The suggestions read several Onyx keys and, on iOS, the device wallet, so skip them while Getting started shows
+    if (isGettingStartedVisible !== false) {
+        return null;
+    }
+
+    return <SuggestedSectionContent />;
+}
+
+function SuggestedSectionContent() {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const items = useSuggestedItems();
-    const [selectedIndex, setSelectedIndex] = useState(0);
+    const [selection, setSelection] = useState<{key?: SuggestedItemKey; index: number}>({index: 0});
 
-    if (isGettingStartedVisible !== false || items.length === 0) {
+    if (items.length === 0) {
         return null;
     }
 
-    // A completed suggestion drops out of the list, so keep the index inside it
-    const index = Math.min(selectedIndex, items.length - 1);
+    // Follow the suggestion the user is on when others drop out. If it drops out itself, the next one takes its place, or the previous one when it was last.
+    const selectedKeyIndex = items.findIndex((suggestion) => suggestion.key === selection.key);
+    const index = selectedKeyIndex === -1 ? Math.min(selection.index, items.length - 1) : selectedKeyIndex;
     const item = items.at(index);
+    const selectIndex = (newIndex: number) => setSelection({key: items.at(newIndex)?.key, index: newIndex});
     if (!item) {
         return null;
     }
@@ -43,8 +56,8 @@ function SuggestedSection({isGettingStartedVisible}: SuggestedSectionProps) {
                 <PrevNextButtons
                     isPrevButtonDisabled={index === 0}
                     isNextButtonDisabled={index === items.length - 1}
-                    onPrevious={() => setSelectedIndex(index - 1)}
-                    onNext={() => setSelectedIndex(index + 1)}
+                    onPrevious={() => selectIndex(index - 1)}
+                    onNext={() => selectIndex(index + 1)}
                 />
             </View>
         ) : undefined;
