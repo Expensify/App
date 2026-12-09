@@ -42,13 +42,10 @@ function queryGroup() {
     return screen.UNSAFE_queryAllByProps({dataSet: PINNED_GROUP_DATA_SET}).at(0);
 }
 
-/** Flattened styles of every rendered View, to find the group's right border among them. */
-function getViewStyles(): unknown[] {
-    const viewStyles: unknown[] = [];
-    for (const element of screen.UNSAFE_queryAllByType(View)) {
-        viewStyles.push(StyleSheet.flatten(element.props.style));
-    }
-    return viewStyles;
+/** Flattened style of the group's right border, its only hidden View. */
+function getBorderStyle(): unknown {
+    const border = screen.UNSAFE_queryAllByType(View).find((view) => view.props['aria-hidden'] === true);
+    return StyleSheet.flatten(border?.props.style);
 }
 
 describe('PinnedGroup', () => {
@@ -87,13 +84,13 @@ describe('PinnedGroup', () => {
 
         // When the group renders on an unselected row, then on a selected one
         renderGroup(PINNED);
-        const unselectedStyles = getViewStyles();
+        const unselectedBorder = getBorderStyle();
         screen.unmount();
         renderGroup(PINNED, {isSelected: true});
-        const selectedStyles = getViewStyles();
+        const selectedBorder = getBorderStyle();
 
         // Then only the selected row's border switches to the selected border color, so it doesn't blend into the background
-        expect(unselectedStyles).toContainEqual(expect.objectContaining({borderRightWidth: 1, borderColor: theme.border}));
-        expect(selectedStyles).toContainEqual(expect.objectContaining({borderRightWidth: 1, borderColor: theme.borderSelected}));
+        expect(unselectedBorder).toMatchObject({borderRightWidth: 1, borderColor: theme.border});
+        expect(selectedBorder).toMatchObject({borderRightWidth: 1, borderColor: theme.borderSelected});
     });
 });
