@@ -1027,9 +1027,10 @@ async function waitForDeferredWrites() {
 async function waitForSkippableWrites(canSkipWrite: (command: string) => boolean): Promise<void> {
     await waitForDeferredWrites();
 
-    while (isReadyPromisePending && !isOfflineNetwork() && hasWriteToWaitFor(canSkipWrite)) {
+    // Going offline does not end the request in flight, so only the queue itself ends this wait, as it ends waitForIdle().
+    while (isReadyPromisePending && hasWriteToWaitFor(canSkipWrite)) {
         // eslint-disable-next-line no-await-in-loop
-        await Promise.race([isReadyPromise, whenRequestSettles(), whenNetworkStateChanges()]);
+        await Promise.race([isReadyPromise, whenRequestSettles()]);
         // A write deferred during this wait claims the gate again.
         // eslint-disable-next-line no-await-in-loop
         await waitForDeferredWrites();

@@ -354,21 +354,32 @@ describe('SequentialQueue.waitForSkippableWrites', () => {
         expect(skippable.hasResolved).toBe(true);
     });
 
-    it('stops waiting when the app goes offline', async () => {
-        // Given a READ waiting for a blocking write in flight
+    it('keeps waiting through an offline blip while a blocking write is in flight, as waitForIdle() does', async () => {
+        // Given a READ of each kind waiting for a blocking write in flight
         mockFetch.pause();
         SequentialQueue.push(blockingWrite);
         await waitForBatchedUpdates();
         const skippable = trackSkippableWrites();
+        const idle = trackIdle();
         await waitForBatchedUpdates();
-        expect(skippable.hasResolved).toBe(false);
 
-        // When the app goes offline, where the queue cannot run
+        // When the app goes offline and back, which does not end the request in flight
         setOffline(true);
         await waitForBatchedUpdates();
+        setOffline(false);
+        await waitForBatchedUpdates();
 
-        // Then the READ stops waiting, as waitForIdle() does offline
+        // Then both READs still wait, so the blocking write is not counted as skippable time
+        expect(skippable.hasResolved).toBe(false);
+        expect(idle.hasResolved).toBe(false);
+
+        // When the write responds
+        await mockFetch.resume();
+        await waitForBatchedUpdates();
+
+        // Then both READs go
         expect(skippable.hasResolved).toBe(true);
+        expect(idle.hasResolved).toBe(true);
     });
 });
 
