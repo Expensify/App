@@ -458,6 +458,42 @@ function deselectSharedGroup(
 }
 
 /**
+ * Records a group's new header check on the expenses already selected that the group holds by their violations but doesn't list among its loaded rows,
+ * such as an expense checked on its own under another group before this group was checked while collapsed. The group's own figures already count
+ * such an expense, so it becomes part of the group's check: one checked on its own moves under the group, and one checked through another group lists
+ * this group among its other checks. Left as it was, the footer and the bar would add it to the group's figures a second time.
+ * Returns the groups an expense moved out of, so their coverage can be recounted.
+ */
+function addGroupCheckToHeldRows(
+    selectedTransactions: SelectedTransactions,
+    groupKey: string,
+    claimedGroupCount: number | undefined,
+    loadedRowKeys: ReadonlySet<string>,
+    groupKeyByViolationName: ReadonlyMap<string, SearchGroupKey>,
+): {selectedTransactions: SelectedTransactions; touchedGroupKeys: Set<string>} {
+    const nextSelectedTransactions = {...selectedTransactions};
+    const touchedGroupKeys = new Set<string>();
+    for (const [key, transaction] of Object.entries(selectedTransactions)) {
+        const isHeldByGroup = getRowViolationGroupKeys(transaction.transaction, groupKeyByViolationName).some((violationGroupKey) => violationGroupKey === groupKey);
+        const isAlreadyChecked = getClaimedGroupKeys(transaction).some((claimedGroupKey) => claimedGroupKey === groupKey);
+        if (isGroupEntry(key) || loadedRowKeys.has(key) || !transaction.isSelected || !isHeldByGroup || isAlreadyChecked) {
+            continue;
+        }
+        if (getClaimedGroupKey(transaction)) {
+            nextSelectedTransactions[key] = {...transaction, otherGroupChecks: {...transaction.otherGroupChecks, [groupKey]: buildOtherGroupCheck(claimedGroupCount)}};
+            continue;
+        }
+        // The coverage the row carried was its old group's, which loses the row, so that group is recounted
+        const {isEntireGroupSelected, coveredGroupCount, ...rest} = transaction;
+        if (transaction.groupKey && isGroupEntry(transaction.groupKey)) {
+            touchedGroupKeys.add(transaction.groupKey);
+        }
+        nextSelectedTransactions[key] = {...rest, groupKey, isSelectedViaGroup: true, ...getClaimedGroupCountField(claimedGroupCount)};
+    }
+    return {selectedTransactions: nextSelectedTransactions, touchedGroupKeys};
+}
+
+/**
  * Rows checked again inside a group excluded whole from Select all. The group's exclusion still takes them off with the rest of the group,
  * so a count or a total adds them back.
  */
@@ -1296,6 +1332,7 @@ export {
     getViolationGroupKeyByName,
     getRowViolationGroupKeys,
     deselectSharedGroup,
+    addGroupCheckToHeldRows,
     getGroupClaims,
     getLowerCount,
     getClaimedGroupCountField,
