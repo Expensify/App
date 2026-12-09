@@ -405,6 +405,7 @@ function useConfirmationListDataWithPolicy({
         splitBillControllerProps: {
             transaction,
             isTypeSplit,
+            isReadOnly,
             iouAmount,
             iouCurrencyCode,
             currentUserAccountID: currentUserPersonalDetails.accountID,

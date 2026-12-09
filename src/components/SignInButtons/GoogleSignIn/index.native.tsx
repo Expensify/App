@@ -12,11 +12,10 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type Locale from '@src/types/onyx/Locale';
 
-import {GoogleSignin, statusCodes} from '@react-native-google-signin/google-signin';
+import {GoogleSignin, isCancelledResponse, isErrorWithCode} from '@react-native-google-signin/google-signin';
 import React from 'react';
 
 import type {GoogleSignInProps} from '.';
-import type GoogleError from './types';
 
 /**
  * Helper function returning webClientId based on a platform used
@@ -32,7 +31,7 @@ function getWebClientId() {
 /**
  * Google Sign In method for iOS and android that returns identityToken.
  */
-function googleSignInRequest(preferredLocale?: Locale) {
+async function googleSignInRequest(preferredLocale?: Locale) {
     GoogleSignin.configure({
         webClientId: getWebClientId(),
         iosClientId: CONFIG.IS_HYBRID_APP ? CONFIG.GOOGLE_SIGN_IN.HYBRID_APP.IOS_CLIENT_ID : CONFIG.GOOGLE_SIGN_IN.IOS_CLIENT_ID,
@@ -44,25 +43,27 @@ function googleSignInRequest(preferredLocale?: Locale) {
     // before signing in to ensure the user is prompted.
     GoogleSignin.signOut();
 
-    GoogleSignin.signIn()
-        .then((response) => response.idToken)
-        .then((token) => beginGoogleSignIn(token, preferredLocale))
-        .catch((error: GoogleError | undefined) => {
-            // Handle unexpected error shape
-            if (error?.code === undefined) {
-                Log.alert(`[Google Sign In] Google sign in failed: ${JSON.stringify(error)}`);
-                return;
-            }
-            /** The logged code is useful for debugging any new errors that are not specifically handled. To decode, see:
-              - The common status codes documentation: https://developers.google.com/android/reference/com/google/android/gms/common/api/CommonStatusCodes
-              - The Google Sign In codes documentation: https://developers.google.com/android/reference/com/google/android/gms/auth/api/signin/GoogleSignInStatusCodes
-            */
-            if (error.code === statusCodes.SIGN_IN_CANCELLED) {
-                Log.info('[Google Sign In] Google Sign In cancelled');
-            } else {
-                Log.alert(`[Google Sign In] Error Code: ${error.code}. ${error.message}`, {}, false);
-            }
-        });
+    try {
+        const response = await GoogleSignin.signIn();
+
+        // A cancelled sign-in resolves with a `cancelled` response, it does not reject
+        if (isCancelledResponse(response)) {
+            Log.info('[Google Sign In] Google Sign In cancelled');
+            return;
+        }
+        beginGoogleSignIn(response.data.idToken, preferredLocale);
+    } catch (error) {
+        // Handle unexpected error shape
+        if (!isErrorWithCode(error)) {
+            Log.alert(`[Google Sign In] Google sign in failed: ${JSON.stringify(error)}`);
+            return;
+        }
+        /** The logged code is useful for debugging any new errors that are not specifically handled. To decode, see:
+          - The common status codes documentation: https://developers.google.com/android/reference/com/google/android/gms/common/api/CommonStatusCodes
+          - The Google Sign In codes documentation: https://developers.google.com/android/reference/com/google/android/gms/auth/api/signin/GoogleSignInStatusCodes
+        */
+        Log.alert(`[Google Sign In] Error Code: ${error.code}. ${error.message}`, {}, false);
+    }
 }
 
 /**

@@ -54,7 +54,7 @@ You can select several reports on the **Reports** tab and submit them in one act
 
 **Note:** If your workspace does not use an approval workflow, you’ll see **Mark as done** instead of **Submit**.
 
-**Note:** Reports on a free [Submit workspace](/articles/new-expensify/getting-started/Submit-Workspace) must be submitted one at a time. If any report in your selection belongs to a Submit workspace, the **Submit** option does not appear. Submit those reports individually instead.
+**Note:** Reports on a free [Submit workspace](/articles/new-expensify/getting-started/use-expensify-for-work/submit-expenses-to-your-company/Submit-Workspace) must be submitted one at a time. If any report in your selection belongs to a Submit workspace, the **Submit** option does not appear. Submit those reports individually instead.
 
 ---
 
@@ -247,7 +247,7 @@ When you submit several reports at once, any report where every expense is on ho
 
 ## Why don’t I see “Submit” when I select multiple reports?
 
-If any report in your selection belongs to a free [Submit workspace](/articles/new-expensify/getting-started/Submit-Workspace), the **Submit** option is hidden, because reports on a Submit workspace are submitted one at a time. Select one report and submit it, then repeat for each report. The **Submit** option is also hidden while you are offline.
+If any report in your selection belongs to a free [Submit workspace](/articles/new-expensify/getting-started/use-expensify-for-work/submit-expenses-to-your-company/Submit-Workspace), the **Submit** option is hidden, because reports on a Submit workspace are submitted one at a time. Select one report and submit it, then repeat for each report. The **Submit** option is also hidden while you are offline.
 
 ## Can I remove an expense after submitting?
 
