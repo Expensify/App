@@ -1527,7 +1527,7 @@ const translations = {
             chartTitle: (title: string, stage: string) => `${title} (${stage})`,
         },
         handledBy: {
-            title: 'Handled by',
+            title: "Who's doing the work",
             stageLabel: 'Stage',
             stage: {
                 [CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE]: 'Approve',
