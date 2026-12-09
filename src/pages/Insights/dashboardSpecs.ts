@@ -62,6 +62,7 @@ const WORKFLOW_STAGES: InsightsChartStage[] = [
         durationField: 'reimburseAverageTime',
         color: colors.blue200,
         comparisonColor: colors.green200,
+        isPolicyEligible: arePaymentsEnabled,
     },
 ];
 
@@ -214,7 +215,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
             titleKey: 'search.spendOverTime',
             emptyTitleKey: 'insightsPage.chartEmptyState.noExpenses',
             view: CONST.SEARCH.VIEW.LINE,
-            detailsSections: [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY, CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES],
+            detailsSections: [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY, CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES, CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES],
         },
         supportingCharts: [
             {

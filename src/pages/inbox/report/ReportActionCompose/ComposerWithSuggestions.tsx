@@ -145,6 +145,7 @@ type ComposerWithSuggestionsProps = Partial<ChildrenProps> &
 type SwitchToCurrentReportProps = {
     preexistingReportID: string;
     reportToCopyDraftTo: string;
+    isSharedWithOtherComposer: boolean;
     callback: () => void;
 };
 const {RNTextInputReset} = NativeModules;
@@ -407,17 +408,21 @@ function ComposerWithSuggestions({
     };
 
     useEffect(() => {
-        const switchToCurrentReport = DeviceEventEmitter.addListener(`switchToPreExistingReport_${reportID}`, ({reportToCopyDraftTo, callback}: SwitchToCurrentReportProps) => {
-            if (!commentRef.current) {
-                callback();
-                return;
-            }
+        const switchToCurrentReport = DeviceEventEmitter.addListener(
+            `switchToPreExistingReport_${reportID}`,
+            ({reportToCopyDraftTo, isSharedWithOtherComposer, callback}: SwitchToCurrentReportProps) => {
+                // When Help and the main pane show the same report, only the focused composer can have text newer than the saved draft
+                if (isSharedWithOtherComposer ? !composerRef.current?.isFocused() : !commentRef.current) {
+                    callback();
+                    return;
+                }
 
-            // Mark that we're transitioning to a preexisting report
-            // This prevents SilentCommentUpdater from overwriting the draft
-            isTransitioningToPreExistingReport.current = true;
-            saveReportDraftComment(reportToCopyDraftTo, commentRef.current, callback);
-        });
+                // Mark that we're transitioning to a preexisting report
+                // This prevents SilentCommentUpdater from overwriting the draft
+                isTransitioningToPreExistingReport.current = true;
+                saveReportDraftComment(reportToCopyDraftTo, commentRef.current, callback);
+            },
+        );
 
         return () => {
             switchToCurrentReport.remove();
