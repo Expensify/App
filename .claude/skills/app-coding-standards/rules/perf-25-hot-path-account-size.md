@@ -43,19 +43,17 @@ function OptionRowLHN({reportID}: OptionRowLHNProps) {
 ### Correct
 
 ```tsx
-// GOOD: rules are grouped by policy once, so no policy scans every rule, and the check runs in a selector that
-// returns an ID, so it reruns only when its inputs change, not on every render.
-function usePolicyIndicatorChecks() {
-    const [allRules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const rulesByPolicyID = groupRulesByPolicyID(allRules);
+// GOOD: rules are grouped by policy once, so no policy scans every rule. The check runs in a module-scope selector
+// that returns an ID, so it reruns only when policies or rules change, not on every render, even if the hook doesn't compile.
+function selectPolicyIDWithNonMemberApprover(state: OnyxStateView) {
+    const rulesByPolicyID = groupRulesByPolicyID(state[ONYXKEYS.COLLECTION.RULE]);
+    return Object.values(state[ONYXKEYS.COLLECTION.POLICY] ?? {}).find((policy) =>
+        hasApprovalWorkflowWithNonMemberApprover({policy, rules: getApprovalWorkflowRulesForPolicy(rulesByPolicyID?.[policy?.id ?? ''], policy?.id)}),
+    )?.id;
+}
 
-    const [policyIDWithNonMemberApprover] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
-        // The selector closes over rulesByPolicyID, so it stays the same function between renders only because React Compiler compiles this hook
-        selector: (policies) =>
-            Object.values(policies ?? {}).find((policy) =>
-                hasApprovalWorkflowWithNonMemberApprover({policy, rules: getApprovalWorkflowRulesForPolicy(rulesByPolicyID?.[policy?.id ?? ''], policy?.id)}),
-            )?.id,
-    });
+function usePolicyIndicatorChecks() {
+    const policyIDWithNonMemberApprover = useOnyxState(selectPolicyIDWithNonMemberApprover, {shouldUseLiveData: true});
     // ...
 }
 
@@ -145,7 +143,7 @@ None of the accepted fixes below is already in place.
 **Accepted fixes** (suggest the one that fits, in this order):
 
 1. **Don't run it here.** Compute only when the result is shown: early return or skip when a menu, tooltip or section is hidden ([PERF-2](perf-2-early-return.md)), or move the work into the screen or handler that needs it.
-2. **Read a narrower key.** A row or component that needs one member reads it by key, and uses a field the record already carries instead of recomputing it from another collection. When the result needs data from several keys (a member and the record it points to, or a value a derived key used to provide), read them in one `useOnyxState` selector from `@hooks/useOnyxState`. It subscribes only to the keys the selector reads, so reading member keys keeps it narrow. `state` can't be enumerated, so iterating a collection means reading the whole collection key, which reruns the selector on every write to any member, the same as a collection `useOnyx`. Pass `shouldUseLiveData: true` when the value must be the same on every screen, as a derived value was. Don't suggest a new or existing `ONYXKEYS.DERIVED` value as the fix: derived values are deprecated.
+2. **Read a narrower key.** A row or component that needs one member reads it by key, and uses a field the record already carries instead of recomputing it from another collection. When the result needs data from several keys (a member and the record it points to, or a value a derived key used to provide), read them in one `useOnyxState` selector from `@hooks/useOnyxState`. It subscribes only to the keys the selector reads, so reading member keys keeps it narrow. `state` can't be enumerated, so iterating a collection means reading the whole collection key, which reruns the selector on every write to any member, the same as a collection `useOnyx`. Pass `shouldUseLiveData: true` when the value must be the same on every screen, as a derived value was. Don't suggest a new or existing `ONYXKEYS.DERIVED` value as the fix: derived values are being replaced ([#107492](https://github.com/Expensify/App/issues/107492)), even though [ONYX-DATA-MANAGEMENT.md](../../../../contributingGuides/philosophies/ONYX-DATA-MANAGEMENT.md#onyx-derived-values) still recommends them.
 3. **Make the per-member work cheaper.** Group or index the inner collection once, outside the loop, and pass each member only its slice, as in [PERF-23](perf-23-map-set-lookups-in-loops.md). When the cost is inside the callee, fix the callee: skip building structures the caller doesn't read, and index instead of scanning again.
 4. **Move into a selector that returns a scalar.** It is enough only when the per-member work is cheap. Heavy per-member work in a selector still needs fix 1, 2 or 3. The selector must keep its identity between renders, or `useOnyx` reruns it over the whole collection on every render. Prefer a selector defined at module scope. A selector that closes over render values (for example, data from another key) is stable only when React Compiler compiles the file, so it isn't a fix in a file that uses manual `useMemo`/`useCallback` or has an `eslint-disable` for compiler rules. When the selector needs data from another key, suggest reading both keys in one module-scope `useOnyxState` selector instead of closing over a `useOnyx` value, including the session through `state[ONYXKEYS.SESSION]`. `useOnyxState` also reruns when its selector's identity changes, so a selector that needs a prop such as a `reportID` still closes over it and depends on React Compiler the same way.
 
