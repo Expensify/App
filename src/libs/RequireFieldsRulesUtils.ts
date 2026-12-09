@@ -44,7 +44,7 @@ import {
     isItemizedReceiptWaivedForCategory,
     categoryHasAnyRequireFieldsRule,
 } from './PolicyRulesUtils';
-import {getPolicyRequireFieldRules, getRequireFieldRuleAmountThreshold, getRequireFieldRuleCategories, getRequireFieldRuleFields} from './RequireFieldRuleUtils';
+import {getPolicyRequireFieldRules, getRequireFieldRuleActions, getRequireFieldRuleAmountThreshold, getRequireFieldRuleCategories} from './RequireFieldRuleUtils';
 
 const REQUIRE_FIELDS_SETTING_FIELD_KEYS = [INPUT_IDS.DESCRIPTION_SETTING, INPUT_IDS.ATTENDEES_SETTING, INPUT_IDS.RECEIPT_SETTING, INPUT_IDS.ITEMIZED_RECEIPT_SETTING] as const;
 
@@ -389,7 +389,24 @@ const RULE_TYPE_BY_REQUIRE_FIELD = {
     [CONST.RULES.REQUIRE_FIELD.FIELD.ITEMIZED_RECEIPT]: CONST.REQUIRE_FIELDS_RULE_TYPES.REQUIRE_ITEMIZED_RECEIPTS_OVER,
 } as const satisfies Record<RequireFieldActionField, RequireFieldsRuleType>;
 
-/** The requirements a rule spells out, one description per field it requires. */
+/**
+ * How a waived field reads, or undefined for a field that has nothing to waive.
+ *
+ * Only receipts carry a workspace-wide requirement for a category to opt out of, so those are the only two fields a
+ * waive says anything about.
+ */
+function getRequireFieldsWaiveDescription(translate: LocaleContextProps['translate'], field: RequireFieldActionField): string | undefined {
+    switch (field) {
+        case CONST.RULES.REQUIRE_FIELD.FIELD.RECEIPT:
+            return translate('workspace.rules.requireFieldsTable.doNotRequireReceipt');
+        case CONST.RULES.REQUIRE_FIELD.FIELD.ITEMIZED_RECEIPT:
+            return translate('workspace.rules.requireFieldsTable.doNotRequireItemizedReceipt');
+        default:
+            return undefined;
+    }
+}
+
+/** The requirements a rule spells out, one description per field it names. */
 function getRequireFieldsRuleDescriptionsForRule(
     rule: Rule & RequireFieldRule,
     translate: LocaleContextProps['translate'],
@@ -399,9 +416,14 @@ function getRequireFieldsRuleDescriptionsForRule(
     // No amount comparison means the requirement applies from the first cent, which the descriptions spell as 0.
     const amountThreshold = getRequireFieldRuleAmountThreshold(rule) ?? 0;
 
-    return getRequireFieldRuleFields(rule).map((field) =>
-        getRequireFieldsRuleDescription(translate, RULE_TYPE_BY_REQUIRE_FIELD[field], amountThreshold, convertToDisplayString, policyCurrency),
-    );
+    return getRequireFieldRuleActions(rule).flatMap(({field, value}) => {
+        if (value === false) {
+            const waiveDescription = getRequireFieldsWaiveDescription(translate, field);
+            return waiveDescription ? [waiveDescription] : [];
+        }
+
+        return [getRequireFieldsRuleDescription(translate, RULE_TYPE_BY_REQUIRE_FIELD[field], amountThreshold, convertToDisplayString, policyCurrency)];
+    });
 }
 
 function createRequireFieldsTableItem({

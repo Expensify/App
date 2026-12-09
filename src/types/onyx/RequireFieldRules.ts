@@ -36,6 +36,14 @@ type RequireFieldAction = {
 
     /** The expense field the action makes mandatory. */
     field: RequireFieldActionField;
+
+    /**
+     * Whether the field is required or waived. `false` waives a requirement the workspace applies elsewhere, so a
+     * category can opt out of it.
+     *
+     * Rules written before the engine carried this are missing it, which reads the same as `true`.
+     */
+    value?: boolean;
 };
 
 /**

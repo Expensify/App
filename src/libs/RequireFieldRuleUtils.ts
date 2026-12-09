@@ -65,13 +65,16 @@ function isRequireFieldAction(action: RuleAction | undefined): action is Require
     return action?.name === CONST.RULES.ACTIONS.REQUIRE_FIELD;
 }
 
-/** The fields a rule makes mandatory. The spec gives a rule one action, so this is normally a single field. */
-function getRequireFieldRuleFields(rule: Rule | RequireFieldRule | undefined): RequireFieldActionField[] {
+/** The `RequireField` actions a rule carries. The spec gives a rule one action, so this is normally a single entry. */
+function getRequireFieldRuleActions(rule: Rule | RequireFieldRule | undefined): RequireFieldAction[] {
     const actions: RuleActionsByIndex | undefined = rule?.actions;
 
-    return fromIndexMap(actions)
-        .filter(isRequireFieldAction)
-        .map((action) => action.field);
+    return fromIndexMap(actions).filter(isRequireFieldAction);
+}
+
+/** The fields a rule names, whether it requires them or waives them. */
+function getRequireFieldRuleFields(rule: Rule | RequireFieldRule | undefined): RequireFieldActionField[] {
+    return getRequireFieldRuleActions(rule).map((action) => action.field);
 }
 
 /**
@@ -123,4 +126,4 @@ function getCategoryRequireFieldRules(rulesCollection: OnyxCollection<Rule> | un
     return getPolicyRequireFieldRules(rulesCollection, policyID).filter(({rule}) => getRequireFieldRuleCategories(rule).includes(categoryName));
 }
 
-export {getCategoryRequireFieldRules, getPolicyRequireFieldRules, getRequireFieldRuleAmountThreshold, getRequireFieldRuleCategories, getRequireFieldRuleFields};
+export {getCategoryRequireFieldRules, getPolicyRequireFieldRules, getRequireFieldRuleActions, getRequireFieldRuleAmountThreshold, getRequireFieldRuleCategories, getRequireFieldRuleFields};

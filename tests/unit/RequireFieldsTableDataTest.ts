@@ -33,7 +33,7 @@ const translate: LocaleContextProps['translate'] = (path, ...parameters): string
 const convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'] = (amount) => `$${((amount ?? 0) / 100).toFixed(2)}`;
 const localeCompare: LocaleContextProps['localeCompare'] = (first, second) => first.localeCompare(second);
 
-function buildRule(field: RequireFieldRule['actions'][string]['field'], categoryName: string, amount?: string): Rule {
+function buildRule(field: RequireFieldRule['actions'][string]['field'], categoryName: string, amount?: string, value?: boolean): Rule {
     const categoryFilter: RuleFilterNode = {left: CATEGORY, operator: EQUAL_TO, right: categoryName};
 
     return {
@@ -41,7 +41,7 @@ function buildRule(field: RequireFieldRule['actions'][string]['field'], category
         scopeID: POLICY_ID,
         triggers: toIndexMap([TRIGGER.CREATE_TRANSACTION, TRIGGER.UPDATE_TRANSACTION]),
         filters: amount ? {left: categoryFilter, operator: AND, right: {left: AMOUNT, operator: GREATER_THAN_OR_EQUAL_TO, right: amount}} : categoryFilter,
-        actions: toIndexMap([{name: ACTION.REQUIRE_FIELD, field}]),
+        actions: toIndexMap([{name: ACTION.REQUIRE_FIELD, field, ...(value === undefined ? {} : {value})}]),
     };
 }
 
@@ -95,6 +95,46 @@ describe('getRequireFieldsTableData', () => {
         // Then the row uses the unconditional wording
         expect(tableData.at(0)?.ruleDescription).toContain('requireReceipt');
         expect(tableData.at(0)?.ruleDescription).not.toContain('Over');
+    });
+
+    it('describes a waived receipt rule as not requiring a receipt', () => {
+        // Given a receipt rule the category opts out of, which the engine carries as value false on the action
+        const rules = {[`${ONYXKEYS.COLLECTION.RULE}rule1`]: buildRule(FIELD.RECEIPT, 'Car', undefined, false)};
+
+        // When the table data is built
+        const tableData = buildTableData(rules);
+
+        // Then the row says the receipt is waived rather than required, which is the opposite of what the field alone says
+        expect(tableData.at(0)?.ruleDescription).toContain('doNotRequireReceipt');
+    });
+
+    it('describes a waived itemized receipt rule as not requiring one', () => {
+        // Given an itemized receipt rule the category opts out of
+        const rules = {[`${ONYXKEYS.COLLECTION.RULE}rule1`]: buildRule(FIELD.ITEMIZED_RECEIPT, 'Car', undefined, false)};
+
+        // When the table data is built
+        const tableData = buildTableData(rules);
+
+        // Then the row uses the waive wording
+        expect(tableData.at(0)?.ruleDescription).toContain('doNotRequireItemizedReceipt');
+    });
+
+    it('reads a rule carrying value true as a requirement', () => {
+        // Given a receipt rule that spells out that it requires the field
+        const rules = {[`${ONYXKEYS.COLLECTION.RULE}rule1`]: buildRule(FIELD.RECEIPT, 'Car', undefined, true)};
+
+        // When the table data is built
+        // Then it reads the same as a rule written before the engine carried the value at all
+        expect(buildTableData(rules).at(0)?.ruleDescription).toContain('requireReceipt');
+    });
+
+    it('drops a waived rule on a field that has nothing to waive', () => {
+        // Given a description rule carrying value false, which no workspace-wide requirement makes meaningful
+        const rules = {[`${ONYXKEYS.COLLECTION.RULE}rule1`]: buildRule(FIELD.COMMENT, 'Car', undefined, false)};
+
+        // When the table data is built
+        // Then it contributes no row, rather than a row claiming a description is required
+        expect(buildTableData(rules)).toHaveLength(0);
     });
 
     it('reads the condition off the rule filters', () => {
