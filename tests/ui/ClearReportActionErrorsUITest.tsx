@@ -222,6 +222,48 @@ describe('ClearReportActionErrors UI', () => {
         });
     });
 
+    describe('Context menu with errors', () => {
+        /** Native views are mocked in Jest, and their measureInWindow never calls back, so count the calls instead */
+        function countMeasureInWindowCalls() {
+            let count = 0;
+            for (const node of screen.UNSAFE_root.findAll(() => true)) {
+                const instance: unknown = node.instance;
+                if (typeof instance === 'object' && instance !== null && 'measureInWindow' in instance && jest.isMockFunction(instance.measureInWindow)) {
+                    count += instance.measureInWindow.mock.calls.length;
+                }
+            }
+            return count;
+        }
+
+        it('keeps the context menu for an action whose only error is a nested error map', async () => {
+            // Given an action whose only error is a per-field error map, which the error row does not show as a message
+            const action = getFakeReportAction(Number(REPORT_ACTION_ID), {
+                actorAccountID: ACTOR_ACCOUNT_ID,
+                errors: {[DEFAULT_ERROR_TIMESTAMP]: {amount: 'Field error'}},
+            });
+            const report = createMockReport({reportID: REPORT_ID, ownerAccountID: ACTOR_ACCOUNT_ID});
+
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+                    [REPORT_ACTION_ID]: action,
+                });
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            renderReportActionItem(action, report);
+            await waitForBatchedUpdatesWithAct();
+            const measureCallsBeforePress = countMeasureInWindowCalls();
+
+            // When the user long presses the message
+            fireEvent(screen.getByText('hey'), 'longPress', {preventDefault: () => {}});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the menu starts to open by measuring its anchor, which a blocked menu never does, so the action is not left without a menu or a Dismiss
+            expect(countMeasureInWindowCalls()).toBeGreaterThan(measureCallsBeforePress);
+        });
+    });
+
     describe('Parent/child error propagation', () => {
         it('should clear errors on child actions when parent error is dismissed', async () => {
             // Given a parent action with a child report, both having errors with matching keys

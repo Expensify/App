@@ -25,7 +25,7 @@ function AccountType({isEditing, onNext, fieldsMap}: CustomSubPageProps) {
     const styles = useThemeStyles();
     const formRef = useRef<FormRef>(null);
 
-    const fieldData: Partial<CorpayFormField> = fieldsMap[CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_TYPE]?.[CONST.CORPAY_FIELDS.ACCOUNT_TYPE_KEY] ?? {};
+    const fieldData: CorpayFormField | undefined = fieldsMap[CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_TYPE]?.[CONST.CORPAY_FIELDS.ACCOUNT_TYPE_KEY];
 
     const handleSubmit = useInternationalBankAccountFormSubmit({
         fieldIds: Object.keys(fieldsMap[CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_TYPE] ?? {}),
@@ -34,13 +34,13 @@ function AccountType({isEditing, onNext, fieldsMap}: CustomSubPageProps) {
     });
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM> => {
-        if (!fieldData.isRequired || values[CONST.CORPAY_FIELDS.ACCOUNT_TYPE_KEY]) {
+        if (!fieldData?.isRequired || values[CONST.CORPAY_FIELDS.ACCOUNT_TYPE_KEY]) {
             return {};
         }
         return {[CONST.CORPAY_FIELDS.ACCOUNT_TYPE_KEY]: translate('common.error.pleaseSelectOne')};
     };
 
-    const options = (fieldData.valueSet ?? []).map((item) => {
+    const options = (fieldData?.valueSet ?? []).map((item) => {
         return {
             value: item.id,
             label: item.text,
@@ -67,7 +67,7 @@ function AccountType({isEditing, onNext, fieldsMap}: CustomSubPageProps) {
             <InputWrapper
                 InputComponent={ValuePicker}
                 inputID={CONST.CORPAY_FIELDS.ACCOUNT_TYPE_KEY}
-                label={fieldData.label}
+                label={fieldData?.label}
                 items={options}
                 shouldSaveDraft={!isEditing}
                 shouldShowModal={false}
