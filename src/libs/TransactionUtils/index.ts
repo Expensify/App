@@ -1053,9 +1053,9 @@ function showHeldExpensesBlockModal(
 /**
  * Check if any held expense is a corporate card expense. Submitting a report moves its held expenses to a new report,
  * but corporate card expenses can't leave a card statement report, so the backend rejects that submission.
+ * Auth treats a managed card expense without a stored liability as corporate, so only an explicit personal liability is excluded.
  */
 function hasHeldCorporateCardExpenses(transactions: Array<OnyxEntry<Transaction>>): boolean {
-    // Auth treats a managed card expense without a stored liability as corporate, so only an explicit personal liability is excluded
     return transactions.some(
         (transaction) => isOnHold(transaction) && isManagedCardTransaction(transaction) && transaction?.comment?.liabilityType !== CONST.TRANSACTION.LIABILITY_TYPE.ALLOW,
     );
