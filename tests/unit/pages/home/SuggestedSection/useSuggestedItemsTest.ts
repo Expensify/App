@@ -363,10 +363,10 @@ describe('useSuggestedItems', () => {
             expect(navigateSpy).not.toHaveBeenCalled();
         });
 
-        it('opens Company cards of the default workspace for its admin', async () => {
-            // Given the card suggestion for an admin of a default workspace with company cards on
+        it.each([true, false])('opens Company cards of the default workspace for its admin when company cards enabled is %s', async (areCompanyCardsEnabled) => {
+            // Given the card suggestion for an admin of a default workspace, whose Company cards page turns the feature on when it's off
             await setSnapshotExpenses(6, {isReimbursable: false});
-            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildPolicy({role: CONST.POLICY.ROLE.ADMIN, areCompanyCardsEnabled: true}));
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildPolicy({role: CONST.POLICY.ROLE.ADMIN, areCompanyCardsEnabled}));
             await Onyx.set(ONYXKEYS.NVP_ACTIVE_POLICY_ID, POLICY_ID);
             await waitForBatchedUpdates();
             const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});

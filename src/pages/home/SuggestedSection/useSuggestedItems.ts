@@ -192,8 +192,9 @@ function useSuggestedItems(): SuggestedItem[] {
     }
 
     if (!hasActiveAssignedCard && (expenseCounts?.nonReimbursableCashCount ?? 0) > SUGGESTION_EXPENSE_THRESHOLD) {
-        // Admins connect cards for the whole workspace. The Company cards page handles account validation before adding a feed.
-        const canAddCompanyCards = !!activePolicyID && isPolicyAdmin(activePolicy) && isGroupPolicy(activePolicy) && !!activePolicy?.areCompanyCardsEnabled;
+        // Admins connect cards for the whole workspace. The Company cards page handles account validation before adding a feed,
+        // and sends the admin to More features when company cards are off.
+        const canAddCompanyCards = !!activePolicyID && isPolicyAdmin(activePolicy) && isGroupPolicy(activePolicy);
         items.push({
             key: 'connectCard',
             icon: icons.CreditCard,
