@@ -1,3 +1,4 @@
+import useActivePolicy from '@hooks/useActivePolicy';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useHasActiveAdminPolicies from '@hooks/useHasActiveAdminPolicies';
@@ -5,15 +6,15 @@ import useLastWorkspaceNumber from '@hooks/useLastWorkspaceNumber';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useRestrictedPolicyCreationModal from '@hooks/useRestrictedPolicyCreationModal';
+import useWorkspaceCreationParams from '@hooks/useWorkspaceCreationParams';
 
 import {setMoneyRequestAccountant} from '@libs/actions/IOU/MoneyRequest';
+import {createWorkspaceAndNavigateToConfirmation} from '@libs/actions/IOU/StartExpenseFlows';
 import {generateDefaultWorkspaceName} from '@libs/actions/Policy/Policy';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 
 import MoneyRequestAccountantSelector from '@pages/iou/request/MoneyRequestAccountantSelector';
-
-import {createDraftWorkspaceAndNavigateToConfirmationScreen} from '@userActions/IOU/StartExpenseFlows';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -21,7 +22,7 @@ import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {Accountant} from '@src/types/onyx/IOU';
 
-import React from 'react';
+import React, {useRef} from 'react';
 
 import type {WithWritableReportOrNotFoundProps} from './withWritableReportOrNotFound';
 
@@ -38,6 +39,9 @@ function DynamicIOURequestStepAccountant({
     const {translate} = useLocalize();
     const {accountID, email = '', displayName, localCurrencyCode} = useCurrentUserPersonalDetails();
     const hasActiveAdminPolicies = useHasActiveAdminPolicies();
+    const activePolicy = useActivePolicy();
+    const workspaceCreationParams = useWorkspaceCreationParams();
+    const isCreatingWorkspace = useRef(false);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const lastWorkspaceNumber = useLastWorkspaceNumber();
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.MONEY_REQUEST_ACCOUNTANT.path);
@@ -48,6 +52,9 @@ function DynamicIOURequestStepAccountant({
     };
 
     const navigateToNextStep = () => {
+        if (isCreatingWorkspace.current) {
+            return;
+        }
         // Sharing with an accountant involves inviting them to the workspace and that requires admin access.
         if (!hasActiveAdminPolicies) {
             if (isRestrictedPolicyCreation) {
@@ -55,15 +62,26 @@ function DynamicIOURequestStepAccountant({
                 return;
             }
 
-            createDraftWorkspaceAndNavigateToConfirmationScreen(
-                introSelected,
+            isCreatingWorkspace.current = true;
+            createWorkspaceAndNavigateToConfirmation({
                 transactionID,
                 action,
-                generateDefaultWorkspaceName(email, displayName, lastWorkspaceNumber, translate),
-                accountID,
-                email,
-                localCurrencyCode ?? CONST.CURRENCY.USD,
-            );
+                workspaceOptions: {
+                    ...workspaceCreationParams,
+                    policyOwner: undefined,
+                    policyID: undefined,
+                    policyName: generateDefaultWorkspaceName(email, displayName, lastWorkspaceNumber, translate),
+                    engagementChoice: CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE,
+                    currency: localCurrencyCode ?? CONST.CURRENCY.USD,
+                    introSelected,
+                    activePolicy,
+                    currentUserAccountIDParam: accountID,
+                    currentUserEmailParam: email,
+                },
+                onBeforeNavigate: () => {
+                    isCreatingWorkspace.current = false;
+                },
+            });
             return;
         }
 
