@@ -35,6 +35,8 @@ module.exports = {
         '^.+\\.svg?$': 'jest-transformer-svg',
     },
     transformIgnorePatterns: [
+        // Jest loads these files as ES modules. Babel would turn them into CommonJS.
+        '<rootDir>/node_modules/react-native-nitro-sqlite/lib/module/',
         '<rootDir>/node_modules/(?!.*(react-native|expo|react-navigation|uuid|@shopify\/flash-list).*/)',
         // Prevent Babel from transforming worklets in this file so they are treated as normal functions, otherwise FormatSelectionUtilsTest won't run.
         '<rootDir>/node_modules/@expensify/react-native-live-markdown/lib/commonjs/parseExpensiMark.js',
@@ -63,7 +65,7 @@ module.exports = {
     },
     // jsdom plus a `setDocumentURL` global, since jsdom 26 no longer lets tests replace `window.location`
     testEnvironment: '<rootDir>/jest/environment.ts',
-    setupFiles: ['<rootDir>/jest/setup.ts', './node_modules/@react-native-google-signin/google-signin/jest/build/setup.js'],
+    setupFiles: ['<rootDir>/jest/setup.ts', '<rootDir>/jest/setupReactNative.ts'],
     setupFilesAfterEnv: ['<rootDir>/jest/setupAfterEnv.ts', '<rootDir>/tests/perf-test/setupAfterEnv.ts'],
     // Restarts a worker between suites once it holds this much memory, so long-lived CI workers don't get OOM killed.
     workerIdleMemoryLimit: '2GB',

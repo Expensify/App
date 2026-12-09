@@ -84,9 +84,18 @@ namespace margelo::nitro::utils {
     static const auto method = _javaPart->javaClassStatic()->getMethod<void(double /* owner */)>("release");
     method(_javaPart, owner);
   }
-  std::shared_ptr<Promise<std::optional<DetectedDocument>>> JHybridDocumentDetectorModuleSpec::detectInImage(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image) {
-    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>(jni::alias_ref<margelo::nitro::image::JHybridImageSpec::JavaPart> /* image */)>("detectInImage");
-    auto __result = method(_javaPart, std::dynamic_pointer_cast<margelo::nitro::image::JHybridImageSpec>(image)->getJavaPart());
+  std::shared_ptr<Promise<std::optional<DetectedDocument>>> JHybridDocumentDetectorModuleSpec::detectInImage(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image, const std::optional<std::vector<DocumentCorner>>& outline) {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>(jni::alias_ref<margelo::nitro::image::JHybridImageSpec::JavaPart> /* image */, jni::alias_ref<jni::JArrayClass<JDocumentCorner>> /* outline */)>("detectInImage");
+    auto __result = method(_javaPart, std::dynamic_pointer_cast<margelo::nitro::image::JHybridImageSpec>(image)->getJavaPart(), outline.has_value() ? [&](auto&& __input) {
+      size_t __size = __input.size();
+      jni::local_ref<jni::JArrayClass<JDocumentCorner>> __array = jni::JArrayClass<JDocumentCorner>::newArray(__size);
+      for (size_t __i = 0; __i < __size; __i++) {
+        const auto& __element = __input[__i];
+        auto __elementJni = JDocumentCorner::fromCpp(__element);
+        __array->setElement(__i, *__elementJni);
+      }
+      return __array;
+    }(outline.value()) : nullptr);
     return [&]() {
       auto __promise = Promise<std::optional<DetectedDocument>>::create();
       __result->cthis()->addOnResolvedListener([=](const jni::alias_ref<jni::JObject>& __boxedResult) {
