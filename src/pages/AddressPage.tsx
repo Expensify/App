@@ -11,6 +11,7 @@ import {getCountryCode} from '@libs/CountryUtils';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import Navigation from '@libs/Navigation/Navigation';
 import type {BackToParams} from '@libs/Navigation/types';
+import {getAddressPartChange} from '@libs/PersonalDetailsUtils';
 
 import type {FormOnyxValues} from '@src/components/Form/types';
 import type {Country} from '@src/CONST';
@@ -67,15 +68,11 @@ function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo
     }, [address?.state, address?.country, address?.city, address?.zip]);
 
     const handleAddressChange = (value: unknown, key: unknown) => {
-        const addressPartKey = String(key);
-
-        if (addressPartKey !== INPUT_IDS.COUNTRY && addressPartKey !== INPUT_IDS.STATE && addressPartKey !== INPUT_IDS.CITY && addressPartKey !== INPUT_IDS.ZIP_POST_CODE) {
+        const addressPartChange = getAddressPartChange(value, key);
+        if (!addressPartChange) {
             return;
         }
-        if (typeof value !== 'string') {
-            return;
-        }
-        const addressPart = value;
+        const {key: addressPartKey, value: addressPart} = addressPartChange;
 
         if (addressPartKey === INPUT_IDS.COUNTRY && addressPart !== currentCountry) {
             setCurrentCountry(getCountryCode(addressPart) ?? '');

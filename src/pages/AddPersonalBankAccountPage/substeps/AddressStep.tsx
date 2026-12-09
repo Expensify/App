@@ -8,7 +8,7 @@ import type {SubPageProps} from '@hooks/useSubPage/types';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getCountryCode, normalizeCountryCode} from '@libs/CountryUtils';
-import {getCurrentAddress} from '@libs/PersonalDetailsUtils';
+import {getAddressPartChange, getCurrentAddress} from '@libs/PersonalDetailsUtils';
 
 import {setDraftValues} from '@userActions/FormActions';
 
@@ -65,15 +65,11 @@ function AddressStep({onNext, isEditing, shouldSaveDraft = false, shouldHideCoun
     const zipcode = addressEdits.zip ?? address.zip;
 
     const handleAddressChange = (value: unknown, key: unknown) => {
-        const addressPartKey = String(key);
-
-        if (addressPartKey !== INPUT_IDS.COUNTRY && addressPartKey !== INPUT_IDS.STATE && addressPartKey !== INPUT_IDS.CITY && addressPartKey !== INPUT_IDS.ZIP_POST_CODE) {
+        const addressPartChange = getAddressPartChange(value, key);
+        if (!addressPartChange) {
             return;
         }
-        if (typeof value !== 'string') {
-            return;
-        }
-        const addressPart = value;
+        const {key: addressPartKey, value: addressPart} = addressPartChange;
 
         if (addressPartKey === INPUT_IDS.COUNTRY && addressPart !== currentCountry) {
             setAddressEdits((previousEdits) => ({...previousEdits, country: getCountryCode(addressPart) ?? '', state: '', city: '', zip: ''}));

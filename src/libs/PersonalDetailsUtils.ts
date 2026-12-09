@@ -4,6 +4,7 @@ import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginPro
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PersonalDetailsForm} from '@src/types/form';
+import HOME_ADDRESS_INPUT_IDS from '@src/types/form/HomeAddressForm';
 import INPUT_IDS from '@src/types/form/PersonalDetailsForm';
 import type {InvitedEmailsToAccountIDs, OnyxInputOrEntry, PersonalDetails, PersonalDetailsList, PrivatePersonalDetails} from '@src/types/onyx';
 import type {Address} from '@src/types/onyx/PrivatePersonalDetails';
@@ -399,6 +400,28 @@ function getCurrentAddress(privatePersonalDetails: OnyxEntry<PrivatePersonalDeta
 }
 
 /**
+ * AddressForm reports each input change as an untyped value and key.
+ * Returns the change when it is a text value for one of the four address parts the address pages track.
+ */
+function getAddressPartChange(
+    value: unknown,
+    key: unknown,
+):
+    | {
+          key: typeof HOME_ADDRESS_INPUT_IDS.COUNTRY | typeof HOME_ADDRESS_INPUT_IDS.STATE | typeof HOME_ADDRESS_INPUT_IDS.CITY | typeof HOME_ADDRESS_INPUT_IDS.ZIP_POST_CODE;
+          value: string;
+      }
+    | undefined {
+    if (typeof value !== 'string') {
+        return undefined;
+    }
+    if (key === HOME_ADDRESS_INPUT_IDS.COUNTRY || key === HOME_ADDRESS_INPUT_IDS.STATE || key === HOME_ADDRESS_INPUT_IDS.CITY || key === HOME_ADDRESS_INPUT_IDS.ZIP_POST_CODE) {
+        return {key, value};
+    }
+    return undefined;
+}
+
+/**
  * Builds a PersonalDetailsForm snapshot from Onyx private details,
  * optionally layering draft values on top so in-progress edits win.
  */
@@ -591,6 +614,7 @@ export {
     getPersonalDetailsOnyxDataForOptimisticUsers,
     getLoginsByAccountIDFromOnyxUpdates,
     getRemovedPersonalDetailsAccountIDsFromOnyxUpdates,
+    getAddressPartChange,
     getCurrentAddress,
     getFormattedAddress,
     getFormattedStreet,
