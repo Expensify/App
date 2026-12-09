@@ -396,6 +396,7 @@ function MoneyRequestReceiptView({
     const customRulesViolation = transactionViolations?.some((violation) => violation.name === CONST.VIOLATIONS.CUSTOM_RULES);
 
     const errorsWithoutReportCreation = {
+        ...transaction?.errorFields?.scan,
         ...(transaction?.errorFields?.route ?? transaction?.errorFields?.waypoints ?? transaction?.errors),
         ...parentReportAction?.errors,
     };

@@ -20,7 +20,7 @@ import useTransactionInlineEdit from '@hooks/useTransactionInlineEdit';
 import {getCardDescription} from '@libs/CardUtils';
 import ControlSelection from '@libs/ControlSelection';
 import canUseTouchScreen from '@libs/DeviceCapabilities/canUseTouchScreen';
-import {getLatestErrorMessageField, isReceiptError} from '@libs/ErrorUtils';
+import {getLatestErrorField, getLatestErrorMessageField, isReceiptError} from '@libs/ErrorUtils';
 import {
     EMPTY_CARDS,
     getReportRowCards,
@@ -192,8 +192,19 @@ function MoneyRequestReportTransactionItemBody({
 
     // A reject error is terminal for this row, so it replaces any other message rather than stacking with it.
     const latestMessageErrors = rejectErrorKey ? undefined : getLatestErrorMessageField({errors: messageErrors});
-    const transactionErrors: Errors | TranslationKeyErrors = latestMessageErrors ?? rejectError;
+
+    // The server reports a SmartScan it could not start against the expense it just moved. It ranks below the
+    // other messages because the expense itself moved fine and only its receipt went unscanned.
+    const scanErrors = rejectErrorKey ? {} : getLatestErrorField(transaction, 'scan');
+    const fallbackErrors: Errors | TranslationKeyErrors = rejectErrorKey ? rejectError : scanErrors;
+    const hasLatestMessageErrors = Object.keys(latestMessageErrors ?? {}).length > 0;
+    const transactionErrors: Errors | TranslationKeyErrors = hasLatestMessageErrors ? (latestMessageErrors ?? {}) : fallbackErrors;
     const hasTransactionErrors = Object.keys(transactionErrors).length > 0;
+
+    // The expense finished moving even when its scan did not start, so a skipped scan must not dim the row the
+    // way a pending action does.
+    const isShowingScanErrorOnly = !hasLatestMessageErrors && !rejectErrorKey && Object.keys(scanErrors).length > 0;
+
     const coveredErrorMessages = new Set(
         [...messageErrorEntries.map((entry) => entry[1]), ...Object.values(latestMessageErrors ?? {})]
             .filter((error): error is string => typeof error === 'string')
@@ -358,7 +369,7 @@ function MoneyRequestReportTransactionItemBody({
                             checkboxSentryLabel={CONST.SENTRY_LABEL.REPORT.MONEY_REQUEST_REPORT_TRANSACTION_ITEM_CHECKBOX}
                             columns={columns}
                             isDisabled={!isSelectable}
-                            style={[transactionRowStyle, hasTransactionErrors && styles.offlineFeedbackPending]}
+                            style={[transactionRowStyle, hasTransactionErrors && !isShowingScanErrorOnly && styles.offlineFeedbackPending]}
                             onButtonPress={() => {
                                 handleOnPress(transaction.transactionID);
                             }}
