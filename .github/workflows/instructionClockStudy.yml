@@ -22,7 +22,37 @@ permissions:
   contents: read
 
 jobs:
+  # Short check: do hardware instruction counters count on each runner type? The full study below is off until one does.
+  pmu-probe:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, blacksmith-4vcpu-ubuntu-2404, blacksmith-2vcpu-ubuntu-2404-arm, blacksmith-8vcpu-ubuntu-2404]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          sparse-checkout: tests/perf-icount-spike/addon
+
+      - name: Probe hardware counters
+        shell: bash
+        run: |
+          echo "arch=$(uname -m) kernel=$(uname -r) cpus=$(nproc)"
+          grep -m1 -E 'model name|CPU part' /proc/cpuinfo || true
+          grep -m1 -o -w -E 'arch_perfmon|hypervisor|perfctr_core' /proc/cpuinfo | sort -u || true
+          ls /sys/bus/event_source/devices/
+          sudo dmesg 2>/dev/null | grep -i -E 'perf|pmu' || true
+          echo "perf_event_paranoid=$(cat /proc/sys/kernel/perf_event_paranoid)"
+          sudo sysctl -w kernel.perf_event_paranoid=-1
+          cc -O1 -o "$RUNNER_TEMP/probe" tests/perf-icount-spike/addon/probe.c
+          "$RUNNER_TEMP/probe" | tee "$RUNNER_TEMP/probe.txt"
+          echo "### ${{ matrix.os }}" >> "$GITHUB_STEP_SUMMARY"
+          { echo '```'; cat "$RUNNER_TEMP/probe.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
   instruction-clock-study:
+    if: ${{ false }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 180
     strategy:
@@ -73,14 +103,14 @@ jobs:
           node tests/perf-icount-spike/run.mjs --arms B --suite local --repeats 1 --tag warm- --out "$RUNNER_TEMP/study/warm"
 
       - name: Same-code noise, render and perf-local subsets (time vs instructions)
-        if: ${{ !cancelled() }}
+        if: ${{ success() }}
         shell: bash
         run: tests/perf-icount-spike/noiseStudy.sh "$RUNNER_TEMP/study/noise" 5 A,B,H
 
       # Synthetic known regression (normalizeAccents without its ASCII early return). Locally on macOS it moved two
       # OptionsListUtils search tests by +8.7% and +8.9% and SearchRouter typing by +0.5%, against same-code bands of 0.6% or less.
       - name: Detection check (synthetic regression, alternating)
-        if: ${{ !cancelled() }}
+        if: ${{ success() }}
         shell: bash
         run: |
           for repeat in 1 2 3; do
