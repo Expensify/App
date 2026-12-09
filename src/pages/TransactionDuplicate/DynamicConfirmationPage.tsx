@@ -133,7 +133,11 @@ function DynamicConfirmationPage() {
         const isDeletedReportInSuperWideRHP =
             !!sourceReportID &&
             Navigation.getTopmostSuperWideRHPReportID() === sourceReportID &&
-            !doesReportKeepExpensesAfterMerge(Object.values(sourceReportTransactions), new Set(transactionIDList));
+            !doesReportKeepExpensesAfterMerge(
+                Object.values(sourceReportTransactions),
+                new Set(transactionIDList),
+                allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${sourceReportID}`]?.transactionCount ?? 0,
+            );
         if (isSuperWideRHPDisplayed && !isDeletedReportInSuperWideRHP) {
             Navigation.dismissToSuperWideRHP();
             return;

@@ -6087,7 +6087,7 @@ describe('TransactionUtils', () => {
             ];
 
             // When the merge discards one of them
-            const doesKeepExpenses = doesReportKeepExpensesAfterMerge(reportTransactions, new Set([DISCARDED_TRANSACTION_ID]));
+            const doesKeepExpenses = doesReportKeepExpensesAfterMerge(reportTransactions, new Set([DISCARDED_TRANSACTION_ID]), 2);
 
             // Then the report still has the other one, so it isn't deleted
             expect(doesKeepExpenses).toBe(true);
@@ -6098,7 +6098,7 @@ describe('TransactionUtils', () => {
             const reportTransactions = [{...createRandomTransaction(1), transactionID: DISCARDED_TRANSACTION_ID}];
 
             // When the merge discards it
-            const doesKeepExpenses = doesReportKeepExpensesAfterMerge(reportTransactions, new Set([DISCARDED_TRANSACTION_ID]));
+            const doesKeepExpenses = doesReportKeepExpensesAfterMerge(reportTransactions, new Set([DISCARDED_TRANSACTION_ID]), 1);
 
             // Then the report has no expenses left, so it is deleted and going back to it would show "Not here"
             expect(doesKeepExpenses).toBe(false);
@@ -6112,7 +6112,7 @@ describe('TransactionUtils', () => {
             ];
 
             // When the merge discards the first one
-            const doesKeepExpenses = doesReportKeepExpensesAfterMerge(reportTransactions, new Set([DISCARDED_TRANSACTION_ID]));
+            const doesKeepExpenses = doesReportKeepExpensesAfterMerge(reportTransactions, new Set([DISCARDED_TRANSACTION_ID]), 2);
 
             // Then the pending delete doesn't count, so the report has no expenses left
             expect(doesKeepExpenses).toBe(false);
@@ -6122,9 +6122,20 @@ describe('TransactionUtils', () => {
             // Given no transactions loaded for the report, so there is nothing to tell that it would be emptied
 
             // When the merge discards an expense
-            const doesKeepExpenses = doesReportKeepExpensesAfterMerge([], new Set([DISCARDED_TRANSACTION_ID]));
+            const doesKeepExpenses = doesReportKeepExpensesAfterMerge([], new Set([DISCARDED_TRANSACTION_ID]), 1);
 
             // Then the report is treated as keeping its expenses, so the app goes back to it as before
+            expect(doesKeepExpenses).toBe(true);
+        });
+
+        it('returns true when not every expense of the report is loaded', () => {
+            // Given a report with two expenses, of which only the discarded one is loaded
+            const reportTransactions = [{...createRandomTransaction(1), transactionID: DISCARDED_TRANSACTION_ID}];
+
+            // When the merge discards it
+            const doesKeepExpenses = doesReportKeepExpensesAfterMerge(reportTransactions, new Set([DISCARDED_TRANSACTION_ID]), 2);
+
+            // Then the report is treated as keeping its expenses, because the expense that hasn't loaded stays on it
             expect(doesKeepExpenses).toBe(true);
         });
     });

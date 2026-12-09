@@ -277,5 +277,21 @@ describe('Confirming the details kept from duplicate expenses', () => {
             expect(Navigation.dismissToSuperWideRHP).toHaveBeenCalledTimes(1);
             expect(Navigation.navigate).not.toHaveBeenCalled();
         });
+
+        it("goes back to the source report when its other expense hasn't loaded", async () => {
+            // Given the source report shown in the super wide RHP has two expenses, but only the discarded duplicate is
+            // loaded, so the other one may still stay on it after the merge
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${SOURCE_REPORT_ID}`, {transactionCount: 2});
+            });
+            await renderPageAs(SUBMITTER_ACCOUNT_ID);
+
+            // When the submitter confirms the details they keep
+            fireEvent.press(screen.getByText('Confirm'));
+
+            // Then the app goes back to the source report in the super wide RHP instead of treating it as deleted
+            expect(Navigation.dismissToSuperWideRHP).toHaveBeenCalledTimes(1);
+            expect(Navigation.navigate).not.toHaveBeenCalled();
+        });
     });
 });
