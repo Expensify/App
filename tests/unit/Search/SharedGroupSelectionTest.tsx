@@ -415,4 +415,22 @@ describe('Selecting violation groups that share an expense', () => {
         // Then the expense that joined after the check is seen from the lowered count, so the group's check ends rather than taking the group whole
         expect(getGroupKeysSelectedViaGroup(result.current.selectedTransactions)).toEqual([]);
     });
+
+    it('clears an expense checked on its own in another group when a loaded group listing it is unchecked, so its header can then be checked', async () => {
+        // Given both groups loaded and X checked on its own under Receipt required, which leaves Missing category partly checked through X
+        const {result} = renderSelection();
+        await toggleRow(result, receiptRequiredGroup.transactions.at(0));
+
+        // When Missing category's header is clicked, which unchecks a partly checked group
+        await toggleGroup(result, missingCategoryGroup);
+
+        // Then X unchecks with it, since Missing category's header counted X's check, so the next click checks the group rather than repeating the uncheck
+        expect(result.current.selectedTransactions.X).toBeUndefined();
+
+        // When Missing category's header is clicked again
+        await toggleGroup(result, missingCategoryGroup);
+
+        // Then every expense in Missing category is checked
+        expect(isGroupChecked(result.current.selectedTransactions, missingCategoryGroup)).toBe(true);
+    });
 });

@@ -434,8 +434,9 @@ function deselectSharedGroup(
         // A row checked on its own in this group loses that check as it would a header check, so it moves under another group's check that still covers it
         const storedCheck = isRowCheckedOnItsOwnInGroup(transaction, groupKey) ? {...transaction, isSelectedViaGroup: true} : transaction;
         let releasedTransaction = releaseGroupChecks(storedCheck, endedGroupKeys);
-        // A row checked on its own in another group stays checked there
-        const isKeptByItsOwnCheck = !!transaction.groupKey && transaction.groupKey !== groupKey && isRowCheckedOnItsOwnInGroup(transaction, transaction.groupKey);
+        // A row checked on its own in another group stays checked there, unless this group lists it, since its header counts that check and has to be able to clear it
+        const isKeptByItsOwnCheck =
+            !loadedRowKeys.includes(key) && !!transaction.groupKey && transaction.groupKey !== groupKey && isRowCheckedOnItsOwnInGroup(transaction, transaction.groupKey);
         if (getClaimedGroupKeys(releasedTransaction).length === 0 && !isKeptByItsOwnCheck) {
             // A collapsed group's entry holds the expense through the expense's violations, so the expense moves under that group's check
             const holdingGroupKey = getRowViolationGroupKeys(transaction.transaction, groupKeyByViolationName).find(
