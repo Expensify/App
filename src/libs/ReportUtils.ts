@@ -15299,7 +15299,7 @@ function getReportLastMessage(
     return result;
 }
 
-function getReportLastVisibleActionCreated(report: OnyxEntry<Report>, oneTransactionThreadReport: OnyxEntry<Report>) {
+function getReportLastVisibleActionCreated(report: OnyxEntry<Pick<Report, 'lastVisibleActionCreated'>>, oneTransactionThreadReport: OnyxEntry<Pick<Report, 'lastVisibleActionCreated'>>) {
     const reportLastVisibleActionCreated = report?.lastVisibleActionCreated ?? '';
     const threadLastVisibleActionCreated = oneTransactionThreadReport?.lastVisibleActionCreated ?? '';
     return reportLastVisibleActionCreated > threadLastVisibleActionCreated ? reportLastVisibleActionCreated : threadLastVisibleActionCreated;
@@ -15701,11 +15701,6 @@ function getApprovalChain(policy: OnyxEntry<Policy>, expenseReport: OnyxEntry<Re
         fullApprovalChain.pop();
     }
     return fullApprovalChain;
-}
-
-function hasInvoiceReports() {
-    const reports = Object.values(deprecatedAllReports ?? {});
-    return reports.some((report) => isInvoiceReport(report));
 }
 
 function getReportMetadata(reportID: string | undefined) {
@@ -17064,7 +17059,6 @@ export {
     getBadgeFromIOUReport,
     getIOUReportActionWithBadge,
     getAllReportActionsErrorsAndReportActionThatRequiresAttention,
-    hasInvoiceReports,
     shouldExcludeAncestorReportAction,
     getReportMetadata,
     buildOptimisticSelfDMReport,
