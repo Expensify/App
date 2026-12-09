@@ -232,6 +232,9 @@ const ONYXKEYS = {
     /** UTC signup timestamp for the account's Odoo waitlist membership */
     NVP_ODOO_WAITLIST: 'nvp_expensify_odooWaitlist',
 
+    /** UTC signup timestamp for the account's Greenhouse (ATS) waitlist membership */
+    NVP_GREENHOUSE_WAITLIST: 'nvp_expensify_greenhouseWaitlist',
+
     /** Accounting integrations the user is waiting for, one entry per integration and workspace */
     NVP_ACCOUNTING_INTEGRATION_WAITLIST: 'nvp_accountingIntegrationWaitlist',
 
@@ -1597,6 +1600,8 @@ const ONYXKEYS = {
         ODOO_CREDENTIALS_FORM_DRAFT: 'odooCredentialsFormDraft',
         ABA_WITHDRAWAL_ACCOUNT_FORM: 'abaWithdrawalAccountForm',
         ABA_WITHDRAWAL_ACCOUNT_FORM_DRAFT: 'abaWithdrawalAccountFormDraft',
+        ABA_DEPOSIT_ACCOUNT_FORM: 'abaDepositAccountForm',
+        ABA_DEPOSIT_ACCOUNT_FORM_DRAFT: 'abaDepositAccountFormDraft',
     },
     DERIVED: {
         REPORT_ATTRIBUTES: 'reportAttributes',
@@ -1762,6 +1767,7 @@ type OnyxFormValuesMapping = {
     [ONYXKEYS.FORMS.BUSINESS_CENTRAL_CREDENTIALS_FORM]: FormTypes.BusinessCentralCredentialsForm;
     [ONYXKEYS.FORMS.ODOO_CREDENTIALS_FORM]: FormTypes.OdooCredentialsForm;
     [ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM]: FormTypes.ABAWithdrawalAccountForm;
+    [ONYXKEYS.FORMS.ABA_DEPOSIT_ACCOUNT_FORM]: FormTypes.ABADepositAccountForm;
 };
 
 type OnyxFormDraftValuesMapping = {
@@ -1974,6 +1980,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.NVP_PRIVATE_PUSH_NOTIFICATION_ID]: string;
     [ONYXKEYS.NVP_EXACT_ONLINE_WAITLIST]: string;
     [ONYXKEYS.NVP_ODOO_WAITLIST]: string;
+    [ONYXKEYS.NVP_GREENHOUSE_WAITLIST]: string;
     [ONYXKEYS.NVP_ACCOUNTING_INTEGRATION_WAITLIST]: OnyxTypes.AccountingIntegrationWaitlist;
     [ONYXKEYS.ACCOUNTING_INTEGRATION_WAITLIST_REQUESTS]: OnyxTypes.AccountingIntegrationWaitlistRequests;
     [ONYXKEYS.NVP_RECENT_ATTENDEES]: Attendee[];

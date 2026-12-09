@@ -727,8 +727,20 @@ describe('maskOnyxState', () => {
     });
 
     it('should mask identity and credential fields saved in form drafts', () => {
-        // Given wallet, bank account, Travel and accounting setup data that hold SSNs, dates of birth, tax IDs and credentials, including a beneficial owner's fields, which are keyed by owner ID
-        const sensitiveValues = ['123456789', '1985-04-12', '6789', '1990-01-31', '4321', '98-7654321', '11-2233445', '55-6677889', 'IntacctPassword', 'NetSuiteTokenSecret'];
+        // Given wallet, bank account, Travel and accounting setup data that hold SSNs, dates of birth, tax IDs, credentials and the name a bank holds an account under, including a beneficial owner's fields, which are keyed by owner ID
+        const sensitiveValues = [
+            '123456789',
+            '1985-04-12',
+            '6789',
+            '1990-01-31',
+            '4321',
+            '98-7654321',
+            '11-2233445',
+            '55-6677889',
+            'IntacctPassword',
+            'NetSuiteTokenSecret',
+            'Jonathan Smith',
+        ];
         const {PREFIX, DOB, SSN_LAST_4} = CONST.BANK_ACCOUNT.BENEFICIAL_OWNER_INFO_STEP.BENEFICIAL_OWNER_DATA;
         const ownerID = '6f1c2b3a-1234-4bcd-9e8f-000000000001';
         const input = {
@@ -745,6 +757,9 @@ describe('maskOnyxState', () => {
             },
             [ONYXKEYS.FORMS.SAGE_INTACCT_CREDENTIALS_FORM_DRAFT]: {password: 'IntacctPassword'},
             [ONYXKEYS.FORMS.NETSUITE_TOKEN_INPUT_FORM_DRAFT]: {netSuiteTokenSecret: 'NetSuiteTokenSecret'},
+            [ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM]: {
+                verificationOfPayee: {status: 'PARTIAL_FAILURE', field: 'accountHolderName', nameOnAccount: 'Jonathan Smith', canConfirm: true},
+            },
         };
 
         // When the state is exported with masking on

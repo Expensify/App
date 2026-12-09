@@ -482,8 +482,8 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
             connectionMessage = translate('workspace.accounting.lastSync', datetimeToRelative);
         }
 
-        // The Odoo Export and Advanced pages are added in later releases, so their rows stay hidden until then.
-        const shouldShowExportAndAdvancedOptions = connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.ODOO;
+        // The Odoo Advanced page is added in a later release, so its row stays hidden until then.
+        const shouldShowAdvancedOptions = connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.ODOO;
         // COUNT's Import, Export and Advanced pages are all added in later releases, so it shows none of these rows yet.
         const hasConfigurationPages = connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.COUNT;
         const configurationRows: AccountingConfigurationRow[] =
@@ -499,25 +499,21 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
                               : undefined,
                           pendingAction: settingsPendingAction(integrationData?.subscribedImportSettings, integrationData?.pendingFields),
                       },
-                      ...(shouldShowExportAndAdvancedOptions
-                          ? [
-                                {
-                                    icon: icons.Send,
-                                    title: translate('workspace.accounting.export'),
-                                    sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.EXPORT,
-                                    onPress: integrationData?.onExportPagePress,
-                                    brickRoadIndicator:
-                                        areSettingsInErrorFields(integrationData?.subscribedExportSettings, integrationData?.errorFields) ||
-                                        shouldShowReimbursableExportDestinationAccountError(policy) ||
-                                        integrationData?.externalSubscribedExportSettingsHasErrorFields
-                                            ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
-                                            : undefined,
-                                    pendingAction:
-                                        settingsPendingAction(integrationData?.subscribedExportSettings, integrationData?.pendingFields) ??
-                                        integrationData?.externalSubscribedExportSettingsPendingAction,
-                                },
-                            ]
-                          : []),
+                      {
+                          icon: icons.Send,
+                          title: translate('workspace.accounting.export'),
+                          sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.EXPORT,
+                          onPress: integrationData?.onExportPagePress,
+                          brickRoadIndicator:
+                              areSettingsInErrorFields(integrationData?.subscribedExportSettings, integrationData?.errorFields) ||
+                              shouldShowReimbursableExportDestinationAccountError(policy) ||
+                              integrationData?.externalSubscribedExportSettingsHasErrorFields
+                                  ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
+                                  : undefined,
+                          pendingAction:
+                              settingsPendingAction(integrationData?.subscribedExportSettings, integrationData?.pendingFields) ??
+                              integrationData?.externalSubscribedExportSettingsPendingAction,
+                      },
                       ...(shouldShowCardReconciliationOption && integrationData?.onCardReconciliationPagePress
                           ? [
                                 {
@@ -528,7 +524,7 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
                                 },
                             ]
                           : []),
-                      ...(shouldShowExportAndAdvancedOptions
+                      ...(shouldShowAdvancedOptions
                           ? [
                                 {
                                     icon: icons.Gear,

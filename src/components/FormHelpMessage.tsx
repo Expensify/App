@@ -1,9 +1,11 @@
 import useAccessibilityAnnouncement from '@hooks/useAccessibilityAnnouncement';
 import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
+import useIsFSMasked from '@hooks/useIsFSMasked';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import type {FSClass} from '@libs/Fullstory/types';
 import getPlatform from '@libs/getPlatform';
 import Parser from '@libs/Parser';
 
@@ -56,6 +58,9 @@ type FormHelpMessageProps = {
      *  All error messages announce on first appearance. This prop controls whether
      *  the message also re-announces when the form is re-submitted with the same errors. */
     shouldReannounceOnSubmit?: boolean;
+
+    /** FullStory class of the message, for one that repeats personal data. Readable by default, since most messages are text we write. */
+    forwardedFSClass?: FSClass;
 };
 
 function FormHelpMessage({
@@ -70,12 +75,14 @@ function FormHelpMessage({
     isInfo = false,
     nativeID,
     shouldReannounceOnSubmit = false,
+    forwardedFSClass = CONST.FULLSTORY.CLASS.UNMASK,
 }: FormHelpMessageProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const icons = useMemoizedLazyExpensifyIcons(['DotIndicator', 'Exclamation']);
     const {getErrorAnnouncementKey} = useContext(FormContext);
     const errorAnnouncementKey = getErrorAnnouncementKey();
+    const isMasked = useIsFSMasked(forwardedFSClass);
 
     const isWeb = getPlatform() === CONST.PLATFORM.WEB;
     const shouldAnnounceError = isError && typeof message === 'string' && !!message && !shouldRenderMessageAsHTML && children == null;
@@ -134,7 +141,7 @@ function FormHelpMessage({
         <FSClassView
             style={[styles.flexRow, styles.alignItemsCenter, styles.mt2, styles.mb1, style]}
             dataSet={dataSet}
-            forwardedFSClass={CONST.FULLSTORY.CLASS.UNMASK}
+            forwardedFSClass={forwardedFSClass}
         >
             {isError && shouldShowRedDotIndicator && (
                 <View
@@ -167,6 +174,8 @@ function FormHelpMessage({
                             role={visibleMessageRole}
                             accessibilityRole={!isWeb && shouldAnnounceError ? CONST.ROLE.ALERT : undefined}
                             accessibilityLiveRegion={visibleMessageLiveRegion}
+                            // Masking does not cover attributes, and Text copies its string into the accessibility label on Android
+                            {...(isMasked ? {accessibilityLabel: ''} : {})}
                         >
                             {message}
                         </Text>
