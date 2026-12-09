@@ -6,6 +6,7 @@ import MoneyRequestConfirmationList from '@components/MoneyRequestConfirmationLi
 import MoneyRequestHeaderStatusBar from '@components/MoneyRequestHeaderStatusBar';
 import ScreenWrapper from '@components/ScreenWrapper';
 
+import useAccountIDToNameMap from '@hooks/useAccountIDToNameMap';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
@@ -76,6 +77,7 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
     const privateIsArchived = useReportIsArchived(reportID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
+    const accountIDToName = useAccountIDToNameMap();
 
     // In case this is workspace split expense, we manually add the workspace as the second participant of the split expense
     // because we don't save any accountID in the report action's originalMessage other than the payee's accountID
@@ -109,6 +111,9 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
                   session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
                   rules,
                   reportAttributesDerived,
+                  undefined,
+                  undefined,
+                  accountIDToName,
               ),
           ]
         : participantAccountIDs.map((accountID) =>

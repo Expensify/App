@@ -37,6 +37,7 @@ import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 
 import type {FeedKeysWithAssignedCards} from './useFeedKeysWithAssignedCards';
 
+import useAccountIDToNameMap from './useAccountIDToNameMap';
 import {useCurrencyListActions, useCurrencyListState} from './useCurrencyList';
 import useExportedToFilterOptions from './useExportedToFilterOptions';
 import useLoadSearchCategoryData from './useLoadSearchCategoryData';
@@ -137,6 +138,7 @@ function useAutocompleteSuggestions({
 }: UseAutocompleteSuggestionsParams): AutocompleteItemData[] {
     const {localeCompare, dateFnsLocale, formatPhoneNumber} = useLocalize();
     const {convertToDisplayString, convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
+    const accountIDToName = useAccountIDToNameMap();
     const [allPolicyCategories] = useOnyx(ONYXKEYS.COLLECTION.POLICY_CATEGORIES);
     const [allRecentCategories] = useOnyx(ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_CATEGORIES);
     const [recentCurrencyAutocompleteList] = useOnyx(ONYXKEYS.RECENTLY_USED_CURRENCIES);
@@ -305,6 +307,7 @@ function useAutocompleteSuggestions({
                 translate,
                 getReportByID,
                 rules,
+                accountIDToName,
             }).options.personalDetails.filter((participant) => participant.text && !alreadyAutocompletedKeys.has(participant.text.toLowerCase()));
 
             return participants.map((participant) => ({
@@ -361,6 +364,7 @@ function useAutocompleteSuggestions({
                 translate,
                 getReportByID,
                 rules,
+                accountIDToName,
             }).options.recentReports.filter((chat) => {
                 if (!chat.text) {
                     return false;

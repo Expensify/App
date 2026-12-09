@@ -81,6 +81,7 @@ describe('useMoneyRequestParticipantsPolicyTags', () => {
             convertToDisplayString: mockConvertToDisplayString,
             dateFnsLocale: undefined,
             formatPhoneNumber: mockFormatPhoneNumber,
+            accountIDToName: {},
         });
     });
 

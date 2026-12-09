@@ -7,6 +7,7 @@ import type {ListItem as NewListItem, ListItemProps} from '@components/Selection
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
 import type {Section, SelectionListWithSectionsHandle} from '@components/SelectionList/SelectionListWithSections/types';
 
+import useAccountIDToNameMap, {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import useAutocompleteSuggestions from '@hooks/useAutocompleteSuggestions';
 import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -295,6 +296,7 @@ function SearchAutocompleteList({
     // A split or track action's transaction isn't part of its chat, so read it here for the chat preview line.
     const splitAndTrackTransactionIDs = listOptions === null ? undefined : getSplitAndTrackTransactionIDs(listOptions.reports, sortedActions, visibleReportActionsData);
     const [splitAndTrackTransactions] = useTransactionsByID(splitAndTrackTransactionIDs);
+    const accountIDToName = useAccountIDToNameMap();
 
     const searchOptions = useRouterSearchOptions(
         listOptions === null
@@ -336,6 +338,7 @@ function SearchAutocompleteList({
                   translate,
                   getReportByID,
                   rules,
+                  accountIDToName,
               },
     );
 
@@ -386,6 +389,7 @@ function SearchAutocompleteList({
             getReportByID,
             rules,
             formatPhoneNumber,
+            accountIDToName,
         }).options;
         const optionsByReportID = new Map(options.recentReports.map((option) => [option.reportID, option]));
         serverReportsOptions = orderedReportIDs.map((reportID) => optionsByReportID.get(reportID)).filter((option): option is OptionData => !!option && !option.isSelfDM);
@@ -650,6 +654,11 @@ function SearchAutocompleteList({
             sectionIndex: sectionIndex++,
         });
     }
+    const recentReportsTexts = recentReportsOptions
+        .map((option) => option.text)
+        .filter(Boolean)
+        .join(' ');
+    const recentReportsAccountIDToName = useMentionedAccountIDToNameMap(recentReportsTexts);
     const nextStyledRecentReports = recentReportsOptions.map((option) => {
         const report = getReportOrDraftReport({reportID: option.reportID, report: reports?.[`${ONYXKEYS.COLLECTION.REPORT}${option.reportID}`]});
         const reportAction = getReportAction(report?.parentReportID, report?.parentReportActionID);
@@ -659,7 +668,7 @@ function SearchAutocompleteList({
             ...option,
             keyForList,
             pressableStyle: styles.br2,
-            text: StringUtils.lineBreaksToSpaces(shouldParserToHTML ? Parser.htmlToText(option.text ?? '') : (option.text ?? '')),
+            text: StringUtils.lineBreaksToSpaces(shouldParserToHTML ? Parser.htmlToText(option.text ?? '', {accountIDToName: recentReportsAccountIDToName}) : (option.text ?? '')),
         } as AutocompleteListItem;
     });
     const skeletonHeader = (

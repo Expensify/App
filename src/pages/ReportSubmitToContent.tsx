@@ -6,6 +6,7 @@ import InviteMemberListItem from '@components/SelectionList/ListItem/InviteMembe
 import type {ListItem} from '@components/SelectionList/types';
 import Text from '@components/Text';
 
+import useAccountIDToNameMap from '@hooks/useAccountIDToNameMap';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDebouncedState from '@hooks/useDebouncedState';
@@ -90,6 +91,7 @@ function ReportSubmitToContent({
     const styles = useThemeStyles();
     const {translate, localeCompare, dateFnsLocale, formatPhoneNumber} = useLocalize();
     const {getCurrencyDecimals, convertToDisplayString} = useCurrencyListActions();
+    const accountIDToName = useAccountIDToNameMap();
     const isInLandscapeMode = useIsInLandscapeMode();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {keyboardActiveHeight, isKeyboardActive} = useKeyboardState();
@@ -227,6 +229,7 @@ function ReportSubmitToContent({
             loginsToExclude: CONST.EXPENSIFY_EMAILS_OBJECT,
             rules,
             formatPhoneNumber,
+            accountIDToName,
         });
         if (!inviteOption?.login) {
             nonWorkspaceInviteRow = null;

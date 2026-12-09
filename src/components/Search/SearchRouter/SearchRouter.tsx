@@ -306,6 +306,7 @@ function SearchRouter({onRouterClose, shouldHideInputCaret, isSearchRouterDispla
                 isTrackIntentUser,
                 pendingDeleteMemberAccountIDs: contextualReportPendingDeleteMemberAccountIDs,
                 formatPhoneNumber,
+                accountIDToName,
             });
             reportForContextualSearch = option;
         }

@@ -16,6 +16,7 @@ import type {Participant} from '@src/types/onyx/IOU';
 import type {Locale as DateFnsLocale} from 'date-fns';
 import type {OnyxEntry} from 'react-native-onyx';
 
+import useAccountIDToNameMap from './useAccountIDToNameMap';
 import {useCurrencyListActions} from './useCurrencyList';
 import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
@@ -54,6 +55,7 @@ function useMoneyRequestParticipantsPolicyTags({
     const {convertToDisplayString} = useCurrencyListActions();
     const {formatPhoneNumber} = useLocalize();
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const accountIDToName = useAccountIDToNameMap();
     const participants = getMoneyRequestParticipantOptions({
         currentUserAccountID,
         report,
@@ -68,6 +70,7 @@ function useMoneyRequestParticipantsPolicyTags({
         convertToDisplayString,
         dateFnsLocale,
         formatPhoneNumber,
+        accountIDToName,
     });
     const participantsPolicyTags = useParticipantsPolicyTags(participants);
 

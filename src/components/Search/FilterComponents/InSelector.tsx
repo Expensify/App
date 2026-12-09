@@ -5,6 +5,7 @@ import InviteMemberListItem from '@components/SelectionList/ListItem/InviteMembe
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
 import type {TextInputOptions} from '@components/SelectionList/types';
 
+import useAccountIDToNameMap from '@hooks/useAccountIDToNameMap';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDebouncedState from '@hooks/useDebouncedState';
@@ -58,6 +59,7 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
     const {translate, dateFnsLocale, formatPhoneNumber} = useLocalize();
     const shouldFooterBeInsideList = useShouldFooterBeInsideList();
     const {convertToDisplayString, convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
+    const accountIDToName = useAccountIDToNameMap();
     const personalDetails = usePersonalDetails();
     const [searchTerm, debouncedSearchTerm, setSearchTerm] = useDebouncedState('');
     const {options, isLoading, getReportByID} = useFilteredOptions({
@@ -120,6 +122,7 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
                     isTrackIntentUser,
                     pendingDeleteMemberAccountIDs: pendingDeleteMemberAccountIDsByReportID?.[id],
                     formatPhoneNumber,
+                    accountIDToName,
                 }),
             ),
             isSelected,
@@ -148,6 +151,7 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
                 currentUserAccountID,
                 rules,
                 formatPhoneNumber,
+                accountIDToName,
             },
         );
         return {...report, alternateText};
@@ -188,6 +192,7 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
                   getReportByID,
                   rules,
                   formatPhoneNumber,
+                  accountIDToName,
               }).options;
 
     const chatOptions = filterAndOrderOptions({
@@ -204,6 +209,7 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
             selectedOptions,
             excludeLogins: CONST.EXPENSIFY_EMAILS_OBJECT,
             currentUserAccountID,
+            accountIDToName,
         },
         translate,
         formatPhoneNumber,
