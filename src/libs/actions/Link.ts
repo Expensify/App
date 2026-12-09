@@ -1,6 +1,6 @@
 import * as API from '@libs/API';
 import type {GenerateSpotnanaTokenParams} from '@libs/API/parameters';
-import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
+import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
 import asyncOpenURL from '@libs/asyncOpenURL';
 import buildOldDotURL from '@libs/buildOldDotURL';
 import {isSharedProductHost, readExperienceCookie} from '@libs/ExperienceCookie';
@@ -211,6 +211,43 @@ function getInternalNewExpensifyPath(href: string) {
     return hasNewExpensifyOrigin && !isExternalPath ? attrPath : '';
 }
 
+/** Expensify Classic paths that run commands instead of showing a page */
+const OLD_DOT_COMMAND_PATHS = new Set(['api', 'api.php', '_support']);
+
+/** Commands App opens in Expensify Classic to connect an integration, which need the user signed in there */
+const OLD_DOT_INTEGRATION_SETUP_COMMANDS = new Set<string>([
+    READ_COMMANDS.CONNECT_POLICY_TO_QUICKBOOKS_ONLINE,
+    READ_COMMANDS.CONNECT_POLICY_TO_XERO,
+    READ_COMMANDS.CONNECT_POLICY_TO_NETSUITE_OAUTH,
+    READ_COMMANDS.CONNECT_POLICY_TO_GUSTO,
+    READ_COMMANDS.CONNECT_POLICY_TO_ZENEFITS,
+    READ_COMMANDS.CONNECT_POLICY_TO_MERGE,
+    READ_COMMANDS.CONNECT_POLICY_TO_DIGITS,
+    READ_COMMANDS.CONNECT_POLICY_TO_ZOHO_BOOKS,
+    READ_COMMANDS.CONNECT_POLICY_TO_COUNT,
+    READ_COMMANDS.CONNECT_POLICY_TO_FINANCIAL_FORCE,
+]);
+
+/**
+ * Whether a Classic link can be opened with the user's auth token. Anyone can post a link in a chat, and a GET with the token runs
+ * write commands as the user, so links that run commands open without it, except the integration setup ones App itself opens.
+ */
+function canOpenOldDotLinkSignedIn(href: string): boolean {
+    let pathname: string;
+    try {
+        // Classic's web server decodes the path and resolves repeated slashes and dot segments before routing it, so read it the same way
+        pathname = new URL(decodeURIComponent(new URL(href).pathname).replaceAll(/\/+/g, '/'), CONFIG.EXPENSIFY.EXPENSIFY_URL).pathname;
+    } catch {
+        // A link we can't read could still reach a command, so it opens without the token
+        return false;
+    }
+    const [firstSegment = '', command = ''] = pathname.substring(1).split('/');
+    if (!OLD_DOT_COMMAND_PATHS.has(firstSegment)) {
+        return true;
+    }
+    return firstSegment === 'api' && OLD_DOT_INTEGRATION_SETUP_COMMANDS.has(command);
+}
+
 function getInternalExpensifyPath(href: string) {
     if (!href) {
         return '';
@@ -218,7 +255,12 @@ function getInternalExpensifyPath(href: string) {
 
     const attrPath = Url.getPathFromURL(href);
     const hasExpensifyOrigin = Url.hasSameExpensifyOrigin(href, CONFIG.EXPENSIFY.EXPENSIFY_URL) || Url.hasSameExpensifyOrigin(href, CONFIG.EXPENSIFY.STAGING_API_ROOT);
-    if (!hasExpensifyOrigin || attrPath.startsWith(CONFIG.EXPENSIFY.CONCIERGE_URL_PATHNAME) || attrPath.startsWith(CONFIG.EXPENSIFY.DEVPORTAL_URL_PATHNAME)) {
+    if (
+        !hasExpensifyOrigin ||
+        attrPath.startsWith(CONFIG.EXPENSIFY.CONCIERGE_URL_PATHNAME) ||
+        attrPath.startsWith(CONFIG.EXPENSIFY.DEVPORTAL_URL_PATHNAME) ||
+        !canOpenOldDotLinkSignedIn(href)
+    ) {
         return '';
     }
 
