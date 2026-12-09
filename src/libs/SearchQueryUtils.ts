@@ -101,6 +101,7 @@ import {getCustomColumns, getSortByForColumn, isColumnAvailableForViolationFilte
 import {TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {parse as parseSearchQuery} from './SearchParser/searchParser';
 import {getPinnedColumns, getPinsOnSavedColumns} from './SearchPinnedColumnsUtils';
+import {getTravelPlatformDisplayName, getTravelTypeDisplayName, isTravelPlatformValue, isTravelTypeValue, normalizeTravelPlatformValue, normalizeTravelTypeValue} from './SearchTravelUtils';
 import StringUtils from './StringUtils';
 import {hashText} from './UserUtils';
 import {isValidDate} from './ValidationUtils';
@@ -212,6 +213,9 @@ function getViolationDisplayName(violationName: string, translate: LocalizedTran
     return isViolationName(violationName) ? translate(`violations.shortName.${violationName}`) : violationName;
 }
 const VALID_TRANSACTION_STATUSES = new Set<string>(Object.values(CONST.SEARCH.TRANSACTION_STATUS));
+function mapFilterValue(filterValue: string | string[], mapValue: (value: string) => string): string | string[] {
+    return typeof filterValue === 'string' ? mapValue(filterValue) : filterValue.map(mapValue);
+}
 const VALID_HAS_TYPES = new Set(Object.values(CONST.SEARCH.HAS_VALUES));
 const VALID_IS_TYPES = new Set(Object.values(CONST.SEARCH.IS_VALUES));
 const VALID_WITHDRAWAL_TYPES = new Set(Object.values(CONST.SEARCH.WITHDRAWAL_TYPE));
@@ -1076,6 +1080,15 @@ function getUpdatedFilterValue(filterName: SyntaxFilterKey, filterValue: string 
         });
     }
 
+    // Auth matches travel values exactly, so a value typed in another case is sent with its stored spelling
+    if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE) {
+        return mapFilterValue(filterValue, normalizeTravelTypeValue);
+    }
+
+    if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM) {
+        return mapFilterValue(filterValue, normalizeTravelPlatformValue);
+    }
+
     if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID) {
         if (typeof filterValue === 'string') {
             return resolvePolicyIDFromName(filterValue, policies);
@@ -1909,6 +1922,8 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
                     filterKey === FILTER_KEYS.TAX_RATE ||
                     filterKey === FILTER_KEYS.EXPENSE_TYPE ||
                     filterKey === FILTER_KEYS.RECEIPT_TYPE ||
+                    filterKey === FILTER_KEYS.TRAVEL_TYPE ||
+                    filterKey === FILTER_KEYS.TRAVEL_PLATFORM ||
                     filterKey === FILTER_KEYS.VIOLATION ||
                     filterKey === FILTER_KEYS.TAG ||
                     filterKey === FILTER_KEYS.VENDOR ||
@@ -2313,6 +2328,12 @@ function buildFilterFormValuesFromQuery(
             } else {
                 filtersForm[FILTER_KEYS.RECEIPT_TYPE] = receiptTypeValues;
             }
+        }
+        if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE) {
+            filtersForm[addNegation(filterKey, isNegated)] = filterValues.map(normalizeTravelTypeValue).filter(isTravelTypeValue);
+        }
+        if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM) {
+            filtersForm[addNegation(filterKey, isNegated)] = filterValues.map(normalizeTravelPlatformValue).filter(isTravelPlatformValue);
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION) {
             const violationNames = filterValues.filter(isViolationName);
@@ -2791,6 +2812,12 @@ function getFilterDisplayValue({
     if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION) {
         return getViolationDisplayName(filterValue, translate);
     }
+    if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_TYPE) {
+        return getTravelTypeDisplayName(filterValue, translate);
+    }
+    if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.TRAVEL_PLATFORM) {
+        return getTravelPlatformDisplayName(filterValue, translate);
+    }
     if (filterName === CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO) {
         // A query can carry a standard template's ID, so display the label the backend records for it. Custom template names are returned as-is.
         return getStandardExportTemplateDisplayName(filterValue);
@@ -2816,22 +2843,15 @@ function getDisplayQueryFiltersForKey(
     bankAccountList?: OnyxTypes.BankAccountList,
 ) {
     if (key === CONST.SEARCH.SYNTAX_FILTER_KEYS.TAX_RATE) {
-        const taxRateIDs = queryFilter.map((filter) => filter.value.toString());
-        const taxRateNames = taxRateIDs
-            .map((id) => {
-                const taxRate = Object.entries(taxRates)
-                    .filter(([, IDs]) => IDs.includes(id))
-                    .map(([name]) => name);
-                return taxRate.length > 0 ? taxRate : id;
-            })
-            .flat();
+        const operator = queryFilter.at(0)?.operator ?? CONST.SEARCH.SYNTAX_OPERATORS.AND;
+        const taxRateEntries = Object.entries(taxRates);
+        const taxRateNames = queryFilter.flatMap((filter) => {
+            const taxRateID = filter.value.toString();
+            const names = taxRateEntries.filter(([, taxRateIDs]) => taxRateIDs.includes(taxRateID)).map(([name]) => name);
+            return names.length > 0 ? names : taxRateID;
+        });
 
-        const uniqueTaxRateNames = [...new Set(taxRateNames)];
-
-        return uniqueTaxRateNames.map((taxRate) => ({
-            operator: queryFilter.at(0)?.operator ?? CONST.SEARCH.SYNTAX_OPERATORS.AND,
-            value: taxRate,
-        }));
+        return Array.from(new Set(taxRateNames), (value) => ({operator, value}));
     }
 
     if (key === CONST.SEARCH.SYNTAX_FILTER_KEYS.FEED) {

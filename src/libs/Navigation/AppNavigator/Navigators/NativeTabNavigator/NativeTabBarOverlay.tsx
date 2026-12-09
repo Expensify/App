@@ -1,4 +1,3 @@
-import FloatingCameraButton from '@components/FloatingCameraButton';
 import FloatingGPSButton from '@components/FloatingGPSButton';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
 import ROUTE_TO_NAVIGATION_TAB from '@components/Navigation/NavigationTabBar/ROUTE_TO_NAVIGATION_TAB';
@@ -9,8 +8,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import isTabRouteAtRoot from '@libs/Navigation/helpers/isTabRouteAtRoot';
 import cancelTabNavigationSpans, {NAVIGATION_TAB_TO_SPANS} from '@libs/telemetry/cancelTabNavigationSpans';
-
-import NavigationTabBarFloatingActionButton from '@pages/inbox/sidebar/NavigationTabBarFloatingActionButton';
 
 import CONST from '@src/CONST';
 import SCREENS from '@src/SCREENS';
@@ -23,11 +20,11 @@ import type {NativeTabLayoutProps} from './NativeTabLayout';
 
 import doesTabBarJoinStackTransitions from './doesTabBarJoinStackTransitions';
 import isTabHostFullWidth from './isTabHostFullWidth';
+import NativeTabBarCreateAndScanButtons from './NativeTabBarCreateAndScanButtons';
 import NativeTabBarDebugBanner from './NativeTabBarDebugBanner';
 import NativeTabBarShadow from './NativeTabBarShadow';
 import TabBarDebugBannerHeightContext from './TabBarDebugBannerHeightContext';
 import {getFloatingButtonsBottom, getTabBarTop} from './useNativeTabBarOptions';
-import VerticalBarActionItems from './VerticalBarActionItems';
 
 /** What a narrow layout draws over the tabs along with the native bar, kept apart so wide layouts skip its hooks. */
 function NativeTabBarOverlay({state, descriptors}: Pick<NativeTabLayoutProps, 'state' | 'descriptors'>) {
@@ -77,17 +74,7 @@ function NativeTabBarOverlay({state, descriptors}: Pick<NativeTabLayoutProps, 's
                         pointerEvents="box-none"
                     >
                         <FloatingGPSButton />
-                        {/* UIKit draws the create and scan buttons in the vertical bar, where they cover none of the content. */}
-                        {isTabBarVertical ? (
-                            <VerticalBarActionItems />
-                        ) : (
-                            <>
-                                <View style={[styles.navigationTabBarFABItem, styles.ph0, styles.floatingActionButtonPosition]}>
-                                    <NavigationTabBarFloatingActionButton />
-                                </View>
-                                <FloatingCameraButton />
-                            </>
-                        )}
+                        <NativeTabBarCreateAndScanButtons />
                     </View>
                 </Animated.View>
             )}

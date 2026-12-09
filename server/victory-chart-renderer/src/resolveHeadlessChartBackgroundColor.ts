@@ -3,7 +3,7 @@ import {resolveChartContainerBgColor} from '@components/HTMLEngineProvider/HTMLR
 
 import themes from '@styles/theme';
 
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 
 function resolveHeadlessChartBackgroundColor(tnode: TNode): string {
     const {parentNodeStyles} = parseStyles(tnode);
