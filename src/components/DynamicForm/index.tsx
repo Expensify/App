@@ -16,7 +16,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {DynamicFormListField, DynamicFormListItem, DynamicFormPage} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {Str} from 'expensify-common';
 import React, {useEffect, useRef, useState} from 'react';
@@ -63,6 +62,8 @@ function DynamicFormFlow({
     onRefreshRequirements,
     isSubmitting,
     submitError,
+    submitFieldError,
+    fieldHint,
     isSavingPages,
     isRefreshingRequirements,
     refreshError,
@@ -78,9 +79,8 @@ function DynamicFormFlow({
 }: DynamicFormFlowProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const [draft, draftMetadata] = useOnyx(`${formID}Draft`);
+    const [draft] = useOnyx(`${formID}Draft`);
     const [sensitiveAnswersByForm] = useOnyx(ONYXKEYS.RAM_ONLY_DYNAMIC_FORM_SENSITIVE_ANSWERS);
-    const isDraftLoading = isLoadingOnyxValue(draftMetadata);
     const draftValues = toDynamicFormValues(draft);
     const values: DynamicFormValues = {...draftValues, ...sensitiveAnswersByForm?.[formID]};
 
@@ -93,9 +93,17 @@ function DynamicFormFlow({
     // useSubPage needs at least one page, so a form without pages gets the confirmation page
     const hasConfirmationPage = pages.length === 0 || hasConfirmation;
     // Entry editors come after the confirmation page and are skipped by Next and Back, so only an entry's Add, Edit or row opens them. A readonly list has no editors.
-    const listItemPageNames = listFields
-        .filter((field) => !field.readonly)
-        .flatMap((field) => [getListItemPageName(field.key), ...getListItems(values[field.key]).map((item) => getListItemPageName(field.key, item.id))]);
+    const listItemPageNames: string[] = [];
+    for (const field of listFields) {
+        if (field.readonly) {
+            continue;
+        }
+
+        listItemPageNames.push(getListItemPageName(field.key));
+        for (const item of getListItems(values[field.key])) {
+            listItemPageNames.push(getListItemPageName(field.key, item.id));
+        }
+    }
     const subPages = [
         ...pages.map((page) => ({pageName: page.key, component: DynamicFormFieldsPage})),
         ...(hasConfirmationPage ? [{pageName: CONST.DYNAMIC_FORM.CONFIRMATION_PAGE_KEY, component: DynamicFormConfirmationPage}] : []),
@@ -113,9 +121,7 @@ function DynamicFormFlow({
     // A page whose save did not go through comes first, so the user sees which page to save again
     const firstUnsavedPageIndex = subPages.findIndex((page) => !!unsavedPageKeys?.includes(page.pageName) && !skipPages.includes(page.pageName));
     let startFrom = firstShownPageIndex;
-    if (isDraftLoading) {
-        startFrom = -1;
-    } else if (firstUnsavedPageIndex !== -1) {
+    if (firstUnsavedPageIndex !== -1) {
         startFrom = firstUnsavedPageIndex;
     } else if (allFields.some((field) => hasDraftAnswer(draftValues[field.key]))) {
         const firstIncompleteIndex = getFirstIncompletePageIndex(draftValues);
@@ -184,7 +190,7 @@ function DynamicFormFlow({
     const listItemPage = parseListItemPageName(currentPageName);
     const findListPage = (listKey: string) => pages.find((page) => getContentFields(page.content).some((field) => field.key === listKey));
     const isOnSkippedPage = !listItemPage && !!currentPageName && skipPages.includes(currentPageName);
-    const isOnUnavailablePage = !isDraftLoading && !isRedirecting && (!subPages.some((page) => page.pageName === currentPageName) || isOnSkippedPage);
+    const isOnUnavailablePage = !isRedirecting && (!subPages.some((page) => page.pageName === currentPageName) || isOnSkippedPage);
 
     useEffect(() => {
         if (!isRedirecting) {
@@ -373,11 +379,8 @@ function DynamicFormFlow({
     const stepIndex = stepPageIndex === -1 ? stepNames.length - 1 : stepPageIndex;
     const stepTitle = stepPage ? getPageTitle(stepPage, values, translate, allFields) : confirmationTitle;
     // The shell swaps its root when the indicator toggles, which remounts the page. So `auto` decides once, from the answers the draft held on arrival, and keeps it while the user types.
-    const [isAutoStepIndicatorAsked, setIsAutoStepIndicatorAsked] = useState<boolean>();
-    if (!isDraftLoading && isAutoStepIndicatorAsked === undefined) {
-        setIsAutoStepIndicatorAsked(shownPages.length >= CONST.DYNAMIC_FORM.STEP_INDICATOR_MIN_PAGES);
-    }
-    const isStepIndicatorAsked = layout === 'auto' ? !!isAutoStepIndicatorAsked : layout === 'stepper';
+    const [isAutoStepIndicatorAsked] = useState(() => shownPages.length >= CONST.DYNAMIC_FORM.STEP_INDICATOR_MIN_PAGES);
+    const isStepIndicatorAsked = layout === 'auto' ? isAutoStepIndicatorAsked : layout === 'stepper';
 
     return (
         <DynamicFormShell
@@ -390,7 +393,7 @@ function DynamicFormFlow({
             shouldShowStepIndicator={isStepIndicatorAsked && stepNames.length > 1}
             shouldShowOfflineIndicatorInWideScreen={shouldDisableNextWhenOffline || !!onSaveForLater}
         >
-            {isLoading || isDraftLoading || isRedirecting || isClearingEarlierVisit || isOnUnavailablePage || (!hasPageToShow && pages.length > 0) ? (
+            {isLoading || isRedirecting || isClearingEarlierVisit || isOnUnavailablePage || (!hasPageToShow && pages.length > 0) ? (
                 <View style={[styles.flex1, styles.fullScreenLoading]}>
                     <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
                 </View>
@@ -417,6 +420,8 @@ function DynamicFormFlow({
                     confirmationSubtitle={confirmationSubtitle}
                     isSubmitting={isSubmitting}
                     submitError={submitError}
+                    submitFieldError={submitFieldError}
+                    fieldHint={fieldHint}
                     isSavingPages={isSavingPages}
                     isRefreshingRequirements={isRefreshingRequirements}
                     refreshError={refreshError}

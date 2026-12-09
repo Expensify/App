@@ -13,6 +13,7 @@ export type {default as VerifySetupIntentAndRequestPolicyOwnerChangeParams} from
 export type {default as AddPersonalBankAccountParams} from './AddPersonalBankAccountParams';
 export type {default as CreateCollectOnlyDepositAccountParams} from './CreateCollectOnlyDepositAccountParams';
 export type {default as CreateWithdrawalABAAccountParams} from './CreateWithdrawalABAAccountParams';
+export type {default as CreateDepositABAAccountParams} from './CreateDepositABAAccountParams';
 export type {default as RestartBankAccountSetupParams} from './RestartBankAccountSetupParams';
 export type {default as AddSchoolPrincipalParams} from './AddSchoolPrincipalParams';
 export type {default as AuthenticatePusherParams} from './AuthenticatePusherParams';
@@ -37,6 +38,7 @@ export type {default as ConnectPolicyToDigitsParams} from './ConnectPolicyToDigi
 export type {default as ConnectPolicyToZohoBooksParams} from './ConnectPolicyToZohoBooksParams';
 export type {default as ConnectPolicyToBusinessCentralParams} from './ConnectPolicyToBusinessCentralParams';
 export type {default as ConnectPolicyToOdooParams} from './ConnectPolicyToOdooParams';
+export type {default as ConnectPolicyToCountParams} from './ConnectPolicyToCountParams';
 export type {default as OpenPolicyProfilePageParams} from './OpenPolicyProfilePageParams';
 export type {default as OpenPolicyInitialPageParams} from './OpenPolicyInitialPageParams';
 export type {default as SyncPolicyToGustoParams} from './SyncPolicyToGustoParams';
@@ -83,11 +85,15 @@ export type {default as UpdateDualEntryExportToMultipleAccountsParams} from './U
 export type {default as UpdateDualEntryCardProgramAccountParams} from './UpdateDualEntryCardProgramAccountParams';
 export type {default as UpdateDualEntryAutoSyncParams} from './UpdateDualEntryAutoSyncParams';
 export type {default as UpdateDualEntryAccountingMethodParams} from './UpdateDualEntryAccountingMethodParams';
+export type {default as UpdateDualEntryAutoCreateVendorParams} from './UpdateDualEntryAutoCreateVendorParams';
 export type {default as UpdateDualEntrySyncReimbursedReportsParams} from './UpdateDualEntrySyncReimbursedReportsParams';
 export type {default as UpdateDualEntryBillPaymentAccountParams} from './UpdateDualEntryBillPaymentAccountParams';
 export type {default as UpdateDualEntryFxExpenseAccountParams} from './UpdateDualEntryFxExpenseAccountParams';
 export type {default as UpdateDualEntrySyncExpensifyCardSettlementsParams} from './UpdateDualEntrySyncExpensifyCardSettlementsParams';
 export type {default as UpdateDualEntrySettlementsAccountParams} from './UpdateDualEntrySettlementsAccountParams';
+export type {default as UpdateDualEntrySettlementStreamEnabledParams} from './UpdateDualEntrySettlementStreamEnabledParams';
+export type {default as UpdateDualEntrySettlementStreamBankAccountParams} from './UpdateDualEntrySettlementStreamBankAccountParams';
+export type {default as UpdateDualEntrySettlementStreamCardAccountParams} from './UpdateDualEntrySettlementStreamCardAccountParams';
 export type {default as UpdateDualEntrySyncTravelBillingSettlementsParams} from './UpdateDualEntrySyncTravelBillingSettlementsParams';
 export type {default as UpdateDualEntryTravelBillingSettlementsAccountParams} from './UpdateDualEntryTravelBillingSettlementsAccountParams';
 export type {default as UpdateDualEntryTravelBillingPayableAccountParams} from './UpdateDualEntryTravelBillingPayableAccountParams';
@@ -155,6 +161,13 @@ export type {default as UpdateOdooSubsidiaryParams} from './UpdateOdooSubsidiary
 export type {default as UpdateOdooEnableNewCategoriesParams} from './UpdateOdooEnableNewCategoriesParams';
 export type {default as UpdateOdooFieldMappingParams} from './UpdateOdooFieldMappingParams';
 export type {default as UpdateOdooSyncTaxRatesParams} from './UpdateOdooSyncTaxRatesParams';
+export type {default as UpdateOdooExporterParams} from './UpdateOdooExporterParams';
+export type {default as UpdateOdooExportDateParams} from './UpdateOdooExportDateParams';
+export type {default as UpdateOdooDefaultVendorParams} from './UpdateOdooDefaultVendorParams';
+export type {default as UpdateOdooCreditCardAccountParams} from './UpdateOdooCreditCardAccountParams';
+export type {default as SyncPolicyToCountParams} from './SyncPolicyToCountParams';
+export type {default as UpdateCountEnableNewCategoriesParams} from './UpdateCountEnableNewCategoriesParams';
+export type {default as UpdateCountFieldMappingParams} from './UpdateCountFieldMappingParams';
 export type {default as UpdateBusinessCentralCompanyParams} from './UpdateBusinessCentralCompanyParams';
 export type {default as UpdateBusinessCentralCustomerMappingParams} from './UpdateBusinessCentralCustomerMappingParams';
 export type {default as UpdateBusinessCentralEnableNewCategoriesParams} from './UpdateBusinessCentralEnableNewCategoriesParams';
@@ -244,6 +257,7 @@ export type {default as SearchForRoomsToMentionParams} from './SearchForRoomsToM
 export type {default as SearchForUsersParams} from './SearchForUsersParams';
 export type {default as GraphiteParams} from './GraphiteParams';
 export type {default as SetContactMethodAsDefaultParams} from './SetContactMethodAsDefaultParams';
+export type {default as SetAlertContactMethodParams} from './SetAlertContactMethodParams';
 export type {default as SignInUserWithLinkParams} from './SignInUserWithLinkParams';
 export type {default as SignInWithShortLivedAuthTokenParams} from './SignInWithShortLivedAuthTokenParams';
 export type {default as SignInWithSupportAuthTokenParams} from './SignInWithSupportAuthTokenParams';
@@ -538,6 +552,7 @@ export type {default as ExportReportCSVParams} from './ExportReportCSVParams';
 export type {default as UpdateExpensifyCardLimitParams} from './UpdateExpensifyCardLimitParams';
 export type {CreateWorkspaceApprovalParams, UpdateWorkspaceApprovalParams, RemoveWorkspaceApprovalParams} from './WorkspaceApprovalParams';
 export type {default as StartIssueNewCardFlowParams} from './StartIssueNewCardFlowParams';
+export type {default as OpenIssueNewCardShippingAddressStepParams} from './OpenIssueNewCardShippingAddressStepParams';
 export type {default as ConnectAsDelegateParams} from './ConnectAsDelegateParams';
 export type {default as SetPolicyRulesEnabledParams} from './SetPolicyRulesEnabledParams';
 export type {default as SetPolicyDefaultReportTitleParams} from './SetPolicyDefaultReportTitle';
@@ -635,6 +650,7 @@ export type {default as BulkUpdateCardTransactionStartDateParams} from './BulkUp
 export type {default as SetPersonalCardReimbursableParams} from './SetPersonalCardReimbursableParams';
 export type {default as SetCompanyCardExportAccountParams} from './SetCompanyCardExportAccountParams';
 export type {default as SetPersonalDetailsAndShipExpensifyCardsParams} from './SetPersonalDetailsAndShipExpensifyCardsParams';
+export type {default as SetPersonalDetailsAndActivateExpensifyCardParams} from './SetPersonalDetailsAndActivateExpensifyCardParams';
 export type {default as SetPersonalDetailsAndRevealExpensifyCardParams} from './SetPersonalDetailsAndRevealExpensifyCardParams';
 export type {default as SetPersonalDetailsAndRevealExpensifyCardWithSCAParams} from './SetPersonalDetailsAndRevealExpensifyCardWithSCAParams';
 export type {default as SetPersonalDetailsAndShipExpensifyCardsWithPINParams} from './SetPersonalDetailsAndShipExpensifyCardsWithPINParams';
@@ -720,6 +736,7 @@ export type {default as QueueExportSearchItemsToCSVParams} from './QueueExportSe
 export type {default as QueueExportSearchWithTemplateParams} from './QueueExportSearchWithTemplateParams';
 export type {default as QueueBulkPayReportsParams} from './QueueBulkPayReportsParams';
 export type {default as QueueBulkApproveReportsParams} from './QueueBulkApproveReportsParams';
+export type {default as QueueBulkUnapproveReportParams} from './QueueBulkUnapproveReportParams';
 export type {default as QueueBulkSubmitReportsParams} from './QueueBulkSubmitReportsParams';
 export type {default as QueueBulkHoldExpensesParams} from './QueueBulkHoldExpensesParams';
 export type {default as QueueBulkUnholdExpensesParams} from './QueueBulkUnholdExpensesParams';

@@ -2,9 +2,11 @@ import type {ASTNode, QueryFilter, SearchFilterKey, SearchQueryJSON} from '@comp
 
 import {generatePolicyID} from '@libs/actions/Policy/Policy';
 import {clearPreservedNavigatorStates, setPreservedNavigatorState} from '@libs/Navigation/AppNavigator/createSplitNavigator/usePreserveNavigatorState';
+import {getDisplayDefaultSort, getGroupCurrencyValue, isSearchQuerySavable, getChangedDisplayOptions, getChangedDisplayOptionsCount} from '@libs/SearchDisplayUtils';
 import {TODO_SEARCH_KEYS} from '@libs/SearchKeyUtils';
 
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import DateUtils from '@src/libs/DateUtils';
 import {getPinnedColumns} from '@src/libs/SearchPinnedColumnsUtils';
 import {
@@ -41,8 +43,6 @@ import {
     getKeywordQueryWithCurrentSearchContext,
     getLastRouteByName,
     getParamsState,
-    buildQueryStringWithResetFilters,
-    buildQueryStringWithResetDisplay,
     getQueryHashWithoutFilters,
     getQueryWithUpdatedValues,
     getQueryWithPreservedSort,
@@ -52,8 +52,6 @@ import {
     getUserFriendlyValue,
     getValidLastQuery,
     hasFiltersChangedFromDefault,
-    isSearchQuerySavable,
-    getChangedDisplayOptionsCount,
     isFilterNegated,
     normalizeDatePresetsInQuery,
     isDefaultExpenseReportsQuery,
@@ -68,6 +66,9 @@ import {
     shouldResetSort,
     shouldResetSortForViewChange,
     sortOptionsWithEmptyValue,
+    buildQueryStringWithResetDisplay,
+    buildQueryStringWithResetFilters,
+    getDisplayDefaultQueryJSON,
 } from '@src/libs/SearchQueryUtils';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -870,6 +871,18 @@ describe('SearchQueryUtils', () => {
             expect(result).toContain('footerTotal:reimbursable');
             // The currency is read back upper-cased. The query keeps whatever case was typed, which nothing depends on.
             expect(result).toContain('footerCurrency:eur');
+        });
+
+        test('sends travel values typed in any case with their stored spelling', () => {
+            // Given travel values typed in other cases, while Auth only matches the stored camelCase spelling
+            const userQuery = 'type:expense travel-type:HotelBlock travel-platform:AmexGbt,NAVAN';
+
+            // When the typed query is rebuilt before it's submitted
+            const result = getQueryWithUpdatedValues(userQuery);
+
+            // Then each value is sent with its stored spelling, so the search still finds those expenses
+            expect(result).toContain('travelType:hotelBlock');
+            expect(result).toContain('travelPlatform:amexGBT,navan');
         });
 
         test('maps a typed year to date preset to this year', () => {
@@ -2168,6 +2181,39 @@ describe('SearchQueryUtils', () => {
             expect(result).toBe('type:expense status:all merchant*:Uber');
         });
 
+        test('shows travel types and platforms by their names', async () => {
+            // Given English copy and a query that filters on stored travel values, which aren't what people call them
+            await IntlStore.load('en');
+            const queryString = 'type:expense travel-type:flight,car travel-platform:amexGBT';
+            const canonicalQueryString = getQueryWithUpdatedValues(queryString);
+            if (!canonicalQueryString) {
+                throw new Error('Failed to standardize query string');
+            }
+            const queryJSON = buildSearchQueryJSON(canonicalQueryString, queryString);
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the query is turned into the text shown in the search bar
+            const result = buildUserReadableQueryString({
+                queryJSON,
+                PersonalDetails: undefined,
+                reports: emptyReports,
+                taxRates: emptyTaxRates,
+                cardList: emptyCardList,
+                cardFeeds: emptyCardFeeds,
+                policies: emptyPolicies,
+                currentUserAccountID,
+                autoCompleteWithSpace: false,
+                translate: translateLocal,
+                formatPhoneNumber,
+                reportAttributes: undefined,
+            });
+
+            // Then each value shows the name from the filter list, so "car" reads as "Car rental"
+            expect(result).toBe('type:expense travel-type:Flight,"Car rental" travel-platform:"Amex GBT/Egencia"');
+        });
+
         test('maps workspace names and maintains manual order', () => {
             const queryString = 'policyID:123 type:expense merchant:Starbucks';
             const canonicalQueryString = getQueryWithUpdatedValues(queryString);
@@ -3179,6 +3225,53 @@ describe('SearchQueryUtils', () => {
             expect(result).toEqual(expectedQuery);
         });
 
+        test.each([
+            {
+                query: 'type:expense travel-type:flight,car travel-platform:other',
+                expectedTravelType: ['flight', 'car'],
+                expectedTravelPlatform: ['other'],
+                expectedQuery: 'type:expense travelType:flight,car travelPlatform:other',
+            },
+            {
+                query: 'type:expense -travel-type:hotel -travel-platform:expensifyTravel',
+                expectedTravelTypeNot: ['hotel'],
+                expectedTravelPlatformNot: ['expensifyTravel'],
+                expectedQuery: 'type:expense -travelType:hotel -travelPlatform:expensifyTravel',
+            },
+        ])('travel filters round trip through the advanced filters form: $query', ({query, expectedQuery, ...expectedFormValues}) => {
+            // Given a query using the user-friendly travel keys, which is what people type in the search bar
+            const queryJSON = buildSearchQueryJSON(query);
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When it is loaded into the advanced filters form and serialized back, as happens when the filters page saves
+            const formValues = buildFilterFormValuesFromQuery(queryJSON, {}, {}, {}, {}, {}, {});
+            const result = buildQueryStringFromFilterFormValues(formValues);
+
+            // Then the values land on the positive or negated form keys and come back unchanged, so "is not" filters keep their meaning
+            expect(formValues.travelType).toEqual('expectedTravelType' in expectedFormValues ? expectedFormValues.expectedTravelType : undefined);
+            expect(formValues.travelTypeNot).toEqual('expectedTravelTypeNot' in expectedFormValues ? expectedFormValues.expectedTravelTypeNot : undefined);
+            expect(formValues.travelPlatform).toEqual('expectedTravelPlatform' in expectedFormValues ? expectedFormValues.expectedTravelPlatform : undefined);
+            expect(formValues.travelPlatformNot).toEqual('expectedTravelPlatformNot' in expectedFormValues ? expectedFormValues.expectedTravelPlatformNot : undefined);
+            expect(result).toEqual(expectedQuery);
+        });
+
+        test('travel filters drop values that are not travel types or platforms', () => {
+            // Given a query with typos next to real travel values
+            const queryJSON = buildSearchQueryJSON('type:expense travel-type:flight,plane travel-platform:navan,kayak');
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the query is loaded into the advanced filters form
+            const formValues = buildFilterFormValuesFromQuery(queryJSON, {}, {}, {}, {}, {}, {});
+
+            // Then only the real values are kept, because Auth would never match the unknown ones
+            expect(formValues.travelType).toEqual(['flight']);
+            expect(formValues.travelPlatform).toEqual(['navan']);
+        });
+
         test('violation filter drops names that are not violations', () => {
             // Given a query with a typo next to a real violation name
             const queryJSON = buildSearchQueryJSON('type:expense violation:missingCategory,notAViolation');
@@ -3215,7 +3308,7 @@ describe('SearchQueryUtils', () => {
                 throw new Error('Failed to parse query string');
             }
 
-            const result = buildFilterFormValuesFromQuery(queryJSON, policyCategories, currencyList, personalDetails, cardList, reports, taxRates, undefined, currentUserAccountID);
+            const result = buildFilterFormValuesFromQuery(queryJSON, policyCategories, currencyList, personalDetails, cardList, reports, taxRates, currentUserAccountID);
 
             expect(result.from).toEqual(['12345']);
         });
@@ -3268,7 +3361,7 @@ describe('SearchQueryUtils', () => {
                 throw new Error('Failed to parse query string');
             }
 
-            const result = buildFilterFormValuesFromQuery(queryJSON, policyCategories, currencyList, personalDetails, cardList, reports, taxRates, undefined, currentUserAccountID);
+            const result = buildFilterFormValuesFromQuery(queryJSON, policyCategories, currencyList, personalDetails, cardList, reports, taxRates, currentUserAccountID);
 
             expect(result.to).toEqual(['99999']);
         });
@@ -3695,6 +3788,18 @@ describe('SearchQueryUtils', () => {
             expect(resetQuery.groupBy).toBeUndefined();
             expect(resetQuery.columns).toBeUndefined();
             expect(resetQuery.sortBy).toBe(CONST.SEARCH.TABLE_COLUMNS.DATE);
+            expect(resetQuery.flatFilters).toEqual([]);
+        });
+
+        it('drops the group currency along with the violation grouping', () => {
+            // Given a violation grouping with a group currency, paired with both violation has values
+            const violationQuery = parse(`type:expense group-by:${CONST.SEARCH.GROUP_BY.VIOLATION} has:submitted-violation,approved-violation group-currency:EUR`);
+
+            // When the filters are reset to a default with no violation has value, which drops the grouping
+            const resetQuery = parse(buildQueryStringWithResetFilters(violationQuery, parse('type:expense')));
+
+            // Then the group currency goes too, because it only applies to the group totals of the dropped grouping
+            expect(resetQuery.groupBy).toBeUndefined();
             expect(resetQuery.flatFilters).toEqual([]);
         });
 
@@ -4296,6 +4401,112 @@ describe('SearchQueryUtils', () => {
         });
     });
 
+    describe('getChangedDisplayOptions', () => {
+        it('marks nothing as changed when the display options match the default query', () => {
+            // Given a query that only adds a filter to its default
+            const defaultQueryJSON = buildSearchQueryJSON('type:expense');
+            const currentQueryJSON = buildSearchQueryJSON('type:expense category:travel');
+
+            // When checking which display options changed
+            // Then none did, so no option offers Reset
+            expect(getChangedDisplayOptions(currentQueryJSON, defaultQueryJSON)).toEqual({
+                sort: false,
+                sortOrder: false,
+                groupBy: false,
+                view: false,
+                limit: false,
+                groupCurrency: false,
+                columns: false,
+            });
+        });
+
+        it('marks only the options that differ from the default query', () => {
+            // Given a grouped query with a group currency and a limit, on top of an ungrouped default
+            const defaultQueryJSON = buildSearchQueryJSON('type:expense');
+            const currentQueryJSON = buildSearchQueryJSON('type:expense groupBy:category groupCurrency:EUR limit:10');
+
+            // When checking which display options changed
+            const changedOptions = getChangedDisplayOptions(currentQueryJSON, defaultQueryJSON);
+
+            // Then the grouping, group currency and limit offer Reset, while the view still matches the default
+            expect(changedOptions?.groupBy).toBe(true);
+            expect(changedOptions?.groupCurrency).toBe(true);
+            expect(changedOptions?.limit).toBe(true);
+            expect(changedOptions?.view).toBe(false);
+        });
+
+        it('marks the sort as changed when only the sort order differs', () => {
+            // Given a query that keeps the default sort column but flips its order
+            const defaultQueryJSON = buildSearchQueryJSON('type:expense sortBy:date sortOrder:desc');
+            const currentQueryJSON = buildSearchQueryJSON('type:expense sortBy:date sortOrder:asc');
+
+            // When checking which display options changed
+            const changedOptions = getChangedDisplayOptions(currentQueryJSON, defaultQueryJSON);
+
+            // Then both the sort order and the sort offer Reset, since resetting the sort puts back the order too
+            expect(changedOptions?.sortOrder).toBe(true);
+            expect(changedOptions?.sort).toBe(true);
+        });
+
+        it('marks the sort but not the sort order as changed when only the sort column differs', () => {
+            // Given a query that keeps the default sort order but sorts by another column
+            const defaultQueryJSON = buildSearchQueryJSON('type:expense sortBy:date sortOrder:desc');
+            const currentQueryJSON = buildSearchQueryJSON('type:expense sortBy:amount sortOrder:desc');
+
+            // When checking which display options changed
+            const changedOptions = getChangedDisplayOptions(currentQueryJSON, defaultQueryJSON);
+
+            // Then only the sort offers Reset, since the order already matches the default
+            expect(changedOptions?.sort).toBe(true);
+            expect(changedOptions?.sortOrder).toBe(false);
+        });
+
+        it("doesn't mark the sort as changed when it's the one a new grouping starts with", () => {
+            // Given an ungrouped default and a query grouped by category, which sorts its groups A-Z
+            const defaultQueryJSON = buildSearchQueryJSON('type:expense');
+            const currentQueryJSON = buildSearchQueryJSON('type:expense groupBy:category');
+
+            // When checking which display options changed
+            const changedOptions = getChangedDisplayOptions(currentQueryJSON, defaultQueryJSON);
+
+            // Then only the grouping offers Reset, since the user didn't pick the sort
+            expect(changedOptions?.groupBy).toBe(true);
+            expect(changedOptions?.sort).toBe(false);
+            expect(changedOptions?.sortOrder).toBe(false);
+        });
+    });
+
+    describe('getDisplayDefaultSort', () => {
+        it("returns the default query's sort while the grouping matches it", () => {
+            // Given a default query that sorts by amount, and a query that keeps its grouping
+            const defaultQueryJSON = buildSearchQueryJSON('type:expense sortBy:amount sortOrder:asc');
+            const currentQueryJSON = buildSearchQueryJSON('type:expense sortBy:date sortOrder:desc');
+            if (!defaultQueryJSON || !currentQueryJSON) {
+                throw new Error('Failed to parse the queries');
+            }
+
+            // When getting the default sort
+            // Then it's the default query's own sort
+            expect(getDisplayDefaultSort(currentQueryJSON, defaultQueryJSON)).toEqual({sortBy: defaultQueryJSON.sortBy, sortOrder: CONST.SEARCH.SORT_ORDER.ASC});
+        });
+
+        it('returns the sort the new grouping starts with when the grouping differs', () => {
+            // Given an ungrouped default and a query grouped by category, sorted by the group total
+            const defaultQueryJSON = buildSearchQueryJSON('type:expense');
+            const currentQueryJSON = buildSearchQueryJSON('type:expense groupBy:category sortBy:groupTotal sortOrder:desc');
+            if (!defaultQueryJSON || !currentQueryJSON) {
+                throw new Error('Failed to parse the queries');
+            }
+
+            // When getting the default sort
+            // Then it's the category grouping's own A-Z sort, which Reset goes back to
+            expect(getDisplayDefaultSort(currentQueryJSON, defaultQueryJSON)).toEqual({
+                sortBy: buildSearchQueryJSON('type:expense groupBy:category')?.sortBy,
+                sortOrder: CONST.SEARCH.SORT_ORDER.ASC,
+            });
+        });
+    });
+
     describe('getChangedDisplayOptionsCount', () => {
         it('returns nothing when the display options match the default query', () => {
             // Given a query that only adds a filter to its default
@@ -4363,6 +4574,69 @@ describe('SearchQueryUtils', () => {
             // When counting the changed display options
             // Then the currency and the view each count once
             expect(getChangedDisplayOptionsCount(currentQueryJSON, defaultQueryJSON)).toBe(2);
+        });
+    });
+
+    describe('getDisplayDefaultQueryJSON', () => {
+        it('returns the provided default query', () => {
+            // Given a current query with a custom sort and a default query with its own sort
+            const defaultQueryJSON = buildSearchQueryJSON('type:expense sortBy:merchant sortOrder:asc');
+            const currentQueryJSON = buildSearchQueryJSON('type:expense sortBy:amount sortOrder:desc');
+            if (!defaultQueryJSON || !currentQueryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When getting the display default query
+            const result = getDisplayDefaultQueryJSON(currentQueryJSON, defaultQueryJSON);
+
+            // Then the provided default is used as is, since it reflects the default of the current search
+            expect(result).toBe(defaultQueryJSON);
+        });
+
+        it('falls back to the default query of the current type when no default query is provided', () => {
+            // Given a current query with a custom sort order and no default query
+            const currentQueryJSON = buildSearchQueryJSON('type:expense sortBy:amount sortOrder:asc');
+            if (!currentQueryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When getting the display default query
+            const result = getDisplayDefaultQueryJSON(currentQueryJSON, undefined);
+
+            // Then the default display options of the type are used, so resetting the sort order restores descending instead of the first option
+            expect(result?.type).toBe(CONST.SEARCH.DATA_TYPES.EXPENSE);
+            expect(result?.sortBy).toBe(CONST.SEARCH.TABLE_COLUMNS.DATE);
+            expect(result?.sortOrder).toBe(CONST.SEARCH.SORT_ORDER.DESC);
+        });
+    });
+
+    describe('getGroupCurrencyValue', () => {
+        it('returns the group currency of the query', () => {
+            // Given a grouped query with a group currency
+            const queryJSON = buildSearchQueryJSON('type:expense groupBy:category group-currency:USD');
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When getting the group currency value
+            const result = getGroupCurrencyValue(queryJSON);
+
+            // Then the currency is returned, so the group currency picker can reset to it
+            expect(result).toBe('USD');
+        });
+
+        it('returns undefined when the query has no group currency', () => {
+            // Given a query without a group currency
+            const queryJSON = buildSearchQueryJSON('type:expense groupBy:category');
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When getting the group currency value
+            const result = getGroupCurrencyValue(queryJSON);
+
+            // Then nothing is returned, so resetting the group currency clears it
+            expect(result).toBeUndefined();
         });
     });
 
@@ -4497,6 +4771,26 @@ describe('SearchQueryUtils', () => {
         const mockPolicies = {};
         const mockReports = {};
         const currentUserAccountID = 12345;
+
+        it('preserves literal prefixes in editable Search syntax', () => {
+            // Given an existing template whose name starts with template:
+            // When displaying its exported-to value
+            // Then leave the literal name intact
+            expect(
+                getFilterDisplayValue({
+                    filterName: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO,
+                    filterValue: 'template:NetSuite',
+                    personalDetails: {},
+                    reports: {},
+                    cardList: {},
+                    cardFeeds: {},
+                    policies: {},
+                    currentUserAccountID,
+                    translate: translateLocal,
+                    formatPhoneNumber,
+                }),
+            ).toBe('template:NetSuite');
+        });
 
         it('should return clean phone number without @expensify.sms for SMS login users', () => {
             const personalDetails = {
@@ -5796,17 +6090,22 @@ describe('SearchQueryUtils', () => {
         const emptyTaxRates: Record<string, string[]> = {};
         const currentUserAccountID = 12345;
 
-        it('should resolve tax rate IDs to human-readable names', () => {
+        it('should resolve all names for each tax rate ID in query order and keep unknown IDs', () => {
+            // Given a tax rate ID with multiple names and a query with an unknown ID
             const taxRates: Record<string, string[]> = {
-                'GST 10%': ['tax_id_1'],
                 'PST 5%': ['tax_id_2'],
+                'GST 10%': ['tax_id_1'],
+                'GST 15%': ['tax_id_1'],
             };
 
+            const operator = CONST.SEARCH.SYNTAX_OPERATORS.AND;
             const queryFilter = [
-                {operator: CONST.SEARCH.SYNTAX_OPERATORS.AND, value: 'tax_id_1'},
-                {operator: CONST.SEARCH.SYNTAX_OPERATORS.AND, value: 'tax_id_2'},
+                {operator, value: 'tax_id_1'},
+                {operator, value: 'unknown_tax_id'},
+                {operator, value: 'tax_id_2'},
             ];
 
+            // When formatting the tax rate filters for display
             const result = getDisplayQueryFiltersForKey(
                 CONST.SEARCH.SYNTAX_FILTER_KEYS.TAX_RATE,
                 queryFilter,
@@ -5821,9 +6120,13 @@ describe('SearchQueryUtils', () => {
                 formatPhoneNumber,
             );
 
-            expect(result).toHaveLength(2);
-            expect(result.at(0)?.value).toBe('GST 10%');
-            expect(result.at(1)?.value).toBe('PST 5%');
+            // Then the search title still represents every filter, even when a tax rate ID can no longer be resolved
+            expect(result).toEqual([
+                {operator, value: 'GST 10%'},
+                {operator, value: 'GST 15%'},
+                {operator, value: 'unknown_tax_id'},
+                {operator, value: 'PST 5%'},
+            ]);
         });
 
         it('should deduplicate tax rate names', () => {
@@ -7867,5 +8170,125 @@ describe('SearchQueryUtils', () => {
 
             expect(resolvePolicyIDFromName('Acme, Inc.', duplicates)).toBe('Acme, Inc.');
         });
+    });
+});
+
+describe('template destination queries', () => {
+    it('keeps literal quotes in a template name selected in Filters', () => {
+        // Given a template whose name includes quotation marks
+        const name = '"Budget"';
+
+        // When applying the selected template filter
+        const query = buildQueryStringFromFilterFormValues({exportedTo: [`template:${name}`]});
+
+        // Then the backend filter still includes the literal quotation marks
+        expect(buildSearchQueryJSON(query)?.filters).toEqual({operator: 'eq', left: 'exportedToTemplate', right: name});
+    });
+
+    it('keeps repeated export clauses ANDed within each destination type', () => {
+        // Given separate clauses for two integrations and two templates
+        const query = 'exported-to:NetSuite exported-to:Xero exported-to-template:Budget exported-to-template:Payroll';
+
+        // When Search builds the filter tree for Auth
+        const parsedQuery = buildSearchQueryJSON(query);
+
+        // Then either group can match, but a matching group must satisfy both of its clauses
+        expect(parsedQuery?.filters).toEqual({
+            operator: 'or',
+            left: {operator: 'and', left: {operator: 'eq', left: 'exportedTo', right: 'NetSuite'}, right: {operator: 'eq', left: 'exportedTo', right: 'Xero'}},
+            right: {operator: 'and', left: {operator: 'eq', left: 'exportedToTemplate', right: 'Budget'}, right: {operator: 'eq', left: 'exportedToTemplate', right: 'Payroll'}},
+        });
+    });
+
+    it('keeps repeated export clauses when a different filter changes', () => {
+        // Given a typed search with repeated integration clauses and a template clause
+        const text = 'exported-to:NetSuite exported-to:Xero exported-to-template:Budget';
+        const query = buildSearchQueryJSON(text);
+        if (!query) {
+            throw new Error('Expected valid query');
+        }
+        const form = buildFilterFormValuesFromQuery(query, {}, {}, {}, {}, {}, {});
+
+        // When applying a date filter without editing the destinations
+        const updated = buildFilterQueryWithSortDefaults({...form, dateAfter: '2026-01-01'}, {}, query) ?? '';
+
+        // Then the original integration clauses still require both integrations
+        expect(buildSearchQueryJSON(updated)?.filters).toEqual(buildSearchQueryJSON(`${text} date>2026-01-01`)?.filters);
+    });
+
+    it('uses the picker’s any-match behavior after changing the selected destinations', () => {
+        // Given a typed search requiring two integrations or a template
+        const query = buildSearchQueryJSON('exported-to:NetSuite exported-to:Xero exported-to-template:Budget');
+        if (!query) {
+            throw new Error('Expected valid query');
+        }
+        const form = buildFilterFormValuesFromQuery(query, {}, {}, {}, {}, {}, {});
+
+        // When adding a destination in the picker
+        const updated = buildFilterQueryWithSortDefaults({...form, exportedTo: ['NetSuite', 'Xero', 'COUNT', 'template:Budget']}, {}, query) ?? '';
+
+        // Then a report exported to any selected destination can match
+        expect(buildSearchQueryJSON(updated)?.filters).toEqual(buildSearchQueryJSON('exported-to:NetSuite,Xero,COUNT exported-to-template:Budget')?.filters);
+    });
+
+    it.each(['NetSuite', 'netsuite', 'COUNT'])('preserves a saved %s integration filter when reapplying Advanced Filters', (name) => {
+        // Given a saved integration filter for a destination the picker may not list
+        const query = buildSearchQueryJSON(`exported-to:${name}`);
+        if (!query) {
+            throw new Error('Expected valid query');
+        }
+
+        // When reopening and applying Advanced Filters
+        const form = buildFilterFormValuesFromQuery(query, {}, {}, {}, {}, {}, {});
+        const updatedQuery = buildSearchQueryJSON(buildQueryStringFromFilterFormValues(form));
+
+        // Then keep the integration constraint so applying the form cannot broaden the search
+        expect(updatedQuery?.filters).toEqual(query.filters);
+    });
+
+    it.each(['template:Budget', 'template:NetSuite'])('preserves an existing literal template name %s when applying filters', (name) => {
+        // Given a saved search for a template whose name already contains the old marker
+        const query = buildSearchQueryJSON(`exported-to:${name}`);
+        if (!query) {
+            throw new Error('Expected valid query');
+        }
+        // When opening and applying Advanced filters
+        const form = buildFilterFormValuesFromQuery(query, {}, {}, {}, {}, {}, {});
+        const updatedQuery = buildSearchQueryJSON(buildQueryStringFromFilterFormValues(form));
+        // Then preserve the complete template name in the backend filter
+        expect(form.exportedTo).toEqual([`template:${name}`]);
+        expect(updatedQuery?.filters).toEqual({operator: 'eq', left: 'exportedToTemplate', right: name});
+    });
+
+    it.each([false, true])('round-trips mixed destinations with negation=%s', (isNegated) => {
+        // Given both destinations selected in the same picker
+        const key = isNegated ? FILTER_KEYS.EXPORTED_TO_NOT : FILTER_KEYS.EXPORTED_TO;
+        // When applying and reopening the filters
+        const values: Partial<SearchAdvancedFiltersForm> = isNegated ? {exportedToNot: ['NetSuite', 'template:NetSuite']} : {exportedTo: ['NetSuite', 'template:NetSuite']};
+        const query = buildSearchQueryJSON(buildQueryStringFromFilterFormValues(values));
+        if (!query) {
+            throw new Error('Expected valid query');
+        }
+        const form = buildFilterFormValuesFromQuery(query, {}, {}, {}, {}, {}, {});
+        // Then positive selections match either destination and negative selections exclude both
+        expect(query.filters).toEqual({
+            operator: isNegated ? 'and' : 'or',
+            left: {operator: isNegated ? 'neq' : 'eq', left: 'exportedTo', right: 'NetSuite'},
+            right: {operator: isNegated ? 'neq' : 'eq', left: 'exportedToTemplate', right: 'NetSuite'},
+        });
+        expect(form[key]).toEqual(['NetSuite', 'template:NetSuite']);
+    });
+
+    it.each(['NetSuite', 'Budget', 'template:Budget'])('reapplies explicit template %s from a saved search', (name) => {
+        // Given a saved search with an explicit template filter
+        const query = buildSearchQueryJSON(`exported-to-template:${name}`);
+        if (!query) {
+            throw new Error('Expected valid query');
+        }
+        // When opening Advanced filters
+        const form = buildFilterFormValuesFromQuery(query, {}, {}, {}, {}, {}, {});
+        // Then applying the form cannot silently remove the template constraint
+        expect(form.exportedTo).toEqual([`template:${name}`]);
+        expect(buildSearchQueryJSON(buildQueryStringFromFilterFormValues(form))?.filters).toEqual(query.filters);
     });
 });
