@@ -1323,6 +1323,8 @@ const translations: TranslationDeepObject<typeof en> = {
             monthlyAverageValue: (amount: string) => `毎月平均 ${amount}`,
             quarterlyAverageValue: (amount: string) => `四半期平均 ${amount}`,
             yearlyAverageValue: (amount: string) => `年間平均 ${amount}`,
+            versusPreviousPeriod: (date: string) => `${date} 対前期間`,
+            versusAverage: (date: string) => `${date} と平均の比較`,
         },
         compliance: 'コンプライアンス',
         runningTotal: '累計合計',

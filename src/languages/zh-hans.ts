@@ -1293,6 +1293,8 @@ const translations: TranslationDeepObject<typeof en> = {
             monthlyAverageValue: (amount: string) => `每月平均 ${amount}`,
             quarterlyAverageValue: (amount: string) => `${amount} 季度平均`,
             yearlyAverageValue: (amount: string) => `每年平均 ${amount}`,
+            versusPreviousPeriod: (date: string) => `${date} 与上一期间比较`,
+            versusAverage: (date: string) => `${date} 与平均值对比`,
         },
         compliance: '合规',
         runningTotal: '累计总额',
