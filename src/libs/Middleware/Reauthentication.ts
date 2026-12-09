@@ -27,7 +27,8 @@ let isAuthenticating: Promise<ReauthenticationResult> | null = null;
 
 const reauthThrottle = new RequestThrottle('Re-authentication');
 
-// Network give-ups in a row, with no other re-authentication result in between.
+// Counted so that Authenticate failing while the app stays online (for example an app-level 503) ends in a sign-out
+// instead of an endless loop of re-authentications. Any other re-authentication result resets it.
 let consecutiveNetworkGiveUps = 0;
 
 // A 407 right after a fresh token means the request itself is broken, so it gets one inline replay. A queue rollback copies the request, so each attempt gets its own.
