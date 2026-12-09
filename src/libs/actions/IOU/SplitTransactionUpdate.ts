@@ -16,7 +16,7 @@ import {calculateAmount as calculateIOUAmount} from '@libs/IOUUtils';
 import Log from '@libs/Log';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {rand64} from '@libs/NumberUtils';
-import {getObjectKeys, hasKey, isRecord} from '@libs/ObjectUtils';
+import {getObjectKeys, hasKey} from '@libs/ObjectUtils';
 import Parser from '@libs/Parser';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {getDistanceRateCustomUnitRate, resolveCurrentTaxCode} from '@libs/PolicyUtils';
@@ -154,7 +154,7 @@ function isSnapshotKey(key: string): key is `${typeof ONYXKEYS.COLLECTION.SNAPSH
  * but the money request builders SET whole transactions, and nothing at runtime tells the two apart.
  */
 function getOptimisticTransactionFromUpdateValue(value: unknown): OnyxTypes.Transaction | undefined {
-    if (!isRecord(value)) {
+    if (typeof value !== 'object' || value === null) {
         return undefined;
     }
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Onyx types update values as partial inputs; the builders SET whole transactions under these keys

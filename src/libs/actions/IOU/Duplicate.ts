@@ -1638,7 +1638,7 @@ async function bulkDuplicateReports({
         for (const key of Object.keys(searchData)) {
             if (isTransactionEntry(key)) {
                 const txn = searchData[key];
-                if (txn?.transactionID && !allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${txn.transactionID}`]) {
+                if (txn && typeof txn === 'object' && 'transactionID' in txn && !allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${txn.transactionID}`]) {
                     allTransactionSources.push(txn);
                 }
             }
