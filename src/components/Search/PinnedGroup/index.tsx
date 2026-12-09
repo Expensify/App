@@ -59,7 +59,7 @@ function PinnedGroup({edgeInset, isSelected, style, children}: PinnedGroupProps)
             ]}
             dataSet={PINNED_GROUP_DATA_SET}
         >
-            {/* Right border, shown as soon as a column is pinned. It sits in the gap the group covers, clear of the last pinned column's content and resize line. */}
+            {/* Right border, shown as soon as a column is pinned. It sits in the gap the group covers, clear of the last pinned column's content. Before the cells, so that column's resize line, moved onto it, draws over it. */}
             <View
                 aria-hidden
                 style={[StyleSheet.absoluteFill, styles.pointerEventsNone, StyleUtils.getSelectedBorderRightStyle(isSelected)]}

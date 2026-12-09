@@ -12,6 +12,7 @@ import {View} from 'react-native';
 
 import type {SearchColumnConfig, SearchColumnType, SearchSortBy, SortOrder, TableColumnSize} from './types';
 
+import {PINNED_GROUP_TRAILING_INSET} from './pinnedCellStyles';
 import {usePinnedColumnSplit, usePinnedHeaderLeading, useShouldHoldPins} from './PinnedColumnsContext';
 import PinnedGroup from './PinnedGroup';
 import SortableTableHeading from './SortableTableHeading';
@@ -97,7 +98,7 @@ function SortableTableHeader({
         columnStyleOptions,
     });
 
-    const renderHeading = (column: SearchColumnConfig) => (
+    const renderHeading = (column: SearchColumnConfig, isLastPinned = false) => (
         <SortableTableHeading
             key={column.columnName}
             column={column}
@@ -106,6 +107,7 @@ function SortableTableHeader({
             sortBy={sortBy}
             sortOrder={sortOrder}
             onSortPress={onSortPress}
+            resizeEdgeOffset={isLastPinned ? PINNED_GROUP_TRAILING_INSET : undefined}
         >
             {children}
         </SortableTableHeading>
@@ -119,9 +121,10 @@ function SortableTableHeader({
                     style={[pinnedGroupFlexStyle, styles.tableTopLeftRadius]}
                 >
                     {pinnedHeaderLeading}
-                    {pinnedColumns.map(renderHeading)}
+                    {/* The last pinned column's resize line goes onto the group's border, so dragging it shows one line, not two. */}
+                    {pinnedColumns.map((column, index) => renderHeading(column, index === pinnedColumns.length - 1))}
                 </PinnedGroup>
-                {otherColumns.map(renderHeading)}
+                {otherColumns.map((column) => renderHeading(column))}
                 {/* As wide as the rows' trailing arrow, so the pinned group sticks within a row as wide as theirs. */}
                 {shouldHoldPins && <View style={StyleUtils.getWidthStyle(variables.iconSizeNormal)} />}
             </View>

@@ -8,7 +8,10 @@ import {PinnedColumnsContext, PinnedHeaderLeadingContext} from '@components/Sear
 import {ListScrollAxesContext} from '@components/Search/primitives/ListScrollAxesContext';
 import {useSortableColumn} from '@components/Search/SortableColumnContext';
 import SortableTableHeader from '@components/Search/SortableTableHeader';
+import type {ColumnResizeHandleProps} from '@components/Table/columnResize/types';
 import Text from '@components/Text';
+
+import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -21,6 +24,13 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 // Jest resolves the native pass-through, so the header gets the web group that holds the pins.
 jest.mock('@components/Search/PinnedGroup', () => jest.requireActual<Record<string, unknown>>('@components/Search/PinnedGroup/index.tsx'));
+
+// Records each resize handle's props, since Jest resolves the native handle, which renders nothing.
+const mockColumnResizeHandle = jest.fn<null, [ColumnResizeHandleProps]>(() => null);
+jest.mock('@components/Table/columnResize/ColumnResizeHandle', () => ({
+    __esModule: true,
+    default: (props: ColumnResizeHandleProps) => mockColumnResizeHandle(props),
+}));
 
 function ColumnHeading() {
     const {columnName, label} = useSortableColumn();
@@ -108,5 +118,28 @@ describe('SortableTableHeader', () => {
             ancestor = ancestor.parent;
         }
         expect(ancestor).not.toBeNull();
+    });
+
+    it("puts only the last pinned column's resize line onto the pinned group's border", async () => {
+        // Given pinned Avatar and Title columns in a list that scrolls both ways, so the group's border sits half a gap past Title's edge
+        const wrapper = ({children}: React.PropsWithChildren) => (
+            <ListScrollAxesContext.Provider value>
+                <PinnedColumnsContext.Provider value={[CONST.SEARCH.TABLE_COLUMNS.AVATAR, CONST.SEARCH.TABLE_COLUMNS.TITLE]}>{children}</PinnedColumnsContext.Provider>
+            </ListScrollAxesContext.Provider>
+        );
+        mockColumnResizeHandle.mockClear();
+
+        // When the header renders
+        renderHeader({wrapper});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Title's resize line moves half a gap onto that border, so dragging its edge shows one line instead of two,
+        // while the other columns' lines stay on their own edges
+        const edgeOffsets = Object.fromEntries(mockColumnResizeHandle.mock.calls.map(([props]) => [props.columnKey, props.edgeOffset]));
+        expect(edgeOffsets).toEqual({
+            [CONST.SEARCH.TABLE_COLUMNS.AVATAR]: undefined,
+            [CONST.SEARCH.TABLE_COLUMNS.TITLE]: variables.searchTableColumnGap / 2,
+            [CONST.SEARCH.TABLE_COLUMNS.COMMENTS]: undefined,
+        });
     });
 });
