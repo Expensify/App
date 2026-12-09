@@ -60,7 +60,6 @@ function buildParams(overrides: Partial<UseTrackExpenseSubmissionParams> = {}): 
         isOdometerDistanceRequest: false,
         isCategorizingTrackExpense: false,
         isSharingTrackExpense: false,
-        isSubmittingExpenseToDraftWorkspace: false,
         isSelfDMDestination: false,
         draftTransactionIDs: [DRAFT_ID],
         privateIsArchivedMap: {},
