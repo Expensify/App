@@ -25,7 +25,7 @@ import type {ReportAction} from '@src/types/onyx';
 import type {Location} from '@src/types/utils/Layout';
 
 import type {ComponentRef, ForwardedRef} from 'react';
-import type {EmitterSubscription, GestureResponderEvent, NativeTouchEvent, View} from 'react-native';
+import type {EventSubscription, GestureResponderEvent, NativeTouchEvent, View} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {shouldFailAllRequestsSelector} from '@selectors/Network';
@@ -130,13 +130,14 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
     const [deleteModalTarget, setDeleteModalTarget] = useState<{reportID: string; reportAction: ReportAction | null} | null>(null);
 
     const [isThreadReportParentAction, setIsThreadReportParentAction] = useState(false);
+    const [isInSidePanel, setIsInSidePanel] = useState(false);
     const [disabledActions, setDisabledActions] = useState<ContextMenuAction[]>([]);
     const [shouldSwitchPositionIfOverflow, setShouldSwitchPositionIfOverflow] = useState(false);
     const [isWithoutOverlay, setIsWithoutOverlay] = useState<boolean>(true);
 
     const contentRef = useRef<ComponentRef<typeof View>>(null);
     const anchorRef = useRef<ComponentRef<typeof View> | HTMLDivElement | null>(null);
-    const dimensionsEventListener = useRef<EmitterSubscription | null>(null);
+    const dimensionsEventListener = useRef<EventSubscription | null>(null);
     const contextMenuAnchorRef = useRef<ContextMenuAnchor>(null);
     const contextMenuTargetNode = useRef<HTMLDivElement | null>(null);
     const contextMenuDimensions = useRef<AnchorDimensions>({
@@ -234,6 +235,7 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
             shouldCloseOnTarget = false,
             isOverflowMenu = false,
             withoutOverlay = true,
+            isInSidePanel: isInSidePanelParam = false,
         } = showContextMenuParams;
         if (ReportActionComposeFocusManager.isFocused()) {
             setComposerToRefocusOnClose('main');
@@ -288,6 +290,7 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
             selectionRef.current = selection;
             setIsPopoverVisible(true);
             setIsThreadReportParentAction(isThreadReportParentActionParam);
+            setIsInSidePanel(isInSidePanelParam);
             setShouldSwitchPositionIfOverflow(isOverflowMenu);
         });
     };
@@ -471,6 +474,7 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
                     reportActionID={reportActionIDRef.current}
                     selection={selectionRef.current}
                     isThreadReportParentAction={isThreadReportParentAction}
+                    isInSidePanel={isInSidePanel}
                     anchor={contextMenuTargetNode}
                     contentRef={contentRef}
                     originalReportID={originalReportIDRef.current}

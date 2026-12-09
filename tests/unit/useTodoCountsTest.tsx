@@ -127,8 +127,8 @@ const createHoldAction = (holderAccountID: number): ReportAction => ({
     actorAccountID: holderAccountID,
 });
 
-const renderTodoCounts = async (enabled = true) => {
-    const hook = renderHook(({isEnabled}: {isEnabled: boolean}) => useTodoCounts(isEnabled), {initialProps: {isEnabled: enabled}});
+const renderTodoCounts = async (enabled = true, shouldExcludeEmptySubmitReports = false) => {
+    const hook = renderHook(({isEnabled}: {isEnabled: boolean}) => useTodoCounts(isEnabled, shouldExcludeEmptySubmitReports), {initialProps: {isEnabled: enabled}});
     await act(async () => {
         await waitForBatchedUpdates();
     });
@@ -159,6 +159,85 @@ describe('useTodoCounts', () => {
             [CONST.SEARCH.SEARCH_KEYS.APPROVE]: [],
             [CONST.SEARCH.SEARCH_KEYS.PAY]: [],
             [CONST.SEARCH.SEARCH_KEYS.EXPORT]: [],
+        });
+    });
+
+    describe('Home submission eligibility', () => {
+        beforeEach(async () => {
+            await Onyx.set(ONYXKEYS.SESSION, {email: CURRENT_USER_EMAIL, accountID: CURRENT_USER_ACCOUNT_ID});
+            await setPolicies([createMockPolicy(POLICY_ID)]);
+        });
+
+        it('excludes empty drafts from Home counts and Begin IDs without hiding them from Spend', async () => {
+            // Given an empty draft and a zero-net report whose expenses still need submission
+            await setReports([createMockReport('empty'), createMockReport('zero_net', {total: 0})]);
+            await setTransactions([
+                createMockTransaction('expense', 'zero_net', {amount: -100, modifiedAmount: undefined}),
+                createMockTransaction('refund', 'zero_net', {amount: 100, modifiedAmount: undefined}),
+            ]);
+            await Onyx.set(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS, {});
+
+            // When Home and Spend read the same shared classification
+            const home = await renderTodoCounts(true, true);
+            const spend = await renderTodoCounts();
+
+            // Then only Home excludes the empty draft, not the report with a zero total
+            expect(home.result.current.counts[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toBe(1);
+            expect(home.result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toEqual(['zero_net']);
+            expect(spend.result.current.counts[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toBe(2);
+            expect(spend.result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toEqual(['empty', 'zero_net']);
+        });
+
+        it('removes a report from Home when its last expense is moved out', async () => {
+            // Given a report that Home currently offers to submit
+            await setReports([createMockReport('submit')]);
+            await setTransactions([createMockTransaction('expense', 'submit')]);
+            await Onyx.set(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS, {});
+            const home = await renderTodoCounts(true, true);
+            const spend = await renderTodoCounts();
+            expect(home.result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toEqual(['submit']);
+
+            // When removing its last expense leaves the original report open and empty
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}expense`, {reportID: CONST.REPORT.UNREPORTED_REPORT_ID});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}submit`, {total: 0});
+                await waitForBatchedUpdates();
+            });
+
+            // Then Home has no submission target, while Spend still exposes the empty draft
+            expect(home.result.current.counts[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toBe(0);
+            expect(home.result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toEqual([]);
+            expect(spend.result.current.counts[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toBe(1);
+            expect(spend.result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toEqual(['submit']);
+        });
+
+        it('preserves submission hydration behavior for Home and Spend', async () => {
+            // Given a draft whose transactions have not loaded yet
+            await setReports([createMockReport('draft')]);
+            const home = await renderTodoCounts(true, true);
+            const spend = await renderTodoCounts();
+            expect(home.result.current.counts[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toBe(0);
+            expect(spend.result.current.counts[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toBe(0);
+
+            // When a transaction arrives before the hydration marker
+            await act(async () => {
+                await setTransactions([createMockTransaction('expense', 'draft')]);
+                await waitForBatchedUpdates();
+            });
+
+            // Then known expenses remain actionable without requiring full collection hydration
+            expect(home.result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toEqual(['draft']);
+
+            // When hydration completes with the expense no longer on the report
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}expense`, null);
+                await Onyx.set(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS, {});
+                await waitForBatchedUpdates();
+            });
+
+            // Then the confirmed empty draft is discoverable only in Spend
+            expect(home.result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toEqual([]);
+            expect(spend.result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toEqual(['draft']);
         });
     });
 

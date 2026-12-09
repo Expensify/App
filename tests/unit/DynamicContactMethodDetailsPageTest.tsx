@@ -133,8 +133,9 @@ describe('DynamicContactMethodDetailsPage', () => {
         mockFetch?.resume();
         await waitForBatchedUpdates();
 
-        // Then resetContactMethodValidateCodeSentState should not be called
+        // Then resetContactMethodValidateCodeSentState should not be called and the action should not navigate
         expect(UserActions.resetContactMethodValidateCodeSentState).not.toHaveBeenCalled();
+        expect(Navigation.goBack).not.toHaveBeenCalled();
     });
 
     it('should not call resetContactMethodValidateCodeSentState when the login data has no partnerUserID', async () => {
