@@ -2494,6 +2494,11 @@ const SENTRY_LABEL = {
                 DEFAULT_COMPANY_CARD_VENDOR: 'WorkspaceAccountingOdoo-DefaultCompanyCardVendor',
                 COMPANY_CARD_ACCOUNT: 'WorkspaceAccountingOdoo-CompanyCardAccount',
             },
+            COUNT: {
+                ACCOUNTS_SWITCH: 'WorkspaceAccountingCount-AccountsSwitch',
+                ENABLE_NEW_ACCOUNTS_SWITCH: 'WorkspaceAccountingCount-EnableNewAccountsSwitch',
+                TAG_GROUP_SWITCH: 'WorkspaceAccountingCount-TagGroupSwitch',
+            },
             DIGITS: {
                 ACCOUNTS_SWITCH: 'WorkspaceAccountingDigits-AccountsSwitch',
                 ENABLE_NEW_ACCOUNTS_SWITCH: 'WorkspaceAccountingDigits-EnableNewAccountsSwitch',
