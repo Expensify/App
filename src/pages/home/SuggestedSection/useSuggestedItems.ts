@@ -9,7 +9,7 @@ import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
 import useShouldSuppressPromotionalUI from '@hooks/useShouldSuppressPromotionalUI';
 
-import {hasDisplayableAssignedCards, isActiveExpensifyCard, isTravelCard} from '@libs/CardUtils';
+import {getExpensifyCardPageCards, hasDisplayableAssignedCards, isActiveExpensifyCard} from '@libs/CardUtils';
 import getPlatform from '@libs/getPlatform';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -26,6 +26,7 @@ import type IconAsset from '@src/types/utils/IconAsset';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
+import {filterOutPersonalCards} from '@selectors/Card';
 import {emailSelector} from '@selectors/Session';
 
 /** How many matching expenses a user needs before the receipt based suggestions show */
@@ -82,25 +83,31 @@ function suggestionExpenseCountsSelector(snapshot: OnyxEntry<SearchResults>): Su
     return {addedReceiptCount, nonReimbursableCashCount};
 }
 
-/** The card the Expensify Card page offers to add to Wallet: the first virtual card, otherwise the first physical one. */
-function walletCardSelector(cardList: OnyxEntry<CardList>): Card | undefined {
+type WalletSuggestion = {
+    /** The Expensify Card page the suggestion opens */
+    pageCardID: number;
+
+    /** The card that page offers to add to Wallet */
+    card: Card;
+};
+
+/** An Expensify Card page whose Add to wallet button is ready, i.e. the card it offers is open. Virtual cards come first, as on that page. */
+function walletSuggestionSelector(cardList: OnyxEntry<CardList>): WalletSuggestion | undefined {
     if (!IS_IOS_APP) {
         return undefined;
     }
-    let physicalCard: Card | undefined;
-    for (const [key, card] of Object.entries(cardList ?? {})) {
-        if (key === CONST.COMPANY_CARD.CARD_LIST || !card || !isActiveExpensifyCard(card) || card.state !== CONST.EXPENSIFY_CARD.STATE.OPEN) {
-            continue;
-        }
-        if (!card.nameValuePairs?.isVirtual) {
-            physicalCard ??= card;
-            continue;
-        }
-        if (!isTravelCard(card)) {
-            return card;
+    const expensifyCardList = filterOutPersonalCards(cardList);
+    const candidates = Object.entries(expensifyCardList)
+        .filter(([key, card]) => key !== CONST.COMPANY_CARD.CARD_LIST && !!card && isActiveExpensifyCard(card))
+        .map(([, card]) => card)
+        .sort((first, second) => Number(!!second.nameValuePairs?.isVirtual) - Number(!!first.nameValuePairs?.isVirtual));
+    for (const candidate of candidates) {
+        const {cardToAdd} = getExpensifyCardPageCards(expensifyCardList, String(candidate.cardID));
+        if (cardToAdd?.state === CONST.EXPENSIFY_CARD.STATE.OPEN) {
+            return {pageCardID: candidate.cardID, card: cardToAdd};
         }
     }
-    return physicalCard;
+    return undefined;
 }
 
 /** Members see the receipt-only copy. Any other workspace role, an owner or an approver also approves or manages reports. */
@@ -127,8 +134,8 @@ function useSuggestedItems(): SuggestedItem[] {
     const shouldSuppressPromotionalUI = useShouldSuppressPromotionalUI();
     const {accountID} = useCurrentUserPersonalDetails();
 
-    const [walletCard] = useOnyx(ONYXKEYS.CARD_LIST, {selector: walletCardSelector});
-    const {isInWallet, isWalletAvailable, isCardAvailable} = useIsCardInWallet(walletCard);
+    const [walletSuggestion] = useOnyx(ONYXKEYS.CARD_LIST, {selector: walletSuggestionSelector});
+    const {isInWallet, isWalletAvailable, isCardAvailable} = useIsCardInWallet(walletSuggestion?.card);
 
     const {hasLoggedIntoMobileApp} = useHasLoggedIntoMobileApp();
     const isMemberOnly = useIsMemberOnly();
@@ -149,14 +156,14 @@ function useSuggestedItems(): SuggestedItem[] {
 
     const items: SuggestedItem[] = [];
 
-    if (walletCard && isWalletAvailable && isCardAvailable && isInWallet === false) {
+    if (walletSuggestion && isWalletAvailable && isCardAvailable && isInWallet === false) {
         items.push({
             key: 'addToWallet',
             icon: icons.Wallet,
             title: translate('homePage.suggestedSection.addToWallet.title'),
             subtitle: translate('homePage.suggestedSection.addToWallet.subtitle'),
             ctaText: translate('homePage.suggestedSection.addToWallet.cta'),
-            onPress: () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(String(walletCard.cardID)))),
+            onPress: () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(String(walletSuggestion.pageCardID)))),
         });
     }
 

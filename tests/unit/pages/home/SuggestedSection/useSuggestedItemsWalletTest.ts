@@ -43,9 +43,10 @@ jest.mock('@hooks/useShouldSuppressPromotionalUI', () => ({
 
 const mockUseIsCardInWallet = jest.mocked(useIsCardInWallet);
 
-function buildExpensifyCard(cardID: number, isVirtual: boolean): Card {
-    const card = createRandomCard(cardID, {bank: CONST.EXPENSIFY_CARD.BANK, state: CONST.EXPENSIFY_CARD.STATE.OPEN});
-    return {...card, nameValuePairs: {...card.nameValuePairs, isVirtual}};
+/** Cards of one domain, which the Expensify Card page shows together */
+function buildExpensifyCard(cardID: number, isVirtual: boolean, state: Card['state'] = CONST.EXPENSIFY_CARD.STATE.OPEN): Card {
+    const card = createRandomCard(cardID, {bank: CONST.EXPENSIFY_CARD.BANK, state, domainName: 'expensify.com'});
+    return {...card, nameValuePairs: {...card.nameValuePairs, isVirtual, issuedBy: undefined}};
 }
 
 function mockWalletState(isInWallet: boolean | null) {
@@ -147,6 +148,23 @@ describe('useSuggestedItems on the iOS app', () => {
         await waitForBatchedUpdates();
 
         // Then the app is not suggested
+        expect(result.current).toEqual([]);
+    });
+
+    it('does not suggest it when the card page would offer a frozen virtual card', async () => {
+        // Given a frozen virtual card and an open physical card of the same domain
+        mockWalletState(false);
+        await Onyx.set(ONYXKEYS.CARD_LIST, {
+            [PHYSICAL_CARD_ID]: buildExpensifyCard(PHYSICAL_CARD_ID, false),
+            [VIRTUAL_CARD_ID]: buildExpensifyCard(VIRTUAL_CARD_ID, true, CONST.EXPENSIFY_CARD.STATE.STATE_SUSPENDED),
+        });
+        await waitForBatchedUpdates();
+
+        // When the suggestions are built
+        const {result} = renderHook(() => useSuggestedItems());
+        await waitForBatchedUpdates();
+
+        // Then nothing is suggested, because the card page offers the frozen card and shows no Add to wallet button
         expect(result.current).toEqual([]);
     });
 
