@@ -19,6 +19,11 @@ type PendingPosition = ListPosition & {
     startOffset: number;
 };
 
+/** Whether the user moved the list since we started waiting for the dropped rows */
+function hasScrolledSinceWaitStarted<TItem>(list: FlashListRef<TItem>, pendingPosition: PendingPosition) {
+    return Math.abs(list.getAbsoluteLastScrollOffset() - pendingPosition.startOffset) > 1;
+}
+
 /**
  * Restores the Search list's vertical scroll position when the screen regains focus.
  *
@@ -57,8 +62,19 @@ function useScrollRestoration<TItem>(listRef: RefObject<FlashListRef<TItem> | nu
 
             return () => {
                 const list = listRef.current;
-                positionAtBlurRef.current = pendingPositionRef.current ?? (list ? {offset: list.getAbsoluteLastScrollOffset(), rowCount: rowCountRef.current} : undefined);
+                const pendingPosition = pendingPositionRef.current;
                 pendingPositionRef.current = undefined;
+                if (!list) {
+                    positionAtBlurRef.current = pendingPosition;
+                    return;
+                }
+
+                // Still waiting for the dropped rows and the user hasn't scrolled, so keep the position we're waiting for
+                if (pendingPosition && !hasScrolledSinceWaitStarted(list, pendingPosition)) {
+                    positionAtBlurRef.current = pendingPosition;
+                    return;
+                }
+                positionAtBlurRef.current = {offset: list.getAbsoluteLastScrollOffset(), rowCount: rowCountRef.current};
             };
         }, [getScrollOffset, route, listRef]),
     );
@@ -73,7 +89,7 @@ function useScrollRestoration<TItem>(listRef: RefObject<FlashListRef<TItem> | nu
         pendingPositionRef.current = undefined;
 
         // The user scrolled while the rows were loading, so leave them where they are
-        if (Math.abs(list.getAbsoluteLastScrollOffset() - pendingPosition.startOffset) > 1) {
+        if (hasScrolledSinceWaitStarted(list, pendingPosition)) {
             return;
         }
         list.scrollToOffset({offset: pendingPosition.offset, animated: false});

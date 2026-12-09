@@ -79,11 +79,14 @@ describe('useScrollRestoration', () => {
     });
 
     it('uses the context offset on the first focus', () => {
+        // Given a list that has no position from a previous blur, only the offset the page wrapper saved to the context
         const {listRef, scrollToOffset} = buildList(0);
         renderScrollRestoration(listRef, 150, 1200);
 
+        // When the screen gets focus for the first time
         focus();
 
+        // Then the list is moved to the context offset, since that is the only position we know about
         expect(scrollToOffset).toHaveBeenCalledWith({
             offset: 1200,
             animated: false,
@@ -91,15 +94,18 @@ describe('useScrollRestoration', () => {
     });
 
     it('restores the offset the list had on blur, not the clamped one saved to the context', () => {
+        // Given the user scrolled to 6049 while the context holds 2803, the offset clamped by a first-page refresh
         const {list, listRef, scrollToOffset} = buildList(0);
         renderScrollRestoration(listRef, 150, 2803);
         focus();
         list.setOffset(6049);
         scrollToOffset.mockClear();
 
+        // When the user opens a report and comes back with all rows still loaded
         blur();
         focus();
 
+        // Then the list goes back to where the user really was, once, instead of the clamped context value
         expect(scrollToOffset).toHaveBeenCalledTimes(1);
         expect(scrollToOffset).toHaveBeenCalledWith({
             offset: 6049,
@@ -108,48 +114,106 @@ describe('useScrollRestoration', () => {
     });
 
     it('waits for the dropped rows before restoring, and restores once', () => {
+        // Given the user was at 6049 with 150 rows, and a first-page refresh dropped the list to 50 rows while the RHP was open
         const {list, listRef, scrollToOffset} = buildList(0);
         const {rerender} = renderScrollRestoration(listRef, 150, 2803);
         focus();
         list.setOffset(6049);
         blur();
-
-        // A first-page refresh lands while the RHP is open
         rerender({count: 50});
         list.setOffset(2803);
         scrollToOffset.mockClear();
-        focus();
-        expect(scrollToOffset).not.toHaveBeenCalled();
 
+        // When the user comes back before the dropped rows are loaded again
+        focus();
+
+        // Then the list is not moved yet, because 6049 can't be reached with 50 or 100 rows
+        expect(scrollToOffset).not.toHaveBeenCalled();
         rerender({count: 100});
         expect(scrollToOffset).not.toHaveBeenCalled();
 
+        // When all the dropped rows are back
         rerender({count: 150});
+
+        // Then the saved position is restored exactly once, and later pages don't move the list again
         expect(scrollToOffset).toHaveBeenCalledTimes(1);
         expect(scrollToOffset).toHaveBeenCalledWith({
             offset: 6049,
             animated: false,
         });
-
         rerender({count: 200});
         expect(scrollToOffset).toHaveBeenCalledTimes(1);
     });
 
     it('does not move the list if the user scrolled while the rows were loading', () => {
+        // Given the user came back to a list that is still waiting for its dropped rows
         const {list, listRef, scrollToOffset} = buildList(0);
         const {rerender} = renderScrollRestoration(listRef, 150, 2803);
         focus();
         list.setOffset(6049);
         blur();
-
         rerender({count: 50});
         list.setOffset(2803);
         scrollToOffset.mockClear();
         focus();
 
+        // When the user scrolls to 1000 by hand and then the dropped rows arrive
         list.setOffset(1000);
         rerender({count: 150});
 
+        // Then the list stays where the user put it, so we don't pull them away from what they are looking at
         expect(scrollToOffset).not.toHaveBeenCalled();
+    });
+
+    it('saves where the user scrolled to if they leave again before the dropped rows arrive', () => {
+        // Given the user came back to a list that is still waiting for its dropped rows, and scrolled to 1000 by hand
+        const {list, listRef, scrollToOffset} = buildList(0);
+        const {rerender} = renderScrollRestoration(listRef, 150, 2803);
+        focus();
+        list.setOffset(6049);
+        blur();
+        rerender({count: 50});
+        list.setOffset(2803);
+        focus();
+        list.setOffset(1000);
+        scrollToOffset.mockClear();
+
+        // When the user opens another report, the dropped rows arrive while it is open, and the user comes back
+        blur();
+        rerender({count: 150});
+        focus();
+
+        // Then the list returns to 1000, where the user last was, not to the older 6049 we were waiting for
+        expect(scrollToOffset).toHaveBeenCalledTimes(1);
+        expect(scrollToOffset).toHaveBeenCalledWith({
+            offset: 1000,
+            animated: false,
+        });
+    });
+
+    it('keeps waiting for the dropped rows if the user leaves again without scrolling', () => {
+        // Given the user came back to a list that is still waiting for its dropped rows, and did not scroll
+        const {list, listRef, scrollToOffset} = buildList(0);
+        const {rerender} = renderScrollRestoration(listRef, 150, 2803);
+        focus();
+        list.setOffset(6049);
+        blur();
+        rerender({count: 50});
+        list.setOffset(2803);
+        focus();
+        scrollToOffset.mockClear();
+
+        // When the user opens another report and comes back while the rows are still missing, then the rows arrive
+        blur();
+        focus();
+        expect(scrollToOffset).not.toHaveBeenCalled();
+        rerender({count: 150});
+
+        // Then the original position is still restored, once
+        expect(scrollToOffset).toHaveBeenCalledTimes(1);
+        expect(scrollToOffset).toHaveBeenCalledWith({
+            offset: 6049,
+            animated: false,
+        });
     });
 });

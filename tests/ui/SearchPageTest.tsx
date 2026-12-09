@@ -1432,21 +1432,27 @@ describe('SearchPageNarrow', () => {
         });
 
         it('reloads every dropped page, not only the second one', async () => {
+            // Given the user scrolled far enough to load three pages of expenses
             await loadThreePages();
 
+            // When a first-page response replaces them and the second page comes back
             await replaceWithFirstPageThenAnswerSecond();
 
+            // Then the third page is requested too, so the rows the user scrolled past are all back and the old position can be reached
             expect(wasSearchedAt(CONST.SEARCH.RESULTS_PAGE_SIZE)).toBe(true);
             expect(wasSearchedAt(CONST.SEARCH.RESULTS_PAGE_SIZE * 2)).toBe(true);
         });
 
         it('reloads the dropped pages while Search is under the RHP', async () => {
+            // Given three loaded pages, and the user opened a report so Search is not focused but is still the full screen under the RHP
             await loadThreePages();
             mockIsFocused.mockReturnValue(false);
             mockIsSearchTopmostFullScreenRoute.mockReturnValue(true);
 
+            // When a first-page response replaces the pages while the report is open
             await replaceWithFirstPageThenAnswerSecond();
 
+            // Then the dropped pages are still requested, so they are back by the time the user presses Back
             expect(wasSearchedAt(CONST.SEARCH.RESULTS_PAGE_SIZE)).toBe(true);
             expect(wasSearchedAt(CONST.SEARCH.RESULTS_PAGE_SIZE * 2)).toBe(true);
         });
