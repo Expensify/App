@@ -429,7 +429,7 @@ type GoBackOptions = {
      */
     compareParams?: boolean;
     // Callback to execute after the navigation transition animation completes.
-    afterTransition?: () => void | undefined;
+    afterTransition?: () => void | Promise<void>;
     // If true, waits for ongoing transitions to finish before going back. Defaults to false (goes back immediately).
     waitForTransition?: boolean;
     /**
