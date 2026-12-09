@@ -92,7 +92,7 @@ const TRANSACTION_REQUIRED_PROPERTIES: Array<keyof Transaction> = ['transactionI
 
 const TRANSACTION_VIOLATION_REQUIRED_PROPERTIES: Array<keyof TransactionViolation> = ['type', 'name'] satisfies Array<keyof TransactionViolation>;
 
-function stringifyJSON(data: unknown) {
+function stringifyJSON(data: Record<string, unknown> | unknown[] | null) {
     return JSON.stringify(data, null, 6);
 }
 
@@ -111,7 +111,7 @@ function onyxDataToString(data: OnyxEntry<unknown>) {
         return 'undefined';
     }
 
-    if (typeof data === 'object') {
+    if (data === null || Array.isArray(data) || isRecord(data)) {
         return stringifyJSON(data);
     }
 
@@ -167,7 +167,7 @@ function compareStringWithOnyxData(text: string, data: OnyxEntry<unknown>) {
         return text === 'undefined';
     }
 
-    if (typeof data === 'object') {
+    if (data === null || Array.isArray(data) || isRecord(data)) {
         return text === stringifyJSON(data);
     }
 
@@ -295,7 +295,7 @@ function validateArray<T extends 'string' | 'number' | 'boolean' | Record<string
         // Element is an object
         if (element && typeof element === 'object' && typeof arrayType === 'object') {
             // A property type, or an enum value when the array holds enum values
-            const expectedTypes: Record<string, string | number | boolean | PropertyTypes | ConstantEnum> = arrayType;
+            const expectedTypes: Partial<Record<string, string | number | boolean | PropertyTypes | ConstantEnum>> = arrayType;
             for (const [key, val] of Object.entries(element)) {
                 const expectedType = expectedTypes[key];
                 // Property is a constant enum, so we apply validateConstantEnum

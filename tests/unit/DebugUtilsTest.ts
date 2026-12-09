@@ -581,7 +581,7 @@ describe('DebugUtils', () => {
                         // Then it fails like any other value that is not an object, so the Debug page can show the expected type
                         expect(() => {
                             DebugUtils.validateObject(collection, {foo: 'string'}, 'string');
-                        }).toThrow('debug.invalidValue');
+                        }).toThrow(new SyntaxError('debug.invalidValue', {cause: {expectedValues: `${DebugUtils.stringifyJSON({string: {foo: 'string'}})} | undefined | ''`}}));
                     });
 
                     describe('collection value type is not valid', () => {

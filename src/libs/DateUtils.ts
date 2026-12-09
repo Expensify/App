@@ -1370,8 +1370,11 @@ const formatInTimeZoneWithFallback: typeof formatInTimeZone = (date, timeZone, f
         // On macOs and iOS devices some platform use deprecated old timezone values which results in invalid time string error.
         // Try with backward timezone values on error.
     } catch {
-        // With no older name for the zone, an empty zone formats in UTC, as the missing lookup result did before
-        return formatInTimeZone(date, hasKey(timezoneNewToBackwardMap, timeZone) ? timezoneNewToBackwardMap[timeZone] : '', formatStr, options);
+        if (!hasKey(timezoneNewToBackwardMap, timeZone)) {
+            // With no older name for the zone, this formats the way the missing lookup result did before: the time at UTC, with no zone set
+            return tzFormat(toZonedTime(date, ''), formatStr, {...options, timeZone: undefined, originalDate: date});
+        }
+        return formatInTimeZone(date, timezoneNewToBackwardMap[timeZone], formatStr, options);
     }
 };
 
