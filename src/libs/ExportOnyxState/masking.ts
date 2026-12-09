@@ -679,6 +679,7 @@ const keysToMask = new Set([
     'merchant',
     'modifiedMerchant',
     'name',
+    'nameOnAccount',
     'names',
     'netSuiteTokenID',
     'netSuiteTokenSecret',
