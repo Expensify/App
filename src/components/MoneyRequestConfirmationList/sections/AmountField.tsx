@@ -1,4 +1,5 @@
 import AmountFormField from '@components/AmountFormField';
+import type {AmountFormFieldRef} from '@components/AmountFormField/types';
 import DropdownFieldRow from '@components/DropdownFieldRow';
 import MenuItem from '@components/MenuItem';
 import {useConfirmationFields} from '@components/MoneyRequestConfirmationFields/context';
@@ -44,7 +45,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {useIsFocused, useNavigation} from '@react-navigation/native';
 import {authTokenTypeSelector} from '@selectors/Session';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import AutomaticFieldHint from './AutomaticFieldHint';
@@ -110,6 +111,7 @@ function AmountField({
     const {splitDraftTransaction, baseTransaction} = useSplitDraftBaseTransaction(transactionID);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const amountInputRef = useRef<BaseTextInputRef | null>(null);
+    const amountFormRef = useRef<AmountFormFieldRef | null>(null);
     const currencyButtonRef = useRef<ComponentRef<typeof View>>(null);
     const focusTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -152,6 +154,17 @@ function AmountField({
         (!transactionSlice?.isAmountSet && (transactionSlice?.iouRequestType === CONST.IOU.REQUEST_TYPE.MANUAL || canEnterScanFieldsManually)) ||
         !!transactionSlice?.isFailedScanAmountPlaceholder;
     const transactionAmount = shouldShowEmptyAmount ? '' : convertToFrontendAmountAsString(amount, decimals);
+
+    // The field keeps its own value while mounted, so an amount saved from another page, like bulk edit, has to be pushed into it.
+    const syncAmountFromDraft = useEffectEvent(() => {
+        if (isAmountInputFocused || transactionAmount === amountFormRef.current?.getNumber()) {
+            return;
+        }
+        amountFormRef.current?.updateNumber(transactionAmount);
+    });
+    useEffect(() => {
+        syncAmountFromDraft();
+    }, [transactionAmount]);
     // The hint says SmartScan will fill this in. It goes once the user takes the field over, by focusing it or by
     // entering any of the three fields.
     const shouldShowAutomaticHint = canEnterScanFieldsManually && !isAmountInputFocused && !hasAnyManuallyEnteredScanField(transactionSlice);
@@ -381,6 +394,7 @@ function AmountField({
                     <View style={styles.flex1}>
                         <AmountFormField
                             key={transactionID}
+                            ref={amountFormRef}
                             value={transactionAmount}
                             onInputChange={handleAmountChange}
                             decimals={decimals}
