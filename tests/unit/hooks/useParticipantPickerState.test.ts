@@ -1,5 +1,7 @@
 import {act, renderHook} from '@testing-library/react-native';
 
+import Navigation from '@libs/Navigation/Navigation';
+
 import type {IOURequestStepConfirmationProps} from '@pages/iou/request/step/IOURequestStepConfirmation/types';
 import useParticipantPickerState from '@pages/iou/request/step/IOURequestStepConfirmation/useParticipantPickerState';
 
@@ -14,6 +16,8 @@ import type {Participant} from '@src/types/onyx/IOU';
 
 import type * as ReactNavigation from '@react-navigation/native';
 
+import {NavigationRouteContext} from '@react-navigation/native';
+import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../../utils/collections/policies';
@@ -39,6 +43,32 @@ const selfDMParticipant: Participant = {accountID: 0, reportID: '200', isPolicyE
 
 let mockDefaultParticipants: Participant[] = [];
 let mockDefaultPolicy: Policy | undefined;
+
+const SCREEN_ROUTE_KEY = 'confirmation-screen';
+let mockRootRoutes: Array<{key: string; name: string}> = [];
+const mockStateListeners = new Set<() => void>();
+
+jest.mock('@libs/Navigation/navigationRef', () => ({
+    __esModule: true,
+    default: {
+        isReady: () => true,
+        getRootState: () => ({routes: mockRootRoutes}),
+        addListener: (_event: string, listener: () => void) => {
+            mockStateListeners.add(listener);
+            return () => mockStateListeners.delete(listener);
+        },
+    },
+}));
+
+jest.mock('@libs/Navigation/Navigation', () => ({
+    __esModule: true,
+    default: {navigate: jest.fn()},
+}));
+
+jest.mock('@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute', () => ({
+    __esModule: true,
+    default: (suffix: string) => suffix,
+}));
 
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<typeof ReactNavigation>('@react-navigation/native'),
@@ -89,6 +119,7 @@ jest.mock('@userActions/Transaction', () => ({
 
 const mockedSetMoneyRequestCurrency = jest.mocked(setMoneyRequestCurrency);
 const mockedSetMoneyRequestParticipants = jest.mocked(setMoneyRequestParticipants);
+const mockedNavigate = jest.mocked(Navigation.navigate);
 
 const navigation = createMock<IOURequestStepConfirmationProps['navigation']>({addListener: jest.fn(() => jest.fn()), setParams: jest.fn()});
 
@@ -109,17 +140,23 @@ function createDraftWithoutParticipants(overrides: Partial<Transaction> = {}): T
     };
 }
 
+function ScreenRouteWrapper({children}: {children: React.ReactNode}) {
+    return React.createElement(NavigationRouteContext.Provider, {value: {key: SCREEN_ROUTE_KEY, name: 'Money_Request_Step_Confirmation'}}, children);
+}
+
 async function renderParticipantPickerState(transaction: Transaction) {
-    renderHook(() =>
-        useParticipantPickerState({
-            transaction,
-            iouType: CONST.IOU.TYPE.CREATE,
-            action: CONST.IOU.ACTION.CREATE,
-            reportID: REPORT_ID,
-            reportDrafts: undefined,
-            navigation,
-            isManualRequest: transaction.iouRequestType === CONST.IOU.REQUEST_TYPE.MANUAL,
-        }),
+    renderHook(
+        () =>
+            useParticipantPickerState({
+                transaction,
+                iouType: CONST.IOU.TYPE.CREATE,
+                action: CONST.IOU.ACTION.CREATE,
+                reportID: REPORT_ID,
+                reportDrafts: undefined,
+                navigation,
+                isManualRequest: transaction.iouRequestType === CONST.IOU.REQUEST_TYPE.MANUAL,
+            }),
+        {wrapper: ScreenRouteWrapper},
     );
     await act(waitForBatchedUpdates);
 }
@@ -133,6 +170,8 @@ describe('useParticipantPickerState', () => {
         jest.clearAllMocks();
         mockDefaultParticipants = [workspaceChatParticipant];
         mockDefaultPolicy = workspacePolicy;
+        mockRootRoutes = [{key: SCREEN_ROUTE_KEY, name: 'Money_Request_Step_Confirmation'}];
+        mockStateListeners.clear();
         await Onyx.clear();
         await waitForBatchedUpdates();
     });
@@ -196,5 +235,41 @@ describe('useParticipantPickerState', () => {
         // Then the self DM is assigned and the draft keeps the member's Payment currency
         expect(mockedSetMoneyRequestParticipants).toHaveBeenCalledWith(TRANSACTION_ID, [selfDMParticipant]);
         expect(mockedSetMoneyRequestCurrency).not.toHaveBeenCalled();
+    });
+
+    it('opens the recipient picker for a manual expense with no default recipient', async () => {
+        // Given a manual draft with no recipient and no default one, on a screen the root navigation state already carries
+        mockDefaultParticipants = [];
+
+        // When the confirmation renders
+        await renderParticipantPickerState(createDraftWithoutParticipants());
+
+        // Then the recipient picker opens on its own
+        expect(mockedNavigate).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits to open the recipient picker until the root navigation state carries the screen', async () => {
+        // Given a manual draft with no recipient, on a screen that rendered before the root state carries it, as when
+        // Siri opens the app
+        mockDefaultParticipants = [];
+        mockRootRoutes = [];
+
+        // When the confirmation renders
+        await renderParticipantPickerState(createDraftWithoutParticipants());
+
+        // Then the picker does not open yet, because a route opened now would land on the screen underneath
+        expect(mockedNavigate).not.toHaveBeenCalled();
+
+        // When the root state catches up with the screen
+        mockRootRoutes = [{key: SCREEN_ROUTE_KEY, name: 'Money_Request_Step_Confirmation'}];
+        await act(async () => {
+            for (const listener of mockStateListeners) {
+                listener();
+            }
+            await waitForBatchedUpdates();
+        });
+
+        // Then the picker opens once
+        expect(mockedNavigate).toHaveBeenCalledTimes(1);
     });
 });

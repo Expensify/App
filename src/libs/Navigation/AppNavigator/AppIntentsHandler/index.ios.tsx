@@ -6,7 +6,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 
 import {initGpsDraft} from '@libs/actions/GPSDraftDetails';
-import {clearMoneyRequest, initMoneyRequest, setMoneyRequestAmount, setMoneyRequestMerchant, startMoneyRequest} from '@libs/actions/IOU/MoneyRequest';
+import {clearMoneyRequest, initMoneyRequest, setMoneyRequestMerchant, startMoneyRequest} from '@libs/actions/IOU/MoneyRequest';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {getGpsPoints, stopGpsTrip} from '@libs/GPSDraftDetailsUtils';
@@ -111,7 +111,7 @@ function AppIntentsHandler() {
     // Builds the manual expense draft before opening the Manual tab, so the start page finds it already initialized
     // for this reportID and keeps the amount and merchant instead of resetting the draft. It runs only after an open
     // flow is closed, so that flow's cleanup cannot clear the new draft.
-    const logExpense = (amount: number, currency: string | undefined, merchant: string | undefined) => {
+    const logExpense = (amount: number | undefined, currency: string | undefined, merchant: string | undefined) => {
         const reportID = generateReportID();
         const transactionID = CONST.IOU.OPTIMISTIC_TRANSACTION_ID;
         const expenseCurrency = currency ?? defaultExpensePolicy?.outputCurrency ?? personalPolicy?.outputCurrency ?? CONST.CURRENCY.USD;
@@ -130,8 +130,8 @@ function AppIntentsHandler() {
             overrideCurrency: expenseCurrency,
             hasOnlyPersonalPolicies: hasOnlyPersonalPolicies ?? true,
             draftTransactionIDs,
+            defaultAmount: amount !== undefined ? convertToBackendAmount(amount) : undefined,
         });
-        setMoneyRequestAmount(transactionID, convertToBackendAmount(amount), expenseCurrency);
         if (merchant) {
             setMoneyRequestMerchant(transactionID, merchant, true);
         }
@@ -195,11 +195,13 @@ function AppIntentsHandler() {
                 runAfterClosingModal(scanReceipt);
                 return;
             case APP_INTENT_NAMES.LOG_EXPENSE: {
+                // A request without a usable amount still opens the expense, so the user types the amount and the currency
+                // falls back to the workspace one, instead of a zero in whatever currency came with it
                 const amount = getNumberParam(invocation, 'amount');
-                if (amount === undefined) {
-                    return;
-                }
-                runAfterClosingModal(() => logExpense(amount, getStringParam(invocation, 'currency'), getStringParam(invocation, 'merchant')));
+                const hasAmount = amount !== undefined && amount > 0;
+                runAfterClosingModal(() =>
+                    logExpense(hasAmount ? amount : undefined, hasAmount ? getStringParam(invocation, 'currency') : undefined, getStringParam(invocation, 'merchant')),
+                );
                 return;
             }
             case APP_INTENT_NAMES.SHOW_EXPENSES: {

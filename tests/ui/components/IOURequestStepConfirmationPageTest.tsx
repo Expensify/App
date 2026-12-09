@@ -126,6 +126,7 @@ jest.mock('@libs/Navigation/navigationRef', () => ({
     __esModule: true,
     default: {
         isReady: jest.fn(() => false),
+        addListener: jest.fn(() => jest.fn()),
         getCurrentRoute: jest.fn(() => ({
             name: 'Money_Request_Step_Confirmation',
             params: {},

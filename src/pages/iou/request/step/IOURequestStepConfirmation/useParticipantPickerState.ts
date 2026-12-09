@@ -1,7 +1,9 @@
 import useDefaultParticipants from '@hooks/useDefaultParticipants';
+import useRootNavigationState from '@hooks/useRootNavigationState';
 
 import {setTransactionReport} from '@libs/actions/Transaction';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
+import isRouteInState from '@libs/Navigation/helpers/isRouteInState';
 import Navigation from '@libs/Navigation/Navigation';
 import {getReportOrDraftReport} from '@libs/ReportUtils';
 
@@ -18,8 +20,8 @@ import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
-import {useIsFocused} from '@react-navigation/native';
-import {useEffect, useRef} from 'react';
+import {NavigationRouteContext, useIsFocused} from '@react-navigation/native';
+import {useContext, useEffect, useRef} from 'react';
 
 import type {IOURequestStepConfirmationProps} from './types';
 
@@ -39,6 +41,10 @@ type UseParticipantPickerStateParams = {
  */
 function useParticipantPickerState({transaction, iouType, action, reportID, reportDrafts, navigation, isManualRequest}: UseParticipantPickerStateParams) {
     const isFocused = useIsFocused();
+    const routeKey = useContext(NavigationRouteContext)?.key;
+    // A screen opened as the app comes back to the foreground, as Siri does, can render before the root state carries
+    // it. A dynamic route opened from it then lands on the screen underneath and closes the whole flow.
+    const isScreenInRootState = useRootNavigationState((state) => !routeKey || isRouteInState(state, routeKey));
     const sourceReportID = transaction?.reportID ?? reportID;
     const sourceReport = sourceReportID
         ? getReportOrDraftReport({reportID: sourceReportID, reportDraft: reportDrafts?.[`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${sourceReportID}`] ?? {}})
@@ -68,12 +74,12 @@ function useParticipantPickerState({transaction, iouType, action, reportID, repo
     const autoOpenedForTransactionIDRef = useRef<string | undefined>(undefined);
     useEffect(() => {
         // The confirmation is also a tab of `IOURequestStartPage`, so only the focused tab opens it.
-        if (!shouldAutoOpenParticipantPicker || !isFocused || autoOpenedForTransactionIDRef.current === activeTransactionID) {
+        if (!shouldAutoOpenParticipantPicker || !isFocused || !isScreenInRootState || autoOpenedForTransactionIDRef.current === activeTransactionID) {
             return;
         }
         autoOpenedForTransactionIDRef.current = activeTransactionID;
         openParticipantPicker();
-    }, [shouldAutoOpenParticipantPicker, isFocused, activeTransactionID, openParticipantPicker]);
+    }, [shouldAutoOpenParticipantPicker, isFocused, isScreenInRootState, activeTransactionID, openParticipantPicker]);
 
     useEffect(() => {
         if (!transaction?.transactionID) {

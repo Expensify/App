@@ -391,6 +391,10 @@ type InitMoneyRequestParams = {
     /** New manual expense flow only: seed the fresh transaction with participants so the embedded confirmation step's
      * auto-assign useEffect short-circuits and doesn't re-fire after a tab-switch cleanup. */
     defaultParticipants?: Participant[];
+    /** An amount the user already gave, as Siri's Log Expense does, in the backend's smallest currency unit. It is written
+     * with the draft, not merged after it, because the amount field takes its value when it mounts and does not pick up
+     * later changes. */
+    defaultAmount?: number;
 };
 
 /**
@@ -419,6 +423,7 @@ function initMoneyRequest({
     hasOnlyPersonalPolicies,
     draftTransactionIDs,
     defaultParticipants,
+    defaultAmount,
 }: InitMoneyRequestParams): Partial<Transaction> | undefined {
     // Generate a brand new transactionID
     const newTransactionID = CONST.IOU.OPTIMISTIC_TRANSACTION_ID;
@@ -508,7 +513,8 @@ function initMoneyRequest({
     const defaultMerchant = newIouRequestType === CONST.IOU.REQUEST_TYPE.MANUAL ? CONST.TRANSACTION.DEFAULT_MERCHANT : CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT;
 
     const newTransaction = {
-        amount: 0,
+        amount: defaultAmount ?? 0,
+        ...(defaultAmount !== undefined ? {isAmountSet: true} : {}),
         comment,
         created,
         currency,
