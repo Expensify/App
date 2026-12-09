@@ -1,8 +1,7 @@
 import {render, screen} from '@testing-library/react-native';
 
-import ScreenWrapperStatusContext from '@components/ScreenWrapper/ScreenWrapperStatusContext';
 import ScreenWrapperTopInsetHeaderContext from '@components/ScreenWrapper/ScreenWrapperTopInsetHeaderContext';
-import useTopInsetHeaderContextValue from '@components/ScreenWrapper/useTopInsetHeaderContextValue';
+import useTopInsetHeaderContextValue, {getTopInsetHeaderContextValue, useTopInsetHeaderRequests} from '@components/ScreenWrapper/useTopInsetHeaderContextValue';
 
 import type StatusRingHeaderLayout from '@hooks/useStatusRingHeaderLayout/types';
 import useTopInsetHeaderStyle from '@hooks/useTopInsetHeaderStyle';
@@ -17,29 +16,46 @@ let mockStatusRingHeaderLayout: StatusRingHeaderLayout | undefined;
 
 jest.mock('@hooks/useStatusRingHeaderLayout', () => () => mockStatusRingHeaderLayout);
 
-/** Every test screen pads its top inset, like a ScreenWrapper does by default */
-const screenStatus = {didScreenTransitionEnd: true, isSafeAreaTopPaddingApplied: true, isSafeAreaBottomPaddingApplied: false};
-
 type TestScreenProps = {
     children: ReactNode;
 
     /** Sets the test ID that shows whether this screen left the top inset to a header, when screens are nested */
     name?: string;
+
+    /** Whether the screen pads its top inset, which a ScreenWrapper does by default */
+    includePaddingTop?: boolean;
 };
 
 /**
- * Provides the contexts the way ScreenWrapper does, and shows whether the screen left the top inset out of its padding
+ * Provides the context the way ScreenWrapper does, and shows whether the screen left the top inset out of its padding
  * so the tests can read it from the rendered output
  */
-function TestScreen({children, name = 'screen'}: TestScreenProps) {
-    const {isHeaderInTopInset, topInsetHeaderContextValue} = useTopInsetHeaderContextValue(true);
+function TestScreen({children, name = 'screen', includePaddingTop = true}: TestScreenProps) {
+    const {isHeaderInTopInset, topInsetHeaderContextValue} = useTopInsetHeaderContextValue(includePaddingTop);
     return (
-        <ScreenWrapperStatusContext.Provider value={screenStatus}>
-            <ScreenWrapperTopInsetHeaderContext.Provider value={topInsetHeaderContextValue}>
-                {isHeaderInTopInset && <View testID={`${name}HeaderInTopInset`} />}
-                {children}
-            </ScreenWrapperTopInsetHeaderContext.Provider>
-        </ScreenWrapperStatusContext.Provider>
+        <ScreenWrapperTopInsetHeaderContext.Provider value={topInsetHeaderContextValue}>
+            {isHeaderInTopInset && <View testID={`${name}HeaderInTopInset`} />}
+            {children}
+        </ScreenWrapperTopInsetHeaderContext.Provider>
+    );
+}
+
+type TestModalProps = {
+    children: ReactNode;
+
+    /** Whether the modal pads the top inset itself, as a right docked modal does unless a ScreenWrapper inside it pads it */
+    isTopInsetPadded: boolean;
+};
+
+/** Provides the context the way BaseModal does, which never passes its headers' requests to the screen behind it */
+function TestModal({children, isTopInsetPadded}: TestModalProps) {
+    const topInsetHeaderRequests = useTopInsetHeaderRequests();
+    const {isHeaderInTopInset, topInsetHeaderContextValue} = getTopInsetHeaderContextValue(topInsetHeaderRequests, isTopInsetPadded);
+    return (
+        <ScreenWrapperTopInsetHeaderContext.Provider value={topInsetHeaderContextValue}>
+            {isHeaderInTopInset && <View testID="modalHeaderInTopInset" />}
+            {children}
+        </ScreenWrapperTopInsetHeaderContext.Provider>
     );
 }
 
@@ -155,5 +171,51 @@ describe('useTopInsetHeaderStyle', () => {
         // Then the screen keeps its top padding and the header keeps its own style
         expect(isScreenHeaderInTopInset()).toBe(false);
         expect(getHeaderStyle('main')).toBeUndefined();
+    });
+
+    it('gives the top inset of a modal that pads it to the header of the screen inside it, not to the screen behind', () => {
+        // Given the iPhone Duo open in portrait, and a modal opened from a screen that pads the top inset itself, with a
+        // screen inside that adds no top padding, like the list of values a value picker opens
+        mockStatusRingHeaderLayout = {topOffset: 14, bottomOffset: 4, left: 0, right: 128, height: 82};
+
+        // When the header of the screen inside the modal renders
+        render(
+            <TestScreen name="behind">
+                <TestModal isTopInsetPadded>
+                    <TestScreen
+                        name="inner"
+                        includePaddingTop={false}
+                    >
+                        <TestHeader name="main" />
+                    </TestScreen>
+                </TestModal>
+            </TestScreen>,
+        );
+
+        // Then the modal leaves the inset to the header, so the header sits beside the status ring like the header of the
+        // screen behind, which keeps its own padding
+        expect(isScreenHeaderInTopInset('modal')).toBe(true);
+        expect(isScreenHeaderInTopInset('behind')).toBe(false);
+        expect(getHeaderStyle('main')).toEqual({paddingTop: 14, paddingBottom: 4, minHeight: 82, paddingRight: 128});
+    });
+
+    it('gives the top inset to the screen inside a modal that leaves the padding to it', () => {
+        // Given the iPhone Duo open in portrait, and a modal that adds no top padding, with a screen inside that pads the
+        // top inset, like the text picker
+        mockStatusRingHeaderLayout = {topOffset: 14, bottomOffset: 4, left: 0, right: 128, height: 82};
+
+        // When the header of the screen inside the modal renders
+        render(
+            <TestModal isTopInsetPadded={false}>
+                <TestScreen name="inner">
+                    <TestHeader name="main" />
+                </TestScreen>
+            </TestModal>,
+        );
+
+        // Then the screen inside, which pads the inset, leaves it to the header
+        expect(isScreenHeaderInTopInset('inner')).toBe(true);
+        expect(isScreenHeaderInTopInset('modal')).toBe(false);
+        expect(getHeaderStyle('main')).toEqual({paddingTop: 14, paddingBottom: 4, minHeight: 82, paddingRight: 128});
     });
 });
