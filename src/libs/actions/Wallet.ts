@@ -455,7 +455,7 @@ function createDigitalGoogleWallet(
 }
 
 /** Second call of Unified Push Provisioning, rejects without a Google OPC so the TSP OPC never goes to Google alone */
-function createGoogleOpaquePaymentCard({
+async function createGoogleOpaquePaymentCard({
     walletAccountID,
     deviceID,
     cardID,
@@ -485,22 +485,22 @@ function createGoogleOpaquePaymentCard({
 
     // Side-effect requests resolve any thrown error as UNABLE_TO_RETRY, a 503 or a network error alike.
     // The backend keeps the token on a 503, so one retry with it can still succeed.
-    return request()
-        .then((response) => (walletProvisioningToken && response?.jsonCode === CONST.JSON_CODE.UNABLE_TO_RETRY ? request() : response))
-        .then((response) => {
-            const googleOpaquePaymentCard: unknown = response && 'googleOpaquePaymentCard' in response ? response.googleOpaquePaymentCard : undefined;
-            const opaquePaymentCard: unknown = response && 'opaquePaymentCard' in response ? response.opaquePaymentCard : undefined;
-            if (
-                response?.jsonCode !== CONST.JSON_CODE.SUCCESS ||
-                typeof googleOpaquePaymentCard !== 'string' ||
-                !googleOpaquePaymentCard ||
-                typeof opaquePaymentCard !== 'string' ||
-                !opaquePaymentCard
-            ) {
-                throw new Error(`createGoogleOpaquePaymentCard failed, jsonCode: ${response?.jsonCode}`);
-            }
-            return {opaquePaymentCard, googleOpaquePaymentCard};
-        });
+    let response = await request();
+    if (walletProvisioningToken && response?.jsonCode === CONST.JSON_CODE.UNABLE_TO_RETRY) {
+        response = await request();
+    }
+    const googleOpaquePaymentCard: unknown = response && 'googleOpaquePaymentCard' in response ? response.googleOpaquePaymentCard : undefined;
+    const opaquePaymentCard: unknown = response && 'opaquePaymentCard' in response ? response.opaquePaymentCard : undefined;
+    if (
+        response?.jsonCode !== CONST.JSON_CODE.SUCCESS ||
+        typeof googleOpaquePaymentCard !== 'string' ||
+        !googleOpaquePaymentCard ||
+        typeof opaquePaymentCard !== 'string' ||
+        !opaquePaymentCard
+    ) {
+        throw new Error(`createGoogleOpaquePaymentCard failed, jsonCode: ${response?.jsonCode}`);
+    }
+    return {opaquePaymentCard, googleOpaquePaymentCard};
 }
 
 export {
