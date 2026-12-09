@@ -9965,7 +9965,6 @@ ${reportName}`,
                 randomReportAuditDescription: 'Να απαιτείται ορισμένες αναφορές να εγκρίνονται χειροκίνητα, ακόμη και αν είναι κατάλληλες για αυτόματη έγκριση.',
                 autoPayApprovedReportsTitle: 'Αυτοπληρωμή εγκεκριμένων αναφορών',
                 autoPayApprovedReportsSubtitle: 'Ρυθμίστε ποιες αναφορές εξόδων είναι κατάλληλες για αυτόματη πληρωμή.',
-                autoPayApprovedReportsLimitError: (currency?: string) => `Παρακαλούμε εισαγάγετε ένα ποσό μικρότερο από ${currency ?? ''}20.000`,
                 autoPayApprovedReportsLockedSubtitle:
                     'Μεταβείτε στις πρόσθετες λειτουργίες και ενεργοποιήστε τις ροές εργασιών, έπειτα προσθέστε πληρωμές για να ξεκλειδώσετε αυτή τη λειτουργία.',
                 autoPayApprovedReportsControlPlanSubtitle: (upgradeLink: string) =>

@@ -408,13 +408,15 @@ function getViolationGroupKeyByName(searchData: SearchResultDataType | undefined
     return groupKeyByViolationName;
 }
 
-/** The violation groups a row sits in, read from the violations it carries, which a list row has and a selection entry keeps on the row it was checked from. */
+/**
+ * The violation groups a row sits in, read from the violation names saved when its report was submitted or approved, which a list row has and a selection entry
+ * keeps on the row it was checked from. The row's live violations can't tell this, since resolving a violation clears it there while the expense stays in the group.
+ */
 function getRowViolationGroupKeys(row: unknown, groupKeyByViolationName: ReadonlyMap<string, SearchGroupKey>): SearchGroupKey[] {
-    const rowViolations: unknown = row && typeof row === 'object' && 'violations' in row ? row.violations : undefined;
-    const violations: unknown[] = Array.isArray(rowViolations) ? rowViolations : [];
+    const rowViolationNames: unknown = row && typeof row === 'object' && 'violationNames' in row ? row.violationNames : undefined;
+    const violationNames: unknown[] = Array.isArray(rowViolationNames) ? rowViolationNames : [];
     const groupKeys = new Set<SearchGroupKey>();
-    for (const violation of violations) {
-        const name: unknown = violation && typeof violation === 'object' && 'name' in violation ? violation.name : undefined;
+    for (const name of violationNames) {
         const groupKey = typeof name === 'string' ? groupKeyByViolationName.get(name) : undefined;
         if (groupKey) {
             groupKeys.add(groupKey);
@@ -469,8 +471,13 @@ function deselectSharedGroup(
         if (!transaction) {
             continue;
         }
-        let releasedTransaction = releaseGroupChecks(transaction, endedGroupKeys);
-        if (getClaimedGroupKeys(releasedTransaction).length === 0) {
+        // A row checked on its own in this group loses that check as it would a header check, so it moves under another group's check that still covers it
+        const storedCheck = isRowCheckedOnItsOwnInGroup(transaction, groupKey) ? {...transaction, isSelectedViaGroup: true} : transaction;
+        let releasedTransaction = releaseGroupChecks(storedCheck, endedGroupKeys);
+        // A row checked on its own in another group stays checked there, unless this group lists it, since its header counts that check and has to be able to clear it
+        const isKeptByItsOwnCheck =
+            !loadedRowKeys.includes(key) && !!transaction.groupKey && transaction.groupKey !== groupKey && isRowCheckedOnItsOwnInGroup(transaction, transaction.groupKey);
+        if (getClaimedGroupKeys(releasedTransaction).length === 0 && !isKeptByItsOwnCheck) {
             // A collapsed group's entry holds the expense through the expense's violations, so the expense moves under that group's check
             const holdingGroupKey = getSharedGroupKeys(transaction.transaction).find(
                 (violationGroupKey) => violationGroupKey !== groupKey && !!nextSelectedTransactions[violationGroupKey]?.isSelected,
@@ -493,6 +500,36 @@ function deselectSharedGroup(
         nextSelectedTransactions[key] = releasedTransaction;
     }
     return {selectedTransactions: nextSelectedTransactions, touchedGroupKeys};
+}
+
+/**
+ * Records a group's new header check on the expenses already selected that the group holds by their violations but doesn't list among its loaded rows,
+ * such as an expense checked on its own under another group before this group was checked while collapsed. The group's own figures already count
+ * such an expense, so the expense lists this group among its other checks and stays stored where it was, which keeps one checked on its own checked
+ * in the group it was checked in. Left as it was, the footer and the bar would add it to the group's figures a second time.
+ */
+function addGroupCheckToHeldRows(
+    selectedTransactions: SelectedTransactions,
+    groupKey: string,
+    claimedGroupCount: number | undefined,
+    loadedRowKeys: ReadonlySet<string>,
+    getSharedGroupKeys: SharedGroupKeysLookup,
+): SelectedTransactions {
+    const nextSelectedTransactions = {...selectedTransactions};
+    for (const [key, transaction] of Object.entries(selectedTransactions)) {
+        const isHeldByGroup = getSharedGroupKeys(transaction.transaction).some((sharedGroupKey) => sharedGroupKey === groupKey);
+        const isAlreadyChecked = getClaimedGroupKeys(transaction).some((claimedGroupKey) => claimedGroupKey === groupKey);
+        if (isGroupEntry(key) || loadedRowKeys.has(key) || !transaction.isSelected || !isHeldByGroup || isAlreadyChecked) {
+            continue;
+        }
+        nextSelectedTransactions[key] = {...transaction, otherGroupChecks: {...transaction.otherGroupChecks, [groupKey]: getClaimedGroupCountField(claimedGroupCount)}};
+    }
+    return nextSelectedTransactions;
+}
+
+/** Whether a row was checked on its own in the given group, which other groups' header checks on the row leave in place. */
+function isRowCheckedOnItsOwnInGroup(transaction: SelectedTransactionInfo | undefined, groupKey: string): boolean {
+    return !!transaction?.isSelected && !transaction.isSelectedViaGroup && transaction.groupKey === groupKey;
 }
 
 /**
@@ -627,7 +664,10 @@ function mergeRowsIntoPartlyLoadedGroups(
             partlyLoadedGroups.set(groupKey, {group, rowKeys});
         }
     }
-    if (partlyLoadedGroups.size === 0) {
+    // A group checked while collapsed counts every row it holds through its own entry, including one stored under another group
+    const isCountedByCheckedGroupEntry = (key: string, transaction: SelectedTransactionInfo) =>
+        !isGroupEntry(key) && getClaimedGroupKeys(transaction).some((claimedGroupKey) => !!selectedTransactions[claimedGroupKey]?.isSelected);
+    if (partlyLoadedGroups.size === 0 && !Object.entries(selectedTransactions).some(([key, transaction]) => isCountedByCheckedGroupEntry(key, transaction))) {
         return selectedTransactions;
     }
 
@@ -635,6 +675,9 @@ function mergeRowsIntoPartlyLoadedGroups(
     const merged: SelectedTransactions = {};
     for (const [key, transaction] of Object.entries(selectedTransactions)) {
         const groupKey = transaction.groupKey;
+        if (isCountedByCheckedGroupEntry(key, transaction)) {
+            continue;
+        }
         if (!groupKey || !isGroupEntry(groupKey) || !partlyLoadedGroups.has(groupKey)) {
             merged[key] = transaction;
         }
@@ -849,7 +892,13 @@ function getGroupCheckboxState({groupKey, children, selectedTransactions, exclud
     // Where groups share expenses, an expense checked only through another group's header is not checked in this group, so the checkbox shows this group's own check
     const isCheckedOnlyThroughOtherGroups = (rowKey: string) => {
         const claimedGroupKeys = getClaimedGroupKeys(selectedTransactions[rowKey]);
-        return !!groupKey && claimedGroupKeys.length > 0 && !claimedGroupKeys.some((claimedGroupKey) => claimedGroupKey === groupKey) && !selectedTransactions[groupKey]?.isSelected;
+        return (
+            !!groupKey &&
+            claimedGroupKeys.length > 0 &&
+            !claimedGroupKeys.some((claimedGroupKey) => claimedGroupKey === groupKey) &&
+            !selectedTransactions[groupKey]?.isSelected &&
+            !isRowCheckedOnItsOwnInGroup(selectedTransactions[rowKey], groupKey)
+        );
     };
     for (const child of children) {
         if (isTransactionPendingDelete(child)) {
@@ -1449,6 +1498,7 @@ export {
     getOtherGroupChecksField,
     releaseGroupChecks,
     deselectSharedGroup,
+    addGroupCheckToHeldRows,
     getGroupClaims,
     getLowerCount,
     getClaimedGroupCountField,

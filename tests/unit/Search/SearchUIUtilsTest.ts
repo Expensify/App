@@ -3570,6 +3570,8 @@ describe('SearchUIUtils', () => {
 
             // Then only the approve-stage labels are listed alphabetically, so the sort key matches the cell for this query
             expect(violationsTransaction?.formattedViolations).toBe(`${translateLocal('violations.shortName.missingComment')}, ${translateLocal('violations.shortName.overLimit')}`);
+            // And the row keeps the saved violation names the query counts, which tell the violation groups that hold the expense even once the violations are resolved
+            expect(violationsTransaction?.violationNames).toEqual([CONST.VIOLATIONS.OVER_LIMIT, CONST.VIOLATIONS.MISSING_COMMENT]);
         });
 
         it('should return getReportSections result when type is EXPENSE REPORT', async () => {

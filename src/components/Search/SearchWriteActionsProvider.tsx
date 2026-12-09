@@ -62,6 +62,7 @@ import {
     mapTransactionItemToSelectedEntry,
     prepareTransactionsList,
     deselectSharedGroup,
+    addGroupCheckToHeldRows,
     resolveGroupCount,
     spellOutGroupSelection,
     releaseGroupChecks,
@@ -318,11 +319,13 @@ function useReconcileSelectionWithData({
                 const priorCoveredGroupCount = reportKey ? getCoveredGroupCount(selectedTransactions, selectedRowKeysByGroupKey.get(reportKey) ?? []) : undefined;
                 const hasUnselectedRow = () => transactionGroup.transactions.some((transaction) => !isTransactionPendingDelete(transaction) && !getRowSelection(transaction));
                 const groupByCount = reportKey ? getGroupByCount(transactionGroup, searchResultsData, reportKey) : undefined;
-                const claimedGroupCount = groupClaim?.claimedGroupCount ?? (reportKey ? selectedTransactions[reportKey]?.claimedGroupCount : undefined);
+                // A group checked while collapsed keeps its count on its own entry, which a refresh lowers while the rows' claims keep the count they were made at
+                const claimedGroupCount = getLowerCount(groupClaim?.claimedGroupCount, reportKey ? selectedTransactions[reportKey]?.claimedGroupCount : undefined);
                 // A group-by count above the one the header was checked at means an expense joined, which the group's rows can't show once creating one marks its own search complete.
                 const hasGroupGrownSinceClaim = claimedGroupCount !== undefined && (groupByCount ?? 0) > claimedGroupCount;
                 // Rows still loading only arrive through Show more, which reads past the first page, so an unselected row from a read of the first page joined the group.
-                const hasRowJoinedOnFirstPage = !!groupClaim && !transactionGroup.transactionsOffset && hasUnselectedRow();
+                // A group checked while collapsed is being written out from its own entry, whose first page is rows the check already stands for.
+                const hasRowJoinedOnFirstPage = !!groupClaim && !wasReportSelected && !transactionGroup.transactionsOffset && hasUnselectedRow();
                 const hasExpenseJoinedSinceClaim = hasGroupGrownSinceClaim || hasRowJoinedOnFirstPage;
                 const isClaimEnding = hasExpenseJoinedSinceClaim || (hasClaimCoveredGroup && hasUnselectedRow());
                 if (!!getSharedGroupKeys && isClaimEnding && !!groupClaim && reportKey) {
@@ -1057,13 +1060,23 @@ function SearchWriteActionsProvider({
                     }
 
                     if (selectedTransactions[reportKey]?.isSelected) {
+                        // Where groups share expenses, the group's check can also sit on expenses it holds by their violations, which go with it
+                        if (lookups.getSharedGroupKeys) {
+                            const deselection = deselectSharedGroup(selectedTransactions, reportKey, [], lookups.getSharedGroupKeys);
+                            return recountGroupCoverage(deselection.selectedTransactions, deselection.touchedGroupKeys, lookups);
+                        }
                         const reducedSelectedTransactions: SelectedTransactions = {...selectedTransactions};
                         delete reducedSelectedTransactions[reportKey];
                         return reducedSelectedTransactions;
                     }
 
                     const [, emptyReportSelection] = mapEmptyReportToSelectedEntry(item);
-                    return {...selectedTransactions, [reportKey]: emptyReportSelection};
+                    const withGroupEntry = {...selectedTransactions, [reportKey]: emptyReportSelection};
+                    if (!lookups.getSharedGroupKeys) {
+                        return withGroupEntry;
+                    }
+                    // Its expenses aren't loaded, but one already selected can carry its violation, and the group's figures already count it
+                    return addGroupCheckToHeldRows(withGroupEntry, reportKey, emptyReportSelection.claimedGroupCount, new Set(), lookups.getSharedGroupKeys);
                 }
 
                 // A group selected before its children were fetched is stored under the group key. Once the children load,
@@ -1112,7 +1125,7 @@ function SearchWriteActionsProvider({
                     return withoutStaleKeys;
                 }
                 const claimedGroupCountField = getClaimedGroupCountField(groupByCount);
-                return stampGroupCoverageFlags({
+                const stampedTransactions = stampGroupCoverageFlags({
                     selectedTransactions: {
                         ...selectedTransactions,
                         ...Object.fromEntries(
@@ -1125,6 +1138,17 @@ function SearchWriteActionsProvider({
                     groupCount: groupKey ? lookups.getGroupCount(groupKey, item) : undefined,
                     loadedRows: groupTransactions,
                 });
+                if (!lookups.getSharedGroupKeys || !groupKey) {
+                    return stampedTransactions;
+                }
+                // An expense already selected that the group holds on a page it hasn't loaded is counted in the group's figures, so it joins the group's check
+                return addGroupCheckToHeldRows(
+                    stampedTransactions,
+                    groupKey,
+                    groupByCount,
+                    new Set(groupTransactions.map((transactionItem) => transactionItem.keyForList)),
+                    lookups.getSharedGroupKeys,
+                );
                 // A report row's own selection is derived from `selectedReports`, so this one commit has to re-derive it.
             },
             {...commitOptions, ...(isExpenseReportType ? {data: filteredData} : {}), deselectedWithoutEntry},
