@@ -6,8 +6,8 @@
 import type {CellRendererProps} from '@src/types/utils/ReactNativeCompat';
 
 import type {Ref} from 'react';
-import type {FlatListProps} from 'react-native';
-import type {AnimatedProps, ILayoutAnimationBuilder} from 'react-native-reanimated';
+import type {FlatListProps, ViewProps} from 'react-native';
+import type {AnimatedProps} from 'react-native-reanimated';
 
 import React, {createContext, useContext} from 'react';
 import {FlatList} from 'react-native';
@@ -17,8 +17,11 @@ const AnimatedFlatList = Animated.createAnimatedComponent(FlatList);
 
 type CellRendererComponentProps<T> = React.ComponentType<CellRendererProps<T>> | null | undefined;
 
+/** The item layout animation is handed to each cell's Animated.View, so it takes what that view's `layout` prop takes. */
+type ItemLayoutAnimation = AnimatedProps<ViewProps>['layout'];
+
 type CellRendererConfig = {
-    itemLayoutAnimation?: ILayoutAnimationBuilder;
+    itemLayoutAnimation?: ItemLayoutAnimation;
     outerCellRenderer?: CellRendererComponentProps<unknown>;
 };
 
@@ -34,9 +37,7 @@ function CellRendererComponentImpl(props: CellRendererProps<unknown>) {
 
     return (
         <Animated.View
-            // TODO TYPESCRIPT This is temporary cast is to get rid of .d.ts file.
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-explicit-any
-            layout={itemLayoutAnimation as any}
+            layout={itemLayoutAnimation}
             onLayout={props.onLayout}
             style={OuterCellRenderer ? undefined : props.style}
         >
@@ -49,7 +50,7 @@ type ReanimatedFlatListPropsWithLayout<T> = {
     /**
      * Lets you pass layout animation directly to the FlatList item.
      */
-    itemLayoutAnimation?: ILayoutAnimationBuilder;
+    itemLayoutAnimation?: ItemLayoutAnimation;
     /**
      * Lets you skip entering and exiting animations of FlatList items when on FlatList mount or unmount.
      */
@@ -71,7 +72,7 @@ type AnimatedFlatListWithCellRendererProps<Item = any> = Omit<ReanimatedFlatList
  * Non-generic implementation so OXC's React Compiler can memoize the component.
  * OXC bails on type params inside components ("Unsupported declaration type for hoisting").
  */
-function FlatListRenderImpl(props: AnimatedFlatListWithCellRendererProps<unknown>) {
+function FlatListRenderImpl(props: AnimatedFlatListWithCellRendererProps) {
     const {itemLayoutAnimation, skipEnteringExitingAnimations, ref, CellRendererComponent: outerCellRenderer, ...restProps} = props;
 
     // Set default scrollEventThrottle, because user expects
@@ -112,7 +113,7 @@ function FlatListRenderImpl(props: AnimatedFlatListWithCellRendererProps<unknown
 // We need explicit any here, because this is the exact same type that is used in React Native types.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function FlatListRender<Item = any>(props: AnimatedFlatListWithCellRendererProps<Item>) {
-    return <FlatListRenderImpl {...(props as AnimatedFlatListWithCellRendererProps<unknown>)} />;
+    return <FlatListRenderImpl {...props} />;
 }
 
 const AnimatedFlatListWithCellRenderer = FlatListRender as <

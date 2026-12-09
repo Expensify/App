@@ -111,13 +111,14 @@ function OfflineWithFeedback({
                 return child;
             }
 
+            type ChildComponentProps = ChildrenProps & {style?: AllStyles};
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- React types an element's props as unknown and cannot check them at runtime; a Fragment has only children, other children take a style
+            const childProps = child.props as ChildComponentProps;
+
             if (child.type === React.Fragment) {
-                const childProps = child.props as {children?: React.ReactNode};
                 return React.createElement(React.Fragment, {key: child.key}, applyStrikeThrough(childProps.children));
             }
 
-            type ChildComponentProps = ChildrenProps & {style?: AllStyles};
-            const childProps = child.props as ChildComponentProps;
             const props: StrikethroughProps = {
                 style: StyleUtils.combineStyles(childProps.style ?? [], styles.offlineFeedbackDeleted, styles.userSelectNone),
             };

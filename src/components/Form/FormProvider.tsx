@@ -398,13 +398,13 @@ function FormProvider({
     const isFocusedRef = useIsFocusedRef();
 
     const resetForm = useCallback(
-        (optionalValue: FormOnyxValues) => {
+        (optionalValue: Form) => {
             for (const inputID of Object.keys(inputValues)) {
                 setInputValues((prevState) => {
                     const copyPrevState = {...prevState};
 
                     touchedInputs.current[inputID] = false;
-                    copyPrevState[inputID] = optionalValue[inputID as keyof FormOnyxValues] || '';
+                    copyPrevState[inputID] = optionalValue[inputID] || '';
 
                     return copyPrevState;
                 });
@@ -565,7 +565,7 @@ function FormProvider({
                 onInputChange: (value, key) => {
                     const inputKey = key ?? inputID;
                     setInputValues((prevState) => {
-                        const newState = {
+                        const newState: Form = {
                             ...prevState,
                             [inputKey]: value,
                         };
@@ -573,7 +573,7 @@ function FormProvider({
                         if (shouldValidateOnChange) {
                             onValidate(newState);
                         }
-                        return newState as Form;
+                        return newState;
                     });
 
                     if (inputProps.shouldSaveDraft && !formID.includes('Draft')) {

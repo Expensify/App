@@ -88,6 +88,8 @@ function ModalProvider({children}: {children: React.ReactNode}) {
         let closeModalPromise: CloseModalPromiseWithResolvers | null = id ? modalPromisesStack.current?.[id] : null;
 
         const modalID = id ?? String(modalIDRef.current++);
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the stack holds modals with different props; showModal's signature ties props to this component, and the provider adds closeModal and resolveModal when it renders
+        const modalComponent = component as React.FunctionComponent<ModalProps>;
 
         if (!closeModalPromise) {
             // Create a new promise with resolvers to be resolved when the modal is closed
@@ -97,7 +99,7 @@ function ModalProvider({children}: {children: React.ReactNode}) {
             // New modal => update modals stack
             setModalStack((prevState) => ({
                 ...prevState,
-                modals: [...prevState.modals, {component: component as React.FunctionComponent<ModalProps>, props, isCloseable, id: modalID}],
+                modals: [...prevState.modals, {component: modalComponent, props, isCloseable, id: modalID}],
             }));
             modalPromisesStack.current[modalID] = closeModalPromise;
         } else {
@@ -105,7 +107,7 @@ function ModalProvider({children}: {children: React.ReactNode}) {
             setModalStack((prevState) => {
                 const modals = prevState.modals.map((modal) => {
                     if (modal.id === id) {
-                        return {component: component as React.FunctionComponent<ModalProps>, props, isCloseable, id: modalID};
+                        return {component: modalComponent, props, isCloseable, id: modalID};
                     }
                     return modal;
                 });
