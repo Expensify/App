@@ -1538,10 +1538,11 @@ function getChangeTransactionsReportOnyxData({
                 optimisticValue.modifiedCurrency = updatedCurrency;
             }
 
+            // Only the custom unit changes here, and merging the whole comment would restore fields the move cleared, such as the hold
             optimisticData.push({
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-                value: {...optimisticValue, comment: optimisticComment},
+                value: {...optimisticValue, comment: {customUnit: optimisticComment.customUnit}},
             });
             const previousCustomUnit = transaction.comment?.customUnit;
             failureData.push({

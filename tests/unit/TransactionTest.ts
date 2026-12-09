@@ -2757,8 +2757,8 @@ describe('Transaction', () => {
             }
 
             // Moves a 10 mi map distance expense on the workspace's rate from `reportID` to `destinationReport`, or out of
-            // its report when there is no destination
-            async function moveDistanceExpense(reportID: string, customUnit: TransactionCustomUnit, destinationReport?: Report) {
+            // its report when there is no destination. `hold` is the ID of the action that put the expense on hold.
+            async function moveDistanceExpense(reportID: string, customUnit: TransactionCustomUnit, destinationReport?: Report, hold?: string) {
                 const transaction = generateTransaction({
                     reportID,
                     amount: -500,
@@ -2766,6 +2766,7 @@ describe('Transaction', () => {
                     iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP,
                     comment: {
                         type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT,
+                        hold,
                         customUnit: {
                             name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
                             distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
@@ -2834,6 +2835,21 @@ describe('Transaction', () => {
                 expect(unreportedTransaction?.comment?.customUnit?.commuterExclusion).toBeUndefined();
                 expect(unreportedTransaction?.comment?.customUnit?.reimbursableDistance).toBeUndefined();
                 expect(unreportedTransaction?.comment?.customUnit?.commuterExclusionMethod).toBeUndefined();
+                expect(unreportedTransaction?.modifiedAmount).toBe(getExpectedAmount(10));
+            });
+
+            it('releases the hold of a held expense that leaves its report', async () => {
+                // Given a held 10 mi expense that reimburses 8 mi under its workspace's 2 mi commuter exclusion
+                // When it is removed from its report
+                const unreportedTransaction = await moveDistanceExpense(
+                    FAKE_OLD_REPORT_ID,
+                    {commuterExclusion: 2, reimbursableDistance: 8, commuterExclusionMethod: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE},
+                    undefined,
+                    'holdReportActionID',
+                );
+
+                // Then it is no longer held, and all 10 mi are priced
+                expect(unreportedTransaction?.comment?.hold).toBeUndefined();
                 expect(unreportedTransaction?.modifiedAmount).toBe(getExpectedAmount(10));
             });
 
