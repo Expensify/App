@@ -38,18 +38,19 @@ Different platforms come with varying storage capacities and Onyx has a way to g
 - Add the key to the `evictableKeys` option in `Onyx.init(options)`
 - A least recently accessed key will only be deleted when an Onyx operation retries after failing.
 
-## Reading Onyx data: `useOnyx`, `Onyx.connectWithoutView`, `Onyx.get()` and `Onyx.multiGet()`
-There are four ways to read Onyx data, and `Onyx.connect` is deprecated:
+## Reading Onyx data: `useOnyx`, `useOnyxState`, `Onyx.connectWithoutView`, `Onyx.get()` and `Onyx.multiGet()`
+There are five ways to read Onyx data, and `Onyx.connect` is deprecated:
 1. **`useOnyx`** (from `@hooks/useOnyx`) — the default for anything a React component renders.
-2. **`Onyx.connectWithoutView`** — an imperative subscription for non-render logic, used only when `useOnyx` genuinely does not fit.
-3. **`Onyx.get()`**: an asynchronous, one-shot read of the cache that never subscribes, for event handlers in components, pages and hooks.
-4. **`Onyx.multiGet()`**: takes an array of keys and resolves each one the way `Onyx.get()` does, in the order given. Every `Onyx.get()` rule below applies to it and to each key it reads.
+2. **`useOnyxState`** (from `@hooks/useOnyxState`) — for a value a React component renders that is derived from multiple keys. See [Choosing between `useOnyx` and `useOnyxState`](#choosing-between-useonyx-and-useonyxstate).
+3. **`Onyx.connectWithoutView`** — an imperative subscription for non-render logic, used only when `useOnyx` genuinely does not fit.
+4. **`Onyx.get()`**: an asynchronous, one-shot read of the cache that never subscribes, for event handlers in components, pages and hooks.
+5. **`Onyx.multiGet()`**: takes an array of keys and resolves each one the way `Onyx.get()` does, in the order given. Every `Onyx.get()` rule below applies to it and to each key it reads.
 
 ### - Prefer a pure function over reading Onyx at all
 A pure function does not read Onyx itself. It receives the data it needs as parameters, and its caller does the reading (with `useOnyx`, `Onyx.connectWithoutView` or, in an event handler, `Onyx.get()`) and passes it in. Before adding either subscription, check whether the code can be a pure function instead: it needs no connection, is trivial to test, and cannot cause extra rerenders. Prefer this even when it means passing more arguments. This takes precedence over everything below.
 
-### - Components MUST read Onyx with `useOnyx`, never `Onyx.connectWithoutView`
-Any value used during render belongs in `useOnyx` so the UI updates when the value changes.
+### - Components MUST read Onyx with `useOnyx` or `useOnyxState`, never `Onyx.connectWithoutView`
+Any value used during render belongs in `useOnyx`, or in `useOnyxState` when it is derived from multiple keys, so the UI updates when the value changes.
 
 ### - `Onyx.connectWithoutView` is ONLY for data that is never used during render
 It is appropriate for module-level state in actions/libraries that is read by non-React logic (e.g. network layer, pusher subscriptions, test files, etc.), where `useOnyx` is not possible. 
@@ -95,7 +96,7 @@ Use `useOnyx` (from `@hooks/useOnyx`) to read a single key. Use `useOnyxState` (
 Inside a `SearchScopeProvider`, the selector depends on the whole Search snapshot and re-runs on every write to it, whichever member it read. See [`useOnyxState` MUST be imported from `@hooks/useOnyxState`](#--useonyxstate-must-be-imported-from-hooksuseonyxstate) for snapshot reads and `shouldUseLiveData`.
 
 ### - Single-key reads MUST use `useOnyx`
-A selector over one key is what `useOnyx` already does, and its `selector` option narrows the value the same way. `useOnyxState` adds a dependency recorder and a store proxy for no gain.
+A selector over one key is what `useOnyx` already does, and its `selector` option narrows the value the same way. `useOnyxState` adds a dependency recorder and a store proxy for no gain. The exception is a read that passes `shouldUseLiveData: true` to stay live inside Search, since `useOnyx` has no per-call equivalent.
 
 ```typescript
 const [policyName] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: (policy) => policy?.name});

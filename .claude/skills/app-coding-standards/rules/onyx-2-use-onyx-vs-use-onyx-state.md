@@ -117,6 +117,7 @@ Terms used below:
 - The diff adds or changes at least one of two or more `useOnyx` calls in the same component or hook.
 - The values those calls return reach the rest of the component only through one derived value, however much each call's own `selector` already narrows its output. Follow each value, and every object or array built from it, through intermediate calls, aliases and destructuring. Do not flag if a record, or an object or array built from one, reaches JSX, a prop, `useState`, a context value, a ref, a hook argument, an event handler, or the return value of the hook. The derived value itself may go anywhere.
 - The selector may close over props, state, `translate` or any other render value, so needing them is no reason to skip.
+- None of the calls' loading status (the second tuple element, `isLoadingOnyxValue`) is used. `useOnyxState` has none.
 
 **Flag C when ALL of these are true:**
 
@@ -142,6 +143,7 @@ Increase confidence (not required):
 
 **DO NOT flag if:**
 
+- A: the call passes `shouldUseLiveData: true`. `useOnyx` has no per-call way to read live data inside Search.
 - C: the records must reach the component whole and no child can read them by ID.
 - E: the selector needs the whole collection, for example to count or search all members.
 
