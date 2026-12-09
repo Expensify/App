@@ -102,7 +102,10 @@ function MemberApprovalWorkflowRow({workflow, currency, onSelect}: MemberApprova
 function ChooseMemberApprovalWorkflow({matches, currency = CONST.CURRENCY.USD, approverName, memberName, onSelect, onBack}: ChooseMemberApprovalWorkflowProps) {
     const {translate, formatPhoneNumber} = useLocalize();
     const styles = useThemeStyles();
-    const icons = useMemoizedLazyExpensifyIcons(['Plus']);
+    const theme = useTheme();
+    const icons = useMemoizedLazyExpensifyIcons(['Plus', 'ArrowRight']);
+    const createTitle = translate('workflowsEditApprovalsPage.createNewWorkflow');
+    const createDescription = translate('workflowsEditApprovalsPage.createNewWorkflowDescription', {member: formatPhoneNumber(memberName), approver: formatPhoneNumber(approverName)});
     return (
         <ScreenWrapper
             testID="ChooseMemberApprovalWorkflow"
@@ -125,27 +128,29 @@ function ChooseMemberApprovalWorkflow({matches, currency = CONST.CURRENCY.USD, a
                     />
                 ))}
                 <View
-                    style={[styles.mh5, styles.mv3, styles.borderTop]}
+                    style={[styles.mh5, styles.mt3, styles.borderTop]}
                     testID="member-workflow-divider"
                 />
                 <MenuItem.Root
                     onPress={() => onSelect()}
-                    style={styles.mv3}
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.MEMBER_WORKFLOW_CREATE}
+                    accessibilityLabel={`${createTitle}, ${createDescription}`}
                 >
                     <MenuItem.Row>
                         <MenuItem.Leading>
                             <MenuItem.Icon src={icons.Plus} />
                         </MenuItem.Leading>
                         <MenuItem.Content>
-                            <MenuItem.Title>{translate('workflowsEditApprovalsPage.createNewWorkflow')}</MenuItem.Title>
-                            <MenuItem.Description numberOfLines={0}>
-                                {translate('workflowsEditApprovalsPage.createNewWorkflowDescription', {member: formatPhoneNumber(memberName), approver: formatPhoneNumber(approverName)})}
-                            </MenuItem.Description>
+                            <MenuItem.Title>{createTitle}</MenuItem.Title>
+                            <Text style={[styles.textLabelSupporting, styles.breakWord, styles.textLineHeightNormal]}>
+                                {createDescription}{' '}
+                                <InlineIcon
+                                    src={icons.ArrowRight}
+                                    size={CONST.ICON_SIZE.MEDIUM}
+                                    fill={theme.icon}
+                                />
+                            </Text>
                         </MenuItem.Content>
-                        <MenuItem.Trailing>
-                            <MenuItem.Chevron />
-                        </MenuItem.Trailing>
                     </MenuItem.Row>
                 </MenuItem.Root>
             </ScrollView>

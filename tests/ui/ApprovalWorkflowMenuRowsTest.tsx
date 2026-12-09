@@ -160,7 +160,8 @@ describe('Approval workflow composed rows', () => {
         // Then the row includes its description and navigation icons, and pressing it still starts a new workflow
         expect(screen.getByText('Add a new workflow for Moving Member with First Approver as the first approver.')).toBeOnTheScreen();
         expect(view.UNSAFE_getAllByType(MenuItem.Icon)).toHaveLength(1);
-        expect(view.UNSAFE_getAllByType(MenuItem.Chevron)).toHaveLength(1);
+        expect(view.UNSAFE_queryAllByType(MenuItem.Chevron)).toHaveLength(0);
+        expect(view.UNSAFE_getByType(InlineIcon).props.size).toBe(CONST.ICON_SIZE.MEDIUM);
         fireEvent.press(screen.getByText('workflowsEditApprovalsPage.createNewWorkflow'), pressEvent);
         expect(onSelect).toHaveBeenCalledTimes(1);
         expect(onSelect).toHaveBeenCalledWith();
@@ -198,10 +199,7 @@ describe('Approval workflow composed rows', () => {
         expect(onSelect).toHaveBeenCalledWith(workflow);
         expect(screen.getByText('Amy, Zed')).toBeOnTheScreen();
         expect(screen.getAllByText(/Next \(If report is over \$10\.00\)/)).toHaveLength(2);
-        expect(view.UNSAFE_getAllByType(InlineIcon)).toHaveLength(2);
-        for (const icon of view.UNSAFE_getAllByType(InlineIcon)) {
-            expect(icon.props.size).toBe(CONST.ICON_SIZE.SMALL);
-        }
+        expect(view.UNSAFE_getAllByType(InlineIcon).filter((icon) => icon.props.size === CONST.ICON_SIZE.SMALL)).toHaveLength(2);
         expect(screen.getByTestId('member-workflow-divider')).toBeOnTheScreen();
         expect(view.UNSAFE_getAllByType(RadioButton)).toHaveLength(2);
         expect(workflow.members[0].displayName).toBe('Zed');
