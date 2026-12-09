@@ -53,4 +53,3 @@ function trackSkippableQueueWait(canSkipWrite: (command: string) => boolean): {f
 }
 
 export default trackSkippableQueueWait;
-export type {SkippableQueueWait};
