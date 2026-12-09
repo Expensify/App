@@ -7942,7 +7942,7 @@ describe('actions/Report', () => {
             workspaceCurrency?: string;
             transaction?: OnyxTypes.Transaction;
             transactionViolations?: OnyxCollection<OnyxTypes.TransactionViolations>;
-            reportTotals?: Pick<OnyxTypes.Report, 'reimbursableTotal' | 'nonReimbursableTotal'>;
+            reportTotals?: Pick<OnyxTypes.Report, 'total' | 'unheldTotal' | 'reimbursableTotal' | 'nonReimbursableTotal' | 'transactionCount'>;
         } = {}) {
             const policy = createDestinationPolicy(rate, workspaceCurrency);
             const iouReport: OnyxTypes.Report = {
@@ -7953,6 +7953,7 @@ describe('actions/Report', () => {
                 currency: 'USD',
                 total: 500,
                 unheldTotal: 500,
+                transactionCount: 1,
                 ...reportTotals,
                 ownerAccountID: 1,
                 managerID: adminAccountID,
@@ -8094,6 +8095,42 @@ describe('actions/Report', () => {
             // Then the report total is $8.00, because the new price no longer needs a conversion
             const expenseReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
             expect(expenseReport).toMatchObject({currency: 'USD', total: -800, reimbursableTotal: -800});
+        });
+
+        it('adds the price change to the cached total when only some of the expenses are loaded', async () => {
+            // Given a $25.00 IOU with a $5.00 distance expense and a $20.00 expense that isn't loaded
+            // When the IOU report moves to a workspace that reprices the distance expense to $8.00
+            await moveIOUReport({reportTotals: {total: 2500, unheldTotal: 2500, transactionCount: 2}});
+
+            // Then the total is $28.00, because the expense that isn't loaded still counts
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: 'USD', total: -2800, unheldTotal: -2800});
+        });
+
+        it('clears the cached conversion of an expense with an unchanged price when the report currency changes', async () => {
+            // Given a USD IOU with a €5.00 distance expense cached as $6.00
+            const transaction = {...createP2PDistanceTransaction(), currency: 'EUR', convertedAmount: 600};
+
+            // When the IOU report moves to a EUR workspace whose rate keeps the price
+            await moveIOUReport({rate: 50, workspaceCurrency: 'EUR', transaction});
+
+            // Then the report is in EUR and the $6.00 conversion is gone, so it doesn't show next to a €5.00 total
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: 'EUR', total: -500});
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`))?.convertedAmount).toBeUndefined();
+        });
+
+        it('clears the subtotals the move added when the move fails', async () => {
+            // Given an IOU without a reimbursable subtotal
+            // When the IOU report moves to a workspace that reprices its expense, which adds the subtotal
+            await moveIOUReport();
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.reimbursableTotal).toBe(-800);
+
+            // When the server rejects the move
+            mockFetch.fail();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the IOU has no reimbursable subtotal again, so readers fall back to its total
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.reimbursableTotal).toBeUndefined();
         });
 
         it('clears the cached conversion of a repriced expense and restores it when the move fails', async () => {
