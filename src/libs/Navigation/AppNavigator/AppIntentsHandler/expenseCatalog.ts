@@ -7,10 +7,10 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PolicyCategories, PolicyTagLists, Report, Transaction} from '@src/types/onyx';
 
-import type {AppIntentEntity} from 'expo-app-intents';
+import type {AppIntentEntity} from '@expensify/react-native-app-intents';
 import type {OnyxCollection} from 'react-native-onyx';
 
-/** The catalog is stored in UserDefaults, so only the newest expenses are published */
+/** Siri reads the whole catalog file each time it resolves an expense, so only the newest expenses are published */
 const MAX_CATALOG_EXPENSES = 200;
 
 /** What the expense catalog needs from an expense report */
@@ -41,7 +41,8 @@ function compareDatesDescending(a: string, b: string): number {
     return a > b ? -1 : 1;
 }
 
-function catalogReportsSelector(reports: OnyxCollection<Report>): Record<string, CatalogReport> {
+/** Narrows the reports to the expense reports and the fields the catalog uses */
+function getCatalogReports(reports: OnyxCollection<Report>): Record<string, CatalogReport> {
     const catalogReports: Record<string, CatalogReport> = {};
     for (const report of Object.values(reports ?? {})) {
         if (!report?.reportID || !isExpenseReport(report)) {
@@ -52,7 +53,8 @@ function catalogReportsSelector(reports: OnyxCollection<Report>): Record<string,
     return catalogReports;
 }
 
-function catalogTransactionsSelector(transactions: OnyxCollection<Transaction>): CatalogTransaction[] {
+/** Narrows the expenses to the fields the catalog uses, leaving out deleted ones */
+function getCatalogTransactions(transactions: OnyxCollection<Transaction>): CatalogTransaction[] {
     const catalogTransactions: CatalogTransaction[] = [];
     for (const transaction of Object.values(transactions ?? {})) {
         if (!transaction?.transactionID || transaction.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
@@ -102,7 +104,6 @@ function buildExpenseCatalog(
             id: transaction.transactionID,
             title: transaction.merchant || transaction.description || 'Expense',
             subtitle: transaction.date,
-            hideInSpotlight: true,
             metadata: {
                 merchant: transaction.merchant,
                 amountInCents: String(transaction.amountInCents),
@@ -129,7 +130,6 @@ function buildCategoryCatalog(policyIDs: string[], allPolicyCategories: OnyxColl
             .map((category) => ({
                 id: `${policyID}/${category.name}`,
                 title: getDecodedCategoryName(category.name),
-                hideInSpotlight: true,
                 metadata: {policyID, name: category.name},
             })),
     );
@@ -144,10 +144,9 @@ function buildTagCatalog(policyIDs: string[], allPolicyTags: OnyxCollection<Poli
             .map((tag) => ({
                 id: `${policyID}/${tag.name}`,
                 title: getCleanedTagName(tag.name),
-                hideInSpotlight: true,
                 metadata: {policyID, name: tag.name},
             }));
     });
 }
 
-export {buildCategoryCatalog, buildExpenseCatalog, buildTagCatalog, catalogReportsSelector, catalogTransactionsSelector, getCatalogPolicyIDs};
+export {buildCategoryCatalog, buildExpenseCatalog, buildTagCatalog, getCatalogReports, getCatalogTransactions, getCatalogPolicyIDs};

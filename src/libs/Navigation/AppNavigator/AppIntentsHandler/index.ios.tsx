@@ -12,6 +12,7 @@ import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {getGpsPoints, stopGpsTrip} from '@libs/GPSDraftDetailsUtils';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
+import {isRecord} from '@libs/ObjectUtils';
 import {generateReportID} from '@libs/ReportUtils';
 
 import {BACKGROUND_LOCATION_TASK_OPTIONS, BACKGROUND_LOCATION_TRACKING_TASK_NAME} from '@pages/iou/request/step/IOURequestStepDistanceGPS/const';
@@ -23,11 +24,11 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
-import type {AppIntentInvocation} from 'expo-app-intents';
+import type {AppIntentInvocation} from '@expensify/react-native-app-intents';
 
+import AppIntents from '@expensify/react-native-app-intents';
 import {hasOnlyPersonalPoliciesSelector} from '@selectors/Policy';
 import {validTransactionDraftIDsSelector} from '@selectors/TransactionDraft';
-import {removePendingInvocationAsync, useAppIntents} from 'expo-app-intents';
 import {getBackgroundPermissionsAsync, getForegroundPermissionsAsync, hasServicesEnabledAsync, hasStartedLocationUpdatesAsync, startLocationUpdatesAsync} from 'expo-location';
 import React, {useRef, useState} from 'react';
 
@@ -36,6 +37,7 @@ import type {ExpensesEdit, ExpensesEditGroup} from './types';
 import AppIntentsCatalogPublisher from './AppIntentsCatalogPublisher';
 import ApplyExpensesEdit from './ApplyExpensesEdit';
 import {APP_INTENT_NAMES} from './types';
+import useAppIntents from './useAppIntents';
 
 function toOptionalString(value: unknown): string | undefined {
     return typeof value === 'string' && value.trim() ? value.trim() : undefined;
@@ -48,10 +50,6 @@ function getStringParam(invocation: AppIntentInvocation, key: string): string | 
 function getNumberParam(invocation: AppIntentInvocation, key: string): number | undefined {
     const value = invocation.params[key];
     return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
 /** Reads the per-workspace groups of an editExpenses invocation, dropping any group Swift sent without expenses */
@@ -235,17 +233,26 @@ function AppIntentsHandler() {
         await Navigation.waitForProtectedRoutes();
 
         for (const invocation of pendingIntents) {
-            if (!handledInvocationIDs.current.has(invocation.id)) {
-                handledInvocationIDs.current.add(invocation.id);
-                try {
-                    // eslint-disable-next-line no-await-in-loop -- requests queued while the app was closed run in the order the user made them
-                    await handleInvocation(invocation);
-                } catch (error) {
-                    Log.warn('[AppIntents] Could not handle the invocation', {name: invocation.name, error});
-                }
+            if (handledInvocationIDs.current.has(invocation.id)) {
+                continue;
             }
-            // eslint-disable-next-line no-await-in-loop -- removed only after it ran, so a crash mid-way leaves the rest queued
-            await removePendingInvocationAsync(invocation.id);
+            handledInvocationIDs.current.add(invocation.id);
+
+            // Removed before it runs, not after: if the app crashed in between, running it again on the next launch
+            // would start a second trip or open a second expense, which is worse than losing the request.
+            try {
+                // eslint-disable-next-line no-await-in-loop -- each removal has to land before its request runs
+                await AppIntents.removePendingInvocation(invocation.id);
+            } catch (error) {
+                Log.warn('[AppIntents] Could not remove the invocation from the queue', {name: invocation.name, error});
+            }
+
+            try {
+                // eslint-disable-next-line no-await-in-loop -- requests queued while the app was closed run in the order the user made them
+                await handleInvocation(invocation);
+            } catch (error) {
+                Log.warn('[AppIntents] Could not handle the invocation', {name: invocation.name, error});
+            }
         }
     });
 

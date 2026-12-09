@@ -12,6 +12,7 @@ import type {OnyxKey} from '@src/ONYXKEYS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {RequestsKeptOnSAMLSignOut} from '@src/types/onyx';
 
+import AppIntents from '@expensify/react-native-app-intents';
 import {isDelegateSessionSelector, isSupportalSessionSelector} from '@selectors/Session';
 import Onyx from 'react-native-onyx';
 
@@ -200,6 +201,12 @@ function redirectToSignIn(signOutReason: SignOutReason, errorMessage?: string, i
         clearSessionStorage();
         if (shouldClearExperienceCookie) {
             clearExperienceCookie();
+        }
+
+        // Siri reads the catalogs and runs the queued requests without asking who is signed in, so the next account
+        // must not find any of this one's. A SAML re-authentication signs the same account back in, so it keeps them.
+        if (!isSAMLReauthentication) {
+            AppIntents.clearAll();
         }
     });
 }

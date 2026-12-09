@@ -1,0 +1,14 @@
+{
+  "name": "@expensify/react-native-app-intents",
+  "version": "0.0.0",
+  "description": "Queue and catalog store between the Siri and Shortcuts App Intents and NewDot",
+  "main": "src/index",
+  "codegenConfig": {
+    "name": "RNExpensifyAppIntentsSpec",
+    "type": "modules",
+    "jsSrcsDir": "src"
+  },
+  "author": " <> ()",
+  "license": "UNLICENSED",
+  "homepage": "#readme"
+}

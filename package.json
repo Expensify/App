@@ -100,6 +100,7 @@
     "@entrust.corporation/idvsdk-reactnative-document": "100.13.0",
     "@entrust.corporation/idvsdk-reactnative-welcome": "100.13.0",
     "@expensify/nitro-utils": "file:./modules/ExpensifyNitroUtils",
+    "@expensify/react-native-app-intents": "file:./modules/app-intents",
     "@expensify/react-native-background-task": "file:./modules/background-task",
     "@expensify/react-native-hybrid-app": "file:./modules/hybrid-app",
     "@expensify/react-native-live-markdown": "0.1.374",
