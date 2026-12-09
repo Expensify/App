@@ -47,15 +47,22 @@ jobs:
             echo "perf_event_paranoid=$(cat /proc/sys/kernel/perf_event_paranoid 2>/dev/null || echo missing)"
             echo "node=$(node --version)"
           } | tee "$RUNNER_TEMP/study/runner.txt"
-          # Ubuntu defaults to 4 (no unprivileged perf). Per-thread user-space counting needs <= 2.
-          sudo sysctl -w kernel.perf_event_paranoid=1
+          # Ubuntu defaults to 4 (no unprivileged perf). -1 matches the earlier study run where the counter worked.
+          sudo sysctl -w kernel.perf_event_paranoid=-1
 
       - name: Build the counter addon and check it
         shell: bash
         run: |
+          grep -m1 -o -w -E 'arch_perfmon|hypervisor|perfctr_core' /proc/cpuinfo | sort -u | tee -a "$RUNNER_TEMP/study/runner.txt" || true
+          ls /sys/bus/event_source/devices/ | tee -a "$RUNNER_TEMP/study/runner.txt"
+          sudo dmesg 2>/dev/null | grep -i -E 'perf|pmu' | tee -a "$RUNNER_TEMP/study/runner.txt" || true
+          cc -O1 -o "$RUNNER_TEMP/probe" tests/perf-icount-spike/addon/probe.c
+          "$RUNNER_TEMP/probe" | tee "$RUNNER_TEMP/study/probe.txt"
           tests/perf-icount-spike/addon/build.sh
           node tests/perf-icount-spike/calibrate.mjs | tee "$RUNNER_TEMP/study/calibrate-default.json"
           node --jitless --single-threaded --predictable tests/perf-icount-spike/calibrate.mjs | tee "$RUNNER_TEMP/study/calibrate-jitless.json"
+          # Stop here if the counter reads 0, so a broken counter does not cost two hours of runs.
+          node -e "const d=require(process.argv[1]); if (!(d.thread.loop['1000000'].median > 0)) { console.error('counter reads 0'); process.exit(1); }" "$RUNNER_TEMP/study/calibrate-default.json"
 
       # Fills Jest's haste map and transform cache with a normal node: --jitless has no WebAssembly, which Babel's Hermes
       # parser needs on a transform cache miss.

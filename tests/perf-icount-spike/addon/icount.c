@@ -47,7 +47,7 @@ static const char *BACKEND = "darwin:thread_selfcounts+proc_pid_rusage";
 #include <sys/syscall.h>
 #include <unistd.h>
 
-// One counter group per thread (instructions leader + cycles). Opened lazily on first read from that thread.
+// Two separate counters per thread (instructions, cycles); a group can fail to schedule and read 0 silently.
 static __thread int threadInstrFd = -1;
 static __thread int threadCycleFd = -1;
 static int processInstrFd = -1;
@@ -61,7 +61,6 @@ static int openCounter(uint64_t config, pid_t pid, int groupFd, int inherit) {
     attr.config = config;
     attr.exclude_kernel = 1;
     attr.exclude_hv = 1;
-    attr.exclude_idle = 1;
     attr.inherit = inherit;
     return (int)syscall(SYS_perf_event_open, &attr, pid, -1, groupFd, 0);
 }
@@ -77,7 +76,7 @@ static int readThread(uint64_t *instructions, uint64_t *cycles) {
         if (threadInstrFd < 0) {
             return -1;
         }
-        threadCycleFd = openCounter(PERF_COUNT_HW_CPU_CYCLES, 0, threadInstrFd, 0);
+        threadCycleFd = openCounter(PERF_COUNT_HW_CPU_CYCLES, 0, -1, 0);
     }
     *cycles = 0;
     if (readFd(threadInstrFd, instructions) != 0) {
