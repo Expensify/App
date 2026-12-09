@@ -62,8 +62,7 @@ function registerPaginationConfig<TResourceKey extends OnyxCollectionKey, TPageK
     const pageSnapshot = Promise.withResolvers<void>();
     const readyPromise = Promise.all([resourceSnapshot.promise, pageSnapshot.promise, additionalReadyPromise]).then(() => undefined);
 
-    // One map holds the configs of every paginated resource, so each config's own resource and page types are dropped here
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- sortItems and getItemID take this config's resource type, and processResponse only passes them items of that same resource collection
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- one map holds every paginated resource's config, so each config's resource type is dropped; processResponse only passes sortItems and getItemID items of that same resource
     const commonConfig = {...config, readyPromise} as unknown as Omit<PaginationConfigMapValue, 'type'>;
     paginationConfigs.set(initialCommand, {...commonConfig, type: 'initial'});
     paginationConfigs.set(previousCommand, {...commonConfig, type: 'previous'});
