@@ -10169,7 +10169,7 @@ ${reportName}`,
                 },
             },
             autoCreateVendor: 'Αυτόματη δημιουργία προμηθευτών',
-            autoCreateVendorDescription: 'Η Expensify θα δημιουργεί αυτόματα προμηθευτές στο Campfire, αν δεν υπάρχουν ήδη.',
+            autoCreateVendorDescription: 'Αυτόματη δημιουργία εγγραφών προμηθευτών των εργαζομένων στο Campfire, αν δεν υπάρχουν ήδη.',
             syncReimbursedReports: 'Συγχρονισμός αποζημιωμένων αναφορών',
             syncReimbursedReportsDescription: 'Όταν μια αναφορά πληρωθεί μέσω ACH, θα δημιουργηθεί μια πληρωμή λογαριασμού σε αυτόν τον λογαριασμό.',
             billPaymentAccount: {

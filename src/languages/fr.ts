@@ -10037,7 +10037,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 },
             },
             autoCreateVendor: 'Créer automatiquement des fournisseurs',
-            autoCreateVendorDescription: "Expensify créera automatiquement des fournisseurs dans Campfire s'ils n'existent pas déjà.",
+            autoCreateVendorDescription: "Créer automatiquement les fiches fournisseurs des employés dans Campfire si elles n'existent pas déjà.",
             syncReimbursedReports: 'Synchroniser les notes de frais remboursées',
             syncReimbursedReportsDescription: 'Lorsqu’une note de frais est payée par virement ACH, un paiement de facture sera généré sur ce compte.',
             billPaymentAccount: {

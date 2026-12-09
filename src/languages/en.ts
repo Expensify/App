@@ -7268,7 +7268,7 @@ const translations = {
                 },
             },
             autoCreateVendor: 'Auto-create vendors',
-            autoCreateVendorDescription: "Expensify will automatically create vendors in Campfire if they don't exist already.",
+            autoCreateVendorDescription: 'Automatically create employees’ vendor records in Campfire if they don’t exist already.',
             syncReimbursedReports: 'Sync reimbursed reports',
             syncReimbursedReportsDescription: 'When a report is paid via ACH, a bill payment will be generated in this account.',
             billPaymentAccount: {
