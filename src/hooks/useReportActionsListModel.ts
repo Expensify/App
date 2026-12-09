@@ -65,6 +65,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     const isInitialReportLoadPending = !hasOnceLoadedReportActions && (isReportLoadPending || isLoadingInitialReportActions !== false);
     const isLoadingOlderReportActions = reportLoadingState?.isLoadingOlderReportActions;
     const hasLoadingOlderReportActionsError = reportLoadingState?.hasLoadingOlderReportActionsError;
+    const hasLoadingNewerReportActionsError = reportLoadingState?.hasLoadingNewerReportActionsError;
 
     const {setShowFullHistory: setConciergeShowFullHistory} = useConciergeChatHistoryActions();
     const {
@@ -147,6 +148,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         isInitialReportLoadPending,
         isLoadingOlderReportActions,
         hasLoadingOlderReportActionsError,
+        hasLoadingNewerReportActionsError,
         hasOlderActions,
         // Pagination reports no older actions until a load stores pages, so a pending report load may still bring some.
         isWaitingForOlderActions: hasOlderActions || isReportLoadPending,

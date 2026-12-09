@@ -55,6 +55,7 @@ function useReportActionsListScroll({
         isInitialReportLoadPending,
         isLoadingOlderReportActions,
         hasLoadingOlderReportActionsError,
+        hasLoadingNewerReportActionsError,
         hasOlderActions,
         hasNewerActions,
         oldestReportActionID,
@@ -362,6 +363,21 @@ function useReportActionsListScroll({
         lastRequestedNewestActionIDRef.current = newestRenderedActionID;
         loadNewerChatsAfterTransitions();
     };
+
+    // A failed request leaves the same edge action, so let the next scroll near that edge ask for its page again.
+    useEffect(() => {
+        if (!hasLoadingOlderReportActionsError) {
+            return;
+        }
+        lastRequestedOldestActionIDRef.current = undefined;
+    }, [hasLoadingOlderReportActionsError]);
+
+    useEffect(() => {
+        if (!hasLoadingNewerReportActionsError) {
+            return;
+        }
+        lastRequestedNewestActionIDRef.current = undefined;
+    }, [hasLoadingNewerReportActionsError]);
 
     const trackScrollPositionAndThreshold = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
         recordScrollForFrameDrops();

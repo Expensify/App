@@ -144,9 +144,18 @@ const mockUseConciergeChatHistoryState = useConciergeChatHistoryState as jest.Mo
 const mockUseConciergeChatHistoryActions = useConciergeChatHistoryActions as jest.MockedFunction<typeof useConciergeChatHistoryActions>;
 const mockAllowLegendListItemOverflow = allowLegendListItemOverflow as jest.MockedFunction<typeof allowLegendListItemOverflow>;
 
+let mockHasLoadingOlderReportActionsError = false;
+let mockHasLoadingNewerReportActionsError = false;
+
 function getMockReportLoadingState(selector: unknown, hasOnceLoadedReportActions = true, isLoadingInitialReportActions = false, isLoadingOlderReportActions = false) {
     return selector === reportActionsListLoadingStateSelector
-        ? {hasOnceLoadedReportActions, isLoadingInitialReportActions, isLoadingOlderReportActions, hasLoadingOlderReportActionsError: false}
+        ? {
+              hasOnceLoadedReportActions,
+              isLoadingInitialReportActions,
+              isLoadingOlderReportActions,
+              hasLoadingOlderReportActionsError: mockHasLoadingOlderReportActionsError,
+              hasLoadingNewerReportActionsError: mockHasLoadingNewerReportActionsError,
+          }
         : undefined;
 }
 
@@ -478,6 +487,8 @@ describe('ReportActionsList (body)', () => {
         mockHasOnceLoadedReportActions = true;
         mockIsLoadingInitialReportActions = false;
         mockIsLoadingOlderReportActions = false;
+        mockHasLoadingOlderReportActionsError = false;
+        mockHasLoadingNewerReportActionsError = false;
         mockShouldCallLegendListOnLoad = true;
         mockShouldUseWebViewportAnchor = false;
         mockUseUnreadMarker.mockReturnValue({unreadMarkerReportActionID: null, unreadMarkerReportActionIndex: -1});
@@ -1722,6 +1733,63 @@ describe('ReportActionsList (body)', () => {
 
         // Then the following page is requested too.
         expect(getCapturedVisibleActions()?.at(-1)?.reportActionID).toBe('3');
+        expect(mockLoadNewerChats).toHaveBeenCalledTimes(2);
+    });
+
+    it('requests the same older page again after it fails', () => {
+        // Given an older page request that is still in flight, so scroll events near the start don't repeat it.
+        mockUseNetwork.mockReturnValue({isOffline: false});
+        mockUsePaginatedReportActions.mockReturnValue({
+            ...defaultPaginatedReportActionsResult,
+            reportActions: mockReportActions,
+            hasOlderActions: true,
+        });
+        const view = renderReportActionsList();
+        const createScrollEvent = (offset: number) => createListScrollEvent({offset, contentHeight: 1000, viewportHeight: 500});
+        act(() => getCapturedListProps()?.onStartReached?.());
+        act(() => getCapturedListProps()?.onScroll?.(createScrollEvent(0)));
+        expect(mockLoadOlderChats).toHaveBeenCalledTimes(1);
+
+        // When the request fails and the reader keeps scrolling near the start.
+        mockHasLoadingOlderReportActionsError = true;
+        view.rerender(
+            <ReportActionsList
+                reportID={mockReport.reportID}
+                onLayout={jest.fn()}
+            />,
+        );
+        act(() => getCapturedListProps()?.onScroll?.(createScrollEvent(0)));
+
+        // Then the page is requested again, without the reader first scrolling away from the start.
+        expect(mockLoadOlderChats).toHaveBeenCalledTimes(2);
+    });
+
+    it('requests the same newer page again after it fails', () => {
+        // Given a newer page request that is still in flight, so scroll events near the end don't repeat it.
+        mockUseNetwork.mockReturnValue({isOffline: false});
+        mockUsePaginatedReportActions.mockReturnValue({
+            ...defaultPaginatedReportActionsResult,
+            reportActions: mockReportActions,
+            hasNewerActions: true,
+        });
+        const view = renderReportActionsList();
+        act(() => getCapturedListProps()?.onMetricsChange?.({headerSize: 0, footerSize: 600}));
+        const createScrollEvent = (offset: number) => createListScrollEvent({offset, contentHeight: 2000, viewportHeight: 500});
+        act(() => getCapturedListProps()?.onScroll?.(createScrollEvent(700)));
+        act(() => getCapturedListProps()?.onEndReached?.());
+        expect(mockLoadNewerChats).toHaveBeenCalledTimes(1);
+
+        // When the request fails and the reader keeps scrolling near the end.
+        mockHasLoadingNewerReportActionsError = true;
+        view.rerender(
+            <ReportActionsList
+                reportID={mockReport.reportID}
+                onLayout={jest.fn()}
+            />,
+        );
+        act(() => getCapturedListProps()?.onScroll?.(createScrollEvent(900)));
+
+        // Then the page is requested again, without the reader first scrolling away from the end.
         expect(mockLoadNewerChats).toHaveBeenCalledTimes(2);
     });
 
