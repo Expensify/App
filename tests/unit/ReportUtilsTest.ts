@@ -130,6 +130,7 @@ import {
     getIndicatedMissingPaymentMethod,
     getInvoiceReceiverPersonalDetail,
     getIOUReportActionDisplayMessage,
+    getLatestStandingApprovalAction,
     getLinkedIOUTransaction,
     getMissingPaymentMethodForQueuedPayment,
     getMoneyRequestReportCandidate,
@@ -5645,6 +5646,10 @@ describe('ReportUtils', () => {
     });
 
     describe('getChatRoomSubtitle', () => {
+        const approver = {accountID: 9999, login: 'jane.approver@test.com', displayName: 'Jane Approver'};
+        const policyWithApprover: Policy = {...policy, approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC, approver: approver.login, rules: undefined};
+        const approverLookup = {personalDetailsByLogin: {[approver.login]: approver}, rules: undefined};
+
         beforeAll(async () => {
             await Onyx.clear();
             const policyCollectionDataSet = toCollectionDataSet(ONYXKEYS.COLLECTION.POLICY, [policy], (current) => current.id);
@@ -5750,24 +5755,24 @@ describe('ReportUtils', () => {
             expect(result).toBe('');
         });
 
-        it('should return empty string for expense report in create expense flow (not default/user-created/policy-expense)', () => {
+        it('should return empty string for expense report even with an approver name (not default/user-created/policy-expense)', () => {
             const report = createExpenseReport(1);
             report.policyID = policy.id;
-            const result = getChatRoomSubtitle(report, policy, undefined, translateLocal, undefined, true);
+            const result = getChatRoomSubtitle(report, policyWithApprover, undefined, translateLocal, approverLookup);
             expect(result).toBe('');
         });
 
         it('should return oldPolicyName when report is archived', () => {
             const report = createAdminRoom(1);
             report.oldPolicyName = 'Old Policy Name';
-            const result = getChatRoomSubtitle(report, policy, undefined, translateLocal, undefined, false, true);
+            const result = getChatRoomSubtitle(report, policy, undefined, translateLocal, undefined, true);
             expect(result).toBe('Old Policy Name');
         });
 
         it('should return empty string when report is archived but has no oldPolicyName', () => {
             const report = createAdminRoom(1);
             report.oldPolicyName = undefined;
-            const result = getChatRoomSubtitle(report, policy, undefined, translateLocal, undefined, false, true);
+            const result = getChatRoomSubtitle(report, policy, undefined, translateLocal, undefined, true);
             expect(result).toBe('');
         });
 
@@ -5775,7 +5780,7 @@ describe('ReportUtils', () => {
             const report = createAdminRoom(1);
             report.policyID = policy.id;
             report.oldPolicyName = 'Archived Policy';
-            const result = getChatRoomSubtitle(report, policy, undefined, translateLocal, undefined, true, true);
+            const result = getChatRoomSubtitle(report, policyWithApprover, undefined, translateLocal, approverLookup, true);
             expect(result).toBe('Archived Policy');
         });
 
@@ -5796,6 +5801,39 @@ describe('ReportUtils', () => {
             const report = createRegularChat(1, [currentUserAccountID, CONST.ACCOUNT_ID.CONCIERGE]);
             const result = getChatRoomSubtitle(report, policy, 'some-other-report-id', translateLocal, undefined);
             expect(result).not.toBe('Your personal AI agent');
+        });
+
+        it('should say who the user own workspace chat submits to when an approver lookup is passed', () => {
+            // Given the user's own workspace chat in a workspace whose default approver has personal details
+            const report = {...createPolicyExpenseChat(1), policyID: policyWithApprover.id, isOwnPolicyExpenseChat: true};
+
+            // When its subtitle is built with a way to look the approver up
+            const result = getChatRoomSubtitle(report, policyWithApprover, undefined, translateLocal, approverLookup);
+
+            // Then it names the approver, found from the workspace's approval settings and keyed by their login
+            expect(result).toBe('Submits to Jane Approver');
+        });
+
+        it('should fall back to the policy name for the user own workspace chat when no approver lookup is passed', () => {
+            // Given the user's own workspace chat in a workspace with an approver
+            const report = {...createPolicyExpenseChat(1), policyID: policyWithApprover.id, isOwnPolicyExpenseChat: true};
+
+            // When its subtitle is built without an approver lookup, as callers that never show the approver do
+            const result = getChatRoomSubtitle(report, policyWithApprover, undefined, translateLocal, undefined);
+
+            // Then it shows the workspace name, skipping the approver lookup
+            expect(result).toBe(policyWithApprover.name);
+        });
+
+        it('should fall back to the policy name when the approver has no personal details', () => {
+            // Given the user's own workspace chat whose approver isn't in the personal details
+            const report = {...createPolicyExpenseChat(1), policyID: policyWithApprover.id, isOwnPolicyExpenseChat: true};
+
+            // When its subtitle is built with an approver lookup that can't find them
+            const result = getChatRoomSubtitle(report, policyWithApprover, undefined, translateLocal, {...approverLookup, personalDetailsByLogin: {}});
+
+            // Then it shows the workspace name, since there is no name to show for the approver
+            expect(result).toBe(policyWithApprover.name);
         });
     });
 
@@ -7525,6 +7563,107 @@ describe('ReportUtils', () => {
                 canUnholdRequest: false,
             });
         });
+
+        describe('reportActions threading', () => {
+            const HOLD_OWNER_EMAIL = 'hold.owner@vikings.net';
+            const HOLD_APPROVER_ACCOUNT_ID = 822;
+            const HOLD_APPROVER_EMAIL = 'hold.approver@vikings.net';
+            const HOLD_POLICY_ID = 'hold-threading-policy';
+            const submittedAction: ReportAction = {...createRandomReportAction(931), actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED, created: '2026-04-21 17:00:00'};
+            const forwardedAction: ReportAction = {...createRandomReportAction(932), actionName: CONST.REPORT.ACTIONS.TYPE.FORWARDED, created: '2026-04-21 17:10:00'};
+
+            /**
+             * Builds a processing expense report the current user submitted to its first approver, with the user's own expense on it.
+             * A submitter who is not an admin can hold only while the report awaits that first approver, which the forward check decides.
+             */
+            async function setUpSubmittedExpense(reportIndex: number, cachedReportActions: ReportAction[]) {
+                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[HOLD_APPROVER_ACCOUNT_ID]: {accountID: HOLD_APPROVER_ACCOUNT_ID, login: HOLD_APPROVER_EMAIL}});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${HOLD_POLICY_ID}`, {
+                    id: HOLD_POLICY_ID,
+                    type: CONST.POLICY.TYPE.TEAM,
+                    approver: HOLD_APPROVER_EMAIL,
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                    employeeList: {[HOLD_OWNER_EMAIL]: {email: HOLD_OWNER_EMAIL, submitsTo: HOLD_APPROVER_EMAIL}},
+                });
+                const report: Report = {
+                    ...createRandomReport(reportIndex, undefined),
+                    policyID: HOLD_POLICY_ID,
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                    statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                    ownerAccountID: currentUserAccountID,
+                    managerID: HOLD_APPROVER_ACCOUNT_ID,
+                };
+                const transaction = createMock<Transaction>({transactionID: `${reportIndex}-transaction`, reportID: report.reportID, comment: {}});
+                const iouAction: ReportAction = {
+                    reportActionID: `${reportIndex}-iou`,
+                    reportID: report.reportID,
+                    actorAccountID: currentUserAccountID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    created: '2026-04-21 16:50:00',
+                    message: [],
+                    originalMessage: {IOUTransactionID: transaction.transactionID, amount: 530, currency: CONST.CURRENCY.USD, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
+                };
+                await Onyx.set(
+                    `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`,
+                    Object.fromEntries([iouAction, ...cachedReportActions].map((action) => [action.reportActionID, action])),
+                );
+                return {report, transaction, iouAction};
+            }
+
+            it('should let the submitter hold when the passed report actions show no forward, even though the cached ones do', async () => {
+                // Given a report whose cached actions already hold a forward after the submit, while the caller's list stops at the submit
+                const {report, transaction, iouAction} = await setUpSubmittedExpense(933, [submittedAction, forwardedAction]);
+
+                // When the hold check gets the caller's list
+                const {canHoldRequest} = canHoldUnholdReportAction(
+                    report,
+                    iouAction,
+                    undefined,
+                    transaction,
+                    undefined,
+                    currentUserAccountID,
+                    undefined,
+                    HOLD_OWNER_EMAIL,
+                    HOLD_APPROVER_EMAIL,
+                    [iouAction, submittedAction],
+                );
+
+                // Then the submitter can hold, because the report still awaits its first approver in the list that was passed
+                expect(canHoldRequest).toBe(true);
+
+                // And a caller that leaves the list out still reads the cache, where the forward blocks the hold
+                expect(
+                    canHoldUnholdReportAction(report, iouAction, undefined, transaction, undefined, currentUserAccountID, undefined, HOLD_OWNER_EMAIL, HOLD_APPROVER_EMAIL).canHoldRequest,
+                ).toBe(false);
+            });
+
+            it('should stop the submitter from holding when the passed report actions show a forward that the cache does not have yet', async () => {
+                // Given a report whose cached actions stop at the submit, while the caller's list already holds the forward after it
+                const {report, transaction, iouAction} = await setUpSubmittedExpense(934, [submittedAction]);
+
+                // When the hold check gets the caller's list
+                const {canHoldRequest} = canHoldUnholdReportAction(
+                    report,
+                    iouAction,
+                    undefined,
+                    transaction,
+                    undefined,
+                    currentUserAccountID,
+                    undefined,
+                    HOLD_OWNER_EMAIL,
+                    HOLD_APPROVER_EMAIL,
+                    {
+                        [iouAction.reportActionID]: iouAction,
+                        [submittedAction.reportActionID]: submittedAction,
+                        [forwardedAction.reportActionID]: forwardedAction,
+                    },
+                );
+
+                // Then Hold is unavailable, because the report has moved past its first approver
+                expect(canHoldRequest).toBe(false);
+            });
+        });
     });
 
     describe('isAdminOwnerApproverOrReportOwner uses explicit currentUserAccountID', () => {
@@ -8040,7 +8179,7 @@ describe('ReportUtils', () => {
                     currentUserAccountID,
                     rules: undefined,
                     reportOwnerLogin: undefined,
-                    reportManagerLogin: undefined,
+                    reportManagerLogin: currentUserEmail,
                     policy: undefined,
                     cardList: undefined,
                 }),
@@ -8165,7 +8304,7 @@ describe('ReportUtils', () => {
                         currentUserAccountID,
                         rules: undefined,
                         reportOwnerLogin: THREADING_OWNER_EMAIL,
-                        reportManagerLogin: undefined,
+                        reportManagerLogin: THREADING_APPROVER_EMAIL,
                         policy: undefined,
                         cardList: undefined,
                     }),
@@ -8181,7 +8320,7 @@ describe('ReportUtils', () => {
                         currentUserAccountID,
                         rules: undefined,
                         reportOwnerLogin: THREADING_OTHER_MEMBER_EMAIL,
-                        reportManagerLogin: undefined,
+                        reportManagerLogin: THREADING_APPROVER_EMAIL,
                         policy: undefined,
                         cardList: undefined,
                     }),
@@ -8206,7 +8345,7 @@ describe('ReportUtils', () => {
                         currentUserAccountID,
                         rules: undefined,
                         reportOwnerLogin: THREADING_OWNER_EMAIL,
-                        reportManagerLogin: undefined,
+                        reportManagerLogin: THREADING_APPROVER_EMAIL,
                         policy: undefined,
                         cardList: undefined,
                     }),
@@ -8221,7 +8360,7 @@ describe('ReportUtils', () => {
                         currentUserAccountID,
                         rules: undefined,
                         reportOwnerLogin: THREADING_OWNER_EMAIL,
-                        reportManagerLogin: undefined,
+                        reportManagerLogin: THREADING_APPROVER_EMAIL,
                         policy: undefined,
                         cardList: undefined,
                     }),
@@ -8244,14 +8383,20 @@ describe('ReportUtils', () => {
                 const childReportActions = {[iouAction.reportActionID]: iouAction};
 
                 // When the list maps the owner to a login that submits to the approver holding the report
-                const ownerDetails = {[currentUserAccountID]: {accountID: currentUserAccountID, login: THREADING_OWNER_EMAIL}};
+                const ownerDetails = {
+                    [currentUserAccountID]: {accountID: currentUserAccountID, login: THREADING_OWNER_EMAIL},
+                    [THREADING_APPROVER_ACCOUNT_ID]: {accountID: THREADING_APPROVER_ACCOUNT_ID, login: THREADING_APPROVER_EMAIL},
+                };
                 expect(
                     canDeleteReportAction(reportPreviewAction, report.reportID, transaction, transactions, childReportActions, currentUserAccountID, undefined, ownerDetails, undefined),
                 ).toBe(true);
 
                 // Then a list mapping the owner to a member who submits elsewhere flips the answer, which proves the
                 // owner login is resolved from the list the caller passed
-                const otherDetails = {[currentUserAccountID]: {accountID: currentUserAccountID, login: THREADING_OTHER_MEMBER_EMAIL}};
+                const otherDetails = {
+                    [currentUserAccountID]: {accountID: currentUserAccountID, login: THREADING_OTHER_MEMBER_EMAIL},
+                    [THREADING_APPROVER_ACCOUNT_ID]: {accountID: THREADING_APPROVER_ACCOUNT_ID, login: THREADING_APPROVER_EMAIL},
+                };
                 expect(
                     canDeleteReportAction(reportPreviewAction, report.reportID, transaction, transactions, childReportActions, currentUserAccountID, undefined, otherDetails, undefined),
                 ).toBe(false);
@@ -18422,12 +18567,10 @@ describe('ReportUtils', () => {
             const fakePolicyTagsToDelete = Object.entries(fakePolicyTagsLists?.[fakePolicyTagListName]?.tags ?? {}).slice(1, 2);
             const fakePolicyTagListsUpdate: Record<string, Record<string, Partial<OnyxValueWithOfflineFeedback<PolicyTag>>>> = {
                 [fakePolicyTagListName]: {
-                    tags: {
-                        ...fakePolicyTagsToDelete.reduce<Record<string, Partial<OnyxValueWithOfflineFeedback<PolicyTag>>>>((acc, [tagName]) => {
-                            acc[tagName] = {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, enabled: false};
-                            return acc;
-                        }, {}),
-                    },
+                    tags: fakePolicyTagsToDelete.reduce<Record<string, Partial<OnyxValueWithOfflineFeedback<PolicyTag>>>>((acc, [tagName]) => {
+                        acc[tagName] = {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, enabled: false};
+                        return acc;
+                    }, {}),
                 },
             };
 
@@ -18517,7 +18660,7 @@ describe('ReportUtils', () => {
                 [fakeCategoryName]: {enabled: true},
             };
 
-            // Enabling categories flips requiresCategory/areCategoriesEnabled on, matching enablePolicyCategories.
+            // Categories are turned on and required in the same update, so the recompute sees them as required.
             const fakePolicyUpdate = {requiresCategory: true, areCategoriesEnabled: true};
 
             const fakePolicyID = '0';
@@ -20205,7 +20348,7 @@ describe('ReportUtils', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockReportID}`, chatReport);
 
             // When we check if the report is eligible for merge
-            const result = isMoneyRequestReportEligibleForMerge(mockReportID, true, undefined, undefined);
+            const result = isMoneyRequestReportEligibleForMerge(mockReportID, true, undefined, undefined, undefined);
 
             // Then it should return false because it's not a money request report
             expect(result).toBe(false);
@@ -20216,7 +20359,7 @@ describe('ReportUtils', () => {
             const nonExistentReportID = 'nonexistent123';
 
             // When we check if the report is eligible for merge
-            const result = isMoneyRequestReportEligibleForMerge(nonExistentReportID, true, undefined, undefined);
+            const result = isMoneyRequestReportEligibleForMerge(nonExistentReportID, true, undefined, undefined, undefined);
 
             // Then it should return false because the report doesn't exist
             expect(result).toBe(false);
@@ -20234,7 +20377,7 @@ describe('ReportUtils', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockReportID}`, iouReport);
 
             // When we check if the report is eligible for merge as a submitter
-            const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined);
+            const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined, undefined);
 
             // Then it should return true because submitters can merge processing IOU reports
             expect(result).toBe(false);
@@ -20252,7 +20395,7 @@ describe('ReportUtils', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockReportID}`, expenseReport);
 
                 // When we check if the report is eligible for merge as an admin
-                const result = isMoneyRequestReportEligibleForMerge(mockReportID, true, undefined, undefined);
+                const result = isMoneyRequestReportEligibleForMerge(mockReportID, true, undefined, undefined, undefined);
 
                 // Then it should return true because admins can merge open expense reports
                 expect(result).toBe(true);
@@ -20269,7 +20412,7 @@ describe('ReportUtils', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockReportID}`, expenseReport);
 
                 // When we check if the report is eligible for merge as an admin
-                const result = isMoneyRequestReportEligibleForMerge(mockReportID, true, undefined, undefined);
+                const result = isMoneyRequestReportEligibleForMerge(mockReportID, true, undefined, undefined, undefined);
 
                 // Then it should return true because admins can merge processing expense reports
                 expect(result).toBe(true);
@@ -20286,7 +20429,7 @@ describe('ReportUtils', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockReportID}`, expenseReport);
 
                 // When we check if the report is eligible for merge as an admin
-                const result = isMoneyRequestReportEligibleForMerge(mockReportID, true, undefined, undefined);
+                const result = isMoneyRequestReportEligibleForMerge(mockReportID, true, undefined, undefined, undefined);
 
                 // Then it should return false because approved reports are not eligible for merge
                 expect(result).toBe(false);
@@ -20306,7 +20449,7 @@ describe('ReportUtils', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockReportID}`, expenseReport);
 
                 // When we check if the report is eligible for merge as a submitter
-                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined);
+                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined, undefined);
 
                 // Then it should return true because submitters can merge open expense reports
                 expect(result).toBe(true);
@@ -20344,7 +20487,7 @@ describe('ReportUtils', () => {
                 });
 
                 // When we check if the report is eligible for merge as a submitter
-                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined);
+                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined, managerEmail);
 
                 // Then it should return true because submitters can merge processing expense reports
                 expect(result).toBe(true);
@@ -20362,7 +20505,7 @@ describe('ReportUtils', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockReportID}`, expenseReport);
 
                 // When we check if the report is eligible for merge as a submitter
-                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined);
+                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined, undefined);
 
                 // Then the result depends on the actual approval level logic in the implementation
                 expect(typeof result).toBe('boolean');
@@ -20380,7 +20523,7 @@ describe('ReportUtils', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockReportID}`, expenseReport);
 
                 // When we check if the report is eligible for merge as a non-submitter
-                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined);
+                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined, undefined);
 
                 // Then it should return false because the user is not the submitter and not an admin
                 expect(result).toBe(false);
@@ -20403,7 +20546,7 @@ describe('ReportUtils', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockReportID}`, expenseReport);
 
                 // When we check if the report is eligible for merge as a manager
-                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined);
+                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined, undefined);
 
                 // Then it should return true because managers can merge processing expense reports
                 expect(result).toBe(true);
@@ -20422,7 +20565,7 @@ describe('ReportUtils', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockReportID}`, expenseReport);
 
                 // When we check if the report is eligible for merge as a manager
-                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined);
+                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined, undefined);
 
                 // Then it should return false because managers can only merge processing expense reports, not open ones
                 expect(result).toBe(false);
@@ -20441,7 +20584,7 @@ describe('ReportUtils', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockReportID}`, expenseReport);
 
                 // When we check if the report is eligible for merge as a non-manager
-                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined);
+                const result = isMoneyRequestReportEligibleForMerge(mockReportID, false, undefined, undefined, undefined);
 
                 // Then it should return false because the user is not the manager, submitter, or admin
                 expect(result).toBe(false);
@@ -23161,6 +23304,17 @@ describe('ReportUtils', () => {
             expect(result).toBe(false);
         });
 
+        it('returns false when the source report workspace is archived', async () => {
+            // Given an open expense report on a workspace that has since been archived, so nothing new can be added to it
+            const sourceReport = await buildOpenSourceReport();
+
+            // When it's checked whether a duplicate can stay on that report
+            const result = canDuplicateExpenseIntoSourceReport(buildParams(sourceReport, {policy: {...sourcePolicy, archivedDate: '2024-01-01'}}));
+
+            // Then the duplicate falls back to the default workspace routing
+            expect(result).toBe(false);
+        });
+
         it('returns false when the member cannot create expenses on the source workspace', async () => {
             // Given an open expense report on a workspace where the current user has the approve-only role
             const sourceReport = await buildOpenSourceReport();
@@ -25721,7 +25875,7 @@ describe('ReportUtils', () => {
             };
 
             // When we call getReportPreviewMessage passing the policy explicitly
-            const result = getReportPreviewMessage(translateLocal, convertToDisplayString, {reportOrID: expenseReport, policy: groupPolicy}, formatPhoneNumber);
+            const result = getReportPreviewMessage(translateLocal, convertToDisplayString, {reportOrID: expenseReport, policy: groupPolicy, bankAccountList: undefined}, formatPhoneNumber);
 
             // Then the group-policy "approved" branch is taken based on the passed policy alone
             expect(result).toContain('approved');
@@ -25752,7 +25906,7 @@ describe('ReportUtils', () => {
             };
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, staleTransaction);
             await waitForBatchedUpdates();
-            const params = {reportOrID: iouReport, iouReportAction: iouAction, shouldConsiderScanningReceiptOrPendingRoute: true, policy: undefined};
+            const params = {reportOrID: iouReport, iouReportAction: iouAction, shouldConsiderScanningReceiptOrPendingRoute: true, policy: undefined, bankAccountList: undefined};
 
             // When we pass a fresher transaction for the action
             const result = getReportPreviewMessage(
@@ -25845,6 +25999,7 @@ describe('ReportUtils', () => {
                 stateNum: CONST.REPORT.STATE_NUM.APPROVED,
                 statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
             };
+            const settledInvoiceReport: Report = {...settledReport, reportID: '445002', type: CONST.REPORT.TYPE.INVOICE};
             const payOriginalMessage = {
                 IOUReportID: settledReport.reportID,
                 type: CONST.IOU.REPORT_ACTION_TYPE.PAY,
@@ -25869,6 +26024,7 @@ describe('ReportUtils', () => {
 
             afterEach(async () => {
                 await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[reimburserAccountID]: null});
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${settledInvoiceReport.reportID}`, null);
             });
 
             it('shows the bank account from the action accountNumber instead of the policy default', () => {
@@ -25888,6 +26044,7 @@ describe('ReportUtils', () => {
                         iouReportAction: actionWithAccountNumber,
                         originalReportAction: actionWithAccountNumber,
                         policy: settledPolicy,
+                        bankAccountList: undefined,
                     },
                     formatPhoneNumber,
                 );
@@ -25909,6 +26066,7 @@ describe('ReportUtils', () => {
                         iouReportAction: payReportAction,
                         originalReportAction: payReportAction,
                         policy: settledPolicy,
+                        bankAccountList: undefined,
                     },
                     formatPhoneNumber,
                 );
@@ -25941,6 +26099,7 @@ describe('ReportUtils', () => {
                             iouReportAction: actionNamingAccount,
                             originalReportAction: actionNamingAccount,
                             policy: settledPolicy,
+                            bankAccountList: undefined,
                         },
                         formatPhoneNumber,
                     );
@@ -25962,6 +26121,28 @@ describe('ReportUtils', () => {
                 });
             });
 
+            it('names the invoice payment account from the passed bankAccountList', async () => {
+                // Given a settled invoice paid from a personal account that the action records only by ID
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${settledInvoiceReport.reportID}`, settledInvoiceReport);
+                const invoicePayAction: ReportAction = {
+                    ...payReportAction,
+                    originalMessage: {...payOriginalMessage, IOUReportID: settledInvoiceReport.reportID, paymentType: CONST.IOU.PAYMENT_TYPE.EXPENSIFY, bankAccountID: 7890001},
+                };
+                const bankAccountList = createMock<BankAccountList>({7890001: {accountData: {accountNumber: 'XXXXXX7890'}}});
+                const englishTranslate: LocalizedTranslate = (path, ...parameters) => translate(CONST.LOCALES.EN, path, ...parameters);
+
+                // When the preview is built with the caller's bankAccountList
+                const result = getReportPreviewMessage(
+                    englishTranslate,
+                    convertToDisplayString,
+                    {bankAccountList, reportOrID: settledInvoiceReport, iouReportAction: invoicePayAction, originalReportAction: invoicePayAction, policy: settledPolicy},
+                    formatPhoneNumber,
+                );
+
+                // Then the invoice wording shows the last 4 digits of that account
+                expect(result).toMatch(/with personal account 7890$/);
+            });
+
             it('matches the localized getReportPreviewMessage output when translated to English for a report preview action', () => {
                 // Given a settled report whose preview action message says it was paid with Expensify
                 const englishTranslate: LocalizedTranslate = (path, ...parameters) => translate(CONST.LOCALES.EN, path, ...parameters);
@@ -25971,7 +26152,13 @@ describe('ReportUtils', () => {
                     originalMessage: {linkedReportID: settledReport.reportID},
                     message: [{html: 'paid with Expensify', text: 'paid with Expensify', type: CONST.REPORT.MESSAGE.TYPE.COMMENT}],
                 });
-                const params = {reportOrID: settledReport, iouReportAction: reportPreviewAction, originalReportAction: reportPreviewAction, policy: settledPolicy};
+                const params = {
+                    reportOrID: settledReport,
+                    iouReportAction: reportPreviewAction,
+                    originalReportAction: reportPreviewAction,
+                    policy: settledPolicy,
+                    bankAccountList: undefined,
+                };
 
                 // When both variants build the message
                 const storedMessage = getReportPreviewReportActionMessage(params, getCurrencyDecimalsLocal);
@@ -25990,7 +26177,13 @@ describe('ReportUtils', () => {
                     originalMessage: {linkedReportID: settledReport.reportID},
                     message: [{html: '', text: '', type: CONST.REPORT.MESSAGE.TYPE.COMMENT}],
                 });
-                const params = {reportOrID: settledReport, iouReportAction: reportPreviewAction, originalReportAction: reportPreviewAction, policy: settledPolicy};
+                const params = {
+                    reportOrID: settledReport,
+                    iouReportAction: reportPreviewAction,
+                    originalReportAction: reportPreviewAction,
+                    policy: settledPolicy,
+                    bankAccountList: undefined,
+                };
 
                 // When both variants build the message
                 const storedMessage = getReportPreviewReportActionMessage(params, getCurrencyDecimalsLocal);
@@ -26006,7 +26199,13 @@ describe('ReportUtils', () => {
                     ...payReportAction,
                     originalMessage: {...payOriginalMessage, creditedAmount: 1340, creditedCurrency: 'GBP', creditBankAccountLast4: '3335'},
                 };
-                const crossBorderParams = {reportOrID: settledReport, iouReportAction: crossBorderAction, originalReportAction: crossBorderAction, policy: settledPolicy};
+                const crossBorderParams = {
+                    reportOrID: settledReport,
+                    iouReportAction: crossBorderAction,
+                    originalReportAction: crossBorderAction,
+                    policy: settledPolicy,
+                    bankAccountList: undefined,
+                };
 
                 it('names the credited amount, falling back to the policy default for the debited account', () => {
                     // Given a converted payment that recorded the employee's account but not the account it was paid from
@@ -26034,6 +26233,7 @@ describe('ReportUtils', () => {
                             originalReportAction: payReportAction,
                             policy: settledPolicy,
                             isPreviewMessageForParentChatReport: true,
+                            bankAccountList: undefined,
                         },
                         formatPhoneNumber,
                     );
@@ -26059,7 +26259,7 @@ describe('ReportUtils', () => {
             });
 
             it('uses the injected translate function (not translateLocal) so output follows the passed locale, while getReportPreviewReportActionMessage stays English', async () => {
-                const params = {reportOrID: expenseReport, policy: undefined};
+                const params = {reportOrID: expenseReport, policy: undefined, bankAccountList: undefined};
                 const englishTranslate: LocalizedTranslate = (path, ...parameters) => translate(CONST.LOCALES.EN, path, ...parameters);
                 const spanishTranslate: LocalizedTranslate = (path, ...parameters) => translate(CONST.LOCALES.ES, path, ...parameters);
 
@@ -26096,7 +26296,12 @@ describe('ReportUtils', () => {
                 const translateWithMarker: LocalizedTranslate = (path, ...parameters) =>
                     path === 'common.hidden' ? 'HiddenParticipantMarker' : translate(CONST.LOCALES.EN, path, ...parameters);
 
-                const result = getReportPreviewMessage(translateWithMarker, convertToDisplayString, {reportOrID: iouReport, policy: undefined}, formatPhoneNumber);
+                const result = getReportPreviewMessage(
+                    translateWithMarker,
+                    convertToDisplayString,
+                    {reportOrID: iouReport, policy: undefined, bankAccountList: undefined},
+                    formatPhoneNumber,
+                );
 
                 // The manager's name resolves to the marker, proving getDisplayNameForParticipant received the injected translate
                 expect(result).toContain('HiddenParticipantMarker');
@@ -26156,6 +26361,7 @@ describe('ReportUtils', () => {
                         iouReportAction: splitAction,
                         policy: undefined,
                         linkedTransaction: splitTransaction,
+                        bankAccountList: undefined,
                     },
                     formatPhoneNumber,
                 );
@@ -26179,6 +26385,7 @@ describe('ReportUtils', () => {
                         reportOrID: groupChat,
                         iouReportAction: splitAction,
                         policy: undefined,
+                        bankAccountList: undefined,
                     },
                     formatPhoneNumber,
                 );
@@ -26209,6 +26416,7 @@ describe('ReportUtils', () => {
                         iouReportAction: trackAction,
                         policy: undefined,
                         linkedTransaction: trackTransaction,
+                        bankAccountList: undefined,
                     },
                     formatPhoneNumber,
                 );
@@ -26245,6 +26453,7 @@ describe('ReportUtils', () => {
                         iouReportAction: iouAction,
                         shouldConsiderScanningReceiptOrPendingRoute: true,
                         policy: undefined,
+                        bankAccountList: undefined,
                     },
                     formatPhoneNumber,
                 );
@@ -26270,7 +26479,9 @@ describe('ReportUtils', () => {
                 const result = getReportPreviewReportActionMessage({reportOrID: report}, getCurrencyDecimalsLocal);
 
                 // The hardcoded English string must match the en.ts translation produced by the localized function
-                expect(result).toBe(getReportPreviewMessage(englishTranslate, convertToDisplayString, {reportOrID: report, policy: undefined}, formatPhoneNumber));
+                expect(result).toBe(
+                    getReportPreviewMessage(englishTranslate, convertToDisplayString, {reportOrID: report, policy: undefined, bankAccountList: undefined}, formatPhoneNumber),
+                );
                 expect(result).toContain('owes');
             });
 
@@ -26320,7 +26531,9 @@ describe('ReportUtils', () => {
                 const result = getReportPreviewReportActionMessage({reportOrID: report}, getCurrencyDecimalsLocal);
 
                 // The hardcoded English string must match the en.ts translation produced by the localized function
-                expect(result).toBe(getReportPreviewMessage(englishTranslate, convertToDisplayString, {reportOrID: report, policy: undefined}, formatPhoneNumber));
+                expect(result).toBe(
+                    getReportPreviewMessage(englishTranslate, convertToDisplayString, {reportOrID: report, policy: undefined, bankAccountList: undefined}, formatPhoneNumber),
+                );
                 expect(result).toContain('spent');
             });
         });
@@ -26989,10 +27202,10 @@ describe('ReportUtils', () => {
             };
 
             // When the owner login routes to the approver holding the report, it is still awaiting its first level, so hold is allowed
-            expect(canModifyHoldStatus(report, iouAction, currentUserAccountID, false, undefined, THREADING_SUBMITTER_TO_MANAGER, undefined)).toBe(true);
+            expect(canModifyHoldStatus(report, iouAction, currentUserAccountID, false, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_MANAGER_LOGIN)).toBe(true);
 
             // Then a login that submits elsewhere flips the answer, which proves canModifyHoldStatus reads the parameter
-            expect(canModifyHoldStatus(report, iouAction, currentUserAccountID, false, undefined, THREADING_SUBMITTER_ELSEWHERE, undefined)).toBe(false);
+            expect(canModifyHoldStatus(report, iouAction, currentUserAccountID, false, undefined, THREADING_SUBMITTER_ELSEWHERE, THREADING_MANAGER_LOGIN)).toBe(false);
         });
 
         it('should carry the reportOwnerLogin through isReportFieldDisabledForUser', () => {
@@ -33341,67 +33554,67 @@ describe('ReportUtils', () => {
         });
 
         it('returns false for an empty selection', () => {
-            expect(canMergeReports([], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         it('returns false when only 1 report is selected', () => {
-            expect(canMergeReports([makeOpenReport()], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([makeOpenReport()], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         it('returns false when currentUserAccountID is 0 (falsy)', () => {
-            expect(canMergeReports([makeOpenReport(), makeOpenReport()], 0, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([makeOpenReport(), makeOpenReport()], 0, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         // Same ownerAccountID (cross-account not supported)
         it('returns false when reports have different ownerAccountIDs', () => {
             const r1 = makeOpenReport({ownerAccountID: OWNER_ID});
             const r2 = makeOpenReport({ownerAccountID: OWNER_ID + 1});
-            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         it('returns false when the first report has no ownerAccountID', () => {
             const r1 = makeOpenReport({ownerAccountID: undefined});
             const r2 = makeOpenReport({ownerAccountID: OWNER_ID});
-            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         // Same policyID (cross-workspace not supported)
         it('returns false when reports belong to different workspaces', () => {
             const r1 = makeOpenReport({policyID: 'p1'});
             const r2 = makeOpenReport({policyID: 'p2'});
-            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         it('returns false when the first report has no policyID', () => {
             const r1 = makeOpenReport({policyID: undefined});
             const r2 = makeOpenReport({policyID: POLICY_ID});
-            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         // Same workflow state
         it('returns false when mixing Open and Processing reports', () => {
             const open = makeOpenReport();
             const processing = makeProcessingReport();
-            expect(canMergeReports([open, processing], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([open, processing], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         it('returns false when stateNum matches but statusNum differs', () => {
             const r1 = makeOpenReport({stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN});
             const r2 = makeOpenReport({stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.CLOSED});
-            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         // Same managerID for Processing reports
         it('returns false when Processing reports have different managerIDs', () => {
             const r1 = makeProcessingReport({managerID: MANAGER_ID});
             const r2 = makeProcessingReport({managerID: MANAGER_ID + 99});
-            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         it('returns false when a Processing report has no managerID', () => {
             const r1 = makeProcessingReport({managerID: MANAGER_ID});
             const r2 = makeProcessingReport({managerID: undefined});
-            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         /**
@@ -33413,7 +33626,7 @@ describe('ReportUtils', () => {
             const r1 = makeOpenReport({managerID: undefined});
             const r2 = makeOpenReport({managerID: 999});
 
-            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(true);
+            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(true);
         });
 
         // Terminal states (settled / approved / closed)
@@ -33424,7 +33637,7 @@ describe('ReportUtils', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
                 isWaitingOnBankAccount: false,
             } as Report;
-            expect(canMergeReports([makeOpenReport(), settled], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([makeOpenReport(), settled], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         it('returns false when a report is approved', () => {
@@ -33433,13 +33646,13 @@ describe('ReportUtils', () => {
                 stateNum: CONST.REPORT.STATE_NUM.APPROVED,
                 statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
             } as Report;
-            expect(canMergeReports([makeOpenReport(), approved], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([makeOpenReport(), approved], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         it('returns true when all reports are approved and the current user is an admin', () => {
             const approved = makeApprovedReport();
             const approved2 = makeApprovedReport();
-            expect(canMergeReports([approved, approved2], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(true);
+            expect(canMergeReports([approved, approved2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(true);
         });
 
         it('returns true when editable report field values match', () => {
@@ -33485,7 +33698,7 @@ describe('ReportUtils', () => {
             // Then the merge is blocked so the source report field value cannot be lost.
             expect(result).toBe(false);
             // Eligibility stays independent so the bulk menu can open the RHP and show the mismatch.
-            expect(canMergeReports([approved, approved2], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(true);
+            expect(canMergeReports([approved, approved2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(true);
         });
 
         it.each([
@@ -33654,7 +33867,7 @@ describe('ReportUtils', () => {
             const approved2 = makeApprovedReport({managerID: MANAGER_ID + 1});
 
             // When an admin checks whether they can merge the reports.
-            const result = canMergeReports([approved, approved2], USER_ID, undefined, undefined, undefined, adminPolicy);
+            const result = canMergeReports([approved, approved2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy);
 
             // Then the reports are rejected because the v1 same-manager rule must still apply.
             expect(result).toBe(false);
@@ -33666,8 +33879,8 @@ describe('ReportUtils', () => {
             const waitingReport = makeApprovedReport({[flag]: true});
 
             // When an admin checks both a mixed selection and two reports waiting for payment.
-            const mixedResult = canMergeReports([approved, waitingReport], USER_ID, undefined, undefined, undefined, adminPolicy);
-            const allWaitingResult = canMergeReports([waitingReport, makeApprovedReport({[flag]: true})], USER_ID, undefined, undefined, undefined, adminPolicy);
+            const mixedResult = canMergeReports([approved, waitingReport], USER_ID, undefined, undefined, undefined, undefined, adminPolicy);
+            const allWaitingResult = canMergeReports([waitingReport, makeApprovedReport({[flag]: true})], USER_ID, undefined, undefined, undefined, undefined, adminPolicy);
 
             // Then neither selection can delete reports tied to an active reimbursement.
             expect(mixedResult).toBe(false);
@@ -33683,7 +33896,7 @@ describe('ReportUtils', () => {
             const reports = [makeApprovedReport(paid), makeApprovedReport(paid)];
 
             // When eligibility reaches the paid-state check rather than failing the same-state rule.
-            const result = canMergeReports(reports, USER_ID, undefined, undefined, undefined, adminPolicy);
+            const result = canMergeReports(reports, USER_ID, undefined, undefined, undefined, undefined, adminPolicy);
 
             // Then paid reports stay outside the merge scope.
             expect(result).toBe(false);
@@ -33693,13 +33906,13 @@ describe('ReportUtils', () => {
             await waitForBatchedUpdates();
             const approved = makeApprovedReport();
             const approved2 = makeApprovedReport();
-            expect(canMergeReports([approved, approved2], USER_ID, undefined, undefined, undefined, memberPolicy)).toBe(false);
+            expect(canMergeReports([approved, approved2], USER_ID, undefined, undefined, undefined, undefined, memberPolicy)).toBe(false);
         });
 
         it('returns false when approved and processing reports are mixed', () => {
             const approved = makeApprovedReport();
             const processing = makeProcessingReport();
-            expect(canMergeReports([approved, processing], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([approved, processing], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         it('returns false when a report is closed', () => {
@@ -33707,14 +33920,14 @@ describe('ReportUtils', () => {
                 ...makeOpenReport(),
                 statusNum: CONST.REPORT.STATUS_NUM.CLOSED,
             } as Report;
-            expect(canMergeReports([makeOpenReport(), closed], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([makeOpenReport(), closed], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         // The user must be able to write to each report
         it('returns false when the current user is not able to write to each report', () => {
             const r1 = makeOpenReport({permissions: [CONST.REPORT.PERMISSIONS.READ]});
             const r2 = makeOpenReport();
-            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(false);
+            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
 
         // The user must be the report owner, a workspace admin, or the current approver.
@@ -33726,7 +33939,7 @@ describe('ReportUtils', () => {
             const r2 = makeOpenReport();
 
             // When a stranger who is neither the owner, the workspace admin, nor the approver tries to merge them
-            const result = canMergeReports([r1, r2], STRANGER_ID, undefined, undefined, undefined, memberPolicy);
+            const result = canMergeReports([r1, r2], STRANGER_ID, undefined, undefined, undefined, undefined, memberPolicy);
 
             // Then the merge is rejected, because allowing it would let an unrelated user rewrite someone else's reports
             expect(result).toBe(false);
@@ -33739,8 +33952,8 @@ describe('ReportUtils', () => {
             const r2 = makeOpenReport();
 
             // When the merge is attempted as the workspace admin, and again as a plain member who owns the reports
-            const asAdmin = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, adminPolicy);
-            const asMember = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, memberPolicy);
+            const asAdmin = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy);
+            const asMember = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, memberPolicy);
 
             // Then both are allowed, because an Open report is editable by its owner regardless of workspace role
             expect(asAdmin).toBe(true);
@@ -33753,8 +33966,8 @@ describe('ReportUtils', () => {
             const r2 = makeProcessingReport();
 
             // When the merge is attempted as the workspace admin, and again as a plain member who owns the reports
-            const asAdmin = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, adminPolicy);
-            const asMember = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, memberPolicy);
+            const asAdmin = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy);
+            const asMember = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, memberPolicy);
 
             // Then only the admin may merge: a submitter loses edit rights once the report is awaiting approval,
             // so letting them merge would let them alter a report that is already in an approver's queue
@@ -33770,7 +33983,7 @@ describe('ReportUtils', () => {
             // When the approver merges them while holding only a member role, so eligibility can be granted
             // by the approver branch alone. An admin policy would short-circuit before the manager is checked
             // and the test would still pass even if that check regressed.
-            const result = canMergeReports([r1, r2], MANAGER_ID, undefined, undefined, undefined, memberPolicy);
+            const result = canMergeReports([r1, r2], MANAGER_ID, undefined, undefined, undefined, undefined, memberPolicy);
 
             // Then the merge is allowed, because the approver owns the decision on reports sitting in their queue
             expect(result).toBe(true);
@@ -33778,7 +33991,7 @@ describe('ReportUtils', () => {
 
         it('returns true for three or more valid Open reports', () => {
             const reports = [makeOpenReport(), makeOpenReport(), makeOpenReport()];
-            expect(canMergeReports(reports, USER_ID, undefined, undefined, undefined, adminPolicy)).toBe(true);
+            expect(canMergeReports(reports, USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(true);
         });
 
         it('returns true for two valid Open reports when reportNameValuePairs is provided', () => {
@@ -33787,7 +34000,7 @@ describe('ReportUtils', () => {
             const reportNameValuePairs: OnyxCollection<ReportNameValuePairs> = {
                 [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${r1.reportID}`]: {},
             };
-            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, reportNameValuePairs, adminPolicy)).toBe(true);
+            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, reportNameValuePairs, adminPolicy)).toBe(true);
         });
 
         it('returns false when a report is not writable even when reportNameValuePairs is provided', () => {
@@ -33796,7 +34009,7 @@ describe('ReportUtils', () => {
             const reportNameValuePairs: OnyxCollection<ReportNameValuePairs> = {
                 [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${r1.reportID}`]: {},
             };
-            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, reportNameValuePairs, adminPolicy)).toBe(false);
+            expect(canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, reportNameValuePairs, adminPolicy)).toBe(false);
         });
 
         /**
@@ -33819,7 +34032,7 @@ describe('ReportUtils', () => {
                 const r2 = makeProcessingReport();
 
                 // When the caller passes a policy on which that same user is only a member
-                const result = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, memberPolicy);
+                const result = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, memberPolicy);
 
                 // Then the passed policy wins and the merge is rejected, so the cache can never widen a user's rights
                 expect(result).toBe(false);
@@ -33833,7 +34046,7 @@ describe('ReportUtils', () => {
                 const r2 = makeProcessingReport();
 
                 // When the caller passes the policy on which that user really is an admin
-                const result = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, adminPolicy);
+                const result = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, adminPolicy);
 
                 // Then the merge is allowed, so a stale cache can never strip rights the caller's data grants
                 expect(result).toBe(true);
@@ -33845,7 +34058,7 @@ describe('ReportUtils', () => {
                 const r2 = makeProcessingReport();
 
                 // When the merge is attempted with no policy available to the caller
-                const result = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined);
+                const result = canMergeReports([r1, r2], USER_ID, undefined, undefined, undefined, undefined, undefined);
 
                 // Then it is rejected, because admin-only merges must not be granted on the basis of absent data
                 expect(result).toBe(false);
@@ -34732,6 +34945,69 @@ describe('hasOutstandingChildRequest', () => {
         // "does the chat have any OTHER outstanding children")
         // Then no other child remains, so there is no outstanding child request
         expect(hasOutstandingChildRequest(invoiceChatReport, invoiceReportID, currentUserEmail, currentUserAccountID, undefined, undefined, false)).toBe(false);
+    });
+});
+
+describe('getLatestStandingApprovalAction', () => {
+    const buildAction = (actionName: ReportAction['actionName'], created: string) => createMock<ReportAction>({actionName, created});
+
+    it('returns the latest approval that no reset undid', () => {
+        // Given a report that was submitted and then approved
+        const approvedAction = buildAction(CONST.REPORT.ACTIONS.TYPE.APPROVED, '2026-10-14 11:00:00.000');
+        const reportActions = [buildAction(CONST.REPORT.ACTIONS.TYPE.SUBMITTED, '2026-10-14 10:00:00.000'), approvedAction];
+
+        // When looking for the approval that still stands
+        // Then it is that approval, because nothing reset it
+        expect(getLatestStandingApprovalAction(reportActions)).toBe(approvedAction);
+    });
+
+    it('returns a close the same way as an approval', () => {
+        // Given a report that was submitted and closed in one step
+        const closedAction = buildAction(CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED, '2026-10-14 10:00:00.000');
+
+        // When looking for the approval that still stands
+        // Then it is the close, because a closed report needs no further approval
+        expect(getLatestStandingApprovalAction([closedAction])).toBe(closedAction);
+    });
+
+    it('returns undefined once an approval reset follows the approval', () => {
+        // Given a report that was approved and then unapproved
+        const reportActions = [
+            buildAction(CONST.REPORT.ACTIONS.TYPE.SUBMITTED, '2026-10-14 10:00:00.000'),
+            buildAction(CONST.REPORT.ACTIONS.TYPE.APPROVED, '2026-10-14 11:00:00.000'),
+            buildAction(CONST.REPORT.ACTIONS.TYPE.UNAPPROVED, '2026-10-14 12:00:00.000'),
+        ];
+
+        // When looking for the approval that still stands
+        // Then there is none, because unapproving the report undid the approval
+        expect(getLatestStandingApprovalAction(reportActions)).toBeUndefined();
+    });
+
+    it('skips an approval the server rejected', () => {
+        // Given a report whose only approval failed to save
+        const failedApprovalAction = createMock<ReportAction>({
+            actionName: CONST.REPORT.ACTIONS.TYPE.APPROVED,
+            created: '2026-10-14 11:00:00.000',
+            errors: {approveFailed: 'Approval failed'},
+        });
+
+        // When looking for the approval that still stands
+        // Then there is none, because the server never saved that approval
+        expect(getLatestStandingApprovalAction([failedApprovalAction])).toBeUndefined();
+    });
+
+    it('keeps a close when the reopen after it failed', () => {
+        // Given a closed report whose reopen failed to save
+        const closedAction = buildAction(CONST.REPORT.ACTIONS.TYPE.CLOSED, '2026-10-14 11:00:00.000');
+        const failedReopenAction = createMock<ReportAction>({
+            actionName: CONST.REPORT.ACTIONS.TYPE.REOPENED,
+            created: '2026-10-14 12:00:00.000',
+            errors: {reopenFailed: 'Reopen failed'},
+        });
+
+        // When looking for the approval that still stands
+        // Then it is the close, because the server never saved the reopen that would have undone it
+        expect(getLatestStandingApprovalAction([closedAction, failedReopenAction])).toBe(closedAction);
     });
 });
 

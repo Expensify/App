@@ -75,6 +75,8 @@
         }
         :focus-visible:not([data-programmatic-focus="true"])[data-inner-box-shadow-element="true"]{
             overflow: hidden;
+            /* See `overflowClip` */
+            overflow: clip;
         }
         :focus-visible:not([data-programmatic-focus="true"])[data-inner-box-shadow-element="true"]::before {
             content: '';

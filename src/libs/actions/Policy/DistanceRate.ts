@@ -1,3 +1,5 @@
+import type PolicyData from '@hooks/usePolicyData/types';
+
 import * as API from '@libs/API';
 import type {
     AddOfficeLocationParams,
@@ -23,8 +25,12 @@ import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import * as ErrorUtils from '@libs/ErrorUtils';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import {generateHexadecimalValue} from '@libs/NumberUtils';
-import {buildOnyxDataForGovernmentRateAutoUpdate, buildOnyxDataForPolicyDistanceRateUpdates} from '@libs/PolicyDistanceRatesUtils';
-import {goBackWhenEnableFeature, removePendingFieldsFromCustomUnit} from '@libs/PolicyUtils';
+import {buildOnyxDataForGovernmentRateAutoUpdate, buildOnyxDataForPolicyDistanceRateUpdates, shouldAddUKFuelVATTaxRate} from '@libs/PolicyDistanceRatesUtils';
+import {getDistanceRateCustomUnit, goBackWhenEnableFeature, isPolicyTaxEnabled, isTaxTrackingEnabled, removePendingFieldsFromCustomUnit} from '@libs/PolicyUtils';
+
+import type {OnboardingTaskCompletionOnyxData} from '@userActions/Task';
+import {withReviewWorkspaceSettingsTaskData} from '@userActions/Task';
+import {createPolicyTax, getNextTaxCode} from '@userActions/TaxRate';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -38,6 +44,8 @@ import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-nat
 import type {ValueOf} from 'type-fest';
 
 import Onyx from 'react-native-onyx';
+
+import {enableDistanceRequestTax, enablePolicyTaxes} from './Policy';
 
 /**
  * Takes array of customUnitRates and removes pendingFields and errorFields from each rate - we don't want to send those via API
@@ -143,7 +151,7 @@ function enablePolicyDistanceRates(policyID: string, enabled: boolean, customUni
     }
 }
 
-function createPolicyDistanceRate(policyID: string, customUnitID: string, customUnitRate: Rate) {
+function createPolicyDistanceRate(policyID: string, customUnitID: string, customUnitRate: Rate, reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {}) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -203,9 +211,10 @@ function createPolicyDistanceRate(policyID: string, customUnitID: string, custom
         policyID,
         customUnitID,
         customUnitRate: JSON.stringify(customUnitRate),
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.CREATE_POLICY_DISTANCE_RATE, params, {optimisticData, successData, failureData});
+    API.write(WRITE_COMMANDS.CREATE_POLICY_DISTANCE_RATE, params, withReviewWorkspaceSettingsTaskData({optimisticData, successData, failureData}, reviewWorkspaceSettingsTaskData));
 }
 
 function clearCreateDistanceRateItemAndError(policyID: string, customUnitID: string, customUnitRateIDToClear: string) {
@@ -258,7 +267,13 @@ function clearPolicyDistanceRateErrorFields(policyID: string, customUnitID: stri
     });
 }
 
-function setPolicyDistanceRatesUnit(policyID: string, currentCustomUnit: CustomUnit, newCustomUnit: CustomUnit, previousCommuterExclusions?: CommuterExclusions) {
+function setPolicyDistanceRatesUnit(
+    policyID: string,
+    currentCustomUnit: CustomUnit,
+    newCustomUnit: CustomUnit,
+    previousCommuterExclusions?: CommuterExclusions,
+    reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
+) {
     const newDistanceUnit = newCustomUnit.attributes?.unit;
     const shouldUpdateCommuterExclusionUnit =
         previousCommuterExclusions?.method === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE && typeof previousCommuterExclusions.fixedDistance === 'number' && !!newDistanceUnit;
@@ -330,57 +345,73 @@ function setPolicyDistanceRatesUnit(policyID: string, currentCustomUnit: CustomU
     const params: SetPolicyDistanceRatesUnitParams = {
         policyID,
         customUnit: JSON.stringify(removePendingFieldsFromCustomUnit(newCustomUnit)),
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.SET_POLICY_DISTANCE_RATES_UNIT, params, {optimisticData, successData, failureData});
+    API.write(WRITE_COMMANDS.SET_POLICY_DISTANCE_RATES_UNIT, params, withReviewWorkspaceSettingsTaskData({optimisticData, successData, failureData}, reviewWorkspaceSettingsTaskData));
 }
 
-function updatePolicyDistanceRateValue(policyID: string, customUnit: CustomUnit, customUnitRates: Rate[]) {
+function updatePolicyDistanceRateValue(policyID: string, customUnit: CustomUnit, customUnitRates: Rate[], reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {}) {
     const {optimisticData, successData, failureData} = buildOnyxDataForPolicyDistanceRateUpdates(policyID, customUnit, customUnitRates, 'rate');
 
     const params: UpdatePolicyDistanceRateValueParams = {
         policyID,
         customUnitID: customUnit.customUnitID,
         customUnitRateArray: JSON.stringify(prepareCustomUnitRatesArray(customUnitRates)),
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.UPDATE_POLICY_DISTANCE_RATE_VALUE, params, {optimisticData, successData, failureData});
+    API.write(WRITE_COMMANDS.UPDATE_POLICY_DISTANCE_RATE_VALUE, params, withReviewWorkspaceSettingsTaskData({optimisticData, successData, failureData}, reviewWorkspaceSettingsTaskData));
 }
 
-function updatePolicyDistanceRateName(policyID: string, customUnit: CustomUnit, customUnitRates: Rate[]) {
+function updatePolicyDistanceRateName(policyID: string, customUnit: CustomUnit, customUnitRates: Rate[], reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {}) {
     const {optimisticData, successData, failureData} = buildOnyxDataForPolicyDistanceRateUpdates(policyID, customUnit, customUnitRates, 'name');
 
     const params: UpdatePolicyDistanceRateValueParams = {
         policyID,
         customUnitID: customUnit.customUnitID,
         customUnitRateArray: JSON.stringify(prepareCustomUnitRatesArray(customUnitRates)),
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.UPDATE_POLICY_DISTANCE_RATE_NAME, params, {optimisticData, successData, failureData});
+    API.write(WRITE_COMMANDS.UPDATE_POLICY_DISTANCE_RATE_NAME, params, withReviewWorkspaceSettingsTaskData({optimisticData, successData, failureData}, reviewWorkspaceSettingsTaskData));
 }
 
-function updatePolicyDistanceRate(policyID: string, customUnit: CustomUnit, rateToUpdate: Rate, fieldName: keyof Pick<Rate, 'startDate' | 'endDate'>) {
+function updatePolicyDistanceRate(
+    policyID: string,
+    customUnit: CustomUnit,
+    rateToUpdate: Rate,
+    fieldName: keyof Pick<Rate, 'startDate' | 'endDate'>,
+    reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
+) {
     const {optimisticData, successData, failureData} = buildOnyxDataForPolicyDistanceRateUpdates(policyID, customUnit, [rateToUpdate], fieldName);
 
     const params: UpdatePolicyDistanceRateParams = {
         policyID,
         customUnitID: customUnit.customUnitID,
         customUnitRateArray: JSON.stringify(prepareCustomUnitRatesArray([rateToUpdate])),
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.UPDATE_POLICY_DISTANCE_RATE, params, {optimisticData, successData, failureData});
+    API.write(WRITE_COMMANDS.UPDATE_POLICY_DISTANCE_RATE, params, withReviewWorkspaceSettingsTaskData({optimisticData, successData, failureData}, reviewWorkspaceSettingsTaskData));
 }
 
-function setPolicyDistanceRatesEnabled(policyID: string, customUnit: CustomUnit, customUnitRates: Rate[]) {
+function setPolicyDistanceRatesEnabled(policyID: string, customUnit: CustomUnit, customUnitRates: Rate[], reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {}) {
     const currentRates = customUnit.rates;
     const optimisticRates: Record<string, NullishDeep<Rate>> = {};
     const successRates: Record<string, NullishDeep<Rate>> = {};
     const failureRates: Record<string, NullishDeep<Rate>> = {};
-    const rateIDs = new Set(customUnitRates.map((rate) => rate.customUnitRateID));
+    const ratesByID = new Map<string, Rate>();
+    for (const rate of customUnitRates) {
+        // Keep the first match, as the previous array lookup did for duplicate IDs.
+        if (!ratesByID.has(rate.customUnitRateID)) {
+            ratesByID.set(rate.customUnitRateID, rate);
+        }
+    }
 
     for (const rateID of Object.keys(currentRates)) {
-        if (rateIDs.has(rateID)) {
-            const foundRate = customUnitRates.find((rate) => rate.customUnitRateID === rateID);
+        const foundRate = ratesByID.get(rateID);
+        if (foundRate) {
             optimisticRates[rateID] = {...foundRate, pendingFields: {enabled: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}};
             successRates[rateID] = {...foundRate, pendingFields: {enabled: null}};
             failureRates[rateID] = {
@@ -437,9 +468,10 @@ function setPolicyDistanceRatesEnabled(policyID: string, customUnit: CustomUnit,
         policyID,
         customUnitID: customUnit.customUnitID,
         customUnitRateArray: JSON.stringify(prepareCustomUnitRatesArray(customUnitRates)),
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.SET_POLICY_DISTANCE_RATES_ENABLED, params, onyxData);
+    API.write(WRITE_COMMANDS.SET_POLICY_DISTANCE_RATES_ENABLED, params, withReviewWorkspaceSettingsTaskData(onyxData, reviewWorkspaceSettingsTaskData));
 }
 
 function deletePolicyDistanceRates(
@@ -448,6 +480,7 @@ function deletePolicyDistanceRates(
     rateIDsToDelete: string[],
     transactionIDsAffected: string[],
     transactionViolations: OnyxCollection<TransactionViolation[]>,
+    reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
 ) {
     const currentRates = customUnit.rates;
     const optimisticRates: Record<string, Partial<Rate>> = {};
@@ -529,33 +562,36 @@ function deletePolicyDistanceRates(
         policyID,
         customUnitID: customUnit.customUnitID,
         customUnitRateID: rateIDsToDelete,
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.DELETE_POLICY_DISTANCE_RATES, params, {optimisticData, failureData});
+    API.write(WRITE_COMMANDS.DELETE_POLICY_DISTANCE_RATES, params, withReviewWorkspaceSettingsTaskData({optimisticData, failureData}, reviewWorkspaceSettingsTaskData));
 }
 
-function updateDistanceTaxClaimableValue(policyID: string, customUnit: CustomUnit, customUnitRates: Rate[]) {
+function updateDistanceTaxClaimableValue(policyID: string, customUnit: CustomUnit, customUnitRates: Rate[], reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {}) {
     const {optimisticData, successData, failureData} = buildOnyxDataForPolicyDistanceRateUpdates(policyID, customUnit, customUnitRates, 'taxClaimablePercentage');
 
     const params: UpdatePolicyDistanceRateValueParams = {
         policyID,
         customUnitID: customUnit.customUnitID,
         customUnitRateArray: JSON.stringify(prepareCustomUnitRatesArray(customUnitRates)),
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.UPDATE_DISTANCE_TAX_CLAIMABLE_VALUE, params, {optimisticData, successData, failureData});
+    API.write(WRITE_COMMANDS.UPDATE_DISTANCE_TAX_CLAIMABLE_VALUE, params, withReviewWorkspaceSettingsTaskData({optimisticData, successData, failureData}, reviewWorkspaceSettingsTaskData));
 }
 
-function updateDistanceTaxRate(policyID: string, customUnit: CustomUnit, customUnitRates: Rate[]) {
+function updateDistanceTaxRate(policyID: string, customUnit: CustomUnit, customUnitRates: Rate[], reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {}) {
     const {optimisticData, successData, failureData} = buildOnyxDataForPolicyDistanceRateUpdates(policyID, customUnit, customUnitRates, 'taxRateExternalID');
 
     const params: UpdatePolicyDistanceRateValueParams = {
         policyID,
         customUnitID: customUnit.customUnitID,
         customUnitRateArray: JSON.stringify(prepareCustomUnitRatesArray(customUnitRates)),
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
 
-    API.write(WRITE_COMMANDS.UPDATE_POLICY_DISTANCE_TAX_RATE_VALUE, params, {optimisticData, successData, failureData});
+    API.write(WRITE_COMMANDS.UPDATE_POLICY_DISTANCE_TAX_RATE_VALUE, params, withReviewWorkspaceSettingsTaskData({optimisticData, successData, failureData}, reviewWorkspaceSettingsTaskData));
 }
 
 /**
@@ -1175,6 +1211,48 @@ function setWorkspaceDistanceAutoUpdate(policy: Policy, shouldAutoUpdateGovernme
     API.write(WRITE_COMMANDS.SET_WORKSPACE_DISTANCE_AUTO_UPDATE, parameters, onyxData);
 }
 
+type SetUKFuelVATReclaimOptions = {
+    isVendorMatchingBetaEnabled: boolean | undefined;
+    governmentMileageRates: GovernmentMileageRate[] | undefined;
+    policyData: PolicyData | undefined;
+};
+
+/**
+ * Turns on taxes, adds Standard VAT (20%) and sets distance Track tax as reclaiming VAT on fuel needs.
+ * Returns the policy as it will be once Track tax is set, because copying a government rate reads it to choose between the fuel bands and the single rate.
+ */
+function setUKFuelVATReclaim(
+    policy: Policy,
+    isReclaimVATOn: boolean,
+    isGovernmentRate: boolean,
+    {isVendorMatchingBetaEnabled, governmentMileageRates, policyData}: SetUKFuelVATReclaimOptions,
+): Policy {
+    const customUnit = getDistanceRateCustomUnit(policy);
+    const customUnitID = customUnit?.customUnitID;
+    if (!customUnit?.attributes || !customUnitID) {
+        return policy;
+    }
+
+    const isTaxEnabled = isPolicyTaxEnabled(policy);
+    if (isReclaimVATOn && !isTaxEnabled) {
+        enablePolicyTaxes(policy.id, true, isVendorMatchingBetaEnabled, {policy, governmentMileageRates, policyData}, false);
+    }
+    if (shouldAddUKFuelVATTaxRate(policy, isReclaimVATOn, isGovernmentRate)) {
+        createPolicyTax(policy.id, {
+            name: CONST.CUSTOM_UNITS.UK_FUEL_VAT_TAX_RATE_NAME,
+            value: `${CONST.CUSTOM_UNITS.UK_FUEL_VAT_PERCENTAGE}%`,
+            code: getNextTaxCode(CONST.CUSTOM_UNITS.UK_FUEL_VAT_TAX_RATE_NAME, policy.taxRates?.taxes),
+        });
+    }
+
+    const policyWithTax: Policy = {...policy, tax: {...policy.tax, trackingEnabled: isTaxEnabled || isReclaimVATOn}};
+    const attributes = {...customUnit.attributes, taxEnabled: isReclaimVATOn};
+    if (isReclaimVATOn !== isTaxTrackingEnabled(true, policy, true)) {
+        enableDistanceRequestTax(policyWithTax, customUnit.name, customUnitID, attributes, customUnit.attributes, governmentMileageRates);
+    }
+    return {...policyWithTax, customUnits: {...policy.customUnits, [customUnitID]: {...customUnit, attributes}}};
+}
+
 function clearWorkspaceDistanceAutoUpdateErrors(policyID: string) {
     Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
         errorFields: {shouldAutoUpdateGovernmentDistanceRates: null},
@@ -1191,6 +1269,7 @@ function clearPolicyCommuterExclusionsErrors(policyID: string) {
 
 export {
     enablePolicyDistanceRates,
+    setUKFuelVATReclaim,
     openPolicyDistanceRatesPage,
     createPolicyDistanceRate,
     clearCreateDistanceRateItemAndError,
