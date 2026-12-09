@@ -70,11 +70,19 @@ function WiseQuotePaymentSummary({reportID, searchReport, isPayingUnheldOnly, is
                 rows={amounts && !quoteErrors ? getWisePaymentSummaryRows({report, amounts, isPayingUnheldOnly, translate, convertToDisplayString}) : []}
                 errors={quoteErrors}
             >
-                {!!floatingRateCurrency && <Text style={styles.textLabelSupporting}>{translate('iou.wisePaymentSummary.floatingRateNote', {currency: floatingRateCurrency})}</Text>}
+                {!!floatingRateCurrency && (
+                    <Text
+                        variant="micro"
+                        style={styles.textSupporting}
+                    >
+                        {translate('iou.wisePaymentSummary.floatingRateNote', {currency: floatingRateCurrency})}
+                    </Text>
+                )}
                 {notices.map((notice) => (
                     <Text
                         key={notice.text}
-                        style={styles.textLabelSupporting}
+                        variant="micro"
+                        style={styles.textSupporting}
                     >
                         {notice.text}
                         {!!notice.link && (
@@ -82,7 +90,7 @@ function WiseQuotePaymentSummary({reportID, searchReport, isPayingUnheldOnly, is
                                 {' '}
                                 <TextLink
                                     href={notice.link}
-                                    style={styles.label}
+                                    variant="micro"
                                     sentryLabel={CONST.SENTRY_LABEL.WISE_PAYMENT_SUMMARY.NOTICE_LINK}
                                 >
                                     {learnMoreText}
@@ -96,9 +104,9 @@ function WiseQuotePaymentSummary({reportID, searchReport, isPayingUnheldOnly, is
     }
 
     return (
-        <View>
+        <View style={styles.flexGrow1}>
             <View
-                style={styles.opacity0}
+                style={[styles.flexGrow1, styles.opacity0]}
                 aria-hidden
             >
                 <WisePaymentSummary
