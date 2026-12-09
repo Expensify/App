@@ -219,7 +219,9 @@ describe('OnboardingPersonalDetails Page', () => {
     });
 
     it('should create a Submit workspace when submitting form with EMPLOYER and public domain', async () => {
-        jest.spyOn(Navigation, 'dismissModal').mockImplementation(({afterTransition} = {}) => afterTransition?.());
+        jest.spyOn(Navigation, 'dismissModal').mockImplementation(({afterTransition} = {}) => {
+            afterTransition?.();
+        });
         jest.spyOn(Navigation, 'setNavigationActionToMicrotaskQueue').mockImplementation((callback: () => void) => callback());
 
         await TestHelper.signInWithTestUser();
@@ -340,7 +342,9 @@ describe('OnboardingPersonalDetails Page', () => {
     });
 
     it('should send no join message and land on Concierge after auto-joining a Submit workspace with the Join Workspace intent', async () => {
-        jest.spyOn(Navigation, 'dismissModal').mockImplementation(({afterTransition} = {}) => afterTransition?.());
+        jest.spyOn(Navigation, 'dismissModal').mockImplementation(({afterTransition} = {}) => {
+            afterTransition?.();
+        });
         jest.spyOn(Navigation, 'setNavigationActionToMicrotaskQueue').mockImplementation((callback: () => void) => callback());
 
         const policyID = 'submit-policy-id';
