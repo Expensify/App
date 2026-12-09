@@ -64,7 +64,6 @@ import * as ApiUtils from '@libs/ApiUtils';
 import * as Browser from '@libs/Browser';
 import trackConciergeResponse from '@libs/ConciergeResponseIndicator';
 import type {CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types';
-import {getCurrencyDecimals as getCurrencyDecimalsUtil} from '@libs/CurrencyUtils';
 import DateUtils from '@libs/DateUtils';
 import * as Environment from '@libs/Environment/Environment';
 import {getOldDotURLFromEnvironment} from '@libs/Environment/Environment';
@@ -201,7 +200,6 @@ import {
     getCurrency,
     getConvertedAmount,
     getNegatedAmountTransaction,
-    hasAppliedCommuterExclusion,
     hasValidModifiedAmount,
     isOnHold,
     isManualDistanceRequest,
@@ -249,6 +247,7 @@ import type {
     Attachment,
     BankAccountList,
     CardList,
+    CurrencyList,
     IntroSelected,
     InvitedEmailsToAccountIDs,
     NewGroupChatDraft,
@@ -289,8 +288,9 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {Dimensions} from '@src/types/utils/Layout';
 
 import type {NullishDeep, OnyxCollection, OnyxCollectionInputValue, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
-import type {PartialDeep, ValueOf} from 'type-fest';
+import type {ValueOf} from 'type-fest';
 
+import {isConciergeDescendantSelector} from '@selectors/Report';
 /* eslint-disable max-lines */
 import {Str} from 'expensify-common';
 import cloneDeep from 'lodash/cloneDeep';
@@ -469,7 +469,9 @@ type AddCommentParams = {
     delegateAccountID: number | undefined;
     conciergeReportID: string | undefined;
     conciergeThreadReportID?: string;
-    shouldNavigateToConciergeThread?: boolean;
+
+    /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
+    openInSidePanel?: (reportID: string, reportActionID?: string) => void;
 };
 
 type AddActionsParams = {
@@ -490,7 +492,9 @@ type AddActionsParams = {
     delegateAccountID: number | undefined;
     conciergeReportID: string | undefined;
     conciergeThreadReportID?: string;
-    shouldNavigateToConciergeThread?: boolean;
+
+    /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
+    openInSidePanel?: (reportID: string, reportActionID?: string) => void;
 };
 
 type AddAttachmentWithCommentParams = {
@@ -507,7 +511,9 @@ type AddAttachmentWithCommentParams = {
     sidePanelContext?: SidePanelContext;
     conciergeReportID: string | undefined;
     conciergeThreadReportID?: string;
-    shouldNavigateToConciergeThread?: boolean;
+
+    /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
+    openInSidePanel?: (reportID: string, reportActionID?: string) => void;
 };
 
 type MergeReportsProps = {
@@ -659,6 +665,22 @@ Onyx.connectWithoutView({
     key: ONYXKEYS.COLLECTION.ATTACHMENT,
     callback: (value) => (allAttachments = value),
 });
+
+// We use connectWithoutView because the currency list here only feeds the optimistic IOU action that openReport builds
+// for legacy transactions. That path runs outside React and cannot read useCurrencyListActions().
+let currencyList: OnyxEntry<CurrencyList>;
+Onyx.connectWithoutView({
+    key: ONYXKEYS.CURRENCY_LIST,
+    callback: (value) => (currencyList = value),
+});
+
+/**
+ * Same lookup as useCurrencyListActions().getCurrencyDecimals, for the legacy transaction fallback in openReport.
+ * Remove it together with that fallback: https://github.com/Expensify/App/issues/80180
+ */
+function getCurrencyDecimalsForLegacyTransaction(currencyCode: string | undefined): number {
+    return currencyList?.[currencyCode ?? '']?.decimals ?? CONST.DEFAULT_CURRENCY_DECIMALS;
+}
 
 // Lets an edit saved after the upload finishes find which synced attachment each local URI in the draft became.
 const attachmentIDByLocalSource: Partial<Record<string, string>> = {};
@@ -832,9 +854,7 @@ function subscribeToReportReasoningEvents(reportID: string) {
 
     const pusherChannelName = getReportChannelName(reportID);
 
-    const handle = Pusher.subscribe(pusherChannelName, Pusher.TYPE.CONCIERGE_REASONING, (data: Record<string, unknown>) => {
-        const eventData = data as {reasoning: string; agentZeroRequestID: string; loopCount: number; actorAccountID?: number};
-
+    const handle = Pusher.subscribe(pusherChannelName, Pusher.TYPE.CONCIERGE_REASONING, (eventData) => {
         // Attribute the reasoning to the agent the server names (Concierge or a custom agent).
         // Older backends omit actorAccountID; those payloads default to Concierge.
         const agentAccountID = typeof eventData.actorAccountID === 'number' && eventData.actorAccountID > 0 ? eventData.actorAccountID : CONST.ACCOUNT_ID.CONCIERGE;
@@ -947,7 +967,7 @@ function addActions({
     delegateAccountID,
     conciergeReportID,
     conciergeThreadReportID,
-    shouldNavigateToConciergeThread = true,
+    openInSidePanel,
 }: AddActionsParams) {
     if (!report?.reportID) {
         return;
@@ -1090,7 +1110,7 @@ function addActions({
     }
 
     // Optimistically add the new actions to the store before waiting to save them to the server
-    const optimisticReportActions: OnyxCollection<OptimisticAddCommentReportAction | ReportAction> = {};
+    const optimisticReportActions: Record<string, OptimisticAddCommentReportAction | ReportAction> = {};
 
     // Only add the reportCommentAction when there is no file attachment. If there is both a file attachment and text, that will all be contained in the attachmentAction.
     if (text && reportCommentAction?.reportActionID && !file) {
@@ -1156,7 +1176,9 @@ function addActions({
 
     // Reserve a reply identity for questions the user explicitly sends to Concierge. The
     // server reuses it for both draft events and the final action, excluding unsolicited replies.
-    const isConciergeDMOrThread = isConciergeChat || (!!conciergeReportID && reportForAction.parentReportID === conciergeReportID);
+    const isConciergeDMOrThread =
+        isConciergeChat ||
+        (!!conciergeReportID && (reportForAction.parentReportID === conciergeReportID || isConciergeDescendantSelector(reportForAction.parentReportID, conciergeReportID)(allReports)));
     const isConciergeConversation = isConciergeDMOrThread || isAdminRoom(reportForAction);
     if (isConciergeConversation && !resolvedPregeneratedResponseParams && resolvedReportActionID) {
         parameters.optimisticConciergeReportActionID = rand64();
@@ -1187,7 +1209,7 @@ function addActions({
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
-            value: optimisticReportActions as ReportActions,
+            value: optimisticReportActions,
         },
     ];
 
@@ -1231,7 +1253,7 @@ function addActions({
 
     for (const [actionKey, action] of Object.entries(optimisticReportActions)) {
         failureReportActions[actionKey] = {
-            ...(action as OptimisticAddCommentReportAction),
+            ...action,
             errors: getMicroSecondOnyxErrorWithTranslationKey('report.genericAddCommentFailureMessage'),
         };
     }
@@ -1254,7 +1276,7 @@ function addActions({
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
-            value: failureReportActions as ReportActions,
+            value: failureReportActions,
         },
     ];
 
@@ -1414,10 +1436,12 @@ function addActions({
 
     if (conciergeThreadReportID && resolvedReportActionID) {
         Onyx.update(conciergeThreadOnyxData).then(() => {
-            if (!shouldNavigateToConciergeThread) {
+            const conciergeReportActionID = preloadedConciergeAction?.reportAction.reportActionID;
+            if (openInSidePanel) {
+                openInSidePanel(conciergeThreadReportID, conciergeReportActionID);
                 return;
             }
-            Navigation.navigate(getReportRouteForCurrentContext({reportID: conciergeThreadReportID, reportActionID: preloadedConciergeAction?.reportAction.reportActionID}));
+            Navigation.navigate(getReportRouteForCurrentContext({reportID: conciergeThreadReportID, reportActionID: conciergeReportActionID}));
         });
     }
     notifyNewAction(resolvedNotifyReportID, lastAction, lastAction?.actorAccountID === currentUserAccountID);
@@ -1439,7 +1463,7 @@ function addAttachmentWithComment({
     sidePanelContext,
     conciergeReportID,
     conciergeThreadReportID,
-    shouldNavigateToConciergeThread,
+    openInSidePanel,
 }: AddAttachmentWithCommentParams) {
     if (!report?.reportID) {
         return;
@@ -1468,7 +1492,7 @@ function addAttachmentWithComment({
             sidePanelContext,
             conciergeReportID,
             conciergeThreadReportID,
-            shouldNavigateToConciergeThread,
+            openInSidePanel,
         });
         handlePlaySound();
         return;
@@ -1526,7 +1550,7 @@ function addComment({
     delegateAccountID,
     conciergeReportID,
     conciergeThreadReportID,
-    shouldNavigateToConciergeThread,
+    openInSidePanel,
 }: AddCommentParams) {
     if (shouldPlaySound) {
         playSound(SOUNDS.DONE);
@@ -1546,7 +1570,7 @@ function addComment({
         sidePanelContext,
         conciergeReportID,
         conciergeThreadReportID,
-        shouldNavigateToConciergeThread,
+        openInSidePanel,
     });
 }
 
@@ -1682,7 +1706,7 @@ function updatePolicyRoomAvatar(reportID: string, currentUserAccountID: number, 
         value: {
             lastActorAccountID: currentUserAccountID,
             lastVisibleActionCreated: optimisticAction.created,
-            lastMessageText: (optimisticAction.message as Message[]).at(0)?.text,
+            lastMessageText: ReportActionsUtils.getReportActionMessage(optimisticAction)?.text,
         },
     });
 
@@ -1720,12 +1744,13 @@ function clearAvatarErrors(reportID: string) {
     });
 }
 
-type GuidedSetupOptimisticOnyxUpdate = OnyxUpdate<
-    typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.NVP_INTRO_SELECTED | typeof ONYXKEYS.NVP_ONBOARDING | typeof ONYXKEYS.COLLECTION.POLICY
->;
+/** The report keys the onboarding tasks write in both the optimistic and the success data */
+type GuidedSetupReportOnyxKey = typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_METADATA | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS;
+
+type GuidedSetupOptimisticOnyxUpdate = OnyxUpdate<GuidedSetupReportOnyxKey | typeof ONYXKEYS.NVP_INTRO_SELECTED | typeof ONYXKEYS.NVP_ONBOARDING | typeof ONYXKEYS.COLLECTION.POLICY>;
 
 type GuidedSetupSuccessOnyxUpdate =
-    | OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.NVP_ONBOARDING>
+    | OnyxUpdate<GuidedSetupReportOnyxKey | typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.NVP_ONBOARDING>
     | PersonalDetailsUtils.PersonalDetailsOnyxUpdate;
 
 type GuidedSetupFailureOnyxUpdate =
@@ -1822,8 +1847,8 @@ function getGuidedSetupDataForOpenReport(
                     isInviteOnboardingComplete: true,
                 },
             },
-        ] as GuidedSetupOptimisticOnyxUpdate[],
-        successData: onboardingData.successData as GuidedSetupSuccessOnyxUpdate[],
+        ],
+        successData: onboardingData.successData,
         failureData: onboardingData.failureData as GuidedSetupFailureOnyxUpdate[],
         guidedSetupData: JSON.stringify(onboardingData.guidedSetupData),
     };
@@ -2052,8 +2077,7 @@ function openReport(params: OpenReportActionParams) {
             reportActionID: iouReportActionID,
             iouReportID: transactionParentReportID,
             delegateAccountIDParam: delegateAccountID,
-            // Non-React call path: pass the standalone util until this file's own threading PR.
-            getCurrencyDecimals: getCurrencyDecimalsUtil,
+            getCurrencyDecimals: getCurrencyDecimalsForLegacyTransaction,
         });
 
         // Override actor fields to show the submitter instead of current user.
@@ -3141,6 +3165,7 @@ function navigateToAndOpenReportWithAccountIDs(
  * @param parentReport The parent report
  * @param currentUserAccountID the account ID of the current user, used for creating optimistic report if needed
  */
+// eslint-disable-next-line @typescript-eslint/max-params
 function navigateToAndOpenChildReport(
     childReport: OnyxEntry<Report>,
     parentReportAction: ReportAction,
@@ -3155,6 +3180,8 @@ function navigateToAndOpenChildReport(
     hasCompletedGuidedSetupFlow: boolean | undefined,
     // TODO: This will be made required once all callers thread the value. Refactor issue: https://github.com/Expensify/App/issues/66425
     delegateAccountID?: number,
+    // Passed from the side panel, so the thread opens there instead of in the main pane.
+    openInSidePanel?: (reportID: string) => void,
 ) {
     const report =
         childReport ??
@@ -3170,6 +3197,10 @@ function navigateToAndOpenChildReport(
             hasCompletedGuidedSetupFlow,
             delegateAccountID,
         );
+    if (openInSidePanel) {
+        openInSidePanel(report.reportID);
+        return;
+    }
     const backTo = Navigation.getActiveRoute();
 
     // A money-request/expense/invoice child report must open in the wide/super-wide RHP (SEARCH_MONEY_REQUEST_REPORT in
@@ -3295,8 +3326,12 @@ type ExplainParams = {
     /** The personal details of the explanation thread participants (the current user and the report action's actor). */
     participantsPersonalDetails: OnyxEntry<PersonalDetailsList>;
     timezone?: Timezone;
+
+    /** False when the caller opens the thread itself, as the side panel does */
+    shouldNavigateToThread?: boolean;
 };
 
+/** Opens the explanation thread for a report action and asks Concierge to explain it. Returns the thread's reportID. */
 function explain({
     childReport,
     originalReport,
@@ -3310,7 +3345,8 @@ function explain({
     delegateAccountID,
     participantsPersonalDetails,
     timezone = CONST.DEFAULT_TIME_ZONE,
-}: ExplainParams) {
+    shouldNavigateToThread = true,
+}: ExplainParams): string | undefined {
     if (!originalReport?.reportID || !reportAction) {
         return;
     }
@@ -3331,9 +3367,9 @@ function explain({
             delegateAccountID,
         );
 
-    if (isSearchTopmostFullScreenRoute()) {
+    if (shouldNavigateToThread && isSearchTopmostFullScreenRoute()) {
         Navigation.navigate(ROUTES.SEARCH_REPORT.getRoute({reportID: report.reportID, backTo: Navigation.getActiveRoute()}));
-    } else {
+    } else if (shouldNavigateToThread) {
         Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(report.reportID, undefined, undefined, Navigation.getActiveRoute()));
     }
     // The explanation thread is a direct child of the explained action, so that action is its only ancestor.
@@ -3356,6 +3392,8 @@ function explain({
             conciergeReportID: undefined,
         });
     });
+
+    return report.reportID;
 }
 
 /**
@@ -3754,7 +3792,7 @@ function deleteReportComment({
             isDeletedParentAction,
         },
     ];
-    const optimisticReportActions: NullishDeep<ReportActions> = {
+    const optimisticReportActions: Record<string, NullishDeep<ReportAction>> = {
         [reportActionID]: {
             pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
             previousMessage: reportAction.message,
@@ -3815,13 +3853,7 @@ function deleteReportComment({
     // If we are deleting the last visible message, let's find the previous visible one (or set an empty one if there are none) and update the lastMessageText in the LHN.
     // Similarly, if we are deleting the last read comment we will want to update the lastVisibleActionCreated to use the previous visible message.
     const canUserPerformWriteAction = canUserPerformWriteActionReportUtils(report, isReportArchived);
-    const optimisticLastReportData = optimisticReportLastData(
-        originalReportID,
-        currentUserAccountID,
-        optimisticReportActions as ReportActions,
-        canUserPerformWriteAction,
-        isOriginalReportArchived,
-    );
+    const optimisticLastReportData = optimisticReportLastData(originalReportID, currentUserAccountID, optimisticReportActions, canUserPerformWriteAction, isOriginalReportArchived);
 
     const optimisticReport: Partial<Report> = {
         ...optimisticLastReportData,
@@ -4086,7 +4118,7 @@ function editReportComment(
     const optimisticHtml = buildEditedCommentWithAttachment(htmlForNewComment, uploadingAttachmentHtml);
     const optimisticText = uploadingAttachmentHtml ? Parser.htmlToText(optimisticHtml, {accountIDToName}) : reportComment;
 
-    const optimisticReportActions: PartialDeep<ReportActions> = {
+    const optimisticReportActions: Record<string, NullishDeep<ReportAction>> = {
         [reportActionID]: {
             pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
             message: [
@@ -4110,14 +4142,7 @@ function editReportComment(
         },
     ];
 
-    const lastVisibleAction = ReportActionsUtils.getLastVisibleAction(
-        originalReportID,
-        canUserPerformWriteAction,
-        optimisticReportActions as ReportActions,
-        undefined,
-        undefined,
-        currentUserAccountID,
-    );
+    const lastVisibleAction = ReportActionsUtils.getLastVisibleAction(originalReportID, canUserPerformWriteAction, optimisticReportActions, undefined, undefined, currentUserAccountID);
     if (reportActionID === lastVisibleAction?.reportActionID) {
         const lastMessageText = formatReportLastMessageText(reportComment);
         const optimisticReport = {
@@ -4788,7 +4813,7 @@ function updateDescription(report: Report, newMarkdownValue: string, currentUser
                 pendingFields: {description: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
                 lastActorAccountID: currentUserAccountID,
                 lastVisibleActionCreated: optimisticDescriptionUpdatedReportAction.created,
-                lastMessageText: (optimisticDescriptionUpdatedReportAction?.message as Message[])?.at(0)?.text,
+                lastMessageText: ReportActionsUtils.getReportActionMessage(optimisticDescriptionUpdatedReportAction)?.text,
             },
         },
         {
@@ -7049,7 +7074,7 @@ function clearNewRoomFormError() {
 function buildParticipantsInviteData(
     targetReport: OnyxEntry<Report>,
     inviteeAccountIDs: number[],
-): {optimistic: Pick<Report, 'participants'>; failure: Pick<Report, 'participants'>} | undefined {
+): {optimistic: Pick<Report, 'participants'>; failure: {participants: Record<number, null>}} | undefined {
     if (!targetReport || inviteeAccountIDs.length === 0) {
         return undefined;
     }
@@ -7079,7 +7104,7 @@ function buildParticipantsInviteData(
 
     return {
         optimistic: {participants: participantsAfterInvitation},
-        failure: {participants: rollback as unknown as Participants},
+        failure: {participants: rollback},
     };
 }
 
@@ -7114,7 +7139,7 @@ function resolveActionableMentionWhisper(
         },
     };
 
-    const reportUpdateDataWithPreviousLastMessage = getReportLastMessage(reportID, isReportArchived, optimisticReportActions as ReportActions, currentUserAccountID);
+    const reportUpdateDataWithPreviousLastMessage = getReportLastMessage(reportID, isReportArchived, optimisticReportActions, currentUserAccountID);
 
     const reportUpdateDataWithCurrentLastMessage = {
         lastMessageText: report.lastMessageText,
@@ -7125,7 +7150,7 @@ function resolveActionableMentionWhisper(
     // When the resolution is 'invited', optimistically add the invited users to report.participants
     // so the members list updates immediately without waiting for the server response.
     const isInviteResolution = resolution === CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE;
-    const originalMessage = ReportActionsUtils.getOriginalMessage(reportAction as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_MENTION_WHISPER>);
+    const originalMessage = ReportActionsUtils.isActionableMentionWhisper(reportAction) ? ReportActionsUtils.getOriginalMessage(reportAction) : undefined;
     const inviteeAccountIDs = isInviteResolution ? (originalMessage?.inviteeAccountIDs ?? []) : [];
 
     const participantsInviteData = isInviteResolution && report ? buildParticipantsInviteData(report, inviteeAccountIDs) : undefined;
@@ -7265,7 +7290,7 @@ function resolveActionableReportMentionWhisper(
         },
     };
 
-    const reportUpdateDataWithPreviousLastMessage = getReportLastMessage(reportId, isReportArchived, optimisticReportActions as ReportActions, currentUserAccountID);
+    const reportUpdateDataWithPreviousLastMessage = getReportLastMessage(reportId, isReportArchived, optimisticReportActions, currentUserAccountID);
 
     const reportUpdateDataWithCurrentLastMessage = {
         lastMessageText: report.lastMessageText,
@@ -7283,7 +7308,7 @@ function resolveActionableReportMentionWhisper(
                         resolution,
                     },
                 },
-            } as ReportActions,
+            },
         },
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -7411,7 +7436,10 @@ function exportToIntegration(reportID: string, connectionName: ConnectionName, p
     API.write(WRITE_COMMANDS.REPORT_EXPORT, params, {optimisticData, failureData});
 }
 
-function markAsManuallyExported(reportIDs: string[], connectionName: ConnectionName, policy: OnyxEntry<Policy>) {
+/** A report to mark as exported, with the export state it had before, so a failed request can restore it */
+type ReportToMarkAsExported = Pick<Report, 'reportID' | 'isExportedToIntegration'>;
+
+function markAsManuallyExported(reports: ReportToMarkAsExported[], connectionName: ConnectionName, policy: OnyxEntry<Policy>) {
     const label = getExportLabelForConnection(connectionName, policy);
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT>> = [];
@@ -7419,11 +7447,9 @@ function markAsManuallyExported(reportIDs: string[], connectionName: ConnectionN
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT>> = [];
     const reportData: Array<{reportID: string; label: string; optimisticReportActionID: string}> = [];
 
-    // Process each report ID
-    for (const reportID of reportIDs) {
+    for (const {reportID, isExportedToIntegration: previousExportedValue} of reports) {
         const action = buildOptimisticExportIntegrationAction(connectionName, true, label);
         const optimisticReportActionID = action.reportActionID;
-        const previousExportedValue = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]?.isExportedToIntegration;
 
         reportData.push({
             reportID,
@@ -8928,7 +8954,7 @@ function buildOptimisticChangePolicyData({
             oldWorkspaceChatReportID,
             isReportLastVisibleArchived,
             {
-                [oldReportPreviewActionID]: updatedReportPreviewAction as ReportAction,
+                [oldReportPreviewActionID]: updatedReportPreviewAction,
             },
             currentUserAccountID,
         )?.lastMessageText;
@@ -8936,7 +8962,7 @@ function buildOptimisticChangePolicyData({
             oldWorkspaceChatReportID,
             isReportLastVisibleArchived,
             {
-                [oldReportPreviewActionID]: updatedReportPreviewAction as ReportAction,
+                [oldReportPreviewActionID]: updatedReportPreviewAction,
             },
             currentUserAccountID,
         )?.lastVisibleActionCreated;
@@ -9058,9 +9084,9 @@ function buildOptimisticChangePolicyData({
     // Queued deletions retain their report ID, but moving the report must not revive or count them.
     const activeReportTransactions = reportTransactions.filter((transaction) => transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
     const updatedReportTransactions = activeReportTransactions.map((transaction) => {
-        const {updatedTransaction, repricedTransaction, isFallback} = shouldMigrateDistanceRates
+        const {updatedTransaction, repricedTransaction, isFallback, isRepriced, commuterExclusionUpdate} = shouldMigrateDistanceRates
             ? getDistanceTransactionForPolicyChange({transaction, policy, sourcePolicy, policies, rules, isExpenseReport: true, getCurrencySymbol, getCurrencyDecimals})
-            : {updatedTransaction: transaction, isFallback: false, repricedTransaction: undefined};
+            : {updatedTransaction: transaction, isFallback: false, isRepriced: false, repricedTransaction: undefined, commuterExclusionUpdate: {}};
         hasFallbackDistanceRate ||= isFallback;
         hasRepricedTransaction ||= !!repricedTransaction;
         if (updatedTransaction !== transaction) {
@@ -9068,8 +9094,8 @@ function buildOptimisticChangePolicyData({
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
                 value: {
-                    comment: {customUnit: {...updatedTransaction.comment?.customUnit, defaultP2PRate: null}},
-                    ...(isFallback
+                    comment: {customUnit: {...updatedTransaction.comment?.customUnit, ...commuterExclusionUpdate, defaultP2PRate: null}},
+                    ...(isRepriced
                         ? {
                               amount: updatedTransaction.amount,
                               modifiedAmount: updatedTransaction.modifiedAmount,
@@ -9094,6 +9120,10 @@ function buildOptimisticChangePolicyData({
                             defaultP2PRate: transaction.comment?.customUnit?.defaultP2PRate ?? null,
                             distanceUnit: transaction.comment?.customUnit?.distanceUnit ?? null,
                             quantity: transaction.comment?.customUnit?.quantity ?? null,
+                            commuterExclusion: transaction.comment?.customUnit?.commuterExclusion ?? null,
+                            reimbursableDistance: transaction.comment?.customUnit?.reimbursableDistance ?? null,
+                            commuterExclusionType: transaction.comment?.customUnit?.commuterExclusionType ?? null,
+                            commuterExclusionMethod: transaction.comment?.customUnit?.commuterExclusionMethod ?? null,
                         },
                     },
                     amount: transaction.amount,
@@ -9438,9 +9468,7 @@ function buildOptimisticChangePolicyData({
 
 function shouldBlockChangeReportPolicyForMapOrGPSRequirement(reportTransactions: Transaction[], policy: Policy): boolean {
     const isTargetPolicyRequiringMapOrGPS = isMapOrGPSRequired(policy);
-    return reportTransactions.some(
-        (transaction) => hasAppliedCommuterExclusion(transaction) || (isTargetPolicyRequiringMapOrGPS && (isManualDistanceRequest(transaction) || isOdometerDistanceRequest(transaction))),
-    );
+    return reportTransactions.some((transaction) => isTargetPolicyRequiringMapOrGPS && (isManualDistanceRequest(transaction) || isOdometerDistanceRequest(transaction)));
 }
 
 /**
@@ -9700,11 +9728,9 @@ function resolveConciergeOptions(
 
     Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {
         [reportActionID]: {
-            originalMessage: {
-                [selectedField]: selectedValue,
-            },
+            originalMessage: selectedField === 'selectedCategory' ? {selectedCategory: selectedValue} : {selectedDescription: selectedValue},
         },
-    } as Partial<ReportActions>);
+    });
 }
 
 /**
