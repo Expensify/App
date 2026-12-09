@@ -44,22 +44,14 @@ type PendingRequestGroupConfig = {
      * filtered this way. This mirrors the exact semantics of the original `useLoadingBarVisibility` selectors.
      */
     ignoreOfflineInitiatedPersisted?: boolean;
-
-    /**
-     * Commands from `commands` that count only while they are the ongoing request, not while they wait in the
-     * persisted queue. The queue is sequential, so a quick request can wait behind a slow write for many seconds.
-     */
-    ongoingOnlyCommands?: Set<string>;
 };
 
 const APP_LOAD_COMMANDS = new Set<string>([WRITE_COMMANDS.OPEN_APP] satisfies WriteCommand[]);
 const REPORT_LOAD_COMMANDS = new Set<string>([WRITE_COMMANDS.OPEN_REPORT] satisfies WriteCommand[]);
-const LOADING_BAR_COMMANDS = new Set<string>([WRITE_COMMANDS.OPEN_APP, WRITE_COMMANDS.RECONNECT_APP, WRITE_COMMANDS.OPEN_REPORT, WRITE_COMMANDS.READ_NEWEST_ACTION] satisfies WriteCommand[]);
-
-// When a write adds an action to the report the user is viewing, such as paying it, the report is marked as read right
-// away and ReadNewestAction waits behind that write. Counting it while it waits would keep the bar on for the whole
-// write, which takes 6-12 seconds for a Wise payment, even though nothing on screen is loading.
-const LOADING_BAR_ONGOING_ONLY_COMMANDS = new Set<string>([WRITE_COMMANDS.READ_NEWEST_ACTION] satisfies WriteCommand[]);
+// ReadNewestAction is left out because it only marks a report as read and loads nothing the user sees. When a write
+// adds an action to the open report, such as paying it, ReadNewestAction waits behind that write, so counting it kept
+// the bar on for the whole write. ReconnectApp still covers the bar when the app comes back online.
+const LOADING_BAR_COMMANDS = new Set<string>([WRITE_COMMANDS.OPEN_APP, WRITE_COMMANDS.RECONNECT_APP, WRITE_COMMANDS.OPEN_REPORT] satisfies WriteCommand[]);
 
 const PENDING_REQUEST_GROUPS = {
     reportLoad: {
@@ -69,7 +61,6 @@ const PENDING_REQUEST_GROUPS = {
     loadingBar: {
         commands: LOADING_BAR_COMMANDS,
         ignoreOfflineInitiatedPersisted: true,
-        ongoingOnlyCommands: LOADING_BAR_ONGOING_ONLY_COMMANDS,
     },
 } satisfies Record<string, PendingRequestGroupConfig>;
 
@@ -104,18 +95,12 @@ type PendingRequestSelectors = {
 
 function buildSelectors(group: PendingRequestGroup, scopeKey?: string | number): PendingRequestSelectors {
     const config: PendingRequestGroupConfig = PENDING_REQUEST_GROUPS[group];
-    const {commands, getScopeKey, ignoreOfflineInitiatedPersisted, ongoingOnlyCommands} = config;
+    const {commands, getScopeKey, ignoreOfflineInitiatedPersisted} = config;
     const matchesScope = (request: AnyRequest) => (getScopeKey ? getScopeKey(request) === scopeKey : true);
 
     return {
         persisted: (requests) =>
-            !!requests?.some(
-                (request) =>
-                    commands.has(request.command) &&
-                    !ongoingOnlyCommands?.has(request.command) &&
-                    matchesScope(request) &&
-                    (ignoreOfflineInitiatedPersisted ? !request.initiatedOffline : true),
-            ),
+            !!requests?.some((request) => commands.has(request.command) && matchesScope(request) && (ignoreOfflineInitiatedPersisted ? !request.initiatedOffline : true)),
         ongoing: (request) => !!request && commands.has(request.command) && matchesScope(request),
     };
 }
@@ -277,7 +262,7 @@ function useIsReportLoadPending(reportID: string | undefined): boolean {
     return hasPendingRequest || (!!reportID && reportIDsWithPendingOpenReportFlush.has(reportID) && isLoadingInitialReportActions === true);
 }
 
-/** Whether a request relevant to the top-of-screen loading bar is queued or being sent. ReadNewestAction counts only while it is being sent. */
+/** Whether any request relevant to the top-of-screen loading bar is currently in the queue. */
 function useIsLoadingBarPending(): boolean {
     return useIsPendingInternal('loadingBar');
 }

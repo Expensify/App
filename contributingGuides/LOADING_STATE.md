@@ -90,7 +90,7 @@ Do not call these hooks once per list row. Read the hook at screen or list level
 
 ## Adding a new pending group
 
-New groups are declared in the `PENDING_REQUEST_GROUPS` registry in `useInFlightRequests.ts`. A group config has one required field and three optional ones:
+New groups are declared in the `PENDING_REQUEST_GROUPS` registry in `useInFlightRequests.ts`. A group config has one required field and two optional ones:
 
 ```ts
 const PENDING_REQUEST_GROUPS = {
@@ -100,11 +100,9 @@ const PENDING_REQUEST_GROUPS = {
         getScopeKey: (request) => (typeof request.data?.reportID === 'string' ? request.data.reportID : undefined),
     },
     // ignoreOfflineInitiatedPersisted: drop requests enqueued while offline.
-    // ongoingOnlyCommands: count ReadNewestAction only while it is being sent.
     loadingBar: {
         commands: LOADING_BAR_COMMANDS,
         ignoreOfflineInitiatedPersisted: true,
-        ongoingOnlyCommands: LOADING_BAR_ONGOING_ONLY_COMMANDS, // WRITE_COMMANDS.READ_NEWEST_ACTION
     },
 } satisfies Record<string, PendingRequestGroupConfig>;
 ```
@@ -114,7 +112,6 @@ App load is not in the registry: `useAppLoadPendingState` answers its two varian
 - **`commands`** (required): the WRITE commands whose presence in the queue counts as "pending" for this group. The backing constants are typed `WriteCommand[]` (see the invariant below).
 - **`getScopeKey`** (optional): for scoped groups, extracts a scope key from a request so a caller sees only the requests it cares about (e.g. the `OpenReport` for one `reportID`). Omit it for groups that match on command alone. Callers should pass a defined scope key. An undefined request scope can only equal an undefined caller scope.
 - **`ignoreOfflineInitiatedPersisted`** (optional): when `true`, persisted requests initiated while offline are ignored, because they sit in the queue until reconnect and should not read as "loading." This filter applies to the persisted queue only, never to the ongoing request. `useLoadingBarVisibility` uses it so the bar does not show for work that is parked offline.
-- **`ongoingOnlyCommands`** (optional): commands from `commands` that count only while they are the ongoing request, not while they wait in the persisted queue. The queue is sequential, so a quick request can wait behind a slow write. The loading bar uses it for `ReadNewestAction`, which is queued right after a write that adds an action to the open report, such as paying it, and would otherwise keep the bar on for the whole write.
 
 Then add a dedicated hook that wraps the internal generic with the group name (and scope key, if any). The generic stays internal so a call site cannot pass the wrong scope key for a group.
 

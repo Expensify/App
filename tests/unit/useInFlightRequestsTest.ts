@@ -329,63 +329,16 @@ describe('useInFlightRequests', () => {
             await waitFor(() => expect(result.current).toBe(true));
         });
 
-        it('ignores a ReadNewestAction that waits while nothing is being sent', async () => {
-            // Given a read receipt left in the queue while it is paused, for example during gap recovery or a retry backoff
-            await setPersistedRequests([buildRequest(WRITE_COMMANDS.READ_NEWEST_ACTION)]);
-
-            // When the loading bar state is read
-            const {result} = renderHook(() => useIsLoadingBarPending());
-            await act(() => waitForBatchedUpdates());
-
-            // Then the bar stays off until the read receipt is actually sent
-            expect(result.current).toBe(false);
-        });
-
-        it('counts a ReadNewestAction once it is the ongoing request', async () => {
+        it('ignores a ReadNewestAction that is being sent', async () => {
             // Given the read receipt is the request being sent
             await setOngoingRequest(buildRequest(WRITE_COMMANDS.READ_NEWEST_ACTION));
 
             // When the loading bar state is read
             const {result} = renderHook(() => useIsLoadingBarPending());
+            await act(() => waitForBatchedUpdates());
 
-            // Then the bar shows, as it did before ReadNewestAction stopped counting while it waits
-            await waitFor(() => expect(result.current).toBe(true));
-        });
-
-        it('counts a ReadNewestAction being sent while another one waits behind it', async () => {
-            // Given two read receipts for different reports, one being sent and one waiting
-            await setOngoingRequest(buildRequest(WRITE_COMMANDS.READ_NEWEST_ACTION, {reportID: '1'}));
-            await setPersistedRequests([buildRequest(WRITE_COMMANDS.READ_NEWEST_ACTION, {reportID: '2'})]);
-
-            // When the loading bar state is read
-            const {result} = renderHook(() => useIsLoadingBarPending());
-
-            // Then the bar shows, because ignoring the waiting read receipt must not hide the one being sent
-            await waitFor(() => expect(result.current).toBe(true));
-        });
-
-        it('keeps the bar on when a waiting ReadNewestAction takes over from a finished OpenReport', async () => {
-            // Given a report that is loading, with a read receipt waiting behind it
-            await setOngoingRequest(buildRequest(WRITE_COMMANDS.OPEN_REPORT));
-            await setPersistedRequests([buildRequest(WRITE_COMMANDS.READ_NEWEST_ACTION)]);
-            const renderedValues: boolean[] = [];
-            renderHook(() => {
-                const isPending = useIsLoadingBarPending();
-                renderedValues.push(isPending);
-                return isPending;
-            });
-            await waitFor(() => expect(renderedValues.at(-1)).toBe(true));
-            renderedValues.length = 0;
-
-            // When the queue finishes OpenReport and starts sending the read receipt in the same synchronous block
-            await act(async () => {
-                Onyx.multiSet({[ONYXKEYS.PERSISTED_REQUESTS]: [buildRequest(WRITE_COMMANDS.READ_NEWEST_ACTION)], [ONYXKEYS.PERSISTED_ONGOING_REQUESTS]: null});
-                Onyx.multiSet({[ONYXKEYS.PERSISTED_REQUESTS]: [], [ONYXKEYS.PERSISTED_ONGOING_REQUESTS]: buildRequest(WRITE_COMMANDS.READ_NEWEST_ACTION)});
-                await waitForBatchedUpdates();
-            });
-
-            // Then no render sees the bar off, because a gap between the two requests would make the bar flicker
-            expect(renderedValues).not.toContain(false);
+            // Then the bar stays off, because marking a report as read loads nothing the user sees
+            expect(result.current).toBe(false);
         });
 
         it('filters out persisted requests initiated offline', async () => {
