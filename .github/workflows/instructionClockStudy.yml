@@ -25,7 +25,7 @@ jobs:
   instruction-clock-study:
     # GitHub-hosted Arm runners pass hardware counters through; Blacksmith x64 runners read 0 and GitHub x64 has no PMU.
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 180
+    timeout-minutes: 330
     strategy:
       fail-fast: false
       matrix:
@@ -68,6 +68,7 @@ jobs:
       # Fills Jest's haste map and transform cache with a normal node: --jitless has no WebAssembly, which Babel's Hermes
       # parser needs on a transform cache miss.
       - name: Warm the Jest cache
+        id: warm
         shell: bash
         run: |
           node tests/perf-icount-spike/run.mjs --arms B --suite render --repeats 1 --tag warm- --out "$RUNNER_TEMP/study/warm"
@@ -75,13 +76,16 @@ jobs:
 
       - name: Same-code noise, render and perf-local subsets (time vs instructions)
         if: ${{ success() }}
+        # One repeat of A, B and H takes ~32 min on ubuntu-24.04-arm; the step limit leaves time to upload partial results.
+        timeout-minutes: 230
         shell: bash
-        run: tests/perf-icount-spike/noiseStudy.sh "$RUNNER_TEMP/study/noise" 5 A,B,H
+        run: tests/perf-icount-spike/noiseStudy.sh "$RUNNER_TEMP/study/noise" 6 A,B,H
 
       # Synthetic known regression (normalizeAccents without its ASCII early return). Locally on macOS it moved two
       # OptionsListUtils search tests by +8.7% and +8.9% and SearchRouter typing by +0.5%, against same-code bands of 0.6% or less.
       - name: Detection check (synthetic regression, alternating)
-        if: ${{ success() }}
+        if: ${{ !cancelled() && steps.warm.outcome == 'success' }}
+        timeout-minutes: 45
         shell: bash
         run: |
           for repeat in 1 2 3; do
@@ -94,7 +98,7 @@ jobs:
           done
 
       - name: Summarise
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         shell: bash
         run: |
           {
@@ -111,7 +115,7 @@ jobs:
           } | tee "$RUNNER_TEMP/study/summary.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload results
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         # v6
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
