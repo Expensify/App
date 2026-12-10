@@ -10,7 +10,6 @@ import {openApp} from '@userActions/App';
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Route} from '@src/ROUTES';
 import ROUTES from '@src/ROUTES';
 import type {Account, IntroSelected, Locale, Onboarding} from '@src/types/onyx';
 
@@ -76,9 +75,11 @@ function startOnboardingFlow(startOnboardingFlowParams: GetOnboardingInitialPath
     }
 
     const onboardingPath = startOnboardingFlowParams.resumePath ?? getOnboardingInitialPath(startOnboardingFlowParams);
-    const adaptedState = getAdaptedStateFromPath(onboardingPath as Route, undefined, false);
+    const adaptedState = getAdaptedStateFromPath(onboardingPath, undefined, false);
     const rootStateRouteNamesSet = new Set(rootState.routes.map((route) => route.name));
 
+    // PartialState does not allow routes that still hold a full (non-stale) child state, but resetRoot rehydrates a stale root with them, so the kept root routes need this assertion.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     navigationRef.resetRoot({
         ...rootState,
         ...adaptedState,

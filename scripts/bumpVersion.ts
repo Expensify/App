@@ -2,7 +2,6 @@ import * as versionUpdater from '@github/libs/versionUpdater';
 import type {SemverLevel} from '@github/libs/versionUpdater';
 
 import type {SemVer} from 'semver';
-import type {PackageJson} from 'type-fest';
 
 import {execSync, exec as originalExec} from 'child_process';
 import {promises as fs} from 'fs';
@@ -15,12 +14,6 @@ import getBuildVersion from 'semver/functions/prerelease';
 import {promisify} from 'util';
 
 const exec = promisify(originalExec);
-
-type ConfigJSON = {
-    meta: {
-        version: string;
-    };
-};
 
 // PlistBuddy executable path
 const PLIST_BUDDY = '/usr/libexec/PlistBuddy';
@@ -178,8 +171,11 @@ async function updateNPM(version: string) {
 async function updateConfigJSON(version: string) {
     try {
         console.log(`Updating ${MOBILE_EXPENSIFY_CONFIG_JSON_PATH} to ${version}`);
-        const fileContent = JSON.parse(await fs.readFile(MOBILE_EXPENSIFY_CONFIG_JSON_PATH, {encoding: 'utf8'})) as ConfigJSON;
-        fileContent.meta.version = version;
+        const fileContent: unknown = JSON.parse(await fs.readFile(MOBILE_EXPENSIFY_CONFIG_JSON_PATH, {encoding: 'utf8'}));
+        if (typeof fileContent !== 'object' || fileContent === null || !('meta' in fileContent) || typeof fileContent.meta !== 'object' || fileContent.meta === null) {
+            throw new Error(`${MOBILE_EXPENSIFY_CONFIG_JSON_PATH} has no meta object`);
+        }
+        Object.assign(fileContent.meta, {version});
         await fs.writeFile(MOBILE_EXPENSIFY_CONFIG_JSON_PATH, JSON.stringify(fileContent, null, 4), {encoding: 'utf8'});
         console.log(`Updated ${MOBILE_EXPENSIFY_CONFIG_JSON_PATH}`);
     } catch (err) {
@@ -193,7 +189,8 @@ async function updateConfigJSON(version: string) {
 
 async function run(semanticVersionLevel: SemverLevel) {
     // Parse the current version from package.json
-    const {version: previousVersion} = JSON.parse(await fs.readFile(PACKAGE_JSON_PATH, {encoding: 'utf8'})) as PackageJson;
+    const packageJson: unknown = JSON.parse(await fs.readFile(PACKAGE_JSON_PATH, {encoding: 'utf8'}));
+    const previousVersion = typeof packageJson === 'object' && packageJson !== null && 'version' in packageJson && typeof packageJson.version === 'string' ? packageJson.version : undefined;
     if (!previousVersion) {
         throw new Error('Could not read package.json');
     }

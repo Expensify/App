@@ -2,6 +2,8 @@ import type {Entries} from 'type-fest';
 
 // eslint-disable-next-line @typescript-eslint/no-restricted-types
 function typedEntries<T extends object>(obj: T): Entries<T> {
+    // Object.entries widens every key to string; Entries<T> keeps each key paired with its own value type.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     return Object.entries(obj) as Entries<T>;
 }
 
@@ -18,7 +20,7 @@ function typedKeys<TKey extends string, TValue>(record: Record<TKey, TValue>): T
 }
 
 function hasMethod<T extends string>(value: unknown, methodName: T): value is Record<T, (...args: unknown[]) => unknown> {
-    return value != null && typeof (value as Record<string, unknown>)[methodName] === 'function';
+    return (typeof value === 'object' || typeof value === 'function') && value !== null && typeof Reflect.get(value, methodName) === 'function';
 }
 
 export default {

@@ -16,12 +16,11 @@ import {isRequiredFulfilled} from '@libs/ValidationUtils';
 import {clearErrors, setDraftValues, setErrors, setIsLoading} from '@userActions/FormActions';
 
 import CONST from '@src/CONST';
-import type {OnyxFormValuesMapping} from '@src/ONYXKEYS';
+import ONYXKEYS from '@src/ONYXKEYS';
 import styles from '@src/styles';
 import {defaultTheme} from '@src/styles/theme';
 import type {Form} from '@src/types/form';
 
-import type {ComponentType} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 import type {Meta, StoryFn} from 'storybook-react-rsbuild';
 
@@ -53,19 +52,19 @@ type FormProviderOnyxProps = {
 
 type StorybookFormErrors = Partial<Record<keyof StorybookFormValues, string>>;
 
-const STORYBOOK_FORM_ID = 'TestForm' as keyof OnyxFormValuesMapping;
+const STORYBOOK_FORM_ID = ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM;
 
 const story: Meta<typeof FormProvider> = {
     title: 'Components/Form',
     component: FormProvider,
     subcomponents: {
-        InputWrapper: InputWrapper as ComponentType<unknown>,
-        TextInput: TextInput as ComponentType<unknown>,
-        AddressSearch: AddressSearch as ComponentType<unknown>,
-        CheckboxWithLabel: CheckboxWithLabel as ComponentType<unknown>,
-        Picker: Picker as ComponentType<unknown>,
-        StateSelector: StateSelector as ComponentType<unknown>,
-        DatePicker: DatePicker as ComponentType<unknown>,
+        InputWrapper,
+        TextInput,
+        AddressSearch,
+        CheckboxWithLabel,
+        Picker,
+        StateSelector,
+        DatePicker,
     },
 };
 
@@ -76,8 +75,8 @@ function Template(props: FormProviderProps & FormProviderOnyxProps) {
     setIsLoading(props.formID, !!props.formState?.isLoading);
     setDraftValues(props.formID, props.draftValues);
 
-    if (props.formState?.error) {
-        setErrors(props.formID, {error: props.formState.error as string});
+    if (typeof props.formState?.error === 'string' && props.formState.error) {
+        setErrors(props.formID, {error: props.formState.error});
     } else {
         clearErrors(props.formID);
     }
@@ -188,8 +187,8 @@ function WithNativeEventHandler(props: FormProviderProps & FormProviderOnyxProps
     setIsLoading(props.formID, !!props.formState?.isLoading);
     setDraftValues(props.formID, props.draftValues);
 
-    if (props.formState?.error) {
-        setErrors(props.formID, {error: props.formState.error as string});
+    if (typeof props.formState?.error === 'string' && props.formState.error) {
+        setErrors(props.formID, {error: props.formState.error});
     } else {
         clearErrors(props.formID);
     }

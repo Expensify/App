@@ -19761,7 +19761,10 @@ async function updateConfigJSON(version) {
   try {
     console.log(`Updating ${MOBILE_EXPENSIFY_CONFIG_JSON_PATH} to ${version}`);
     const fileContent = JSON.parse(await fs.readFile(MOBILE_EXPENSIFY_CONFIG_JSON_PATH, { encoding: "utf8" }));
-    fileContent.meta.version = version;
+    if (typeof fileContent !== "object" || fileContent === null || !("meta" in fileContent) || typeof fileContent.meta !== "object" || fileContent.meta === null) {
+      throw new Error(`${MOBILE_EXPENSIFY_CONFIG_JSON_PATH} has no meta object`);
+    }
+    Object.assign(fileContent.meta, { version });
     await fs.writeFile(MOBILE_EXPENSIFY_CONFIG_JSON_PATH, JSON.stringify(fileContent, null, 4), { encoding: "utf8" });
     console.log(`Updated ${MOBILE_EXPENSIFY_CONFIG_JSON_PATH}`);
   } catch (err) {
@@ -19772,7 +19775,8 @@ async function updateConfigJSON(version) {
   }
 }
 async function run(semanticVersionLevel) {
-  const { version: previousVersion } = JSON.parse(await fs.readFile(PACKAGE_JSON_PATH, { encoding: "utf8" }));
+  const packageJson = JSON.parse(await fs.readFile(PACKAGE_JSON_PATH, { encoding: "utf8" }));
+  const previousVersion = typeof packageJson === "object" && packageJson !== null && "version" in packageJson && typeof packageJson.version === "string" ? packageJson.version : void 0;
   if (!previousVersion) {
     throw new Error("Could not read package.json");
   }

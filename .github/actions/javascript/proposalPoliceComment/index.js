@@ -53048,6 +53048,7 @@ var GithubUtils = class {
         }
       })
     );
+    return this.internalOctokit;
   }
   /**
    * Default initialize method assuming running in CI, getting the token from an input.
@@ -53060,7 +53061,7 @@ var GithubUtils = class {
       console.error("GitHubUtils could not find GITHUB_TOKEN");
       process.exit(1);
     }
-    this.initOctokitWithToken(token);
+    return this.initOctokitWithToken(token);
   }
   /**
    * Either give an existing instance of Octokit rest or create a new one
@@ -53069,10 +53070,7 @@ var GithubUtils = class {
    * @static
    */
   static get octokit() {
-    if (!this.internalOctokit) {
-      this.initOctokit();
-    }
-    return this.internalOctokit.rest;
+    return (this.internalOctokit ?? this.initOctokit()).rest;
   }
   /**
    * Get the graphql instance from internal octokit.
@@ -53080,10 +53078,7 @@ var GithubUtils = class {
    * @static
    */
   static get graphql() {
-    if (!this.internalOctokit) {
-      this.initOctokit();
-    }
-    return this.internalOctokit.graphql;
+    return (this.internalOctokit ?? this.initOctokit()).graphql;
   }
   /**
    * Either give an existing instance of Octokit paginate or create a new one
@@ -53092,10 +53087,7 @@ var GithubUtils = class {
    * @static
    */
   static get paginate() {
-    if (!this.internalOctokit) {
-      this.initOctokit();
-    }
-    return this.internalOctokit.paginate;
+    return (this.internalOctokit ?? this.initOctokit()).paginate;
   }
   /**
    * Fetch all pull requests given a list of PR numbers.
@@ -53420,10 +53412,7 @@ var GithubUtils = class {
     }
   }
   static async getPullRequestDiff(pullRequestNumber) {
-    if (!this.internalOctokit) {
-      this.initOctokit();
-    }
-    const response = await this.internalOctokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
+    const response = await (this.internalOctokit ?? this.initOctokit()).request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
       owner: CONST_default.GITHUB_OWNER,
       repo: CONST_default.APP_REPO,
       pull_number: pullRequestNumber,

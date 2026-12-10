@@ -50,7 +50,7 @@ class GithubUtils {
      * Initialize internal octokit.
      * NOTE: When using GithubUtils in CI, you don't need to call this manually.
      */
-    static initOctokitWithToken(token: string) {
+    static initOctokitWithToken(token: string): InternalOctokit {
         const Octokit = GitHub.plugin(throttling, paginateRest);
 
         // Save a copy of octokit used in this class
@@ -74,6 +74,7 @@ class GithubUtils {
                 },
             }),
         );
+        return this.internalOctokit;
     }
 
     /**
@@ -81,14 +82,14 @@ class GithubUtils {
      *
      * @private
      */
-    static initOctokit() {
+    static initOctokit(): InternalOctokit {
         const token = process.env.GITHUB_TOKEN ?? core.getInput('GITHUB_TOKEN', {required: true});
         if (!token) {
             console.error('GitHubUtils could not find GITHUB_TOKEN');
             process.exit(1);
         }
 
-        this.initOctokitWithToken(token);
+        return this.initOctokitWithToken(token);
     }
 
     /**
@@ -98,12 +99,7 @@ class GithubUtils {
      * @static
      */
     static get octokit(): RestEndpointMethods {
-        if (!this.internalOctokit) {
-            this.initOctokit();
-        }
-
-        // eslint-disable-next-line @typescript-eslint/non-nullable-type-assertion-style
-        return (this.internalOctokit as InternalOctokit).rest;
+        return (this.internalOctokit ?? this.initOctokit()).rest;
     }
 
     /**
@@ -112,12 +108,7 @@ class GithubUtils {
      * @static
      */
     static get graphql(): graphql {
-        if (!this.internalOctokit) {
-            this.initOctokit();
-        }
-
-        // eslint-disable-next-line @typescript-eslint/non-nullable-type-assertion-style
-        return (this.internalOctokit as InternalOctokit).graphql;
+        return (this.internalOctokit ?? this.initOctokit()).graphql;
     }
 
     /**
@@ -127,12 +118,7 @@ class GithubUtils {
      * @static
      */
     static get paginate(): PaginateInterface {
-        if (!this.internalOctokit) {
-            this.initOctokit();
-        }
-
-        // eslint-disable-next-line @typescript-eslint/non-nullable-type-assertion-style
-        return (this.internalOctokit as InternalOctokit).paginate;
+        return (this.internalOctokit ?? this.initOctokit()).paginate;
     }
 
     /**
@@ -522,11 +508,7 @@ class GithubUtils {
     }
 
     static async getPullRequestDiff(pullRequestNumber: number): Promise<string> {
-        if (!this.internalOctokit) {
-            this.initOctokit();
-        }
-        // eslint-disable-next-line @typescript-eslint/non-nullable-type-assertion-style
-        const response = await (this.internalOctokit as InternalOctokit).request('GET /repos/{owner}/{repo}/pulls/{pull_number}', {
+        const response = await (this.internalOctokit ?? this.initOctokit()).request('GET /repos/{owner}/{repo}/pulls/{pull_number}', {
             owner: CONST.GITHUB_OWNER,
             repo: CONST.APP_REPO,
             pull_number: pullRequestNumber,
@@ -534,6 +516,8 @@ class GithubUtils {
                 format: 'diff',
             },
         });
+        // With the diff media type GitHub sends the raw diff text, but Octokit types the response by route as the pull request object.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
         return response.data as unknown as string;
     }
 }

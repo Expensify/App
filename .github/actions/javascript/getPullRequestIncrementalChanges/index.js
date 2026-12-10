@@ -21894,6 +21894,19 @@ function getJSONInput(name, options, defaultValue) {
   }
   return defaultValue;
 }
+function convertToNumber(value) {
+  switch (typeof value) {
+    case "number":
+      return value;
+    case "string":
+      if (!Number.isNaN(Number(value))) {
+        return Number(value);
+      }
+      return 0;
+    default:
+      return 0;
+  }
+}
 
 // .github/libs/CONST.ts
 var GITHUB_BASE_URL_REGEX = new RegExp("https?://(?:github\\.com|api\\.github\\.com)");
@@ -26198,6 +26211,7 @@ var GithubUtils = class {
         }
       })
     );
+    return this.internalOctokit;
   }
   /**
    * Default initialize method assuming running in CI, getting the token from an input.
@@ -26210,7 +26224,7 @@ var GithubUtils = class {
       console.error("GitHubUtils could not find GITHUB_TOKEN");
       process.exit(1);
     }
-    this.initOctokitWithToken(token);
+    return this.initOctokitWithToken(token);
   }
   /**
    * Either give an existing instance of Octokit rest or create a new one
@@ -26219,10 +26233,7 @@ var GithubUtils = class {
    * @static
    */
   static get octokit() {
-    if (!this.internalOctokit) {
-      this.initOctokit();
-    }
-    return this.internalOctokit.rest;
+    return (this.internalOctokit ?? this.initOctokit()).rest;
   }
   /**
    * Get the graphql instance from internal octokit.
@@ -26230,10 +26241,7 @@ var GithubUtils = class {
    * @static
    */
   static get graphql() {
-    if (!this.internalOctokit) {
-      this.initOctokit();
-    }
-    return this.internalOctokit.graphql;
+    return (this.internalOctokit ?? this.initOctokit()).graphql;
   }
   /**
    * Either give an existing instance of Octokit paginate or create a new one
@@ -26242,10 +26250,7 @@ var GithubUtils = class {
    * @static
    */
   static get paginate() {
-    if (!this.internalOctokit) {
-      this.initOctokit();
-    }
-    return this.internalOctokit.paginate;
+    return (this.internalOctokit ?? this.initOctokit()).paginate;
   }
   /**
    * Fetch all pull requests given a list of PR numbers.
@@ -26570,10 +26575,7 @@ var GithubUtils = class {
     }
   }
   static async getPullRequestDiff(pullRequestNumber) {
-    if (!this.internalOctokit) {
-      this.initOctokit();
-    }
-    const response = await this.internalOctokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
+    const response = await (this.internalOctokit ?? this.initOctokit()).request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
       owner: CONST_default.GITHUB_OWNER,
       repo: CONST_default.APP_REPO,
       pull_number: pullRequestNumber,
@@ -27094,8 +27096,9 @@ var Git_default = Git;
 
 // .github/actions/javascript/getPullRequestIncrementalChanges/getPullRequestIncrementalChanges.ts
 async function run() {
-  const filePathsInput = getJSONInput("FILE_PATHS", { required: false });
-  const pullRequestNumberInput = getJSONInput("PULL_REQUEST_NUMBER", { required: false });
+  const filePathsJSON = getJSONInput("FILE_PATHS", { required: false });
+  const filePathsInput = Array.isArray(filePathsJSON) ? filePathsJSON.filter((filePath) => typeof filePath === "string") : void 0;
+  const pullRequestNumberInput = convertToNumber(getJSONInput("PULL_REQUEST_NUMBER", { required: false }));
   let prNumber;
   let isOpenedAction = false;
   if (pullRequestNumberInput) {
@@ -27103,14 +27106,15 @@ async function run() {
     isOpenedAction = true;
     console.log(`\u{1F522} Using provided PR number ${prNumber} - treating as opened action`);
   } else {
-    if (context2.eventName !== "pull_request") {
+    const pullRequest = context2.payload.pull_request;
+    if (context2.eventName !== "pull_request" || !pullRequest) {
       throw new Error(`This action can only be run on pull_request events, but was run on: ${context2.eventName}. Provide PULL_REQUEST_NUMBER input to use with other event types.`);
     }
-    const eventPayload = context2.payload;
-    prNumber = eventPayload.pull_request.number;
-    isOpenedAction = eventPayload.action === "opened";
-    if (eventPayload.action !== "opened" && eventPayload.action !== "synchronize") {
-      throw new Error(`This action can only be run on pull_request opened or synchronize events, but was run on: ${eventPayload.action}`);
+    const eventAction = context2.payload.action;
+    prNumber = pullRequest.number;
+    isOpenedAction = eventAction === "opened";
+    if (eventAction !== "opened" && eventAction !== "synchronize") {
+      throw new Error(`This action can only be run on pull_request opened or synchronize events, but was run on: ${eventAction}`);
     }
   }
   let changedFiles = [];
@@ -27129,12 +27133,11 @@ async function run() {
     }
   } else {
     console.log("\u{1F504} PR was updated, checking only the new commits");
-    if (context2.eventName !== "pull_request" || context2.payload.action !== "synchronize") {
+    const beforeSha = context2.payload.before;
+    const afterSha = context2.payload.after;
+    if (context2.eventName !== "pull_request" || context2.payload.action !== "synchronize" || typeof beforeSha !== "string" || typeof afterSha !== "string") {
       throw new Error("Synchronize logic requires pull_request event context");
     }
-    const eventPayload = context2.payload;
-    const beforeSha = eventPayload.before;
-    const afterSha = eventPayload.after;
     console.log(`\u{1F50D} Checking for local changes with push range ${beforeSha}..${afterSha}${filePathsInput ? `, looking for files ${JSON.stringify(filePathsInput)}` : ""}`);
     await Promise.all([Git_default.ensureRef(beforeSha), Git_default.ensureRef(afterSha)]);
     const localDiff = Git_default.diff(beforeSha, afterSha, filePathsInput);
@@ -27153,7 +27156,7 @@ async function run() {
     try {
       prDiffString = await GithubUtils_default.getPullRequestDiff(prNumber);
     } catch (error3) {
-      const isTooLarge = error3 instanceof RequestError && typeof error3.response?.data === "object" && error3.response.data !== null && "errors" in error3.response.data && (error3.response.data.errors ?? []).some((e) => e.code === "too_large");
+      const isTooLarge = error3 instanceof RequestError && typeof error3.response?.data === "object" && error3.response.data !== null && "errors" in error3.response.data && Array.isArray(error3.response.data.errors) && error3.response.data.errors.some((e) => e.code === "too_large");
       if (!isTooLarge) {
         throw error3;
       }
