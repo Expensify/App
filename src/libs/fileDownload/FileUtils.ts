@@ -495,14 +495,9 @@ function validateImageForCorruption(file: FileObject): Promise<{width: number; h
 const MAGIC_BYTES_NEEDED = 16;
 
 /**
- * Reads the first `MAGIC_BYTES_NEEDED` bytes of a file as a lowercase hex string, so a caller checking several
- * formats reads the file once and matches each signature with `matchesFileSignature`.
- *
- * `fs.read` reads only that range on iOS and Android: it seeks within a local file, and reads an Android `content://`
- * URI from a provider stream that it closes after the header. A stream left to the caller keeps draining the whole
- * photo after the header arrives, and `readFile` has no length limit (a 100 MB base64 string for a 25-75 MB ProRAW DNG).
- *
- * Resolves to an empty string when there is nothing to read (empty file or no URI). A failed read rejects on both platforms.
+ * Reads the first `MAGIC_BYTES_NEEDED` bytes of a file as a lowercase hex string. `fs.read` reads only that range on
+ * both platforms, unlike a read stream, which keeps reading the whole file after the header arrives.
+ * Resolves to an empty string for an empty file or no URI, and rejects when the read fails.
  */
 async function readFileHeaderHex(fileUri: string): Promise<string> {
     if (!fileUri) {
