@@ -140,6 +140,11 @@ jobs:
         if: steps.restoreBaseline.outputs.cache-hit != 'true'
         uses: ./.github/actions/composite/setupNode
 
+      # TEMPORARY (POC): main's lockfile still has reassure 1.6, which rejects --mode. Drop once main has 1.7.
+      - name: Install the Reassure version with render count mode
+        if: steps.restoreBaseline.outputs.cache-hit != 'true'
+        run: npm i --no-save --ignore-scripts --no-audit --no-fund --min-release-age=0 reassure@1.7.0-rc.0
+
       # Skips a cold Babel pass over the whole source tree; seedJestPerfCache.yml writes the entry
       # on main and explains the key. Restore-only, so nothing an untrusted PR runs can end up in an
       # entry a later run executes, and no restore-keys: a prefix fallback could serve output built
