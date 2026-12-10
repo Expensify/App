@@ -3790,6 +3790,16 @@ function doesQueryMatchDefaultFilterKeysAndType(queryJSON: SearchQueryJSON | und
     return [...defaultQueryFilterKeys].every((value) => queryFilterKeys.has(value)) && queryJSON.type === defaultQueryJSON.type;
 }
 
+/** Whether both queries filter by exactly the same people in From, ignoring order. A query without a From filter matches none. */
+function haveSameFromFilter(queryJSON: SearchQueryJSON | undefined, otherQueryJSON: SearchQueryJSON | undefined) {
+    const from = getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM);
+    const otherFrom = getFilterFromQuery(otherQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM);
+    if (!from.value?.length || from.isNegated || otherFrom.isNegated || from.value.length !== otherFrom.value?.length) {
+        return false;
+    }
+    return from.value.every((value) => otherFrom.value?.includes(value));
+}
+
 function getActionFilters(searchQueryJSON: SearchQueryJSON) {
     return searchQueryJSON.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.ACTION).flatMap((filter) => filter.filters);
 }
@@ -3802,6 +3812,11 @@ function getActionFilters(searchQueryJSON: SearchQueryJSON) {
  * Every other search keeps the stricter default-filter-keys check.
  */
 function doesQueryMatchSearchContext(queryJSON: SearchQueryJSON | undefined, defaultQueryJSON: SearchQueryJSON | undefined, searchKey?: SearchKey) {
+    // The From filter is what makes this search the user's own, so another person in it is a different search.
+    if (searchKey === CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES) {
+        return doesQueryMatchDefaultFilterKeysAndType(queryJSON, defaultQueryJSON) && haveSameFromFilter(queryJSON, defaultQueryJSON);
+    }
+
     if (!searchKey || !TODO_SEARCH_KEYS.has(searchKey)) {
         return doesQueryMatchDefaultFilterKeysAndType(queryJSON, defaultQueryJSON);
     }
@@ -3941,6 +3956,7 @@ export {
     getMerchantFilterFormValues,
     getFilterFromQuery,
     getValidLastQuery,
+    haveSameFromFilter,
     doesQueryMatchDefaultFilterKeysAndType,
     doesQueryMatchSearchContext,
     queryHasViolationFilter,

@@ -46,6 +46,7 @@ import type {CardFeedForDisplay} from '@src/libs/CardFeedUtils';
 import {getCardDescriptionForSearchTable} from '@src/libs/CardUtils';
 import DateUtils from '@src/libs/DateUtils';
 import getTransactionFromTransactionListItem, {SEARCH_TRANSACTION_ROW_ONLY_FIELD_NAMES} from '@src/libs/getTransactionFromTransactionListItem';
+import {isSubmitterAndApprover} from '@src/libs/PolicyUtils';
 import * as ReportActionsUtils from '@src/libs/ReportActionsUtils';
 import {findSelfDMReportID} from '@src/libs/ReportUtils';
 import {getCustomColumns} from '@src/libs/SearchColumnsUtils';
@@ -12615,6 +12616,182 @@ describe('SearchUIUtils', () => {
             // Then the invoice type is hidden while the other types stay, since there is nothing for them to filter
             expect(values).not.toContain(CONST.SEARCH.DATA_TYPES.INVOICE);
             expect(values).toContain(CONST.SEARCH.DATA_TYPES.EXPENSE);
+        });
+    });
+
+    describe('My expenses search', () => {
+        const createSections = (approvalMode: OnyxTypes.Policy['approvalMode']) =>
+            SearchUIUtils.createTypeMenuSections({
+                currentUserEmail: adminEmail,
+                currentUserAccountID: adminAccountID,
+                cardFeedsByPolicy: {},
+                defaultCardFeed: undefined,
+                policies: {
+                    policy1: {
+                        ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+                        approvalMode,
+                        approver: adminEmail,
+                    },
+                },
+                savedSearches: {},
+                isOffline: false,
+                defaultExpensifyCard: undefined,
+                draftTransactionIDs: [],
+                isTrackIntentUser: false,
+                session: undefined,
+            });
+        const getMenuKeys = (sections: SearchUIUtils.SearchTypeMenuSection[]) => sections.flatMap((section) => section.menuItems.map((item) => item.key));
+
+        it('should list My expenses right after Expenses for a user who both submits and approves', () => {
+            // Given a user who is a member of a workspace with an approval flow and is its approver
+            const sections = createSections(CONST.POLICY.APPROVAL_MODE.BASIC);
+
+            // When we read the keys of the Spend menu
+            const menuKeys = getMenuKeys(sections);
+
+            // Then My expenses follows Expenses, which is where flat nav lists it
+            const expensesIndex = menuKeys.indexOf(CONST.SEARCH.SEARCH_KEYS.EXPENSES);
+            expect(menuKeys.at(expensesIndex + 1)).toBe(CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES);
+        });
+
+        it('should not list My expenses for a user who only submits', () => {
+            // Given a user in a workspace without an approval flow, so nobody approves
+            const sections = createSections(CONST.POLICY.APPROVAL_MODE.OPTIONAL);
+
+            // When we read the keys of the Spend menu
+            // Then My expenses is not there, which is who the saved search was never seeded for either
+            expect(getMenuKeys(sections)).not.toContain(CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES);
+        });
+
+        it('should remove My expenses from the menu of a user without the flatNav beta and keep the rest', () => {
+            // Given the menu of a user who both submits and approves
+            const sections = createSections(CONST.POLICY.APPROVAL_MODE.BASIC);
+
+            // When the menu drops the items behind the flatNav beta, as it does when the beta is off
+            const menuKeys = getMenuKeys(SearchUIUtils.omitFlatNavOnlyMenuItems(sections));
+
+            // Then only My expenses is gone
+            expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES);
+            expect(menuKeys).toEqual(getMenuKeys(sections).filter((key) => key !== CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES));
+        });
+
+        it('should leave the menu as it is when there is no My expenses to remove', () => {
+            // Given the menu of a user who only submits
+            const sections = createSections(CONST.POLICY.APPROVAL_MODE.OPTIONAL);
+
+            // When the flatNav only items are removed
+            // Then the sections are the same objects, so nothing re-renders for nothing
+            expect(SearchUIUtils.omitFlatNavOnlyMenuItems(sections)).toStrictEqual(sections);
+        });
+
+        it('should remove flatNav-only searches from the suggested searches and keep the others with their query', () => {
+            // Given all the suggested searches of a user
+            const suggestedSearches = SearchUIUtils.getSuggestedSearches(adminAccountID);
+
+            // When the flatNav only searches are removed
+            const availableSearches = SearchUIUtils.omitFlatNavOnlySuggestedSearches(suggestedSearches);
+
+            // Then My expenses and Invoices are gone and Expenses is untouched
+            expect(availableSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBeUndefined();
+            expect(availableSearches[CONST.SEARCH.SEARCH_KEYS.INVOICES]).toBeUndefined();
+            expect(availableSearches[CONST.SEARCH.SEARCH_KEYS.EXPENSES]?.searchQuery).toBe(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.EXPENSES].searchQuery);
+            expect(Object.keys(availableSearches)).toHaveLength(Object.keys(suggestedSearches).length - 2);
+        });
+
+        it('should keep My expenses selected after the user changes its sort, like Expenses', () => {
+            // Given the My expenses menu item and a sort that differs from its default
+            const myExpensesKey = CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES;
+
+            // When we check whether the item still matches the sort the user picked
+            const matchesChangedSort = SearchUIUtils.doesSearchItemMatchSort(myExpensesKey, 'date', 'desc', 'amount', 'asc');
+
+            // Then it does, as a sort change does not make it another search
+            expect(matchesChangedSort).toBe(true);
+        });
+    });
+
+    describe('My expenses visibility parity with isSubmitterAndApprover', () => {
+        const email = 'user@test.com';
+        const otherEmail = 'other@test.com';
+        const teamPolicy = (id: string, overrides: Partial<OnyxTypes.Policy> = {}): OnyxTypes.Policy => ({
+            ...createRandomPolicy(Number(id), CONST.POLICY.TYPE.TEAM),
+            id,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+            approver: undefined,
+            employeeList: {},
+            ...overrides,
+        });
+
+        // Onyx collections can hold a null entry at runtime even though the type does not allow it, and both implementations guard for it
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- This entry deliberately exercises the runtime guard for a null policy.
+        const nullPolicy = null as unknown as OnyxTypes.Policy;
+        const cases: Array<[string, OnyxCollection<OnyxTypes.Policy> | undefined, string | undefined]> = [
+            ['no policies', undefined, email],
+            ['an empty collection', {}, email],
+            ['a personal policy only', {p1: {...createRandomPolicy(1, CONST.POLICY.TYPE.PERSONAL), approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC, approver: email}}, email],
+            ['a team policy with optional approval', {p1: teamPolicy('1', {approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL, approver: email})}, email],
+            ['a team policy with basic approval where the user is the approver', {p1: teamPolicy('1', {approver: email})}, email],
+            ['a team policy with basic approval where another person is the approver', {p1: teamPolicy('1', {approver: otherEmail})}, email],
+            ['an approver through an employee submitsTo', {p1: teamPolicy('1', {employeeList: {[otherEmail]: {email: otherEmail, submitsTo: email}}})}, email],
+            ['an approver through an employee forwardsTo', {p1: teamPolicy('1', {employeeList: {[otherEmail]: {email: otherEmail, forwardsTo: email}}})}, email],
+            [
+                'a submitter on one workspace and the approver on another',
+                {p1: teamPolicy('1', {approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL}), p2: teamPolicy('2', {approver: email})},
+                email,
+            ],
+            ['a null entry next to a dual role policy', {p0: nullPolicy, p1: teamPolicy('1', {approver: email})}, email],
+            ['only a null entry', {p0: nullPolicy}, email],
+            [
+                'a corporate policy with advanced approval where an employee submitsTo the user',
+                {
+                    p1: {
+                        ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
+                        id: '1',
+                        approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                        approver: undefined,
+                        employeeList: {[otherEmail]: {email: otherEmail, submitsTo: email}},
+                    },
+                },
+                email,
+            ],
+            [
+                'a corporate policy with advanced approval where an employee forwardsTo the user',
+                {
+                    p1: {
+                        ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
+                        id: '1',
+                        approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                        approver: undefined,
+                        employeeList: {[otherEmail]: {email: otherEmail, forwardsTo: email}},
+                    },
+                },
+                email,
+            ],
+            [
+                'a corporate policy with advanced approval where the user is not an approver',
+                {
+                    p1: {
+                        ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
+                        id: '1',
+                        approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                        approver: otherEmail,
+                        employeeList: {[email]: {email, submitsTo: otherEmail}},
+                    },
+                },
+                email,
+            ],
+            ['an undefined email', {p1: teamPolicy('1', {approver: email})}, undefined],
+        ];
+
+        it.each(cases)('should show My expenses exactly when isSubmitterAndApprover is true for %s', (_name, policies, currentUserEmail) => {
+            // Given policies for a user, as the Submit and Approve rule and the seeded saved search cleanup see them
+            const expected = isSubmitterAndApprover(policies, currentUserEmail);
+
+            // When the suggested searches visibility is computed, which folds the same rule into its per policy loop
+            const {visibility} = SearchUIUtils.getSuggestedSearchesVisibility(currentUserEmail, {}, policies, undefined);
+
+            // Then both agree, otherwise the cleanup would delete the saved search of a user who does not see the fixed item or leave a duplicate
+            expect(visibility[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBe(expected);
         });
     });
 

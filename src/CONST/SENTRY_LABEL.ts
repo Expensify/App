@@ -519,6 +519,7 @@ const SENTRY_LABEL = {
         SAVED_SEARCH_TAB_MENU_DELETE: 'Search-SavedSearchTabMenuDelete',
         TYPE_MENU_TAB: {
             EXPENSES: 'Search-TypeMenuTab-Expenses',
+            MY_EXPENSES: 'Search-TypeMenuTab-MyExpenses',
             REPORTS: 'Search-TypeMenuTab-Reports',
             SUBMIT: 'Search-TypeMenuTab-Submit',
             APPROVE: 'Search-TypeMenuTab-Approve',
@@ -791,6 +792,7 @@ const SENTRY_LABEL = {
         SIDEBAR_TOGGLE: 'Search-SidebarToggle',
         TYPE_MENU_ITEM: {
             EXPENSES: 'Search-TypeMenuItem-Expenses',
+            MY_EXPENSES: 'Search-TypeMenuItem-MyExpenses',
             REPORTS: 'Search-TypeMenuItem-Reports',
             SUBMIT: 'Search-TypeMenuItem-Submit',
             APPROVE: 'Search-TypeMenuItem-Approve',

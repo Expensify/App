@@ -12040,6 +12040,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             reports: 'Notes de frais',
             myReports: 'Mes rapports',
             expenses: 'Dépenses',
+            myExpenses: 'Mes dépenses',
+            allExpenses: 'Toutes les dépenses',
             submit: 'Brouillons',
             approve: 'Nécessite une approbation',
             pay: 'Prêt à payer',

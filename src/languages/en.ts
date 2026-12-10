@@ -12017,6 +12017,8 @@ const translations = {
             reports: 'Reports',
             myReports: 'My reports',
             expenses: 'Expenses',
+            myExpenses: 'My expenses',
+            allExpenses: 'All expenses',
             submit: 'Drafts',
             approve: 'Needs approval',
             pay: 'Ready to pay',
