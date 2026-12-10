@@ -298,20 +298,20 @@ function compareDuplicateTransactionFields(
 
     // Helper function thats create an array of different values for a given key in the transactions
     function getDifferentValues(items: Array<OnyxEntry<Transaction>>, keys: Array<keyof Transaction>) {
+        const shouldCompareMerchant = keys.includes('modifiedMerchant') && keys.includes('merchant');
+        const shouldCompareDescription = keys.includes('comment');
         return [
             ...new Set(
-                items
-                    .map((item) => {
-                        // Prioritize modifiedMerchant over merchant
-                        if (keys.includes('modifiedMerchant') && keys.includes('merchant')) {
-                            return getMerchant(item);
-                        }
-                        if (keys.includes('comment')) {
-                            return getDescription(item);
-                        }
-                        return keys.map((key) => item?.[key]);
-                    })
-                    .flat(),
+                items.flatMap<Transaction[keyof Transaction] | undefined>((item) => {
+                    // Prioritize modifiedMerchant over merchant
+                    if (shouldCompareMerchant) {
+                        return getMerchant(item);
+                    }
+                    if (shouldCompareDescription) {
+                        return getDescription(item);
+                    }
+                    return keys.map((key) => item?.[key]);
+                }),
             ),
         ];
     }
