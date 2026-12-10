@@ -347,6 +347,7 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
     const selectedMemberEmployee = visibleSelectedApproverEmail ? employeeList?.[visibleSelectedApproverEmail] : undefined;
     const canConfirmMemberApprover =
         !!visibleSelectedApproverEmail &&
+        visibleSelectedApproverEmail !== currentApprover?.email &&
         !!selectedMemberApprover &&
         !!selectedMemberEmployee &&
         selectedMemberEmployee.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&

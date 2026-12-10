@@ -257,6 +257,34 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         expect(getRows().some((row) => row.login === BOB_EMAIL)).toBe(isMemberFlow);
     });
 
+    it.each([false, true])('requires a changed approver for Members Confirm, including after selecting the original again (rules=%s)', async (useRules) => {
+        // Given a Members picker initially selecting the current approver
+        if (useRules) {
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MULTIPLE_APPROVERS]);
+        }
+        await startMemberPreview();
+        await renderPage(0, SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER);
+        const draft = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
+        expect(getRows().find((row) => row.login === ADMIN_EMAIL)?.isSelected).toBe(true);
+        expect(getMemberConfirmButton().props.isDisabled).toBe(true);
+
+        // When selection is cleared, changed to another person, then restored to the original
+        await confirmMemberSelection();
+        await tapRow(ADMIN_EMAIL);
+        expect(getMemberConfirmButton().props.isDisabled).toBe(true);
+        await tapRow(BOB_EMAIL);
+        expect(getMemberConfirmButton().props.isDisabled).toBe(false);
+        await tapRow(ADMIN_EMAIL);
+
+        // Then Confirm disables again and even direct invocation leaves the draft and navigation untouched
+        expect(getMemberConfirmButton().props.isDisabled).toBe(true);
+        await confirmMemberSelection();
+        expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toEqual(draft);
+        expect(Navigation.goBack).not.toHaveBeenCalled();
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+        expect(ChooseMemberApprovalWorkflow).not.toHaveBeenCalled();
+    });
+
     it('keeps Members selection provisional and loads the matching legacy chain only on Confirm', async () => {
         // Given a preview showing the default approver and a destination with another submitter besides Dave
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {employeeList: {[ADMIN_EMAIL]: {submitsTo: BOB_EMAIL}}});
@@ -317,7 +345,7 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toEqual(draft);
         expect(Navigation.goBack).not.toHaveBeenCalled();
         expect(ChooseMemberApprovalWorkflow).not.toHaveBeenCalled();
-        await tapRow(ADMIN_EMAIL);
+        await tapRow(ERIN_EMAIL);
         expect(getMemberConfirmButton().props.isDisabled).toBe(false);
         await confirmMemberSelection();
         expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.memberWorkflow?.isConfirmed).toBe(true);
@@ -397,7 +425,7 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.memberWorkflow?.destination).toBeUndefined();
     });
 
-    it.each([BOB_EMAIL, ERIN_EMAIL])('preserves confirmed draft edits when confirming the same approver again (%s)', async (email) => {
+    it.each([BOB_EMAIL, ERIN_EMAIL])('preserves confirmed draft edits while the unchanged approver cannot be confirmed (%s)', async (email) => {
         // Given a confirmed shared or fresh destination, with secondary edits made afterwards
         await startMemberPreview();
         const {unmount} = await renderPage(0, SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER);
@@ -413,8 +441,9 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         });
         const draft = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
         unmount();
-        // When the picker is reopened and the current first approver is confirmed
+        // When the picker is reopened and confirmation is attempted without changing the first approver
         await renderPage(0, SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER);
+        expect(getMemberConfirmButton().props.isDisabled).toBe(true);
         await confirmMemberSelection();
         // Then the destination, members, limits, and secondary approvers are untouched
         expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toEqual(draft);
@@ -423,7 +452,9 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
     it('replaces the previous member scope when a confirmed first approver changes', async () => {
         // Given Dave joined the default destination, which includes Bob among Expenses from
         await startMemberPreview();
+        await Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {approvers: [{email: ERIN_EMAIL, displayName: 'erin'}]});
         const {unmount} = await renderPage(0, SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER);
+        await tapRow(ADMIN_EMAIL);
         await confirmMemberSelection();
         expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.members.some((member) => member.email === BOB_EMAIL)).toBe(true);
         unmount();
