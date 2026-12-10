@@ -18,6 +18,7 @@ import {View} from 'react-native';
 import type {KeyboardResize} from './useKeyboardResize';
 
 import getDraggedSize from './getDraggedSize';
+import ResizeHandleBase from './ResizeHandleBase';
 import useKeyboardResize from './useKeyboardResize';
 import usePointerDrag from './usePointerDrag';
 
@@ -197,11 +198,11 @@ function PaneResizeHandle({onyxKey, width, bounds: {min, max}, defaultWidth, liv
 
     return (
         <View style={style}>
-            {/* A plain `div` because it relies on DOM pointer capture. Keyboard and screen reader users reach it through the range input inside. */}
-            <div
+            <ResizeHandleBase
                 ref={ref}
-                data-sentry-label={CONST.SENTRY_LABEL.RESIZE_HANDLE.PANE}
-                data-sentry-label-exact
+                sentryLabel={CONST.SENTRY_LABEL.RESIZE_HANDLE.PANE}
+                label={translate('common.resizePanel')}
+                inputProps={getKeyboardInputProps(null, width)}
                 style={{...HANDLE_STYLE, ...styles.cursorColResize}}
                 onPointerEnter={() => setIsHovered(true)}
                 onPointerLeave={() => setIsHovered(false)}
@@ -217,10 +218,6 @@ function PaneResizeHandle({onyxKey, width, bounds: {min, max}, defaultWidth, liv
                 }}
                 {...pointerDrag.handlers}
             >
-                <input
-                    {...getKeyboardInputProps(null, width)}
-                    aria-label={translate('common.resizePanel')}
-                />
                 <div
                     ref={lineRef}
                     aria-hidden
@@ -232,7 +229,7 @@ function PaneResizeHandle({onyxKey, width, bounds: {min, max}, defaultWidth, liv
                         ...styles.resizeIndicator,
                     }}
                 />
-            </div>
+            </ResizeHandleBase>
         </View>
     );
 }

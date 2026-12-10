@@ -4,6 +4,7 @@
  * properties so React doesn't render mid-drag, and the layout is saved to Onyx once the column settles.
  */
 import getDraggedSize from '@components/ResizeHandle/getDraggedSize';
+import {getResizeHandleInput} from '@components/ResizeHandle/ResizeHandleBase';
 import useKeyboardResize from '@components/ResizeHandle/useKeyboardResize';
 import type {KeyboardResize} from '@components/ResizeHandle/useKeyboardResize';
 import usePointerDrag from '@components/ResizeHandle/usePointerDrag';
@@ -12,7 +13,6 @@ import {SCROLL_EXTENT_FLOOR_VARIABLE, TABLE_COLUMN_CONTENT_OVERHANG_DATA_KEY, TA
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setTableColumnWidths} from '@libs/actions/TableColumnWidths';
-import {getRangeInput} from '@libs/RangeInputUtils';
 
 import CONST from '@src/CONST';
 
@@ -119,7 +119,7 @@ function useColumnResize({
     // Shared by pointerup, lost capture and cancel, so every way a drag can end keeps the width the user sees.
     const endDrag = (drag: Drag) => {
         // A keyboard-focused edge keeps its line, the same as before the drag. Focus sits on the range input inside the handle.
-        if (!getRangeInput(drag.handle)?.matches(':focus-visible')) {
+        if (!getResizeHandleInput(drag.handle)?.matches(':focus-visible')) {
             hideIndicator();
         }
 

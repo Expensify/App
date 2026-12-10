@@ -24,11 +24,6 @@ function isRangeInput(target: EventTarget | null | undefined): target is HTMLInp
     return isHTMLElement(target) && target instanceof HTMLInputElement && target.type === 'range';
 }
 
-/** The range input inside a resize handle, which takes its keyboard focus. */
-function getRangeInput(element: Element): HTMLInputElement | null {
-    return element.querySelector('input[type="range"]');
-}
-
 /** Modified keys belong to the browser, the OS and global shortcuts. */
 function hasKeyModifier({altKey, ctrlKey, metaKey, shiftKey}: KeyModifiers): boolean {
     return altKey || ctrlKey || metaKey || shiftKey;
@@ -39,4 +34,4 @@ function isRangeInputKey(event: KeyPress): boolean {
 }
 
 export type {KeyPress};
-export {getRangeInput, hasKeyModifier, isRangeInput, isRangeInputKey};
+export {hasKeyModifier, isRangeInput, isRangeInputKey};

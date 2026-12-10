@@ -18,6 +18,7 @@ import {useRef} from 'react';
 
 import getDraggedSize from './getDraggedSize';
 import getKeyboardResizeAction from './getKeyboardResizeAction';
+import {getResizeHandle} from './ResizeHandleBase';
 
 /** Arrow-key size painted on a handle's target but not stored yet. */
 type KeyboardResize<Target> = {
@@ -126,7 +127,13 @@ function useKeyboardResize<Target>({
     };
 
     /** The input fills its handle, which draws the line that shows where focus is. */
-    const showFocus = (input: HTMLInputElement) => input.parentElement && onShowFocus(input.parentElement);
+    const showFocus = (input: HTMLInputElement) => {
+        const handle = getResizeHandle(input);
+
+        if (handle) {
+            onShowFocus(handle);
+        }
+    };
 
     // The browser caps a range input with no `max` at 100, so a target with no widest size gets the largest safe one.
     const getInputBounds = (target: Target) => {
