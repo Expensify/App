@@ -38,10 +38,10 @@ The vendor you select must still be active in Intuit Enterprise Suite.
 
 ![Expense showing the Vendor field with a vendor selected]({{site.url}}/assets/images/Expense_select-vendor.png){:width="100%"}
 
-## How to set a default company card vendor for Intuit Enterprise Suite
+## How to set a default vendor for all company cards
 
-1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Workspaces > [workspace name]**.
-2. Select **Connections**, then select **Configure** next to Intuit Enterprise Suite.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name] > Connections**.
+2. Select **Configure** next to **Intuit Enterprise Suite**.
 3. Select **Export**.
 4. Select **Export company card expenses as**.
 5. Select **Default vendor**.
