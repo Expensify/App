@@ -99,17 +99,13 @@ const ACCOUNTING_CONNECTION_BETAS = {
 } as const satisfies Partial<Record<ConnectionName, Beta>>;
 
 function isOnboardingAccountingConnector(name: string): name is OnboardingAccountingConnector {
-    // Count has catalog metadata, but no accounting setup flow to offer after onboarding yet.
-    if (name === CONST.POLICY.CONNECTIONS.NAME.COUNT) {
-        return false;
-    }
     return (
         CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES.some((connectionName) => connectionName === name) ||
         name === CONST.POLICY.CONNECTIONS.ACCOUNTING_INTEGRATION_ALIASES.INTUIT_ENTERPRISE_SUITE
     );
 }
 
-/** Keep onboarding choices and Connections listings behind the same connector beta gates. */
+/** Whether a connector can be set up: Connections hides it otherwise, and onboarding lists it as Soon. */
 function isAccountingConnectionAvailable(connectionName: string, policy: OnyxEntry<Policy>, isBetaEnabled: (beta: Beta) => boolean): boolean {
     if (!hasKey(ACCOUNTING_CONNECTION_BETAS, connectionName)) {
         return true;

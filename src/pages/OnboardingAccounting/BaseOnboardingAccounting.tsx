@@ -84,12 +84,9 @@ function BaseOnboardingAccounting({shouldUseNativeStyles}: BaseOnboardingAccount
             return [option];
         }
         const isAvailable = isAccountingConnectionAvailable(option.connectionName, onboardingPolicy, isBetaEnabled);
-        if (!option.isComingSoon) {
-            return isAvailable ? [option] : [];
-        }
-        // A beta connector can replace its waitlist without adding a second onboarding choice.
         const isReleasedConnector = CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES.some((name) => name === option.connectionName);
-        return [{...option, isComingSoon: !isReleasedConnector || !isAvailable}];
+        // A connector outside its beta stays listed as Soon, so picking it only records interest. Once available, it replaces its waitlist choice.
+        return [{...option, isComingSoon: !isAvailable || (!!option.isComingSoon && !isReleasedConnector)}];
     });
 
     // Drafts hold canonical API answers; the submitted client-side selection can instead hold a connector ID.

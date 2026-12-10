@@ -67,7 +67,7 @@ describe('AccountingUtils', () => {
         return waitForBatchedUpdates();
     });
 
-    it('keeps Count behind its beta without offering its unfinished onboarding setup', () => {
+    it('keeps Count behind its beta and offers it as an onboarding connector', () => {
         // Given a workspace without Count and an account outside its beta
         const isBetaEnabled = jest.fn(() => false);
         const connectionName = CONST.POLICY.CONNECTIONS.NAME.COUNT;
@@ -76,10 +76,10 @@ describe('AccountingUtils', () => {
         expect(isAccountingConnectionAvailable(connectionName, undefined, isBetaEnabled)).toBe(false);
         expect(isBetaEnabled).toHaveBeenCalledWith(CONST.BETAS.COUNT);
 
-        // Then beta access or an existing connection preserves availability, but cannot create an onboarding Connect task
+        // Then beta access or an existing connection makes it available, and it counts as an onboarding connector
         expect(isAccountingConnectionAvailable(connectionName, undefined, () => true)).toBe(true);
         expect(isAccountingConnectionAvailable(connectionName, createMock<Policy>({connections: {count: {}}}), isBetaEnabled)).toBe(true);
-        expect(isOnboardingAccountingConnector(connectionName)).toBe(false);
+        expect(isOnboardingAccountingConnector(connectionName)).toBe(true);
     });
 
     describe('getQBORefreshTokenExpiryDate', () => {

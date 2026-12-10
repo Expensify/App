@@ -218,9 +218,9 @@ describe('Onboarding interested features and accounting pages', () => {
         await waitForBatchedUpdatesWithAct();
         // Then the catalog contains connections, waitlist choices, and the IES alias without a standalone Other option
         const radios = screen.getAllByRole(CONST.ROLE.RADIO);
-        expect(radios).toHaveLength(17);
+        expect(radios).toHaveLength(18);
         expect(accountingOptions.filter((option) => !option.isComingSoon && option.connectionName).map((option) => option.connectionName)).toEqual(
-            CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES.filter((name) => name !== CONST.POLICY.CONNECTIONS.NAME.ODOO && name !== CONST.POLICY.CONNECTIONS.NAME.COUNT),
+            CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES.filter((name) => name !== CONST.POLICY.CONNECTIONS.NAME.ODOO),
         );
         expect(
             accountingOptions
@@ -235,7 +235,7 @@ describe('Onboarding interested features and accounting pages', () => {
         for (const row of result.UNSAFE_getAllByType(AccountingOptionRow)) {
             expect(within(row).UNSAFE_queryAllByType(RadioButton)).toHaveLength(1);
         }
-        expect(result.UNSAFE_getAllByType(Icon).filter((icon) => icon.props.width === 28 && icon.props.height === 28)).toHaveLength(17);
+        expect(result.UNSAFE_getAllByType(Icon).filter((icon) => icon.props.width === 28 && icon.props.height === 28)).toHaveLength(18);
         expect(screen.queryAllByRole(CONST.ROLE.TAB)).toHaveLength(0);
     });
 
@@ -326,7 +326,7 @@ describe('Onboarding interested features and accounting pages', () => {
         expect(screen.getAllByRole(CONST.ROLE.RADIO)).toHaveLength(1);
         expect(screen.getByText('Certinia')).toBeOnTheScreen();
         fireEvent.press(screen.getByLabelText(TestHelper.translateLocal('common.clear')));
-        expect(screen.getAllByRole(CONST.ROLE.RADIO)).toHaveLength(17);
+        expect(screen.getAllByRole(CONST.ROLE.RADIO)).toHaveLength(18);
     });
 
     it('retains a confirmed custom name independently of search and navigation', async () => {
@@ -360,7 +360,7 @@ describe('Onboarding interested features and accounting pages', () => {
         searchFor('   ');
         continueOnboarding();
         // Then validation prevents submission and whitespace does not hide the catalog
-        expect(screen.getAllByRole(CONST.ROLE.RADIO)).toHaveLength(17);
+        expect(screen.getAllByRole(CONST.ROLE.RADIO)).toHaveLength(18);
         expect(screen.getByText(TestHelper.translateLocal('onboarding.errorSelection'))).toBeOnTheScreen();
         expect(mockCompleteOnboardingFlow).not.toHaveBeenCalled();
         searchFor('Unconfirmed Books');
@@ -370,7 +370,7 @@ describe('Onboarding interested features and accounting pages', () => {
 
     it('shows a long custom name in full on the confirm button and the selected row', async () => {
         // Given a custom software name too long to fit on one line
-        const longName = 'Superlongaccountingsoftwarenamethatkeepsgoingwithoutanyspaces Enterprise Edition';
+        const longName = 'Riverside Enterprise Accounting Suite Professional Edition for Growing Teams';
         renderAccountingPage();
         await waitForBatchedUpdatesWithAct();
 
@@ -770,17 +770,37 @@ describe('Onboarding interested features and accounting pages', () => {
         await waitFor(() => expect(mockCompleteOnboardingFlow).toHaveBeenCalledWith(expect.objectContaining({userReportedIntegration: 'other', userReportedIntegrationName: name})));
     });
 
-    it('matches Connections beta visibility without marking released connectors coming soon', async () => {
-        // Given an account without the Business Central beta
+    it('lists beta-gated connectors as Soon interest-only choices when their betas are off', async () => {
+        // Given an account without the Business Central or COUNT betas
         mockIsBetaEnabled.mockReturnValue(false);
         // When opening accounting onboarding
-        renderAccountingPage();
+        const result = renderAccountingPage();
         await waitForBatchedUpdatesWithAct();
-        // Then Business Central is hidden, while released Digits and the four waitlist choices remain available
-        expect(screen.getByRole(CONST.ROLE.RADIO, {name: 'Digits'})).toBeOnTheScreen();
-        expect(screen.queryByRole(CONST.ROLE.RADIO, {name: 'Dynamics 365 Business Central'})).not.toBeOnTheScreen();
-        expect(screen.getAllByRole(CONST.ROLE.RADIO)).toHaveLength(16);
-        expect(screen.getAllByText(TestHelper.translateLocal('onboarding.accounting.soon'))).toHaveLength(4);
+
+        // Then every catalog choice stays listed, and only the unavailable ones are marked Soon
+        expect(screen.getAllByRole(CONST.ROLE.RADIO)).toHaveLength(accountingOptions.length);
+        const isSoon = (name: string) => {
+            const row = result.UNSAFE_getAllByType(AccountingOptionRow).find((candidate) => within(candidate).queryByText(name));
+            return !!row && !!within(row).queryByText(TestHelper.translateLocal('onboarding.accounting.soon'));
+        };
+        expect(isSoon('Dynamics 365 Business Central')).toBe(true);
+        expect(isSoon('COUNT')).toBe(true);
+        expect(isSoon('Digits')).toBe(false);
+        expect(screen.getAllByText(TestHelper.translateLocal('onboarding.accounting.soon'))).toHaveLength(6);
+
+        // When Business Central is picked and submitted
+        fireEvent.press(screen.getByRole(CONST.ROLE.RADIO, {name: 'Dynamics 365 Business Central'}));
+        await waitForBatchedUpdatesWithAct();
+        continueOnboarding();
+
+        // Then it is reported as Other interest, without a waitlist signup or a connector to set up
+        await waitFor(() =>
+            expect(mockCompleteOnboardingFlow).toHaveBeenCalledWith(
+                expect.objectContaining({userReportedIntegration: 'other', userReportedIntegrationName: 'Dynamics 365 Business Central', waitlistConnectionName: undefined}),
+            ),
+        );
+        expect(screen.queryByText(TestHelper.translateLocal('onboarding.accounting.waitlistNotice'))).not.toBeOnTheScreen();
+        expect(await Onyx.get(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION)).toBe('other');
     });
 
     it.each([
@@ -789,7 +809,8 @@ describe('Onboarding interested features and accounting pages', () => {
         {betas: [], connected: CONST.POLICY.CONNECTIONS.NAME.DIGITS, digits: true, businessCentral: false},
         {betas: [], connected: CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL, digits: true, businessCentral: true},
         {betas: [CONST.BETAS.ODOO, CONST.BETAS.EXACT_ONLINE, CONST.BETAS.SAGE_ACCOUNTING], connected: undefined, digits: true, businessCentral: false},
-    ])('matches every Connections listing and badge with betas $betas and connection $connected', async ({betas, connected, digits, businessCentral}) => {
+        {betas: [CONST.BETAS.COUNT], connected: undefined, digits: true, businessCentral: false},
+    ])('matches every Connections listing and badge, and lists the rest as Soon, with betas $betas and connection $connected', async ({betas, connected, digits, businessCentral}) => {
         // Given both surfaces use the same workspace and beta enrollment, without any saved custom onboarding answer
         mockIsBetaEnabled.mockImplementation((beta) => betas.some((enabledBeta) => enabledBeta === beta));
         const policy = createMock<Policy>({id: 'parity-policy', type: CONST.POLICY.TYPE.CORPORATE, connections: connected ? {[connected]: {}} : {}});
@@ -836,7 +857,7 @@ describe('Onboarding interested features and accounting pages', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then every listing has the same availability, while onboarding uses its own shorter badge label
-        expect(screen.getAllByRole(CONST.ROLE.RADIO)).toHaveLength(expectedChoices.length);
+        expect(screen.getAllByRole(CONST.ROLE.RADIO)).toHaveLength(accountingOptions.length);
         const rows = onboarding.UNSAFE_getAllByType(AccountingOptionRow);
         for (const choice of expectedChoices) {
             expect(screen.getByRole(CONST.ROLE.RADIO, {name: choice.title})).toBeOnTheScreen();
@@ -846,6 +867,11 @@ describe('Onboarding interested features and accounting pages', () => {
             }
             expect(!!within(row).queryByText(TestHelper.translateLocal('onboarding.accounting.soon'))).toBe(choice.isComingSoon);
             expect(within(row).queryByText(comingSoon)).not.toBeOnTheScreen();
+        }
+        // And choices Connections hides because of their beta are still listed in onboarding, marked Soon
+        for (const option of accountingOptions.filter((candidate) => !expectedChoices.some((choice) => choice.title === candidate.name))) {
+            const row = rows.find((candidate) => within(candidate).queryByText(option.name));
+            expect(!!row && !!within(row).queryByText(TestHelper.translateLocal('onboarding.accounting.soon'))).toBe(true);
         }
     });
 

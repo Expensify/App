@@ -379,7 +379,7 @@ describe('useGettingStartedItems', () => {
     });
 
     describe('row 2a - Connect to [accounting system]', () => {
-        it.each(['dualEntry', 'campfire', 'digits', 'zohoBooks', 'businessCentral', 'odoo'] as const)(
+        it.each(['dualEntry', 'campfire', 'digits', 'zohoBooks', 'businessCentral', 'odoo', 'count'] as const)(
             'keeps the Connect step for client-side %s identity after transient state resets',
             async (connectionName) => {
                 // Given the server stores Other while the submitted client-side selection keeps the connector ID
