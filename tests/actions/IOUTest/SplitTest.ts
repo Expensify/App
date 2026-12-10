@@ -1443,6 +1443,67 @@ describe('split expense', () => {
         expect(splitTransaction?.modifiedCurrency).toBe(transactionBeforeCompleting?.modifiedCurrency);
         expect(splitTransaction?.receipt?.state).toBe(CONST.IOU.RECEIPT_STATE.SCAN_READY);
     });
+    it('creates a submitted expense report when completing a workspace split whose workspace draft has instant submit enabled', async () => {
+        // Given a workspace expense chat whose workspace only exists as a draft with instant submit and approvals
+        const policyID = 'complete_split_policy_draft';
+        const expenseChatReportID = rand64();
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseChatReportID}`, {
+            reportID: expenseChatReportID,
+            type: CONST.REPORT.TYPE.CHAT,
+            chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+            policyID,
+            isOwnPolicyExpenseChat: true,
+            participants: {[RORY_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
+        });
+        await waitForBatchedUpdates();
+        const policyDraft = createMock<Policy>({
+            id: policyID,
+            type: CONST.POLICY.TYPE.TEAM,
+            autoReporting: true,
+            autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+        });
+
+        // And a scanned split with that workspace whose amount was filled in by hand
+        const splitTransaction: Transaction = {
+            ...createRandomTransaction(1),
+            reportID: CONST.REPORT.SPLIT_REPORT_ID,
+            modifiedAmount: 100,
+            modifiedCurrency: CONST.CURRENCY.USD,
+            comment: {splits: [{email: RORY_EMAIL}, {email: 'workspace@expensify.com', policyID, chatReportID: expenseChatReportID}]},
+        };
+        const splitAction = createMock<ReportAction>({reportActionID: rand64(), actionName: CONST.REPORT.ACTIONS.TYPE.IOU});
+
+        // When the split is completed without the ASAP submit beta
+        completeSplitBill({
+            personalDetailsByLogins: mockPersonalDetailsByLogins,
+            isVendorMatchingBetaEnabled: false,
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
+            chatReportID: expenseChatReportID,
+            reportAction: splitAction,
+            updatedTransaction: splitTransaction,
+            sessionAccountID: RORY_ACCOUNT_ID,
+            isASAPSubmitBetaEnabled: false,
+            quickAction: undefined,
+            transactionViolations: {},
+            personalDetails: mockPersonalDetails,
+            delegateAccountID: undefined,
+            isTrackIntentUser: false,
+            sessionEmail: RORY_EMAIL,
+            formatPhoneNumber,
+            rules: undefined,
+            policyDraft,
+        });
+        await waitForBatchedUpdates();
+
+        // Then the new expense report for the workspace is submitted right away, because instant submit comes from the draft workspace settings
+        const allReports = await getOnyxValue(ONYXKEYS.COLLECTION.REPORT);
+        const expenseReport = Object.values(allReports ?? {}).find((report) => report?.type === CONST.REPORT.TYPE.EXPENSE && report.policyID === policyID);
+        expect(expenseReport).toMatchObject({
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        });
+    });
 
     it('should calculate proportional convertedAmount for split transactions with foreign currency', async () => {
         jest.setTimeout(10 * 1000);
