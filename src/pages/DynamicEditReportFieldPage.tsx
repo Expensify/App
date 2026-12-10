@@ -1,7 +1,7 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import type {FormOnyxValues} from '@components/Form/types';
+import Header from '@components/Header';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
-import HeaderThreeDotsMenu from '@components/Header/primitives/HeaderThreeDotsMenu';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 
@@ -154,7 +154,7 @@ function DynamicEditReportFieldPage({route}: DynamicEditReportFieldPageProps) {
                 onBackButtonPress={goBack}
             >
                 {isReportFieldDeletable && (
-                    <HeaderThreeDotsMenu
+                    <Header.ThreeDotsMenu
                         items={[
                             {
                                 icon: icons.Trashcan,
