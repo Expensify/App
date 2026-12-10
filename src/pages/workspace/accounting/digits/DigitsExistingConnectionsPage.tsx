@@ -15,24 +15,26 @@ import useReusablePoliciesConnectedTo from '@hooks/useReusablePoliciesConnectedT
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {copyExistingPolicyConnection} from '@libs/actions/connections';
+import {getDigitsSetupLink} from '@libs/actions/connections/Digits';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {getDefaultWorkspaceAvatar} from '@libs/ReportUtils';
 
+import useStartAccountingOAuth from '@pages/workspace/accounting/useStartAccountingOAuth';
+
 import CONST from '@src/CONST';
+import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
 import React from 'react';
-
-import useStartDigitsOAuth from './useStartDigitsOAuth';
 
 type DigitsExistingConnectionsPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.ACCOUNTING.DIGITS_EXISTING_CONNECTIONS>;
 
 function DigitsExistingConnectionsPage({route}: DigitsExistingConnectionsPageProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    const startDigitsOAuth = useStartDigitsOAuth();
+    const startDigitsOAuth = useStartAccountingOAuth({getSetupLink: getDigitsSetupLink, getOAuthRoute: ROUTES.POLICY_ACCOUNTING_DIGITS_OAUTH.getRoute});
     const icons = useMemoizedLazyExpensifyIcons(['LinkCopy']);
     const policyID: string = route.params.policyID;
     const {reusablePoliciesConnectedTo: reusablePoliciesConnectedToDigits} = useReusablePoliciesConnectedTo(CONST.POLICY.CONNECTIONS.NAME.DIGITS, policyID);
