@@ -11,7 +11,7 @@ type LayoutChangeEvent = {
     target: HTMLElement;
 };
 
-function TextWithTooltip({testID, text, shouldShowTooltip, style, variant, numberOfLines = 1, forwardedFSClass, isSelectable = false}: TextWithTooltipProps) {
+function TextWithTooltip({testID, text, shouldShowTooltip, style, variant, numberOfLines = 1, forwardedFSClass, isSelectable = false, children}: TextWithTooltipProps) {
     const [showTooltip, setShowTooltip] = useState(false);
 
     return (
@@ -39,7 +39,7 @@ function TextWithTooltip({testID, text, shouldShowTooltip, style, variant, numbe
                 fsClass={forwardedFSClass}
                 dataSet={isSelectable ? COPYABLE_TEXT_DATA_SET : undefined}
             >
-                {text}
+                {children ?? text}
             </Text>
         </Tooltip>
     );

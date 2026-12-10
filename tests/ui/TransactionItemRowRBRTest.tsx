@@ -5,7 +5,9 @@ import HTMLEngineProvider from '@components/HTMLEngineProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import type {SearchColumnType} from '@components/Search/types';
+import TextWithTooltip from '@components/TextWithTooltip';
 import TransactionItemRow from '@components/TransactionItemRow';
+import TransactionItemRowRBR from '@components/TransactionItemRow/TransactionItemRowRBR';
 import type {TransactionWithOptionalSearchFields} from '@components/TransactionItemRow/types';
 
 import CONST from '@src/CONST';
@@ -22,6 +24,12 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/Navigation/Navigation');
 jest.mock('@hooks/useAnimatedHighlightStyle');
+
+// Renders the real component, so the tests can also check which text its tooltip gets.
+jest.mock('@components/TextWithTooltip', () => {
+    const {default: ActualTextWithTooltip} = jest.requireActual<{default: typeof TextWithTooltip}>('@components/TextWithTooltip');
+    return jest.fn(ActualTextWithTooltip);
+});
 
 const MOCK_TRANSACTION_ID = '1';
 const MOCK_REPORT_ID = '1';
@@ -385,5 +393,47 @@ describe('TransactionItemRowRBR', () => {
 
         // Then the RBR message should be displayed with transaction errors, missing merchant error, and violations
         expect(screen.getByText('Unexpected error posting the comment. Please try again later. Missing merchant. Missing category.')).toBeOnTheScreen();
+    });
+
+    it('gives a plain error line its full text as the tooltip, so a line cut short still shows all of it on hover', async () => {
+        // Given a transaction whose error line has no links
+        const mockViolations: TransactionViolations = [{name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION}];
+        const mockTransaction = createBaseTransaction({violations: mockViolations});
+
+        // When the error line renders
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, HTMLEngineProvider]}>
+                <TransactionItemRowRBR
+                    transaction={mockTransaction}
+                    violations={mockViolations}
+                />
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdates();
+
+        // Then the line measures itself for a tooltip with its whole message, because pinned columns cut it to their width
+        expect(screen.getByText('Missing category.')).toBeOnTheScreen();
+        expect(TextWithTooltip).toHaveBeenCalledWith(expect.objectContaining({text: 'Missing category.', shouldShowTooltip: true}), undefined);
+    });
+
+    it('gives an error line with a link its text without markup as the tooltip and keeps the link in the line', async () => {
+        // Given an error line with a link, which renders through the <rbr> HTML renderer instead of plain text
+        const mockTransaction = createBaseTransaction();
+        const missingFieldError = 'Bank connection broken. <a href="https://example.com">Reconnect to match receipt</a>';
+
+        // When the error line renders
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, HTMLEngineProvider]}>
+                <TransactionItemRowRBR
+                    transaction={mockTransaction}
+                    missingFieldError={missingFieldError}
+                />
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdates();
+
+        // Then the tooltip gets the readable text, since a tooltip can't hold the link, and the link still renders in the line
+        expect(TextWithTooltip).toHaveBeenCalledWith(expect.objectContaining({text: 'Bank connection broken. Reconnect to match receipt.', shouldShowTooltip: true}), undefined);
+        expect(screen.getByText('Reconnect to match receipt')).toBeOnTheScreen();
     });
 });
