@@ -146,6 +146,8 @@ import type {
     InsightsGraphKey,
     InsightsResponseTagLevels,
     InsightsSearchKey,
+    InsightsSortOrders,
+    InsightsSortOrderSearchKey,
 } from './InsightsDashboard';
 import type InsightsDetails from './InsightsDetails';
 import type {InsightsBiggestChangesGroupBy, InsightsDetailsBiggestChange, InsightsDetailsHistoryPeriod, InsightsDetailsSummary} from './InsightsDetails';
@@ -379,6 +381,8 @@ export type {
     InsightsGraphKey,
     InsightsResponseTagLevels,
     InsightsSearchKey,
+    InsightsSortOrders,
+    InsightsSortOrderSearchKey,
     IntroSelected,
     IssueNewCard,
     AddNewCompanyCardFeed,

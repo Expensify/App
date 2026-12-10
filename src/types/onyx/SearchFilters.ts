@@ -1,6 +1,6 @@
 import type {SearchKey} from '@libs/SearchKeyUtils';
 
-import type {InsightsExclusionsSearchKey, InsightsSearchKey} from './InsightsDashboard';
+import type {InsightsExclusionsSearchKey, InsightsSearchKey, InsightsSortOrderSearchKey} from './InsightsDashboard';
 
 /** Filter criteria for a specific search key. */
 type SearchFilter = {
@@ -12,8 +12,8 @@ type SearchFilter = {
 
 /**
  * Collection of search filters keyed by search key, by Insights dashboard for the Insights page's page-level controls,
- * or by Insights graph for the items excluded from it, whose query is a JSON array of item keys.
+ * or by Insights graph for the items excluded from it, whose query is a JSON array of item keys, and for the sort order picked on it.
  */
-type SearchFilters = Partial<Record<SearchKey | InsightsSearchKey | InsightsExclusionsSearchKey, string | SearchFilter>>;
+type SearchFilters = Partial<Record<SearchKey | InsightsSearchKey | InsightsExclusionsSearchKey | InsightsSortOrderSearchKey, string | SearchFilter>>;
 
 export default SearchFilters;

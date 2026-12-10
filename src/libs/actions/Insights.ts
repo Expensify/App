@@ -1,4 +1,4 @@
-import type {SearchQueryString} from '@components/Search/types';
+import type {SearchQueryString, SortOrder} from '@components/Search/types';
 
 import {makeRequestWithSideEffects, waitForWrites} from '@libs/API';
 import {READ_COMMANDS} from '@libs/API/types';
@@ -9,7 +9,7 @@ import {isRecord} from '@libs/ObjectUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {OnyxKey} from '@src/ONYXKEYS';
-import type {InsightsBiggestChangesGroupBy, InsightsDashboardID, InsightsExclusionsSearchKey, InsightsSearchKey} from '@src/types/onyx';
+import type {InsightsBiggestChangesGroupBy, InsightsDashboardID, InsightsExclusionsSearchKey, InsightsSearchKey, InsightsSortOrderSearchKey} from '@src/types/onyx';
 import type {InsightsTagLevel} from '@src/types/onyx/InsightsDashboard';
 import type {OnyxData} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
@@ -244,4 +244,18 @@ function saveInsightsExclusions(searchKey: InsightsExclusionsSearchKey, excluded
     saveSearchFilters(searchKey, JSON.stringify(excludedItemKeys));
 }
 
-export {getInsights, getInsightsBiggestChanges, getInsightsDetails, preloadInsightsExplanation, saveInsightsExclusions, setInsightsBiggestChangesGroupBy, setInsightsFilters};
+/** Saves the sort order the user picked on one chart. The default is saved too, since the server needs a query to save. */
+function saveInsightsSortOrder(searchKey: InsightsSortOrderSearchKey, sortOrder: SortOrder) {
+    saveSearchFilters(searchKey, sortOrder);
+}
+
+export {
+    getInsights,
+    getInsightsBiggestChanges,
+    getInsightsDetails,
+    preloadInsightsExplanation,
+    saveInsightsExclusions,
+    saveInsightsSortOrder,
+    setInsightsBiggestChangesGroupBy,
+    setInsightsFilters,
+};
