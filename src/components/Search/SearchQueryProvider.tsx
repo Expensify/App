@@ -95,8 +95,8 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
         // so prune only once OpenSearchPage (all workspaces with members) has returned. Pruning later is safe: a key that no longer exists is re-derived from the query.
         suggestedSearches = omitSuggestedSearches(allSuggestedSearches, new Set([CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]));
     }
-    // Without both betas the searches of the newer Accounting subtabs stay keyless, so their last query and column widths are not
-    // stored under a search the user doesn't have
+    // Without both betas the Exceptions and Audit searches stay keyless, so their last query and column widths are not stored
+    // under a search the user doesn't have
     if (isFlatNavEnabled === false || isBetaEnabledOrUnknown(CONST.BETAS.ACCOUNTING_WORKFLOWS) === false) {
         suggestedSearches = omitSuggestedSearches(suggestedSearches, ACCOUNTING_WORKFLOWS_SEARCH_KEYS);
     }

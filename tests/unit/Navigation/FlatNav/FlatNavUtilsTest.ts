@@ -896,7 +896,7 @@ describe('FlatNavUtils', () => {
             [SEARCH_KEYS.MISSING_RECEIPT, FLAT_NAV.ACCOUNTING_SUBTAB.EXCEPTIONS],
             [SEARCH_KEYS.OUT_OF_POLICY, FLAT_NAV.ACCOUNTING_SUBTAB.AUDIT],
         ])('should map %s to the %s subtab', (searchKey, expectedSubtabID) => {
-            // Given a search of one of the newer subtabs
+            // Given a search of the Exceptions or Audit subtab
             // When it is looked up
             const subtabID = getAccountingSubtabDefinition(searchKey)?.id;
 
