@@ -1,5 +1,7 @@
 /* eslint-disable default-case */
 /* eslint-disable max-classes-per-file */
+import type {LocalizedTranslate} from '@components/LocaleContextProvider';
+
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import type {Policy, Report, ReportAction, ReportActions, ReportMetadata, ReportNameValuePairs, Transaction, TransactionViolation} from '@src/types/onyx';
@@ -120,6 +122,9 @@ function onyxDataToString(data: OnyxEntry<unknown>) {
 
 type OnyxDataType = 'number' | 'object' | 'string' | 'boolean' | 'undefined';
 
+/** The value types the Debug pages can convert between text and Onyx data */
+const ONYX_DATA_TYPES: readonly OnyxDataType[] = ['number', 'object', 'string', 'boolean', 'undefined'];
+
 /**
  * Converted strings into the expected onyx data type.
  *
@@ -182,6 +187,29 @@ function compareStringWithOnyxData(text: string, data: OnyxEntry<unknown>) {
  */
 function getNumberOfLinesFromString(data: string) {
     return data.split('\n').length || 1;
+}
+
+function isOnyxDataType(value: string): value is OnyxDataType {
+    return ONYX_DATA_TYPES.some((type) => type === value);
+}
+
+/**
+ * Returns the message to show for an error thrown by a Debug validator. Errors we don't throw ourselves (e.g. a JSON.parse
+ * SyntaxError) keep their own message.
+ */
+function getValidationErrorMessage(error: unknown, translate: LocalizedTranslate): string {
+    if (!(error instanceof Error)) {
+        return String(error);
+    }
+
+    const {message, cause} = error;
+    if (message === 'debug.missingValue') {
+        return translate('debug.missingValue');
+    }
+    if (message === 'debug.invalidValue' && isRecord(cause) && typeof cause.expectedValues === 'string') {
+        return translate('debug.invalidValue', {expectedValues: cause.expectedValues});
+    }
+    return message;
 }
 
 /**
@@ -1897,6 +1925,8 @@ const DebugUtils = {
     stringToOnyxData,
     compareStringWithOnyxData,
     getNumberOfLinesFromString,
+    isOnyxDataType,
+    getValidationErrorMessage,
     validateNumber,
     validateBoolean,
     validateDate,
@@ -1920,6 +1950,6 @@ const DebugUtils = {
     TRANSACTION_REQUIRED_PROPERTIES,
 };
 
-export type {ObjectType, OnyxDataType};
+export type {ObjectType};
 
 export default DebugUtils;
