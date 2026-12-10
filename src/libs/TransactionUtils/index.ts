@@ -510,17 +510,24 @@ function areRequiredFieldsEmpty(transaction: OnyxEntry<Transaction>, transaction
 }
 
 /**
+ * Convert a stored tax amount to the sign we display.
+ */
+function normalizeTaxAmountSign(rawAmount: number | undefined, isFromExpenseReport: boolean, isFromTrackedExpense = false): number {
+    return getAmountWithDisplaySign(rawAmount ?? 0, isFromExpenseReport, isFromTrackedExpense);
+}
+
+/**
  * Return the tax amount field from the transaction.
  */
-function getTaxAmount(transaction: OnyxInputOrEntry<Transaction>, isFromExpenseReport: boolean): number {
-    // IOU requests cannot have negative values but they can be stored as negative values, let's return absolute value
-    if (!isFromExpenseReport) {
-        return Math.abs(transaction?.taxAmount ?? 0);
-    }
+function getTaxAmount(transaction: OnyxInputOrEntry<Transaction>, isFromExpenseReport: boolean, isFromTrackedExpense = false): number {
+    return normalizeTaxAmountSign(transaction?.taxAmount, isFromExpenseReport, isFromTrackedExpense);
+}
 
-    // To avoid -0 being shown, lets only change the sign if the value is other than 0.
-    const amount = transaction?.taxAmount ?? 0;
-    return amount ? -amount : 0;
+/**
+ * Return the converted tax amount with the same display sign convention as the tax amount.
+ */
+function getConvertedTaxAmount(transaction: OnyxInputOrEntry<Transaction>, isFromExpenseReport: boolean, isFromTrackedExpense = false): number {
+    return normalizeTaxAmountSign(transaction?.convertedTaxAmount, isFromExpenseReport, isFromTrackedExpense);
 }
 
 /**
@@ -1662,6 +1669,7 @@ export {
     getAmount,
     getAttendees,
     getTaxAmount,
+    normalizeTaxAmountSign,
     getTaxCode,
     getCurrency,
     shouldClearConvertedAmount,
@@ -1816,6 +1824,7 @@ export {
     hasDisplayableMCC,
     getAmountWithDisplaySign,
     getConvertedAmount,
+    getConvertedTaxAmount,
     isTimeRequest,
     getExpenseTypeTranslationKey,
     getDetailedExpenseTypeTranslationKey,

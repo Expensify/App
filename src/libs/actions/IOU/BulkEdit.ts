@@ -323,7 +323,7 @@ function updateMultipleMoneyRequests({
             const taxValue = getTaxValue(transactionPolicy, transaction, transaction.taxCode);
             if (taxValue) {
                 const decimals = getCurrencyDecimals(getCurrency(transaction));
-                const taxAmount = calculateTaxAmount(taxValue, Math.abs(changes.amount), decimals);
+                const taxAmount = calculateTaxAmount(taxValue, changes.amount, decimals);
                 addChangedField('taxAmount', convertToBackendAmount(taxAmount));
             }
         }
@@ -369,7 +369,7 @@ function updateMultipleMoneyRequests({
             addChangedField('taxValue', taxValue);
             const decimals = getCurrencyDecimals(getCurrency(transaction));
             // Use the editable amount for tax even if it matched the current value and was omitted from the update.
-            const effectiveAmount = Math.abs(editableAmount ?? getAmount(transaction));
+            const effectiveAmount = editableAmount ?? getAmount(transaction, isFromExpenseReport, isUnreportedExpense);
             const taxAmount = calculateTaxAmount(taxValue, effectiveAmount, decimals);
             addChangedField('taxAmount', convertToBackendAmount(taxAmount));
         }

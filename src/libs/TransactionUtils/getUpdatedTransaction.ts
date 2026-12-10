@@ -26,6 +26,7 @@ import lodashSet from 'lodash/set';
 
 import {isFailedScanAmountPlaceholder} from './amountUtils';
 import {
+    getAmount,
     getCurrency,
     hasAppliedCommuterExclusion,
     hasLocallyKnownDistance,
@@ -390,7 +391,7 @@ function getUpdatedTransaction({
     }
 
     if (Object.hasOwn(transactionChanges, 'taxAmount') && typeof transactionChanges.taxAmount === 'number') {
-        updatedTransaction.taxAmount = isFromExpenseReport ? -transactionChanges.taxAmount : transactionChanges.taxAmount;
+        updatedTransaction.taxAmount = isFromExpenseReport || isUnReportedExpense ? -transactionChanges.taxAmount : transactionChanges.taxAmount;
     }
 
     if (Object.hasOwn(transactionChanges, 'taxCode') && typeof transactionChanges.taxCode === 'string') {
@@ -416,10 +417,14 @@ function getUpdatedTransaction({
         // change here only writes a rate that the response immediately overwrites. Split drafts have no such
         // response and send whatever tax the draft holds, so they keep recalculating.
         if (transactionChanges.category || isSplitTransaction) {
-            const {categoryTaxCode, categoryTaxAmount, categoryTaxValue} = getCategoryTaxDetails(transactionChanges.category, transaction, policy, rules, getCurrencyDecimals);
+            // An amount or currency edited in the same change must also apply to the category tax.
+            const {categoryTaxCode, categoryTaxAmount, categoryTaxValue} = getCategoryTaxDetails(transactionChanges.category, updatedTransaction, policy, rules, getCurrencyDecimals);
             if (categoryTaxCode && categoryTaxAmount !== undefined && categoryTaxValue) {
+                // Category tax is calculated from an absolute amount; restore the displayed sign before storing it.
+                const isNegativeAmount = getAmount(updatedTransaction, isFromExpenseReport, isUnReportedExpense) < 0;
+                const displayedCategoryTaxAmount = isNegativeAmount ? -categoryTaxAmount : categoryTaxAmount;
                 updatedTransaction.taxCode = categoryTaxCode;
-                updatedTransaction.taxAmount = categoryTaxAmount;
+                updatedTransaction.taxAmount = isFromExpenseReport || isUnReportedExpense ? -displayedCategoryTaxAmount : displayedCategoryTaxAmount;
                 updatedTransaction.taxValue = categoryTaxValue;
             }
         }

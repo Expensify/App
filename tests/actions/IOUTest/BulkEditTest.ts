@@ -2147,7 +2147,7 @@ describe('actions/IOU/BulkEdit', () => {
 
             const updates = getBulkEditUpdates(writeSpy);
             expect(updates.amount).toBe(-2000);
-            expect(updates.taxAmount).toBe(95);
+            expect(updates.taxAmount).toBe(-95);
 
             // Optimistic transaction merge should store the flipped sign for expense reports.
             const [, , onyxData] = getRequiredWriteCall(writeSpy.mock.calls, 0);
@@ -2155,8 +2155,61 @@ describe('actions/IOU/BulkEdit', () => {
                 (update) => isObject(update) && update.key === `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
             );
             const transactionOnyxValue = isObject(transactionOnyxUpdate) && isObject(transactionOnyxUpdate.value) ? transactionOnyxUpdate.value : undefined;
-            expect(transactionOnyxValue?.taxAmount).toBe(-95);
+            expect(transactionOnyxValue?.taxAmount).toBe(95);
 
+            writeSpy.mockRestore();
+            canEditFieldSpy.mockRestore();
+        });
+
+        it('keeps tax negative when bulk-editing the tax rate of a negative expense', () => {
+            // Given a negative expense stored with the opposite sign on an expense report
+            const transactionID = 'transaction-tax-rate-negative';
+            const iouReportID = 'iou-tax-rate-negative';
+            const policy: Policy = {...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM), taxRates: CONST.DEFAULT_TAX};
+            const report: Report = {...createRandomReport(2, undefined), reportID: iouReportID, policyID: policy.id, type: CONST.REPORT.TYPE.EXPENSE};
+            const transaction: Transaction = {
+                ...createRandomTransaction(1),
+                transactionID,
+                reportID: iouReportID,
+                amount: 2000,
+                currency: CONST.CURRENCY.USD,
+                taxCode: 'id_TAX_EXEMPT',
+                taxAmount: 0,
+            };
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspect the tax payload without sending a request.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When a 5% rate is applied through bulk edit
+            updateMultipleMoneyRequests({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsList: undefined,
+                transactionIDs: [transactionID],
+                changes: {taxCode: 'id_TAX_RATE_1'},
+                policy,
+                reports: {[`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`]: report},
+                transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transaction},
+                reportActions: {},
+                policyCategories: undefined,
+                policyTags: {},
+                violations: undefined,
+                hash: undefined,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                rules: undefined,
+            });
+
+            // Then the API receives negative tax and the optimistic transaction stores the opposite sign
+            expect(getBulkEditUpdates(writeSpy).taxAmount).toBe(-95);
+            const [, , onyxData] = getRequiredWriteCall(writeSpy.mock.calls, 0);
+            const transactionOnyxUpdate = getRequiredOnyxUpdates(onyxData, 'optimisticData').find(
+                (update) => isObject(update) && update.key === `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
+            );
+            const value = isObject(transactionOnyxUpdate) && isObject(transactionOnyxUpdate.value) ? transactionOnyxUpdate.value : undefined;
+            expect(value?.taxAmount).toBe(95);
             writeSpy.mockRestore();
             canEditFieldSpy.mockRestore();
         });

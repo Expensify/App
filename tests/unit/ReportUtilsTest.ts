@@ -31606,6 +31606,25 @@ describe('ReportUtils', () => {
     });
 
     describe('getTransactionDetails', () => {
+        it('keeps both tax signs for a negative unreported expense', () => {
+            // Given a refund whose unreported amount and taxes are stored with the opposite sign
+            const transaction = createMock<Transaction>({
+                transactionID: 'unreported-negative-transaction',
+                reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+                amount: 950,
+                currency: 'USD',
+                taxAmount: 95,
+                convertedTaxAmount: 95,
+            });
+
+            // When its details are read for display
+            const details = getTransactionDetails(transaction);
+
+            // Then its amount and both tax amounts display as negative
+            expect(details?.amount).toBe(-950);
+            expect(details?.taxAmount).toBe(-95);
+            expect(details?.convertedTaxAmount).toBe(-95);
+        });
         it('should return taxValue from the transaction', () => {
             const transaction = buildOptimisticTransaction({
                 transactionParams: {
@@ -34618,6 +34637,24 @@ describe('hold/unhold/reject optimistic builders set delegateAccountID', () => {
     it('buildOptimisticReportLevelRejectCommentAction sets the passed delegateAccountID', () => {
         expect(buildOptimisticReportLevelRejectCommentAction('reject reason', currentUserAccountID, 'Test User', undefined, DELEGATE_ACCOUNT_ID).delegateAccountID).toBe(DELEGATE_ACCOUNT_ID);
         expect(buildOptimisticReportLevelRejectCommentAction('reject reason', currentUserAccountID, 'Test User', undefined, undefined).delegateAccountID).toBeUndefined();
+    });
+});
+
+describe('buildOptimisticModifiedExpenseReportAction tax signs', () => {
+    it.each([
+        {reportID: 'expense-report', isFromExpenseReport: true},
+        {reportID: CONST.REPORT.UNREPORTED_REPORT_ID, isFromExpenseReport: false},
+    ])('keeps the stored tax sign for $reportID', ({reportID, isFromExpenseReport}) => {
+        // Given a refund with tax stored using the opposite sign
+        const oldTransaction = {...createRandomTransaction(1), reportID, taxAmount: 476};
+
+        // When its displayed tax is changed to -2.00
+        const reportAction = buildOptimisticModifiedExpenseReportAction(undefined, oldTransaction, {taxAmount: -200}, isFromExpenseReport, undefined, undefined);
+
+        // Then the message uses the same stored signs as the server response
+        const message = getOriginalMessage(reportAction as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE>);
+        expect(message?.oldTaxAmount).toBe(476);
+        expect(message?.taxAmount).toBe(200);
     });
 });
 

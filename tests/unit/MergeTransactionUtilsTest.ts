@@ -1367,6 +1367,25 @@ describe('MergeTransactionUtils', () => {
     });
 
     describe('getMergeFieldUpdatedValues', () => {
+        it.each([-1000, 1000])('calculates tax from the selected displayed amount %s', (amount) => {
+            // Given an expense stored with the opposite sign to its displayed amount
+            const transaction = {...createRandomTransaction(0), currency: CONST.CURRENCY.USD, amount: -amount};
+            const mergeTransaction = {...createRandomMergeTransaction(0), taxValue: '10%'};
+
+            // When the user selects its displayed amount during merge
+            const result = getMergeFieldUpdatedValues({
+                transaction,
+                field: 'amount',
+                fieldValue: amount,
+                getCurrencyDecimals: mockGetCurrencyDecimals,
+                translate: translateLocal,
+                mergeTransaction,
+                destinationPolicy: undefined,
+            });
+
+            // Then the tax has the selected amount's displayed sign
+            expect(result.taxAmount).toBe(amount < 0 ? -91 : 91);
+        });
         it('should return updated values with the field value for non-special fields', () => {
             // Given a transaction and a basic field like merchant
             const transaction = {
@@ -1496,7 +1515,7 @@ describe('MergeTransactionUtils', () => {
                 taxCode: 'id_TAX_RATE_1',
                 taxValue: '5%',
                 taxName: '5%',
-                taxAmount: 125,
+                taxAmount: -125,
             });
         });
     });
