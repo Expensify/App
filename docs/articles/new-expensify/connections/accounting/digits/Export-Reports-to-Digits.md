@@ -48,20 +48,6 @@ Reimbursable expenses export as vendor bills, and company card expenses export a
 
 ---
 
-## How to mark a report as exported to Digits
-
-Mark a report as exported when you already entered it in Digits and don't want Expensify to export it. This only records the export in Expensify and doesn't create anything in Digits.
-
-1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend > Reports**.
-2. Open the report.
-3. Select **More**.
-4. Select **Export**.
-5. Select **Mark as exported**.
-
-The report history shows that the report was marked as manually exported to Digits.
-
----
-
 ## How to export multiple reports to Digits
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend > Reports**.
@@ -75,14 +61,28 @@ Only eligible reports are exported. If some selected reports aren't eligible, or
 
 ---
 
-## How to mark multiple reports as exported to Digits
+## How to mark a report as exported to Digits
+
+Mark a report as exported when you already entered it in Digits and don't want Expensify to export it. This only records the export in Expensify and doesn't create anything in Digits.
+
+For a single report:
+
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend > Reports**.
+2. Open the report.
+3. Select **More**.
+4. Select **Export**.
+5. Select **Mark as exported**.
+
+For multiple reports:
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend > Reports**.
 2. Select the reports you already entered in Digits.
 3. Select **Export** from the selection bar.
 4. Select **Mark as exported** with the Digits icon.
 
-Marking reports as exported only updates Expensify. It doesn't create vendor bills or transactions in Digits. If some selected reports aren't eligible, Expensify asks you to confirm marking only the eligible ones.
+If some selected reports aren't eligible, Expensify asks you to confirm marking only the eligible ones.
+
+The report history shows that the report was marked as manually exported to Digits.
 
 ---
 
