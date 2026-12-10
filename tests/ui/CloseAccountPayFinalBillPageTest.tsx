@@ -98,13 +98,13 @@ const renderPageWithBill = async () => {
     });
 };
 
-const finishPayment = async (errors?: string) => {
+const finishPayment = async (result: Pick<BillingReceiptDetails, 'errors' | 'hasPaymentFailed'> = {}) => {
     await act(async () => {
         await Onyx.merge(ONYXKEYS.BILLING_RECEIPT_DETAILS, {isLoading: true});
     });
     await waitForBatchedUpdatesWithAct();
     await act(async () => {
-        await Onyx.merge(ONYXKEYS.BILLING_RECEIPT_DETAILS, {isLoading: false, errors});
+        await Onyx.merge(ONYXKEYS.BILLING_RECEIPT_DETAILS, {...result, isLoading: false});
     });
     await waitForBatchedUpdatesWithAct();
 };
@@ -158,10 +158,22 @@ describe('CloseAccountPayFinalBillPage', () => {
         await renderPageWithBill();
 
         // When the payment request finishes with a declined card
-        await finishPayment(PAYMENT_ERROR);
+        await finishPayment({errors: PAYMENT_ERROR, hasPaymentFailed: true});
 
         // Then the error is shown and the account isn't closed
         expect(screen.getByText(PAYMENT_ERROR)).toBeOnTheScreen();
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
+
+    it('keeps the user on the bill when the payment fails without a reason from the server', async () => {
+        // Given the final bill screen is open
+        await renderPageWithBill();
+
+        // When the payment request fails without an error from the server
+        await finishPayment({hasPaymentFailed: true});
+
+        // Then a generic error is shown and the user isn't sent on to close an account whose bill wasn't paid
+        expect(screen.getByText(TestHelper.translateLocal('workspace.payAndDowngrade.genericFailureMessage'))).toBeOnTheScreen();
         expect(Navigation.navigate).not.toHaveBeenCalled();
     });
 

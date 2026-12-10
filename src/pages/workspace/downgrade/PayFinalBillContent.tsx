@@ -64,6 +64,14 @@ function getBillingItems(billingDetails: BillingReceiptDetails, totalLabel: stri
     return items;
 }
 
+/** The server's reason when it sent one, otherwise the fallback when the payment failed without one */
+function getPaymentErrorMessage(billingDetails: BillingReceiptDetails | undefined, genericFailureMessage: string): string | undefined {
+    if (billingDetails?.errors) {
+        return billingDetails.errors;
+    }
+    return billingDetails?.hasPaymentFailed ? genericFailureMessage : undefined;
+}
+
 function PayFinalBillContent({testID, title, note, sentryLabel, onBackButtonPress, onPaymentSuccess}: PayFinalBillContentProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -71,16 +79,16 @@ function PayFinalBillContent({testID, title, note, sentryLabel, onBackButtonPres
     const [billingDetails] = useOnyx(ONYXKEYS.BILLING_RECEIPT_DETAILS);
     const prevIsLoading = usePrevious(billingDetails?.isLoading);
 
-    const errorMessage = billingDetails?.errors;
+    const errorMessage = getPaymentErrorMessage(billingDetails, translate('workspace.payAndDowngrade.genericFailureMessage'));
     const items = isEmptyObject(billingDetails) ? [] : getBillingItems(billingDetails, translate('common.total'));
 
     // PayAndDowngrade is a write request, so its result only reaches us through the loading flag in Onyx.
     useEffect(() => {
-        if (billingDetails?.isLoading || !prevIsLoading || billingDetails?.errors) {
+        if (billingDetails?.isLoading || !prevIsLoading || errorMessage) {
             return;
         }
         onPaymentSuccess();
-    }, [billingDetails?.isLoading, prevIsLoading, billingDetails?.errors, onPaymentSuccess]);
+    }, [billingDetails?.isLoading, prevIsLoading, errorMessage, onPaymentSuccess]);
 
     useEffect(() => {
         clearBillingReceiptDetailsErrors();

@@ -8594,6 +8594,7 @@ function payAndDowngrade() {
             key: ONYXKEYS.BILLING_RECEIPT_DETAILS,
             value: {
                 errors: null,
+                hasPaymentFailed: null,
                 isLoading: true,
             },
         },
@@ -8608,11 +8609,13 @@ function payAndDowngrade() {
         },
     ];
 
+    // Failure data is applied after the server's response, so writing a fallback message to errors here would replace a decline reason the server sent.
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.BILLING_RECEIPT_DETAILS>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.BILLING_RECEIPT_DETAILS,
             value: {
+                hasPaymentFailed: true,
                 isLoading: false,
             },
         },
@@ -8621,7 +8624,7 @@ function payAndDowngrade() {
 }
 
 function clearBillingReceiptDetailsErrors() {
-    Onyx.merge(ONYXKEYS.BILLING_RECEIPT_DETAILS, {errors: null});
+    Onyx.merge(ONYXKEYS.BILLING_RECEIPT_DETAILS, {errors: null, hasPaymentFailed: null});
 }
 
 function setIsComingFromGlobalReimbursementsFlow(value: boolean) {
