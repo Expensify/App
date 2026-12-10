@@ -3230,6 +3230,7 @@ function getReportSections({
                 const firstApproverAccountID = firstApprovedAction?.actorAccountID;
                 const firstApproverDetails = firstApproverAccountID ? mergedPersonalDetails?.[firstApproverAccountID] : undefined;
                 const firstApproved = firstApprovedAction?.created ?? '';
+                // Bill rows show emails, because the vendor is an outside sender that the receiver knows by its billing address.
                 const formattedFrom =
                     currentQueryJSON?.type === CONST.SEARCH.DATA_TYPES.BILL
                         ? (fromDetails?.login ?? '')
