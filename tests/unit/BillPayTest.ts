@@ -269,8 +269,9 @@ describe('Bill Pay', () => {
     });
 
     it('shows report-level Reject on submitted and closed bills while keeping expense-level Reject blocked', () => {
-        // Given a submitted bill, a closed bill (Submit & Close), an approved bill, and a paid bill
+        // Given bills at different points in the approval and payment flows
         const closedBill: Report = {...bill, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED};
+        const billAfterPaymentCancellation: Report = {...closedBill, stateNum: CONST.REPORT.STATE_NUM.SUBMITTED};
         const paidBill: Report = {...approvedBill, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED};
         const billForOtherApprover: Report = {...bill, managerID: 456};
         const memberPolicy: Policy = {...policy, role: CONST.POLICY.ROLE.USER};
@@ -279,6 +280,7 @@ describe('Bill Pay', () => {
         // Then report-level Reject is available on submitted and closed bills for the manager or a policy admin (including the bill owner)
         expect(canRejectReportAction(bill, accountID, policy, true)).toBe(true);
         expect(canRejectReportAction(closedBill, accountID, policy, true)).toBe(true);
+        expect(canRejectReportAction(billAfterPaymentCancellation, accountID, policy, true)).toBe(true);
         expect(canRejectReportAction(billForOtherApprover, accountID, policy, true)).toBe(true);
         expect(getSecondaryActions(bill)).toContain(CONST.REPORT.SECONDARY_ACTIONS.REJECT);
         expect(getSecondaryActions(closedBill)).toContain(CONST.REPORT.SECONDARY_ACTIONS.REJECT);

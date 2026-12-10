@@ -61,7 +61,7 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
         selector: currentCycleForwardedActorAccountIDsSelector,
     });
     const isBill = isBillReport(report);
-    const isClosedBill = isBill && isClosedReport(report);
+    const isBillClosedAfterApproval = isBill && report?.stateNum === CONST.REPORT.STATE_NUM.APPROVED && isClosedReport(report);
     const [{submitterEmail, lastForwardedActorEmail} = getEmptyObject<{submitterEmail: string | undefined; lastForwardedActorEmail: string | undefined}>()] = useAllPersonalDetails(
         submitterAndLastForwardedActorEmailSelector(
             report?.ownerAccountID,
@@ -96,8 +96,8 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
     const submitterAccountID = report?.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID;
     const displaySubmitterAccountID = isBill ? (report?.billSenderAccountID ?? submitterAccountID) : submitterAccountID;
 
-    // Auth only allows rejecting a closed bill back to the vendor, not to a previous approver.
-    const hasPreviousApprover = !isClosedBill && previousApprover !== null;
+    // A canceled payment can leave a bill submitted with a closed status, and Auth still allows rejecting it to a previous approver.
+    const hasPreviousApprover = !isBillClosedAfterApproval && previousApprover !== null;
 
     const options = [];
 

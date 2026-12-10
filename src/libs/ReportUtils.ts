@@ -15909,10 +15909,9 @@ function canRejectReportAction(report: Report, currentUserAccountID: number | un
         return true; // non-IOU reports can be rejected while processing
     }
 
-    // Submit & Close policies close bills instead of leaving them submitted, and Auth still allows rejecting a closed
-    // bill back to the vendor.
+    // Submit & Close and canceled payments can both leave bills with a closed status that Auth allows rejecting.
     if (isBill && isClosedReport(report)) {
-        return true;
+        return report.stateNum === CONST.REPORT.STATE_NUM.APPROVED || report.stateNum === CONST.REPORT.STATE_NUM.SUBMITTED;
     }
 
     return false;

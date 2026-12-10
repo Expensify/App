@@ -190,8 +190,12 @@ describe('RejectExpenseReportPage', () => {
         expect(navigateToConciergeChat).not.toHaveBeenCalled();
     });
 
-    it('displays the vendor in the reject picker and sends the bill owner ID to Auth', async () => {
-        // Given a submitted bill forwarded by a policy member who is not the bill owner
+    it.each([
+        {stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED, showsPicker: true},
+        {stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED, showsPicker: true},
+        {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED, showsPicker: false},
+    ])('sends the bill owner ID for vendor rejection from state $stateNum and status $statusNum', async ({stateNum, statusNum, showsPicker}) => {
+        // Given a bill forwarded by a policy member who is not the bill owner
         const vendorAccountID = 157;
         const previousApproverAccountID = 158;
         const vendorLogin = 'vendor@example.com';
@@ -207,8 +211,8 @@ describe('RejectExpenseReportPage', () => {
                 billSenderAccountID: vendorAccountID,
                 managerID: CURRENT_USER_ACCOUNT_ID,
                 policyID,
-                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
-                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                stateNum,
+                statusNum,
             }),
         );
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, createMock<Policy>({employeeList: {[previousApproverLogin]: {email: previousApproverLogin}}}));
@@ -231,20 +235,22 @@ describe('RejectExpenseReportPage', () => {
         renderPage();
         await waitForBatchedUpdates();
 
-        // When the current approver chooses the vendor instead of the previous approver and rejects the bill
+        // When the current approver rejects to the vendor, they choose it if the bill still allows a previous approver
         const picker = jest.mocked(SelectionList).mock.lastCall?.[0];
         const vendor = picker?.data.find((item) => item.alternateText === vendorLogin);
-        expect(vendor).toBeDefined();
+        expect(!!picker).toBe(showsPicker);
         if (vendor) {
             act(() => picker?.onSelectRow?.(vendor));
         }
         fireEvent.press(screen.getByTestId('submit'));
 
-        // Then the picker uses the vendor's name and avatar, but the rejection uses Auth's bill owner target
-        expect(picker?.data).toEqual([
-            expect.objectContaining({accountID: previousApproverAccountID, alternateText: previousApproverLogin}),
-            expect.objectContaining({accountID: vendorAccountID, alternateText: vendorLogin, text: 'Vendor (iou.rejectReport.submitter)'}),
-        ]);
+        // Then any picker lists the previous approver and uses the vendor identity for display. Auth always gets the bill owner ID.
+        if (showsPicker) {
+            expect(picker?.data).toEqual([
+                expect.objectContaining({accountID: previousApproverAccountID, alternateText: previousApproverLogin}),
+                expect.objectContaining({accountID: vendorAccountID, alternateText: vendorLogin, text: 'Vendor (iou.rejectReport.submitter)'}),
+            ]);
+        }
         expect(jest.mocked(rejectExpenseReport).mock.lastCall?.[1]).toBe(OWNER_ACCOUNT_ID);
     });
 });
