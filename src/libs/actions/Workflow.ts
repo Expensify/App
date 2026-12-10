@@ -19,11 +19,11 @@ import {
     getDefaultFlaggedSubmittersOutsideWorkflow,
     getMembersApprovalWorkflowRuleEntries,
     getNonMemberApproverError,
-    getUnsafeLegacyMemberWorkflowFirstApprovers,
     getWorkflowMemberEmails,
     hasApprovalWorkflowForks,
     hasRuleBasedDefaultWorkflow,
     hasMemberApprovalWorkflowChanges,
+    hasUnsafeLegacyMemberWorkflowChanges,
     includesEveryWorkspaceMember,
     INITIAL_APPROVAL_WORKFLOW,
     isOverLimitAmountBelowPreviousApprover,
@@ -1101,7 +1101,7 @@ function clearApprovalWorkflow() {
     Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, null);
 }
 
-/** Discard opening edits, which were made before the admin could see the destination's save scope. */
+/** Changing the first approver discards chain edits and loads the confirmed destination's save scope. */
 function selectMemberApprovalWorkflowDestination(currentWorkflow: ApprovalWorkflowOnyx, approver: Approver, destination?: ApprovalWorkflow) {
     const context = currentWorkflow.memberWorkflow;
     if (!context) {
@@ -1129,11 +1129,7 @@ function saveMemberApprovalWorkflow({approvalWorkflow, policy, rules, shouldUseA
     if (!policy || context?.policyID !== policy.id || !hasMemberApprovalWorkflowChanges(approvalWorkflow)) {
         return;
     }
-    if (
-        !shouldUseApprovalWorkflowRules &&
-        !context.destination &&
-        getUnsafeLegacyMemberWorkflowFirstApprovers(policy, context.member.email).has(approvalWorkflow.approvers.at(0)?.email ?? '')
-    ) {
+    if (!shouldUseApprovalWorkflowRules && hasUnsafeLegacyMemberWorkflowChanges(approvalWorkflow, policy)) {
         return;
     }
     if (!validateApprovalWorkflow(approvalWorkflow)) {

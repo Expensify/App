@@ -199,7 +199,7 @@ type ApprovalWorkflowOnyx = Omit<ApprovalWorkflow, 'approvers'> & {
      */
     memberEmail?: string;
 
-    /** Members entry point context. Saving is forbidden until a destination has been confirmed. */
+    /** Members entry point context. Changing the first approver requires a confirmed destination. */
     memberWorkflow?: {
         policyID: string;
         member: Member;

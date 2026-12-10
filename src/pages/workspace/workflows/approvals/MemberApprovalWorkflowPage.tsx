@@ -1,4 +1,4 @@
-/** Prevent saving Members workflow edits until the admin can see a confirmed destination and its affected members. */
+/** Save member-scoped chain edits; changing the first approver requires a confirmed destination. */
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import FixedFooter from '@components/FixedFooter';
 import FormAlertWithSubmitButton from '@components/FormAlertWithSubmitButton';
@@ -16,7 +16,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 import {canMemberWrite, goBackFromInvalidPolicy, isControlPolicy, isPendingDeletePolicy, shouldHideDynamicExternalWorkflowPeople} from '@libs/PolicyUtils';
-import {getUnsafeLegacyMemberWorkflowFirstApprovers, hasMemberApprovalWorkflowChanges, isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
+import {hasMemberApprovalWorkflowChanges, hasUnsafeLegacyMemberWorkflowChanges, isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import type {WithPolicyAndFullscreenLoadingProps} from '@pages/workspace/withPolicyAndFullscreenLoading';
@@ -49,10 +49,9 @@ function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageP
     const formRef = useRef<ComponentRef<typeof ScrollView>>(null);
     const context = approvalWorkflow?.memberWorkflow;
     const isCreate = context?.isConfirmed && !context.destination;
-    const requiresUpgrade = !!context?.isConfirmed && !isControlPolicy(policy) && (!context.destination || !context.destination.isDefault);
     const hasChanges = !!approvalWorkflow && hasMemberApprovalWorkflowChanges(approvalWorkflow);
-    const hasUnsafeLegacyDestination =
-        isCreate && !shouldUseApprovalWorkflowRules && getUnsafeLegacyMemberWorkflowFirstApprovers(policy, context.member.email).has(approvalWorkflow?.approvers.at(0)?.email ?? '');
+    const requiresUpgrade = !!context && (context.isConfirmed || hasChanges) && !isControlPolicy(policy) && (!context.destination || !context.destination.isDefault);
+    const hasUnsafeLegacyDestination = !shouldUseApprovalWorkflowRules && !!approvalWorkflow && hasUnsafeLegacyMemberWorkflowChanges(approvalWorkflow, policy);
     const isPermissionDenied =
         !!policy &&
         (!canMemberWrite(policy, login, CONST.POLICY.POLICY_FEATURE.WORKFLOWS_APPROVALS) || isApprovalWorkflowLockedByIntegration(policy) || shouldHideDynamicExternalWorkflowPeople(policy));
@@ -66,14 +65,7 @@ function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageP
         isPermissionDenied;
 
     const saveWorkflow = async () => {
-        if (
-            shouldShowNotFoundView ||
-            hasUnsafeLegacyDestination ||
-            (!hasChanges && !requiresUpgrade) ||
-            !approvalWorkflow ||
-            !context?.isConfirmed ||
-            !validateApprovalWorkflow(approvalWorkflow)
-        ) {
+        if (shouldShowNotFoundView || hasUnsafeLegacyDestination || (!hasChanges && !requiresUpgrade) || !approvalWorkflow || !context || !validateApprovalWorkflow(approvalWorkflow)) {
             return;
         }
         if (requiresUpgrade) {
@@ -86,7 +78,8 @@ function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageP
             );
             return;
         }
-        if (!(await confirmHiddenRoutes({workflow: context.destination, policy, rules: rulesCollection, shouldUseApprovalWorkflowRules}))) {
+        const workflowBeforeEdit = context.destination ?? (!context.isConfirmed ? {members: [context.member], approvers: approvalWorkflow.originalApprovers, isDefault: false} : undefined);
+        if (!(await confirmHiddenRoutes({workflow: workflowBeforeEdit, policy, rules: rulesCollection, shouldUseApprovalWorkflowRules}))) {
             return;
         }
         startWithLoading(() =>
@@ -140,7 +133,7 @@ function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageP
                                     onFixTheErrorsLinkPressed={() => formRef.current?.scrollTo({y: 0, animated: true})}
                                     buttonText={translate(isCreate ? 'workflowsCreateApprovalsPage.submitButton' : 'common.save')}
                                     enabledWhenOffline
-                                    isDisabled={!context?.isConfirmed || hasUnsafeLegacyDestination || (!hasChanges && !requiresUpgrade)}
+                                    isDisabled={hasUnsafeLegacyDestination || (!hasChanges && !requiresUpgrade)}
                                     isLoading={isLoading}
                                     shouldShowLoadingImmediatelyOnPress={false}
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.MEMBER_WORKFLOW_SAVE}

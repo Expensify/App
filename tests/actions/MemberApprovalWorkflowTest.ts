@@ -74,12 +74,105 @@ describe('Members approval workflow', () => {
         await Onyx.clear();
     });
 
-    it('does not write opening edits even when secondary approvers or limits changed', () => {
-        // Given edits made before the destination scope was confirmed
+    it('does not overwrite shared legacy routes when editing the opening chain', () => {
+        // Given opening chain edits whose first approver is also used by a peer
         const draft = {...buildPreview(), approvers: [sourceApprover, {...finalApprover, overLimitAmount: 50000}]};
         // When saving is attempted outside the UI guard
         saveMemberApprovalWorkflow({approvalWorkflow: draft, policy: buildPolicy(), rules: {}, shouldUseApprovalWorkflowRules: false});
-        // Then no request can persist the opening edits
+        // Then the existing shared-route safety check still prevents changing the peer's routing
+        expect(write).not.toHaveBeenCalled();
+    });
+
+    it.each(['terminal', 'intermediate'] as const)('protects a shared %s approver during an opening-chain edit', async (sharedNode) => {
+        // Given another member reaches a node whose onward routing the opening edit would change
+        const policy = buildPolicy();
+        const draft = buildPreview();
+        if (!policy.employeeList) {
+            throw new Error('Expected employee routing');
+        }
+        if (sharedNode === 'terminal') {
+            policy.employeeList[sourceApprover.email] = {email: sourceApprover.email};
+            draft.originalApprovers = [sourceApprover];
+            draft.approvers = [sourceApprover, {...finalApprover, overLimitAmount: undefined}];
+        } else {
+            policy.approver = destinationApprover.email;
+            policy.employeeList[sourceApprover.email] = {email: sourceApprover.email, forwardsTo: destinationApprover.email};
+            policy.employeeList[peer.email] = {email: peer.email, submitsTo: destinationApprover.email};
+            draft.originalApprovers = [sourceApprover, destinationApprover, {...finalApprover, overLimitAmount: undefined}];
+            draft.approvers = [sourceApprover, destinationApprover];
+        }
+        await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, draft);
+
+        // When saving is invoked directly before destination confirmation
+        saveMemberApprovalWorkflow({approvalWorkflow: draft, policy, rules: {}, shouldUseApprovalWorkflowRules: false});
+        await waitForBatchedUpdates();
+
+        // Then neither the shared routing nor the unsaved draft is discarded
+        expect(write).not.toHaveBeenCalled();
+        expect(await getDraft()).toEqual(draft);
+    });
+
+    it.each([false, true])('saves same-first-approver edits without Confirm (rules=%s)', async (shouldUseApprovalWorkflowRules) => {
+        // Given a member-scoped opening draft with a changed limit and no destination confirmation
+        const policy = buildPolicy();
+        if (!shouldUseApprovalWorkflowRules && policy.employeeList) {
+            policy.approver = destinationApprover.email;
+            policy.employeeList[peer.email] = {email: peer.email, submitsTo: destinationApprover.email};
+        }
+        const rules: OnyxCollection<Rule> = {};
+        for (const [ruleIndex, rule] of buildApprovalWorkflowRules(source).entries()) {
+            const key = `${ONYXKEYS.COLLECTION.RULE}source-${ruleIndex}` as const;
+            const scopedRule = {...rule, scope: CONST.RULES.SCOPE.POLICY, scopeID: policyID};
+            rules[key] = scopedRule;
+            await Onyx.set(key, scopedRule);
+        }
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+        const draft = buildPreview();
+        draft.approvers = [sourceApprover, {...finalApprover, overLimitAmount: 50000}];
+
+        // When the edit is saved without changing the first approver
+        saveMemberApprovalWorkflow({approvalWorkflow: draft, policy, rules, shouldUseApprovalWorkflowRules});
+        const call = jest.mocked(write).mock.lastCall;
+
+        // Then the routing write is sent, while rules-based edits leave source peers on their old chain
+        expect(call?.[0]).toBe(shouldUseApprovalWorkflowRules ? WRITE_COMMANDS.SET_APPROVAL_WORKFLOW : WRITE_COMMANDS.CREATE_WORKSPACE_APPROVAL);
+        await Onyx.update(call?.[2]?.optimisticData ?? []);
+        if (shouldUseApprovalWorkflowRules) {
+            const updatedRules = (await getOnyxValue(ONYXKEYS.COLLECTION.RULE)) ?? {};
+            const {approvalWorkflows} = convertApprovalWorkflowRulesToWorkflows({
+                policy,
+                personalDetails: {},
+                rules: getApprovalWorkflowRulesForPolicy(updatedRules, policyID),
+                localeCompare,
+                currentUserLogin: '',
+            });
+            expect(approvalWorkflows.find((workflow) => workflow.members.some((entry) => entry.email === peer.email))?.approvers.at(1)?.overLimitAmount).toBe(finalApprover.overLimitAmount);
+            expect(approvalWorkflows.find((workflow) => workflow.members.some((entry) => entry.email === member.email))?.approvers.at(1)?.overLimitAmount).toBe(50000);
+        }
+
+        // When the request fails, routing is restored and the member still receives visible error feedback
+        await Onyx.update(call?.[2]?.failureData ?? []);
+        const restored = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+        expect(restored?.employeeList?.[member.email]?.submitsTo).toBe(sourceApprover.email);
+        expect(Object.values(restored?.employeeList?.[member.email]?.errorFields?.submitsTo ?? {})).toEqual([translateLocal('workflowsApproverPage.genericErrorMessage')]);
+    });
+
+    it.each(['unchanged', 'reverted', 'first-approver', 'metadata'] as const)('rejects opening drafts without eligible chain edits (%s)', (change) => {
+        // Given an opening draft with either no persisted change or an unconfirmed first-approver change
+        const draft = buildPreview();
+        if (change === 'reverted') {
+            draft.approvers = [sourceApprover];
+            draft.approvers = source.approvers;
+        } else if (change === 'first-approver') {
+            draft.approvers = [destinationApprover, finalApprover];
+        } else if (change === 'metadata') {
+            draft.approvers = [{...sourceApprover, displayName: 'Updated name'}, finalApprover];
+        }
+
+        // When the action is called directly, bypassing the Save button
+        saveMemberApprovalWorkflow({approvalWorkflow: draft, policy: buildPolicy(), rules: {}, shouldUseApprovalWorkflowRules: true});
+
+        // Then an unchanged draft or unconfirmed destination can never write routing
         expect(write).not.toHaveBeenCalled();
     });
 

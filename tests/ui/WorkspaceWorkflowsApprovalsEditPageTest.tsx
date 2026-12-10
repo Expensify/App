@@ -281,16 +281,17 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
         expect(screen.getByRole('button', {name: translateLocal('common.save')})).toBeDisabled();
     });
 
-    it('never enables the opening Members preview save, even after a limit edit', async () => {
-        // Given secondary edits made while only Bob is shown in the preview
+    it.each([false, true])('enables opening-chain edits without changing the first approver, including offline (limitOnly=%s)', async (limitOnly) => {
+        // Given an unchanged opening chain and no first-approver destination confirmation
+        const originalApprovers: Approver[] = [{email: CAROL_EMAIL, displayName: 'carol'}];
+        if (limitOnly) {
+            originalApprovers.push({email: ALICE_EMAIL, displayName: 'alice', overLimitAmount: 50000});
+        }
         const draft: ApprovalWorkflowOnyx = {
             action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
             members: [{email: BOB_EMAIL, displayName: 'bob'}],
-            approvers: [
-                {email: CAROL_EMAIL, displayName: 'carol'},
-                {email: ALICE_EMAIL, displayName: 'alice', overLimitAmount: 50000},
-            ],
-            originalApprovers: [{email: CAROL_EMAIL, displayName: 'carol'}],
+            approvers: originalApprovers,
+            originalApprovers,
             availableMembers: [],
             usedApproverEmails: [],
             isDefault: false,
@@ -301,15 +302,28 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
         });
         renderEditPage({...mockRoute, params: {...mockRoute.params, memberToMove: BOB_EMAIL}});
         await waitForBatchedUpdatesWithAct();
-        // When saving is attempted before Confirm
-        const save = screen.getByRole('button', {name: translateLocal('common.save')});
-        expect(save).toBeDisabled();
-        fireEvent.press(save);
-        // Then neither routing nor navigation changes, and Delete is absent
+        expect(screen.getByRole('button', {name: translateLocal('common.save')})).toBeDisabled();
+
+        // When an approver is added or just an existing limit changes, without Confirm
+        await act(async () => {
+            setForceOffline(true);
+            await Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {
+                approvers: [originalApprovers[0], {email: ALICE_EMAIL, displayName: 'alice', overLimitAmount: limitOnly ? 60000 : 50000}],
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Save is enabled, but the edit is still draft-only and Delete stays absent
+        expect(screen.getByRole('button', {name: translateLocal('common.save')})).not.toBeDisabled();
         expect(updateApprovalWorkflow).not.toHaveBeenCalled();
         expect(updateApprovalWorkflowRules).not.toHaveBeenCalled();
         expect(Navigation.goBack).not.toHaveBeenCalled();
         expect(screen.queryByText(translateLocal('common.delete'))).not.toBeOnTheScreen();
+
+        // When the chain is reverted, Save becomes a no-op again
+        await act(async () => Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {approvers: originalApprovers}));
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByRole('button', {name: translateLocal('common.save')})).toBeDisabled();
     });
 
     it('disables fresh legacy Save when another member starts needing its onward route after Confirm', async () => {
