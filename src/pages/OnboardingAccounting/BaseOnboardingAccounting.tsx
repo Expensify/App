@@ -113,7 +113,13 @@ function BaseOnboardingAccounting({shouldUseNativeStyles}: BaseOnboardingAccount
         return selectedAnswerIntegration === option.integration;
     });
     const selectedWaitlistConnectionName = selectedOption?.isComingSoon ? draft?.waitlistConnectionName : undefined;
-    const savedConnector = draft ? draft.connectionName : restoredOption?.connectionName;
+    const savedWaitlistConnectionName = draft?.waitlistConnectionName;
+    // A waitlist choice saved before its connector became available keeps that explicit identity, never one inferred from a software name.
+    const promotedWaitlistConnector =
+        savedWaitlistConnectionName && selectedOption?.connectionName === savedWaitlistConnectionName && isOnboardingAccountingConnector(savedWaitlistConnectionName)
+            ? savedWaitlistConnectionName
+            : undefined;
+    const savedConnector = draft ? (draft.connectionName ?? promotedWaitlistConnector) : restoredOption?.connectionName;
     const selectedConnector = selectedOption && !selectedOption.isComingSoon ? savedConnector : undefined;
     // Saved answers may refer to a legacy product or a connection whose beta is no longer enabled.
     const customOption: AccountingOption | undefined =

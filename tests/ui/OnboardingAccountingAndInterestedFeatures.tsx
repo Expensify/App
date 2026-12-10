@@ -513,8 +513,25 @@ describe('Onboarding interested features and accounting pages', () => {
         expect(!!within(row).queryByText(TestHelper.translateLocal('onboarding.accounting.soon'))).toBe(comingSoon);
         continueOnboarding();
 
-        // Then only the unavailable connector opts into its waitlist; becoming available clears stale enrollment intent
+        // Then only the unavailable connector opts into its waitlist, and an available one keeps Odoo as the selected connector
         await waitFor(() => expect(mockCompleteOnboardingFlow).toHaveBeenCalledWith(expect.objectContaining({waitlistConnectionName: comingSoon ? 'odoo' : undefined})));
+        expect(await Onyx.get(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION)).toBe(comingSoon ? 'other' : CONST.POLICY.CONNECTIONS.NAME.ODOO);
+    });
+
+    it('keeps a custom Odoo name as Other when the Odoo connector is available', async () => {
+        // Given Odoo is available and a draft that only names Odoo, without an explicit waitlist choice
+        mockIsBetaEnabled.mockImplementation((name) => name === CONST.BETAS.ODOO);
+        await act(async () => Onyx.set(ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT, {integration: 'other', name: 'Odoo'}));
+
+        // When resuming and submitting that draft
+        renderAccountingPage();
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByRole(CONST.ROLE.RADIO, {name: 'Odoo'})).toBeChecked();
+        continueOnboarding();
+
+        // Then the software name alone does not select the Odoo connector
+        await waitFor(() => expect(mockCompleteOnboardingFlow).toHaveBeenCalledWith(expect.objectContaining({userReportedIntegration: 'other', userReportedIntegrationName: 'Odoo'})));
+        expect(await Onyx.get(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION)).toBe('other');
     });
 
     it('preserves explicit waitlist enrollment across remounts and clears it when choosing a connector', async () => {
