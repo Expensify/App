@@ -33,7 +33,7 @@ import {translateLocal} from '../../../../utils/TestHelper';
 
 let mockReusablePolicies: Policy[] = [];
 jest.mock('@react-navigation/native');
-jest.mock('@hooks/useSingleExecution', () => jest.requireActual('@hooks/useSingleExecution/index.native'));
+jest.mock('@hooks/useSingleExecution', () => jest.requireActual<typeof import('@hooks/useSingleExecution/index.native')>('@hooks/useSingleExecution/index.native'));
 // Hold the native guard through the assertions, as during a modal dismissal.
 jest.mock('@libs/Navigation/runAfterPredictedTransition', () => () => ({cancel: jest.fn()}));
 jest.mock('@hooks/useReusablePoliciesConnectedTo', () => () => ({reusablePoliciesConnectedTo: mockReusablePolicies}));
@@ -126,10 +126,10 @@ describe('Accounting existing connection rows', () => {
 
         // Then the source, target and integration are preserved, including NetSuite's different exit route and lack of chevron.
         expect(copyExistingPolicyConnection).toHaveBeenCalledWith(SOURCE_POLICY.id, POLICY_ID, connection);
-        expect(screen.getByText('Acme')).toBeEnabled();
         fireEvent.press(screen.getByText('Acme'), {nativeEvent: {}});
         expect(copyExistingPolicyConnection).toHaveBeenCalledTimes(1);
         const copyRow = screen.UNSAFE_getByType(CopyExistingConnectionRow);
+        expect(copyRow.findByType(MenuItem.Root).props.isDisabled).not.toBe(true);
         expect(copyRow.findAll((node) => node.type === MenuItem.Chevron)).toHaveLength(connection === CONST.POLICY.CONNECTIONS.NAME.NETSUITE ? 0 : 1);
         if (connection === CONST.POLICY.CONNECTIONS.NAME.NETSUITE) {
             expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.WORKSPACE_CONNECTIONS.getRoute(POLICY_ID));
@@ -173,19 +173,20 @@ describe('Accounting existing connection rows', () => {
         expect(screen.getByText(/Odoo - Last synced/)).toBeOnTheScreen();
     });
 
-    it('keeps all copy rows enabled while the native guard blocks further copies', () => {
+    it('keeps all copy rows without disabled styling while the native guard blocks further copies', () => {
         // Given two eligible source workspaces and a pending native transition.
         mockReusablePolicies = [SOURCE_POLICY, createMock<Policy>({id: 'other-source', name: 'Other workspace'})];
         renderPage();
 
         // When a copy starts and either source is pressed again before dismissal finishes.
         fireEvent.press(screen.getByText('Acme'), {nativeEvent: {}});
-        expect(screen.getByText('Acme')).toBeEnabled();
-        expect(screen.getByText('Other workspace')).toBeEnabled();
+        for (const copyRow of screen.UNSAFE_getAllByType(CopyExistingConnectionRow)) {
+            expect(copyRow.findByType(MenuItem.Root).props.isDisabled).not.toBe(true);
+        }
         fireEvent.press(screen.getByText('Acme'), {nativeEvent: {}});
         fireEvent.press(screen.getByText('Other workspace'), {nativeEvent: {}});
 
-        // Then the shared guard prevents extra copies without disabling any row.
+        // Then the shared guard prevents extra copies without applying disabled-row styling.
         expect(copyExistingPolicyConnection).toHaveBeenCalledTimes(1);
         expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
     });

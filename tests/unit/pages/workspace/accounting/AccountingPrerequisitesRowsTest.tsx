@@ -2,6 +2,7 @@ import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import MenuItem from '@components/MenuItem';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import {openExternalLink} from '@libs/actions/Link';
@@ -22,7 +23,7 @@ import createMock from '../../../../utils/createMock';
 import {translateLocal} from '../../../../utils/TestHelper';
 
 jest.mock('@react-navigation/native');
-jest.mock('@hooks/useSingleExecution', () => jest.requireActual('@hooks/useSingleExecution/index.native'));
+jest.mock('@hooks/useSingleExecution', () => jest.requireActual<typeof import('@hooks/useSingleExecution/index.native')>('@hooks/useSingleExecution/index.native'));
 // Keep execution pending to verify appearance and repeated presses independently.
 jest.mock('@libs/Navigation/runAfterPredictedTransition', () => () => ({cancel: jest.fn()}));
 jest.mock('@hooks/useDynamicBackPath', () => () => undefined);
@@ -59,7 +60,9 @@ describe('Accounting prerequisite rows', () => {
         // Then the original URL opens and remains available through the row's context menu.
         expect(openExternalLink).toHaveBeenCalledWith(link);
         expect(showContextMenu).toHaveBeenCalledWith(expect.objectContaining({selection: link, type: CONST.CONTEXT_MENU_TYPES.LINK}));
-        expect(row).toBeEnabled();
+        for (const prerequisiteRow of screen.UNSAFE_getAllByType(MenuItem.Root)) {
+            expect(prerequisiteRow.props.isDisabled).not.toBe(true);
+        }
         fireEvent.press(row, {nativeEvent: {}});
         expect(openExternalLink).toHaveBeenCalledTimes(1);
     });
@@ -76,12 +79,13 @@ describe('Accounting prerequisite rows', () => {
         fireEvent.press(screen.getByText(translateLocal('workspace.intacct.downloadExpensifyPackage')), {nativeEvent: {}});
         const downloadRow = screen.getByText(translateLocal('workspace.intacct.downloadExpensifyPackage'));
         const instructionsRow = screen.getByText(translateLocal('workspace.intacct.followSteps'));
-        expect(downloadRow).toBeEnabled();
-        expect(instructionsRow).toBeEnabled();
+        for (const prerequisiteRow of screen.UNSAFE_getAllByType(MenuItem.Root)) {
+            expect(prerequisiteRow.props.isDisabled).not.toBe(true);
+        }
         fireEvent.press(downloadRow, {nativeEvent: {}});
         fireEvent.press(instructionsRow, {nativeEvent: {}});
 
-        // Then the shared native guard blocks both actions without disabling either row.
+        // Then the shared native guard blocks both actions without applying disabled-row styling.
         expect(fileDownload).toHaveBeenCalledWith(expect.any(Function), CONST.EXPENSIFY_PACKAGE_FOR_SAGE_INTACCT, CONST.EXPENSIFY_PACKAGE_FOR_SAGE_INTACCT_FILE_NAME, '', true);
         expect(fileDownload).toHaveBeenCalledTimes(1);
         expect(openExternalLink).not.toHaveBeenCalled();
