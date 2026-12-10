@@ -63,7 +63,7 @@ function buildParams(reportActions: ReportAction[], overrides: Partial<Params> =
     };
 }
 
-/** Push the same actions into Onyx so the VISIBLE_REPORT_ACTIONS derived value the hook subscribes to is populated. */
+/** Push the same actions into Onyx so the visibility the hook reads through useVisibleReportActions is computed from them. */
 function setReportActions(reportActions: ReportAction[]) {
     const actions: ReportActions = Object.fromEntries(reportActions.map((action) => [action.reportActionID, action]));
     return Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, actions);

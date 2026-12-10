@@ -7,11 +7,10 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportAction} from '@src/types/onyx';
 
-import {reportVisibleActionsSelector} from '@selectors/ReportAction';
-
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 import useReportTransactionsCollection from './useReportTransactionsCollection';
+import useVisibleReportActions from './useVisibleReportActions';
 
 type UseReportActionsVisibilityParams = {
     reportID: string | undefined;
@@ -46,9 +45,7 @@ function useReportActionsVisibility({
     const [reopenedAsReportID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, {
         selector: (value) => value?.reopenedAsReportID,
     });
-    const [visibleReportActionsData] = useOnyx(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS, {
-        selector: reportVisibleActionsSelector(reportID),
-    });
+    const visibleReportActionsData = useVisibleReportActions(reportID);
 
     const reportTransactions = useReportTransactionsCollection(reportID);
     const [areTransactionsLoaded] = useOnyx(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS, {

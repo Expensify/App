@@ -49,6 +49,9 @@ jest.mock('@libs/ReportActionsUtils', () => ({
     isReportActionVisible: jest.fn(() => false),
 }));
 
+// Tags the visibility with the report it was read for, so a test can tell which report the component asked for
+jest.mock('@hooks/useVisibleReportActions', () => (reportID?: string) => (reportID ? {[reportID]: {[`visibleIn-${reportID}`]: true}} : undefined));
+
 const mockOpenSidePanel = jest.fn();
 jest.mock('@hooks/useSidePanelActions', () => () => ({openSidePanel: mockOpenSidePanel}));
 
@@ -365,7 +368,6 @@ describe('ParentNavigationSubtitle', () => {
         const otherReportID = 'other-report';
         const expenseReportID = 'expense-report';
         const parentReportActionID = 'parent-action';
-        const otherReportActionID = 'other-action';
         const subtitleData = {reportName: 'Parent chat', workspaceName: 'Workspace'};
 
         function pressSubtitleLink() {
@@ -412,11 +414,7 @@ describe('ParentNavigationSubtitle', () => {
         });
 
         it('passes only the parent report visibility to isReportActionVisible', async () => {
-            // Given visibility data for the parent report and for an unrelated report
-            await Onyx.set(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS, {
-                [parentReportID]: {[parentReportActionID]: true},
-                [otherReportID]: {[otherReportActionID]: true},
-            });
+            // Given a subtitle for a parent report
             render(
                 <ParentNavigationSubtitle
                     parentNavigationSubtitleData={subtitleData}
@@ -430,17 +428,13 @@ describe('ParentNavigationSubtitle', () => {
             // When the parent link is pressed
             pressSubtitleLink();
 
-            // Then the visibility check receives only the parent report slice, because the component subscribes through
-            // reportVisibleActionsSelector instead of the whole derived map
-            expect(jest.mocked(isReportActionVisible).mock.calls.at(0)?.at(3)).toEqual({[parentReportID]: {[parentReportActionID]: true}});
+            // Then the visibility check receives only the parent report's visibility, because the component reads it
+            // through useVisibleReportActions for the parent report only
+            expect(jest.mocked(isReportActionVisible).mock.calls.at(0)?.at(3)).toEqual({[parentReportID]: {[`visibleIn-${parentReportID}`]: true}});
         });
 
         it('reads the new parent report visibility when parentReportID changes', async () => {
-            // Given visibility data for two reports and a subtitle pointing at the first one
-            await Onyx.set(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS, {
-                [parentReportID]: {[parentReportActionID]: true},
-                [otherReportID]: {[parentReportActionID]: false},
-            });
+            // Given a subtitle pointing at the first of two reports
             const {rerender} = render(
                 <ParentNavigationSubtitle
                     parentNavigationSubtitleData={subtitleData}
@@ -463,8 +457,8 @@ describe('ParentNavigationSubtitle', () => {
             await waitForBatchedUpdates();
             pressSubtitleLink();
 
-            // Then the visibility check uses the new parent's slice, because the selector is rebuilt for the new parentReportID
-            expect(jest.mocked(isReportActionVisible).mock.calls.at(0)?.at(3)).toEqual({[otherReportID]: {[parentReportActionID]: false}});
+            // Then the visibility check uses the new parent's visibility, because the hook reads the new parentReportID
+            expect(jest.mocked(isReportActionVisible).mock.calls.at(0)?.at(3)).toEqual({[otherReportID]: {[`visibleIn-${otherReportID}`]: true}});
         });
     });
 
