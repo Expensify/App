@@ -658,12 +658,12 @@ describe('RHPResizeHandle', () => {
         expect(isLineShown()).toBe(true);
     });
 
-    it.each([
-        ['Shift', {shiftKey: true}, 'keyUp'],
-        ['Alt', {altKey: true}, 'blur'],
-        ['Ctrl', {ctrlKey: true}, 'keyUp'],
-        ['Cmd', {metaKey: true}, 'blur'],
-    ])('leaves %s with an arrow to the browser and ignores the step it makes on the range input until %s', (_, modifiers: KeyboardEventInit, release: string) => {
+    it.each<{name: string; modifiers: KeyboardEventInit; release: 'keyUp' | 'blur'}>([
+        {name: 'Shift', modifiers: {shiftKey: true}, release: 'keyUp'},
+        {name: 'Alt', modifiers: {altKey: true}, release: 'blur'},
+        {name: 'Ctrl', modifiers: {ctrlKey: true}, release: 'keyUp'},
+        {name: 'Cmd', modifiers: {metaKey: true}, release: 'blur'},
+    ])('leaves $name with an arrow to the browser and ignores the step it makes on the range input until $release', ({modifiers, release}) => {
         // Given a single RHP saved at 400px, its edge focused
         const {fireBlur, fireKey, fireValueChange, readInputProps, readLiveWidth} = renderHandle();
 
