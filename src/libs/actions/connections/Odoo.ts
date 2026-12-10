@@ -2,7 +2,11 @@
 import {write} from '@libs/API';
 import type {
     ConnectPolicyToOdooParams,
+    UpdateOdooCreditCardAccountParams,
+    UpdateOdooDefaultVendorParams,
     UpdateOdooEnableNewCategoriesParams,
+    UpdateOdooExportDateParams,
+    UpdateOdooExporterParams,
     UpdateOdooFieldMappingParams,
     UpdateOdooSubsidiaryParams,
     UpdateOdooSyncTaxRatesParams,
@@ -12,7 +16,7 @@ import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {OdooCoding, OdooConnectionsConfig} from '@src/types/onyx/Policy';
+import type {OdooCoding, OdooConnectionsConfig, OdooExport} from '@src/types/onyx/Policy';
 
 import type {OnyxUpdate} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -67,6 +71,7 @@ type OdooConfigChange = {
         syncTaxRates?: boolean | null;
         fieldMappings?: Record<string, OdooMappingValue | null>;
     };
+    export?: {[TSettingName in keyof OdooExport]?: OdooExport[TSettingName] | null};
 };
 
 function prepareOdooConfigOnyxData(policyID: string, offlineFeedbackKey: string, configChange: OdooConfigChange, oldConfig: OdooConfigChange) {
@@ -166,4 +171,44 @@ function updateOdooFieldMapping(policyID: string, analyticPlanID: string, mappin
     write(WRITE_COMMANDS.UPDATE_ODOO_FIELD_MAPPING, parameters, onyxData);
 }
 
-export {connectToOdoo, clearOdooErrorField, updateOdooSubsidiary, updateOdooEnableNewCategories, updateOdooSyncTaxRates, updateOdooFieldMapping};
+/** Builds the Onyx data for one export setting, which the backend stores under config.export */
+function prepareOdooExportOnyxData<TSettingName extends keyof OdooExport>(policyID: string, settingName: TSettingName, value: OdooExport[TSettingName], oldValue?: OdooExport[TSettingName]) {
+    return prepareOdooConfigOnyxData(policyID, settingName, {export: {[settingName]: value}}, {export: {[settingName]: oldValue ?? null}});
+}
+
+function updateOdooExporter(policyID: string, email: OdooExport['exporter'], oldEmail?: OdooExport['exporter']) {
+    const parameters: UpdateOdooExporterParams = {policyID, email};
+    write(WRITE_COMMANDS.UPDATE_ODOO_EXPORTER, parameters, prepareOdooExportOnyxData(policyID, CONST.ODOO_CONFIG.EXPORTER, email, oldEmail));
+}
+
+function updateOdooExportDate(policyID: string, value: OdooExport['exportDate'], oldValue?: OdooExport['exportDate']) {
+    const parameters: UpdateOdooExportDateParams = {policyID, value};
+    write(WRITE_COMMANDS.UPDATE_ODOO_EXPORT_DATE, parameters, prepareOdooExportOnyxData(policyID, CONST.ODOO_CONFIG.EXPORT_DATE, value, oldValue));
+}
+
+function updateOdooDefaultVendor(policyID: string, vendorID: OdooExport['defaultVendorID'], oldVendorID?: OdooExport['defaultVendorID']) {
+    const parameters: UpdateOdooDefaultVendorParams = {policyID, vendorID};
+    write(WRITE_COMMANDS.UPDATE_ODOO_DEFAULT_VENDOR, parameters, prepareOdooExportOnyxData(policyID, CONST.ODOO_CONFIG.DEFAULT_VENDOR_ID, vendorID, oldVendorID));
+}
+
+function updateOdooCreditCardAccount(policyID: string, creditCardAccountID: OdooExport['creditCardAccountID'], oldCreditCardAccountID?: OdooExport['creditCardAccountID']) {
+    const parameters: UpdateOdooCreditCardAccountParams = {policyID, creditCardAccountID};
+    write(
+        WRITE_COMMANDS.UPDATE_ODOO_CREDIT_CARD_ACCOUNT,
+        parameters,
+        prepareOdooExportOnyxData(policyID, CONST.ODOO_CONFIG.CREDIT_CARD_ACCOUNT_ID, creditCardAccountID, oldCreditCardAccountID),
+    );
+}
+
+export {
+    connectToOdoo,
+    clearOdooErrorField,
+    updateOdooSubsidiary,
+    updateOdooEnableNewCategories,
+    updateOdooSyncTaxRates,
+    updateOdooFieldMapping,
+    updateOdooExporter,
+    updateOdooExportDate,
+    updateOdooDefaultVendor,
+    updateOdooCreditCardAccount,
+};
