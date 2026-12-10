@@ -1,6 +1,6 @@
 import {act} from '@testing-library/react-native';
 
-import {addWorkEmail} from '@libs/actions/Session';
+import {addWorkEmail, MergeIntoAccountAndLogin} from '@libs/actions/Session';
 import HttpUtils from '@libs/HttpUtils';
 
 import CONST from '@src/CONST';
@@ -51,11 +51,27 @@ describe('AddWorkEmail', () => {
     });
 
     describe('when onboarding submits the form', () => {
-        it('blocks the merge on a generic failure', async () => {
+        it('shows merge guidance for an existing account without a Concierge task', async () => {
+            // Given regular onboarding with no task report
+            // When the work email belongs to an existing account
             await mockAddWorkEmailResponse(forbiddenResponse);
 
+            // Then the blocked screen explains how to merge and stops loading
+            expect(await getOnyxValue(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY)).toBe('onboarding.mergeBlockScreen.validatedPublicDomainSubtitle');
             expect((await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.isMergingAccountBlocked).toBe(true);
             expect((await getOnyxValue(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM))?.isLoading).toBe(false);
+        });
+
+        it('keeps the generic fallback for an unknown error', async () => {
+            // Given a previous specific error that must not survive a retry
+            await Onyx.set(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, 'onboarding.workEmail2FAError');
+
+            // When the server rejects the addition for an unknown reason
+            await mockAddWorkEmailResponse({jsonCode: CONST.JSON_CODE.EXP_ERROR, message: 'Unknown error'});
+
+            // Then the blocked screen uses the generic fallback rather than merge instructions
+            expect(await getOnyxValue(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY)).toBeFalsy();
+            expect((await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.isMergingAccountBlocked).toBe(true);
         });
 
         it('surfaces the specific reason on the onboarding error key', async () => {
@@ -90,5 +106,37 @@ describe('AddWorkEmail', () => {
 
             HttpUtils.xhr = originalXhr;
         });
+    });
+
+    it.each([
+        {jsonCode: CONST.JSON_CODE.EXP_ERROR, message: 'Merge blocked', expectedKey: 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle'},
+        {jsonCode: CONST.JSON_CODE.EXP_ERROR, message: CONST.MERGE_ACCOUNT_2FA_ERROR, expectedKey: 'onboarding.workEmail2FAError'},
+        {jsonCode: CONST.JSON_CODE.EXP_ERROR, message: CONST.MERGE_ACCOUNT_SINGLE_SIGN_ON_ERROR, expectedKey: 'onboarding.singleSignOnError'},
+        {jsonCode: CONST.JSON_CODE.EXP_ERROR, message: CONST.MERGE_ACCOUNT_INVALID_CODE_ERROR, expectedKey: 'contacts.genericFailureMessages.validateSecondaryLogin'},
+        {jsonCode: 501, message: 'Merge blocked', expectedKey: 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle'},
+        {jsonCode: 501, message: CONST.MERGE_ACCOUNT_2FA_ERROR, expectedKey: 'onboarding.workEmail2FAError'},
+        {jsonCode: 501, message: CONST.MERGE_ACCOUNT_SINGLE_SIGN_ON_ERROR, expectedKey: 'onboarding.singleSignOnError'},
+    ])('handles merge rejection $jsonCode: $message', async ({jsonCode, message, expectedKey}) => {
+        // Given either a direct rejection or a merge blocked through backend Onyx updates
+        const xhrSpy = jest.spyOn(HttpUtils, 'xhr').mockResolvedValue({
+            jsonCode,
+            message,
+            onyxData:
+                jsonCode === CONST.JSON_CODE.EXP_ERROR
+                    ? undefined
+                    : [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_ONBOARDING, value: {isMergingAccountBlocked: true, isMergeAccountStepCompleted: true}}],
+        });
+        try {
+            // When validation fails or the existing account cannot be merged
+            const result = await MergeIntoAccountAndLogin(workEmail, '123456', 1);
+            await waitForBatchedUpdates();
+
+            // Then security errors stay specific and an invalid code does not block the merge
+            expect(await getOnyxValue(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY)).toBe(expectedKey);
+            expect(!!(await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.isMergingAccountBlocked).toBe(message !== CONST.MERGE_ACCOUNT_INVALID_CODE_ERROR);
+            expect(result).toEqual({didMerge: false, shouldRedirectToClassicAfterMerge: false, conciergeReportID: undefined});
+        } finally {
+            xhrSpy.mockRestore();
+        }
     });
 });

@@ -139,6 +139,11 @@ function BaseOnboardingWorkEmail({shouldUseNativeStyles, route}: BaseOnboardingW
     }, [isConciergeTaskFlow, onboardingValues?.isMergingAccountBlocked]);
 
     useEffect(() => {
+        // A blocked merge must keep its explanation until the user confirms, even if the step is completed.
+        if (onboardingValues?.isMergingAccountBlocked) {
+            return;
+        }
+
         const navigateToNextStep = () => {
             if (isVsb || isSmb) {
                 Navigation.navigate(ROUTES.ONBOARDING_EMPLOYEES.getRoute(), {
