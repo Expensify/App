@@ -137,7 +137,7 @@ describe('pinned columns', () => {
             () => usePinnedColumnSplit({columns: [MERCHANT, DESCRIPTION], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: true, columnStyleOptions: {}}).pinnedGroupFlexStyle,
         );
 
-        // Then the basis adds up the padding, checkbox, gaps, columns and the half gap the group covers after them, and the group grows like Merchant
+        // Then the basis adds up the padding, checkbox, gaps, columns and the gap the group keeps after them, and the group grows like Merchant
         const merchantBasis = SIZED_COLUMNS[MERCHANT]?.width ?? 0;
         const descriptionBasis = SIZED_COLUMNS[DESCRIPTION]?.contentWidth ?? 0;
         expect(flexStyle).toEqual({
@@ -173,7 +173,7 @@ describe('pinned columns', () => {
             () => usePinnedColumnSplit({columns: [MERCHANT], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: false, columnStyleOptions: {}}).pinnedGroupFlexStyle,
         );
 
-        // Then the basis is padding plus the column and the half gap after it
+        // Then the basis is padding plus the column and the gap the group keeps after it
         expect(flexStyle?.flexBasis).toBe(`calc(${ROW_PADDING}px + ${SIZED_COLUMNS[MERCHANT]?.width ?? 0}px + ${TRAILING}px)`);
     });
 
@@ -211,6 +211,7 @@ describe('pinned columns', () => {
         // Then the basis uses the wide Date width
         expect(flexStyle?.flexBasis).toBe(`calc(${ROW_PADDING}px + ${variables.w102}px + ${TRAILING}px)`);
     });
+
     it('asks the table for the room the pinned group keeps after its last column only while pins hold', () => {
         // Given Merchant pinned left, read from above the list, where whether it scrolls both ways is passed in instead of read from context
 

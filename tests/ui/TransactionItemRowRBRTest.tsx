@@ -1,20 +1,25 @@
-import {render, screen} from '@testing-library/react-native';
+import {render, renderHook, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import HTMLEngineProvider from '@components/HTMLEngineProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import {PinnedColumnsContext} from '@components/Search/PinnedColumnsContext';
+import {ListScrollAxesContext} from '@components/Search/primitives/ListScrollAxesContext';
 import type {SearchColumnType} from '@components/Search/types';
 import TextWithTooltip from '@components/TextWithTooltip';
 import TransactionItemRow from '@components/TransactionItemRow';
 import TransactionItemRowRBR from '@components/TransactionItemRow/TransactionItemRowRBR';
 import type {TransactionWithOptionalSearchFields} from '@components/TransactionItemRow/types';
 
+import useTheme from '@hooks/useTheme';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportAction, TransactionViolations} from '@src/types/onyx';
 
 import React from 'react';
+import {StyleSheet, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createRandomReportAction from '../utils/collections/reportActions';
@@ -30,6 +35,9 @@ jest.mock('@components/TextWithTooltip', () => {
     const {default: ActualTextWithTooltip} = jest.requireActual<{default: typeof TextWithTooltip}>('@components/TextWithTooltip');
     return jest.fn(ActualTextWithTooltip);
 });
+
+// Jest resolves the native pass-through, so the web group, which draws the pinned columns' divider, is loaded by its file name.
+jest.mock('@components/Search/PinnedGroup', () => jest.requireActual<Record<string, unknown>>('@components/Search/PinnedGroup/index.tsx'));
 
 const MOCK_TRANSACTION_ID = '1';
 const MOCK_REPORT_ID = '1';
@@ -411,7 +419,7 @@ describe('TransactionItemRowRBR', () => {
         );
         await waitForBatchedUpdates();
 
-        // Then the line measures itself for a tooltip with its whole message, because pinned columns cut it to their width
+        // Then the line asks for a tooltip with its whole message, because pinned columns cut it to their width
         expect(screen.getByText('Missing category.')).toBeOnTheScreen();
         expect(TextWithTooltip).toHaveBeenCalledWith(expect.objectContaining({text: 'Missing category.', shouldShowTooltip: true}), undefined);
     });
@@ -435,5 +443,36 @@ describe('TransactionItemRowRBR', () => {
         // Then the tooltip gets the readable text, since a tooltip can't hold the link, and the link still renders in the line
         expect(TextWithTooltip).toHaveBeenCalledWith(expect.objectContaining({text: 'Bank connection broken. Reconnect to match receipt.', shouldShowTooltip: true}), undefined);
         expect(screen.getByText('Reconnect to match receipt')).toBeOnTheScreen();
+    });
+
+    it("keeps the pinned columns' divider and the error line's border visible on a selected row", async () => {
+        // Given a transaction with an error line and Date pinned left, where the default border has the selected row's background color (#109362)
+        const theme = renderHook(() => useTheme()).result.current;
+        const mockViolations: TransactionViolations = [{name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION}];
+        const mockTransaction = createBaseTransaction({violations: mockViolations});
+
+        // When the row renders selected while pins hold
+        render(
+            <ListScrollAxesContext.Provider value>
+                <PinnedColumnsContext.Provider value={[CONST.SEARCH.TABLE_COLUMNS.DATE]}>
+                    <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, HTMLEngineProvider]}>
+                        <TransactionItemRow
+                            transactionItem={mockTransaction}
+                            violations={mockViolations}
+                            {...defaultProps}
+                            isSelected
+                        />
+                    </ComposeProviders>
+                </PinnedColumnsContext.Provider>
+            </ListScrollAxesContext.Provider>,
+        );
+        await waitForBatchedUpdates();
+
+        // Then the divider and the error line's border both switch to the selected border color, so they don't blend into the background
+        const rightBorderStyles = screen
+            .UNSAFE_queryAllByType(View)
+            .map((view): unknown => StyleSheet.flatten(view.props.style))
+            .filter((style) => typeof style === 'object' && style !== null && 'borderRightWidth' in style);
+        expect(rightBorderStyles).toEqual([expect.objectContaining({borderColor: theme.borderSelected}), expect.objectContaining({borderColor: theme.borderSelected})]);
     });
 });
