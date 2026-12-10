@@ -2,7 +2,7 @@
 title: Request Tax Exemption
 description: Learn how to request tax exemption for your Expensify subscription by submitting your organization's tax exemption documentation.
 keywords: [Expensify Classic, request tax-exempt status, tax exemption, sales tax exemption, nonprofit billing, VAT, ST-119, 501(c)]
-internalScope: Audience is Workspace owners. Covers requesting tax-exempt status for an Expensify subscription. Does not cover transferring Workspace ownership or troubleshooting. 
+internalScope: Audience is workspace owners. Covers requesting tax-exempt status for an Expensify subscription. Does not cover transferring workspace ownership or troubleshooting.
 retrievalIntent: How to request tax exemption for an Expensify subscription.
 contentType: task
 order: 2
@@ -14,7 +14,7 @@ If your organization is exempt from sales tax, you can request tax exempt status
 
 ## Who can request tax exemption
 
-The Workspace owner can request tax exempt status.
+The workspace owner can request tax exempt status.
 
 To qualify, you'll need documentation proving your organization's tax-exempt status. Accepted documents include:
 
@@ -34,13 +34,13 @@ Your documentation should include your VAT number (or RUT if your organization i
 
 Expensify reviews your documentation and contacts you if additional information is required. Once your request has been processed, Concierge will send you a message to confirm your account has tax exempt status.
 
-After your request is approved, sales tax will no longer be applied to future Expensify subscription billings. 
+After your request is approved, sales tax will no longer be applied to future Expensify subscription billings.
 
 # FAQ
 
 ## How long does tax exemption review take?
 
-Review can take up to 5 business days. Sales tax may continue to apply to bills issued while your request is under review. 
+Review can take up to 5 business days. Sales tax may continue to apply to bills issued while your request is under review.
 
 ## What happens to bills that included tax before my exemption was approved?
 

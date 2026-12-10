@@ -2,7 +2,7 @@
 title: Add or Update a Payment Card
 description: Add a payment card or replace the card on file to pay for your Expensify subscription.
 keywords: [Expensify Classic, add payment card, update payment card, change payment card, replace card, billing owner, subscription, payment method, credit card, workspace owner, corporate karma, personal karma]
-internalScope: Audience is all Workspace owners. Covers adding a payment card or replacing the card on file for Expensify subscription payments under Settings > Account > Subscription. Does not cover billing details or billing receipts.
+internalScope: Audience is all workspace owners. Covers adding a payment card or replacing the card on file for Expensify subscription payments under Settings > Account > Subscription. Does not cover billing details or billing receipts.
 retrievalIntent: How do I pay for Expensify
 contentType: task
 ---
@@ -32,7 +32,7 @@ Your payment card is saved and will be used for future Expensify subscription ch
 
 ## How to replace the payment card on file
 
-To replace an existing card: 
+To replace an existing card:
 
 1. Go to **Settings > Account > Subscription**.
 2. In the **Payments** section, select **Change Payment Card**.
@@ -54,7 +54,7 @@ The new payment card replaces the previous one and will be used for future Expen
 
 ## Why don't I see the option to add or change a payment card?
 
-Only the Workspace owner can manage the payment card used for the workspace subscription. To check who owns a workspace, see [What is a workspace owner?](/articles/expensify-classic/expensify-billing/Learn-About-Billing-Permissions#what-is-a-workspace-owner).
+Only the workspace owner can manage the payment card used for the workspace subscription. To check who owns a workspace, see [What is a workspace owner?](/articles/expensify-classic/expensify-billing/Learn-About-Billing-Permissions#what-is-a-workspace-owner).
 
 ## Do I need to remove my old card before adding a new one?
 

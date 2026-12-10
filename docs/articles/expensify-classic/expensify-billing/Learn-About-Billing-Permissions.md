@@ -58,6 +58,6 @@ No. Each workspace has one workspace owner, although the same member can own mul
 
 Partly. Workspace admins can manage workspace settings and change the workspace's plan, but only the workspace owner can manage the subscription, payment method, and other billing settings. To learn more about changing the plan, see [Change Your Workspace Plan](/articles/expensify-classic/expensify-billing/manage-your-subscription-and-billing/manage-subscription/Change-Your-Workspace-Plan). To learn more about the difference between workspace admin and workspace owner, see [What member terms mean](/articles/expensify-classic/expensify-billing/Learn-About-Billing-Terms-and-Definitions#what-member-terms-mean).
 
-## Who can view the Expensify billing receipts? 
+## Who can view the Expensify billing receipts?
 
 The workspace owner receives Expensify billing receipts. They can share them with other workspace admins by adding them to a report. For more information on billing receipts and who can view them, see [Find Your Expensify Billing Receipt](/articles/expensify-classic/expensify-billing/manage-your-subscription-and-billing/manage-billing/Find-Your-Expensify-Billing-Receipt).

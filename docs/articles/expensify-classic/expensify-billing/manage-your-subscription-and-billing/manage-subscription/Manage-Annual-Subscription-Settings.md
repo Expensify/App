@@ -1,8 +1,8 @@
 ---
 title: Manage Annual Subscription Settings
-description: Learn how the Workspace owner can adjust Annual subscription size, Auto Renew, and Auto Increase Subscription Size for an Expensify Annual subscription.
+description: Learn how the workspace owner can adjust Annual subscription size, Auto Renew, and Auto Increase Subscription Size for an Expensify Annual subscription.
 keywords: [Expensify Classic, annual subscription, subscription settings, subscription size, auto renew, auto increase subscription size, increase seats, billing owner, workspace owner, contract, 12-month commitment]
-internalScope: Audience is Workspace owners on an Annual subscription. Covers changing subscription size, Auto Renew, and Auto Increase Subscription Size under Settings > Workspaces > Subscription. Does not cover pricing, billing calculations, plans, or Pay-per-use subscriptions.
+internalScope: Audience is workspace owners on an Annual subscription. Covers changing subscription size, Auto Renew, and Auto Increase Subscription Size under Settings > Workspaces > Subscription. Does not cover pricing, billing calculations, plans, or Pay-per-use subscriptions.
 retrievalIntent: How to change subscription size, auto-renew, and auto-increase seats.
 contentType: task
 order: 3
@@ -12,7 +12,7 @@ order: 3
 
 Annual subscriptions include settings that let you manage your subscription, including **Subscription Size**, **Auto Renew**, and **Auto Increase Subscription Size**.
 
-These settings apply only to Annual subscriptions. A Pay-per-use subscription has no commitment. 
+These settings apply only to Annual subscriptions. A Pay-per-use subscription has no commitment.
 
 To check your current plan and subscription settings, see [View Your Plan and Subscription](/articles/expensify-classic/expensify-billing/manage-your-subscription-and-billing/manage-subscription/View-Your-Plan-and-Subscription).
 
@@ -20,9 +20,9 @@ To check your current plan and subscription settings, see [View Your Plan and Su
 
 ## Who can manage Annual subscription settings
 
-Only the Workspace owner can view and change Annual subscription settings. 
+Only the workspace owner can view and change Annual subscription settings.
 
-The Workspace owner can make changes to the **Auto Renew** and **Auto Increase Subscription Size** settings at any time. **Subscription Size** can be increased at any time, but can't be decreased until the end of the subscription term.
+The workspace owner can make changes to the **Auto Renew** and **Auto Increase Subscription Size** settings at any time. **Subscription Size** can be increased at any time, but can't be decreased until the end of the subscription term.
 
 ---
 
@@ -82,6 +82,6 @@ If your number of active members exceeds your **Subscription Size**, Expensify a
 
 Your Annual subscription remains active until its renewal date. After that, your workspace moves to a Pay-per-use subscription unless you renew before the term ends.
 
-## Can I change my Annual subscription settings if I'm a Workspace Admin?
+## Can I change my Annual subscription settings if I'm a workspace admin?
 
-No. Only the Workspace owner can view or change Annual subscription settings.
+No. Only the workspace owner can view or change Annual subscription settings.

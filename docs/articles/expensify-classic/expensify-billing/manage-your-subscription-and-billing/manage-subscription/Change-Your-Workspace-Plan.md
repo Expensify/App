@@ -1,16 +1,16 @@
 ---
 title: Change Your Workspace Plan
-description: Change your Workspace's Plan type to Collect or Control. 
-keywords: [Expensify Classic, change workspace plan, switch plan, Collect plan, Control plan, plan type, upgrade, downgrade, upgrade to Control, downgrade to Collect, Workspace Admin]
-internalScope: Audience is Workspace Admins. Covers how to switch a Workspace between the Collect and Control plans. Does not cover the differences between plans or how to change a subscription.
-retrievalIntent: How to switch a Workspace plan between Collect and Control.
+description: Change your workspace's plan type to Collect or Control.
+keywords: [Expensify Classic, change workspace plan, switch plan, Collect plan, Control plan, plan type, upgrade, downgrade, upgrade to Control, downgrade to Collect, workspace admin]
+internalScope: Audience is workspace admins. Covers how to switch a workspace between the Collect and Control plans. Does not cover the differences between plans or how to change a subscription.
+retrievalIntent: How to switch a workspace plan between Collect and Control.
 contentType: task
 order: 4
 ---
 
 # Change Your Workspace Plan
 
-Paid workspaces use either the Collect or Control plan. Your workspace plan determines which features are available. If your needs change, you can switch the workspace's plan. 
+Paid workspaces use either the Collect or Control plan. Your workspace plan determines which features are available. If your needs change, you can switch the workspace's plan.
 
 To learn which plan is right for your organization, see [Compare Collect and Control Plans](/articles/expensify-classic/expensify-billing/explore-plans-subscriptions-and-pricing/Compare-Collect-and-Control-Plans).
 
@@ -18,9 +18,9 @@ To learn which plan is right for your organization, see [Compare Collect and Con
 
 ## Who can change the workspace plan
 
-Any Workspace Admin can change a Workspace's plan, including upgrading from Collect to Control and downgrading from Control to Collect. 
+Any workspace admin can change a workspace's plan, including upgrading from Collect to Control and downgrading from Control to Collect.
 
-The Workspace owner pays for the Workspace, so plan changes made by any Workspace Admin affect the Workspace owner's bill.
+The workspace owner pays for the workspace, so plan changes made by any workspace admin affect the workspace owner's bill.
 
 If you have an Annual subscription, changes to your plan may be restricted. To learn more, see [When You Can Change Your Plan](/articles/expensify-classic/expensify-billing/manage-your-subscription-and-billing/manage-subscription/Learn-About-Plan-and-Subscription-Management#when-you-can-change-your-plan).
 
@@ -30,7 +30,7 @@ If you have an Annual subscription, changes to your plan may be restricted. To l
 
 1. Go to **Settings > Workspaces > [workspace name] > Overview**.
 2. Select **Switch** under the plan you want.
-3. Confirm your selection. 
+3. Confirm your selection.
 
 ---
 
@@ -38,14 +38,14 @@ If you have an Annual subscription, changes to your plan may be restricted. To l
 
  - [View Your Plan and Subscription](/articles/expensify-classic/expensify-billing/manage-your-subscription-and-billing/manage-subscription/View-Your-Plan-and-Subscription)
  - [Understand Expensify Pricing](/articles/expensify-classic/expensify-billing/explore-plans-subscriptions-and-pricing/Understand-Expensify-Pricing)
-   
+
 ---
 
 # FAQ
 
-## Can a Workspace Admin change the Workspace plan?
+## Can a workspace admin change the workspace plan?
 
-Yes. Any Workspace Admin can upgrade or downgrade the Workspace plan. Subscription settings, such as the subscription type and payment card, are still managed by the Workspace owner.
+Yes. Any workspace admin can upgrade or downgrade the workspace plan. Subscription settings, such as the subscription type and payment card, are still managed by the workspace owner.
 
 ## Can I switch back to Control after downgrading to Collect?
 

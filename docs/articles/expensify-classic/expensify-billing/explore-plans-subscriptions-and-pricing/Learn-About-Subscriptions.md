@@ -2,7 +2,7 @@
 title: Learn About Subscriptions
 description: Learn what a subscription is, the subscription options available in Expensify, and how subscriptions affect billing.
 keywords: [Expensify Classic, subscriptions, Annual, Pay-per-use, billing owner, billing]
-internalScope: Audience is all Workspace owners. Explains what subscriptions are, how they work, and the available subscription options. Does not explain pricing, billing definitions, or how to manage subscriptions.
+internalScope: Audience is all workspace owners. Explains what subscriptions are, how they work, and the available subscription options. Does not explain pricing, billing definitions, or how to manage subscriptions.
 retrievalIntent: What are the Annual and Pay per use subscriptions
 contentType: topic
 order: 1
@@ -10,7 +10,7 @@ order: 1
 
 # Learn About Subscriptions
 
-Every Workspace owner has a single subscription that covers all of the workspaces they own. That subscription determines how those workspaces are billed.
+Every workspace owner has a single subscription that covers all of the workspaces they own. That subscription determines how those workspaces are billed.
 
 Expensify offers two subscription options: Annual and Pay-per-use. The subscription options available depend on your workspace's plan.
 
@@ -18,9 +18,9 @@ Expensify offers two subscription options: Annual and Pay-per-use. The subscript
 
 ## Who can view and manage a subscription
 
-A Workspace owner's subscription applies to every workspace they own. Only the Workspace owner can view and manage the subscription under **Settings > Account > Subscription**.
+A workspace owner's subscription applies to every workspace they own. Only the workspace owner can view and manage the subscription under **Settings > Account > Subscription**.
 
-Because a single subscription covers all workspaces owned by the same Workspace owner, organizations that use multiple workspaces typically assign the same Workspace owner across all workspaces.
+Because a single subscription covers all workspaces owned by the same workspace owner, organizations that use multiple workspaces typically assign the same workspace owner across all workspaces.
 
 For more details, see [Learn About Billing Permissions](/articles/expensify-classic/expensify-billing/Learn-About-Billing-Permissions).
 
@@ -62,7 +62,7 @@ A workspace's plan and its owner's subscription together determine how that work
 
 ## Can different workspaces have different subscriptions?
 
-No. All workspaces owned by the same Workspace owner share the same subscription. However, each workspace can have a different plan.
+No. All workspaces owned by the same workspace owner share the same subscription. However, each workspace can have a different plan.
 
 ## Does my subscription determine which features I can use?
 
@@ -70,7 +70,7 @@ No. Your subscription determines how your workspaces are billed. Available featu
 
 ## Why can't I see my subscription details?
 
-Only the Workspace owner can view and manage the subscription under **Settings > Account > Subscription**.
+Only the workspace owner can view and manage the subscription under **Settings > Account > Subscription**.
 
 ## Can I manage subscriptions for multiple workspaces from one place?
 

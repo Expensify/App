@@ -2,14 +2,14 @@
 title: Fix a Billing Issue
 description: Learn how to resolve billing issues by updating your payment card or retrying billing in Settings > Account > Subscription.
 keywords: [Expensify Classic, fix billing issue, out-of-date billing, payment failed, retry billing, good standing, update payment card, authenticate billing, billing issue, payment could not be processed]
-internalScope: Audience is Workspace owners. Covers resolving billing issues from Settings > Account > Subscription. Does not cover pricing, subscription management, or billing ownership.
+internalScope: Audience is workspace owners. Covers resolving billing issues from Settings > Account > Subscription. Does not cover pricing, subscription management, or billing ownership.
 retrievalIntent: How to fix a failed payment.
 contentType: task
 ---
 
 # Fix a Billing Issue
 
-Billing issues occur when Expensify can't successfully process payment for your workspace subscription. When this happens, workspace members see a notification that the workspace has out-of-date billing, and the Workspace owner sees an alert in **Settings > Account > Subscription** explaining what action is required.
+Billing issues occur when Expensify can't successfully process payment for your workspace subscription. When this happens, workspace members see a notification that the workspace has out-of-date billing, and the workspace owner sees an alert in **Settings > Account > Subscription** explaining what action is required.
 
 If the billing issue isn't resolved within 7 days, the workspace loses access to paid features until the outstanding payment is successfully processed.
 
@@ -57,9 +57,9 @@ To learn how to find your payment receipt, see [Find Your Expensify Billing Rece
 
 ## Why can't I fix the billing issue?
 
-Only the Workspace owner can manage subscription payments. To check who the Workspace owner is, see [What is a Workspace owner?](/articles/expensify-classic/expensify-billing/Learn-About-Billing-Permissions#what-is-a-workspace-owner).
+Only the workspace owner can manage subscription payments. To check who the workspace owner is, see [What is a workspace owner?](/articles/expensify-classic/expensify-billing/Learn-About-Billing-Permissions#what-is-a-workspace-owner).
 
-To become the Workspace owner, see [Transfer Workspace Ownership](/articles/expensify-classic/expensify-billing/manage-your-subscription-and-billing/manage-billing/Transfer-Workspace-Ownership).
+To become the workspace owner, see [Transfer Workspace Ownership](/articles/expensify-classic/expensify-billing/manage-your-subscription-and-billing/manage-billing/Transfer-Workspace-Ownership).
 
 ## What happens if a billing issue isn't fixed?
 

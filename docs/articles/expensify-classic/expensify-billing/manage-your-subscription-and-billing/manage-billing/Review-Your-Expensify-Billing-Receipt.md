@@ -1,15 +1,15 @@
 ---
 title: Review Your Expensify Billing Receipt
-description: Learn how to read your Expensify billing receipt, including billing breakdown, activity breakdown and discounts. 
+description: Learn how to read your Expensify billing receipt, including billing breakdown, activity breakdown and discounts.
 keywords: [Expensify Classic, what does my receipt mean, receipt breakdown, receipt sections, billing summary, discounts]
-internalScope: Audience is Workspace owners. Explains the purpose and sections of the monthly Expensify billing receipt. Does not explain billing calculations, pricing rules, or how to resolve billing issues.
+internalScope: Audience is workspace owners. Explains the purpose and sections of the monthly Expensify billing receipt. Does not explain billing calculations, pricing rules, or how to resolve billing issues.
 retrievalIntent: What do the sections on my billing receipt mean
 contentType: topic
 ---
 
 # Review Your Expensify Billing Receipt
 
-Your monthly Expensify billing receipt summarizes your subscription charges for the billing period. It shows your total charge, any discounts or credits that were applied, and how subscription usage was distributed across the Workspaces you own.
+Your monthly Expensify billing receipt summarizes your subscription charges for the billing period. It shows your total charge, any discounts or credits that were applied, and how subscription usage was distributed across the workspaces you own.
 
 If you haven't accessed your receipt yet, [learn how to find your Expensify billing receipt](/articles/expensify-classic/expensify-billing/manage-your-subscription-and-billing/manage-billing/Find-Your-Expensify-Billing-Receipt).
 
@@ -24,7 +24,7 @@ Depending on your subscription, it may include:
  - Inactive members
  - Monthly or annual subscription charges
  - Expensify Card discounts
- - Expensify Card cashback credits
+ - Expensify Card cash back credits
  - Promotional discounts or credits
  - Total amount charged
 
@@ -50,15 +50,15 @@ Your receipt may also include informational messages about additional savings op
 
 ## What the Activity breakdown shows
 
-The Activity breakdown shows how subscription usage was distributed across your Workspaces during the billing period.
+The Activity breakdown shows how subscription usage was distributed across your workspaces during the billing period.
 
-For each Workspace, you'll see:
+For each workspace, you'll see:
 
  - Workspace name
  - Workspace ID
- - Amount of subscription usage attributed to that Workspace
+ - Amount of subscription usage attributed to that workspace
 
-This section helps you understand which Workspaces contributed to your overall subscription charges.
+This section helps you understand which workspaces contributed to your overall subscription charges.
 
 ---
 
@@ -84,12 +84,12 @@ This section helps you understand when your current annual subscription ends and
 
 ---
 
-# FAQ 
+# FAQ
 
-## Why doesn't the Activity breakdown match the amount each Workspace spent?
+## Why doesn't the Activity breakdown match the amount each workspace spent?
 
-The Activity breakdown is a billing allocation, not a spending report. It shows how your subscription usage was attributed across your Workspaces for the billing period, which may differ from the expenses submitted or reimbursed in each Workspace.
+The Activity breakdown is a billing allocation, not a spending report. It shows how your subscription usage was attributed across your workspaces for the billing period, which may differ from the expenses submitted or reimbursed in each workspace.
 
 ## Why doesn't the Activity breakdown add up the way I expected?
 
-The Activity breakdown is designed to explain how your subscription charges were allocated across your Workspaces. It's not an activity report and won't necessarily match the number of expenses, reports, reimbursements, or other Workspace metrics you see elsewhere in Expensify.
+The Activity breakdown is designed to explain how your subscription charges were allocated across your workspaces. It's not an activity report and won't necessarily match the number of expenses, reports, reimbursements, or other workspace metrics you see elsewhere in Expensify.

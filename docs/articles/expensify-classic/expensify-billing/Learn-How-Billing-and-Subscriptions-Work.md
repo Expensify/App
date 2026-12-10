@@ -1,7 +1,7 @@
 ---
 title: Learn How Billing and Subscriptions Work
-description: Learn how Workspaces, plans, subscriptions, billing, and pricing work together in Expensify.
-keywords: [Expensify Classic, Expensify billing, plans, subscriptions, billing overview, Workspace billing]
+description: Learn how workspaces, plans, subscriptions, billing, and pricing work together in Expensify.
+keywords: [Expensify Classic, Expensify billing, plans, subscriptions, billing overview, workspace billing]
 internalScope: Audience is anyone using or evaluating Expensify. Covers the relationship between plans, subscriptions, pricing, and billing. Does not cover changing plans, subscription management, or billing tasks.
 retrievalIntent: How does billing work in Expensify?
 contentType: concept
@@ -35,13 +35,13 @@ To learn more, see [How Subscription Pricing Works](/articles/expensify-classic/
 
 For Control workspaces on an Annual subscription, your organization's Expensify Card usage can reduce the amount you pay for Expensify by up to 50%.
 
-Using the Expensify Card also earns up to 2% cash back on all USD transactions, which can optionally be applied to your Expensify bill to reduce it even further. 
+Using the Expensify Card also earns up to 2% cash back on all USD transactions, which can optionally be applied to your Expensify bill to reduce it even further.
 
 To learn more, see [How the Expensify Card Discount Works](/articles/expensify-classic/expensify-billing/explore-plans-subscriptions-and-pricing/Understand-Expensify-Pricing#how-the-expensify-card-discount-works).
 
 ## How your monthly bill is calculated
 
-Your monthly Expensify bill is calculated based on: 
+Your monthly Expensify bill is calculated based on:
 
  - Your workspace plan
  - Your subscription type
@@ -50,11 +50,11 @@ Your monthly Expensify bill is calculated based on:
 
 To learn more, see [How the Expensify Card Discount Works](/articles/expensify-classic/expensify-billing/explore-plans-subscriptions-and-pricing/Understand-Expensify-Pricing#how-the-expensify-card-discount-works).
 
-## Who pays the monthly bill 
+## Who pays the monthly bill
 
 Each workspace has an owner, sometimes called the billing owner, who is responsible for the monthly bill.
 
-A single member can own multiple workspaces. The Workspace owner is billed for all billable members across every workspace they own, rather than each workspace being billed separately. Because billing is tied to the Workspace owner, organizations that use multiple workspaces typically assign the same Workspace owner to each workspace.
+A single member can own multiple workspaces. The workspace owner is billed for all billable members across every workspace they own, rather than each workspace being billed separately. Because billing is tied to the workspace owner, organizations that use multiple workspaces typically assign the same workspace owner to each workspace.
 
 Workspace owners can add and update payment cards, view billing receipts, and manage plan and subscription settings.
 

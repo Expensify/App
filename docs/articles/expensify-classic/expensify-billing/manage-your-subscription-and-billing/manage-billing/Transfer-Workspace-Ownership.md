@@ -34,7 +34,7 @@ When the transfer is complete, you'll see a confirmation message that you're now
 
 ---
 
-## What happens after you transfer Workspace ownership
+## What happens after you transfer workspace ownership
 
 - You become the workspace owner for the workspace.
 - Your payment card is used for future subscription charges.
@@ -84,7 +84,7 @@ You can take over an Annual subscription only if you're a workspace admin on eve
 
 Billing history only includes subscription charges made while you're the workspace owner. Charges paid by the previous workspace owner won't appear in your billing history.
 
-If you need to review previous subscription charges, ask the previous workspace owner to follow the steps to [make billing receipts visible to other workspace admins](/articles/expensify-classic/expensify-billing/manage-your-subscription-and-billing/manage-billing/Find-Your-Expensify-Billing-Receipt#how-can-i-make-billing-receipts-visible-to-other-workspace-admins). 
+If you need to review previous subscription charges, ask the previous workspace owner to follow the steps to [make billing receipts visible to other workspace admins](/articles/expensify-classic/expensify-billing/manage-your-subscription-and-billing/manage-billing/Find-Your-Expensify-Billing-Receipt#how-can-i-make-billing-receipts-visible-to-other-workspace-admins).
 
 ## How can I confirm the workspace ownership transfer worked?
 

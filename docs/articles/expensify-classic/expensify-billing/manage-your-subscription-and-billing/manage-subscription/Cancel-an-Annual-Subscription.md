@@ -7,7 +7,7 @@ retrievalIntent: How do I cancel an annual subscription
 contentType: task
 ---
 
-# Cancel an Annual Subscription 
+# Cancel an Annual Subscription
 
 If you're a workspace owner, you can request to end your workspace's annual subscription and continue on pay-per-use billing instead. Canceling the annual subscription ends the 12-month commitment but doesn't delete your workspace or interrupt access. Your workspace continues on pay-per-use billing.
 
@@ -21,7 +21,12 @@ For more details, see [When You Can Change Your Subscription](/articles/expensif
 
 Only the workspace owner can request a cancellation, and only when the workspace is on an annual subscription. **Request Early Cancellation** appears in the **Payment History** section of **Settings > Account > Subscription**.
 
-If your workspace is already on pay-per-use, there's no subscription to cancel. To stop most billing in that case, archive the workspace instead. You're still billed for activity earlier in the month and for any report a member exports from the archived workspace. [Learn how archiving a workspace affects billing](/articles/expensify-classic/workspaces/Archive-a-Workspace#how-archiving-a-workspace-affects-billing).
+If your workspace is already on pay-per-use, there's no subscription to cancel. To stop most billing in that case, archive the workspace instead. You're still billed for:
+
+- Activity earlier in the month.
+- Any report a member exports from the archived workspace.
+
+[Learn how archiving a workspace affects billing](/articles/expensify-classic/workspaces/Archive-a-Workspace#how-archiving-a-workspace-affects-billing).
 
 ---
 
@@ -55,7 +60,12 @@ Archiving every workspace doesn't end an annual subscription. The commitment con
 
 ## What happens if your annual subscription cancellation request isn't approved
 
-Annual subscriptions are a 12-month commitment. If your request isn't approved, the subscription remains in effect and you'll continue to be billed for the remainder of your annual subscription term. If you no longer want to manage the workspace, another workspace admin can transfer ownership to themselves. Transferring ownership doesn't cancel the subscription or change the remaining billing commitment. [Learn how to transfer workspace ownership](/articles/expensify-classic/expensify-billing/manage-your-subscription-and-billing/manage-billing/Transfer-Workspace-Ownership).
+Annual subscriptions are a 12-month commitment. If your request isn't approved:
+
+- The subscription remains in effect, and you'll continue to be billed for the remainder of your annual subscription term.
+- If you no longer want to manage the workspace, another workspace admin can transfer ownership to themselves. Transferring ownership doesn't cancel the subscription or change the remaining billing commitment.
+
+[Learn how to transfer workspace ownership](/articles/expensify-classic/expensify-billing/manage-your-subscription-and-billing/manage-billing/Transfer-Workspace-Ownership).
 
 ---
 
@@ -71,6 +81,11 @@ No. Canceling only ends the annual commitment. Your workspace, expenses, and rep
 
 ## How do I stop being billed entirely?
 
-Archive the workspace to stop most future activity. Archiving doesn't guarantee that charges stop, because Expensify bills for report activity, not for having an active workspace. Members can still export reports from an archived workspace, and an export counts as billable activity.
+Archive the workspace to stop most future activity, but keep these billing rules in mind:
 
-Canceling an annual subscription only switches the workspace to pay-per-use. If every workspace is archived, your annual subscription still runs to the end of its term. To switch to pay-per-use at the end of the term, disable **Auto Renew**. [Learn how archiving a workspace affects billing](/articles/expensify-classic/workspaces/Archive-a-Workspace#how-archiving-a-workspace-affects-billing).
+- Archiving doesn't guarantee that charges stop, because Expensify bills for report activity, not for having an active workspace. Members can still export reports from an archived workspace, and an export counts as billable activity.
+- Canceling an annual subscription only switches the workspace to pay-per-use.
+- If every workspace is archived, your annual subscription still runs to the end of its term.
+- To switch to pay-per-use at the end of the term, disable **Auto Renew**.
+
+[Learn how archiving a workspace affects billing](/articles/expensify-classic/workspaces/Archive-a-Workspace#how-archiving-a-workspace-affects-billing).

@@ -1,7 +1,7 @@
 ---
 title: Compare Collect and Control Plans
 description: Learn the primary differences between Expensify's Collect and Control plans and which organizations each plan is designed for.
-keywords: [Expensify Classic, Collect plan, Control plan, compare plans, Expensify plans, Workspace plans]
+keywords: [Expensify Classic, Collect plan, Control plan, compare plans, Expensify plans, workspace plans]
 internalScope: Audience is anyone evaluating Expensify plans. Covers the high-level differences between Collect and Control. Does not provide a complete feature list or pricing.
 retrievalIntent: Which plan should I choose
 contentType: topic
@@ -40,7 +40,7 @@ Control is best for organizations that need additional financial controls, inclu
 - Enterprise security features such as SAML/SSO
 - Greater administrative control over company spending
 
-## Common feature differences between Collect and Control
+## What are the common feature differences between Collect and Control
 
 The table below highlights some of the most common feature differences between the Collect and Control plans. For the complete feature comparison, visit [Expensify Pricing](https://www.expensify.com/pricing).
 
@@ -63,7 +63,7 @@ To learn more, see [Learn About Plan and Subscription Management](/articles/expe
 
 ## Does every workspace have a plan?
 
-Yes. Every workspace has a plan that controls which features are available on the workspace. 
+Yes. Every workspace has a plan that controls which features are available on the workspace.
 
 ## Does the Expensify Card work with both Collect and Control plans?
 

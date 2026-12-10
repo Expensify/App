@@ -2,7 +2,7 @@
 title: Understand Expensify Pricing
 description: Learn the current pricing for Collect and Control workspaces, including subscription rates, Expensify Card discounts, and legacy Collect pricing.
 keywords: [Expensify Classic, billing, pricing, Collect, Control, subscription, currency, seat count, Expensify Card, workspace eligibility, NZD billing, GBP billing, EUR billing, AUD billing]
-internalScope: Covers current pricing for Collect and Control Workspaces, Annual and Pay-per-use subscriptions, localized pricing, Expensify Card discounts, and legacy Collect pricing. Does not explain how subscription charges are calculated or how to manage subscriptions.
+internalScope: Covers current pricing for Collect and Control workspaces, Annual and Pay-per-use subscriptions, localized pricing, Expensify Card discounts, and legacy Collect pricing. Does not explain how subscription charges are calculated or how to manage subscriptions.
 retrievalIntent: How much does Expensify cost
 contentType: topic
 order: 3
@@ -10,7 +10,7 @@ order: 3
 
 # Understand Expensify Pricing
 
-Expensify pricing depends on your Workspace plan, subscription type, billing currency, and for eligible subscriptions, qualifying Expensify Card usage. This article provides an overview of the current pricing model.
+Expensify pricing depends on your workspace plan, subscription type, billing currency, and for eligible subscriptions, qualifying Expensify Card usage. This article provides an overview of the current pricing model.
 
 For the latest pricing details and feature comparison, visit [Expensify Pricing](https://www.expensify.com/pricing).
 
@@ -117,23 +117,23 @@ For more information about managing an Annual subscription, see [Manage Annual S
 
 ## How the Expensify Card discount works
 
-Control Workspaces with an Annual subscription can receive up to a 50% discount on their subscription pricing based on Expensify Card usage.
+Control workspaces with an Annual subscription can receive up to a 50% discount on their subscription pricing based on Expensify Card usage.
 
-Your discount is calculated based on the percentage of all approved USD expenses in your Workspace during the billing month that were incurred on the Expensify Card. As that percentage increases, your subscription discount increases proportionally, up to a maximum of 50%.
+Your discount is calculated based on the percentage of all approved USD expenses in your workspace during the billing month that were incurred on the Expensify Card. As that percentage increases, your subscription discount increases proportionally, up to a maximum of 50%.
 
 With the full discount, subscription prices are reduced by 50%. For example, on USD billing, the price for members included in your subscription size is reduced from $18 to $9 per member/month, and the price for active members above your subscription size is reduced from $36 to $18 per member/month.
 
 ---
-   
+
 ## How legacy Collect pricing works
 
 The current Collect pricing applies only if your organization's first workspace was created on or after April 1, 2025.
 
-If your organization's first Workspace was created before April 1, 2025, your Workspace remains on legacy Collect pricing.
+If your organization's first workspace was created before April 1, 2025, your workspace remains on legacy Collect pricing.
 
 Legacy Collect pricing is:
 
-| Subscription |                Standard price (USD) | 
+| Subscription |                Standard price (USD) |
 | ------------ | -------------------------- |
 | Annual       |  $5 per member included in your subscription size/month, plus $10 per active member above your subscription size/month |
 | Pay-per-use  | $10 per active member/month |
@@ -154,9 +154,9 @@ No. Expensify uses fixed regional pricing rather than converting prices based on
 
 No. Applicable taxes are calculated separately based on your billing location and tax status.
 
-## Which Workspaces can use an Annual subscription?
+## Which workspaces can use an Annual subscription?
 
-Only Control Workspaces can use an Annual subscription. Collect Workspaces are available only with a Pay-per-use subscription.
+Only Control workspaces can use an Annual subscription. Collect workspaces are available only with a Pay-per-use subscription.
 
 ## Can my subscription price change during an Annual term?
 
