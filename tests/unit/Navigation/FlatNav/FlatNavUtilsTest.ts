@@ -89,14 +89,14 @@ describe('FlatNavUtils', () => {
             // When we read their ids
             const ids = FLAT_NAV_SECTION_DEFINITIONS.map((definition) => definition.id);
 
-            // Then the order is the one the bars render: Invoices follows Reports, and Saved comes after Accounting and Travel
+            // Then the order is the one the bars render: Invoices follows Reports, and Accounting comes last, directly above Insights
             expect(ids).toEqual([
                 FLAT_NAV.SECTION.EXPENSES,
                 FLAT_NAV.SECTION.REPORTS,
                 FLAT_NAV.SECTION.INVOICES,
-                FLAT_NAV.SECTION.ACCOUNTING,
                 FLAT_NAV.SECTION.TRAVEL,
                 FLAT_NAV.SECTION.SAVED,
+                FLAT_NAV.SECTION.ACCOUNTING,
             ]);
         });
 
