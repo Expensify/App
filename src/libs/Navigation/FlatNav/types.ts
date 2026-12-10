@@ -37,6 +37,24 @@ type FlatNavSectionDefinition = {
     rowSearchKey?: FlatNavCannedSearchKey;
 };
 
+type AccountingSubtabID = ValueOf<typeof FLAT_NAV.ACCOUNTING_SUBTAB>;
+
+/** A group of Accounting searches that share one subnav row and show as tabs on one page */
+type AccountingSubtabDefinition = {
+    id: AccountingSubtabID;
+    translationPath: TranslationPaths;
+    iconName: ExpensifyIconName;
+
+    /** In tab order */
+    searchKeys: readonly FlatNavCannedSearchKey[];
+};
+
+/** A subtab with only the searches the user can see, never empty */
+type AccountingSubtab = {
+    definition: AccountingSubtabDefinition;
+    items: FlatNavCannedSearchItem[];
+};
+
 type FlatNavCannedSearchItem = {
     type: typeof FLAT_NAV.ITEM_TYPE.CANNED_SEARCH;
     key: FlatNavCannedSearchKey;
@@ -106,6 +124,8 @@ type FlatNavSubnavRowHeights = {
 };
 
 export type {
+    AccountingSubtab,
+    AccountingSubtabDefinition,
     ActiveFlatNavItem,
     FlatNavCannedSearchItem,
     FlatNavCannedSearchKey,

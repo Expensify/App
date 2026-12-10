@@ -3093,6 +3093,20 @@ describe('WorkflowUtils', () => {
                 // Then the workflow shows the error, and no pending state, since the rules it has are the server's
                 expect(feedback).toEqual({pendingAction: undefined, errors: error});
             });
+
+            it('Should keep distinct rule errors and prefer the later rule for a shared error key', () => {
+                // Given two failed rules for the same member have one shared error key and one distinct key each
+                const rules = {
+                    ...storeRules(buildApprovalWorkflowRules(buildWorkflow([10], [1])), {errors: {'1': 'First shared error', '2': 'First distinct error'}}, 'a'),
+                    ...storeRules(buildApprovalWorkflowRules(buildWorkflow([10], [2])), {errors: {'1': 'Later shared error', '3': 'Later distinct error'}}, 'b'),
+                };
+
+                // When the offline state of 10@example.com's workflow is read
+                const feedback = getApprovalWorkflowRulesOfflineFeedback([buildMember(10)], rules);
+
+                // Then the later message replaces the earlier message for the shared key, and both distinct messages remain
+                expect(feedback.errors).toStrictEqual({'1': 'Later shared error', '2': 'First distinct error', '3': 'Later distinct error'});
+            });
         });
 
         describe('applyApprovalWorkflowRulesDiff', () => {

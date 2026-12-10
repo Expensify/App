@@ -3791,6 +3791,18 @@ describe('SearchQueryUtils', () => {
             expect(resetQuery.flatFilters).toEqual([]);
         });
 
+        it('drops the group currency along with the violation grouping', () => {
+            // Given a violation grouping with a group currency, paired with both violation has values
+            const violationQuery = parse(`type:expense group-by:${CONST.SEARCH.GROUP_BY.VIOLATION} has:submitted-violation,approved-violation group-currency:EUR`);
+
+            // When the filters are reset to a default with no violation has value, which drops the grouping
+            const resetQuery = parse(buildQueryStringWithResetFilters(violationQuery, parse('type:expense')));
+
+            // Then the group currency goes too, because it only applies to the group totals of the dropped grouping
+            expect(resetQuery.groupBy).toBeUndefined();
+            expect(resetQuery.flatFilters).toEqual([]);
+        });
+
         it('restores the violation grouping of the default query when the reset brings back its violation has value', () => {
             // Given a saved violation grouping, and the same search after clearing its Has pill, which also dropped the
             // grouping and moved the sorting and columns back to the defaults
@@ -6078,17 +6090,22 @@ describe('SearchQueryUtils', () => {
         const emptyTaxRates: Record<string, string[]> = {};
         const currentUserAccountID = 12345;
 
-        it('should resolve tax rate IDs to human-readable names', () => {
+        it('should resolve all names for each tax rate ID in query order and keep unknown IDs', () => {
+            // Given a tax rate ID with multiple names and a query with an unknown ID
             const taxRates: Record<string, string[]> = {
-                'GST 10%': ['tax_id_1'],
                 'PST 5%': ['tax_id_2'],
+                'GST 10%': ['tax_id_1'],
+                'GST 15%': ['tax_id_1'],
             };
 
+            const operator = CONST.SEARCH.SYNTAX_OPERATORS.AND;
             const queryFilter = [
-                {operator: CONST.SEARCH.SYNTAX_OPERATORS.AND, value: 'tax_id_1'},
-                {operator: CONST.SEARCH.SYNTAX_OPERATORS.AND, value: 'tax_id_2'},
+                {operator, value: 'tax_id_1'},
+                {operator, value: 'unknown_tax_id'},
+                {operator, value: 'tax_id_2'},
             ];
 
+            // When formatting the tax rate filters for display
             const result = getDisplayQueryFiltersForKey(
                 CONST.SEARCH.SYNTAX_FILTER_KEYS.TAX_RATE,
                 queryFilter,
@@ -6103,9 +6120,13 @@ describe('SearchQueryUtils', () => {
                 formatPhoneNumber,
             );
 
-            expect(result).toHaveLength(2);
-            expect(result.at(0)?.value).toBe('GST 10%');
-            expect(result.at(1)?.value).toBe('PST 5%');
+            // Then the search title still represents every filter, even when a tax rate ID can no longer be resolved
+            expect(result).toEqual([
+                {operator, value: 'GST 10%'},
+                {operator, value: 'GST 15%'},
+                {operator, value: 'unknown_tax_id'},
+                {operator, value: 'PST 5%'},
+            ]);
         });
 
         it('should deduplicate tax rate names', () => {
