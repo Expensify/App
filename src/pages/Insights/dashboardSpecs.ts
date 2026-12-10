@@ -130,6 +130,9 @@ type InsightsChartSpec = {
 
     /** Sections GetInsightsDetails returns for a point of the chart, left out by charts it doesn't support */
     detailsSections?: InsightsDetailsSection[];
+
+    /** Shows the time period in the average's pill, like "$61k monthly avg" instead of "$61k avg" */
+    shouldNameAveragePeriod?: boolean;
 };
 
 /** Sections of a ranking chart's points, which unlike a time chart's also get the item's recent history */
@@ -216,6 +219,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
             emptyTitleKey: 'insightsPage.chartEmptyState.noExpenses',
             view: CONST.SEARCH.VIEW.LINE,
             detailsSections: [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY, CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES, CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES],
+            shouldNameAveragePeriod: true,
         },
         supportingCharts: [
             {

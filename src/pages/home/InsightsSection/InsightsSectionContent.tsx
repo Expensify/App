@@ -128,6 +128,7 @@ function InsightsSectionContent() {
                         comparison={comparison}
                         shouldShowRunningTotal={shouldShowRunningTotal}
                         trackedFrom={trackedFrom}
+                        shouldNameAveragePeriod={chart.shouldNameAveragePeriod}
                         today={today}
                         shouldShowSinglePointAsBar
                         shouldUseResponsiveLabels
