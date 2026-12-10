@@ -54,6 +54,7 @@ function ExpenseReportSearchView({
     onSelectRow,
     ListFooterComponent,
     onEndReached,
+    canLoadMoreRows,
     onLayout,
     onScroll,
     onViewableItemsChanged,
@@ -80,7 +81,7 @@ function ExpenseReportSearchView({
         onLongPressRow,
         handleSelectRow,
         scrollToListIndex,
-    } = useSearchListViewState({data, isMobileSelectionModeEnabled, onSelectRow, shouldPreventLongPressRow: false});
+    } = useSearchListViewState({data, isMobileSelectionModeEnabled, onSelectRow, shouldPreventLongPressRow: false, canLoadMoreRows});
 
     // Report rows render 1:1 (no group splitting), so visibility is computed straight off the rows.
     const isItemVisible = (item: SearchListItem) => !isRowDeleted(item) || isOffline;

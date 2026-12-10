@@ -1737,6 +1737,7 @@ function Search({
         onScroll: onSearchListScroll,
         onViewableItemsChanged,
         onEndReached: fetchMoreResults,
+        canLoadMoreRows: isLoadingMorePage || !!searchResults?.search?.hasMoreResults,
         ListFooterComponent: listFooterComponent,
         onLayout,
         isMobileSelectionModeEnabled,

@@ -19,6 +19,14 @@ type PendingPosition = ListPosition & {
     startOffset: number;
 };
 
+type ScrollRestorationOptions = {
+    /** Whether more rows can still come in, as a page is loading or the server has more. While false, a shorter list is all there is. */
+    canLoadMoreRows?: boolean;
+
+    /** Whether a row's cell is being edited inline, which a delayed jump would move out of view */
+    isEditingCell?: boolean;
+};
+
 /** Whether the user moved the list since we started waiting for the dropped rows */
 function hasScrolledSinceWaitStarted<TItem>(list: FlashListRef<TItem>, pendingPosition: PendingPosition) {
     return Math.abs(list.getAbsoluteLastScrollOffset() - pendingPosition.startOffset) > 1;
@@ -34,10 +42,11 @@ function hasScrolledSinceWaitStarted<TItem>(list: FlashListRef<TItem>, pendingPo
  * A first-page refresh under the RHP shrinks the list and the clamped offset gets saved to the context,
  * so the position read from the list on blur is used first, and waits for the dropped rows if needed.
  */
-function useScrollRestoration<TItem>(listRef: RefObject<FlashListRef<TItem> | null>, rowCount: number) {
+function useScrollRestoration<TItem>(listRef: RefObject<FlashListRef<TItem> | null>, rowCount: number, {canLoadMoreRows = true, isEditingCell = false}: ScrollRestorationOptions = {}) {
     const route = useRoute();
     const {getScrollOffset} = useContext(ScrollOffsetContext);
     const rowCountRef = useRef(rowCount);
+    const canLoadMoreRowsRef = useRef(canLoadMoreRows);
     const positionAtBlurRef = useRef<ListPosition | undefined>(undefined);
     // Set when we come back before the dropped rows are loaded again. Applied once they are.
     const pendingPositionRef = useRef<PendingPosition | undefined>(undefined);
@@ -52,7 +61,7 @@ function useScrollRestoration<TItem>(listRef: RefObject<FlashListRef<TItem> | nu
                     return;
                 }
 
-                if (positionAtBlur && rowCountRef.current < positionAtBlur.rowCount) {
+                if (positionAtBlur && rowCountRef.current < positionAtBlur.rowCount && canLoadMoreRowsRef.current) {
                     pendingPositionRef.current = {...positionAtBlur, startOffset: listRef.current.getAbsoluteLastScrollOffset()};
                     return;
                 }
@@ -81,9 +90,21 @@ function useScrollRestoration<TItem>(listRef: RefObject<FlashListRef<TItem> | nu
 
     useEffect(() => {
         rowCountRef.current = rowCount;
+        canLoadMoreRowsRef.current = canLoadMoreRows;
         const pendingPosition = pendingPositionRef.current;
         const list = listRef.current;
-        if (!pendingPosition || !list || rowCount < pendingPosition.rowCount) {
+        if (!pendingPosition || !list) {
+            return;
+        }
+
+        // The user started editing a cell while the rows were loading, so stop waiting rather than move the cell they are typing in
+        if (isEditingCell) {
+            pendingPositionRef.current = undefined;
+            return;
+        }
+
+        // Rows can be deleted or stop matching during the refresh, so once no more can come in, restore with what is loaded
+        if (rowCount < pendingPosition.rowCount && canLoadMoreRows) {
             return;
         }
         pendingPositionRef.current = undefined;
@@ -93,7 +114,7 @@ function useScrollRestoration<TItem>(listRef: RefObject<FlashListRef<TItem> | nu
             return;
         }
         list.scrollToOffset({offset: pendingPosition.offset, animated: false});
-    }, [rowCount, listRef]);
+    }, [rowCount, canLoadMoreRows, isEditingCell, listRef]);
 }
 
 export default useScrollRestoration;

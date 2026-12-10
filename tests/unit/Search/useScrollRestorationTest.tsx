@@ -32,6 +32,12 @@ function blur() {
 
 type ContextValue = ComponentProps<typeof ScrollOffsetContext.Provider>['value'];
 
+type HookProps = {
+    count: number;
+    canLoadMoreRows?: boolean;
+    isEditingCell?: boolean;
+};
+
 function buildList(initialOffset: number) {
     let currentOffset = initialOffset;
     const scrollToOffset = jest.fn(({offset}: {offset: number}) => {
@@ -61,7 +67,10 @@ function renderScrollRestoration(listRef: RefObject<FlashListRef<unknown> | null
     function Wrapper({children}: {children: ReactNode}) {
         return <ScrollOffsetContext.Provider value={contextValue}>{children}</ScrollOffsetContext.Provider>;
     }
-    return renderHook(({count}: {count: number}) => useScrollRestoration(listRef, count), {initialProps: {count: rowCount}, wrapper: Wrapper});
+    return renderHook(({count, canLoadMoreRows, isEditingCell}: HookProps) => useScrollRestoration(listRef, count, {canLoadMoreRows, isEditingCell}), {
+        initialProps: {count: rowCount},
+        wrapper: Wrapper,
+    });
 }
 
 describe('useScrollRestoration', () => {
@@ -215,5 +224,74 @@ describe('useScrollRestoration', () => {
             offset: 6049,
             animated: false,
         });
+    });
+
+    it('stops waiting once no more rows can come in, even if the list came back shorter', () => {
+        // Given the user came back to a list that is still waiting for its dropped rows
+        const {list, listRef, scrollToOffset} = buildList(0);
+        const {rerender} = renderScrollRestoration(listRef, 150, 2803);
+        focus();
+        list.setOffset(6049);
+        blur();
+        rerender({count: 50});
+        list.setOffset(2803);
+        focus();
+        scrollToOffset.mockClear();
+
+        // When an expense was deleted during the refresh, so recovery ends with 149 rows and nothing more to load
+        rerender({count: 149, canLoadMoreRows: false});
+
+        // Then the saved position is restored with the rows that are there, once
+        expect(scrollToOffset).toHaveBeenCalledTimes(1);
+        expect(scrollToOffset).toHaveBeenCalledWith({
+            offset: 6049,
+            animated: false,
+        });
+
+        // And a new expense that brings the list back to 150 rows later does not move the list again
+        rerender({count: 150, canLoadMoreRows: false});
+        expect(scrollToOffset).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not wait when the list is shorter on focus but no more rows can come in', () => {
+        // Given the user was at 6049 with 150 rows, and the list now has 149 rows with nothing more to load
+        const {list, listRef, scrollToOffset} = buildList(0);
+        const {rerender} = renderScrollRestoration(listRef, 150, 2803);
+        focus();
+        list.setOffset(6049);
+        blur();
+        rerender({count: 149, canLoadMoreRows: false});
+        scrollToOffset.mockClear();
+
+        // When the user comes back
+        focus();
+
+        // Then the position is restored right away
+        expect(scrollToOffset).toHaveBeenCalledTimes(1);
+        expect(scrollToOffset).toHaveBeenCalledWith({
+            offset: 6049,
+            animated: false,
+        });
+    });
+
+    it('does not move the list if the user started editing a cell while the rows were loading', () => {
+        // Given the user came back to a list that is still waiting for its dropped rows
+        const {list, listRef, scrollToOffset} = buildList(0);
+        const {rerender} = renderScrollRestoration(listRef, 150, 2803);
+        focus();
+        list.setOffset(6049);
+        blur();
+        rerender({count: 50});
+        list.setOffset(2803);
+        focus();
+        scrollToOffset.mockClear();
+
+        // When the user starts editing a visible cell without scrolling, and then the dropped rows arrive
+        rerender({count: 50, isEditingCell: true});
+        rerender({count: 150, isEditingCell: true});
+        rerender({count: 150, isEditingCell: false});
+
+        // Then the list stays where it is, so the cell being edited is not moved out of view
+        expect(scrollToOffset).not.toHaveBeenCalled();
     });
 });
