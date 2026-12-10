@@ -14,6 +14,6 @@
     uses in `src/types/modules/react-native-web-augmentation.ts`.
     ```
 
-- Upstream PR/issue: 🛑, upstream issue to be opened.
+- Upstream PR/issue: https://github.com/expo/expo/issues/51747, fixed by https://github.com/expo/expo/pull/51805 (released in `expo@58.0.16`). Removing the patch needs that version, and `src/types/modules/react-native-web-augmentation.ts` has to stop declaring the style keys Expo's augmentation declares, because the two conflict once the import is back.
 - E/App issue: https://github.com/Expensify/App/issues/99287
 - PR introducing patch: https://github.com/Expensify/App/pull/107739
