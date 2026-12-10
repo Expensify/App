@@ -6,9 +6,9 @@ import {parseDocument} from 'htmlparser2';
 
 /**
  * Tags whose content can't be split mid-element without looking broken
- * (half mention, partial emoji codepoint, anchor without its URL).
+ * (half mention, partial emoji codepoint, anchor without its URL, table with empty cells).
  */
-const ATOMIC_TAGS = new Set(['mention-user', 'mention-report', 'emoji', 'a', 'code', 'img']);
+const ATOMIC_TAGS = new Set(['mention-user', 'mention-report', 'emoji', 'a', 'code', 'img', 'table']);
 
 /**
  * One reveal point. `path` is the index path from the doc root to the anchor

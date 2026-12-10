@@ -408,6 +408,49 @@ describe('ConciergeDraftContext', () => {
         }
     });
 
+    it('reveals the server HTML of a streamed draft update and completes it with the saved reply', async () => {
+        // Given a draft update that carries the HTML the server made for it next to its Markdown
+        const wrapper = ({children}: PropsWithChildren) => <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>;
+        const {result, unmount} = renderHook(() => ({state: useConciergeDraft(), actions: useConciergeDraftActions()}), {wrapper});
+
+        await waitFor(() => {
+            expect(Pusher.subscribe).toHaveBeenCalledTimes(6);
+        });
+
+        jest.useFakeTimers();
+        try {
+            // When the update arrives and its reveal runs to the end
+            act(() => {
+                emitPusherEvent(
+                    Pusher.TYPE.CONCIERGE_DRAFT_STARTED,
+                    createDraftEvent(`## ${LONG_FINAL_RENDERED_TEXT}`, {
+                        status: 'started',
+                        bodyHTML: LONG_FINAL_RENDERED_HTML,
+                    }),
+                );
+            });
+            act(() => {
+                jest.advanceTimersByTime(15_100);
+            });
+
+            // Then the draft shows the server HTML instead of the Markdown, and waits for the saved reply to complete
+            expect(getFirstMessageText(result.current.state.draftReportAction)).toBe(LONG_FINAL_RENDERED_TEXT);
+            expect(result.current.state.isDraftPendingCompletion).toBe(true);
+
+            // When the saved reply arrives with the same HTML
+            act(() => {
+                result.current.actions.revealDraftFromReportAction(createReportAction(LONG_FINAL_RENDERED_HTML));
+            });
+
+            // Then the draft completes without revealing the reply again
+            expect(getFirstMessageText(result.current.state.draftReportAction)).toBe(LONG_FINAL_RENDERED_TEXT);
+            expect(result.current.state.isDraftPendingCompletion).toBe(false);
+        } finally {
+            unmount();
+            jest.useRealTimers();
+        }
+    });
+
     it('reveals short finalRenderedHTML-only Pusher events immediately', async () => {
         const wrapper = ({children}: PropsWithChildren) => <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>;
         const {result, unmount} = renderHook(() => useConciergeDraft(), {wrapper});

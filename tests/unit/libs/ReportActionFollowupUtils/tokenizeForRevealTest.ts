@@ -110,6 +110,16 @@ describe('tokenizeForReveal', () => {
         }
     });
 
+    it('keeps table atomic so it appears complete', () => {
+        const html = 'Your spend:<table><tr><th>Category</th></tr><tr><td>Meals</td></tr></table>';
+        const stages = getAllStages(html);
+
+        const tableContents = stages.flatMap((s) => Array.from(s.matchAll(/<table>(.*?)<\/table>/g)).map((m) => m[1]));
+        for (const content of tableContents) {
+            expect(content).toBe('<tr><th>Category</th></tr><tr><td>Meals</td></tr>');
+        }
+    });
+
     it('reveals each top-level child progressively (multi-paragraph + list shape)', () => {
         const html = '<p>Intro paragraph here.</p><ol><li>First step.</li><li>Second step.</li></ol><p>Closing line.</p>';
         const stages = getAllStages(html);

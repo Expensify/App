@@ -84,6 +84,7 @@ function buildPusherDraftEventFromCachedDraft(
         created: draft.reportAction.created,
         bodyMarkdown: draft.pusherTargetBodyMarkdown,
         finalRenderedHTML: draft.pusherTargetFinalRenderedHTML,
+        bodyHTML: draft.isPusherTargetDraftUpdate ? draft.pusherTargetFinalRenderedHTML : undefined,
         terminalReason: draft.terminalReason,
     };
 }
@@ -184,6 +185,7 @@ function cacheDraftWithPusherPaceState(runtime: PusherDraftPacingRuntime, nextDr
             ...nextDraft,
             pusherTargetBodyMarkdown: latestPusherDraftEvent.bodyMarkdown,
             pusherTargetFinalRenderedHTML: undefined,
+            isPusherTargetDraftUpdate: undefined,
             pusherTargetSequence: latestPusherDraftEvent.sequence,
             pusherQueuedTargetEvents: queuedPusherDraftEvents.length > 0 ? [...queuedPusherDraftEvents] : undefined,
             pusherPendingCompletionEvent: nextDraft.status === CONCIERGE_DRAFT_STATUS.COMPLETED ? undefined : (completedPusherDraftEvent ?? undefined),
@@ -196,6 +198,7 @@ function cacheDraftWithPusherPaceState(runtime: PusherDraftPacingRuntime, nextDr
             ...nextDraft,
             pusherTargetBodyMarkdown: undefined,
             pusherTargetFinalRenderedHTML: latestPusherDraftEvent.finalRenderedHTML,
+            isPusherTargetDraftUpdate: !!latestPusherDraftEvent.bodyHTML,
             pusherTargetSequence: latestPusherDraftEvent.sequence,
             pusherQueuedTargetEvents: undefined,
             pusherPendingCompletionEvent: undefined,
@@ -390,7 +393,23 @@ function getRevealStageForCurrentDraft(runtime: PusherDraftPacingRuntime, event:
         return 0;
     }
 
-    return Math.max(0, findRevealStage(tokens, currentHTML));
+    // When the HTML on screen came from another renderer, show the whole reply at once so it does not start over.
+    const stage = findRevealStage(tokens, currentHTML);
+    return stage === -1 ? tokens.length - 1 : stage;
+}
+
+/** Returns the event to reveal, using the server's HTML of a draft update when it has one, so the draft matches the saved reply. */
+function getDraftEventToReveal(event: ConciergeDraftEvent): ConciergeDraftEvent {
+    if (!event.bodyHTML) {
+        return event;
+    }
+
+    return {...event, bodyMarkdown: undefined, finalRenderedHTML: event.bodyHTML};
+}
+
+/** A draft update ends its reveal still updating, because the reply is complete only once the server says so. */
+function getFinalRenderedHTMLRevealEndStatus(event: ConciergeDraftEvent): ConciergeDraftEvent['status'] {
+    return event.bodyHTML ? CONCIERGE_DRAFT_STATUS.UPDATED : CONCIERGE_DRAFT_STATUS.COMPLETED;
 }
 
 function tickFinalRenderedHTMLReveal(runtime: PusherDraftPacingRuntime) {
@@ -413,7 +432,7 @@ function tickFinalRenderedHTMLReveal(runtime: PusherDraftPacingRuntime) {
     const shouldComplete = progress >= 1 || elapsed >= TRICKLE_HARD_CAP_MS;
 
     if (shouldComplete) {
-        publishVisibleEvent(runtime, event, undefined, CONCIERGE_DRAFT_STATUS.COMPLETED, finalRenderedHTML);
+        publishVisibleEvent(runtime, event, undefined, getFinalRenderedHTMLRevealEndStatus(event), finalRenderedHTML);
         stopFinalRenderedHTMLReveal(runtime);
         return;
     }
@@ -458,12 +477,14 @@ function startFinalRenderedHTMLReveal(runtime: PusherDraftPacingRuntime, event: 
     latestPusherDraftEventRef.current = event;
 
     const currentStage = getRevealStageForCurrentDraft(runtime, event, tokens);
-    if (tokens.length < MIN_TRICKLE_TOKEN_COUNT || currentStage === tokens.length - 1) {
+
+    // A draft update starts small and grows, so it trickles even while it is short.
+    if ((!event.bodyHTML && tokens.length < MIN_TRICKLE_TOKEN_COUNT) || currentStage === tokens.length - 1) {
         finalRenderedHTMLRevealDurationRef.current = 0;
         finalRenderedHTMLRevealTokensRef.current = EMPTY_REVEAL_STAGES;
         finalRenderedHTMLRevealStartedAtRef.current = 0;
         finalRenderedHTMLRevealLastStageRef.current = 0;
-        publishVisibleEvent(runtime, event, undefined, CONCIERGE_DRAFT_STATUS.COMPLETED, finalRenderedHTML);
+        publishVisibleEvent(runtime, event, undefined, getFinalRenderedHTMLRevealEndStatus(event), finalRenderedHTML);
         return;
     }
 
@@ -1008,7 +1029,8 @@ function usePusherDraftPacing(reportID: string, isGroupPolicyReport: boolean) {
         }
 
         const latestPusherDraftEvent = latestPusherDraftEventRef.current;
-        if (latestPusherDraftEvent?.reportActionID === reportAction.reportActionID && latestPusherDraftEvent.finalRenderedHTML === finalRenderedHTML) {
+        // A reveal of the finished reply completes on its own. A streamed draft update needs the saved reply to complete.
+        if (latestPusherDraftEvent?.reportActionID === reportAction.reportActionID && !latestPusherDraftEvent.bodyHTML && latestPusherDraftEvent.finalRenderedHTML === finalRenderedHTML) {
             return;
         }
 
@@ -1084,13 +1106,13 @@ function usePusherDraftPacing(reportID: string, isGroupPolicyReport: boolean) {
             {
                 eventType: Pusher.TYPE.CONCIERGE_DRAFT_EVENTS,
                 listener: Pusher.subscribe(channelName, Pusher.TYPE.CONCIERGE_DRAFT_EVENTS, (eventData: ConciergeDraftEventsEvent) => {
-                    handlePusherDraftEvents(runtime, eventData);
+                    handlePusherDraftEvents(runtime, {...eventData, events: eventData.events.map(getDraftEventToReveal)});
                 }),
             },
             ...PUSHER_DRAFT_EVENT_TYPES.map((eventType) => ({
                 eventType,
                 listener: Pusher.subscribe(channelName, eventType, (eventData: ConciergeDraftEvent) => {
-                    handlePusherDraftEvent(runtime, eventData);
+                    handlePusherDraftEvent(runtime, getDraftEventToReveal(eventData));
                 }),
             })),
         ];
