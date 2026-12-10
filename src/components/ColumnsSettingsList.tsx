@@ -4,17 +4,15 @@ import useLocalize from '@hooks/useLocalize';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getSearchColumnTranslationKey, isLabelMatchingSearchValue} from '@libs/SearchUIUtils';
+import {isLabelMatchingSearchValue} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
-import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 
 import type {ComponentRef} from 'react';
 
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
-import type {SearchCustomColumnIds} from './Search/types';
 import type {ListItem} from './SelectionList/types';
 
 import Button from './Button';
@@ -28,12 +26,12 @@ import MultiSelectListItem from './SelectionList/ListItem/MultiSelectListItem';
 import Text from './Text';
 import TextLink from './TextLink';
 
-type ColumnItem = {
+type ColumnItem<TColumnID extends string> = {
     /** Display label for the column */
     text: string;
 
-    value: SearchCustomColumnIds;
-    keyForList: SearchCustomColumnIds;
+    value: TColumnID;
+    keyForList: TColumnID;
 
     /** Whether the column is currently enabled/visible */
     isSelected: boolean;
@@ -48,53 +46,53 @@ type ColumnItem = {
     leftElement?: React.JSX.Element;
 };
 
-type ColumnsSettingsListProps = {
-    allColumns: SearchCustomColumnIds[];
+type ColumnsSettingsListProps<TColumnID extends string> = {
+    allColumns: TColumnID[];
 
     /** The default set of selected columns when no customization has been applied */
-    defaultSelectedColumns: SearchCustomColumnIds[];
+    defaultSelectedColumns: TColumnID[];
 
     /** The currently selected and ordered columns */
-    currentColumns: SearchCustomColumnIds[];
+    currentColumns: TColumnID[];
 
     /** Columns that cannot be deselected by the user */
-    requiredColumns: Set<SearchCustomColumnIds>;
+    requiredColumns: Set<TColumnID>;
+
+    /** Returns a column's translated label */
+    getColumnLabel: (columnID: TColumnID) => string;
 
     /** The active group-by field (e.g. category, tag) */
     groupBy?: string;
 
     /** The currently selected columns specific to the active group-by mode */
-    groupColumns?: SearchCustomColumnIds[];
+    groupColumns?: TColumnID[];
 
     /** The default columns for the active group-by mode when no customization has been applied */
-    defaultGroupColumns?: SearchCustomColumnIds[];
+    defaultGroupColumns?: TColumnID[];
 
     /** Callback fired with the updated column list when the user saves changes */
-    onSave: (columns: SearchCustomColumnIds[]) => void;
+    onSave: (columns: TColumnID[]) => void;
 
     /** Callback fired when the user resets the columns. When provided, it replaces resetting the selection in place */
     onReset?: () => void;
 
     /** Whether to show the reset columns link */
     shouldShowResetColumns?: boolean;
-
-    /** The active Search type, used to resolve type-specific column labels */
-    type?: SearchDataTypes;
 };
 
-function ColumnsSettingsList({
+function ColumnsSettingsList<TColumnID extends string>({
     allColumns,
     defaultSelectedColumns,
     currentColumns,
     requiredColumns,
+    getColumnLabel,
     groupBy,
     groupColumns = [],
     defaultGroupColumns = [],
     onSave,
     onReset,
     shouldShowResetColumns,
-    type,
-}: ColumnsSettingsListProps) {
+}: ColumnsSettingsListProps<TColumnID>) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const icons = useMemoizedLazyExpensifyIcons(['DragHandles']);
@@ -107,15 +105,9 @@ function ColumnsSettingsList({
     const allCustomColumns = [...groupColumns, ...allColumns];
     const defaultCustomColumns = new Set([...defaultGroupColumns, ...defaultSelectedColumns]);
 
-    const sortColumns = (columnsToSort: ColumnItem[]): ColumnItem[] => {
+    const sortColumns = (columnsToSort: Array<ColumnItem<TColumnID>>): Array<ColumnItem<TColumnID>> => {
         const selected = columnsToSort.filter((col) => col.isSelected);
-        const unselected = columnsToSort
-            .filter((col) => !col.isSelected)
-            .sort((a, b) => {
-                const textA = translate(getSearchColumnTranslationKey(a.value, type));
-                const textB = translate(getSearchColumnTranslationKey(b.value, type));
-                return localeCompare(textA, textB);
-            });
+        const unselected = columnsToSort.filter((col) => !col.isSelected).sort((a, b) => localeCompare(a.text, b.text));
         return [...selected, ...unselected];
     };
 
@@ -152,7 +144,7 @@ function ColumnsSettingsList({
             // Reordering a filtered subset is ambiguous because the hidden columns keep their positions.
             const isDragDisabled = !isEffectivelySelected || isSearching;
             return {
-                text: translate(getSearchColumnTranslationKey(columnId, type)),
+                text: getColumnLabel(columnId),
                 value: columnId,
                 keyForList: columnId,
                 isSelected: isEffectivelySelected,
@@ -182,7 +174,7 @@ function ColumnsSettingsList({
         columns.every((col, index) => col.columnId === defaultColumns.at(index)?.columnId && col.isSelected === defaultColumns.at(index)?.isSelected);
 
     const onSelectItem = (item: ListItem) => {
-        const updatedColumnId = item.keyForList as SearchCustomColumnIds;
+        const updatedColumnId = item.keyForList as TColumnID;
 
         if (requiredColumns.has(updatedColumnId)) {
             return;
@@ -200,11 +192,7 @@ function ColumnsSettingsList({
             if (newIsSelected) {
                 const selectedCols = prevColumns.filter((col) => col.isSelected);
                 const unselected = prevColumns.filter((col) => !col.isSelected && col.columnId !== updatedColumnId);
-                const unselectedSorted = unselected.sort((a, b) => {
-                    const textA = translate(getSearchColumnTranslationKey(a.columnId, type));
-                    const textB = translate(getSearchColumnTranslationKey(b.columnId, type));
-                    return localeCompare(textA, textB);
-                });
+                const unselectedSorted = unselected.sort((a, b) => localeCompare(getColumnLabel(a.columnId), getColumnLabel(b.columnId)));
                 return [...selectedCols, {columnId: updatedColumnId, isSelected: true}, ...unselectedSorted];
             }
 

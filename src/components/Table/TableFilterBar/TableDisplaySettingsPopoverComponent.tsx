@@ -1,3 +1,5 @@
+import CompactMenuContext from '@components/CompactMenuContext';
+import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import ScrollView from '@components/ScrollView';
 import ListFilterWrapper from '@components/Search/FilterComponents/ListFilterViewWrapper';
@@ -9,6 +11,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import type {ActiveSorting} from '@components/Table/middlewares/sorting';
 import {useTableContext} from '@components/Table/TableContext';
 
+import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -23,6 +26,9 @@ const DIVIDER_HEIGHT = 25;
 
 type TableDisplaySettingsPopoverComponentProps = {
     closeOverlay: () => void;
+
+    /** Opens the table's columns settings page. Without it, or outside the wide layout, the popup offers only sorting. */
+    onEditColumns?: () => void;
 };
 
 type TableDisplaySettingsSortByPopupProps = {
@@ -87,11 +93,13 @@ function TableDisplaySettingsSortByPopup({columns, pendingSorting, setPendingSor
     );
 }
 
-export default function TableDisplaySettingsPopoverComponent({closeOverlay}: TableDisplaySettingsPopoverComponentProps) {
+export default function TableDisplaySettingsPopoverComponent({closeOverlay, onEditColumns}: TableDisplaySettingsPopoverComponentProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const icons = useMemoizedLazyExpensifyIcons(['Columns']);
     const {
         columns,
+        shouldUseNarrowTableLayout,
         activeSorting,
         initialSortColumn,
         initialSortOrder,
@@ -193,6 +201,27 @@ export default function TableDisplaySettingsPopoverComponent({closeOverlay}: Tab
                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_SORT_BY}
                 value={sortByTitle}
             />
+            {!!onEditColumns && !shouldUseNarrowTableLayout && (
+                <CompactMenuContext.Provider value>
+                    <MenuItem.Root
+                        onPress={() => {
+                            closeOverlay();
+                            onEditColumns();
+                        }}
+                        accessibilityLabel={translate('search.editColumns')}
+                        sentryLabel={CONST.SENTRY_LABEL.TABLE.EDIT_COLUMNS}
+                    >
+                        <MenuItem.Row>
+                            <MenuItem.Leading>
+                                <MenuItem.IconNarrow src={icons.Columns} />
+                            </MenuItem.Leading>
+                            <MenuItem.Content>
+                                <MenuItem.Title>{translate('search.editColumns')}</MenuItem.Title>
+                            </MenuItem.Content>
+                        </MenuItem.Row>
+                    </MenuItem.Root>
+                </CompactMenuContext.Provider>
+            )}
         </ScrollView>
     );
 }

@@ -65,6 +65,9 @@ type WorkspaceSettingsParamList = {
     [SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE]: {
         policyID: string;
     };
+    [SCREENS.WORKSPACE.MEMBERS_COLUMNS_SETTINGS]: {
+        policyID: string;
+    };
     [SCREENS.WORKSPACE.MEMBERS_IMPORT]: {
         policyID: string;
     };

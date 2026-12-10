@@ -937,6 +937,7 @@ const SCREENS = {
         ROOMS: 'Workspace_Rooms',
         ROOM_CREATE: 'Workspace_Room_Create',
         MEMBERS_IMPORT: 'Members_Import',
+        MEMBERS_COLUMNS_SETTINGS: 'Members_Columns_Settings',
         MEMBERS_CHANGE_OFFICE_LOCATION: 'Members_Change_Office_Location',
         MEMBERS_CHANGE_WORK_ARRANGEMENT: 'Members_Change_Work_Arrangement',
         MEMBERS_BULK_CATEGORY_VISIBILITY: 'Members_Bulk_Category_Visibility',

@@ -31,22 +31,28 @@ function shouldShowTableDisplaySettingsTrigger({columns}: ShouldShowTableDisplay
     return columns.some((column) => column.sortable);
 }
 
-// FilterPopupButton invokes PopoverComponent as a plain function during its own render, so the popover must be
-// wrapped in a JSX element here — otherwise its hooks would run inside FilterPopupButton's hook list and crash React.
-function renderTableDisplaySettingsPopover({closeOverlay}: PopoverComponentProps) {
-    return (
-        <ListFilterHeightContextProvider>
-            <TableDisplaySettingsPopoverComponent closeOverlay={closeOverlay} />
-        </ListFilterHeightContextProvider>
-    );
-}
+type TableDisplaySettingsTriggerProps = {
+    /** Opens the table's columns settings page */
+    onEditColumns?: () => void;
+};
 
-export default function TableDisplaySettingsTrigger() {
+export default function TableDisplaySettingsTrigger({onEditColumns}: TableDisplaySettingsTriggerProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Eye']);
     const {columns, shouldUseNarrowTableLayout} = useTableContext();
+
+    // FilterPopupButton invokes PopoverComponent as a plain function during its own render, so the popover must be
+    // wrapped in a JSX element here — otherwise its hooks would run inside FilterPopupButton's hook list and crash React.
+    const renderTableDisplaySettingsPopover = ({closeOverlay}: PopoverComponentProps) => (
+        <ListFilterHeightContextProvider>
+            <TableDisplaySettingsPopoverComponent
+                closeOverlay={closeOverlay}
+                onEditColumns={onEditColumns}
+            />
+        </ListFilterHeightContextProvider>
+    );
 
     if (!shouldShowTableDisplaySettingsTrigger({columns})) {
         return null;

@@ -34,8 +34,6 @@ const SCREEN_WRAPPER_STATUS = {didScreenTransitionEnd: true, isSafeAreaTopPaddin
 function buildMember(overrides: Partial<WorkspaceMemberRowData> & Pick<WorkspaceMemberRowData, 'keyForList' | 'login' | 'name' | 'email' | 'accountID'>): WorkspaceMemberRowData {
     return {
         role: CONST.POLICY.ROLE.USER,
-        shouldShowEmployeeUserID: false,
-        shouldShowEmployeePayrollID: false,
         invitedSecondaryLogin: '',
         action: jest.fn(),
         dismissError: jest.fn(),
@@ -55,12 +53,9 @@ function renderTable(members: WorkspaceMemberRowData[], tableRef: React.RefObjec
                             policy={undefined}
                             canSelectMembers={false}
                             selectedKeys={[]}
-                            shouldShowCustomField1Column={false}
-                            shouldShowCustomField2Column={false}
-                            shouldShowApproverColumn
+                            visibleColumns={['member', 'approver', 'bankAccount', 'role']}
                             shouldUseOrdinalApproverLabel={false}
-                            shouldShowOfficeLocationColumn={false}
-                            shouldShowBankAccountColumn
+                            onEditColumns={jest.fn()}
                             onRowSelectionChange={jest.fn()}
                         />
                     </ScreenWrapperStatusContext.Provider>

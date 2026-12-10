@@ -1,6 +1,7 @@
 import ColumnsSettingsList from '@components/ColumnsSettingsList';
 import type {SearchCustomColumnIds} from '@components/Search/types';
 
+import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 
@@ -9,7 +10,7 @@ import getReportDetailsColumns from '@libs/getReportDetailsColumns';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import {hasVendorFeature} from '@libs/PolicyUtils';
-import {getRequiredReportDetailsColumns, isReportDetailsCustomColumn} from '@libs/SearchUIUtils';
+import {getRequiredReportDetailsColumns, getSearchColumnTranslationKey, isReportDetailsCustomColumn} from '@libs/SearchUIUtils';
 
 import type {ReportSettingsNavigatorParamList} from '@navigation/types';
 
@@ -57,6 +58,7 @@ function ReportDetailsColumnsPage() {
         },
     });
     const {isBetaEnabled} = usePermissions();
+    const {translate} = useLocalize();
 
     // The vendor column only exists for workspaces with the vendor feature, so hide it when this report's workspace lacks it.
     const isVendorColumnAvailable = hasVendorFeature(policy, isBetaEnabled(CONST.BETAS.VENDOR_MATCHING));
@@ -111,6 +113,7 @@ function ReportDetailsColumnsPage() {
             defaultSelectedColumns={REPORT_DETAILS_DEFAULT_COLUMNS}
             currentColumns={currentColumns}
             requiredColumns={requiredColumns}
+            getColumnLabel={(column) => translate(getSearchColumnTranslationKey(column))}
             onSave={handleSave}
         />
     );

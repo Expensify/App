@@ -1,0 +1,80 @@
+type VisibleTableColumnsParams<TColumn extends string> = {
+    /** Columns the workspace supports in their default order */
+    availableColumns: TColumn[];
+
+    /** Columns the table shows by default */
+    defaultColumns: TColumn[];
+
+    /** Columns that always show */
+    requiredColumns: TColumn[];
+
+    /** The user's saved selection for this table, if any. It can hold columns this workspace or this app version lacks. */
+    savedColumns: readonly string[] | undefined;
+
+    /** Only the wide layout applies the saved selection. Narrower layouts keep the default columns. */
+    isWideLayout: boolean;
+};
+
+/** Returns the columns to show. It skips saved columns the workspace doesn't support and puts a missing required column back at its default position. */
+function getVisibleTableColumns<TColumn extends string>({availableColumns, defaultColumns, requiredColumns, savedColumns, isWideLayout}: VisibleTableColumnsParams<TColumn>): TColumn[] {
+    if (!isWideLayout || !savedColumns?.length) {
+        return defaultColumns;
+    }
+
+    const visibleColumns: TColumn[] = [];
+    for (const savedColumn of savedColumns) {
+        const column = availableColumns.find((availableColumn) => availableColumn === savedColumn);
+        if (column && !visibleColumns.includes(column)) {
+            visibleColumns.push(column);
+        }
+    }
+
+    for (const [defaultIndex, column] of availableColumns.entries()) {
+        if (requiredColumns.includes(column) && !visibleColumns.includes(column)) {
+            visibleColumns.splice(Math.min(defaultIndex, visibleColumns.length), 0, column);
+        }
+    }
+
+    return visibleColumns;
+}
+
+/**
+ * Returns the columns to save, or undefined when the user changed nothing.
+ * It keeps previously saved columns that this workspace doesn't offer, since other workspaces may offer them.
+ *
+ * @param currentColumns - what the table already shows
+ */
+function getTableColumnsToSave(
+    selectedColumns: readonly string[],
+    currentColumns: readonly string[],
+    savedColumns: readonly string[] | undefined,
+    availableColumns: readonly string[],
+): string[] | undefined {
+    if (selectedColumns.length === currentColumns.length && selectedColumns.every((column, index) => column === currentColumns.at(index))) {
+        return undefined;
+    }
+
+    const columnsToSave = [...selectedColumns];
+    const availableColumnSet = new Set(availableColumns);
+
+    // The last saved column that is in the new list, so the next unavailable one can go right after it
+    let previousColumn: string | undefined;
+    for (const savedColumn of savedColumns ?? []) {
+        if (availableColumnSet.has(savedColumn)) {
+            if (columnsToSave.includes(savedColumn)) {
+                previousColumn = savedColumn;
+            }
+            continue;
+        }
+        if (columnsToSave.includes(savedColumn)) {
+            continue;
+        }
+        const insertIndex = previousColumn === undefined ? 0 : columnsToSave.indexOf(previousColumn) + 1;
+        columnsToSave.splice(insertIndex, 0, savedColumn);
+        previousColumn = savedColumn;
+    }
+
+    return columnsToSave;
+}
+
+export {getVisibleTableColumns, getTableColumnsToSave};
