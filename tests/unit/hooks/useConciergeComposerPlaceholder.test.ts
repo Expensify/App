@@ -1,7 +1,7 @@
 import {act, renderHook} from '@testing-library/react-native';
 
-import * as ReportUtils from '@libs/ReportUtils';
-import * as TransactionUtils from '@libs/TransactionUtils';
+import {isMoneyRequestReport} from '@libs/ReportUtils';
+import {isExpenseUnreported} from '@libs/TransactionUtils';
 
 import useConciergeComposerPlaceholder, {
     getEligiblePlaceholderKeys,
@@ -19,6 +19,17 @@ import type {OnyxCollection} from 'react-native-onyx';
 import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
+
+// Call-through mocks track scans without redefining non-configurable barrel re-exports under coverage.
+jest.mock('@libs/ReportUtils', () => {
+    const actual = jest.requireActual<Record<string, unknown> & {isMoneyRequestReport: typeof isMoneyRequestReport}>('@libs/ReportUtils');
+    return {...actual, isMoneyRequestReport: jest.fn(actual.isMoneyRequestReport)};
+});
+
+jest.mock('@libs/TransactionUtils', () => {
+    const actual = jest.requireActual<Record<string, unknown> & {isExpenseUnreported: typeof isExpenseUnreported}>('@libs/TransactionUtils');
+    return {...actual, isExpenseUnreported: jest.fn(actual.isExpenseUnreported)};
+});
 
 const ACCOUNT_ID = 1;
 const OTHER_ACCOUNT_ID = 2;
@@ -284,8 +295,8 @@ describe('useConciergeComposerPlaceholder', () => {
         // Given an approver with no owned expenses, whose report scan cannot exit at the expense cap
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, otherUsersExpenseReport);
         await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, reportedTransaction);
-        const reportPredicate = jest.spyOn(ReportUtils, 'isMoneyRequestReport');
-        const transactionPredicate = jest.spyOn(TransactionUtils, 'isExpenseUnreported');
+        const reportPredicate = jest.mocked(isMoneyRequestReport).mockClear();
+        const transactionPredicate = jest.mocked(isExpenseUnreported).mockClear();
         const {result, rerender} = renderHook(({isFocused}) => useConciergeComposerPlaceholder(true, isFocused), {initialProps: {isFocused: initialFocus}});
         await waitForBatchedUpdates();
         if (initialFocus) {
