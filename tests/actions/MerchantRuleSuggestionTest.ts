@@ -108,6 +108,18 @@ describe('trackMerchantRuleSuggestion', () => {
         expect(suggestion).toBeUndefined();
     });
 
+    it('records an owner edit on their personal workspace, since its owner is offered a personal rule', async () => {
+        // Given the owner, who is also the admin, editing an expense on their personal workspace
+        trackCategoryEdit(buildPolicy(CONST.POLICY.TYPE.PERSONAL, CONST.POLICY.ROLE.ADMIN), buildExpenseReport(POLICY_ID));
+        await waitForBatchedUpdates();
+
+        // When the stored offer is read back
+        const suggestion = await getRecordedSuggestion();
+
+        // Then the edit is recorded, so the server can confirm the personal rule the callout offers
+        expect(suggestion?.transactionID).toBe(TRANSACTION_ID);
+    });
+
     it('records a member edit on a Collect workspace, since a personal rule works on any plan', async () => {
         // Given a member editing an expense on a Collect workspace
         trackCategoryEdit(buildPolicy(CONST.POLICY.TYPE.TEAM, CONST.POLICY.ROLE.USER), buildExpenseReport(POLICY_ID));

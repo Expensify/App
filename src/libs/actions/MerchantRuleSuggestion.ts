@@ -2,6 +2,7 @@ import {arePolicyRulesEnabled, isControlPolicy, isPolicyAdmin} from '@libs/Polic
 import {isInvoiceReport, isSelfDM} from '@libs/ReportUtils';
 import {isDistanceRequest, isMerchantMissing, isPerDiemRequest} from '@libs/TransactionUtils';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {MerchantRuleSuggestion, Policy, PolicyCategories, Report, Transaction} from '@src/types/onyx';
 import type {MerchantRuleSuggestionField} from '@src/types/onyx/MerchantRuleSuggestion';
@@ -65,8 +66,8 @@ function trackMerchantRuleSuggestion({transactionID, field, reportID, policy, po
 
         // Admins are only offered a workspace rule. Skip workspaces that could not hold one, otherwise an edit made
         // with Rules off would surface the moment somebody turned Rules on. Control only, matching the rule page the
-        // callout leads to.
-        if (isPolicyAdmin(policy) && (!isControlPolicy(policy) || !arePolicyRulesEnabled(policy, policyCategories))) {
+        // callout leads to. The personal workspace's owner is its admin too, but is offered a personal rule.
+        if (isPolicyAdmin(policy) && policy?.type !== CONST.POLICY.TYPE.PERSONAL && (!isControlPolicy(policy) || !arePolicyRulesEnabled(policy, policyCategories))) {
             return;
         }
     }

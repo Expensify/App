@@ -72,7 +72,9 @@ function MerchantRuleSuggestionBannerContent({reportID, policyID, containerStyle
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Lightbulb']);
     const {suggestion, transactionID: offeringTransactionID, fields, editedTagLevels, transaction, policy, isPersonalRule} = useMerchantRuleSuggestion(reportID, policyID);
-    const isShowing = !!suggestion && !!policyID;
+    // A tracked expense's thread has no workspace, which only the workspace rule needs.
+    const hasRuleTarget = isPersonalRule || !!policyID;
+    const isShowing = !!suggestion && hasRuleTarget;
 
     // Sprung in from the edge it is pinned to, the way FloatingMessageCounter moves its pill. A reanimated entering
     // animation looked right when the callout arrived with a fresh page, but a toggle edit leaves the user on the page
@@ -111,7 +113,7 @@ function MerchantRuleSuggestionBannerContent({reportID, policyID, containerStyle
         markMerchantRuleSuggestionSeen(reportID, offeringTransactionID);
     }, [isShowing, reportID, offeringTransactionID, isComposerFullSize, suggestion?.seenInReportID, suggestion?.seenTransactionID]);
 
-    if (!suggestion || !policyID || !offeringTransactionID) {
+    if (!suggestion || !hasRuleTarget || !offeringTransactionID) {
         return null;
     }
 
@@ -136,7 +138,7 @@ function MerchantRuleSuggestionBannerContent({reportID, policyID, containerStyle
 
     const createWorkspaceRule = () => {
         const draft = getMerchantRuleDraftFromTransaction(transaction, fields, policy, editedTagLevels);
-        if (!draft) {
+        if (!draft || !policyID) {
             return;
         }
         // Opened as a suffix on the expense's own path, so the expense stays under the modal and the flow returns
