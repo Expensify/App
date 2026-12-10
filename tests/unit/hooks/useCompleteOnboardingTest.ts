@@ -68,37 +68,38 @@ describe('useCompleteOnboarding accounting waitlist enrollment', () => {
         // When onboarding is submitted with an explicit account-wide waitlist choice
         await submit(connectionName);
 
-        // Then workspace creation precedes completion, and signup cannot join the queue onboarding is waiting on
+        // Then the signup is queued after workspace creation and before the onboarding request
         expect(joinIntegrationWaitlist).toHaveBeenCalledWith(connectionName);
         expect(joinAccountingIntegrationWaitlist).not.toHaveBeenCalled();
         expect(jest.mocked(createWorkspace).mock.invocationCallOrder.at(0)).toBeLessThan(jest.mocked(joinIntegrationWaitlist).mock.invocationCallOrder.at(0) ?? 0);
-        expect(jest.mocked(completeOnboarding).mock.invocationCallOrder.at(0)).toBeLessThan(jest.mocked(joinIntegrationWaitlist).mock.invocationCallOrder.at(0) ?? 0);
+        expect(jest.mocked(joinIntegrationWaitlist).mock.invocationCallOrder.at(0)).toBeLessThan(jest.mocked(completeOnboarding).mock.invocationCallOrder.at(0) ?? 0);
     });
 
-    it('finishes onboarding without awaiting a slow waitlist signup', async () => {
-        // Given a signup that remains pending while onboarding itself can complete
+    it('queues a pending Odoo signup before the onboarding request and still navigates', async () => {
+        // Given a signup that remains pending while the onboarding request is sent
         jest.mocked(joinIntegrationWaitlist).mockImplementationOnce(() => {
             Onyx.merge(ONYXKEYS.ACCOUNT, {pendingFields: {odooWaitlist: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}});
         });
         jest.mocked(completeOnboarding).mockImplementationOnce(async () => {
-            expect(joinIntegrationWaitlist).not.toHaveBeenCalled();
+            expect(joinIntegrationWaitlist).toHaveBeenCalledWith('odoo');
         });
 
         // When Continue completes the onboarding request
         await submit('odoo');
-        // Then navigation is not held by the still-pending signup
+        // Then the signup was already queued when onboarding was sent, so a reload during that request keeps it, and navigation still happens
         expect(navigateAfterOnboardingWithMicrotaskQueue).toHaveBeenCalled();
         expect(joinIntegrationWaitlist).toHaveBeenCalledWith('odoo');
         expect((await Onyx.get(ONYXKEYS.ACCOUNT))?.pendingFields?.odooWaitlist).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
     });
 
-    it('does not queue signup when the onboarding request rejects', async () => {
+    it('keeps the queued Acumatica signup without navigating when the onboarding request rejects', async () => {
         // Given onboarding cannot finish
         jest.mocked(completeOnboarding).mockRejectedValueOnce(new Error('Onboarding request failed'));
         // When completion is attempted with a waitlist choice
         await submit('acumatica');
-        // Then the later signup and navigation are not dispatched
-        expect(joinAccountingIntegrationWaitlist).not.toHaveBeenCalled();
+        // Then the signup queued before the request stays queued, and navigation is not dispatched
+        expect(joinAccountingIntegrationWaitlist).toHaveBeenCalledTimes(1);
+        expect(joinAccountingIntegrationWaitlist).toHaveBeenCalledWith(NEW_POLICY_ID, 'acumatica');
         expect(navigateAfterOnboardingWithMicrotaskQueue).not.toHaveBeenCalled();
     });
 

@@ -131,6 +131,24 @@ function useCompleteOnboarding() {
                 setOnboardingPolicyID(policyID);
             }
 
+            // Queue signup as a persisted write before completing onboarding, so a reload during CompleteGuidedSetup can't drop it.
+            if (waitlist && waitlistState) {
+                const [account, odooWaitlist, exactOnlineWaitlist, accountingWaitlist, requests] = waitlistState;
+                if (isWaitlistIntegration(waitlist)) {
+                    const isJoined = waitlist === CONST.POLICY.CONNECTIONS.NAME.ODOO ? odooWaitlist : exactOnlineWaitlist;
+                    const isPending = account?.pendingFields?.[getIntegrationWaitlistField(waitlist)];
+                    if (!isJoined && !isPending) {
+                        joinIntegrationWaitlist(waitlist);
+                    }
+                } else if (policyID) {
+                    const isJoined = accountingWaitlist?.some((entry) => entry.policyID === policyID && entry.connectionName === waitlist);
+                    const isPending = requests?.[policyID]?.[waitlist]?.pendingAction;
+                    if (!isJoined && !isPending) {
+                        joinAccountingIntegrationWaitlist(policyID, waitlist);
+                    }
+                }
+            }
+
             const response = await completeOnboarding({
                 engagementChoice: onboardingPurposeSelected,
                 onboardingMessage: onboardingMessages[onboardingPurposeSelected],
@@ -150,23 +168,6 @@ function useCompleteOnboarding() {
                 currentUserAccountID: currentUserPersonalDetails.accountID,
                 delegateAccountID,
             });
-            if (waitlist && waitlistState) {
-                const [account, odooWaitlist, exactOnlineWaitlist, accountingWaitlist, requests] = waitlistState;
-                // Onboarding waits for earlier writes, so queue signup afterward without making navigation wait for it.
-                if (isWaitlistIntegration(waitlist)) {
-                    const isJoined = waitlist === CONST.POLICY.CONNECTIONS.NAME.ODOO ? odooWaitlist : exactOnlineWaitlist;
-                    const isPending = account?.pendingFields?.[getIntegrationWaitlistField(waitlist)];
-                    if (!isJoined && !isPending) {
-                        joinIntegrationWaitlist(waitlist);
-                    }
-                } else if (policyID) {
-                    const isJoined = accountingWaitlist?.some((entry) => entry.policyID === policyID && entry.connectionName === waitlist);
-                    const isPending = requests?.[policyID]?.[waitlist]?.pendingAction;
-                    if (!isJoined && !isPending) {
-                        joinAccountingIntegrationWaitlist(policyID, waitlist);
-                    }
-                }
-            }
             const rhpVariant = isSidePanelReportSupported ? extractRHPVariantFromResponse(response) : undefined;
 
             TransitionTracker.runAfterTransitions({
