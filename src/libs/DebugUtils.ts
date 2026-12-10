@@ -1545,8 +1545,23 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
     }
 }
 
-function validateTransactionViolationDraftProperty(key: string, value: string) {
-    if (TRANSACTION_VIOLATION_REQUIRED_PROPERTIES.some((property) => property === key) && isEmptyValue(value)) {
+/** Every property of TransactionViolation: the compiler fails here when one is added, renamed or removed */
+const TRANSACTION_VIOLATION_KEYS = {
+    type: true,
+    name: true,
+    data: true,
+    showInReview: true,
+} satisfies Record<keyof TransactionViolation, true>;
+
+/**
+ * Checks that a key read from the JSON the user provided is a property of TransactionViolation
+ */
+function isTransactionViolationKey(key: string): key is keyof TransactionViolation {
+    return Object.hasOwn(TRANSACTION_VIOLATION_KEYS, key);
+}
+
+function validateTransactionViolationDraftProperty(key: keyof TransactionViolation, value: string) {
+    if (TRANSACTION_VIOLATION_REQUIRED_PROPERTIES.includes(key) && isEmptyValue(value)) {
         throw SyntaxError('debug.missingValue');
     }
     switch (key) {
@@ -1665,6 +1680,10 @@ function validateTransactionViolationJSON(json: string) {
         });
     }
     for (const [key, val] of Object.entries(parsedTransactionViolation)) {
+        // A property that TransactionViolation does not have is not checked, as before
+        if (!isTransactionViolationKey(key)) {
+            continue;
+        }
         try {
             validateTransactionViolationDraftProperty(key, onyxDataToString(val));
         } catch (e) {
