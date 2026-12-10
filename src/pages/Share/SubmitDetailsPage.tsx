@@ -197,7 +197,7 @@ function SubmitDetailsPage({
     const enteredCurrencyRef = useRef<string | undefined>(undefined);
 
     useEffect(() => {
-        if (transaction?.isAmountSet && transaction.currency) {
+        if ((transaction?.isAmountSet || transaction?.isCurrencySet) && transaction.currency) {
             enteredCurrencyRef.current = transaction.currency;
         }
 
@@ -228,6 +228,7 @@ function SubmitDetailsPage({
         hasOnlyPersonalPolicies,
         enteredDate,
         transaction?.isAmountSet,
+        transaction?.isCurrencySet,
         transaction?.currency,
     ]);
 
