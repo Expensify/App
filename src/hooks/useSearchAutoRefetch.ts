@@ -115,6 +115,7 @@ function useSearchAutoRefetch({
     const isGroupedSearch = !!getValidGroupBy(queryJSON.groupBy);
     const shouldRefetchFromFirstPage = shouldRefetchSearchOnAnyTransactionWrite(queryJSON);
     const shouldCountAnyTransaction = isGroupedSearch || shouldRefetchFromFirstPage;
+    const shouldRefetchOnResolvedRejection = queryJSON.flatFilters.some((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.DECLINED_UNRESOLVED);
     const shouldReturnTripRooms = useShouldReturnTripRooms(queryJSON.type);
 
     const searchResultsData = searchResults?.data;
@@ -254,7 +255,9 @@ function useSearchAutoRefetch({
         const hasChangedResultMemberCustomField = !isChat && hasChangedMemberCustomField(memberCustomFields, baseMemberCustomFields);
 
         // Submitting, approving or forwarding a report changes no transaction, but it can move the report's expenses in or out of the results.
-        const hasRelevantReportActionChange = !isChat && shouldRefetchOnReportActionChange && hasAddedWorkflowReportAction(reportActions, baseReportActions);
+        // Resolving a rejection changes no transaction. Only the leader tab gets the write signal, so other tabs wait for the server to confirm the synced action.
+        const hasSyncedResolvedRejection = !isChat && shouldRefetchOnResolvedRejection && !isClientTheLeader() && hasConfirmedResolvedRejection(reportActions, baseReportActions);
+        const hasRelevantReportActionChange = (!isChat && shouldRefetchOnReportActionChange && hasAddedWorkflowReportAction(reportActions, baseReportActions)) || hasSyncedResolvedRejection;
 
         // Check if there is a change in the transactions or report actions list
         if (
@@ -339,6 +342,7 @@ function useSearchAutoRefetch({
         shouldRefetchOnReportActionChange,
         shouldCountAnyTransaction,
         shouldRefetchFromFirstPage,
+        shouldRefetchOnResolvedRejection,
         searchResultsData,
         isOffline,
         searchResults?.search?.isLoading,
@@ -559,6 +563,27 @@ function hasAddedWorkflowReportAction(reportActions: OnyxCollection<ReportAction
                 continue;
             }
             if (reportAction && WORKFLOW_ACTION_TYPES.has(reportAction.actionName)) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+/** Whether a resolved rejection action arrived without a pending write, or its pending write was just confirmed. */
+function hasConfirmedResolvedRejection(reportActions: OnyxCollection<ReportActions>, previousReportActions: OnyxCollection<ReportActions>): boolean {
+    for (const [key, actions] of Object.entries(reportActions ?? {})) {
+        const previousActions = previousReportActions?.[key];
+        if (!actions || actions === previousActions) {
+            continue;
+        }
+        for (const [reportActionID, reportAction] of Object.entries(actions)) {
+            if (reportAction?.actionName !== CONST.REPORT.ACTIONS.TYPE.REJECTED_TRANSACTION_MARKASRESOLVED || reportAction.pendingAction) {
+                continue;
+            }
+            const previousAction = previousActions?.[reportActionID];
+            if (!previousAction || previousAction.pendingAction) {
                 return true;
             }
         }

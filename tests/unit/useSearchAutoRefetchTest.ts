@@ -450,6 +450,41 @@ describe('useSearchAutoRefetch', () => {
         expect(search).toHaveBeenCalledWith({queryJSON, searchKey: undefined, offset: 0, shouldCalculateTotals: false, isLoading: false});
     });
 
+    it('refreshes Rejected in a background tab once another tab resolves a rejection', () => {
+        // Given Rejected is open in a tab that is not the leader, so it never receives the RAM-only write signal
+        mockIsClientTheLeader = false;
+        const queryJSON = buildSearchQueryJSON('type:expense declinedUnresolved:yes from:1');
+        if (!queryJSON) {
+            throw new Error('Expected the unresolved rejection search to parse');
+        }
+        const createdAction = {actionName: CONST.REPORT.ACTIONS.TYPE.CREATED, reportActionID: '1'};
+        const resolvedAction = {actionName: CONST.REPORT.ACTIONS.TYPE.REJECTED_TRANSACTION_MARKASRESOLVED, reportActionID: '2'};
+        const createdActions = createMock<UseSearchAutoRefetch['reportActions']>({reportActions_1: {'1': createdAction}});
+        const pendingActions = createMock<UseSearchAutoRefetch['reportActions']>({
+            reportActions_1: {'1': createdAction, '2': {...resolvedAction, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}},
+        });
+        const confirmedActions = createMock<UseSearchAutoRefetch['reportActions']>({reportActions_1: {'1': createdAction, '2': resolvedAction}});
+        const {rerender} = renderWithResults(
+            {transactions_1: row('1')},
+            {transactions_1: createMock<Transaction>({transactionID: '1'})},
+            {
+                queryJSON,
+                reportActions: createdActions,
+                previousReportActions: createdActions,
+            },
+        );
+
+        // When the other tab's optimistic resolution syncs over, the server has not processed it yet
+        rerender({reportActions: pendingActions, previousReportActions: createdActions});
+        expect(search).not.toHaveBeenCalled();
+
+        // When the server confirms it and the confirmed action syncs over
+        rerender({reportActions: confirmedActions, previousReportActions: pendingActions});
+
+        // Then Rejected searches again, because the resolution changed no transaction this tab could compare
+        expect(search).toHaveBeenCalledTimes(1);
+    });
+
     it('should wait for a pending submit write before refetching for an earlier write', async () => {
         // Given Search already shows expense 1 while the write for a new expense is held
         const transaction = createMock<Transaction>({transactionID: '1', amount: 100});
