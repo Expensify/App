@@ -404,4 +404,66 @@ describe('OnboardingPersonalDetails Page', () => {
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
+
+    it('should send no join message and land on Concierge when the joined Submit workspace has left the joinable list', async () => {
+        jest.spyOn(Navigation, 'dismissModal').mockImplementation(({afterTransition} = {}) => {
+            afterTransition?.();
+        });
+        jest.spyOn(Navigation, 'setNavigationActionToMicrotaskQueue').mockImplementation((callback: () => void) => callback());
+
+        const policyID = 'joined-submit-policy-id';
+        const testEmail = 'test@user.com';
+        await TestHelper.signInWithTestUser(1, testEmail);
+
+        // Given a user who picked "Join workspace" and joined a Submit workspace, whose join response already removed it
+        // from the joinable list and loaded the workspace itself
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {isFromPublicDomain: false, hasAccessibleDomainPolicies: true});
+            await Onyx.merge(ONYXKEYS.LOGINS, {
+                [`1_${testEmail}`]: {
+                    partnerID: 1,
+                    partnerUserID: testEmail,
+                    validatedDate: 'fake-validatedDate',
+                },
+            });
+            await Onyx.set(ONYXKEYS.ONBOARDING_PURPOSE_SELECTED, CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE);
+            await Onyx.set(ONYXKEYS.ONBOARDING_POLICY_ID, policyID);
+            await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, 'concierge-report-id');
+            await Onyx.set(ONYXKEYS.JOINABLE_POLICIES, {});
+            await Onyx.set(
+                `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+                createMock<Policy>({
+                    id: policyID,
+                    name: 'Submit workspace',
+                    type: CONST.POLICY.TYPE.SUBMIT,
+                    role: CONST.POLICY.ROLE.EDITOR,
+                }),
+            );
+        });
+
+        const {unmount} = renderOnboardingPersonalDetailsPage(SCREENS.ONBOARDING.PERSONAL_DETAILS, {backTo: ''});
+        await waitForBatchedUpdatesWithAct();
+
+        // When they submit their name
+        fireEvent.changeText(screen.getByLabelText(TestHelper.translateLocal('common.firstName')), 'Test');
+        fireEvent.changeText(screen.getByLabelText(TestHelper.translateLocal('common.lastName')), 'User');
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('common.continue')));
+
+        // Then onboarding still recognizes the Submit workspace, posts no join-workspace message and lands on the Concierge DM
+        await waitFor(() => {
+            expect(mockCompleteOnboarding).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    engagementChoice: CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE,
+                    onboardingMessage: {message: '', tasks: []},
+                    shouldSkipConciergeOnboarding: true,
+                }),
+            );
+        });
+        await waitFor(() => {
+            expect(navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('concierge-report-id'));
+        });
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
 });

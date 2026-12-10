@@ -25,6 +25,7 @@ import {getEmailDomain} from '@libs/LoginUtils';
 import {navigateAfterOnboardingWithMicrotaskQueue, navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue} from '@libs/navigateAfterOnboarding';
 import Navigation from '@libs/Navigation/Navigation';
 import {EMPTY_ONBOARDING_MESSAGE, getJoinWorkspaceMessage, isAutoJoinSubmitPolicy, isTrackOnboardingChoice} from '@libs/OnboardingUtils';
+import {isSubmitPolicy} from '@libs/PolicyUtils';
 import {hasURL} from '@libs/Url';
 import {expensifyLoginsSelector, isCurrentUserValidated} from '@libs/UserUtils';
 import {doesContainReservedWord, isValidDisplayName} from '@libs/ValidationUtils';
@@ -101,7 +102,9 @@ function BaseOnboardingPersonalDetails({currentUserPersonalDetails, shouldUseNat
 
         setIsLoading(true);
         try {
-            const isJoiningSubmitPolicy = onboardingPurposeSelected === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE && isOnboardingPolicyAutoJoinSubmit;
+            // The join response can drop the workspace from the joinable list before the name is submitted, so a joined Submit workspace also counts.
+            // Asking to join doesn't add the workspace to Onyx, so onboardingPolicy is only a Submit workspace once the user is a member.
+            const isJoiningSubmitPolicy = onboardingPurposeSelected === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE && (isOnboardingPolicyAutoJoinSubmit || isSubmitPolicy(onboardingPolicy));
             let onboardingMessage =
                 onboardingPurposeSelected === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE
                     ? getJoinWorkspaceMessage({joinWorkspaceMessages, onboardingPolicyID, onboardingPolicy, workEmail, isValidated})
