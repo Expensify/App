@@ -7,19 +7,21 @@ import useTodoCounts from '@hooks/useTodoCounts';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import Navigation from '@libs/Navigation/Navigation';
 import type * as NetworkStateModule from '@libs/NetworkState';
+import {buildQueryStringFromFilterFormValues} from '@libs/SearchQueryUtils';
 
 import ForYouSection from '@pages/home/ForYouSection';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {AnyRequest, Domain, TransactionViolations} from '@src/types/onyx';
+import type {AnyRequest, Domain, Policy, TransactionViolations} from '@src/types/onyx';
 
 import type * as ReactNavigation from '@react-navigation/native';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import createRandomPolicy from '../utils/collections/policies';
 import getOnyxValue from '../utils/getOnyxValue';
 import {createMockReport} from '../utils/ReportTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
@@ -1170,6 +1172,79 @@ describe('ForYouSection', () => {
             await waitForBatchedUpdatesWithAct();
 
             expect(screen.queryByText(/homePage\.forYouSection\.reviewDomainAdminRequests/)).not.toBeOnTheScreen();
+        });
+    });
+
+    describe('bill tasks', () => {
+        const BILL_POLICY_ID = 'billPolicy';
+
+        // Seeds a bill that waits for the current user's approval and an approved bill on a policy the current user can pay from.
+        async function seedBills() {
+            const policy: Policy = {
+                ...createRandomPolicy(1),
+                id: BILL_POLICY_ID,
+                role: CONST.POLICY.ROLE.ADMIN,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+            };
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${BILL_POLICY_ID}`, policy);
+                await Onyx.set(
+                    `${ONYXKEYS.COLLECTION.REPORT}bill1`,
+                    createMockReport({
+                        reportID: 'bill1',
+                        type: CONST.REPORT.TYPE.BILL,
+                        policyID: BILL_POLICY_ID,
+                        managerID: ACCOUNT_ID,
+                        total: -100,
+                        stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                        statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                    }),
+                );
+                await Onyx.set(
+                    `${ONYXKEYS.COLLECTION.REPORT}bill2`,
+                    createMockReport({
+                        reportID: 'bill2',
+                        type: CONST.REPORT.TYPE.BILL,
+                        policyID: BILL_POLICY_ID,
+                        managerID: ACCOUNT_ID + 1,
+                        total: -200,
+                        stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                        statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+                    }),
+                );
+            });
+            await waitForBatchedUpdatesWithAct();
+        }
+
+        it('shows a task for the bills that wait for approval and for payment', async () => {
+            // Given one bill that waits for the user's approval and one approved bill the user can pay
+            await seedBills();
+
+            // When Home renders the For You tasks
+            renderForYouSection();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then each kind of bill gets its own task with its count
+            expect(screen.getByText('billPay.approveBills:{"count":1}')).toBeOnTheScreen();
+            expect(screen.getByText('billPay.payBills:{"count":1}')).toBeOnTheScreen();
+        });
+
+        it('opens Spend > Bills > Needs approval from the approve task', async () => {
+            // Given a bill that waits for the user's approval
+            await seedBills();
+            renderForYouSection();
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user presses Begin on the first task, which is the approve task
+            pressFirstBeginButton();
+
+            // Then Home opens the Bills search that lists the bills the user must approve
+            expect(mockNavigate).toHaveBeenCalledWith(
+                ROUTES.SEARCH_ROOT.getRoute({
+                    query: buildQueryStringFromFilterFormValues({type: CONST.SEARCH.DATA_TYPES.BILL, action: CONST.SEARCH.ACTION_FILTERS.APPROVE, to: [`${ACCOUNT_ID}`]}),
+                    searchKey: CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE,
+                }),
+            );
         });
     });
 });

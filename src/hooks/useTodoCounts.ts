@@ -1,4 +1,3 @@
-import {getBillPayCounts} from '@libs/BillPayUtils';
 import {getTodosReportsAndTransactions, isEmptySubmitReport, sortTodoReportsBySearchOrder} from '@libs/TodosUtils';
 
 import CONST from '@src/CONST';
@@ -13,8 +12,6 @@ type TodoCounts = {
     [CONST.SEARCH.SEARCH_KEYS.APPROVE]: number;
     [CONST.SEARCH.SEARCH_KEYS.PAY]: number;
     [CONST.SEARCH.SEARCH_KEYS.EXPORT]: number;
-    [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]?: number;
-    [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]?: number;
 };
 
 /** Each to-do bucket's report IDs, in the order its Spend search lists them */
@@ -61,20 +58,12 @@ function useTodoCounts(enabled = true, shouldExcludeEmptySubmitReports = false):
     const submitReports = shouldExcludeEmptySubmitReports
         ? reportsToSubmit.filter((report) => !isEmptySubmitReport(CONST.SEARCH.SEARCH_KEYS.SUBMIT, report.reportID, transactionsByReportID))
         : reportsToSubmit;
-    const {billsApprove, billsPay} = getBillPayCounts(
-        todoClassificationParams.allReports,
-        todoClassificationParams.allPolicies,
-        todoClassificationParams.currentUserAccountID,
-        todoClassificationParams.login,
-    );
 
     const counts: TodoCounts = {
         [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: submitReports.length,
         [CONST.SEARCH.SEARCH_KEYS.APPROVE]: reportsToApprove.length,
         [CONST.SEARCH.SEARCH_KEYS.PAY]: reportsToPay.length,
         [CONST.SEARCH.SEARCH_KEYS.EXPORT]: reportsToExport.length,
-        [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: billsApprove,
-        [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: billsPay,
     };
 
     const reportIDs: TodoReportIDs = {
@@ -88,11 +77,7 @@ function useTodoCounts(enabled = true, shouldExcludeEmptySubmitReports = false):
 
     // Capture the latest result so it can be returned verbatim once the consumer freezes. Only re-store when a
     // count or report ID list actually changes, so the setState-during-render can't loop.
-    const hasChanged =
-        !frozen ||
-        frozen.counts.billsApprove !== billsApprove ||
-        frozen.counts.billsPay !== billsPay ||
-        TODO_KEYS.some((key) => frozen.counts[key] !== counts[key] || !areReportIDListsEqual(frozen.reportIDs[key], reportIDs[key]));
+    const hasChanged = !frozen || TODO_KEYS.some((key) => frozen.counts[key] !== counts[key] || !areReportIDListsEqual(frozen.reportIDs[key], reportIDs[key]));
     if (hasChanged) {
         setFrozen(value);
         return value;

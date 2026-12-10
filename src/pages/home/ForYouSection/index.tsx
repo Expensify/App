@@ -1,6 +1,7 @@
 import BaseWidgetItem from '@components/BaseWidgetItem';
 import WidgetContainer from '@components/WidgetContainer';
 
+import useBillPayCounts from '@hooks/useBillPayCounts';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -50,6 +51,7 @@ function ForYouSection({isInitialLoad, isConciergeMenuVisible, setIsConciergeMen
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const isFocused = useIsFocused();
     const {counts: reportCounts, reportIDs: todoReportIDs} = useTodoCounts(isFocused, true);
+    const {billsApprove: billApproveCount, billsPay: billPayCount} = useBillPayCounts();
     const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
     const [firstDayFreeTrial] = useOnyx(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL);
     const [onboarding] = useOnyx(ONYXKEYS.NVP_ONBOARDING);
@@ -66,8 +68,6 @@ function ForYouSection({isInitialLoad, isConciergeMenuVisible, setIsConciergeMen
     const submitCount = reportCounts[CONST.SEARCH.SEARCH_KEYS.SUBMIT];
     const approveCount = reportCounts[CONST.SEARCH.SEARCH_KEYS.APPROVE];
     const payCount = reportCounts[CONST.SEARCH.SEARCH_KEYS.PAY];
-    const billApproveCount = reportCounts[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE] ?? 0;
-    const billPayCount = reportCounts[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY] ?? 0;
     const exportCount = reportCounts[CONST.SEARCH.SEARCH_KEYS.EXPORT];
 
     // Opens the row's first report and hands the rest to the report screen, which pages through them and moves on
