@@ -7583,7 +7583,7 @@ describe('actions/Report', () => {
             // When changing workspace before the waypoint response
             const {params, threadMap} = await changeWorkspace({transactions: [transaction]});
 
-            // Then the expense keeps its rate and nothing announces a new one, because Auth keeps the rate if the new price rounds to zero
+            // Then the expense keeps its rate and nothing announces a new one, because the new price rounds to zero
             const updated = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
             expect(updated?.comment?.customUnit?.customUnitRateID).toBe('sourceRate');
             expect(params.distanceRateUpdatedReportActionID).toBeUndefined();
@@ -8014,7 +8014,7 @@ describe('actions/Report', () => {
             // When the IOU report moves to that workspace
             const {params, threadMap, requestData} = await moveIOUReport();
 
-            // Then the expense uses the workspace rate and is repriced the way Auth reprices it
+            // Then the expense uses the workspace rate and is repriced
             const updatedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
             expect(updatedTransaction?.comment?.customUnit?.customUnitRateID).toBe('destinationRate');
             expect(updatedTransaction?.comment?.customUnit?.defaultP2PRate).toBeUndefined();
@@ -8025,14 +8025,14 @@ describe('actions/Report', () => {
             // And the expense report total includes the new price
             expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.total).toBe(-800);
 
-            // And the report explains the fallback after the moved action, with the ID Auth uses for it
+            // And the report explains the fallback after the moved action, with the ID sent in the request
             const reportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
             const distanceRateAction = params.distanceRateUpdatedReportActionID ? reportActions?.[params.distanceRateUpdatedReportActionID] : undefined;
             const movedAction = Object.values(reportActions ?? {}).find((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.MOVED);
             expect(distanceRateAction?.actionName).toBe(CONST.REPORT.ACTIONS.TYPE.CONCIERGE_AUTO_SELECT_DISTANCE_RATE);
             expect(movedAction && distanceRateAction && distanceRateAction.created > movedAction.created).toBe(true);
 
-            // And the expense thread, which didn't exist yet, gets the Concierge explanation and its IDs are sent to Auth
+            // And the expense thread, which didn't exist yet, gets the Concierge explanation and its IDs are sent in the request
             const entry = threadMap[transactionID];
             expect(entry?.transactionThreadReportID).toBeDefined();
             expect(entry?.transactionThreadCreatedReportActionID).toBeDefined();
@@ -8062,7 +8062,7 @@ describe('actions/Report', () => {
             // When the IOU report moves to a CAD workspace whose rate reprices the expense to CA$8.00
             await moveIOUReport({workspaceCurrency: 'CAD'});
 
-            // Then the report total is CA$8.00 like the expense, the way Auth switches the report to the workspace currency
+            // Then the report total is CA$8.00 like the expense, since the report switches to the workspace currency
             const expenseReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
             expect(expenseReport).toMatchObject({currency: 'CAD', total: -800, unheldTotal: -800});
 
@@ -8171,7 +8171,7 @@ describe('actions/Report', () => {
             expect(updatedTransaction?.modifiedMerchant).toBeUndefined();
             expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.total).toBe(-500);
 
-            // And Auth gets no IDs, because it posts no Concierge messages for a matching rate
+            // And the request has no IDs, because a matching rate gets no Concierge messages
             expect(params.distanceRateUpdatedReportActionID).toBeUndefined();
             expect(threadMap).toEqual({});
         });

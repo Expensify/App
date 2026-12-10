@@ -8522,7 +8522,7 @@ function convertIOUReportToExpenseReport(
         report: expenseReport,
         policy,
         transactions: negatedTransactions,
-        // Auth reprices the distance expenses of every moved IOU report, whatever its status.
+        // Every moved IOU report gets its distance expenses repriced, whatever its status.
         shouldMigrateDistanceRates: true,
         movedReportActionCreated: movedExpenseReportAction.created,
         currentUserAccountID,
@@ -8543,8 +8543,8 @@ function convertIOUReportToExpenseReport(
 
     // Search can load only some of a report's expenses, while its cached total counts all of them.
     const isEveryTransactionLoaded = iouReport.transactionCount !== undefined && reportTransactions.length >= iouReport.transactionCount;
-    // Auth moves the report to the workspace currency and totals the repriced expenses in it. Converting the other expenses needs
-    // exchange rates only Auth has, so the report keeps its currency and total until Auth responds unless every expense is already in the workspace currency.
+    // The report moves to the workspace currency with the repriced expenses totaled in it. Converting the other expenses needs exchange
+    // rates the app doesn't have, so the report keeps its currency and total until the server responds unless every expense is already in the workspace currency.
     const isEveryExpenseInWorkspaceCurrency =
         isEveryTransactionLoaded && updatedTransactions.length > 0 && updatedTransactions.every((transaction) => getCurrency(transaction) === policy.outputCurrency);
     const reportCurrency = isEveryExpenseInWorkspaceCurrency ? policy.outputCurrency : iouReport.currency;
@@ -8850,7 +8850,7 @@ function addTransactionAmountToReportTotals(totals: ReportTotals, transaction: T
 }
 
 /**
- * Calculates the totals Auth gives a report after its expenses move to a workspace in another currency or get repriced.
+ * Calculates a report's totals after its expenses move to a workspace in another currency or get repriced.
  * The original and updated transactions must be in the same order and use expense report amounts.
  */
 function getPolicyChangeReportTotals({
@@ -8950,7 +8950,7 @@ function getPolicyChangeReportTotalsOnyxValues(originalReport: Report, currency:
 }
 
 /**
- * Builds the distance rate, violation and Concierge updates that Auth makes when a report's expenses move to another workspace.
+ * Builds the distance rate, violation and Concierge updates made when a report's expenses move to another workspace.
  * The transactions must already use expense report amounts.
  */
 function buildDistanceRatePolicyChangeData({
@@ -9561,7 +9561,7 @@ function buildOptimisticChangePolicyData({
         report,
         policy,
         transactions: activeReportTransactions,
-        // Auth checks the original status before this move can reopen or close the report.
+        // The status before this move, which can reopen or close the report, decides whether the expenses are repriced.
         shouldMigrateDistanceRates: isOpenOrSubmitted && isGroupPolicy(policy),
         movedReportActionCreated: optimisticMovedReportAction.created,
         currentUserAccountID,

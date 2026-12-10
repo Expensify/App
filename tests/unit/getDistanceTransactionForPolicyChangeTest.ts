@@ -136,7 +136,7 @@ describe('getDistanceTransactionForPolicyChange', () => {
         // When checking whether the expense needs repricing
         const result = getDistanceTransactionForPolicyChange(params);
 
-        // Then no rate change, price change or replacement transaction is created, so Auth picks the rate once it knows the price
+        // Then no rate change, price change or replacement transaction is created, so the rate is picked once the price is known
         expect(result.updatedTransaction).toBe(params.transaction);
         expect(result.isFallback).toBe(false);
         expect(result.repricedTransaction).toBeUndefined();
@@ -238,7 +238,7 @@ describe('getDistanceTransactionForPolicyChange', () => {
         // When selecting the destination rate
         const result = getDistanceTransactionForPolicyChange(params);
 
-        // Then the expense moves to that rate without a new price, like Auth does
+        // Then the expense moves to that rate without a new price
         expect(result.updatedTransaction.comment?.customUnit?.customUnitRateID).toBe('destinationRate');
         expect(result.isFallback).toBe(false);
         expect(result.repricedTransaction).toBeUndefined();
@@ -253,13 +253,13 @@ describe('getDistanceTransactionForPolicyChange', () => {
         // When selecting the destination rate
         const result = getDistanceTransactionForPolicyChange(params);
 
-        // Then nothing changes, because Auth skips a reprice to zero
+        // Then nothing changes, because a reprice to zero is skipped
         expect(result.updatedTransaction).toBe(params.transaction);
         expect(result.isFallback).toBe(false);
         expect(result.repricedTransaction).toBeUndefined();
     });
 
-    it('leaves a P2P expense saved without a unit for Auth to reprice', () => {
+    it('leaves a P2P expense saved without a unit for the server to reprice', () => {
         // Given an older P2P expense that predates saving the distance unit
         const params = createParams();
         params.transaction.comment = {
@@ -270,7 +270,7 @@ describe('getDistanceTransactionForPolicyChange', () => {
         // When selecting the destination rate
         const result = getDistanceTransactionForPolicyChange(params);
 
-        // Then nothing changes, because only Auth knows which unit its distance is in
+        // Then nothing changes, because the unit of its distance isn't known
         expect(result.updatedTransaction).toBe(params.transaction);
         expect(result.repricedTransaction).toBeUndefined();
     });
@@ -283,7 +283,7 @@ describe('getDistanceTransactionForPolicyChange', () => {
         // When applying the fallback rate
         const result = getDistanceTransactionForPolicyChange(params);
 
-        // Then the new price and tax stay credits, like Auth reprices them
+        // Then the new price and tax stay credits
         expect(result.updatedTransaction).toMatchObject({amount: 800, modifiedAmount: 800, taxAmount: 133});
     });
 
