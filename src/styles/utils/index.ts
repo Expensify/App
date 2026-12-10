@@ -1669,7 +1669,8 @@ function getReportTableColumnLayout(styles: ThemeStyles, columnName: string, opt
             columnWidth = {...getWidthStyle(isPaidColumnWide ? variables.w102 : variables.w62)};
             break;
         case CONST.SEARCH.TABLE_COLUMNS.FIRST_APPROVED:
-            // Fixed width: wide enough for both the long "First approved" header and a past-year date, so no year-based widening is needed.
+        case CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED:
+            // These columns use a fixed width that fits the long header and a date from a past year. Therefore the width does not change for the year.
             columnWidth = {...getWidthStyle(variables.w102)};
             break;
         case CONST.SEARCH.TABLE_COLUMNS.POSTED:

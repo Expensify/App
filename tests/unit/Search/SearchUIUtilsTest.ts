@@ -48,7 +48,7 @@ import DateUtils from '@src/libs/DateUtils';
 import getTransactionFromTransactionListItem, {SEARCH_TRANSACTION_ROW_ONLY_FIELD_NAMES} from '@src/libs/getTransactionFromTransactionListItem';
 import * as ReportActionsUtils from '@src/libs/ReportActionsUtils';
 import {findSelfDMReportID} from '@src/libs/ReportUtils';
-import {getCustomColumns} from '@src/libs/SearchColumnsUtils';
+import {getCustomColumns, getExportableColumns} from '@src/libs/SearchColumnsUtils';
 import {savedSearchIDToSearchKey, TODO_SEARCH_KEYS} from '@src/libs/SearchKeyUtils';
 import {buildSearchQueryJSON, getDateRangeForPreset, getQueryHashes, getUserFriendlyValue} from '@src/libs/SearchQueryUtils';
 import * as SearchQueryUtils from '@src/libs/SearchQueryUtils';
@@ -939,6 +939,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
         paid: '',
         posted: '',
         exported: '',
+        exportFailed: '',
         exportedTo: '',
         currency: 'USD',
         date: '2024-12-21',
@@ -1007,6 +1008,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
         paid: '',
         posted: '',
         exported: '',
+        exportFailed: '',
         exportedTo: '',
         currency: 'USD',
         date: '2024-12-21',
@@ -1085,6 +1087,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
         paid: '',
         posted: '',
         exported: '',
+        exportFailed: '',
         exportedTo: '',
         currency: 'VND',
         hasEReceipt: false,
@@ -1158,6 +1161,7 @@ const transactionsListItems = createMock<TransactionListItemType[]>([
         paid: '',
         posted: '',
         exported: '',
+        exportFailed: '',
         exportedTo: '',
         currency: 'VND',
         hasEReceipt: false,
@@ -1256,6 +1260,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         reportID: '123456789',
         reportName: 'Expense Report #123',
         exported: '',
+        exportFailed: '',
         submitted: '',
         approved: '',
         exportedTo: '',
@@ -1310,6 +1315,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                 approved: '',
                 paid: '',
                 exported: '',
+                exportFailed: '',
                 exportedTo: '',
                 formattedFrom: 'Admin',
                 formattedMerchant: '',
@@ -1372,6 +1378,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         submitted: '2024-12-21 13:05:20',
         approved: '',
         exported: '',
+        exportFailed: '',
         exportedTo: '',
         currency: 'USD',
         formattedFrom: 'Admin',
@@ -1451,6 +1458,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                 approved: '',
                 paid: '',
                 exported: '',
+                exportFailed: '',
                 exportedTo: '',
                 currency: 'USD',
                 date: '2024-12-21',
@@ -1519,6 +1527,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         submitted: '2025-03-05',
         approved: '',
         exported: '',
+        exportFailed: '',
         exportedTo: '',
         currency: 'VND',
         formattedFrom: 'Admin',
@@ -1610,6 +1619,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                 approved: '',
                 paid: '',
                 exported: '',
+                exportFailed: '',
                 exportedTo: '',
                 currency: 'VND',
                 hasEReceipt: false,
@@ -1682,6 +1692,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
                 approved: '',
                 paid: '',
                 exported: '',
+                exportFailed: '',
                 exportedTo: '',
                 currency: 'VND',
                 hasEReceipt: false,
@@ -1747,6 +1758,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         chatReportID: '1706144653204915',
         created: '2024-12-21 13:05:20',
         exported: '',
+        exportFailed: '',
         submitted: '',
         approved: '',
         exportedTo: '',
@@ -3367,7 +3379,7 @@ describe('SearchUIUtils', () => {
             expect(distanceTransaction).toBeDefined();
             expect(distanceTransaction?.iouRequestType).toBe(CONST.IOU.REQUEST_TYPE.DISTANCE);
 
-            const expectedPropertyCount = 62;
+            const expectedPropertyCount = 63;
             expect(Object.keys(distanceTransaction ?? {}).length).toBe(expectedPropertyCount);
         });
 
@@ -3410,7 +3422,7 @@ describe('SearchUIUtils', () => {
             expect(distanceTransaction).toBeDefined();
             expect(distanceTransaction?.iouRequestType).toBe(CONST.IOU.REQUEST_TYPE.DISTANCE);
 
-            const expectedPropertyCount = 61;
+            const expectedPropertyCount = 62;
             expect(Object.keys(distanceTransaction ?? {}).length).toBe(expectedPropertyCount);
         });
 
@@ -7969,6 +7981,38 @@ describe('SearchUIUtils', () => {
                 expect(yearFlags.shouldShowYearPaid).toBe(false);
             });
 
+            it('should show the failed export date of the report on its expenses, so the Export failed column can sort them', () => {
+                // Given an expense on a report whose last export failed on 2024-12-22 at 09:30 UTC, stored in microseconds
+                const data = makeFilterTestData(
+                    {type: CONST.REPORT.TYPE.EXPENSE, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED},
+                    {},
+                    {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${filterTestReportID}`]: {exportFailedTime: '1734859800000000'}},
+                );
+
+                // When the expense rows are built
+                const [sections] = callGetTransactionsSections(data);
+                const item = sections.find((s) => s.transactionID === filterTestTxID);
+
+                // Then the expense carries the failure date of its report in UTC
+                expect(item?.exportFailed).toBe('2024-12-22 09:30:00.000');
+            });
+
+            it('should leave the failed export date empty when the last export of the report did not fail', () => {
+                // Given an expense on a report whose failure was cleared by a later successful export
+                const data = makeFilterTestData(
+                    {type: CONST.REPORT.TYPE.EXPENSE, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED},
+                    {},
+                    {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${filterTestReportID}`]: {exportFailedTime: ''}},
+                );
+
+                // When the expense rows are built
+                const [sections] = callGetTransactionsSections(data);
+                const item = sections.find((s) => s.transactionID === filterTestTxID);
+
+                // Then the Export failed column shows no date
+                expect(item?.exportFailed).toBe('');
+            });
+
             it("should take an expense's paid date from the snapshot payment when the live actions don't include it", () => {
                 // Given a paid report with no paid date of its own, whose payment is only in the snapshot actions
                 const paidAt = '2024-12-22 09:30:00';
@@ -8968,6 +9012,27 @@ describe('SearchUIUtils', () => {
 
                 // Then the paid date comes from the report, so the column fills in without the payment actions
                 expect(item?.paid).toBe(reportPaidAt);
+            });
+
+            it('should show the failed export date on the report and on its expenses', () => {
+                // Given a report whose last export failed on 2024-12-22 at 09:30 UTC, stored in microseconds
+                const exportFailedAt = '2024-12-22 09:30:00.000';
+                const data = makeReportFilterTestData(
+                    {type: CONST.REPORT.TYPE.EXPENSE, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED},
+                    {},
+                    {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${rptFilterReportID}`]: {exportFailedTime: '1734859800000000'}},
+                );
+
+                // When the report sections are built
+                const [sections] = callGetReportSections(data);
+                const item = sections.find((s) => s.keyForList === rptFilterReportID);
+
+                // Then the report row and each of its expense rows show the failure date
+                expect(item?.exportFailed).toBe(exportFailedAt);
+                expect(item?.transactions.length).toBeGreaterThan(0);
+                for (const transaction of item?.transactions ?? []) {
+                    expect(transaction.exportFailed).toBe(exportFailedAt);
+                }
             });
 
             it('should prefer a newer payment action over a stale report paid date (offline re-payment)', () => {
@@ -10267,6 +10332,47 @@ describe('SearchUIUtils', () => {
             // Then the paid dates are ordered and the unpaid report groups at one end, the same as a blank Approved date
             expect(sortReports(CONST.SEARCH.SORT_ORDER.ASC)).toStrictEqual(['report_unpaid', 'report_paid_earlier', 'report_paid_later']);
             expect(sortReports(CONST.SEARCH.SORT_ORDER.DESC)).toStrictEqual(['report_paid_later', 'report_paid_earlier', 'report_unpaid']);
+        });
+
+        it('should sort expense reports by failed export date, leaving the reports without a failure at the empty end', () => {
+            // Given two reports whose last export failed and one whose last export did not fail
+            const withExportFailed = (keyForList: string, exportFailed: string) =>
+                createMock<TransactionReportGroupListItemType>({
+                    groupedBy: 'expense-report',
+                    keyForList,
+                    reportID: keyForList,
+                    created: '2025-08-12 17:11:22',
+                    transactions: [],
+                    exportFailed,
+                });
+            const reports = [
+                withExportFailed('report_failed_later', '2025-09-02 10:00:00'),
+                withExportFailed('report_not_failed', ''),
+                withExportFailed('report_failed_earlier', '2025-08-20 10:00:00'),
+            ];
+
+            // When the reports are sorted by the Export failed column in each direction
+            const sortReports = (sortOrder: SortOrder) =>
+                SearchUIUtils.getSortedSections(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, [...reports], localeCompare, translateLocal, CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED, sortOrder).map(
+                    (report) => report.keyForList,
+                );
+
+            // Then the failure dates are ordered and the report without a failure groups at one end, the same as the backend sort
+            expect(sortReports(CONST.SEARCH.SORT_ORDER.ASC)).toStrictEqual(['report_not_failed', 'report_failed_earlier', 'report_failed_later']);
+            expect(sortReports(CONST.SEARCH.SORT_ORDER.DESC)).toStrictEqual(['report_failed_later', 'report_failed_earlier', 'report_not_failed']);
+        });
+
+        it('should export the Export failed column under its column label', () => {
+            // Given the Export failed column is visible on a report search
+            const column = CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED;
+
+            // When the Current view CSV picks its columns and labels
+            const exportableColumns = getExportableColumns([column]);
+            const label = SearchUIUtils.getSearchColumnTranslationKey(column, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT);
+
+            // Then the CSV includes the column, with the same label as the column header
+            expect(exportableColumns).toContain(column);
+            expect(label).toBe('search.filters.exportFailed');
         });
 
         it('should sort expense reports by their lowest withdrawal ID, leaving the reports without a withdrawal at the empty end', () => {

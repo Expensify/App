@@ -165,6 +165,7 @@ columnsValues
   / base62ReportId
   / transactionId
   / exportedToColumnValue
+  / exportFailedColumnValue
   / exchangeRate
   / reimbursableTotal
   / nonReimbursableTotal
@@ -211,6 +212,7 @@ exportedToTemplate
   / "exported-to-template"i &exportedToKeyEnd { return "exportedToTemplate"; }
 transactionId           = "transaction-id"i &wordBoundary           { return "transactionID"; }
 exportedToColumnValue   = "exported-to"i &wordBoundary              { return "exportedto"; }
+exportFailedColumnValue = "export-failed"i &wordBoundary            { return "exportFailed"; }
 exportedToKeyEnd = wordBoundary / _ (":" / "=" / "!=")
 exportedTo
   = "exportedTo"i &exportedToKeyEnd { return "exportedTo"; }
