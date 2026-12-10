@@ -22,18 +22,40 @@ const UTC_TIME_ZONES = new Set(['UTC', 'Etc/UTC', 'GMT', 'Etc/GMT']);
  * Loads formatjs data for a language the first time one of its ranges is formatted, rather than at launch. Keyed by
  * the base language, since formatjs data is keyed by the base CLDR tag (pt covers pt-BR, zh covers zh-hans).
  */
-const LOCALE_DATA_LOADERS: Record<string, () => unknown> = {
-    de: () => require('@formatjs/intl-datetimeformat/locale-data/de'),
-    el: () => require('@formatjs/intl-datetimeformat/locale-data/el'),
-    en: () => require('@formatjs/intl-datetimeformat/locale-data/en'),
-    es: () => require('@formatjs/intl-datetimeformat/locale-data/es'),
-    fr: () => require('@formatjs/intl-datetimeformat/locale-data/fr'),
-    it: () => require('@formatjs/intl-datetimeformat/locale-data/it'),
-    ja: () => require('@formatjs/intl-datetimeformat/locale-data/ja'),
-    nl: () => require('@formatjs/intl-datetimeformat/locale-data/nl'),
-    pl: () => require('@formatjs/intl-datetimeformat/locale-data/pl'),
-    pt: () => require('@formatjs/intl-datetimeformat/locale-data/pt'),
-    zh: () => require('@formatjs/intl-datetimeformat/locale-data/zh'),
+const LOCALE_DATA_LOADERS: Record<string, () => void> = {
+    de: () => {
+        require('@formatjs/intl-datetimeformat/locale-data/de');
+    },
+    el: () => {
+        require('@formatjs/intl-datetimeformat/locale-data/el');
+    },
+    en: () => {
+        require('@formatjs/intl-datetimeformat/locale-data/en');
+    },
+    es: () => {
+        require('@formatjs/intl-datetimeformat/locale-data/es');
+    },
+    fr: () => {
+        require('@formatjs/intl-datetimeformat/locale-data/fr');
+    },
+    it: () => {
+        require('@formatjs/intl-datetimeformat/locale-data/it');
+    },
+    ja: () => {
+        require('@formatjs/intl-datetimeformat/locale-data/ja');
+    },
+    nl: () => {
+        require('@formatjs/intl-datetimeformat/locale-data/nl');
+    },
+    pl: () => {
+        require('@formatjs/intl-datetimeformat/locale-data/pl');
+    },
+    pt: () => {
+        require('@formatjs/intl-datetimeformat/locale-data/pt');
+    },
+    zh: () => {
+        require('@formatjs/intl-datetimeformat/locale-data/zh');
+    },
 };
 
 /** One formatjs formatter per engine formatter, since building one costs far more than formatting with it. */
