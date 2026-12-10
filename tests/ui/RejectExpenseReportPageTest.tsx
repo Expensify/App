@@ -1,5 +1,6 @@
 import {fireEvent, render, screen} from '@testing-library/react-native';
 
+import isReportTopmostSplitNavigator from '@libs/Navigation/helpers/isReportTopmostSplitNavigator';
 import Navigation from '@libs/Navigation/Navigation';
 
 import RejectExpenseReportPage from '@pages/RejectExpenseReportPage';
@@ -25,17 +26,18 @@ const CURRENT_USER_ACCOUNT_ID = 156;
 
 const mockCallOrder: string[] = [];
 
+jest.mock('@libs/Navigation/helpers/isReportTopmostSplitNavigator', () => jest.fn(() => true));
+
 jest.mock('@libs/Navigation/Navigation', () => ({
     __esModule: true,
     default: {
-        dismissModal: jest.fn(({afterTransition}: {afterTransition?: () => void} = {}) => afterTransition?.()),
-        getTopmostReportId: jest.fn(() => '3646885945156113'),
-        getTopmostSearchReportID: jest.fn(() => undefined),
-        popToSidebar: jest.fn(() => mockCallOrder.push('popToSidebar')),
-        goBack: jest.fn((_route?: string, options?: {afterTransition?: () => void}) => {
-            mockCallOrder.push('goBack');
-            options?.afterTransition?.();
+        dismissModal: jest.fn(({afterTransition}: {afterTransition?: () => void} = {}) => {
+            mockCallOrder.push('dismissModal');
+            afterTransition?.();
         }),
+        getTopmostReportId: jest.fn(() => '3646885945156113'),
+        popToSidebar: jest.fn(() => mockCallOrder.push('popToSidebar')),
+        goBack: jest.fn(() => mockCallOrder.push('goBack')),
     },
 }));
 
@@ -117,7 +119,7 @@ describe('RejectExpenseReportPage', () => {
 
         // Then the app leaves the bill and opens Concierge, and only then rejects it, because the bill screen can't follow the removal
         expect(Navigation.dismissModal).toHaveBeenCalled();
-        expect(mockCallOrder).toEqual(['popToSidebar', 'navigateToConciergeChat', 'rejectExpenseReport']);
+        expect(mockCallOrder).toEqual(['dismissModal', 'popToSidebar', 'navigateToConciergeChat', 'rejectExpenseReport']);
         expect(rejectExpenseReport).toHaveBeenCalledWith(
             expect.objectContaining({reportID: REPORT_ID}),
             OWNER_ACCOUNT_ID,
@@ -157,7 +159,7 @@ describe('RejectExpenseReportPage', () => {
     });
 
     it('returns to Search before rejecting a bill opened from Search', async () => {
-        // Given a submitted bill open in Search, so rejecting it must preserve the search results context
+        // Given Search is active and the same bill is still in the inactive Inbox stack
         const bill = {
             reportID: REPORT_ID,
             type: CONST.REPORT.TYPE.BILL,
@@ -167,7 +169,7 @@ describe('RejectExpenseReportPage', () => {
             stateNum: 1,
             statusNum: 1,
         } as Report;
-        jest.mocked(Navigation.getTopmostSearchReportID).mockReturnValue(REPORT_ID);
+        jest.mocked(isReportTopmostSplitNavigator).mockReturnValueOnce(false);
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, bill);
         await waitForBatchedUpdates();
         renderPage();
@@ -177,7 +179,7 @@ describe('RejectExpenseReportPage', () => {
         fireEvent.press(screen.getByTestId('submit'));
 
         // Then the app returns to Search before deleting the bill, without opening Concierge
-        expect(mockCallOrder).toEqual(['goBack', 'rejectExpenseReport']);
+        expect(mockCallOrder).toEqual(['dismissModal', 'rejectExpenseReport']);
         expect(Navigation.popToSidebar).not.toHaveBeenCalled();
         expect(navigateToConciergeChat).not.toHaveBeenCalled();
     });

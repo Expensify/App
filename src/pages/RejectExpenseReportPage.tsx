@@ -21,6 +21,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {isBillReport} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import isReportTopmostSplitNavigator from '@libs/Navigation/helpers/isReportTopmostSplitNavigator';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
@@ -169,14 +170,13 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
         if (isBill && targetAccountID === submitterAccountID) {
             Navigation.dismissModal({
                 afterTransition: () => {
-                    if (Navigation.getTopmostSearchReportID() === report.reportID) {
-                        Navigation.goBack(undefined, {afterTransition: reject});
+                    // Dismissing the modal already closes the report opened from Search.
+                    if (!isReportTopmostSplitNavigator() || Navigation.getTopmostReportId() !== report.reportID) {
+                        reject();
                         return;
                     }
 
-                    if (Navigation.getTopmostReportId() === report.reportID) {
-                        Navigation.popToSidebar();
-                    }
+                    Navigation.popToSidebar();
                     navigateToConciergeChat({
                         conciergeReportID,
                         introSelected,
