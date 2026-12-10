@@ -170,7 +170,11 @@ function AmountInputField({
                         onSubmitEditing={blurInput}
                         sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.AMOUNT_FIELD}
                     >
-                        <AmountFormField.SignFlipButton shouldUseBorderlessStyle />
+                        {/* Icon only, so the field's label keeps clear of the controls in languages with longer words. */}
+                        <AmountFormField.SignFlipButton
+                            shouldUseBorderlessStyle
+                            shouldShowLabel={false}
+                        />
                         {isCurrencyEditable && (
                             <AmountFormField.CurrencyPickerButton
                                 ref={currencyButtonRef}
