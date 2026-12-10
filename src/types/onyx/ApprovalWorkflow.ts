@@ -206,6 +206,8 @@ type ApprovalWorkflowOnyx = Omit<ApprovalWorkflow, 'approvers'> & {
         isConfirmed: boolean;
         /** Undefined for a new chain; otherwise the shared destination before this member joins. */
         destination?: ApprovalWorkflow;
+        /** First approver whose workflow chooser opened this editor. */
+        chooserApprover?: Approver;
     };
 
     /**

@@ -2,6 +2,7 @@ import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-na
 
 import ComposeProviders from '@components/ComposeProviders';
 import FormHelpMessage from '@components/FormHelpMessage';
+import Header from '@components/Header';
 import HTMLEngineProvider from '@components/HTMLEngineProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
@@ -19,6 +20,7 @@ import type * as WorkflowActions from '@userActions/Workflow';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Policy} from '@src/types/onyx';
 import type {ApprovalWorkflowOnyx, Approver, Member} from '@src/types/onyx/ApprovalWorkflow';
@@ -180,6 +182,28 @@ const renderEditPage = (route: EditPageTestRoute = mockRoute) =>
     );
 
 describe('WorkspaceWorkflowsApprovalsEditPage', () => {
+    it.each([false, true])('returns Members editor Back to its entry point (from chooser: %s)', async (fromChooser) => {
+        // Given a confirmed draft, optionally opened by selecting a destination in Choose workflow
+        const draft = buildConfirmedMemberDraft();
+        if (fromChooser && draft.memberWorkflow) {
+            draft.memberWorkflow.chooserApprover = {email: CAROL_EMAIL, displayName: 'carol'};
+        }
+        await act(async () => Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, draft));
+        const view = renderEditPage({...mockRoute, params: {...mockRoute.params, memberToMove: BOB_EMAIL}});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the member editor's Back button is pressed
+        fireEvent.press(view.UNSAFE_getByType(Header.BackButton));
+
+        // Then chooser entries reopen the same approver without growing the stack; direct entries still return to the member
+        if (fromChooser) {
+            expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.getRoute(POLICY_ID, 0, CAROL_EMAIL), {forceReplace: true});
+            expect(Navigation.goBack).not.toHaveBeenCalled();
+        } else {
+            expect(Navigation.goBack).toHaveBeenCalled();
+        }
+    });
+
     beforeAll(async () => {
         Onyx.init({keys: ONYXKEYS});
     });

@@ -96,6 +96,14 @@ function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageP
         );
     };
 
+    const goBack = () => {
+        if (!shouldShowNotFoundView && context?.chooserApprover) {
+            Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.getRoute(route.params.policyID, 0, context.chooserApprover.email), {forceReplace: true});
+            return;
+        }
+        Navigation.goBack();
+    };
+
     return (
         <AccessOrNotFoundWrapper
             policyID={route.params.policyID}
@@ -114,7 +122,7 @@ function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageP
                     onLinkPress={goBackFromInvalidPolicy}
                 >
                     <Header>
-                        <Header.BackButton onPress={Navigation.goBack} />
+                        <Header.BackButton onPress={goBack} />
                         <Header.Title title={translate('workflowsEditApprovalsPage.title')} />
                     </Header>
                     {!!approvalWorkflow && (

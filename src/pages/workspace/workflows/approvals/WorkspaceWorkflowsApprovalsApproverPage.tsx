@@ -17,6 +17,7 @@ import {
     clearApprovalWorkflowApprover,
     clearApprovalWorkflowApprovers,
     selectMemberApprovalWorkflowDestination,
+    setApprovalWorkflow,
     removeApprovalWorkflowApprover,
     setApprovalWorkflowApprover,
     setApprovalWorkflowIsInitialFlow,
@@ -74,8 +75,11 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
     const [rulesCollection] = useOnyx(ONYXKEYS.COLLECTION.RULE, {
         selector: (rules: OnyxCollection<Rule>) => (isMemberFirstApprover ? filterRulesForPolicy(rules, policy?.id) : undefined),
     });
-    const [selectedEmail, setSelectedEmail] = useState<string>();
-    const [choosingApprover, setChoosingApprover] = useState<Approver>();
+    const chooserApproverEmail = route.name === SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER ? route.params.chooserApproverEmail : undefined;
+    const reopenedChooserApprover =
+        isMemberFirstApprover && approvalWorkflow.memberWorkflow?.chooserApprover?.email === chooserApproverEmail ? approvalWorkflow.memberWorkflow.chooserApprover : undefined;
+    const [selectedEmail, setSelectedEmail] = useState<string | undefined>(reopenedChooserApprover?.email);
+    const [choosingApprover, setChoosingApprover] = useState<Approver | undefined>(reopenedChooserApprover);
     const rhpRoutes = useNavigationState((state) => state.routes);
     const defaultApprover = getDefaultApprover(policy);
     const firstApprover = approvalWorkflow?.originalApprovers?.[0]?.email ?? '';
@@ -317,20 +321,25 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
         Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVAL_LIMIT.getRoute(route.params.policyID, approverIndex, true));
     };
 
-    const selectDestination = (approver: Approver, destination?: ApprovalWorkflow) => {
+    const selectDestination = (approver: Approver, destination?: ApprovalWorkflow, fromChooser = false) => {
         if (!approvalWorkflow) {
             return;
         }
         const context = approvalWorkflow.memberWorkflow;
+        const workflowWithChooser = {...approvalWorkflow, memberWorkflow: context ? {...context, chooserApprover: fromChooser ? approver : undefined} : undefined};
         // Compare the chosen persisted destination, not the edited draft, so returning to it preserves pending edits.
         const isSameDestination = destination
             ? !hasMemberApprovalWorkflowChanges({...approvalWorkflow, members: destination.members, approvers: destination.approvers, isDefault: destination.isDefault})
             : !context?.destination;
         if (context?.isConfirmed && approver.email === currentApprover?.email && isSameDestination) {
-            goBack();
+            setApprovalWorkflow(workflowWithChooser);
+        } else {
+            selectMemberApprovalWorkflowDestination(workflowWithChooser, approver, destination);
+        }
+        if (chooserApproverEmail && context) {
+            Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(route.params.policyID, firstApprover, undefined, context.member.email), {forceReplace: true});
             return;
         }
-        selectMemberApprovalWorkflowDestination(approvalWorkflow, approver, destination);
         goBack();
     };
 
@@ -387,7 +396,7 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
                     currency={policy?.outputCurrency}
                     approverName={choosingApprover.displayName}
                     memberName={approvalWorkflow?.memberWorkflow?.member.displayName ?? ''}
-                    onSelect={(workflow) => selectDestination(choosingApprover, workflow)}
+                    onSelect={(workflow) => selectDestination(choosingApprover, workflow, true)}
                     onBack={() => setChoosingApprover(undefined)}
                 />
             ) : (

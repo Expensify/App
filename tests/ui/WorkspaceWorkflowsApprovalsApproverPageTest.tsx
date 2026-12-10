@@ -142,12 +142,13 @@ async function startNewWorkflowWithOverLimitApprover() {
 async function renderPage(
     approverIndex: number,
     routeName: typeof SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER | typeof SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER_CHANGE = SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER_CHANGE,
+    chooserApproverEmail?: string,
 ) {
     const result = render(
         <ComposeProviders components={[OnyxListItemProvider, PersonalDetailsByLoginProvider, LocaleContextProvider]}>
             <WorkspaceWorkflowsApprovalsApproverPage
                 // @ts-expect-error - the page only reads route.name and route.params
-                route={{name: routeName, params: {policyID: POLICY_ID, approverIndex}}}
+                route={{name: routeName, params: {policyID: POLICY_ID, approverIndex, chooserApproverEmail}}}
             />
         </ComposeProviders>,
     );
@@ -535,6 +536,7 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         // Then the chosen destination determines both the chain and everyone affected by Save
         const draft = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
         expect(draft?.memberWorkflow?.isConfirmed).toBe(true);
+        expect(draft?.memberWorkflow?.chooserApprover?.email).toBe(BOB_EMAIL);
         expect(draft?.approvers.map((approver) => approver?.email)).toEqual(joinExisting ? [BOB_EMAIL, ADMIN_EMAIL] : [BOB_EMAIL]);
         expect(draft?.members.map((member) => member.email)).toEqual(joinExisting ? [ERIN_EMAIL, DAVE_EMAIL] : [DAVE_EMAIL]);
         // Given secondary edits after the first destination was confirmed
@@ -549,10 +551,10 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         const edited = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
         unmount();
         jest.mocked(ChooseMemberApprovalWorkflow).mockClear();
-        // When the same first approver is confirmed again, the chooser remains available
-        await renderPage(0, SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER);
-        await confirmMemberSelection();
+        // When Back from the editor reopens the chooser, it needs no second Confirm and preserves the same approver
+        await renderPage(0, SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER, BOB_EMAIL);
         expect(ChooseMemberApprovalWorkflow).toHaveBeenCalled();
+        expect(jest.mocked(ChooseMemberApprovalWorkflow).mock.lastCall?.[0].approverName).toBe('bob User');
         await act(async () => jest.mocked(ChooseMemberApprovalWorkflow).mock.lastCall?.[0].onSelect(joinExisting ? destinations[1] : undefined));
         await waitForBatchedUpdatesWithAct();
         // Then choosing the same destination retains edits, while choosing another replaces them
@@ -561,6 +563,14 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         await waitForBatchedUpdatesWithAct();
         expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.memberWorkflow?.destination).toEqual(destinations[0]);
         expect(await getApproverEmails()).toEqual([BOB_EMAIL, ERIN_EMAIL]);
+        expect(Navigation.navigate).toHaveBeenLastCalledWith(expect.stringContaining(`memberToMove=${encodeURIComponent(DAVE_EMAIL)}`), {forceReplace: true});
+
+        // When Back is pressed in the reopened chooser, it reveals the approver list without leaving the page
+        jest.mocked(ApproverSelectionList).mockClear();
+        await act(async () => jest.mocked(ChooseMemberApprovalWorkflow).mock.lastCall?.[0].onBack());
+
+        // Then another first approver can be selected
+        expect(ApproverSelectionList).toHaveBeenCalled();
     });
 
     it('lets the admin drop just the approver who left so the previous approver becomes final', async () => {
