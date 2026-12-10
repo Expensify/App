@@ -15,7 +15,7 @@ import type {ParamListBase} from '@react-navigation/native';
 import type {NativeStackHeaderItem, NativeStackNavigationProp} from '@react-navigation/native-stack';
 
 import {useNavigation} from '@react-navigation/native';
-import React, {useEffect, useEffectEvent, useLayoutEffect, useState} from 'react';
+import React, {useEffect, useEffectEvent, useLayoutEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import type VerticalBarActionItemsProps from './types';
@@ -71,15 +71,26 @@ function VerticalBarActionItems({createButtonRef, onCreateButtonPress}: Vertical
     const shouldShowScanItem = hasRoomForScanItem && !(isBarShortOfRoomForKeyboard && isKeyboardActive);
     // Whether the screen with the tabs is on top and no screen moves over it or away from it.
     const [isSettledOnTop, setIsSettledOnTop] = useState(() => navigation.isFocused());
+    // Whether a screen pushed over the tabs covers them, so they settle only once it has animated away. A transparent
+    // modal is presented over the tabs without a transition of their screen, so they settle as soon as it closes.
+    const isCoveredByPushedScreenRef = useRef(false);
     useEffect(() => {
         const removeTransitionStartListener = navigation.addListener('transitionStart', (event) => {
             if (!event.data.closing) {
                 return;
             }
+            isCoveredByPushedScreenRef.current = true;
             setIsSettledOnTop(false);
         });
         const removeTransitionEndListener = navigation.addListener('transitionEnd', (event) => {
             if (event.data.closing) {
+                return;
+            }
+            isCoveredByPushedScreenRef.current = false;
+            setIsSettledOnTop(true);
+        });
+        const removeFocusListener = navigation.addListener('focus', () => {
+            if (isCoveredByPushedScreenRef.current) {
                 return;
             }
             setIsSettledOnTop(true);
@@ -87,6 +98,7 @@ function VerticalBarActionItems({createButtonRef, onCreateButtonPress}: Vertical
         return () => {
             removeTransitionStartListener();
             removeTransitionEndListener();
+            removeFocusListener();
         };
     }, [navigation]);
     // The handler gets a new identity on every render. Read through an effect event, a press runs the latest one without
