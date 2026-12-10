@@ -73,18 +73,23 @@ function WiseOnboardingStatusPage({route, navigation}: WiseOnboardingStatusPageP
         if (!embeddedFlowStatus || !hasBankAccount) {
             return;
         }
-        // Only an onboarding still waiting for Wise's page takes its outcome, so an old redirect does not overwrite a status the server sent since
         const isSuccess = embeddedFlowStatus === CONST.WISE.KYC_REVIEW_REDIRECT_STATUS_SUCCESS;
-        if (isSuccess && onboardingStatus === CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED) {
+        const isOnboardingOpen = !!onboardingStatus && onboardingStatus !== CONST.WISE.ONBOARDING_STATUS.APPROVED && onboardingStatus !== CONST.WISE.ONBOARDING_STATUS.NOT_APPROVED;
+
+        // Wise names the instrument the admin authorized only in this redirect, so the server learns of it from here, even when the review asked for the admin's answers meanwhile
+        if (isSuccess && paymentInstrumentID && isOnboardingOpen) {
+            setWisePaymentInstrument(bankAccountID, paymentInstrumentID, onboardingStatus);
+        }
+
+        // A redirect without an instrument comes from the KYC form, or from a direct-debit page that failed to name it. Only an onboarding still waiting for that page takes its
+        // outcome, so an old redirect does not overwrite a status the server sent since
+        if (isSuccess && !paymentInstrumentID && onboardingStatus === CONST.WISE.ONBOARDING_STATUS.ACTION_REQUIRED) {
             setOptimisticWiseOnboardingInReview(bankAccountID);
         }
-        // Wise names the instrument the admin authorized only in this redirect, so the server learns of it from here
-        if (isSuccess && onboardingStatus === CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED) {
-            if (paymentInstrumentID) {
-                setWisePaymentInstrument(bankAccountID, paymentInstrumentID);
-            } else {
-                setWisePaymentInstrumentMissingError(bankAccountID);
-            }
+
+        // The server can't approve the account without the instrument, and the admin can only authorize again
+        if (isSuccess && !paymentInstrumentID && onboardingStatus === CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED) {
+            setWisePaymentInstrumentMissingError(bankAccountID);
         }
         // The screen's own navigation reaches the route even on a cold start, when the navigators above it are not listening yet
         navigation.setParams({status: undefined, paymentInstrumentId: undefined});

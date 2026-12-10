@@ -14,6 +14,8 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 import type {OnyxData} from '@src/types/onyx/Request';
 
+import type {ValueOf} from 'type-fest';
+
 import Onyx from 'react-native-onyx';
 
 type WiseEmbeddedLinkKey = typeof ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK | typeof ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK;
@@ -39,9 +41,13 @@ function getWisePaymentInstrumentEmbeddedLink(bankAccountID: number, redirectURL
 
 /**
  * Records the payment instrument Wise created when the admin authorized direct debit, which Wise names only in its redirect back to the app.
- * Wise usually leaves a new authorization pending, so the account shows in review until the server sends its real status.
+ * Wise usually leaves a new authorization pending, so an account waiting for it shows in review until the server sends its real status.
+ * An account whose review asked for the admin's answers meanwhile keeps its status, since those answers come first.
+ *
+ * @param onboardingStatus - the account's status when Wise redirected. Only DIRECT_DEBIT_REQUIRED changes optimistically, so a failure restores only that one and leaves any newer status the server sent.
  */
-function setWisePaymentInstrument(bankAccountID: number, paymentInstrumentID: string) {
+function setWisePaymentInstrument(bankAccountID: number, paymentInstrumentID: string, onboardingStatus: ValueOf<typeof CONST.WISE.ONBOARDING_STATUS>) {
+    const isWaitingForAuthorization = onboardingStatus === CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED;
     const onyxData: OnyxData<typeof ONYXKEYS.BANK_ACCOUNT_LIST> = {
         optimisticData: [
             {
@@ -49,7 +55,7 @@ function setWisePaymentInstrument(bankAccountID: number, paymentInstrumentID: st
                 key: ONYXKEYS.BANK_ACCOUNT_LIST,
                 value: {
                     [bankAccountID]: {
-                        accountData: {additionalData: {wise: {status: CONST.WISE.ONBOARDING_STATUS.IN_REVIEW}}},
+                        ...(isWaitingForAuthorization && {accountData: {additionalData: {wise: {status: CONST.WISE.ONBOARDING_STATUS.IN_REVIEW}}}}),
                         errorFields: {[CONST.WISE.PAYMENT_INSTRUMENT_ERROR_FIELD]: null},
                     },
                 },
@@ -61,7 +67,7 @@ function setWisePaymentInstrument(bankAccountID: number, paymentInstrumentID: st
                 key: ONYXKEYS.BANK_ACCOUNT_LIST,
                 value: {
                     [bankAccountID]: {
-                        accountData: {additionalData: {wise: {status: CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED}}},
+                        ...(isWaitingForAuthorization && {accountData: {additionalData: {wise: {status: CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED}}}}),
                         errorFields: {
                             [CONST.WISE.PAYMENT_INSTRUMENT_ERROR_FIELD]: getMicroSecondOnyxErrorWithTranslationKey('walletPage.wiseOnboarding.directDebitRequired.authorizationFailed'),
                         },
