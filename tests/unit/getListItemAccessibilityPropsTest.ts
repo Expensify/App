@@ -2,7 +2,6 @@ import type {ListItem} from '@components/SelectionList/ListItem/types';
 import getListItemAccessibilityProps from '@components/SelectionList/utils/getListItemAccessibilityProps';
 
 import {getBrowser, isMobile} from '@libs/Browser';
-import getPlatform from '@libs/getPlatform';
 
 import CONST from '@src/CONST';
 
@@ -11,14 +10,8 @@ jest.mock('@libs/Browser', () => ({
     isMobile: jest.fn(),
 }));
 
-jest.mock('@libs/getPlatform', () => ({
-    __esModule: true,
-    default: jest.fn(),
-}));
-
 const mockGetBrowser = jest.mocked(getBrowser);
 const mockIsMobile = jest.mocked(isMobile);
-const mockGetPlatform = jest.mocked(getPlatform);
 
 const item: ListItem = {text: 'Concierge', alternateText: 'concierge@expensify.com', keyForList: 'concierge'};
 
@@ -26,7 +19,6 @@ describe('getListItemAccessibilityProps', () => {
     beforeEach(() => {
         mockGetBrowser.mockReturnValue(CONST.BROWSER.CHROME);
         mockIsMobile.mockReturnValue(false);
-        mockGetPlatform.mockReturnValue(CONST.PLATFORM.WEB);
     });
 
     describe('role resolution', () => {
@@ -111,18 +103,11 @@ describe('getListItemAccessibilityProps', () => {
     });
 
     describe('accessible=false', () => {
-        it('hides the row from assistive tech, removes it from the tab order, and keeps the item label on native for test automation', () => {
-            mockGetPlatform.mockReturnValue(CONST.PLATFORM.ANDROID);
+        it('hides the row from assistive tech and removes it from the tab order', () => {
             const result = getListItemAccessibilityProps({item, role: CONST.ROLE.BUTTON, accessible: false, tabIndex: 0});
             expect(result.role).toBe(CONST.ROLE.PRESENTATION);
             expect(result.tabIndex).toBe(-1);
-            expect(result.accessibleAndAccessibilityLabel).toEqual({accessible: false, accessibilityLabel: 'Concierge, concierge@expensify.com'});
-        });
-
-        it('omits the label on web so the presentation-role row stays invisible to screen readers', () => {
-            mockGetPlatform.mockReturnValue(CONST.PLATFORM.WEB);
-            const result = getListItemAccessibilityProps({item, role: CONST.ROLE.BUTTON, accessible: false, tabIndex: 0});
-            expect(result.accessibleAndAccessibilityLabel).toEqual({accessible: false, accessibilityLabel: undefined});
+            expect(result.accessibleAndAccessibilityLabel).toEqual({accessible: false});
         });
     });
 

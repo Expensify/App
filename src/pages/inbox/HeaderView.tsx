@@ -397,6 +397,7 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
     const brickRoadIndicator = hasReportNameError(report) ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : '';
     const isParticipantOptimistic = isPersonalDetailOptimistic(personalDetails?.[firstParticipantAccountID]);
     const shouldDisableDetailPage = shouldDisableDetailPageReportUtils(report, isParticipantOptimistic);
+    const openReportDetails = () => navigateToDetailsPage(report, isInSidePanel);
     const shouldUseGroupTitle = isGroupChat && (!!report?.reportName || !isMultipleParticipant);
     const isLoading = !report?.reportID || !title;
     const isParentReportLoading = !!report?.parentReportID && !parentReport;
@@ -482,13 +483,11 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
                             <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween]}>
                                 <View style={[styles.flexRow, styles.alignItemsCenter, styles.flex1]}>
                                     <PressableWithoutFeedback
-                                        onPress={() => navigateToDetailsPage(report, isInSidePanel)}
+                                        onPress={openReportDetails}
                                         disabled={shouldDisableDetailPage}
-                                        // The avatar opens the details page on tap, but is kept non-accessible so
-                                        // VoiceOver does not announce the details action twice (the title button
-                                        // below already carries it). Its subtree (e.g. letter-avatar initials)
-                                        // is hidden from assistive tech on both platforms as well.
+                                        // Hidden from screen readers because the title button below already opens the details page.
                                         accessible={false}
+                                        aria-hidden
                                         accessibilityElementsHidden
                                         importantForAccessibility="no-hide-descendants"
                                         sentryLabel={CONST.SENTRY_LABEL.HEADER_VIEW.DETAILS_BUTTON}
@@ -500,7 +499,7 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
                                         style={[styles.flex1, styles.flexColumn]}
                                     >
                                         <PressableWithoutFeedback
-                                            onPress={() => navigateToDetailsPage(report, isInSidePanel)}
+                                            onPress={openReportDetails}
                                             style={[styles.flexRow, styles.alignItemsCenter]}
                                             disabled={shouldDisableDetailPage}
                                             accessibilityLabel={title}
@@ -524,11 +523,9 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
                                                 />
                                             </CaretWrapper>
                                         </PressableWithoutFeedback>
-                                        {/* The subtitle and description lines keep the full-area tap target for
-                                            opening the details page (as before the header was split), while the
-                                            "From {user}" link inside stays its own accessible element. */}
+                                        {/* Keeps the subtitle tappable to open details, while the "From {user}" link stays its own accessible element. */}
                                         <PressableWithoutFeedback
-                                            onPress={() => navigateToDetailsPage(report, isInSidePanel)}
+                                            onPress={openReportDetails}
                                             disabled={shouldDisableDetailPage}
                                             accessible={false}
                                             sentryLabel={CONST.SENTRY_LABEL.HEADER_VIEW.DETAILS_BUTTON}
