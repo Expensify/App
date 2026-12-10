@@ -10,6 +10,7 @@ import * as SearchTypeMenuSections from '@hooks/useSearchTypeMenuSections';
 import * as MoneyRequest from '@libs/actions/IOU/MoneyRequest';
 import Navigation from '@libs/Navigation/Navigation';
 import {buildQueryStringFromFilterFormValues, buildQueryStringWithResetFilters, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
+import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 
 import EmptySearchView from '@pages/Search/EmptySearchView';
 
@@ -172,6 +173,52 @@ describe('EmptySearchView', () => {
                 setParams.mockRestore();
             },
         );
+
+        it.each([
+            ['unchanged', false, 'search.searchResults.emptyMissingReceiptResults.title'],
+            ['edited', true, 'search.searchResults.emptyResults.title'],
+        ] as const)('shows the Missing receipt copy only while its filter values are %s', async (_, isEdited, expectedTitle) => {
+            // Given the Missing receipt search, whose copy names its default filter values, and a query that keeps or changes one of them
+            const missingReceiptSearch = getSuggestedSearches(CURRENT_USER_ACCOUNT_ID)[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT];
+            const defaultQueryJSON = missingReceiptSearch.searchQueryJSON;
+            const queryJSON = buildSearchQueryJSON(isEdited ? missingReceiptSearch.searchQuery.replace('expenseType:card', 'expenseType:cash') : missingReceiptSearch.searchQuery);
+            expect(queryJSON?.similarSearchHash).toBe(defaultQueryJSON?.similarSearchHash);
+            const menuSections = jest.spyOn(SearchTypeMenuSections, 'default').mockReturnValue([
+                {
+                    translationPath: 'search.tabs.accounting',
+                    menuItems: [
+                        {
+                            ...missingReceiptSearch,
+                            emptyState: {
+                                title: 'search.searchResults.emptyMissingReceiptResults.title',
+                                subtitle: 'search.searchResults.emptyMissingReceiptResults.subtitle',
+                                shouldMatchFilterValues: true,
+                            },
+                        },
+                    ],
+                },
+            ]);
+
+            // When the search has no results
+            render(
+                <Wrapper
+                    queryJSON={queryJSON}
+                    defaultQueryJSON={defaultQueryJSON}
+                >
+                    <EmptySearchView
+                        similarSearchHash={queryJSON?.similarSearchHash ?? -1}
+                        type={CONST.SEARCH.DATA_TYPES.EXPENSE}
+                        hasResults
+                        queryJSON={queryJSON}
+                    />
+                </Wrapper>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // Then an edited view shows the generic copy instead of one that names filters it no longer has
+            expect(screen.getByText(translateLocal(expectedTitle))).toBeVisible();
+            menuSections.mockRestore();
+        });
 
         it('does not offer reset when the filters match the view default', async () => {
             // Given a view with unchanged default filters
