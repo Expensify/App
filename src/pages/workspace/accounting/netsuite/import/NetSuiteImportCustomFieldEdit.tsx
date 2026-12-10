@@ -87,22 +87,10 @@ function NetSuiteImportCustomFieldEdit({
 
             if (importCustomField === CONST.NETSUITE_CONFIG.IMPORT_CUSTOM_FIELDS.CUSTOM_SEGMENTS) {
                 const customSegments = config?.syncOptions?.customSegments ?? [];
-                updateNetSuiteCustomSegments(
-                    policyID,
-                    getUpdatedRecords(customSegments),
-                    customSegments,
-                    `${importCustomField}_${valueIndex}`,
-                    CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                );
+                updateNetSuiteCustomSegments(policyID, getUpdatedRecords(customSegments), customSegments, `${importCustomField}_${valueIndex}`, CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
             } else {
                 const customLists = config?.syncOptions?.customLists ?? [];
-                updateNetSuiteCustomLists(
-                    policyID,
-                    getUpdatedRecords(customLists),
-                    customLists,
-                    `${importCustomField}_${valueIndex}`,
-                    CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                );
+                updateNetSuiteCustomLists(policyID, getUpdatedRecords(customLists), customLists, `${importCustomField}_${valueIndex}`, CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
             }
         }
 
