@@ -98,6 +98,7 @@ import {useNavigation} from '@react-navigation/native';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {displayNameOrDefaultSelector} from '@selectors/PersonalDetails';
 import {agentZeroProcessingAgentIDsSelector, isLinkedToBillSelector} from '@selectors/ReportNameValuePairs';
+import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
 import mapValues from 'lodash/mapValues';
 import React, {useContext, useEffect, useRef, useState} from 'react';
 import {Keyboard, View} from 'react-native';
@@ -327,8 +328,12 @@ function ReportActionItem({
     const navigation = useNavigation<PlatformStackNavigationProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const dismissError = async () => {
         // Each row would otherwise subscribe to every report's actions just for this dismissal walk, so read them once on press
-        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces ClearReportActionErrors' module-level Onyx.connect fallback, which never read a Search snapshot
-        const [allReportActions, reportTransactionsAndViolations] = await Onyx.multiGet([ONYXKEYS.COLLECTION.REPORT_ACTIONS, ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS]);
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces ClearReportActionErrors' module-level Onyx.connect fallback and the REPORT_TRANSACTIONS_AND_VIOLATIONS derived value, neither of which read a Search snapshot
+        const [allReportActions, allTransactions, allTransactionViolations] = await Onyx.multiGet([
+            ONYXKEYS.COLLECTION.REPORT_ACTIONS,
+            ONYXKEYS.COLLECTION.TRANSACTION,
+            ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
+        ]);
         const transactionIDToDismiss = isMoneyRequestAction(action) ? getOriginalMessage(action)?.IOUTransactionID : undefined;
         if (isSendingMoney && transactionIDToDismiss && reportID) {
             cleanUpMoneyRequest({
@@ -338,7 +343,7 @@ function ReportActionItem({
                 reportID,
                 transactionThreadReport,
                 iouReport: report,
-                iouReportTransactions: Object.values(reportTransactionsAndViolations?.[reportID]?.transactions ?? {}),
+                iouReportTransactions: Object.values(getReportTransactionsAndViolationsIndex(allTransactions, allTransactionViolations)?.[reportID]?.transactions ?? {}),
                 chatReport,
                 isChatIOUReportArchived: undefined,
                 originalReportID,

@@ -77,8 +77,8 @@ jest.mock('@hooks/usePrevious', () => jest.fn(() => []));
 jest.mock('@components/OnyxListItemProvider', () => ({
     usePersonalDetails: jest.fn(() => ({})),
     useSession: jest.fn(() => ({})),
-    useAllReportsTransactionsAndViolations: jest.fn(() => ({})),
 }));
+jest.mock('@hooks/useAllReportsTransactionsAndViolations', () => jest.fn(() => ({})));
 
 jest.mock('@libs/Navigation/Navigation', () => ({
     goBack: jest.fn(),

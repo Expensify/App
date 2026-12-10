@@ -122,7 +122,7 @@ function wireReportOnyx(moneyReport: Report | undefined, chatReport: Report | un
 }
 
 /**
- * Mirrors `DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS[*].transactions` — keyed by transaction id string.
+ * Stands in for what `useReportTransactionsCollection` returns. The hook keys by Onyx key, but the code under test only reads the values.
  */
 function transactionsRecordForReport(transactionsInput: Transaction[]): Record<string, Transaction> {
     return Object.fromEntries(transactionsInput.filter(Boolean).map((t) => [t.transactionID, t]));

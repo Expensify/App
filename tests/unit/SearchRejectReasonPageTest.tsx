@@ -1,6 +1,5 @@
 import {render} from '@testing-library/react-native';
 
-import type * as OnyxListItemProvider from '@components/OnyxListItemProvider';
 import type {SearchQueryJSON, SelectedTransactionInfo} from '@components/Search/types';
 
 import {queueBulkExpenseAction, rejectMoneyRequestsOnSearch} from '@libs/actions/Search';
@@ -54,10 +53,7 @@ jest.mock('@components/Search/SearchContext', () => ({
         areAllMatchingItemsSelected: mockAreAllMatchingItemsSelected,
     }),
 }));
-jest.mock('@components/OnyxListItemProvider', () => ({
-    ...jest.requireActual<typeof OnyxListItemProvider>('@components/OnyxListItemProvider'),
-    useAllReportsTransactionsAndViolations: () => undefined,
-}));
+jest.mock('@hooks/useAllReportsTransactionsAndViolations', () => jest.fn(() => undefined));
 jest.mock('@libs/actions/Search', () => ({
     queueBulkExpenseAction: jest.fn(),
     rejectMoneyRequestsOnSearch: jest.fn(),

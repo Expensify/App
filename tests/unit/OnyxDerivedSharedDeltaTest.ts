@@ -1,4 +1,4 @@
-import type reportTransactionsAndViolationsConfig from '@libs/actions/OnyxDerived/configs/reportTransactionsAndViolations';
+import type spendDataSignatureConfig from '@libs/actions/OnyxDerived/configs/spendDataSignature';
 import {MIN_DELTA_SIZE_FOR_VALUE_CHECK} from '@libs/actions/OnyxDerived/dropUnchangedCollectionMembers';
 
 import initOnyxDerivedValues from '@userActions/OnyxDerived';
@@ -12,6 +12,7 @@ import type {OnyxMultiSetInput} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
+import createRandomCard from '../utils/collections/card';
 import createRandomTransaction from '../utils/collections/transaction';
 import getOnyxValue from '../utils/getOnyxValue';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
@@ -29,14 +30,18 @@ jest.mock('@libs/getCollectionDelta', () => {
     };
 });
 
-// Lets one test push reportTransactionsAndViolations off the shared baseline by failing a single compute.
+// Lets one test push spendDataSignature off the shared baseline by failing a single compute.
 let mockShouldThrowCompute = false;
-// Counts reportTransactionsAndViolations computes, so a test can check that a write with no real change skips them.
+// Counts spendDataSignature computes, so a test can check that a write with no real change skips them.
 let mockComputeCount = 0;
-// The dependencies the last reportTransactionsAndViolations compute was told had changed.
+// The dependencies the last spendDataSignature compute was told had changed.
 let mockLastTriggeredKeys: string[] = [];
-jest.mock('@libs/actions/OnyxDerived/configs/reportTransactionsAndViolations', () => {
-    const actual = jest.requireActual<{default: typeof reportTransactionsAndViolationsConfig}>('@libs/actions/OnyxDerived/configs/reportTransactionsAndViolations');
+// The expenses the last spendDataSignature compute was told had changed.
+let mockLastChangedTransactionKeys: string[] = [];
+// jest.mock factories can't read ONYXKEYS
+const mockTransactionCollectionKey = 'transactions_';
+jest.mock('@libs/actions/OnyxDerived/configs/spendDataSignature', () => {
+    const actual = jest.requireActual<{default: typeof spendDataSignatureConfig}>('@libs/actions/OnyxDerived/configs/spendDataSignature');
     const actualCompute = actual.default.compute;
     return {
         __esModule: true,
@@ -45,6 +50,7 @@ jest.mock('@libs/actions/OnyxDerived/configs/reportTransactionsAndViolations', (
             compute: (dependencyValues: Parameters<typeof actualCompute>[0], context: Parameters<typeof actualCompute>[1]) => {
                 mockComputeCount++;
                 mockLastTriggeredKeys = [...(context.triggeredKeys ?? [])];
+                mockLastChangedTransactionKeys = Object.keys(context.sourceValues?.[mockTransactionCollectionKey] ?? {});
                 if (mockShouldThrowCompute) {
                     mockShouldThrowCompute = false;
                     throw new Error('compute boom');
@@ -56,6 +62,7 @@ jest.mock('@libs/actions/OnyxDerived/configs/reportTransactionsAndViolations', (
 });
 
 const REPORT_ID = 'r1';
+const CARD_ID = 1;
 
 function transactionKey(transactionID: string) {
     return `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}` as const;
@@ -79,11 +86,6 @@ function toMultiSetInput(transactions: Transaction[]): OnyxMultiSetInput {
         input[transactionKey(transaction.transactionID)] = {...transaction};
     }
     return input;
-}
-
-async function getReportTransactionAmount(transactionID: string) {
-    const derived = await getOnyxValue(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS);
-    return derived?.[REPORT_ID]?.transactions?.[transactionKey(transactionID)]?.amount;
 }
 
 describe('OnyxDerived shared collection delta', () => {
@@ -114,7 +116,7 @@ describe('OnyxDerived shared collection delta', () => {
     });
 
     it('scans the transactions collection once per write, however many derived values depend on it', async () => {
-        // Given reportAttributes, reportTransactionsAndViolations and spendDataSignature all depend on transactions
+        // Given reportAttributes and spendDataSignature both depend on transactions
         const signatureBefore = await getOnyxValue(ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE);
 
         // When one expense is edited
@@ -124,18 +126,17 @@ describe('OnyxDerived shared collection delta', () => {
         // Then the collection is diffed once, since a scan costs a loop over every expense on large accounts
         expect(transactionDiffCount()).toBe(1);
 
-        // And every derived value still sees the change through the shared delta
-        expect(await getReportTransactionAmount('2')).toBe(222);
+        // And the derived value still sees the change through the shared delta
+        expect(mockLastChangedTransactionKeys).toEqual([transactionKey('2')]);
         const signatureAfter = await getOnyxValue(ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE);
         expect(signatureAfter?.expenses).toBe((signatureBefore?.expenses ?? 0) + 1);
     });
 
     it('diffs separately for a derived value whose baseline fell behind, so it still gets every missed change', async () => {
-        // Given reportTransactionsAndViolations failed one compute, so it kept its older baseline while the others moved on
+        // Given spendDataSignature failed one compute, so it kept its older baseline while the others moved on
         mockShouldThrowCompute = true;
         await Onyx.merge(transactionKey('3'), {amount: 333});
         await waitForBatchedUpdates();
-        expect(await getReportTransactionAmount('3')).toBe(3);
         mockDiffedSnapshots.length = 0;
 
         // When another expense is edited
@@ -143,19 +144,19 @@ describe('OnyxDerived shared collection delta', () => {
         await waitForBatchedUpdates();
 
         // Then it diffs from its own older baseline instead of reusing the others' delta, which would skip the missed edit
-        expect(await getReportTransactionAmount('3')).toBe(333);
-        expect(await getReportTransactionAmount('4')).toBe(444);
+        expect(mockLastChangedTransactionKeys).toEqual(expect.arrayContaining([transactionKey('3'), transactionKey('4')]));
     });
 
     it.each([
-        ['skips the compute when every expense is rewritten unchanged', undefined, 0, 1000],
-        ['recomputes once when only one of the rewritten expenses changed', 777, 1, 777],
-    ])('%s', async (_description, changedAmount, expectedComputeCount, expectedAmount) => {
+        ['skips the compute when every expense is rewritten unchanged', undefined, 0],
+        ['recomputes once when only one of the rewritten expenses changed', 777, 1],
+    ])('%s', async (_description, changedAmount, expectedComputeCount) => {
         // Given enough expenses that a write of all of them is compared by value
         const transactions = createValueCheckedTransactions();
         await Onyx.multiSet(toMultiSetInput(transactions));
         await waitForBatchedUpdates();
         mockComputeCount = 0;
+        mockLastChangedTransactionKeys = [];
 
         // When a full-dataset write sets every one of them again as a new object, optionally with one amount changed
         await Onyx.multiSet(
@@ -165,7 +166,7 @@ describe('OnyxDerived shared collection delta', () => {
 
         // Then derived values recompute only when a value really changed, since a trigger without a delta would make them rebuild everything
         expect(mockComputeCount).toBe(expectedComputeCount);
-        expect(await getReportTransactionAmount('1000')).toBe(expectedAmount);
+        expect(mockLastChangedTransactionKeys).toEqual(changedAmount === undefined ? [] : [transactionKey('1000')]);
     });
 
     it('leaves an unchanged collection out of the triggered keys when another dependency changed', async () => {
@@ -175,16 +176,16 @@ describe('OnyxDerived shared collection delta', () => {
         await waitForBatchedUpdates();
         mockComputeCount = 0;
 
-        // When a full-dataset write sets every expense again unchanged, together with a new violation
+        // When a full-dataset write sets every expense again unchanged, together with a new card
         await Onyx.multiSet({
             ...toMultiSetInput(transactions),
-            [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}1000`]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION}],
+            [ONYXKEYS.CARD_LIST]: {[String(CARD_ID)]: createRandomCard(CARD_ID)},
         });
         await waitForBatchedUpdates();
 
-        // Then the compute sees only the violations as triggered, so configs don't rebuild every expense
+        // Then the compute sees only the card list as triggered, so configs don't rebuild every expense
         expect(mockComputeCount).toBe(1);
-        expect(mockLastTriggeredKeys).toEqual([ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS]);
+        expect(mockLastTriggeredKeys).toEqual([ONYXKEYS.CARD_LIST]);
     });
 
     it('writes a derived key back when a clear that kept its dependencies is followed by an unchanged rewrite', async () => {
@@ -192,7 +193,7 @@ describe('OnyxDerived shared collection delta', () => {
         const transactions = createValueCheckedTransactions();
         await Onyx.multiSet(toMultiSetInput(transactions));
         await waitForBatchedUpdates();
-        await Onyx.clear([ONYXKEYS.COLLECTION.TRANSACTION, ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS]);
+        await Onyx.clear([ONYXKEYS.COLLECTION.TRANSACTION, ONYXKEYS.CARD_LIST]);
         await waitForBatchedUpdates();
 
         // When a full-dataset write sets every expense again unchanged
@@ -200,6 +201,6 @@ describe('OnyxDerived shared collection delta', () => {
         await waitForBatchedUpdates();
 
         // Then the derived key is written back
-        expect(await getReportTransactionAmount('1000')).toBe(1000);
+        expect(await getOnyxValue(ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE)).toBeDefined();
     });
 });

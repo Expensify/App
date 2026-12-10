@@ -20,7 +20,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import type * as ReactNavigation from '@react-navigation/native';
-import type {OnyxKey, OnyxValue} from 'react-native-onyx';
+import type {OnyxKey, OnyxMultiSetInput, OnyxValue} from 'react-native-onyx';
 
 import {useRoute} from '@react-navigation/native';
 import {getStableReportSelector} from '@selectors/Report';
@@ -154,12 +154,12 @@ function restoreReportDataHooks() {
 }
 
 async function seedReportTransactions(reportID: string, transactions: OnyxTypes.Transaction[]) {
-    // Derived values are not registered in this suite, so seed the real key the transaction hook
-    // subscribes to without bringing the application's full derived-value initialization into these tests.
     await act(async () => {
-        await Onyx.merge(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS, {
-            [reportID]: {transactions: Object.fromEntries(transactions.map((transaction) => [transaction.transactionID, transaction])), violations: {}},
-        });
+        const transactionsByKey: OnyxMultiSetInput = {};
+        for (const transaction of transactions) {
+            transactionsByKey[`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`] = {...transaction, reportID};
+        }
+        await Onyx.multiSet(transactionsByKey);
         await waitForBatchedUpdates();
     });
 }
@@ -643,7 +643,9 @@ describe('ReportActions', () => {
         expect(screen.queryByTestId('ReportActionsSkeletonView')).toBeNull();
         expect(screen.queryByTestId('money-report-table')).toBeNull();
         expect(mockUsePaginatedReportActions.mock.results.at(-1)?.value).toEqual(expect.objectContaining({reportActions: [destinationAction]}));
-        expect(mockUseReportTransactionsCollection.mock.results.at(-1)?.value).toEqual({[destinationTransactions[0].transactionID]: destinationTransactions[0]});
+        expect(mockUseReportTransactionsCollection.mock.results.at(-1)?.value).toEqual({
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}${destinationTransactions[0].transactionID}`]: destinationTransactions[0],
+        });
 
         // When late report, action and transaction updates arrive for the source after navigation.
         await act(async () => {
@@ -659,7 +661,9 @@ describe('ReportActions', () => {
         expect(screen.queryByTestId('ReportActionsSkeletonView')).toBeNull();
         expect(screen.queryByTestId('money-report-table')).toBeNull();
         expect(mockUsePaginatedReportActions.mock.results.at(-1)?.value).toEqual(expect.objectContaining({reportActions: [destinationAction]}));
-        expect(mockUseReportTransactionsCollection.mock.results.at(-1)?.value).toEqual({[destinationTransactions[0].transactionID]: destinationTransactions[0]});
+        expect(mockUseReportTransactionsCollection.mock.results.at(-1)?.value).toEqual({
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}${destinationTransactions[0].transactionID}`]: destinationTransactions[0],
+        });
         unmount();
     });
 });

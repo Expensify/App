@@ -14,6 +14,7 @@ import type Transaction from '@src/types/onyx/Transaction';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
+import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import Onyx from 'react-native-onyx';
 
@@ -608,7 +609,10 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 // Then: The stale copy stays listed on the report it was rejected from so the error can be dismissed there
                 const rejectedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
                 expect(rejectedTransaction?.rejectFailedFromReportID).toBe(iouReport.reportID);
-                const reportTransactionsAndViolations = await getOnyxValue(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS);
+                const reportTransactionsAndViolations = getReportTransactionsAndViolationsIndex(
+                    await getOnyxValue(ONYXKEYS.COLLECTION.TRANSACTION),
+                    await getOnyxValue(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS),
+                );
                 expect(Object.keys(reportTransactionsAndViolations?.[iouReport.reportID]?.transactions ?? {})).toContain(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
                 expect(reportTransactionsAndViolations?.[MOVED_TO_REPORT_ID]?.transactions ?? {}).toEqual({});
             });
