@@ -1,202 +1,109 @@
 ---
-title: Attach and edit receipts on expenses
-description: Learn how to properly attach, verify, and troubleshoot receipts on expenses in New Expensify for audits and accounting.
-keywords: [New Expensify, attach receipt, verify receipt, missing receipt, expense attachments, audit trail, receipt not showing, crop receipt, rotate receipt, trim receipt, receipt upload failed, receipt upload error, save receipt, delete expense, ereceipt, ereceipts, e-receipt, electronic receipt, digital receipt, auto-generated receipt, add additional receipt, who can add a receipt, add additional receipt icon missing, expand receipt, receipt on approved report, add receipt after approval, admin add receipt approved expense, added a receipt, receipt system message, receipt history, who added a receipt]
-internalScope: Audience is Expensify members and workspace admins. Covers attaching, replacing, cropping, and translating receipts on expenses, the system message posted when a receipt is added, who is allowed to add a receipt versus only view one, and the workspace admin exception that allows attaching or replacing a receipt on an approved report. Does not cover SmartScan configuration or receipt forwarding via email.
+title: Attach and Edit Receipts on Expenses
+description: Learn how to attach, replace, crop, rotate, and translate receipts on expenses in New Expensify, and who can edit receipts after report approval.
+keywords: [attach receipt, add additional receipt, replace receipt, crop receipt, rotate receipt, translate receipt, receipt language, expand receipt, missing receipt, receipt upload failed, save receipt, delete expense, eReceipt, electronic receipt, receipt on approved report, receipt on paid report, receipt history, who added a receipt, primary receipt, itemized receipt, receipt export]
+internalScope: Covers primary and additional receipts, receipt editing and translation, receipt activity, permissions by report status, export visibility, misplaced receipts, and failed receipt uploads. Excludes SmartScan setup and email forwarding.
+contentType: task
+platform: new-expensify
 ---
 
-Make sure your receipts are attached correctly to individual expenses for audit and accounting compliance. This guide explains how to attach, verify, and troubleshoot receipts in New Expensify — and when to use report comments for additional documentation.
+# Attach and Edit Receipts on Expenses
 
-# How to Attach and Verify Receipts on Expenses
+Attach a receipt directly to an expense so it’s available for review and included in accounting exports and report PDFs. Each expense has one primary receipt. You can also add supporting receipts, such as a card slip alongside an itemized receipt. Exports and downloadable reports include only the primary receipt. Additional receipts stay on the expense in Expensify.
 
-## Who can attach receipts to an expense
-- **Attach, replace, or add an additional receipt**: The member who created the expense, a Workspace Admin, or the current approver. 
-- **Open a receipt to view it**: Anyone who can see the expense, including members who cannot edit it.
-- **Attach or replace a receipt on an Approved report**: Only a Workspace Admin. The member who created the expense and the approver must have the report unapproved first (see below).
-- **Delete a receipt on an Approved report, or change any receipt on a Paid report**: Requires the report to be unapproved first (see below).
+## Who can attach or edit receipts on an expense
 
-On an expense in a personal chat, such as a 1:1 or group conversation, only the member who created the expense can attach, replace, or add a receipt. Everyone else in the conversation can still open the receipt to view it.
+Anyone who can see an expense can open its receipt. Who can make changes depends on the expense and the report status.
 
----
+| Expense or report status | Who can change receipts |
+| --- | --- |
+| **Unreported** | Only the member who created the expense can attach or replace the primary receipt or add an additional receipt. |
+| **Draft** or **Outstanding** | The member who created the expense, the current approver, or a workspace admin can attach or replace the primary receipt or add an additional receipt. |
+| **Approved** | Only a workspace admin can attach or replace the primary receipt. |
+| **Paid** report | The receipt can't be edited. |
+| Personal expense in a one-on-one or group conversation | Only the member who created the expense can attach or replace the primary receipt or add an additional receipt. |
 
-## Where to Attach Receipts for Audits and Exports
+To reopen an approved or paid report so the receipt can be edited, see [Expense and Report Actions](/articles/new-expensify/reports-and-expenses/Expense-and-Report-Actions).
 
-Receipts must be attached **directly to the expense** to be visible in:
-- Audit trails
-- Accounting exports
-- PDF reports
+## How to attach a receipt to an expense
 
-Attaching receipts in the report comment thread does **not** link them to any expense and will not meet audit or export requirements.
+1. In the navigation tabs (left on web, bottom on mobile), select **Spend**.
+2. Select the expense.
+3. In the **Receipt** section, select **Add a receipt**.
+4. Choose a file from your device, or take a pho
+5. Choose a file from your device, or take a photo (mobile only). 
 
----
+## How to replace the primary receipt
 
-## How to Attach a Receipt to an Expense
+1. Open the expense.
+2. Select the primary receipt to open it.
+3. Select **Replace**.
+4. Choose a file from your device, or take a photo (mobile only). 
 
-**On web:**
-1. Open the expense. 
-2. Click the green **+** on the receipt icon.
-3. Click **Choose file** to add the receipt image file. 
+![Receipt with replace icon highlighted]({{site.url}}/assets/images/expense_receipt_replace.png){:width="100%"}
 
-**On mobile:**
-1. Open the expense. 
-2. Click the green **+** on the receipt icon.
-3. Take a photo or upload a file from your device image gallery.
+## How to add an additional receipt
 
-## How to replace an existing receipt
+Use **Add additional receipt** to keep supporting images on the same expense, such as the back of a paper receipt or a card slip. Use the primary receipt for the image you want included in exports and downloadable reports.
 
-1. Open the expense and click on the receipt image.
-2. Click **Replace**.
-3. Take a photo or upload a receipt image file from your device.
+1. Open the expense.
+3. On web, hover over the receipt image to show the receipt controls.
+4. Select **Add additional receipt**.
+5. Choose a receipt image from your device, or take a photo on mobile.
 
-## How to crop a receipt image
-
-You can crop a receipt image to remove unnecessary areas or focus on specific details.
-
-1. Open the expense and click on the receipt image.
-2. Click **Crop**.
-3. Drag the corners or edges of the crop rectangle to select the area you want to keep.
-4. Click **Save**.
-
-The cropped image will replace the original receipt on the expense.
-
-## How to rotate a receipt
-
-You can rotate a receipt to correct its orientation. Rotation is available for uploaded or scanned image receipts and for PDF receipts on web or mobile web. PDF rotation is not available in the native mobile app.
-
-1. Open the expense and click on the receipt image or PDF.
-2. Click **Rotate**.
-3. Each click rotates the receipt 90° counter-clockwise.
+![Receipt image with Add additional icon highlighted]({{site.url}}/assets/images/expense_receipt_hover_add-additional.png){:width="100%"}
 
 ## How to translate a receipt
 
-Receipt translation is available in beta to eligible reviewers on Collect and Control workspaces, including workspace admins and report approvers. Your account must have access to the beta; creating an expense alone does not grant access to translation.
+Workspace admins and report approvers can translate receipts into the language selected in their account preferences.
 
-1. Open the expense and select its receipt.
-2. Select **Translate** to view the receipt in your preferred app language.
-3. Select **View original** to return to the original receipt.
+1. Open the expense.
+2. On web, hover over the receipt image to show the receipt controls.
+3. Select **Translate** to see the translated receipt.
+4. Select **View original** to return to the original receipt.
 
-AI can make mistakes, so double-check the original receipt. Translating does not replace the original receipt. New translations require an internet connection, and generated distance and per diem receipts cannot be translated.
+Generated distance and per diem receipts can’t be translated. [Learn how to change your language](/articles/new-expensify/settings/Change-Your-Language).
 
----
+![Receipt image with Translate icon highlighted]({{site.url}}/assets/images/expense_receipt_hover_translate.png){:width="100%"}
 
-## What system message appears when you add a receipt to an expense
 
-When you attach a receipt to an existing expense, or click **Replace** to swap in a different receipt, Expensify posts an "added a receipt" system message in the expense. The message shows who added the receipt, so the expense keeps an audit trail of receipt changes. Removing a receipt also posts a system message in the expense.
+## How to rotate or crop a receipt
 
-Cropping or rotating a receipt doesn't post a system message. An expense created with a receipt, such as a SmartScan expense, doesn't get an "added a receipt" message either.
+You can crop  or rotate uploaded or scanned receipt images. Saving the edited image replaces the original receipt image on the expense.
 
----
+1. Open the expense.
+2. Select the receipt image to open it.
+3. Select **Rotate** or **Crop**.
+4. Make the desired edits.
+5. Select **Save**.
 
-## How to Add Additional Receipts to an Expense
-
-Each expense has one primary receipt, but you can attach additional receipt images directly on the expense for situations where multiple receipts are needed — for example, the front and back of a paper receipt, or both the credit card slip and the itemized breakdown.
-
-The **Add additional receipt** icon is only shown to members who can edit the expense: the member who created it, a workspace admin, or the current approver. Members who cannot edit the expense can still select the **Expand** icon to view the receipt full screen. Eligible reviewers can also use **Translate**.
-
-**On web:**
-
-1. In the navigation tabs on the left, click **Spend**.
-2. Click on the expense you want to add an additional receipt to. 
-3. Hover over the receipt image.
-4. Click the **Add additional receipt** icon in the upper right corner of the image.
-5. Choose a receipt image to upload. 
-
-**On mobile:**
-
-1. In the navigation tabs on the bottom, tap **Spend**.
-2. Tap the expense you want to add an additional receipt to. 
-3. Tap the **Add additional receipt** icon in the upper right corner of the image.
-4. Take a photo or choose a file from your device.
-
-**Note:** Only the first (primary) receipt image is included in exports or downloadable reports. Additional receipt images are visible within Expensify on the expense itself.
-
----
-
-## How to Fix a Missing or Misplaced Receipt
-
-If a receipt was added to the report comments instead of the expense:
-
-1. Download the file from the comment.
-2. Open the relevant expense. 
-3. Click the green **+** on the receipt icon.
-4. Click **Choose file** to add the receipt image file. 
-
----
-
-## How to attach or replace a receipt on an Approved report
-
-Workspace Admins can attach a missing receipt or replace an existing one on an expense in an Approved report, without unapproving it first. Use this when a receipt is missing or incorrect and you do not want to send the report back through approval.
-
-**To attach a receipt to an expense that has none:**
-
-1. Open the Approved report and select the expense.
-2. Click **Add a receipt**.
-3. Choose a receipt image file from your device.
-
-**To replace a receipt that is already attached:**
-
-1. Open the Approved report and select the expense.
-2. Click the receipt image.
-3. Click **Replace**.
-4. Take a photo or upload a receipt image file from your device.
-
-**Note:** This applies to Workspace Admins only. The member who created the expense and the approver still need the report unapproved first. Deleting a receipt is not available on an Approved report, and no receipt changes are possible on a Paid report.
-
----
-
-## How to Edit Receipts in Approved or Paid Reports
-
-Apart from a Workspace Admin attaching or replacing a receipt, Approved and Paid reports are locked for editing. To make other changes:
-
-1. Open the report.
-2. Click **More > Cancel payment** (if Paid).
-3. Then click **More > Unapprove**.
-4. The member can then click **More > Undo Submit**.
-5. Now the expense and receipt can be updated.
-
-**Cancel payment** is only offered to the report’s **Payer**, or — on a workspace that tracks payments made elsewhere — to a member with edit access to the **Payments** section of **Workflows**. Learn more about [who can cancel a payment on a report](articles/new-expensify/reports-and-expenses/Expense-and-Report-Actions#who-can-cancel-a-payment-on-a-report).
-
-**Note:** If the report was exported to accounting, delete the export before resubmitting.
-
----
+![Receipt with Crop and Rotate icons highlighted]({{site.url}}/assets/images/expense_receipt_crop-rotate.png){:width="100%"}
 
 # FAQ
 
-## Why isn’t my receipt showing on the expense?
-It was likely uploaded in the report comments. Receipts must be attached directly to the expense to appear properly.
-
 ## Can I see who added a receipt to an expense?
-Yes. When someone attaches or replaces a receipt on an existing expense, Expensify posts an "added a receipt" system message in the expense showing who made the change. Cropping or rotating a receipt doesn't post a message.
 
-## Can I attach one receipt to multiple expenses?
-No. Each expense must have its own receipt. You can upload the same file more than once if needed.
+Yes. When someone attaches or replaces a receipt on an existing expense, Expensify posts an “added a receipt” message on the expense that shows who made the change. Expensify also posts a message when someone removes a receipt. Cropping or rotating a receipt, or creating an expense with a receipt already attached, doesn’t post a receipt message.
 
-## Can someone else upload a receipt to my expense?
-Only the member who created the expense, a Workspace Admin, or the current approver can attach a receipt to an expense. Other members who can see the expense can open the receipt to view it, but they cannot add to it.
+## What if I added my receipt to a report comment instead of the expense?
 
-## Can a receipt be added to an expense after the report is approved?
-Yes, but only by a Workspace Admin. A Workspace Admin can attach a missing receipt or replace an existing one on an Approved report without unapproving it. Everyone else needs the report unapproved first.
+Receipts added to report comments stay with the comment. To include a receipt in audits, accounting exports, or report PDFs, attach it as the primary receipt on the expense.
 
-## Can a Workspace Admin delete a receipt on an Approved report?
-No. A Workspace Admin can attach or replace a receipt on an Approved report, but deleting one requires the report to be unapproved first.
+1. Download the receipt from the report comment.
+2. Open the expense.
+3. If there’s no receipt attached, select **+** in the **Receipt** section and choose the downloaded file. If there’s already a receipt, select **Replace** to make the downloaded file the primary receipt, or **Add additional receipt** to keep it as a supporting image in Expensify.
 
-## Why can’t I see the Add additional receipt icon on an expense?
-The **Add additional receipt** icon is only shown to members who can edit the expense. You will not see it if you did not create the expense and you are not a Workspace Admin or the current approver. The **Expand** icon stays available so you can still open the receipt and view it.
+## Can I use the same receipt for multiple expenses?
 
-## Will additional receipt images appear in exports or downloadable reports?
+Yes. Upload a copy of the receipt file to each expense that needs it.
 
-When expenses are exported or downloaded (for example, through an accounting integration, CSV export, or downloadable report), only the primary receipt image is included. Additional receipt images can still be viewed directly in Expensify.
+## Why can’t I see Add additional receipt?
 
+**Add additional receipt** appears when your role and the report status allow you to add a supporting receipt. On web, hover over the receipt image to see the available controls. If you can view the expense, select **Expand** to open the receipt full screen.
 ## Can I crop or rotate an eReceipt?
 
-No. eReceipts cannot be cropped or rotated. The **Crop** button is available for uploaded or scanned image receipts only. The **Rotate** button is available for image receipts and PDF receipts on web or mobile web. PDF rotation is not available in the native mobile app.
+No. Expensify supports cropping and rotating uploaded or scanned receipt images, and rotating PDFs in a web browser.
 
 ## What should I do if my receipt upload fails?
 
-If the upload fails (for example, due to a lost network connection), you'll see the message "Receipt upload failed. Save the receipt, or delete the expense and lose it." with two options:
-
-- **Save receipt** — downloads the receipt image to your device so you don't lose it. You can then re-create the expense and attach the saved receipt.
-- **Delete expense** — removes the failed expense entirely. The receipt will be lost if you haven't saved it first.
-
-## Can I attach both the card and itemized restaurant receipts?
-Yes. Attach the **card receipt** as the primary receipt on the expense, then use **Add additional receipt** to attach the **itemized receipt** directly on the same expense.
+If you see “Receipt upload failed. Save the receipt, or delete the expense and lose it,” select **Save receipt** to download the image to your device. Then recreate the expense and attach the saved receipt. If you select **Delete expense** before saving the receipt, you’ll lose the file.
