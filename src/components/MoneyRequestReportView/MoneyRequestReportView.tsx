@@ -12,6 +12,7 @@ import useMarkOpenReportEndOnSkeleton from '@hooks/useMarkOpenReportEndOnSkeleto
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
+import useReportNewTransactions from '@hooks/useReportNewTransactions';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
@@ -137,6 +138,12 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
 
     const reportTransactions = useReportTransactionsCollection(reportID);
     const transactions = getAllNonDeletedTransactions(reportTransactions, reportActions, isOffline, true);
+    const newTransactions = useReportNewTransactions({
+        report,
+        reportTransactions: transactions,
+        allReportTransactions: reportTransactions,
+        hasOnceLoadedReportActions: reportLoadingState?.hasOnceLoadedReportActions,
+    });
 
     // When there are no pending delete transactions, which is most of the time, return the same transactions to keep the same reference and avoid extra work.
     const hasPendingDelete = transactions.some((transaction) => transaction.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
@@ -271,7 +278,10 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
                     <AgentZeroStatusProvider reportID={report.reportID}>
                         <View style={[styles.overflowHidden, styles.justifyContentEnd, styles.flex1]}>
                             {shouldDisplayMoneyRequestActionsList ? (
-                                <MoneyRequestReportActionsList onLayout={onLayout} />
+                                <MoneyRequestReportActionsList
+                                    onLayout={onLayout}
+                                    newTransactions={newTransactions}
+                                />
                             ) : (
                                 <>
                                     <ReportActionsList

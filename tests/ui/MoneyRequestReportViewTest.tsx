@@ -247,4 +247,38 @@ describe('MoneyRequestReportView', () => {
         expect(mockReportActionsListBody).not.toHaveBeenCalled();
         expect(mockUserTypingEventListener).not.toHaveBeenCalled();
     });
+
+    it('passes the table only the second expense as new when a one-expense report gains another and switches to the table', () => {
+        // Given a one-expense report, which shows the single-expense view instead of the table, with the real transaction and layout rules
+        jest.mocked(MoneyRequestReportUtils.getAllNonDeletedTransactions).mockRestore();
+        jest.mocked(MoneyRequestReportUtils.shouldDisplayReportTableView).mockRestore();
+        const expenseReport: OnyxTypes.Report = {...mockReport, type: CONST.REPORT.TYPE.EXPENSE};
+        const firstTransaction = {transactionID: 'first', reportID: REPORT_ID, amount: 100, currency: 'USD', created: '2024-01-01'} as OnyxTypes.Transaction;
+        const secondTransaction = {transactionID: 'second', reportID: REPORT_ID, amount: 200, currency: 'USD', created: '2024-01-02'} as OnyxTypes.Transaction;
+        const renderReportView = () => (
+            <MoneyRequestReportView
+                report={expenseReport}
+                reportIDFromRoute={REPORT_ID}
+                reportLoadingState={mockReportLoadingState}
+                shouldDisplayReportFooter={false}
+                backToRoute={undefined}
+                onLayout={jest.fn()}
+            />
+        );
+        mockUsePaginatedReportActions.mockReturnValue({...defaultPaginatedReportActionsResult, reportActions: mockReportActions});
+        mockUseReportTransactionsCollection.mockReturnValue({[`${ONYXKEYS.COLLECTION.TRANSACTION}first`]: firstTransaction});
+        const {rerender} = render(renderReportView());
+        expect(mockMoneyRequestReportActionsList).not.toHaveBeenCalled();
+
+        // When a second expense arrives, for example from another device, which switches the report to the table
+        mockUseReportTransactionsCollection.mockReturnValue({
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}first`]: firstTransaction,
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}second`]: secondTransaction,
+        });
+        rerender(renderReportView());
+
+        // Then the table gets the second expense as new, since this view stayed mounted and already knew the first one
+        const tableProps = mockMoneyRequestReportActionsList.mock.calls.at(-1)?.at(0);
+        expect(tableProps?.newTransactions.map((transaction) => transaction.transactionID)).toEqual(['second']);
+    });
 });

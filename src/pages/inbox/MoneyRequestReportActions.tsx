@@ -1,10 +1,12 @@
 /** Only money-request and invoice reports need transactions to select their actions layout. */
 import MoneyRequestReportActionsList from '@components/MoneyRequestReportView/MoneyRequestReportActionsList';
+import {getMoneyRequestReportTransactions} from '@components/MoneyRequestReportView/useMoneyRequestReportData';
 
 import {useIsReportLoadPending} from '@hooks/useInFlightRequests';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
+import useReportNewTransactions from '@hooks/useReportNewTransactions';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 
@@ -40,6 +42,14 @@ function MoneyRequestReportActions({report}: MoneyRequestReportActionsProps) {
     const {reportActions} = usePaginatedReportActions(report.reportID);
     const allReportTransactions = useReportTransactionsCollection(report.reportID);
     const reportTransactions = getAllNonDeletedTransactions(allReportTransactions, reportActions, isOffline, true);
+    // Built from the actions the table shows, which this layout check does not filter.
+    const {reportTransactions: tableTransactions} = getMoneyRequestReportTransactions(allReportTransactions, reportActions, isOffline);
+    const newTransactions = useReportNewTransactions({
+        report,
+        reportTransactions: tableTransactions,
+        allReportTransactions,
+        hasOnceLoadedReportActions: reportLoadingState.hasOnceLoadedReportActions,
+    });
     const shouldWaitForTransactions = shouldWaitForTransactionsUtil(report, reportTransactions, reportLoadingState, isReportLoadPending, isOffline);
 
     if (shouldWaitForTransactions) {
@@ -52,7 +62,7 @@ function MoneyRequestReportActions({report}: MoneyRequestReportActionsProps) {
     }
 
     if (shouldDisplayReportTableView(report, reportTransactions, shouldUseSingleExpenseTableView, reportActions)) {
-        return <MoneyRequestReportActionsList />;
+        return <MoneyRequestReportActionsList newTransactions={newTransactions} />;
     }
 
     return <ChatReportActions report={report} />;

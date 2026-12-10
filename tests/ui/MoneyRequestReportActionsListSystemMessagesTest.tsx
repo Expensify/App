@@ -151,7 +151,7 @@ function renderComponent() {
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
             <SearchContextProvider>
                 <ScreenWrapper testID="test">
-                    <MoneyRequestReportActionsList />
+                    <MoneyRequestReportActionsList newTransactions={[]} />
                 </ScreenWrapper>
             </SearchContextProvider>
         </ComposeProviders>,

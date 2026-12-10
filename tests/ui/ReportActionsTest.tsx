@@ -502,6 +502,22 @@ describe('ReportActions', () => {
         expect(mockReportActionsListBody).not.toHaveBeenCalled();
     });
 
+    it('passes the table only the second expense as new when a one-expense report gains another and switches to the table', () => {
+        // Given an expense report with one expense, which shows the chat fallback instead of the table
+        setupUseOnyx({report: {...mockReport, type: CONST.REPORT.TYPE.EXPENSE}});
+        setupTransactions(createTransactions(1));
+        const {rerender} = render(<ReportActions />);
+        expect(mockMoneyRequestList).not.toHaveBeenCalled();
+
+        // When a second expense arrives, for example from another device, which switches the report to the table
+        setupTransactions(createTransactions(2));
+        rerender(<ReportActions />);
+
+        // Then the table gets the second expense as new, since the parent stayed mounted and already knew the first one
+        const tableProps = mockMoneyRequestList.mock.calls.at(-1)?.at(0);
+        expect(tableProps?.newTransactions.map((transaction) => transaction.transactionID)).toEqual(['2']);
+    });
+
     it('changes reports on the same route without retaining the prior money layout', () => {
         // Given the mounted route currently displays a report with two expenses.
         setupUseOnyx({report: {...mockReport, type: CONST.REPORT.TYPE.EXPENSE}});
