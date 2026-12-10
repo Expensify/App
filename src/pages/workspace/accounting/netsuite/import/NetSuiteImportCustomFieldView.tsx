@@ -13,7 +13,7 @@ import {updateNetSuiteCustomLists, updateNetSuiteCustomSegments} from '@libs/act
 import {clearNetSuiteErrorField, clearNetSuitePendingField, removeNetSuiteCustomFieldByIndex} from '@libs/actions/Policy/Policy';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
-import {getNameFromNetSuiteCustomField, isNetSuiteCustomFieldPropertyEditable} from '@libs/NetSuiteUtils';
+import {getNameFromNetSuiteCustomField, getNetSuiteCustomFieldMappingLabel, isNetSuiteCustomFieldPropertyEditable} from '@libs/NetSuiteUtils';
 import {settingsPendingAction} from '@libs/PolicyUtils';
 
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
@@ -51,8 +51,6 @@ const ROW_SENTRY_LABELS = {
 };
 
 const CUSTOM_LIST_FIELDS = [INPUT_IDS.LIST_NAME, INPUT_IDS.TRANSACTION_FIELD_ID, INPUT_IDS.MAPPING];
-
-const IMPORT_TYPES = [CONST.INTEGRATION_ENTITY_MAP_TYPES.NETSUITE_DEFAULT, CONST.INTEGRATION_ENTITY_MAP_TYPES.TAG, CONST.INTEGRATION_ENTITY_MAP_TYPES.REPORT_FIELD];
 
 function NetSuiteImportCustomFieldView({
     policy,
@@ -98,13 +96,6 @@ function NetSuiteImportCustomFieldView({
             );
         }
         Navigation.goBack(ROUTES.POLICY_ACCOUNTING_NETSUITE_IMPORT_CUSTOM_FIELD_MAPPING.getRoute(policyID, importCustomField));
-    };
-
-    const getMappingLabel = (mapping: string) => {
-        const upperCaseMapping = mapping.toUpperCase();
-        const importType = IMPORT_TYPES.find((type) => type === upperCaseMapping);
-        // A mapping with no import type label is shown as saved
-        return importType ? translate(`workspace.netsuite.import.importTypes.${importType}.label`) : mapping;
     };
 
     const renderField = (record: NetSuiteCustomList | NetSuiteCustomSegment, fieldName: keyof typeof ROW_SENTRY_LABELS, name: string, value: string) => {
@@ -161,7 +152,7 @@ function NetSuiteImportCustomFieldView({
                                 customSegment,
                                 fieldName,
                                 translate(`workspace.netsuite.import.importCustomFields.customSegments.fields.${fieldName}`),
-                                fieldName === INPUT_IDS.MAPPING ? getMappingLabel(customSegment.mapping) : customSegment[fieldName],
+                                fieldName === INPUT_IDS.MAPPING ? getNetSuiteCustomFieldMappingLabel(customSegment.mapping, translate) : customSegment[fieldName],
                             ),
                         )}
                     {!!customList &&
@@ -170,7 +161,7 @@ function NetSuiteImportCustomFieldView({
                                 customList,
                                 fieldName,
                                 translate(`workspace.netsuite.import.importCustomFields.customLists.fields.${fieldName}`),
-                                fieldName === INPUT_IDS.MAPPING ? getMappingLabel(customList.mapping) : customList[fieldName],
+                                fieldName === INPUT_IDS.MAPPING ? getNetSuiteCustomFieldMappingLabel(customList.mapping, translate) : customList[fieldName],
                             ),
                         )}
                     <MenuItemAction
