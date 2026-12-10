@@ -98,8 +98,8 @@ function VerticalBarActionItems({createButtonRef, onCreateButtonPress}: Vertical
         // The buttons bring their own glass. When a screen over the tabs opens or closes, UIKit morphs the bar's items
         // with their glass only if one of them has glass UIKit draws. Otherwise it fades them, and the buttons' own glass
         // shows only once the fade ends, over bare icons. So UIKit draws its glass behind the create button while the
-        // tabs are covered or moving. Once they settle on top it goes: it would darken the button's edge and react to a
-        // press under the create menu.
+        // tabs are covered or moving. Once the tabs settle on top, UIKit's glass is hidden again. Otherwise it would darken
+        // the button's edge and bulge when a press on the open create menu lands over the button.
         const createItem: NativeStackHeaderItem = {
             type: 'custom',
             element: (
