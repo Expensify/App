@@ -9452,6 +9452,7 @@ Exija dados de despesas como recibos e descrições, defina limites e padrões e
         },
         payAndDowngrade: {
             title: 'Pagar e rebaixar',
+            payAndCloseAccount: 'Pagar e encerrar conta',
             headline: 'Seu pagamento final',
             description1: (formattedAmount: string) => `Sua fatura final desta assinatura será de <strong>${formattedAmount}</strong>`,
             description2: (date: string) => `Veja o seu detalhamento abaixo para ${date}:`,

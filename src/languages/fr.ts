@@ -9541,6 +9541,7 @@ Rendez obligatoires des informations de dépense comme les reçus et les descrip
         },
         payAndDowngrade: {
             title: 'Payer et rétrograder',
+            payAndCloseAccount: 'Payer et fermer le compte',
             headline: 'Votre dernier paiement',
             description1: (formattedAmount: string) => `Votre facture finale pour cet abonnement sera de <strong>${formattedAmount}</strong>`,
             description2: (date: string) => `Voici la répartition pour le ${date} :`,

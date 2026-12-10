@@ -10470,6 +10470,7 @@ const translations = {
         },
         payAndDowngrade: {
             title: 'Pay & downgrade',
+            payAndCloseAccount: 'Pay & close account',
             headline: 'Your final payment',
             description1: (formattedAmount: string) => `Your final bill for this subscription will be <strong>${formattedAmount}</strong>`,
             description2: (date: string) => `See your breakdown below for ${date}:`,

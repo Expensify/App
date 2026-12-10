@@ -9327,6 +9327,7 @@ ${reportName}`,
         },
         payAndDowngrade: {
             title: '支払いとダウングレード',
+            payAndCloseAccount: '支払ってアカウントを閉じる',
             headline: '最終の支払い',
             description1: (formattedAmount: string) => `このサブスクリプションの最終請求額は<strong>${formattedAmount}</strong>です`,
             description2: (date: string) => `${date} の内訳は以下のとおりです：`,

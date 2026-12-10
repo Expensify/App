@@ -11,13 +11,16 @@ import TextInput from '@components/TextInput';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePayAndDowngrade from '@hooks/usePayAndDowngrade';
 import useRuleBotGuardModal from '@hooks/useRuleBotGuardModal';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearDraftValues, setDraftValues} from '@libs/actions/FormActions';
+import {calculateBillNewDot} from '@libs/actions/Policy/Policy';
 import {getRuleBotEnforcedPolicy} from '@libs/AgentRulesUtils';
 import {formatE164PhoneNumber, getPhoneNumberWithoutSpecialChars, sanitizePhoneOrEmail} from '@libs/LoginUtils';
 import Navigation from '@libs/Navigation/Navigation';
+import {getOwnedPaidPolicies} from '@libs/PolicyUtils';
 import {getFieldRequiredErrors} from '@libs/ValidationUtils';
 
 import variables from '@styles/variables';
@@ -27,22 +30,38 @@ import {clearError} from '@userActions/CloseAccount';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import {canDowngradeSelector} from '@src/selectors/Account';
 import INPUT_IDS from '@src/types/form/CloseAccountForm';
+import type {Policy} from '@src/types/onyx';
+
+import type {OnyxCollection} from 'react-native-onyx';
 
 import {Str} from 'expensify-common';
 import React, {useEffect} from 'react';
 import {View} from 'react-native';
 
+/**
+ * Closing the account deletes every workspace the user owns, and the last paid one can't be deleted until its final bill is paid.
+ * That bill can only be paid (deleting the workspace) while it's the only paid workspace left, archived ones included.
+ */
+function shouldCalculateBillBeforeClosingAccount(canDowngrade: boolean | undefined, accountID: number | undefined, policies: OnyxCollection<Policy>) {
+    return !!canDowngrade && getOwnedPaidPolicies(policies, accountID).length === 1;
+}
+
 function CloseAccountPage() {
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [countryCode = CONST.DEFAULT_COUNTRY_CODE] = useOnyx(ONYXKEYS.COUNTRY_CODE);
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
+    const [canDowngrade] = useOnyx(ONYXKEYS.ACCOUNT, {selector: canDowngradeSelector});
 
     // The account being closed can be a workspace's RuleBot agent. Closing it would leave the workspace's Agent rules without an enforcer, so it stays open until those rules are removed.
     const ruleBotEnforcedPolicy = getRuleBotEnforcedPolicy(session?.accountID, policies);
 
     const styles = useThemeStyles();
     const {translate, formatPhoneNumber} = useLocalize();
+
+    const navigateToValidateCodePage = () => Navigation.navigate(ROUTES.SETTINGS_CLOSE_ACCOUNT_CONFIRM_VALIDATE_CODE);
+    const {setIsDeletingPaidWorkspace, isLoadingBill} = usePayAndDowngrade(navigateToValidateCodePage);
 
     const {showConfirmModal} = useConfirmModal();
     const showRuleBotGuardModal = useRuleBotGuardModal();
@@ -83,7 +102,12 @@ function CloseAccountPage() {
                 reasonForLeaving: values.reasonForLeaving,
                 phoneOrEmail: values.phoneOrEmail,
             }).then(() => {
-                Navigation.navigate(ROUTES.SETTINGS_CLOSE_ACCOUNT_CONFIRM_VALIDATE_CODE);
+                if (shouldCalculateBillBeforeClosingAccount(canDowngrade, session?.accountID, policies)) {
+                    setIsDeletingPaidWorkspace(true);
+                    calculateBillNewDot();
+                    return;
+                }
+                navigateToValidateCodePage();
             });
         });
     };
@@ -136,6 +160,7 @@ function CloseAccountPage() {
                     // is dismissed or blocked; the loading state belongs to the validateCode page that sends the
                     // CloseAccount request.
                     shouldShowLoadingImmediatelyOnPress={false}
+                    isLoading={isLoadingBill}
                 >
                     <View
                         fsClass={CONST.FULLSTORY.CLASS.UNMASK}
@@ -175,4 +200,5 @@ function CloseAccountPage() {
     );
 }
 
+export {shouldCalculateBillBeforeClosingAccount};
 export default CloseAccountPage;

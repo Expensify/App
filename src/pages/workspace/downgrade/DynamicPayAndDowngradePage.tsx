@@ -20,7 +20,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import CONST from '@src/CONST';
 import {clearBillingReceiptDetailsErrors, payAndDowngrade} from '@src/libs/actions/Policy/Policy';
 import ONYXKEYS from '@src/ONYXKEYS';
-import {DYNAMIC_ROUTES} from '@src/ROUTES';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import React, {useEffect} from 'react';
@@ -35,8 +35,11 @@ type BillingItem = {
 function DynamicPayAndDowngradePage() {
     const styles = useThemeStyles();
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.WORKSPACE_PAY_AND_DOWNGRADE.path);
+    // Closing the account opens this page to pay the final bill first, so it continues to the validate code step after paying instead of closing the page
+    const isClosingAccount = backPath === ROUTES.SETTINGS_CLOSE;
 
     const {translate} = useLocalize();
+    const title = translate(isClosingAccount ? 'workspace.payAndDowngrade.payAndCloseAccount' : 'workspace.payAndDowngrade.title');
 
     const [billingDetails] = useOnyx(ONYXKEYS.BILLING_RECEIPT_DETAILS);
     const prevIsLoading = usePrevious(billingDetails?.isLoading);
@@ -66,8 +69,12 @@ function DynamicPayAndDowngradePage() {
         if (billingDetails?.isLoading || !prevIsLoading || billingDetails?.errors) {
             return;
         }
+        if (isClosingAccount) {
+            Navigation.navigate(ROUTES.SETTINGS_CLOSE_ACCOUNT_CONFIRM_VALIDATE_CODE);
+            return;
+        }
         Navigation.dismissModal();
-    }, [billingDetails?.isLoading, prevIsLoading, billingDetails?.errors]);
+    }, [billingDetails?.isLoading, prevIsLoading, billingDetails?.errors, isClosingAccount]);
 
     useEffect(() => {
         clearBillingReceiptDetailsErrors();
@@ -81,7 +88,7 @@ function DynamicPayAndDowngradePage() {
         >
             <FullPageNotFoundView shouldShow={isEmptyObject(billingDetails)}>
                 <HeaderWithBackButtonAndTitle
-                    title={translate('workspace.payAndDowngrade.title')}
+                    title={title}
                     onBackButtonPress={() => Navigation.goBack(backPath)}
                 />
                 <FullPageOfflineBlockingView>
@@ -122,7 +129,7 @@ function DynamicPayAndDowngradePage() {
                             isLoading={billingDetails?.isLoading}
                         >
                             <Button.KeyboardShortcut />
-                            <Button.Text>{translate('workspace.payAndDowngrade.title')}</Button.Text>
+                            <Button.Text>{title}</Button.Text>
                         </Button>
                     </FixedFooter>
                 </FullPageOfflineBlockingView>
