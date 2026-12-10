@@ -62,6 +62,8 @@ function DynamicFormFlow({
     onRefreshRequirements,
     isSubmitting,
     submitError,
+    submitFieldError,
+    fieldHint,
     isSavingPages,
     isRefreshingRequirements,
     refreshError,
@@ -418,6 +420,8 @@ function DynamicFormFlow({
                     confirmationSubtitle={confirmationSubtitle}
                     isSubmitting={isSubmitting}
                     submitError={submitError}
+                    submitFieldError={submitFieldError}
+                    fieldHint={fieldHint}
                     isSavingPages={isSavingPages}
                     isRefreshingRequirements={isRefreshingRequirements}
                     refreshError={refreshError}

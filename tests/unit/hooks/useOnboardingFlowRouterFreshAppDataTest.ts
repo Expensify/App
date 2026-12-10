@@ -2,6 +2,8 @@ import {renderHook} from '@testing-library/react-native';
 
 import useOnboardingFlowRouter from '@hooks/useOnboardingFlow';
 
+import {setAccountMergeHandlingOnboardingExit} from '@userActions/Welcome/OnboardingFlow';
+
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
@@ -109,6 +111,8 @@ describe('useOnboardingFlowRouter', () => {
         mockActiveRoute = '';
         mockFocusedRootRouteName = NAVIGATORS.REPORTS_SPLIT_NAVIGATOR;
         mockWasCompletedByThisClient = false;
+        // The merge flag is real module state, so reset it here in case a test fails before clearing it.
+        setAccountMergeHandlingOnboardingExit(false);
     });
 
     it('does not start onboarding from cached data before this page load has received app data', async () => {
@@ -152,6 +156,24 @@ describe('useOnboardingFlowRouter', () => {
         // Then the flow closes the same way a finished onboarding does, so it leaves the back stack and Escape closes other modals again
         expect(mockDismissOnboardingModal).toHaveBeenCalledTimes(1);
         expect(mockSetDisableDismissOnEscape).toHaveBeenCalledWith(false);
+        expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    it('leaves closing onboarding to a pending work email merge', async () => {
+        // Given onboarding is open on the work email code screen and a merge into an existing work account is pending
+        mockFocusedRootRouteName = NAVIGATORS.ONBOARDING_MODAL_NAVIGATOR;
+        mockActiveRoute = ROUTES.ONBOARDING_WORK_EMAIL_VALIDATION.route;
+        await seedOnyx({hasCompletedGuidedSetupFlow: false, hasFreshAppData: true});
+        setAccountMergeHandlingOnboardingExit(true);
+        renderHook(() => useOnboardingFlowRouter());
+        await waitForBatchedUpdatesWithAct();
+
+        // When the work account's data arrives already onboarded
+        await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the router leaves onboarding open, so the merge screen can still finish its own exit, such as the Classic handoff
+        expect(mockDismissOnboardingModal).not.toHaveBeenCalled();
         expect(mockNavigate).not.toHaveBeenCalled();
     });
 
