@@ -4233,6 +4233,64 @@ describe('SearchUIUtils', () => {
             expect(feedNameByCardID.get(workspaceFeedCardID)).not.toBe('Deleted feed');
         });
 
+        it('should name an Expensify Card group by the title an admin gave the card', () => {
+            const loadedCardID = 80808080;
+            const unloadedCardID = 80808081;
+            const untitledCardID = 80808082;
+            const travelCardID = 90909090;
+            const cardholderAccountID = 12345;
+            const expensifyCardGroup = {accountID: cardholderAccountID, bank: CONST.EXPENSIFY_CARD.BANK, count: 1, currency: 'USD', total: 10};
+
+            // Given renamed Expensify Cards with and without the card loaded, a card with no title, which Search names after
+            // the bank, and a travel card with a title
+            const data: OnyxTypes.SearchResults['data'] = {
+                personalDetailsList: {[cardholderAccountID]: {accountID: cardholderAccountID, displayName: 'Alexandra Woodward'}},
+                [`${CONST.SEARCH.GROUP_PREFIX}${loadedCardID}` as const]: {...expensifyCardGroup, cardID: loadedCardID, cardName: 'Old name', lastFourPAN: '8782'},
+                [`${CONST.SEARCH.GROUP_PREFIX}${unloadedCardID}` as const]: {...expensifyCardGroup, cardID: unloadedCardID, cardName: 'Virtual - BK', lastFourPAN: '2324'},
+                [`${CONST.SEARCH.GROUP_PREFIX}${untitledCardID}` as const]: {...expensifyCardGroup, cardID: untitledCardID, cardName: CONST.EXPENSIFY_CARD.BANK, lastFourPAN: '6877'},
+                [`${CONST.SEARCH.GROUP_PREFIX}${travelCardID}` as const]: {
+                    ...expensifyCardGroup,
+                    cardID: travelCardID,
+                    cardName: 'Travel billing',
+                    lastFourPAN: '1234',
+                    feedCountry: CONST.TRAVEL.PROGRAM_TRAVEL_US,
+                },
+            };
+            const cardList = createMock<OnyxTypes.CardList>({
+                [loadedCardID]: {cardID: loadedCardID, bank: CONST.EXPENSIFY_CARD.BANK, nameValuePairs: {cardTitle: 'Virtual - AW'}},
+                [travelCardID]: {cardID: travelCardID, bank: CONST.EXPENSIFY_CARD.BANK, nameValuePairs: {cardTitle: 'Trips', feedCountry: CONST.TRAVEL.PROGRAM_TRAVEL_US}},
+            });
+
+            // When the expenses are grouped by card
+            const [sections] = getSectionsByType(
+                SearchUIUtils.getSections({
+                    dateFnsLocale: undefined,
+                    type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                    data,
+                    currentAccountID: cardholderAccountID,
+                    currentUserEmail: '',
+                    translate: translateLocal,
+                    formatPhoneNumber,
+                    bankAccountList: {},
+                    approvalRulesByPolicyID: undefined,
+                    groupBy: CONST.SEARCH.GROUP_BY.CARD,
+                    cardList,
+                    conciergeReportID: undefined,
+                    convertToDisplayString,
+                    reportAttributesDerivedValue: undefined,
+                }),
+                (item): item is TransactionCardGroupListItemType => SearchUIUtils.isTransactionGroupListItemType(item) && 'cardID' in item,
+            );
+            const cardNameByCardID = new Map(sections.map((section) => [section.cardID, section.formattedCardName]));
+
+            // Then a loaded card shows its title from the card list, as its card details page does, an unloaded card shows the
+            // title Search sent, a card with no title keeps the cardholder name, and the travel card does not use its title
+            expect(cardNameByCardID.get(loadedCardID)).toBe('Virtual - AW • 8782');
+            expect(cardNameByCardID.get(unloadedCardID)).toBe('Virtual - BK • 2324');
+            expect(cardNameByCardID.get(untitledCardID)).toBe("Alexandra Woodward's card • 6877");
+            expect(cardNameByCardID.get(travelCardID)).not.toContain('Trips');
+        });
+
         it('should return getWithdrawalIDSections result when type is EXPENSE and groupBy is withdrawal-id', () => {
             expect(
                 SearchUIUtils.getSections({
