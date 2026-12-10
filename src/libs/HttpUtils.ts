@@ -7,6 +7,7 @@ import type Response from '@src/types/onyx/Response';
 
 import type {fetch as nitroFetch} from 'react-native-nitro-fetch';
 import type {OnyxKey} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
 import Onyx from 'react-native-onyx';
 
@@ -18,6 +19,7 @@ import {getCommandURL} from './ApiUtils';
 import HttpsError from './Errors/HttpsError';
 import getJWTAuthorizationHeader from './Network/getJWTAuthorizationHeader';
 import {setLoadTestParameters} from './Network/LoadTestState';
+import {hasOwnKey} from './ObjectUtils';
 import preparePrefetchRequest from './Prefetch/preparePrefetchRequest';
 import registerPrefetchOnAppStart from './Prefetch/registerPrefetchOnAppStart';
 import prepareRequestPayload from './prepareRequestPayload';
@@ -52,7 +54,7 @@ Onyx.connectWithoutView({
 });
 
 // We use the AbortController API to terminate pending request in `cancelPendingRequests`
-const abortControllerMap = new Map<string, AbortController>();
+const abortControllerMap = new Map<AbortCommand, AbortController>();
 abortControllerMap.set(ABORT_COMMANDS.All, new AbortController());
 abortControllerMap.set(ABORT_COMMANDS.SearchForReports, new AbortController());
 abortControllerMap.set(ABORT_COMMANDS.SearchForUsers, new AbortController());
@@ -233,13 +235,14 @@ function attemptRequest<TKey extends OnyxKey>(
 
             if (!response.ok) {
                 // Expensify site is down or there was an internal server error, or something temporary like a Bad Gateway, or unknown error occurred
-                const serviceInterruptedStatuses: number[] = [
+                const serviceInterruptedStatuses: Array<ValueOf<typeof CONST.HTTP_STATUS>> = [
                     CONST.HTTP_STATUS.INTERNAL_SERVER_ERROR,
                     CONST.HTTP_STATUS.BAD_GATEWAY,
                     CONST.HTTP_STATUS.GATEWAY_TIMEOUT,
                     CONST.HTTP_STATUS.UNKNOWN_ERROR,
                 ];
-                if (serviceInterruptedStatuses.indexOf(response.status) > -1) {
+                const responseStatus = response.status;
+                if (serviceInterruptedStatuses.some((status) => status === responseStatus)) {
                     throw new HttpsError({
                         message: CONST.ERROR.EXPENSIFY_SERVICE_INTERRUPTED,
                         status: response.status.toString(),
@@ -355,7 +358,7 @@ function xhr<TKey extends OnyxKey>(
 ): Promise<Response<TKey>> {
     return prepareRequestPayload(command, data, initiatedOffline).then((formData) => {
         const url = getCommandURL({shouldUseSecure, command});
-        const abortSignalController = data.canCancel ? (abortControllerMap.get(command) ?? abortControllerMap.get(ABORT_COMMANDS.All)) : undefined;
+        const abortSignalController = data.canCancel ? ((hasOwnKey(ABORT_COMMANDS, command) ? abortControllerMap.get(command) : undefined) ?? abortControllerMap.get(ABORT_COMMANDS.All)) : undefined;
 
         // The header carries the same token as the authToken parameter, which callers can override (e.g. for LogOut or 2FA)
         return processHTTPRequest(url, type, formData, abortSignalController?.signal, false, getJWTAuthorizationHeader(url, data.authToken));

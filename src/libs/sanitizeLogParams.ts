@@ -67,13 +67,13 @@ function sanitizeLogRecord(params: Record<string, unknown>, depth = 0, parentCom
     return sanitized;
 }
 
-function sanitizeLogParams(params: unknown, depth = 0, parentCommand?: string): unknown {
+function sanitizeLogParams<T>(params: T, depth = 0, parentCommand?: string): T | Record<string, unknown> | unknown[] {
     if (depth > 5) {
         return params;
     }
 
     if (Array.isArray(params)) {
-        return params.map((item) => sanitizeLogParams(item, depth + 1, parentCommand));
+        return params.map((item: unknown) => sanitizeLogParams(item, depth + 1, parentCommand));
     }
 
     if (!isRecord(params)) {

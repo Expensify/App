@@ -64,6 +64,7 @@ import {CARD_FEED_COLORS, GENERIC_CARD_COLORS} from './CardArtworkColors';
 import containsHtmlTag from './containsHtmlTag';
 import DateUtils from './DateUtils';
 import {getLatestError} from './ErrorUtils';
+import {hasOwnKey} from './ObjectUtils';
 import {areAddressAndPersonalDetailsMissing, arePersonalDetailsMissing, temporaryGetDisplayNameOrDefault} from './PersonalDetailsUtils';
 import {hasInProgressVBBA} from './ReimbursementAccountUtils';
 import StringUtils from './StringUtils';
@@ -977,8 +978,7 @@ function feedHasCards(feedName: string, domainID: number, feedKeysWithCards: Fee
  * - Gray zone feeds (everything else): shown only if they have assigned cards
  */
 function getOriginalCompanyFeeds(cardFeeds: OnyxEntry<CardFeeds>, feedKeysWithCards?: FeedKeysWithAssignedCards, domainID?: number): CompanyFeeds {
-    // Looked up below with the plain string keys of companyCards
-    const oAuthAccountDetails: Record<string, unknown> | undefined = cardFeeds?.settings?.oAuthAccountDetails;
+    const oAuthAccountDetails = cardFeeds?.settings?.oAuthAccountDetails;
     const resolvedDomainID = domainID ?? CONST.DEFAULT_NUMBER_ID;
     return Object.fromEntries(
         Object.entries(cardFeeds?.settings?.companyCards ?? {}).filter(([key, value]) => {
@@ -995,7 +995,7 @@ function getOriginalCompanyFeeds(cardFeeds: OnyxEntry<CardFeeds>, feedKeysWithCa
             }
 
             // A direct feed is stale if it has no oAuthAccountDetails AND no assigned cards.
-            if (isDirectFeed(key) && !oAuthAccountDetails?.[key] && !feedHasCards(key, resolvedDomainID, feedKeysWithCards)) {
+            if (isDirectFeed(key) && !(oAuthAccountDetails && hasOwnKey(oAuthAccountDetails, key) && oAuthAccountDetails[key]) && !feedHasCards(key, resolvedDomainID, feedKeysWithCards)) {
                 return false;
             }
 

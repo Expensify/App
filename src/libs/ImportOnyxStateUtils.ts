@@ -27,30 +27,31 @@ const keysToOmit = [
     ...Object.values(ONYXKEYS.DERIVED),
 ];
 
-function transformNumericKeysToArray(data: unknown): unknown {
+function transformNumericKeysToArray<T>(data: T): T | Record<string, unknown> | unknown[] {
     const dataCopy = cloneDeep(data);
     if (!isRecord(dataCopy)) {
-        return Array.isArray(dataCopy) ? dataCopy.map(transformNumericKeysToArray) : dataCopy;
+        return Array.isArray(dataCopy) ? dataCopy.map((item: unknown) => transformNumericKeysToArray(item)) : dataCopy;
     }
 
-    const keys = Object.keys(dataCopy);
+    const record: Record<string, unknown> = dataCopy;
+    const keys = Object.keys(record);
 
     if (keys.length === 0) {
-        return dataCopy;
+        return record;
     }
     const allKeysAreNumeric = keys.every((key) => !Number.isNaN(Number(key)));
     const keysAreSequential = keys.every((key, index) => parseInt(key, 10) === index);
     if (allKeysAreNumeric && keysAreSequential) {
-        return keys.map((key) => transformNumericKeysToArray(dataCopy[key]));
+        return keys.map((key) => transformNumericKeysToArray(record[key]));
     }
 
-    for (const key in dataCopy) {
-        if (key in dataCopy) {
-            dataCopy[key] = transformNumericKeysToArray(dataCopy[key]);
+    for (const key in record) {
+        if (key in record) {
+            record[key] = transformNumericKeysToArray(record[key]);
         }
     }
 
-    return dataCopy;
+    return record;
 }
 
 function cleanAndTransformState(state: string): OnyxState {
