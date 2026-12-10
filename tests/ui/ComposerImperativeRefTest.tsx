@@ -1,6 +1,8 @@
 /** Executes Composer platform refs, animated clearing and focus-command consumers. */
 import {act, render, renderHook, waitFor} from '@testing-library/react-native';
 
+import * as Emojis from '@assets/emojis';
+
 import type * as ImplementationModule from '@components/Composer/implementation/index';
 import type * as ImplementationNativeModule from '@components/Composer/implementation/index.native';
 import NativeComposer from '@components/Composer/implementation/index.native';
@@ -16,6 +18,7 @@ import {composerFocusKeepFocusOn} from '@libs/actions/InputFocus/index.web';
 import {getBrowser, isMobileChrome} from '@libs/Browser';
 import type * as ComponentUtilsModule from '@libs/ComponentUtils/index';
 import type * as ComponentUtilsNativeModule from '@libs/ComponentUtils/index.native';
+import emojiTrieForLocale from '@libs/EmojiTrie';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import preventFirstResponder from '@libs/preventTextInputFocusOnFirstResponderOnce/index.ios';
 import ReportActionComposeFocusManager from '@libs/ReportActionComposeFocusManager';
@@ -276,6 +279,49 @@ describe('Composer imperative refs', () => {
         document.body.replaceChildren();
         ReportActionComposeFocusManager.composerRef.current = null;
         ReportActionComposeFocusManager.sidePanelComposerRef.current = null;
+    });
+
+    it.each([false, true])('waits for the first shortcode conversion and keeps loaded input synchronous (native=%s)', async (isNative) => {
+        // Given the first input arrives before emoji data is available on web or native.
+        Emojis.localeEmojis.en = undefined;
+        emojiTrieForLocale.en = undefined;
+        mockShouldUseNativeComposer = isNative;
+        mockMarkdownInput = isNative ? createMock<ComponentRef<typeof TextInput>>({isFocused: () => false}) : webMarkdownInput();
+        const ref = React.createRef<ComposerWithSuggestionsRef>();
+        const props = forwardingProps(ref);
+        render(<ComposerWithSuggestions {...props} />, {createNodeMock: () => mockMarkdownInput});
+        const gate = Promise.withResolvers<void>();
+        const importLocale = Emojis.importEmojiLocale;
+        jest.spyOn(Emojis, 'importEmojiLocale').mockImplementation((locale) => gate.promise.then(() => importLocale(locale)));
+
+        // When a shortcode is pasted, its draft update waits for the import.
+        act(() => markdownProps().onChangeText?.('Hello :smile: end'));
+        expect(props.onValueChange).not.toHaveBeenCalled();
+        await act(async () => gate.resolve());
+
+        // Then it converts on the first attempt and subsequent inputs need no asynchronous wait.
+        expect(ref.current?.getCurrentText()).toBe('Hello 😄 end');
+        act(() => markdownProps().onChangeText?.('Next :tada: end'));
+        expect(ref.current?.getCurrentText()).toBe('Next 🎉 end');
+    });
+
+    it('does not delay ordinary input for emoji data', async () => {
+        // Given ordinary typing does not need the emoji trie.
+        Emojis.localeEmojis.en = undefined;
+        emojiTrieForLocale.en = undefined;
+        webMarkdownInput();
+        const ref = React.createRef<ComposerWithSuggestionsRef>();
+        render(<ComposerWithSuggestions {...forwardingProps(ref)} />, {createNodeMock: () => mockMarkdownInput});
+        const gate = Promise.withResolvers<void>();
+        const importLocale = Emojis.importEmojiLocale;
+        jest.spyOn(Emojis, 'importEmojiLocale').mockImplementation((locale) => gate.promise.then(() => importLocale(locale)));
+
+        // When the user types while the normal background locale import is still pending.
+        act(() => markdownProps().onChangeText?.('Hello world'));
+
+        // Then the text is already committed without waiting for emoji data.
+        expect(ref.current?.getCurrentText()).toBe('Hello world');
+        await act(async () => gate.resolve());
     });
 
     it('observes the installed live-markdown div with value omitted before parsing', () => {

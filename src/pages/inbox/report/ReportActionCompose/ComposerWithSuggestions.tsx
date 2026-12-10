@@ -24,6 +24,7 @@ import canFocusInputOnScreenFocus from '@libs/canFocusInputOnScreenFocus';
 import {forceClearInput} from '@libs/ComponentUtils';
 import {canSkipTriggerHotkeys, findCommonSuffixLength, insertText, insertWhiteSpaceAtIndex} from '@libs/ComposerUtils';
 import convertToLTRForComposer from '@libs/convertToLTRForComposer';
+import {ensureEmojiDataLoaded} from '@libs/EmojiTrie';
 import {containsOnlyEmojis, extractEmojis, getAddedEmojis, getTextVSCursorOffset, insertTextVSBetweenDigitAndEmoji, replaceAndExtractEmojis} from '@libs/EmojiUtils';
 import focusComposerWithDelay from '@libs/focusComposerWithDelay';
 import type {Selection} from '@libs/focusComposerWithDelay/types';
@@ -647,6 +648,15 @@ function ComposerWithSuggestions({
         // Upon text change, we can reset the height to allow flex layout to adjust the height.
         clearComposerHeight();
 
+        const loading = commentValue.match(CONST.REGEX.EMOJI_NAME) ? ensureEmojiDataLoaded(preferredLocale) : undefined;
+        if (loading) {
+            loading.then(() => updateCommentAndSelection(commentValue));
+            return;
+        }
+        updateCommentAndSelection(commentValue);
+    };
+
+    function updateCommentAndSelection(commentValue: string) {
         updateComment(commentValue, true);
 
         if (!syncSelectionWithOnChangeTextRef.current) {
@@ -656,7 +666,7 @@ function ComposerWithSuggestions({
         const positionSnapshot = syncSelectionWithOnChangeTextRef.current.position;
         syncSelectionWithOnChangeTextRef.current = null;
         ReportActionComposeUtils.updateNativeSelectionValue(composerRef, positionSnapshot, positionSnapshot);
-    };
+    }
 
     const onSelectionChange = (e: CustomSelectionChangeEvent) => {
         const newSelection = {...e.nativeEvent.selection};
