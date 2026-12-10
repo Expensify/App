@@ -13502,14 +13502,11 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         },
     },
     productMarketingWindow: {
-        member: {
-            heading: 'Kilometrówka na autopilocie',
-            body: 'Przejdź od razu do częstych tras i popraw lokalizację przystanku bez zaczynania od nowa.',
+        insights: {
+            heading: 'Wgląd: Twoje wydatki, wyjaśnione.',
+            body: 'Zobacz, dokąd trafiają twoje pieniądze, co spowalnia zamknięcie miesiąca i jakie liczby za tym stoją — wszystko jednym kliknięciem.',
         },
-        admin: {
-            heading: 'Kilometrówka obsługiwana automatycznie',
-            body: 'Stawki za kilometr, które same się aktualizują, oraz pełna kontrola nad tym, jak rejestrowane są przejazdy.',
-        },
+        tryItOut: 'Wypróbuj to',
     },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>Rozpocznij <strong>tutaj!</strong></tooltip>',
