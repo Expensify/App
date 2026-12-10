@@ -19,7 +19,6 @@ import useUpdateTransactionDescription from '@hooks/useUpdateTransactionDescript
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import {getInlineDescriptionErrorMessage} from '@libs/isValidMoneyRequestDescription';
 import Parser from '@libs/Parser';
-import StringUtils from '@libs/StringUtils';
 import {getDescription} from '@libs/TransactionUtils';
 
 import variables from '@styles/variables';
@@ -33,16 +32,12 @@ import type {OnyxEntry} from 'react-native-onyx';
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
+import getTextToSave from './getTextToSave';
 import useCenterFocusedField from './useCenterFocusedField';
 import useInlineEditDiscardPrompt from './useInlineEditDiscardPrompt';
 
 /** Lines of the description the field shows before it scrolls, so a long description doesn't push the rest of the expense out of view */
 const MAX_VISIBLE_LINES = 4;
-
-/** The description page saves the value after its form strips invisible characters and trims it. */
-function getNewDescription(typedDescription: string) {
-    return StringUtils.removeInvisibleCharacters(typedDescription).trim();
-}
 
 type DescriptionInputFieldProps = {
     /** Expense whose description is edited */
@@ -82,7 +77,7 @@ function DescriptionInputField({transaction, updateParams, isReportInGroupPolicy
     const {inputValue, setInputValue, isEdited, startEditing, finishEditing} = useMirroredInputValue(savedDescription, () => setInputError(''));
     const inputRef = useRef<BaseTextInputRef>(null);
     const {shouldKeepEditOnBlur} = useInlineEditDiscardPrompt({
-        hasUnsavedEdit: isEdited && getNewDescription(inputValue) !== savedDescription,
+        hasUnsavedEdit: isEdited && getTextToSave(inputValue) !== savedDescription,
         discardEdit: () => {
             finishEditing();
             setInputValue(savedDescription);
@@ -112,7 +107,7 @@ function DescriptionInputField({transaction, updateParams, isReportInGroupPolicy
             setIsEditing(false);
             return;
         }
-        const newDescription = getNewDescription(typedDescription);
+        const newDescription = getTextToSave(typedDescription);
         const descriptionError = getInlineDescriptionErrorMessage(translate, newDescription);
         if (descriptionError) {
             setInputError(descriptionError);

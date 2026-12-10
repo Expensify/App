@@ -13,7 +13,6 @@ import useUpdateTransactionMerchant from '@hooks/useUpdateTransactionMerchant';
 
 import {isMerchantRequired} from '@libs/MoneyRequestUtils';
 import {getTransactionDetails} from '@libs/ReportUtils';
-import StringUtils from '@libs/StringUtils';
 import {getInlineMerchantErrorMessage, isInvalidMerchantValue} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
@@ -26,13 +25,9 @@ import type {OnyxEntry} from 'react-native-onyx';
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
+import getTextToSave from './getTextToSave';
 import useCenterFocusedField from './useCenterFocusedField';
 import useInlineEditDiscardPrompt from './useInlineEditDiscardPrompt';
-
-/** The merchant page saves the value after its form strips invisible characters, and then trims it. */
-function getNewMerchant(typedMerchant: string) {
-    return StringUtils.removeInvisibleCharacters(typedMerchant).trim();
-}
 
 type MerchantInputFieldProps = {
     /** Expense whose merchant is edited */
@@ -61,7 +56,7 @@ function MerchantInputField({transaction, updateParams, errorText = '', children
     const inputRef = useRef<BaseTextInputRef>(null);
 
     const {shouldKeepEditOnBlur} = useInlineEditDiscardPrompt({
-        hasUnsavedEdit: isEdited && getNewMerchant(inputValue) !== savedMerchant,
+        hasUnsavedEdit: isEdited && getTextToSave(inputValue) !== savedMerchant,
         discardEdit: () => {
             finishEditing();
             setInputValue(savedMerchant);
@@ -80,7 +75,7 @@ function MerchantInputField({transaction, updateParams, errorText = '', children
             setInputError('');
             return;
         }
-        const newMerchant = getNewMerchant(typedMerchant);
+        const newMerchant = getTextToSave(typedMerchant);
         const merchantError = getInlineMerchantErrorMessage(translate, newMerchant, isMerchantRequired(updateParams.transactionThreadReport, transaction));
         if (merchantError) {
             setInputError(merchantError);
