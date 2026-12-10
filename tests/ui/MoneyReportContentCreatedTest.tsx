@@ -14,7 +14,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 
-import type {StyleProp, ViewStyle} from 'react-native';
+import type {ViewStyle} from 'react-native';
 
 import React from 'react';
 import {StyleSheet, View} from 'react-native';
@@ -144,6 +144,8 @@ describe('MoneyReportContentCreated', () => {
         });
         const transaction: OnyxTypes.Transaction = {
             ...LHNTestUtils.getFakeTransaction(report.reportID, 1500),
+            created: '2026-11-24',
+            merchant: 'Merchant',
             pendingFields: hasMove ? {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE} : {},
         };
         await act(async () => {
@@ -158,7 +160,9 @@ describe('MoneyReportContentCreated', () => {
         let ancestor = screen.getByTestId('money-request-view').parent;
         let dimmedAncestors = 0;
         while (ancestor) {
-            if (ancestor.type === View && StyleSheet.flatten(ancestor.props.style as StyleProp<ViewStyle>)?.opacity === 0.5) {
+            // React Test Renderer leaves props untyped, including style on nodes already identified as native Views.
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+            if (ancestor.type === View && StyleSheet.flatten<ViewStyle>(ancestor.props.style)?.opacity === 0.5) {
                 dimmedAncestors += 1;
             }
             ancestor = ancestor.parent;
