@@ -1,9 +1,10 @@
-import type {LocaleContextProps} from '@components/LocaleContextProvider';
+import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
 
 import type useConfirmModal from '@hooks/useConfirmModal';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
+import ABA_BANK_DETAILS_INPUT_IDS from '@src/types/form/ABABankDetailsInputIDs';
 import INPUT_IDS from '@src/types/form/ReimbursementAccountForm';
 import type * as OnyxTypes from '@src/types/onyx';
 import type AccountData from '@src/types/onyx/AccountData';
@@ -36,6 +37,28 @@ function getDefaultCompanyWebsite(session: OnyxEntry<OnyxTypes.Session>, account
 
 function getLastFourDigits(bankAccountNumber: string): string {
     return bankAccountNumber ? bankAccountNumber.slice(-4) : '';
+}
+
+/**
+ * Normalizes a BSB entered without a dash to match the backend's expected xxx-xxx form.
+ */
+function normalizeBSB(bsbNumber: string): string {
+    const digits = bsbNumber.replace('-', '');
+    return `${digits.slice(0, 3)}-${digits.slice(3)}`;
+}
+
+/**
+ * Checks the format of the BSB and account number on an ABA bank account form. Empty fields get no error here, so each form reports them as required.
+ */
+function getABABankDetailsErrors(bsbNumber: string, accountNumber: string, translate: LocalizedTranslate): Partial<Record<ValueOf<typeof ABA_BANK_DETAILS_INPUT_IDS>, string>> {
+    const errors: Partial<Record<ValueOf<typeof ABA_BANK_DETAILS_INPUT_IDS>, string>> = {};
+    if (bsbNumber && !CONST.BANK_ACCOUNT.REGEX.AU_BSB_NUMBER.test(bsbNumber)) {
+        errors[ABA_BANK_DETAILS_INPUT_IDS.BSB_NUMBER] = translate('bankAccount.error.bsbNumber');
+    }
+    if (accountNumber && !CONST.BANK_ACCOUNT.REGEX.AU_ACCOUNT_NUMBER.test(accountNumber)) {
+        errors[ABA_BANK_DETAILS_INPUT_IDS.ACCOUNT_NUMBER] = translate('bankAccount.error.accountNumber');
+    }
+    return errors;
 }
 
 /**
@@ -254,7 +277,12 @@ type WiseQuotePaymentParams = {
     wiseQuoteID?: string;
 };
 
-/** The business bank account a payment debits, for admins in the Wise beta. Without a chosen account the backend pays from the workspace account */
+/** Without a chosen account the backend pays from the workspace account */
+function getBankAccountIDForPayment({methodID, policy}: Pick<WiseQuotePaymentParams, 'methodID' | 'policy'>): number | undefined {
+    return methodID ?? policy?.achAccount?.bankAccountID;
+}
+
+/** The business bank account a payment debits, for admins in the Wise beta */
 function getBusinessBankAccountForPayment({
     paymentType,
     methodID,
@@ -262,7 +290,7 @@ function getBusinessBankAccountForPayment({
     isWiseReimbursementsBetaEnabled,
     policy,
 }: Pick<WiseQuotePaymentParams, 'paymentType' | 'methodID' | 'bankAccountList' | 'isWiseReimbursementsBetaEnabled' | 'policy'>): OnyxTypes.BankAccount | undefined {
-    const bankAccountID = methodID ?? policy?.achAccount?.bankAccountID;
+    const bankAccountID = getBankAccountIDForPayment({methodID, policy});
     if (!isWiseReimbursementsBetaEnabled || paymentType !== CONST.IOU.PAYMENT_TYPE.VBBA || !bankAccountID) {
         return undefined;
     }
@@ -276,20 +304,30 @@ function getWiseBankAccountForPayment(params: WiseQuotePaymentParams): OnyxTypes
     return isWiseAccount ? bankAccount : undefined;
 }
 
-/** Whether Wise sends this report to the employee through a global provider, which it prices with a quote */
+/** Whether the submitter is paid in another currency than the bank account holds */
+function isPaidInDifferentCurrency(bankAccount: OnyxTypes.BankAccount, depositCurrency: string | undefined): boolean {
+    // `||` instead of `??`, because bankCurrency can be an empty string, which falls through to additionalData
+    const bankCurrency = bankAccount.bankCurrency || bankAccount.accountData?.additionalData?.currency;
+    return !!depositCurrency && depositCurrency !== bankCurrency;
+}
+
+/**
+ * Whether to ask Wise for a quote, which happens when the submitter is paid in another currency than the bank account, or the backend flags the report.
+ * The backend flags reports only when the workspace account pays them, and names the deposit currency for domestic reports too.
+ */
 function shouldGetWiseQuote(params: WiseQuotePaymentParams): boolean {
-    return !!params.iouReport?.nextStep?.requiresGlobalReimbursement && !!getWiseBankAccountForPayment(params);
+    const bankAccount = getWiseBankAccountForPayment(params);
+    if (!bankAccount) {
+        return false;
+    }
+    const isWorkspaceAccount = getBankAccountIDForPayment(params) === params.policy?.achAccount?.bankAccountID;
+    return (isWorkspaceAccount && !!params.iouReport?.nextStep?.requiresGlobalReimbursement) || isPaidInDifferentCurrency(bankAccount, params.iouReport?.nextStep?.depositCurrency);
 }
 
 /** Whether the admin confirms the Wise quote before paying, which happens when the submitter is paid in another currency than the bank account */
 function shouldConfirmWiseQuoteBeforePaying(params: WiseQuotePaymentParams): boolean {
     const bankAccount = getWiseBankAccountForPayment(params);
-    if (params.wiseQuoteID || !params.iouReport?.nextStep?.requiresGlobalReimbursement || !bankAccount) {
-        return false;
-    }
-    // `||` not `??`: bankCurrency can be an empty string, which falls through to additionalData
-    const bankCurrency = bankAccount.bankCurrency || bankAccount.accountData?.additionalData?.currency;
-    return params.iouReport.nextStep.depositCurrency !== bankCurrency;
+    return !params.wiseQuoteID && !!bankAccount && isPaidInDifferentCurrency(bankAccount, params.iouReport?.nextStep?.depositCurrency);
 }
 
 /**
@@ -507,10 +545,7 @@ function isUserAddressVerificationRequired(
           }>
         | undefined,
 ): boolean {
-    return (
-        status !== CONST.BANK_ACCOUNT.KYB_STATUS.PASS &&
-        !!CONST.BANK_ACCOUNT.KYB_REQUESTOR_IDENTITY_ERROR.ADDRESS.find((error) => qualifiers?.map((qualifier) => qualifier.key).includes(error))
-    );
+    return status !== CONST.BANK_ACCOUNT.KYB_STATUS.PASS && CONST.BANK_ACCOUNT.KYB_REQUESTOR_IDENTITY_ERROR.ADDRESS.some((error) => qualifiers?.some((qualifier) => qualifier.key === error));
 }
 
 /** Compares error keys and searches for overlap. Based on the result we decide whether to gather extra file
@@ -527,9 +562,7 @@ function isUserDOBVerificationRequired(
           }>
         | undefined,
 ): boolean {
-    return (
-        status !== CONST.BANK_ACCOUNT.KYB_STATUS.PASS && !!CONST.BANK_ACCOUNT.KYB_REQUESTOR_IDENTITY_ERROR.DOB.find((error) => qualifiers?.map((qualifier) => qualifier.key).includes(error))
-    );
+    return status !== CONST.BANK_ACCOUNT.KYB_STATUS.PASS && CONST.BANK_ACCOUNT.KYB_REQUESTOR_IDENTITY_ERROR.DOB.some((error) => qualifiers?.some((qualifier) => qualifier.key === error));
 }
 
 /** Builds the list of KYB document inputIDs the user must upload, based on which verification checks did not pass.
@@ -573,6 +606,8 @@ function showUnlockAlreadyRequestedModal(showConfirmModal: ReturnType<typeof use
 }
 
 export {
+    getBankAccountIDForPayment,
+    getWiseBankAccountForPayment,
     getBusinessBankAccountForPayment,
     getBankAccountSearchLabel,
     isFilterableBankAccount,
@@ -597,6 +632,8 @@ export {
     getBankAccountConnectionStatus,
     getRequiredKYBDocuments,
     getLastFourDigits,
+    normalizeBSB,
+    getABABankDetailsErrors,
     hasPartiallySetupBankAccount,
     hasBrokenPlaidConnectionBankAccount,
     hasPersonalBankAccountMissingInfo,

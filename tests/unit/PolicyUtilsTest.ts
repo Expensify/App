@@ -23,10 +23,12 @@ import {
     canRoleCreateExpenses,
     canSendInvoice,
     canSendInvoiceFromWorkspace,
+    canCreateReportOnPolicy,
     canShowReimbursableToggleForPolicy,
     canSubmitPerDiemExpenseFromWorkspace,
     canSubmitOwnReportOnPolicy,
     canUnarchivePolicy,
+    EXPENSE_CREATOR_ROLES,
     evaluateApprovalWorkflowRule,
     findVendorByID,
     getVendorFeaturePolicyIDs,
@@ -57,6 +59,7 @@ import {
     getZohoBooksVendors,
     getEligibleBankAccountShareRecipientEmails,
     getExcludedUsers,
+    getExportReadyIntegration,
     getExpensifyTeamExclusions,
     getForwardsToAccount,
     getForwardsToFromRules,
@@ -84,6 +87,7 @@ import {
     getSageIntacctVendors,
     arePaymentsEnabled,
     canPayViaABA,
+    isPolicyPayingViaABA,
     getPolicyBankAccountCountry,
     getReimbursementAccountCountries,
     getReimbursementChoice,
@@ -121,6 +125,7 @@ import {
     getXeroSuppliers,
     hasAccountingConnections,
     hasConfiguredRules,
+    hasSetUpCategories,
     hasDependentTags,
     hasDynamicExternalWorkflow,
     hasEligibleBankAccountShareRecipient,
@@ -151,6 +156,7 @@ import {
     isRoomMemberProtectedByPolicyRole,
     isPolicyMemberWithoutPendingDelete,
     isSubmitterApproveBlockedOnSubmitWorkspace,
+    isNetSuiteVendorMatchingActive,
     isQuickbooksDesktopVendorMatchingActive,
     isRilletVendorMatchingActive,
     isTaxCodeCustomized,
@@ -172,7 +178,19 @@ import {getTagArrayFromName} from '@libs/TransactionUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {BankAccount, PersonalDetailsList, Policy, PolicyEmployeeList, PolicyTags, PolicyTagLists, Report, Transaction, TravelSettings} from '@src/types/onyx';
+import type {
+    BankAccount,
+    PersonalDetailsList,
+    Policy,
+    PolicyCategories,
+    PolicyCategory,
+    PolicyEmployeeList,
+    PolicyTags,
+    PolicyTagLists,
+    Report,
+    Transaction,
+    TravelSettings,
+} from '@src/types/onyx';
 import type {ApprovalWorkflowRule} from '@src/types/onyx/ApprovalWorkflowRules';
 import type {
     CampfireVendor,
@@ -502,7 +520,7 @@ describe('PolicyUtils', () => {
             expect(getPolicyBrickRoadIndicatorStatus(policy, false)).toBe(taxCode === 'valid' ? undefined : CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
         });
 
-        it.each(['taxOff', 'distanceTaxOff', 'distanceFeatureOff', 'member', 'dismissed', 'disabled', 'deleting', 'standardMileage', 'nonUK', 'custom'])(
+        it.each(['taxOff', 'distanceTaxOff', 'distanceFeatureOff', 'member', 'dismissed', 'disabled', 'deleting', 'adding', 'standardMileage', 'nonUK', 'custom'])(
             'does not warn for %s',
             (scenario) => {
                 // Given a policy outside the warning's eligibility rules
@@ -533,6 +551,10 @@ describe('PolicyUtils', () => {
                 }
                 if (scenario === 'deleting') {
                     rate.pendingAction = CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+                }
+                if (scenario === 'adding') {
+                    rate.pendingAction = CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD;
+                    delete rate.attributes?.taxRateExternalID;
                 }
                 if (scenario === 'standardMileage') {
                     governmentRate.sourceRateID = 'GB_2026-04-06';
@@ -726,6 +748,31 @@ describe('PolicyUtils', () => {
                 const result = getActivePoliciesWithExpenseChat(policies, undefined);
                 expect(result).toHaveLength(1);
                 expect(result.at(0)?.id).toBe(memberPolicy.id);
+            });
+
+            it.each([
+                ['Teachers Unite', {id: CONST.TEACHERS_UNITE.TEST_POLICY_ID}],
+                ['join-pending', {isJoinRequestPending: true}],
+            ])('excludes a %s workspace, like the default workspace and Create report do', (_, overrides) => {
+                // Given a member workspace and one the shared destination rule rejects
+                const memberPolicy = createMock<Policy>({...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM), name: 'member', role: CONST.POLICY.ROLE.USER, pendingAction: null});
+                const rejectedPolicy = createMock<Policy>({
+                    ...createRandomPolicy(2, CONST.POLICY.TYPE.TEAM),
+                    name: 'rejected',
+                    role: CONST.POLICY.ROLE.USER,
+                    pendingAction: null,
+                    ...overrides,
+                });
+                const policies = {
+                    [`${ONYXKEYS.COLLECTION.POLICY}${memberPolicy.id}`]: memberPolicy,
+                    [`${ONYXKEYS.COLLECTION.POLICY}${rejectedPolicy.id}`]: rejectedPolicy,
+                };
+
+                // When the per diem, time and Submit pickers collect the workspaces the user can submit to
+                const result = getActivePoliciesWithExpenseChat(policies, undefined);
+
+                // Then only the member workspace is offered, so these pickers never list a workspace the default or Create report would skip
+                expect(result.map((policy) => policy.id)).toEqual([memberPolicy.id]);
             });
         });
 
@@ -1416,6 +1463,72 @@ describe('PolicyUtils', () => {
             });
         });
 
+        describe('canCreateReportOnPolicy', () => {
+            const currentUserLogin = 'member@test.com';
+            // createRandomPolicy randomizes role and pendingAction, so pin every field the rule reads
+            const buildPolicy = (overrides: Partial<Policy> = {}): Policy => ({
+                ...createRandomPolicy(0, CONST.POLICY.TYPE.TEAM),
+                id: 'policy',
+                role: CONST.POLICY.ROLE.USER,
+                isJoinRequestPending: false,
+                pendingAction: null,
+                archivedDate: undefined,
+                errors: {},
+                ...overrides,
+            });
+
+            it.each<[string, Policy]>([
+                ['a Collect workspace', buildPolicy({type: CONST.POLICY.TYPE.TEAM})],
+                ['a Control workspace', buildPolicy({type: CONST.POLICY.TYPE.CORPORATE})],
+                ['a Submit workspace', buildPolicy({type: CONST.POLICY.TYPE.SUBMIT})],
+                ['a workspace created offline', buildPolicy({pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD})],
+                [
+                    'a workspace the user failed to leave',
+                    buildPolicy({employeeList: {[currentUserLogin]: {email: currentUserLogin, role: CONST.POLICY.ROLE.USER, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}}}),
+                ],
+                [
+                    'a workspace whose role is set on the policy while its employee list does not list the user',
+                    buildPolicy({employeeList: {'someone@test.com': {email: 'someone@test.com', role: CONST.POLICY.ROLE.USER}}}),
+                ],
+                [
+                    'a workspace where the role is only in the employee list',
+                    buildPolicy({role: undefined, employeeList: {[currentUserLogin]: {email: currentUserLogin, role: CONST.POLICY.ROLE.USER}}}),
+                ],
+            ])('accepts %s', (_, policy) => {
+                // Given a workspace the user is a member of and can create expenses on
+                // When we check whether it can be the destination for a new report or expense
+                // Then it can, so every flow picks it the same way
+                expect(canCreateReportOnPolicy(policy, currentUserLogin)).toBe(true);
+            });
+
+            it.each<[string, Policy | undefined]>([
+                ['no policy', undefined],
+                ['a Personal workspace', buildPolicy({type: CONST.POLICY.TYPE.PERSONAL})],
+                ['an archived workspace', buildPolicy({archivedDate: '2024-01-01'})],
+                ['a workspace pending deletion', buildPolicy({pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE})],
+                ['a workspace pending deletion that has errors', buildPolicy({pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, errors: {error: 'Failed'}})],
+                ['a workspace with a pending join request', buildPolicy({isJoinRequestPending: true})],
+                ['a workspace without an ID', buildPolicy({id: ''})],
+                ['a workspace where the user is approve-only', buildPolicy({role: CONST.POLICY.ROLE.APPROVE_ONLY})],
+                ['the Teachers Unite workspace', buildPolicy({id: CONST.TEACHERS_UNITE.TEST_POLICY_ID})],
+                ['a preferred workspace stub the user is not a member of', createMock<Policy>({id: 'stub', name: 'Stub'})],
+            ])('rejects %s', (_, policy) => {
+                // Given a workspace a new report or expense would be stuck on, or that the user can't create expenses on
+                // When we check whether it can be the destination for a new report or expense
+                // Then it can't, in every flow
+                expect(canCreateReportOnPolicy(policy, currentUserLogin)).toBe(false);
+            });
+
+            it('finds the role under a lowercase employee key when the login has a different case', () => {
+                // Given a workspace whose employee list is keyed by the lowercase login and has no policy-level role
+                const policy = buildPolicy({role: undefined, employeeList: {[currentUserLogin]: {email: currentUserLogin, role: CONST.POLICY.ROLE.USER}}});
+
+                // When we check it with the same login in mixed case, as personal details can return it
+                // Then the user's role is still found, so the workspace is accepted
+                expect(canCreateReportOnPolicy(policy, 'Member@Test.com')).toBe(true);
+            });
+        });
+
         describe('getGroupPoliciesWhereReportCanBeCreated', () => {
             const currentUserLogin = 'member@test.com';
             // createRandomPolicy randomizes these, so set the fields that decide whether a workspace is shown
@@ -1444,12 +1557,17 @@ describe('PolicyUtils', () => {
                 expect(result.map((policy) => policy.id).sort()).toEqual(['corporate', 'submit', 'team']);
             });
 
-            it('excludes workspaces with a pending join request, pending deletion, or an archive date', () => {
+            it('excludes workspaces with a pending join request, pending deletion (even with errors), or an archive date', () => {
                 // Given a regular workspace next to ones the user can't create reports in yet or anymore
                 const policies: OnyxCollection<Policy> = {
                     [`${ONYXKEYS.COLLECTION.POLICY}active`]: buildPolicy('active', CONST.POLICY.TYPE.TEAM),
                     [`${ONYXKEYS.COLLECTION.POLICY}joinPending`]: {...buildPolicy('joinPending', CONST.POLICY.TYPE.TEAM), isJoinRequestPending: true},
                     [`${ONYXKEYS.COLLECTION.POLICY}deleting`]: {...buildPolicy('deleting', CONST.POLICY.TYPE.TEAM), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                    [`${ONYXKEYS.COLLECTION.POLICY}deletingWithErrors`]: {
+                        ...buildPolicy('deletingWithErrors', CONST.POLICY.TYPE.TEAM),
+                        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                        errors: {error: 'Failed'},
+                    },
                     [`${ONYXKEYS.COLLECTION.POLICY}archived`]: {...buildPolicy('archived', CONST.POLICY.TYPE.TEAM), archivedDate: '2024-01-01'},
                 };
 
@@ -1798,6 +1916,8 @@ describe('PolicyUtils', () => {
                 expect(canRoleCreateExpenses(CONST.POLICY.ROLE.ADMIN)).toBe(true);
                 expect(canRoleCreateExpenses(CONST.POLICY.ROLE.AUDITOR)).toBe(true);
                 expect(canRoleCreateExpenses(CONST.POLICY.ROLE.APPROVE_ONLY)).toBe(false);
+                expect(EXPENSE_CREATOR_ROLES).toContain(CONST.POLICY.ROLE.USER);
+                expect(EXPENSE_CREATOR_ROLES).not.toContain(CONST.POLICY.ROLE.APPROVE_ONLY);
             });
 
             it('blocks expense creation when the policy role cannot be resolved', () => {
@@ -2317,31 +2437,68 @@ describe('PolicyUtils', () => {
             };
 
             it('returns undefined if neither option is selected', () => {
-                expect(getCustomUnitsForDuplication(policy, false, false, {distanceCustomUnitID: otherUnit.customUnitID, perDiemCustomUnitID: perDiemUnit.customUnitID})).toBeUndefined();
+                expect(
+                    getCustomUnitsForDuplication(policy, false, false, {
+                        distanceCustomUnitID: otherUnit.customUnitID,
+                        perDiemCustomUnitID: perDiemUnit.customUnitID,
+                        rateIDsBySourceRateID: {},
+                    }),
+                ).toBeUndefined();
             });
 
             it('returns all custom units if both options are selected', () => {
-                const result = getCustomUnitsForDuplication(policy, true, true, {distanceCustomUnitID: otherUnit.customUnitID, perDiemCustomUnitID: perDiemUnit.customUnitID});
+                const result = getCustomUnitsForDuplication(policy, true, true, {
+                    distanceCustomUnitID: otherUnit.customUnitID,
+                    perDiemCustomUnitID: perDiemUnit.customUnitID,
+                    rateIDsBySourceRateID: {},
+                });
                 expect(result).toEqual(policy.customUnits);
             });
+            it.each([perDiemUnit, otherUnit])('keeps $name when the other selected custom unit is missing', (unit) => {
+                // Given a workspace with only one of the two custom units.
+                const source = {...policy, customUnits: {[unit.customUnitID]: unit}};
+
+                // When both units are selected for duplication.
+                const result = getCustomUnitsForDuplication(source, true, true, {
+                    distanceCustomUnitID: otherUnit.customUnitID,
+                    perDiemCustomUnitID: perDiemUnit.customUnitID,
+                    rateIDsBySourceRateID: {},
+                });
+
+                // Then the available unit survives independently of the missing unit.
+                expect(result).toEqual(source.customUnits);
+            });
             it('returns only non-per-diem units if only custom units option is selected', () => {
-                const result = getCustomUnitsForDuplication(policy, true, false, {distanceCustomUnitID: otherUnit.customUnitID, perDiemCustomUnitID: perDiemUnit.customUnitID});
+                const result = getCustomUnitsForDuplication(policy, true, false, {
+                    distanceCustomUnitID: otherUnit.customUnitID,
+                    perDiemCustomUnitID: perDiemUnit.customUnitID,
+                    rateIDsBySourceRateID: {},
+                });
                 expect(result).toEqual({[otherUnit.customUnitID]: otherUnit});
             });
 
             it('returns only per diem unit if only per diem option is selected', () => {
-                const result = getCustomUnitsForDuplication(policy, false, true, {distanceCustomUnitID: otherUnit.customUnitID, perDiemCustomUnitID: perDiemUnit.customUnitID});
+                const result = getCustomUnitsForDuplication(policy, false, true, {
+                    distanceCustomUnitID: otherUnit.customUnitID,
+                    perDiemCustomUnitID: perDiemUnit.customUnitID,
+                    rateIDsBySourceRateID: {},
+                });
                 expect(result).toEqual({[perDiemUnit.customUnitID]: perDiemUnit});
             });
 
             it('returns undefined if customUnits is empty', () => {
                 expect(
-                    getCustomUnitsForDuplication(policyWithoutCustomUnits, true, true, {distanceCustomUnitID: otherUnit.customUnitID, perDiemCustomUnitID: perDiemUnit.customUnitID}),
+                    getCustomUnitsForDuplication(policyWithoutCustomUnits, true, true, {
+                        distanceCustomUnitID: otherUnit.customUnitID,
+                        perDiemCustomUnitID: perDiemUnit.customUnitID,
+                        rateIDsBySourceRateID: {},
+                    }),
                 ).toBeUndefined();
             });
 
-            it('rebinds the default rate to the API-known customUnitRateID and keeps non-default rates with their source IDs', () => {
-                const distanceUnitWithMultipleRates = {
+            it('gives every rate the new ID from the map, keeping its data and order', () => {
+                // Given rates stored out of display order with tax metadata.
+                const sourceUnit = {
                     customUnitID: 'srcDist',
                     name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
                     enabled: true,
@@ -2351,120 +2508,52 @@ describe('PolicyUtils', () => {
                         rateA: {customUnitRateID: 'rateA', name: 'Default Rate', rate: 70, currency: 'USD', enabled: true, index: 0, attributes: {taxRateExternalID: 'tax_default'}},
                     },
                 };
-                const policyWithMultipleRates: Policy = {
-                    ...createRandomPolicy(0),
-                    customUnits: {[distanceUnitWithMultipleRates.customUnitID]: distanceUnitWithMultipleRates},
-                };
-                const result = getCustomUnitsForDuplication(policyWithMultipleRates, true, false, {
-                    distanceCustomUnitID: 'newDist',
-                    perDiemCustomUnitID: 'newPerDiem',
-                    customUnitRateID: 'newRate',
-                });
-                expect(result).toEqual({
-                    newDist: {
-                        ...distanceUnitWithMultipleRates,
-                        customUnitID: 'newDist',
-                        rates: {
-                            rateB: {customUnitRateID: 'rateB', name: 'New Rate 1', rate: 100, currency: 'USD', enabled: true, index: 1, attributes: {taxRateExternalID: 'tax_other'}},
-                            newRate: {customUnitRateID: 'newRate', name: 'Default Rate', rate: 70, currency: 'USD', enabled: true, index: 0, attributes: {taxRateExternalID: 'tax_default'}},
-                        },
-                    },
-                });
-            });
-
-            it('keeps source rates with their source IDs when no enabled rate exists', () => {
-                const distanceUnitAllDisabled = {
-                    customUnitID: 'srcDist',
-                    name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
-                    enabled: true,
-                    attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
-                    rates: {
-                        rateA: {customUnitRateID: 'rateA', name: 'Disabled', rate: 50, currency: 'USD', enabled: false, index: 0},
-                    },
-                };
-                const policyAllDisabled: Policy = {
-                    ...createRandomPolicy(0),
-                    customUnits: {[distanceUnitAllDisabled.customUnitID]: distanceUnitAllDisabled},
-                };
-                const result = getCustomUnitsForDuplication(policyAllDisabled, true, false, {
-                    distanceCustomUnitID: 'newDist',
-                    perDiemCustomUnitID: 'newPerDiem',
-                    customUnitRateID: 'newRate',
-                });
-                expect(result?.newDist.rates).toEqual({
-                    rateA: {customUnitRateID: 'rateA', name: 'Disabled', rate: 50, currency: 'USD', enabled: false, index: 0},
-                });
-            });
-
-            it('treats missing index as 0 when picking the default rate', () => {
-                const distanceUnitWithMissingIndex = {
-                    customUnitID: 'srcDist',
-                    name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
-                    enabled: true,
-                    attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
-                    rates: {
-                        rateB: {customUnitRateID: 'rateB', name: 'Indexed Rate', rate: 100, currency: 'USD', enabled: true, index: 1},
-                        rateA: {customUnitRateID: 'rateA', name: 'No-Index Rate', rate: 70, currency: 'USD', enabled: true},
-                    },
-                };
-                const policyWithMissingIndex: Policy = {
-                    ...createRandomPolicy(0),
-                    customUnits: {[distanceUnitWithMissingIndex.customUnitID]: distanceUnitWithMissingIndex},
-                };
-                const result = getCustomUnitsForDuplication(policyWithMissingIndex, true, false, {
-                    distanceCustomUnitID: 'newDist',
-                    perDiemCustomUnitID: 'newPerDiem',
-                    customUnitRateID: 'newRate',
-                });
-                expect(result?.newDist.rates).toEqual({
-                    rateB: {customUnitRateID: 'rateB', name: 'Indexed Rate', rate: 100, currency: 'USD', enabled: true, index: 1},
-                    newRate: {customUnitRateID: 'newRate', name: 'No-Index Rate', rate: 70, currency: 'USD', enabled: true},
-                });
-            });
-
-            it('preserves source iteration order so getDefaultMileageRate still picks the original default when a non-default rate has a missing index', () => {
-                // Source has 3 rates: Default (index 0), Indexed (index 1), and No-Index (no index field).
-                // No-Index ties with Default at the index-0 sort key after `?? CONST.DEFAULT_NUMBER_ID`.
-                // The optimistic clone must keep the source's iteration order so JavaScript's stable
-                // sort still places Default before No-Index — otherwise getDefaultMileageRate would
-                // pick whichever tied rate appeared first in iteration order, swapping the default.
-                const sourceUnit = {
-                    customUnitID: 'srcDist',
-                    name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
-                    enabled: true,
-                    attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
-                    rates: {
-                        rateA: {customUnitRateID: 'rateA', name: 'Default Rate', rate: 72.5, currency: 'USD', enabled: true, index: 0},
-                        rateB: {customUnitRateID: 'rateB', name: 'Indexed Rate', rate: 100, currency: 'USD', enabled: true, index: 1},
-                        rateC: {customUnitRateID: 'rateC', name: 'No-Index Rate', rate: 200, currency: 'USD', enabled: true},
-                    },
-                };
-                const policyWithTiedIndex: Policy = {
+                const policyWithRates: Policy = {
                     ...createRandomPolicy(0),
                     customUnits: {[sourceUnit.customUnitID]: sourceUnit},
                 };
-                const result = getCustomUnitsForDuplication(policyWithTiedIndex, true, false, {
+                // When fresh IDs are assigned to the duplicated distance unit and its rates.
+                const result = getCustomUnitsForDuplication(policyWithRates, true, false, {
                     distanceCustomUnitID: 'newDist',
                     perDiemCustomUnitID: 'newPerDiem',
-                    customUnitRateID: 'newRate',
+                    rateIDsBySourceRateID: {rateA: 'newA', rateB: 'newB'},
                 });
+                // Then the original order and metadata survive under the new IDs.
+                expect(result).toEqual({
+                    newDist: {
+                        ...sourceUnit,
+                        customUnitID: 'newDist',
+                        rates: {
+                            newB: {customUnitRateID: 'newB', name: 'New Rate 1', rate: 100, currency: 'USD', enabled: true, index: 1, attributes: {taxRateExternalID: 'tax_other'}},
+                            newA: {customUnitRateID: 'newA', name: 'Default Rate', rate: 70, currency: 'USD', enabled: true, index: 0, attributes: {taxRateExternalID: 'tax_default'}},
+                        },
+                    },
+                });
+                expect(Object.keys(result?.newDist.rates ?? {})).toEqual(['newB', 'newA']);
+            });
 
-                const cloned = result?.newDist;
-                if (!cloned) {
-                    throw new Error('Expected cloned distance unit');
-                }
-                // Iteration order: the rebound default should still be first, before the No-Index rate.
-                const orderedKeys = Object.keys(cloned.rates);
-                expect(orderedKeys).toEqual(['newRate', 'rateB', 'rateC']);
-
-                // Sanity-check that getDefaultMileageRate's selection (enabled, sorted by index ?? 0,
-                // first) lands on the rebound default and not on No-Index Rate.
-                const pickedDefault = Object.values(cloned.rates)
-                    .filter((rate) => rate.enabled !== false)
-                    .sort((a, b) => (a.index ?? CONST.DEFAULT_NUMBER_ID) - (b.index ?? CONST.DEFAULT_NUMBER_ID))
-                    .at(0);
-                expect(pickedDefault?.customUnitRateID).toBe('newRate');
-                expect(pickedDefault?.name).toBe('Default Rate');
+            it('waits for Auth for a rate the map leaves out', () => {
+                // Given a source rate absent from the client ID map.
+                const sourceUnit = {
+                    customUnitID: 'srcPerDiem',
+                    name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL,
+                    enabled: true,
+                    rates: {
+                        rateA: {customUnitRateID: 'rateA', name: 'Paris', rate: 5000, currency: 'EUR', enabled: true},
+                    },
+                };
+                const policyWithRates: Policy = {
+                    ...createRandomPolicy(0),
+                    customUnits: {[sourceUnit.customUnitID]: sourceUnit},
+                };
+                // When the per diem unit is duplicated with an incomplete map.
+                const result = getCustomUnitsForDuplication(policyWithRates, false, true, {
+                    distanceCustomUnitID: 'newDist',
+                    perDiemCustomUnitID: 'newPerDiem',
+                    rateIDsBySourceRateID: {},
+                });
+                // Then the source identity cannot leak into the duplicate while Auth assigns a new ID.
+                expect(result?.newPerDiem.rates).toEqual({});
             });
         });
         describe('getRateValueWithDecimals', () => {
@@ -2839,6 +2928,30 @@ describe('PolicyUtils', () => {
                 // When the rule approvers are read
                 // Then the shared approver is listed once
                 expect(getRuleApprovers(policy, expenseReport)).toEqual(['categoryapprover1@test.com']);
+            });
+
+            it('should use the first rule when several rules match the same category or tag', async () => {
+                // Given two rules for the same category and two for the same tag, where only the first of each should apply,
+                // plus a rule whose condition isn't a match so it never applies
+                const matches = CONST.POLICY.RULE_CONDITIONS.MATCHES;
+                const duplicateRulesPolicy = createMock<Policy>({
+                    type: CONST.POLICY.TYPE.CORPORATE,
+                    rules: {
+                        approvalRules: [
+                            {approver: 'notmatching@test.com', applyWhen: [{condition: 'contains', field: CONST.POLICY.FIELDS.CATEGORY, value: 'cat1'}]},
+                            {approver: 'firstcategory@test.com', applyWhen: [{condition: matches, field: CONST.POLICY.FIELDS.CATEGORY, value: 'cat1'}]},
+                            {approver: 'secondcategory@test.com', applyWhen: [{condition: matches, field: CONST.POLICY.FIELDS.CATEGORY, value: 'cat1'}]},
+                            {approver: 'firsttag@test.com', applyWhen: [{condition: matches, field: CONST.POLICY.FIELDS.TAG, value: 'tag1'}]},
+                            {approver: 'secondtag@test.com', applyWhen: [{condition: matches, field: CONST.POLICY.FIELDS.TAG, value: 'tag1'}]},
+                        ],
+                    },
+                });
+                const transaction: Transaction = {...createRandomTransaction(0), category: 'cat1', tag: 'tag1', reportID: expenseReport.reportID};
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+
+                // When the rule approvers are read
+                // Then the first matching rule of each kind wins, like the per-transaction rule lookups always did
+                expect(getRuleApprovers(duplicateRulesPolicy, expenseReport)).toEqual(['firstcategory@test.com', 'firsttag@test.com']);
             });
         });
 
@@ -3617,6 +3730,23 @@ describe('PolicyUtils', () => {
                 it('ignores rules belonging to another workspace', () => {
                     expect(getForwardsToFromRules({...policy, id: 'OTHER_POLICY'}, {submitterEmail: employeeEmail, reportTotal: -5000}, rulesCollection)).toBeUndefined();
                 });
+
+                it.each([
+                    ['the lowest key inserted last', false],
+                    ['the lowest key inserted first', true],
+                ])('picks the matching rule with the lowest key, with %s', (_description, isLowestKeyFirst) => {
+                    // Given two submit rules that both cover the employee, inserted in either order so neither "first match" nor "last match" can pass, with IDs that sort differently as strings than as numbers
+                    const competingSubmitRule: ApprovalWorkflowRule = {...submitRule, actions: {'1': {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: approverEmail}}};
+                    const lowestKeyEntry = [`${ONYXKEYS.COLLECTION.RULE}10`, buildRule(submitRule)] as const;
+                    const higherKeyEntry = [`${ONYXKEYS.COLLECTION.RULE}9`, buildRule(competingSubmitRule)] as const;
+                    const rulesWithTie: OnyxCollection<Rule> = Object.fromEntries(isLowestKeyFirst ? [lowestKeyEntry, higherKeyEntry] : [higherKeyEntry, lowestKeyEntry]);
+
+                    // When resolving where the employee's report is submitted to
+                    const result = getForwardsToFromRules(policy, {submitterEmail: employeeEmail, reportTotal: -5000}, rulesWithTie);
+
+                    // Then the rule under the lexicographically lowest key wins, so the pick stays stable across evaluations
+                    expect(result).toEqual({forwardsTo: adminEmail});
+                });
             });
 
             it('getManagerAccountID prefers the rules over the employee submitsTo', () => {
@@ -3821,6 +3951,29 @@ describe('PolicyUtils', () => {
                 pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
             };
             const result = isWorkspaceEligibleForReportChange(currentUserLogin, newPolicy);
+            expect(result).toBe(false);
+        });
+
+        it.each([
+            ['archived', {archivedDate: '2024-01-01'}],
+            ['join-pending', {isJoinRequestPending: true}],
+        ])('returns false if the new policy is %s', (_, overrides) => {
+            // Given a workspace the submitter could otherwise move the report to
+            const currentUserLogin = employeeEmail;
+            const newPolicy = {
+                ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+                role: CONST.POLICY.ROLE.USER,
+                employeeList: {
+                    [currentUserLogin]: {email: currentUserLogin, role: CONST.POLICY.ROLE.USER},
+                },
+                pendingAction: null,
+                ...overrides,
+            };
+
+            // When checking whether the report can be moved there
+            const result = isWorkspaceEligibleForReportChange(currentUserLogin, newPolicy);
+
+            // Then it's rejected: an archived workspace is read-only, and with a pending join request the user isn't a member yet
             expect(result).toBe(false);
         });
 
@@ -4154,6 +4307,15 @@ describe('PolicyUtils', () => {
         });
 
         describe('findPolicyTagAtLevel', () => {
+            it.each([undefined, null])('finds no selected tag in missing tags: %p', (tags) => {
+                // Given a rule retaining a tag from a list with an omitted map.
+                // When resolving that selected value for display.
+                const result = findPolicyTagAtLevel(tags, 'Previous selection', 'Parent');
+
+                // Then there is no matching policy tag rather than a render error.
+                expect(result).toBeUndefined();
+            });
+
             // Dependent tag lists key their tags by the full tag path, so the tag name alone is never a record key
             const dependentLevelTags: PolicyTags = {
                 'California:100:North:20': {name: '20', enabled: true, rules: {parentTagsFilter: '^California\\:100\\:North$'}},
@@ -4713,14 +4875,53 @@ describe('PolicyUtils', () => {
                 expect(getReimburserEmail(policy)).toBe('ach@example.com');
             });
 
-            it('should prefer policy.reimburser over achAccount.reimburser', () => {
+            it('should prefer achAccount.reimburser over policy.reimburser', () => {
+                // Given a workspace that names a payer in both fields
                 const policy = createMock<Policy>({
                     id: '1',
                     reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
                     reimburser: 'reimburser@example.com',
                     achAccount: {reimburser: 'ach@example.com'},
                 });
-                expect(getReimburserEmail(policy)).toBe('reimburser@example.com');
+
+                // When the payer is resolved
+                const reimburserEmail = getReimburserEmail(policy);
+
+                // Then achAccount.reimburser wins, because it is the field the server updates on every payer change
+                expect(reimburserEmail).toBe('ach@example.com');
+            });
+
+            it('should resolve the new payer after a payer change reaches only achAccount.reimburser', () => {
+                // Given a workspace whose payer changed after the Search page last loaded it, so only achAccount.reimburser has the new payer
+                const policy = createMock<Policy>({
+                    id: '1',
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL,
+                    reimburser: 'old-payer@example.com',
+                    achAccount: {reimburser: 'new-payer@example.com'},
+                    owner: 'owner@example.com',
+                });
+
+                // When the payer is resolved
+                const reimburserEmail = getReimburserEmail(policy);
+
+                // Then the new payer is returned, so the old payer's stale policy.reimburser doesn't keep the Pay actions
+                expect(reimburserEmail).toBe('new-payer@example.com');
+            });
+
+            it('should fall back to policy.reimburser when the policy has no achAccount', () => {
+                // Given a member's copy of the workspace, which has no achAccount because they have no payments access
+                const policy = createMock<Policy>({
+                    id: '1',
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL,
+                    reimburser: 'payer@example.com',
+                    owner: 'owner@example.com',
+                });
+
+                // When the payer is resolved
+                const reimburserEmail = getReimburserEmail(policy);
+
+                // Then policy.reimburser is used, so a payments admin who is the payer still gets the Pay action
+                expect(reimburserEmail).toBe('payer@example.com');
             });
 
             it('should fall back to the owner for manual reimbursement when no reimburser is set', () => {
@@ -5181,6 +5382,33 @@ describe('PolicyUtils', () => {
                 const result = canPayViaABA(policy, true);
 
                 // Then they can't, since only admins can pay via ABA, and the file needs an open AU withdrawal account
+                expect(result).toBe(false);
+            });
+        });
+
+        describe('isPolicyPayingViaABA', () => {
+            it('should return true when the AU withdrawal account was set up for ABA files', () => {
+                // Given a workspace whose AU withdrawal account was added through the ABA form
+                const policy = createMock<Policy>({id: '1', reimbursement: {countries: {[CONST.COUNTRY.AU]: {bankAccountID: 1, additionalData: {isForABA: true}}}}});
+
+                // When checking whether it pays via ABA
+                const result = isPolicyPayingViaABA(policy);
+
+                // Then it does, so its members are sent to the ABA deposit account form
+                expect(result).toBe(true);
+            });
+
+            it.each([
+                ['the workspace has no AU withdrawal account', {countries: {}}],
+                ['the AU withdrawal account was not set up for ABA files', {countries: {[CONST.COUNTRY.AU]: {bankAccountID: 1, additionalData: {}}}}],
+            ])('should return false when %s', (_, reimbursement: Policy['reimbursement']) => {
+                // Given a workspace without an AU withdrawal account made for ABA files
+                const policy = createMock<Policy>({id: '1', reimbursement});
+
+                // When checking whether it pays via ABA
+                const result = isPolicyPayingViaABA(policy);
+
+                // Then it doesn't, so its members get the usual deposit account form
                 expect(result).toBe(false);
             });
         });
@@ -5880,6 +6108,8 @@ describe('PolicyUtils', () => {
             });
         });
 
+        const bankAccount = createMock<BankAccount>({methodID: 12345, accountData: {additionalData: {policyID: '1'}}});
+
         describe('getEligibleBankAccountShareRecipientEmails', () => {
             beforeEach(() => {
                 wrapOnyxWithWaitForBatchedUpdates(Onyx);
@@ -5889,34 +6119,16 @@ describe('PolicyUtils', () => {
                 await Onyx.clear();
                 await waitForBatchedUpdatesWithAct();
             });
-            it('should return empty array if no admins in policies', async () => {
-                const bankAccountID = '1';
-                await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {
-                    1: {
-                        methodID: 12345,
-                        accountData: {
-                            additionalData: {policyID: '1'},
-                        },
-                    },
-                });
+            it('should return empty array if no admins in policies', () => {
                 const policies = {
                     '1': {...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM), pendingAction: undefined},
                     '2': {...createRandomPolicy(2, CONST.POLICY.TYPE.TEAM), pendingAction: undefined},
                 };
-                const result = getEligibleBankAccountShareRecipientEmails(policies, approverEmail, bankAccountID);
+                const result = getEligibleBankAccountShareRecipientEmails(policies, approverEmail, bankAccount);
                 expect(result).toHaveLength(0);
             });
-            it('should return array with admins from the bank account workspace', async () => {
-                const bankAccountID = '1';
+            it('should return array with admins from the bank account workspace', () => {
                 const currentUserLogin = adminEmail;
-                await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {
-                    1: {
-                        methodID: 12345,
-                        accountData: {
-                            additionalData: {policyID: '1'},
-                        },
-                    },
-                });
 
                 const policies = {
                     '1': {
@@ -5929,21 +6141,12 @@ describe('PolicyUtils', () => {
                     },
                     '2': {...createRandomPolicy(2, CONST.POLICY.TYPE.TEAM), pendingAction: undefined},
                 };
-                const result = getEligibleBankAccountShareRecipientEmails(policies, approverEmail, bankAccountID);
+                const result = getEligibleBankAccountShareRecipientEmails(policies, approverEmail, bankAccount);
                 expect(result).toHaveLength(1);
             });
-            it('should not return user with already shared bank account', async () => {
-                const bankAccountID = '1';
+            it('should not return user with already shared bank account', () => {
                 const currentUserLogin = adminEmail;
-                await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {
-                    1: {
-                        methodID: 12345,
-                        accountData: {
-                            additionalData: {policyID: '1'},
-                            sharees: [adminEmail],
-                        },
-                    },
-                });
+                const sharedBankAccount = {...bankAccount, accountData: {...bankAccount.accountData, sharees: [adminEmail]}};
 
                 const policies = {
                     '1': {
@@ -5956,20 +6159,10 @@ describe('PolicyUtils', () => {
                     },
                     '2': {...createRandomPolicy(2, CONST.POLICY.TYPE.TEAM), pendingAction: undefined},
                 };
-                const result = getEligibleBankAccountShareRecipientEmails(policies, approverEmail, bankAccountID);
+                const result = getEligibleBankAccountShareRecipientEmails(policies, approverEmail, sharedBankAccount);
                 expect(result).toHaveLength(0);
             });
-            it('should not return current user for sharing account', async () => {
-                const bankAccountID = '1';
-                await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {
-                    1: {
-                        methodID: 12345,
-                        accountData: {
-                            additionalData: {policyID: '1'},
-                        },
-                    },
-                });
-
+            it('should not return current user for sharing account', () => {
                 const policies = {
                     '1': {
                         ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
@@ -5981,7 +6174,7 @@ describe('PolicyUtils', () => {
                         },
                     },
                 };
-                const result = getEligibleBankAccountShareRecipientEmails(policies, adminEmail, bankAccountID);
+                const result = getEligibleBankAccountShareRecipientEmails(policies, adminEmail, bankAccount);
                 expect(result).toHaveLength(1);
             });
             it('should allow Payments Admins to share with and receive from members who can manage payments', () => {
@@ -5997,7 +6190,7 @@ describe('PolicyUtils', () => {
                     },
                 };
 
-                const result = getEligibleBankAccountShareRecipientEmails(policies, adminEmail, '1');
+                const result = getEligibleBankAccountShareRecipientEmails(policies, adminEmail, undefined);
 
                 expect(result).toHaveLength(1);
                 expect(result.at(0)).toBe(approverEmail);
@@ -6015,7 +6208,7 @@ describe('PolicyUtils', () => {
                     },
                 };
 
-                const result = getEligibleBankAccountShareRecipientEmails(policies, adminEmail, '1');
+                const result = getEligibleBankAccountShareRecipientEmails(policies, adminEmail, undefined);
 
                 expect(result).toHaveLength(0);
             });
@@ -6032,8 +6225,8 @@ describe('PolicyUtils', () => {
                     },
                 };
 
-                const recipients = getEligibleBankAccountShareRecipientEmails(policies, adminEmail, '1');
-                const hasEligibleRecipient = hasEligibleBankAccountShareRecipient(policies, adminEmail, '1');
+                const recipients = getEligibleBankAccountShareRecipientEmails(policies, adminEmail, undefined);
+                const hasEligibleRecipient = hasEligibleBankAccountShareRecipient(policies, adminEmail, undefined);
 
                 expect(recipients).toHaveLength(0);
                 expect(hasEligibleRecipient).toBe(false);
@@ -6050,7 +6243,7 @@ describe('PolicyUtils', () => {
                         },
                     },
                 };
-                const result = getEligibleBankAccountShareRecipientEmails(policies, adminEmail, '1');
+                const result = getEligibleBankAccountShareRecipientEmails(policies, adminEmail, undefined);
                 expect(result).toHaveLength(0);
             });
             it('should return Expensify guide when policy owner is Expensify team', () => {
@@ -6065,7 +6258,7 @@ describe('PolicyUtils', () => {
                         },
                     },
                 };
-                const result = getEligibleBankAccountShareRecipientEmails(policies, adminEmail, '1');
+                const result = getEligibleBankAccountShareRecipientEmails(policies, adminEmail, undefined);
                 expect(result).toHaveLength(1);
             });
             it('should return Expensify guide when current user is Expensify team', () => {
@@ -6080,7 +6273,7 @@ describe('PolicyUtils', () => {
                         },
                     },
                 };
-                const result = getEligibleBankAccountShareRecipientEmails(policies, 'someone@expensify.com', '1');
+                const result = getEligibleBankAccountShareRecipientEmails(policies, 'someone@expensify.com', undefined);
                 expect(result).toHaveLength(1);
             });
         });
@@ -6106,7 +6299,7 @@ describe('PolicyUtils', () => {
                         },
                     },
                 };
-                const result = hasEligibleBankAccountShareRecipient(policies, adminEmail, '1');
+                const result = hasEligibleBankAccountShareRecipient(policies, adminEmail, undefined);
                 expect(result).toBe(false);
             });
             it('should return true when there is a non-guide admin', () => {
@@ -6122,7 +6315,7 @@ describe('PolicyUtils', () => {
                         },
                     },
                 };
-                const result = hasEligibleBankAccountShareRecipient(policies, adminEmail, '1');
+                const result = hasEligibleBankAccountShareRecipient(policies, adminEmail, undefined);
                 expect(result).toBe(true);
             });
             it('should return true when the guide is on an Expensify-owned policy', () => {
@@ -6137,20 +6330,10 @@ describe('PolicyUtils', () => {
                         },
                     },
                 };
-                const result = hasEligibleBankAccountShareRecipient(policies, adminEmail, '1');
+                const result = hasEligibleBankAccountShareRecipient(policies, adminEmail, undefined);
                 expect(result).toBe(true);
             });
-            it('should return true when another admin is available in the bank account workspace', async () => {
-                const bankAccountID = '1';
-                await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {
-                    1: {
-                        methodID: 12345,
-                        accountData: {
-                            additionalData: {policyID: '1'},
-                        },
-                    },
-                });
-
+            it('should return true when another admin is available in the bank account workspace', () => {
                 const policies = {
                     '1': {
                         ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
@@ -6162,7 +6345,7 @@ describe('PolicyUtils', () => {
                         },
                     },
                 };
-                const result = hasEligibleBankAccountShareRecipient(policies, adminEmail, bankAccountID);
+                const result = hasEligibleBankAccountShareRecipient(policies, adminEmail, bankAccount);
                 expect(result).toBe(true);
             });
             it('should return true when a Payments Admin can share with another payment-capable member', () => {
@@ -6178,21 +6361,11 @@ describe('PolicyUtils', () => {
                     },
                 };
 
-                const result = hasEligibleBankAccountShareRecipient(policies, adminEmail, '1');
+                const result = hasEligibleBankAccountShareRecipient(policies, adminEmail, undefined);
 
                 expect(result).toBe(true);
             });
-            it('should return false when the user only joined another workspace as a member', async () => {
-                const bankAccountID = '1';
-                await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {
-                    1: {
-                        methodID: 12345,
-                        accountData: {
-                            additionalData: {policyID: '1'},
-                        },
-                    },
-                });
-
+            it('should return false when the user only joined another workspace as a member', () => {
                 const policies = {
                     // The bank account's own workspace - current user is the only admin, no one to share with
                     '1': {
@@ -6214,7 +6387,7 @@ describe('PolicyUtils', () => {
                         },
                     },
                 };
-                const result = hasEligibleBankAccountShareRecipient(policies, adminEmail, bankAccountID);
+                const result = hasEligibleBankAccountShareRecipient(policies, adminEmail, bankAccount);
                 expect(result).toBe(false);
             });
         });
@@ -7083,7 +7256,62 @@ describe('PolicyUtils', () => {
             });
         });
 
+        describe('hasSetUpCategories', () => {
+            const buildCategories = (overrides: Record<string, Partial<PolicyCategory>> = {}): PolicyCategories =>
+                Object.fromEntries(Object.values(CONST.POLICY.DEFAULT_CATEGORIES).map((name) => [name, createMock<PolicyCategory>({name, enabled: true, ...overrides[name]})]));
+
+            it('returns false when the categories are not loaded', () => {
+                // Given no categories in Onyx yet
+                // When checking whether the categories were set up
+                // Then nothing counts as set up, because there is no user action to point at
+                expect(hasSetUpCategories(undefined)).toBe(false);
+            });
+
+            it('returns false when every default category is still enabled', () => {
+                // Given the categories a new workspace is created with
+                const categories = buildCategories();
+
+                // When checking whether the categories were set up
+                // Then they are not, because the user has not changed anything yet
+                expect(hasSetUpCategories(categories)).toBe(false);
+            });
+
+            it('returns true when a default category is disabled', () => {
+                // Given the default categories with one of them turned off
+                const categories = buildCategories({[CONST.POLICY.DEFAULT_CATEGORIES.ADVERTISING]: {enabled: false}});
+
+                // When checking whether the categories were set up
+                // Then they are, because new workspaces start with every category enabled so only the user could have disabled one
+                expect(hasSetUpCategories(categories)).toBe(true);
+            });
+
+            it('returns true when a custom category exists', () => {
+                // Given the default categories plus one the user added
+                const categories = {...buildCategories(), Custom: createMock<PolicyCategory>({name: 'Custom', enabled: true})};
+
+                // When checking whether the categories were set up
+                // Then they are, because adding a category keeps completing the setup as it did before
+                expect(hasSetUpCategories(categories)).toBe(true);
+            });
+
+            it('returns false when the only disabled category is pending deletion', () => {
+                // Given the default categories where the disabled one is being deleted
+                const categories = buildCategories({[CONST.POLICY.DEFAULT_CATEGORIES.ADVERTISING]: {enabled: false, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}});
+
+                // When checking whether the categories were set up
+                // Then they are not, because a category that is going away is not part of the setup
+                expect(hasSetUpCategories(categories)).toBe(false);
+            });
+        });
+
         describe('hasConfiguredRules', () => {
+            it.each(['maxExpenseAmountNoReceipt', 'maxExpenseAmountNoItemizedReceipt'] as const)('treats $0 %s as a configured receipt rule', (field) => {
+                // Given an explicit zero limit enables a receipt requirement.
+                // When no other rules can complete the Getting started task.
+                const hasRules = hasConfiguredRules(createMock<Policy>({[field]: 0}), undefined, false);
+                // Then the saved zero limit must not be mistaken for an unset rule.
+                expect(hasRules).toBe(true);
+            });
             it('returns false when policy is undefined', () => {
                 expect(hasConfiguredRules(undefined, undefined, false)).toBe(false);
             });
@@ -7741,16 +7969,16 @@ describe('PolicyUtils', () => {
                     },
                 });
 
-            it('requires a configured FFA connection and the matching beta', () => {
+            it('requires a configured FFA connection and works without the matching beta', () => {
                 // Given a workspace configured with Certinia FFA
                 const policy = buildCertiniaPolicy(vendors);
 
                 // When checking vendor matching availability
 
-                // Then matching is active, but the feature requires the vendor matching beta
+                // Then matching is active and available regardless of the vendor matching beta
                 expect(isCertiniaVendorMatchingActive(policy)).toBe(true);
                 expect(hasVendorFeature(policy, true)).toBe(true);
-                expect(hasVendorFeature(policy, false)).toBe(false);
+                expect(hasVendorFeature(policy, false)).toBe(true);
                 expect(isCertiniaVendorMatchingActive(undefined)).toBe(false);
             });
 
@@ -7998,6 +8226,113 @@ describe('PolicyUtils', () => {
                 expect(getVendorEmptyState(policy, translate)).toEqual({
                     title: translate('workspace.common.noVendorsFound'),
                     subtitle: translate('workspace.qbd.noVendorsFoundDescription'),
+                });
+            });
+        });
+
+        describe('NetSuite vendor matching', () => {
+            const NETSUITE_VENDORS_UNSYNCED = Symbol('NETSUITE_VENDORS_UNSYNCED');
+            const buildNetSuitePolicy = (
+                nonreimbursableExpensesExportDestination: ValueOf<typeof CONST.NETSUITE_EXPORT_DESTINATION> | undefined,
+                vendors: Array<{id: string; name: string; email?: string}> | typeof NETSUITE_VENDORS_UNSYNCED = [{id: 'ns-1', name: 'Acme NetSuite', email: 'ap@acme.test'}],
+                {
+                    authType = CONST.NETSUITE_CONFIG.AUTH_TYPE.OAUTH2,
+                    shouldPlaceAuthTypeAtRoot = false,
+                    defaultVendor,
+                    verified = true,
+                }: {authType?: 'tba' | 'oauth2' | null; shouldPlaceAuthTypeAtRoot?: boolean; defaultVendor?: string; verified?: boolean} = {},
+            ): Policy => {
+                const resolvedAuthType = authType ?? undefined;
+                return createMock<Policy>({
+                    ...createRandomPolicy(0),
+                    connections: {
+                        [CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: {
+                            verified,
+                            config: shouldPlaceAuthTypeAtRoot ? createMock({authType: resolvedAuthType}) : createMock({}),
+                            options: {
+                                config: createMock({
+                                    authType: shouldPlaceAuthTypeAtRoot ? undefined : resolvedAuthType,
+                                    nonreimbursableExpensesExportDestination,
+                                    defaultVendor,
+                                }),
+                                data: createMock({
+                                    vendors: vendors === NETSUITE_VENDORS_UNSYNCED ? undefined : vendors,
+                                }),
+                            },
+                        },
+                    },
+                });
+            };
+
+            it('requires REST oauth2 and CREDIT_CARD_CHARGE export and the vendorMatching beta', () => {
+                // Given NetSuite REST workspaces with authType in options.config or root config
+                const optionsAuthPolicy = buildNetSuitePolicy(CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE);
+                const rootAuthPolicy = buildNetSuitePolicy(CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE, undefined, {shouldPlaceAuthTypeAtRoot: true});
+
+                // When checking activation and beta gating
+                // Then both activate only when the vendorMatching beta is enabled
+                expect(isNetSuiteVendorMatchingActive(optionsAuthPolicy)).toBe(true);
+                expect(isNetSuiteVendorMatchingActive(rootAuthPolicy)).toBe(true);
+                expect(hasVendorFeature(optionsAuthPolicy, true)).toBe(true);
+                expect(hasVendorFeature(optionsAuthPolicy, false)).toBe(false);
+                expect(hasVendorFeature(rootAuthPolicy, true)).toBe(true);
+                expect(hasVendorFeature(rootAuthPolicy, false)).toBe(false);
+                expect(isNetSuiteVendorMatchingActive(undefined)).toBe(false);
+            });
+
+            it.each([
+                {
+                    label: 'SOAP tba connection',
+                    policy: buildNetSuitePolicy(CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE, undefined, {authType: CONST.NETSUITE_CONFIG.TOKEN_INPUT.AUTH_TYPE.TBA}),
+                },
+                {label: 'missing authType', policy: buildNetSuitePolicy(CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE, undefined, {authType: null})},
+                {label: 'VENDOR_BILL export', policy: buildNetSuitePolicy(CONST.NETSUITE_EXPORT_DESTINATION.VENDOR_BILL)},
+                {label: 'JOURNAL_ENTRY export', policy: buildNetSuitePolicy(CONST.NETSUITE_EXPORT_DESTINATION.JOURNAL_ENTRY)},
+                {label: 'EXPENSE_REPORT export', policy: buildNetSuitePolicy(CONST.NETSUITE_EXPORT_DESTINATION.EXPENSE_REPORT)},
+                {label: 'missing export destination', policy: buildNetSuitePolicy(undefined)},
+                {label: 'unverified connection', policy: buildNetSuitePolicy(CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE, undefined, {verified: false})},
+            ])('is inactive for $label', ({policy}) => {
+                // Given a NetSuite workspace that does not meet REST + CREDIT_CARD_CHARGE conditions
+                // When checking the predicate
+                // Then it returns false
+                expect(isNetSuiteVendorMatchingActive(policy)).toBe(false);
+            });
+
+            it('reads options.data.vendors, distinguishes loaded-empty from unloaded, and resolves defaultVendor', () => {
+                // Given loaded, loaded-empty, and unloaded NetSuite vendor lists
+                const loadedPolicy = buildNetSuitePolicy(
+                    CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE,
+                    [
+                        {id: 'ns-1', name: 'Acme NetSuite', email: 'ap@acme.test'},
+                        {id: '', name: 'No ID Vendor', email: ''},
+                    ],
+                    {defaultVendor: 'ns-1'},
+                );
+                const emptyPolicy = buildNetSuitePolicy(CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE, []);
+                const unloadedPolicy = buildNetSuitePolicy(CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE, NETSUITE_VENDORS_UNSYNCED);
+
+                // When reading integration metadata, vendors, load state, and default vendor
+                // Then active NetSuite metadata and vendors match options.data.vendors and options.config.defaultVendor
+                expect(getActiveVendorMatchingIntegration(loadedPolicy)).toBe(CONST.POLICY.CONNECTIONS.NAME.NETSUITE);
+                expect(getMatchingVendors(loadedPolicy)).toEqual([{id: 'ns-1', name: 'Acme NetSuite', currency: '', email: 'ap@acme.test'}]);
+                expect(getDefaultVendorID(loadedPolicy)).toBe('ns-1');
+                expect(isMatchingVendorListLoaded(loadedPolicy)).toBe(true);
+                expect(isMatchingVendorListLoaded(emptyPolicy)).toBe(true);
+                expect(isMatchingVendorListLoaded(unloadedPolicy)).toBe(false);
+            });
+
+            it('falls back to historical NetSuite vendors in findVendorByID and returns NetSuite empty state copy', () => {
+                // Given a NetSuite workspace that switched away from CREDIT_CARD_CHARGE and an active empty workspace
+                const switchedPolicy = buildNetSuitePolicy(CONST.NETSUITE_EXPORT_DESTINATION.VENDOR_BILL, [{id: 'ns-hist', name: 'Historical Vendor', email: ''}]);
+                const emptyActivePolicy = buildNetSuitePolicy(CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE, []);
+                const translate = TestHelper.translateLocal;
+
+                // When resolving historical vendor display and empty state copy
+                // Then findVendorByID still finds the NetSuite vendor and empty state uses NetSuite copy
+                expect(findVendorByID(switchedPolicy, 'ns-hist')).toEqual({id: 'ns-hist', name: 'Historical Vendor', currency: '', email: ''});
+                expect(getVendorEmptyState(emptyActivePolicy, translate)).toEqual({
+                    title: translate('workspace.common.noVendorsFound'),
+                    subtitle: translate('workspace.netsuite.noVendorsFoundDescription'),
                 });
             });
         });
@@ -9599,6 +9934,97 @@ describe('PolicyUtils', () => {
             });
         });
 
+        describe('getExportReadyIntegration', () => {
+            const quickbooksOnline = {config: {realmId: 'qbo-company', autoSync: {enabled: true}}, lastSync: {isConnected: true}};
+            const netsuite = {accountID: 'netsuite-company', config: {autoSync: {enabled: true}}, verified: true};
+            const count = {config: {autoSync: {enabled: true}}, data: {workspace: {id: 'count-workspace'}}, lastSync: {isConnected: true}};
+
+            it('uses Auth’s first export-ready connection when multiple connections qualify', () => {
+                // Given QBO appears before NetSuite in the workspace data, but both can auto-export
+                const policy = createMock<Policy>({connections: {quickbooksOnline, netsuite}});
+
+                // When selecting the destination, use Auth’s ordering
+                const integration = getExportReadyIntegration(policy);
+
+                // Then the retry goes to NetSuite
+                expect(integration).toBe(CONST.POLICY.CONNECTIONS.NAME.NETSUITE);
+            });
+
+            it.each([
+                {autoSync: {enabled: false}, accountID: netsuite.accountID},
+                {autoSync: {enabled: true, syncOnly: true}, accountID: netsuite.accountID},
+                {autoSync: {enabled: true, syncOnly: 2}, accountID: netsuite.accountID},
+                {autoSync: {enabled: true}, accountID: ''},
+            ])('ignores a connection that Auth cannot export to (%o)', ({autoSync, accountID}) => {
+                // Given the first connection cannot auto-export and QBO can
+                const policy = createMock<Policy>({connections: {netsuite: {...netsuite, accountID, config: {autoSync}}, quickbooksOnline}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then use the same fallback as Auth
+                expect(integration).toBe(CONST.POLICY.CONNECTIONS.NAME.QBO);
+            });
+
+            it('does not fall through to a different ledger when Auth’s selected connection needs repair', () => {
+                // Given the preferred destination is still configured but rejected authentication
+                const policy = createMock<Policy>({connections: {netsuite: {...netsuite, lastSync: {isAuthenticationError: true}}, quickbooksOnline}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then hide the retry until the intended ledger is available again
+                expect(integration).toBeUndefined();
+            });
+
+            it('retries reports against COUNT when Auth selects it', () => {
+                // Given a verified COUNT workspace whose connection takes precedence over NetSuite
+                const policy = createMock<Policy>({connections: {netsuite, count}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then the retry uses COUNT
+                expect(integration).toBe(CONST.POLICY.CONNECTIONS.NAME.COUNT);
+            });
+
+            it('keeps retry unavailable when COUNT needs repair', () => {
+                // Given Auth selects COUNT but the connection has an authentication error
+                const policy = createMock<Policy>({connections: {count: {...count, lastSync: {isConnected: true, isAuthenticationError: true}}, netsuite}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then the retry stays unavailable until COUNT is repaired
+                expect(integration).toBeUndefined();
+            });
+
+            it('requires the Codat provider for QuickBooks Desktop', () => {
+                // Given both QuickBooks connections have company IDs, but Desktop uses a legacy provider
+                const quickbooksDesktop = {config: {apiProvider: 'legacy', credentials: {companyID: 'qbd-company'}, autoSync: {enabled: true}}, lastSync: {isConnected: true}};
+                const policy = createMock<Policy>({connections: {quickbooksDesktop, quickbooksOnline}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then pick QuickBooks Online because Desktop is ineligible
+                expect(integration).toBe(CONST.POLICY.CONNECTIONS.NAME.QBO);
+            });
+
+            it('ignores malformed connection config in the local cache', () => {
+                // Given NetSuite has malformed cached config and QBO can still export
+                const cachedNetSuite = createMock<Connections['netsuite']>({...netsuite});
+                Object.assign(cachedNetSuite, {config: 'invalid'});
+                const policy = createMock<Policy>({connections: {netsuite: cachedNetSuite, quickbooksOnline}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then the malformed config is skipped
+                expect(integration).toBe(CONST.POLICY.CONNECTIONS.NAME.QBO);
+            });
+        });
+
         describe('getConnectionExporters', () => {
             it('includes the Business Central preferred exporter', () => {
                 // Given a workspace connected to Business Central with a preferred exporter
@@ -9634,6 +10060,24 @@ describe('PolicyUtils', () => {
 
                 // Then the Digits exporter is listed, so that member gets the Export button and the warnings when they leave the workspace
                 expect(exporters).toContain('digits-exporter@example.com');
+            });
+
+            it('includes the Odoo preferred exporter', () => {
+                // Given a workspace connected to Odoo whose preferred exporter isn't an admin
+                const policy = createMock<Policy>({
+                    ...createRandomPolicy(0),
+                    connections: {
+                        [CONST.POLICY.CONNECTIONS.NAME.ODOO]: {
+                            config: {export: {exporter: 'odoo-exporter@example.com'}},
+                        },
+                    },
+                });
+
+                // When the workspace's connection exporters are read
+                const exporters = getConnectionExporters(policy);
+
+                // Then the Odoo exporter is listed, so that member gets the Export button and the warnings when they leave the workspace
+                expect(exporters).toContain('odoo-exporter@example.com');
             });
         });
     });

@@ -5,13 +5,12 @@
 import ConnectToMergeFlow from '@components/ConnectToMergeFlow';
 import GenericEmptyStateComponent from '@components/EmptyStateComponent/GenericEmptyStateComponent';
 import ErrorMessageRow from '@components/ErrorMessageRow';
-import Header from '@components/Header';
+import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import Icon from '@components/Icon';
 import {PressableWithFeedback} from '@components/Pressable';
 import RenderHTML from '@components/RenderHTML';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
-import SidePanelButton from '@components/SidePanel/SidePanelButton';
 import TabSelectorBase from '@components/TabSelector/TabSelectorBase';
 import TabSelectorContextProvider from '@components/TabSelector/TabSelectorContext';
 import type {TabSelectorBaseItem} from '@components/TabSelector/types';
@@ -23,7 +22,6 @@ import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hook
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOpenConciergeAnywhere from '@hooks/useOpenConciergeAnywhere';
-import usePermissions from '@hooks/usePermissions';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSearchResults from '@hooks/useSearchResults';
@@ -33,7 +31,6 @@ import useWorkspaceDocumentTitle from '@hooks/useWorkspaceDocumentTitle';
 
 import {openPolicyAccountingPage, openPolicyHRPage, openPolicyRecruitingPage} from '@libs/actions/PolicyConnections';
 import {getLatestErrorField} from '@libs/ErrorUtils';
-import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackNavigationProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 import {isControlPolicy} from '@libs/PolicyUtils';
@@ -75,6 +72,7 @@ type RouteParams = {
     shouldDisconnectIntegrationBeforeConnecting?: boolean;
     isIntuitEnterpriseSuite?: string;
     tab?: ConnectionsTab;
+    isSandbox?: string;
 };
 
 const TAB_SENTRY_LABELS: Record<ConnectionsTab, SentryLabel> = {
@@ -96,7 +94,7 @@ type MergeSetupFlow = {
  * HR and recruiting providers are Control-only, so their data is only requested for Control workspaces. Other workspaces
  * fetch the accounting data here instead, so connecting an integration doesn't replace the page with a loader.
  */
-function fetchConnectionsData(policyID: string | undefined, canUseMergeConnections: boolean, isRecruitingBetaEnabled: boolean) {
+function fetchConnectionsData(policyID: string | undefined, canUseMergeConnections: boolean) {
     if (!policyID) {
         return;
     }
@@ -106,9 +104,7 @@ function fetchConnectionsData(policyID: string | undefined, canUseMergeConnectio
         return;
     }
     openPolicyHRPage(policyID);
-    if (isRecruitingBetaEnabled) {
-        openPolicyRecruitingPage(policyID);
-    }
+    openPolicyRecruitingPage(policyID);
 }
 
 function WorkspaceConnectionsPage({policy}: WithPolicyConnectionsProps) {
@@ -121,7 +117,6 @@ function WorkspaceConnectionsPage({policy}: WithPolicyConnectionsProps) {
     const {shouldUseNarrowLayout, isMediumScreenWidth} = useResponsiveLayout();
     const shouldUseSingleColumn = shouldUseNarrowLayout || isMediumScreenWidth;
     const [isSearchFocused, setIsSearchFocused] = useState(false);
-    const {isBetaEnabled} = usePermissions();
     const {openConciergeAnywhere} = useOpenConciergeAnywhere();
     const {startIntegrationFlow} = useAccountingActions();
     const {canWrite: canWriteAccounting} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.ACCOUNTING);
@@ -132,14 +127,13 @@ function WorkspaceConnectionsPage({policy}: WithPolicyConnectionsProps) {
     const params = route.params as RouteParams | undefined;
     useWorkspaceDocumentTitle(policy?.name, 'workspace.common.connections');
 
-    const isRecruitingBetaEnabled = isBetaEnabled(CONST.BETAS.MERGE_ATS);
     const canUseMergeConnections = isControlPolicy(policy);
 
-    useNetwork({onReconnect: () => fetchConnectionsData(policyID, canUseMergeConnections, isRecruitingBetaEnabled)});
+    useNetwork({onReconnect: () => fetchConnectionsData(policyID, canUseMergeConnections)});
 
     useEffect(() => {
-        fetchConnectionsData(policyID, canUseMergeConnections, isRecruitingBetaEnabled);
-    }, [policyID, canUseMergeConnections, isRecruitingBetaEnabled]);
+        fetchConnectionsData(policyID, canUseMergeConnections);
+    }, [policyID, canUseMergeConnections]);
 
     const accountingListings = useAccountingConnectionListings(policy);
     const mergeListings = useMergeConnectionListings(policy, (setupLink, category) => {
@@ -152,7 +146,7 @@ function WorkspaceConnectionsPage({policy}: WithPolicyConnectionsProps) {
     const connectedListings = listings.filter((listing) => !!listing.status);
     const availableListings = listings.filter((listing) => !listing.status);
 
-    // Recruiting providers are behind a beta, so the tab only shows once there is something to list in it
+    // The tab only shows once there is something to list in it
     const hasRecruitingListings = listings.some((listing) => listing.category === CONST.TAB.CONNECTIONS.RECRUITING);
     const visibleTabs = Object.values(CONST.TAB.CONNECTIONS).filter((tab) => tab !== CONST.TAB.CONNECTIONS.RECRUITING || hasRecruitingListings);
     // A link can open a tab, which applies until the user picks one
@@ -195,6 +189,7 @@ function WorkspaceConnectionsPage({policy}: WithPolicyConnectionsProps) {
     const integrationToDisconnect = params?.integrationToDisconnect;
     const shouldDisconnectIntegrationBeforeConnecting = params?.shouldDisconnectIntegrationBeforeConnecting;
     const shouldConnectToIntuitEnterpriseSuite = params?.isIntuitEnterpriseSuite === 'true';
+    const isSandbox = params?.isSandbox === undefined ? undefined : params.isSandbox === 'true';
 
     useFocusEffect(() => {
         if (!newConnectionName || !isControlPolicy(policy) || !canWriteAccounting) {
@@ -213,17 +208,19 @@ function WorkspaceConnectionsPage({policy}: WithPolicyConnectionsProps) {
             isIntuitEnterpriseSuite: shouldConnectToIntuitEnterpriseSuite,
             integrationToDisconnect,
             shouldDisconnectIntegrationBeforeConnecting,
+            isSandbox,
         });
         navigation.setParams({
             newConnectionName: undefined,
             isIntuitEnterpriseSuite: undefined,
             integrationToDisconnect: undefined,
             shouldDisconnectIntegrationBeforeConnecting: undefined,
+            isSandbox: undefined,
         });
     });
 
     const connectedHRConnectionName = CONST.POLICY.CONNECTIONS.HR_CONNECTION_NAMES.find((name) => !!policy?.connections?.[name]);
-    const connectedRecruitingConnectionName = isRecruitingBetaEnabled ? CONST.POLICY.CONNECTIONS.RECRUITING_CONNECTION_NAMES.find((name) => !!policy?.connections?.[name]) : undefined;
+    const connectedRecruitingConnectionName = CONST.POLICY.CONNECTIONS.RECRUITING_CONNECTION_NAMES.find((name) => !!policy?.connections?.[name]);
 
     const tabs: Array<TabSelectorBaseItem<ConnectionsTab>> = visibleTabs.map((tab) => ({
         key: tab,
@@ -297,16 +294,7 @@ function WorkspaceConnectionsPage({policy}: WithPolicyConnectionsProps) {
                     onDone={() => setMergeSetupFlow(undefined)}
                 />
             )}
-            <Header>
-                {shouldUseNarrowLayout && <Header.BackButton onPress={() => Navigation.goBack()} />}
-                <Header.Title
-                    title={translate('workspace.common.connections')}
-                    titleStyles={styles.textHeadlineH2}
-                />
-                <Header.Right>
-                    <SidePanelButton />
-                </Header.Right>
-            </Header>
+            <HeaderCentralPane title={translate('workspace.common.connections')} />
             <ScrollView
                 contentContainerStyle={[styles.flexGrow1, styles.pb5, styles.ph5]}
                 addBottomSafeAreaPadding

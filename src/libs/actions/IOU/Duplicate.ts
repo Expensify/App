@@ -2,6 +2,7 @@ import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleCon
 import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 import type {SelectedReports} from '@components/Search/types';
 
+import {buildAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import {getPolicyTagsSelector} from '@hooks/useParticipantsPolicyTags';
 
@@ -11,10 +12,11 @@ import {WRITE_COMMANDS} from '@libs/API/types';
 import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {getExistingTransactionID} from '@libs/IOUUtils';
+import {translate as translateWithLocale} from '@libs/Localize';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import * as NumberUtils from '@libs/NumberUtils';
 import Parser from '@libs/Parser';
-import {canCreateExpensesOnPolicy, getReimbursementChoice, isInstantSubmitEnabled, isPolicyAccessible, isSubmitAndClose} from '@libs/PolicyUtils';
+import {canCreateReportOnPolicy, getPerDiemRateCustomUnitRate, getReimbursementChoice, isInstantSubmitEnabled, isSubmitAndClose} from '@libs/PolicyUtils';
 import {getIOUActionForReportID, getOriginalMessage, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {
     buildOptimisticCreatedReportAction,
@@ -54,11 +56,12 @@ import type {CurrentUser} from '@userActions/Policy/Policy';
 import {createNewReport} from '@userActions/Report';
 
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {Attendee, Participant} from '@src/types/onyx/IOU';
 import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
-import type {WaypointCollection} from '@src/types/onyx/Transaction';
+import type {TransactionCustomUnit, WaypointCollection} from '@src/types/onyx/Transaction';
 
 import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 import type {PartialDeep} from 'type-fest';
@@ -71,13 +74,52 @@ import type {PerDiemExpenseInformation} from './PerDiem';
 import type {CreateDistanceRequestInformation} from './Split';
 import type {CreateTrackExpenseParams} from './TrackExpense';
 
-import {getCurrentUserAccountIDFromSession, getIOUAndChatReportForIOUAction} from '.';
+import {getIOUAndChatReportForIOUAction} from '.';
 import {getCleanUpTransactionThreadReportOnyxData} from './DeleteMoneyRequest';
 import {getMoneyRequestParticipantsFromReport} from './MoneyRequest';
-import {submitPerDiemExpense} from './PerDiem';
+import {computePerDiemExpenseAmount, submitPerDiemExpense} from './PerDiem';
 import signalExpenseAddedGrowl from './signalExpenseAddedGrowl';
 import {commitDistanceRequest, planDistanceRequest} from './Split';
-import {requestMoney, trackExpense} from './TrackExpense';
+import {commitRequestMoney, planRequestMoney, trackExpense} from './TrackExpense';
+
+// Captures the date and the time of day from a per diem date saved by Expensify Classic, like 2026-07-31T05:30:00.000+02:00
+const CLASSIC_PER_DIEM_DATE_REGEX = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2}).*$/;
+
+/**
+ * Builds the custom unit and currency a duplicated per diem expense is created with. Expensify Classic saves per diem dates
+ * with a time zone offset, like 2026-07-31T05:30:00.000+02:00, and saves sub-rates without their price and with the quantity
+ * as a string ("12"). CreatePerDiemRequest rejects those dates and string quantities, so the copy keeps the time the user
+ * entered (2026-07-31 05:30:00) and sends the quantity as a number.
+ *
+ * CreatePerDiemRequest prices the copy from the workspace's current sub-rate prices and rate currency, whatever the request
+ * says, but draws the receipt from the prices and currency in the request. So the copy takes the workspace's prices and
+ * currency too, keeping the source's only for a sub-rate or rate the workspace no longer has. For example, a 10 x 16.00 EUR
+ * per diem whose workspace price is now 10.00 USD is copied as 100.00 USD, and its receipt shows 10.00 USD.
+ */
+function buildDuplicatePerDiem(sourceCustomUnit: TransactionCustomUnit, sourceCurrency: string, policy: OnyxEntry<OnyxTypes.Policy>): {customUnit: TransactionCustomUnit; currency: string} {
+    const sourceDates = sourceCustomUnit.attributes?.dates;
+    const policyRate = sourceCustomUnit.customUnitRateID ? getPerDiemRateCustomUnitRate(policy, sourceCustomUnit.customUnitRateID) : undefined;
+    const policySubRates = policyRate?.subRates ?? [];
+    const customUnit: TransactionCustomUnit = {
+        ...sourceCustomUnit,
+        attributes: sourceDates
+            ? {
+                  ...sourceCustomUnit.attributes,
+                  dates: {
+                      start: sourceDates.start.replace(CLASSIC_PER_DIEM_DATE_REGEX, '$1 $2'),
+                      end: sourceDates.end.replace(CLASSIC_PER_DIEM_DATE_REGEX, '$1 $2'),
+                  },
+              }
+            : sourceCustomUnit.attributes,
+        subRates: sourceCustomUnit.subRates?.map((subRate) => ({
+            ...subRate,
+            quantity: Number(subRate.quantity),
+            // An Expensify Classic sub-rate has no saved price, so once the workspace deletes it neither side has one
+            rate: policySubRates.find((policySubRate) => policySubRate.id === subRate.id)?.rate ?? subRate.rate ?? 0,
+        })),
+    };
+    return {customUnit, currency: policyRate?.currency ?? sourceCurrency};
+}
 
 function getIOUActionForTransactions(
     transactionIDList: Array<string | undefined>,
@@ -246,6 +288,26 @@ function mergeDuplicates({
 
     const failureTransactionData = buildFailureTransactionData(originalSelectedTransaction.transactionID, originalSelectedTransaction);
 
+    // The server never clears this client-side error, so a successful retry would keep the red dot unless it is removed here
+    const mergeFailureMessage = translateWithLocale(IntlStore.getCurrentLocale(), 'iou.error.genericMergeDuplicatesFailureMessage');
+    const staleMergeErrors = Object.fromEntries(
+        Object.entries(originalSelectedTransaction.errors ?? {})
+            .filter(([, message]) => message === mergeFailureMessage)
+            .map(([errorKey]) => [errorKey, null]),
+    );
+    const optimisticClearTransactionErrorData: OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION> = {
+        onyxMethod: Onyx.METHOD.MERGE,
+        key: `${ONYXKEYS.COLLECTION.TRANSACTION}${originalSelectedTransaction.transactionID}`,
+        value: {errors: staleMergeErrors},
+    };
+
+    // The failure data restores the queue-time copy, which still has the earlier merge error, so it is cleared again here
+    const failureTransactionErrorData: OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION> = {
+        onyxMethod: Onyx.METHOD.MERGE,
+        key: `${ONYXKEYS.COLLECTION.TRANSACTION}${originalSelectedTransaction.transactionID}`,
+        value: {errors: {...staleMergeErrors, ...getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericMergeDuplicatesFailureMessage')}},
+    };
+
     const optimisticTransactionDuplicatesData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION>> = transactionList.map((txn) => ({
         onyxMethod: Onyx.METHOD.SET,
         key: `${ONYXKEYS.COLLECTION.TRANSACTION}${txn.transactionID}`,
@@ -386,6 +448,7 @@ function mergeDuplicates({
 
     optimisticData.push(
         optimisticTransactionData,
+        optimisticClearTransactionErrorData,
         ...optimisticTransactionDuplicatesData,
         ...optimisticTransactionViolations,
         ...expenseReportOptimisticData,
@@ -396,6 +459,7 @@ function mergeDuplicates({
     successData.push(...cleanUpTransactionThreadReportsSuccessData);
     failureData.push(
         failureTransactionData,
+        failureTransactionErrorData,
         ...failureTransactionDuplicatesData,
         ...failureTransactionViolations,
         ...expenseReportFailureData,
@@ -637,7 +701,12 @@ function shouldDuplicateAsManualDistance(transaction: OnyxTypes.Transaction, sho
  * Builds the transactionParams object and computes waypoints used when duplicating a transaction.
  * Shared between duplicateExpenseTransaction and duplicateReport.
  */
-function buildDuplicateTransactionParams(transaction: OnyxTypes.Transaction, transactionDetails: ReturnType<typeof getTransactionDetails>, shouldDuplicateSelfDMExpense = false) {
+function buildDuplicateTransactionParams(
+    transaction: OnyxTypes.Transaction,
+    transactionDetails: ReturnType<typeof getTransactionDetails>,
+    shouldDuplicateSelfDMExpense = false,
+    accountIDToName?: Record<string, string>,
+) {
     const {linkedTrackedExpenseReportAction, ...transactionWithoutLinkedAction} = transaction;
     const isManualDistanceDuplicate = shouldDuplicateAsManualDistance(transaction, shouldDuplicateSelfDMExpense);
     const shouldKeepWaypoints = !isExpenseSplit(transaction) && !isManualDistanceDuplicate;
@@ -652,7 +721,7 @@ function buildDuplicateTransactionParams(transaction: OnyxTypes.Transaction, tra
         originalAmount: undefined,
         actionableWhisperReportActionID: undefined,
         attendees: transactionDetails?.attendees as Attendee[] | undefined,
-        comment: Parser.htmlToMarkdown(transactionDetails?.comment ?? ''),
+        comment: Parser.htmlToMarkdown(transactionDetails?.comment ?? '', {accountIDToName}),
         created: format(new Date(), CONST.DATE.FNS_FORMAT_STRING),
         customUnitRateID: transaction.comment?.customUnit?.customUnitRateID,
         isFromGlobalCreate: undefined,
@@ -664,6 +733,7 @@ function buildDuplicateTransactionParams(transaction: OnyxTypes.Transaction, tra
         originalTransactionID: undefined,
         odometerStart: transaction.comment?.odometerStart ?? undefined,
         odometerEnd: transaction.comment?.odometerEnd ?? undefined,
+        odometerUnit: transaction.comment?.odometerUnit ?? undefined,
         receipt: undefined,
         source: undefined,
         waypoints,
@@ -722,6 +792,8 @@ function createExpenseByType({
     participantsPolicyTags,
     policyTags,
     rules,
+    accountIDToName,
+    optimisticTransactionDraft,
 }: {
     transactionType: string;
     params: DuplicateRequestMoneyInformation;
@@ -739,13 +811,15 @@ function createExpenseByType({
     participantsPolicyTags: OnyxTypes.ParticipantsPolicyTags;
     policyTags: OnyxTypes.PolicyTagLists;
     rules: OnyxCollection<OnyxTypes.Rule>;
+    accountIDToName?: Record<string, string>;
+    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, passed to the distance request plan. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108339 */
+    optimisticTransactionDraft?: OnyxEntry<OnyxTypes.Transaction>;
 }) {
     switch (transactionType) {
         case CONST.SEARCH.TRANSACTION_TYPE.DISTANCE: {
             const duplicateRequestType = getDuplicateRequestType(transaction);
-            const {writeBarrier, ...distanceBaseParams} = params;
             const distanceParams: CreateDistanceRequestInformation = {
-                ...distanceBaseParams,
+                ...params,
                 participants,
                 currentUserLogin: params.currentUserEmailParam,
                 currentUserAccountID: params.currentUserAccountIDParam,
@@ -767,7 +841,7 @@ function createExpenseByType({
                 },
                 transactionParams: {
                     ...(params.transactionParams ?? {}),
-                    comment: Parser.htmlToMarkdown(transactionDetails?.comment ?? ''),
+                    comment: Parser.htmlToMarkdown(transactionDetails?.comment ?? '', {accountIDToName}),
                     validWaypoints: waypoints,
                     modifiedAmount: transactionDetails?.amount,
                     distanceRequestType: duplicateRequestType,
@@ -780,9 +854,10 @@ function createExpenseByType({
                 formatPhoneNumber,
                 participantsPolicyTags,
                 rules,
+                existingTransactionDraft: optimisticTransactionDraft,
             };
             const distanceRequestPlan = planDistanceRequest(distanceParams);
-            commitDistanceRequest(distanceRequestPlan, writeBarrier);
+            commitDistanceRequest(distanceRequestPlan);
             return {iouReport: distanceRequestPlan.iouReport, transactionID: distanceRequestPlan.transactionID};
         }
         case CONST.SEARCH.TRANSACTION_TYPE.PER_DIEM: {
@@ -791,7 +866,7 @@ function createExpenseByType({
                 transactionParams: {
                     ...(params.transactionParams ?? {}),
                     comment: transactionDetails?.comment ?? '',
-                    customUnit: transaction.comment?.customUnit ?? {},
+                    ...buildDuplicatePerDiem(transaction.comment?.customUnit ?? {}, getCurrency(transaction), params.policyParams?.policy),
                 },
                 hasViolations: false,
                 customUnitPolicyID,
@@ -802,10 +877,14 @@ function createExpenseByType({
             };
             return submitPerDiemExpense(perDiemParams);
         }
-        default:
-            return requestMoney({
-                ...params,
-            });
+        default: {
+            const requestMoneyPlan = planRequestMoney(params);
+            if (!requestMoneyPlan) {
+                return undefined;
+            }
+            commitRequestMoney(requestMoneyPlan);
+            return {iouReport: requestMoneyPlan.iouReport, transactionID: requestMoneyPlan.transactionID};
+        }
     }
 }
 
@@ -823,6 +902,8 @@ type DuplicateExpenseTransactionParams = {
     targetPolicyCategories?: OnyxEntry<OnyxTypes.PolicyCategories>;
     targetReport?: OnyxTypes.Report;
     existingTransactionDraft: OnyxEntry<OnyxTypes.Transaction>;
+    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, passed to the distance request plan */
+    optimisticTransactionDraft: OnyxEntry<OnyxTypes.Transaction>;
     personalDetails: OnyxEntry<OnyxTypes.PersonalDetailsList>;
     recentWaypoints: OnyxEntry<OnyxTypes.RecentWaypoint[]>;
     targetPolicyTags: OnyxEntry<OnyxTypes.PolicyTagLists>;
@@ -843,6 +924,7 @@ type DuplicateExpenseTransactionParams = {
     rules: OnyxCollection<OnyxTypes.Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
     personalDetailsByLogins: PersonalDetailsByLogin;
+    accountIDToName?: Record<string, string>;
 };
 
 function duplicateExpenseTransaction({
@@ -859,6 +941,7 @@ function duplicateExpenseTransaction({
     targetPolicyCategories,
     targetReport,
     existingTransactionDraft,
+    optimisticTransactionDraft,
     personalDetails,
     recentWaypoints,
     shouldPlaySound = true,
@@ -879,6 +962,7 @@ function duplicateExpenseTransaction({
     rules,
     isVendorMatchingBetaEnabled,
     personalDetailsByLogins,
+    accountIDToName,
 }: DuplicateExpenseTransactionParams) {
     if (!transaction) {
         return;
@@ -890,7 +974,7 @@ function duplicateExpenseTransaction({
     // A duplicate mirrors the source, so an unreported source stays unreported even when a workspace is available
     const isSourceUnreported = !transaction.reportID || transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
     const shouldDuplicateSelfDMExpense = !targetPolicy || isSourceUnreported;
-    const {transactionParams, waypoints} = buildDuplicateTransactionParams(transaction, transactionDetails, shouldDuplicateSelfDMExpense);
+    const {transactionParams, waypoints} = buildDuplicateTransactionParams(transaction, transactionDetails, shouldDuplicateSelfDMExpense, accountIDToName);
     const duplicateRequestType = getDuplicateRequestType(transaction, shouldDuplicateSelfDMExpense);
 
     const params: DuplicateRequestMoneyInformation = {
@@ -1008,6 +1092,8 @@ function duplicateExpenseTransaction({
         participantsPolicyTags,
         policyTags: targetPolicyTags ?? {},
         rules,
+        accountIDToName,
+        optimisticTransactionDraft,
     });
 }
 
@@ -1040,6 +1126,7 @@ type DuplicateReportParams = {
     rules: OnyxCollection<OnyxTypes.Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
     personalDetailsByLogins: PersonalDetailsByLogin;
+    accountIDToName?: Record<string, string>;
 };
 
 /**
@@ -1064,10 +1151,11 @@ type DuplicateReportTotals = {
  * currency, so as long as the copy lands in that same currency we can express every expense in the copy's currency
  * without an FX table. This is the rule `calculateGroupTotal` already applies when totalling a mixed-currency group.
  *
- * `undefined` means "don't guess". That covers three cases: the copy's currency differs from the source report's (a
+ * `undefined` means "don't guess". That covers four cases: the copy's currency differs from the source report's (a
  * cross-workspace duplicate into another output currency, where the stored conversion is for the wrong currency), an
- * expense needs a conversion it doesn't carry, or an expense has an unsynced amount or currency edit. Only the server
- * recomputes `convertedAmount`, so while such an edit is still pending the stored conversion describes the old amount.
+ * expense needs a conversion it doesn't carry, an expense has an unsynced amount or currency edit, or a converted per
+ * diem's copy has a different price or currency than its source. Only the server recomputes `convertedAmount`, so in the
+ * last two cases the stored conversion describes the source's old amount rather than the copy's.
  * The caller then leaves the totals as the server will send them rather than writing a fabricated number.
  */
 function buildDuplicateReportCurrencyAmounts(eligibleTransactions: OnyxTypes.Transaction[], sourceReport: OnyxEntry<OnyxTypes.Report>, targetPolicy: OnyxTypes.Policy): number[] | undefined {
@@ -1080,15 +1168,28 @@ function buildDuplicateReportCurrencyAmounts(eligibleTransactions: OnyxTypes.Tra
     for (const transaction of eligibleTransactions) {
         // getCurrency/getAmount read the modified values first, so an expense whose currency was edited after it was
         // created is measured by what it is now, not by what it was created as.
-        if (getCurrency(transaction) === reportCurrency) {
-            amounts.push(getAmount(transaction, true));
+        const sourceAmount = getAmount(transaction, true);
+        const sourceCurrency = getCurrency(transaction);
+
+        // A per diem copy is priced from the workspace's current per diem rate, which can differ from the source's
+        // amount and currency when the workspace changed the rate after the source was created.
+        let copyAmount = sourceAmount;
+        let copyCurrency = sourceCurrency;
+        if (isPerDiemRequest(transaction)) {
+            const perDiem = buildDuplicatePerDiem(transaction.comment?.customUnit ?? {}, sourceCurrency, targetPolicy);
+            copyAmount = computePerDiemExpenseAmount(perDiem.customUnit);
+            copyCurrency = perDiem.currency;
+        }
+        if (copyCurrency === reportCurrency) {
+            amounts.push(copyAmount);
             continue;
         }
 
         // An amount or currency edit that hasn't reached the server yet leaves `convertedAmount` describing the value
-        // before the edit, so it can't stand in for the expense here.
+        // before the edit, so it can't stand in for the expense here. The same goes for a copy priced differently from
+        // its source, since `convertedAmount` is the conversion of the source amount.
         const hasUnsyncedAmountEdit = !!transaction.pendingFields?.amount || !!transaction.pendingFields?.currency;
-        if (transaction.convertedAmount === undefined || hasUnsyncedAmountEdit) {
+        if (transaction.convertedAmount === undefined || hasUnsyncedAmountEdit || copyAmount !== sourceAmount || copyCurrency !== sourceCurrency) {
             return undefined;
         }
 
@@ -1127,6 +1228,7 @@ function duplicateReport({
     rules,
     isVendorMatchingBetaEnabled,
     personalDetailsByLogins,
+    accountIDToName,
 }: DuplicateReportParams) {
     if (!targetPolicy || !parentChatReport) {
         return;
@@ -1208,7 +1310,7 @@ function duplicateReport({
         }
 
         const isLastExpense = i === eligibleTransactions.length - 1;
-        const {transactionParams, waypoints} = buildDuplicateTransactionParams(transaction, transactionDetails);
+        const {transactionParams, waypoints} = buildDuplicateTransactionParams(transaction, transactionDetails, false, accountIDToName);
 
         const params: DuplicateRequestMoneyInformation = {
             isVendorMatchingBetaEnabled,
@@ -1279,6 +1381,7 @@ function duplicateReport({
             participantsPolicyTags,
             policyTags: targetPolicyTags ?? {},
             rules,
+            accountIDToName,
         });
 
         if (result?.iouReport) {
@@ -1358,6 +1461,7 @@ function bulkDuplicateExpenses({
         return;
     }
 
+    const accountIDToName = buildAccountIDToNameMap(personalDetails ?? undefined);
     const optimisticChatReportID = generateReportID();
 
     // These are mutable: when the current IOU report can't accept more
@@ -1452,6 +1556,7 @@ function bulkDuplicateExpenses({
             targetPolicyCategories: targetPolicyCategories ?? {},
             targetReport: currentTargetReport,
             existingTransactionDraft,
+            optimisticTransactionDraft: transactionDrafts?.[CONST.IOU.OPTIMISTIC_TRANSACTION_ID],
             personalDetails,
             recentWaypoints,
             targetPolicyTags,
@@ -1470,6 +1575,7 @@ function bulkDuplicateExpenses({
             participantsPolicyTags,
             conciergeChat,
             rules,
+            accountIDToName,
         });
 
         if (result?.iouReport) {
@@ -1511,6 +1617,9 @@ type BulkDuplicateReportsParams = {
     recentWaypoints: OnyxEntry<OnyxTypes.RecentWaypoint[]>;
     currentUserLogin: string;
     currentUserAccountID: number;
+
+    /** Reads the account of the session that is active right now, so the loop can stop once the user signs out or switches accounts */
+    getActiveSessionAccountID: () => Promise<number | undefined>;
     isTrackIntentUser: boolean | undefined;
     delegateAccountID: number | undefined;
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
@@ -1542,6 +1651,7 @@ async function bulkDuplicateReports({
     recentWaypoints,
     currentUserLogin,
     currentUserAccountID,
+    getActiveSessionAccountID,
     isTrackIntentUser,
     delegateAccountID,
     formatPhoneNumber,
@@ -1574,8 +1684,8 @@ async function bulkDuplicateReports({
         transactionsByReportID.set(transaction.reportID, list);
     }
 
+    const accountIDToName = buildAccountIDToNameMap(personalDetails ?? undefined);
     let hasDuplicatedReport = false;
-    const accountIDAtStart = getCurrentUserAccountIDFromSession();
 
     for (const selectedReport of selectedReportsParam) {
         const reportID = selectedReport.reportID;
@@ -1603,13 +1713,14 @@ async function bulkDuplicateReports({
 
             // Signing out clears Onyx, so the reports and policies captured above belong to an account that is no
             // longer active. Duplicating the rest of them would write the previous account's data under the new one.
-            if (getCurrentUserAccountIDFromSession() !== accountIDAtStart) {
+            // eslint-disable-next-line no-await-in-loop
+            if ((await getActiveSessionAccountID()) !== currentUserAccountID) {
                 return;
             }
         }
 
         const reportPolicy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`];
-        const isSourcePolicyValid = !!reportPolicy && isPolicyAccessible(reportPolicy, currentUserLogin) && canCreateExpensesOnPolicy(reportPolicy, currentUserLogin);
+        const isSourcePolicyValid = canCreateReportOnPolicy(reportPolicy, currentUserLogin);
         const chatReportID = report.chatReportID ?? report.parentReportID;
         const chatReport = chatReportID
             ? ((searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`] as OnyxTypes.Report | undefined) ?? allReports[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`])
@@ -1652,6 +1763,7 @@ async function bulkDuplicateReports({
             participantsPolicyTags,
             conciergeChat,
             rules,
+            accountIDToName,
         });
 
         hasDuplicatedReport = true;

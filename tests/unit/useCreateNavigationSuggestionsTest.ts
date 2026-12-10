@@ -9,6 +9,8 @@ import {createNewReport, startNewChat} from '@libs/actions/Report';
 import {navigateToCreateReportWorkspaceSelection} from '@libs/Navigation/helpers/getCreateReportRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {openTravelDotLink} from '@libs/openTravelDotLink';
+// eslint-disable-next-line no-restricted-imports -- These tests preserve the paid-only TravelDot booking checks while using the real accessibility and provisioning helpers.
+import type * as PolicyUtils from '@libs/PolicyUtils';
 
 import {clearLastSearchParams} from '@userActions/ReportNavigation';
 
@@ -34,11 +36,8 @@ type MockOnyxOptions = {
 const APPROVER_EMAIL = 'approver@test.com';
 
 const mockCreateReport = jest.fn();
-let mockCreateReportIsVisible = true;
-const mockUseCreateReport = jest.fn<{createReport: typeof mockCreateReport; isVisible: boolean}, [MockUseCreateReportParams]>(() => ({
-    createReport: mockCreateReport,
-    isVisible: mockCreateReportIsVisible,
-}));
+const mockBlockIfDefaultWorkspaceLacksTravel = jest.fn(() => false);
+const mockUseCreateReport = jest.fn<typeof mockCreateReport, [MockUseCreateReportParams]>(() => mockCreateReport);
 const mockUseOnyx = jest.fn<unknown[], [key: string, options?: MockOnyxOptions]>();
 // Enabling preventSpotnanaTravel blocks travel, so keep it off by default and let the cases that need it opt in
 const isBetaEnabledByDefault = (beta: string) => beta !== CONST.BETAS.PREVENT_SPOTNANA_TRAVEL;
@@ -56,6 +55,11 @@ const mockIcon = () => null;
 jest.mock('@hooks/useCreateReport', () => ({
     __esModule: true,
     default: (params: MockUseCreateReportParams) => mockUseCreateReport(params),
+}));
+
+jest.mock('@hooks/useDefaultWorkspaceTravelGuard', () => ({
+    __esModule: true,
+    default: () => mockBlockIfDefaultWorkspaceLacksTravel,
 }));
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
@@ -171,6 +175,7 @@ jest.mock('@libs/openTravelDotLink', () => ({
 }));
 
 jest.mock('@libs/PolicyUtils', () => ({
+    ...jest.requireActual<typeof PolicyUtils>('@libs/PolicyUtils'),
     canSendInvoice: (...args: unknown[]) => mockCanSendInvoice(...args),
     hasAcceptedTravelTerms: () => mockHasAcceptedTravelTerms(),
     isPaidGroupPolicy: () => mockIsPaidGroupPolicy(),
@@ -193,6 +198,12 @@ jest.mock('@userActions/ReportNavigation', () => ({
 const submitPolicy = {id: 'submit-policy', type: CONST.POLICY.TYPE.SUBMIT};
 const policies = {[`${ONYXKEYS.COLLECTION.POLICY}${submitPolicy.id}`]: submitPolicy};
 const session = {accountID: 1, email: 'test@example.com'};
+
+function setTravelPolicy() {
+    const travelPolicy = {...submitPolicy, isTravelEnabled: true, isTravelProvisioned: true, role: CONST.POLICY.ROLE.ADMIN};
+    mockOnyxValues.set(`${ONYXKEYS.COLLECTION.POLICY}${submitPolicy.id}`, travelPolicy);
+    mockOnyxValues.set(ONYXKEYS.COLLECTION.POLICY, {[`${ONYXKEYS.COLLECTION.POLICY}${submitPolicy.id}`]: travelPolicy});
+}
 
 function setupUseOnyx() {
     mockOnyxValues = new Map<string, unknown>([
@@ -243,20 +254,17 @@ describe('useCreateNavigationSuggestions', () => {
         mockIsBetaEnabled.mockImplementation(isBetaEnabledByDefault);
         mockIsOnSearchMoneyRequestReportPage.mockReturnValue(false);
         mockIsRestrictedPolicyCreation = false;
-        mockCreateReportIsVisible = true;
         jest.mocked(Navigation.isTopmostRouteModalScreen).mockReturnValue(false);
     });
 
     it('renders only available Create actions', () => {
-        // Given useCreateReport reports "Create report" as not visible (e.g. policies or the domain lock still loading)
-        mockCreateReportIsVisible = false;
-
+        // Given a user who can't send invoices or book travel and already has a workspace
         // When the Search router builds its Create suggestions
         const {result} = renderHook(() => useCreateNavigationSuggestions());
 
-        // Then "Create report" is left out and the remaining actions keep their order
+        // Then the unavailable actions are left out and the remaining ones keep their order
         expect(mockUseCreateReport).toHaveBeenCalledWith(expect.objectContaining({shouldHandleNavigationBack: false}));
-        expect(result.current.map((item) => item.keyForList)).toEqual(['create_expense', 'create_trackDistance', 'create_chat']);
+        expect(result.current.map((item) => item.keyForList)).toEqual(['create_expense', 'create_report', 'create_trackDistance', 'create_chat']);
     });
 
     it('returns the same items when re-rendered with unchanged inputs', () => {
@@ -355,20 +363,41 @@ describe('useCreateNavigationSuggestions', () => {
         expect(result.current.some((item) => item.keyForList === 'create_workspace')).toBe(false);
     });
 
-    it('uses only the active workspace to control Book travel visibility', () => {
-        const otherTravelPolicy = {id: 'other-travel-policy', type: CONST.POLICY.TYPE.TEAM, isTravelEnabled: true};
+    it('shows Book travel when another accessible workspace has Travel enabled and provisioned', () => {
+        // Given a default workspace without Travel and another workspace that can offer booking
+        const otherTravelPolicy = {id: 'other-travel-policy', type: CONST.POLICY.TYPE.TEAM, isTravelEnabled: true, isTravelProvisioned: true, role: CONST.POLICY.ROLE.ADMIN};
         mockOnyxValues.set(ONYXKEYS.COLLECTION.POLICY, {
             ...policies,
             [`${ONYXKEYS.COLLECTION.POLICY}${otherTravelPolicy.id}`]: otherTravelPolicy,
         });
 
+        // When Search builds the available actions
         const {result} = renderHook(() => useCreateNavigationSuggestions());
 
+        // Then it offers the same Book travel entry as the + menu
+        expect(result.current.some((item) => item.keyForList === 'create_travel')).toBe(true);
+    });
+
+    it.each([
+        ['disabled', {isTravelEnabled: false, isTravelProvisioned: true, role: CONST.POLICY.ROLE.ADMIN}],
+        ['unprovisioned', {isTravelEnabled: true, role: CONST.POLICY.ROLE.ADMIN}],
+        ['inaccessible', {isTravelEnabled: true, isTravelProvisioned: true}],
+    ])('hides Book travel when the other workspace is %s', (_condition, travelFields) => {
+        // Given no eligible workspace, even though another workspace has some Travel configuration
+        mockOnyxValues.set(ONYXKEYS.COLLECTION.POLICY, {
+            ...policies,
+            [`${ONYXKEYS.COLLECTION.POLICY}other`]: {id: 'other', type: CONST.POLICY.TYPE.TEAM, ...travelFields},
+        });
+
+        // When Search builds the available actions
+        const {result} = renderHook(() => useCreateNavigationSuggestions());
+
+        // Then incomplete or inaccessible workspaces do not expose Book travel
         expect(result.current.some((item) => item.keyForList === 'create_travel')).toBe(false);
     });
 
     it('shows Book travel when Travel is enabled on the active workspace', () => {
-        mockOnyxValues.set(`${ONYXKEYS.COLLECTION.POLICY}${submitPolicy.id}`, {...submitPolicy, isTravelEnabled: true});
+        setTravelPolicy();
 
         const {result} = renderHook(() => useCreateNavigationSuggestions());
 
@@ -376,7 +405,7 @@ describe('useCreateNavigationSuggestions', () => {
     });
 
     it('opens TravelDot when the active workspace is ready for travel', () => {
-        mockOnyxValues.set(`${ONYXKEYS.COLLECTION.POLICY}${submitPolicy.id}`, {...submitPolicy, isTravelEnabled: true});
+        setTravelPolicy();
         mockIsPaidGroupPolicy.mockReturnValue(true);
         mockHasAcceptedTravelTerms.mockReturnValue(true);
         const {result} = renderHook(() => useCreateNavigationSuggestions());
@@ -388,7 +417,7 @@ describe('useCreateNavigationSuggestions', () => {
     });
 
     it('uses the session email when the primary login is unavailable', () => {
-        mockOnyxValues.set(`${ONYXKEYS.COLLECTION.POLICY}${submitPolicy.id}`, {...submitPolicy, isTravelEnabled: true});
+        setTravelPolicy();
         mockOnyxValues.set(ONYXKEYS.ACCOUNT, {primaryLogin: undefined});
         mockIsPaidGroupPolicy.mockReturnValue(true);
         mockHasAcceptedTravelTerms.mockReturnValue(true);
@@ -407,7 +436,7 @@ describe('useCreateNavigationSuggestions', () => {
         ['Travel terms are not accepted', false, session.email, session.email, true, false],
         ['there is no primary contact method', false, '', '', true, true],
     ])('opens the Travel page when %s', (_condition, isBlocked, primaryLogin, sessionEmail, isPaid, hasAcceptedTerms) => {
-        mockOnyxValues.set(`${ONYXKEYS.COLLECTION.POLICY}${submitPolicy.id}`, {...submitPolicy, isTravelEnabled: true});
+        setTravelPolicy();
         mockOnyxValues.set(ONYXKEYS.ACCOUNT, {primaryLogin});
         mockOnyxValues.set(ONYXKEYS.SESSION, {...session, email: sessionEmail});
         mockIsBetaEnabled.mockImplementation((beta: string) => (beta === CONST.BETAS.PREVENT_SPOTNANA_TRAVEL ? isBlocked : true));

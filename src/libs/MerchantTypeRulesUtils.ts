@@ -30,10 +30,20 @@ import {
     isExpenseDefaultTaxValue,
 } from './ExpenseDefaultRuleUtils';
 import {getMccGroupDisplayName} from './PolicyRulesUtils';
-import {getCommaSeparatedTagNameWithSanitizedColons, getVendorRuleDisplayValue, isTagInPolicy} from './PolicyUtils';
+import {getCommaSeparatedTagNameWithSanitizedColons, getVendorRuleDisplayValue, isPolicyFeatureEnabled, isTagInPolicy} from './PolicyUtils';
+import {resolveCurrentTaxCode} from './PolicyUtils/tax';
 import {getAmountFilterDisplayValue} from './SearchAmountFilterUtils';
 
 const MERCHANT_TYPE_RULE_KEY_PREFIX = 'mcc-group:';
+
+/** Returns the actions to show without changing the saved rule when Taxes is off. */
+function getVisibleExpenseDefaultRuleSummaryFields(rule: Rule, policy: OnyxEntry<Policy>): ExpenseDefaultRuleSummaryField[] {
+    const summaryFields = getExpenseDefaultRuleSummaryFields(rule);
+    if (isPolicyFeatureEnabled(policy, CONST.POLICY.MORE_FEATURES.ARE_TAXES_ENABLED)) {
+        return summaryFields;
+    }
+    return summaryFields.filter(({field}) => field !== CONST.RULES.EXPENSE_DEFAULT.FIELD.TAX);
+}
 
 /**
  * Reads the fields a rule sets into one sentence, such as "Update tax to GST, amount to $10".
@@ -211,12 +221,15 @@ function getMerchantRulesTableData({
                 }
                 return secondCreated < firstCreated ? -1 : 1;
             })
-            .map(({ruleID, rule}) => {
+            .map(({ruleID, rule}): ExpenseDefaultTableItem | undefined => {
+                const visibleFields = getVisibleExpenseDefaultRuleSummaryFields(rule, policy);
+                if (visibleFields.length === 0) {
+                    return undefined;
+                }
+
                 // The backend keeps a deleted tag on the rule so it applies again if the tag is recreated, so hide it here.
                 // Tags that haven't loaded yet are kept to avoid flicker.
-                const summaryFields = getExpenseDefaultRuleSummaryFields(rule).filter(
-                    ({field, value}) => field !== FIELD.TAG || !policyTags || typeof value !== 'string' || isTagInPolicy(value, policyTags),
-                );
+                const summaryFields = visibleFields.filter(({field, value}) => field !== FIELD.TAG || !policyTags || typeof value !== 'string' || isTagInPolicy(value, policyTags));
                 const {merchants, categories, tags, others} = getExpenseDefaultConditionSummary(rule.filters);
                 const merchantNames = merchants.map(({value}) => value).join(', ');
                 const categoryNames = categories.map(getDecodedCategoryName).join(', ');
@@ -258,6 +271,7 @@ function getMerchantRulesTableData({
                     action: openEditor,
                 };
             })
+            .filter((item) => item !== undefined)
     );
 }
 
@@ -268,10 +282,22 @@ type ExpenseDefaultConditionNames = {
 
     /** Card descriptions, keyed by card ID */
     cards?: Record<string, string>;
-
-    /** Whether every card this account can see has arrived, so a card with no name is gone rather than pending */
-    areCardsLoaded?: boolean;
 };
+
+/**
+ * What a card condition calls a card.
+ *
+ * A card ID says nothing to an admin, and the reason a name is missing is not knowable from the client: the card
+ * may be deleted, suspended, or simply still on its way. One neutral label covers all three.
+ */
+function getCardConditionName(cardID: string, cards: Record<string, string> | undefined, translate: LocaleContextProps['translate']): string {
+    return cards?.[cardID] ?? translate('workspace.companyCards.unavailableCard');
+}
+
+/** What a submitter condition calls a member, which reads the way the rest of the app reads an account it cannot resolve. */
+function getSubmitterConditionName(accountID: string, submitters: Record<string, string> | undefined, translate: LocaleContextProps['translate']): string {
+    return submitters?.[accountID] ?? translate('common.hidden');
+}
 
 /**
  * Lowercases a phrase's first letter so it reads on from "Date is" or "Amount is".
@@ -379,24 +405,26 @@ function getOtherConditionText(
         if (!isEqualityMatch) {
             return '';
         }
-        return translate(
-            'workspace.rules.expenseDefaultsTable.cardIs',
-            values.map((cardID) => conditionNames.cards?.[cardID] ?? (conditionNames.areCardsLoaded ? translate('workspace.companyCards.deletedCard') : cardID)).join(', '),
-        );
+        return translate('workspace.rules.expenseDefaultsTable.cardIs', values.map((cardID) => getCardConditionName(cardID, conditionNames.cards, translate)).join(', '));
     }
 
     if (field === CONDITION.TAX_RATE) {
         if (!isEqualityMatch) {
             return '';
         }
-        return translate('workspace.rules.expenseDefaultsTable.taxRateIs', values.map((externalID) => getTaxRateDisplayName(policy, externalID)).join(', '));
+        // A rule matches on every code its rate has answered to, which is one rate to read out rather than one per code.
+        const taxCodes = [...new Set(values.map((externalID) => resolveCurrentTaxCode(policy, externalID)))];
+        return translate('workspace.rules.expenseDefaultsTable.taxRateIs', taxCodes.map((taxCode) => getTaxRateDisplayName(policy, taxCode)).join(', '));
     }
 
     if (field === CONDITION.SUBMITTER) {
         if (!isEqualityMatch) {
             return '';
         }
-        return translate('workspace.rules.expenseDefaultsTable.submitterIs', values.map((accountID) => conditionNames.submitters?.[accountID] ?? translate('common.hidden')).join(', '));
+        return translate(
+            'workspace.rules.expenseDefaultsTable.submitterIs',
+            values.map((accountID) => getSubmitterConditionName(accountID, conditionNames.submitters, translate)).join(', '),
+        );
     }
 
     if (field === CONDITION.MERCHANT_TYPE) {
@@ -559,6 +587,7 @@ function getExpenseDefaultsTableData({
 
 export {
     getAmountComparisonText,
+    getCardConditionName,
     getDateComparisonText,
     getDefaultMccGroupCategory,
     getExpenseDefaultConditionText,
@@ -568,6 +597,8 @@ export {
     getExpenseDefaultsTableData,
     getMerchantRulesTableData,
     getMerchantTypeRuleFormFromMccGroup,
+    getSubmitterConditionName,
+    getVisibleExpenseDefaultRuleSummaryFields,
     isDefaultMccGroupID,
     isMerchantTypeRuleKey,
     saveMerchantTypeRule,

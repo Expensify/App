@@ -18,11 +18,13 @@ import useRootNavigationState from '@hooks/useRootNavigationState';
 
 import {init, isClientTheLeader} from '@libs/ActiveClientManager';
 import {isQAServerActive} from '@libs/ApiUtils';
+import {isSharedProductHost} from '@libs/ExperienceCookie';
 import Log from '@libs/Log';
 import getCurrentUrl from '@libs/Navigation/currentUrl';
 import {getReportsTabPreloadTarget, getTabNavigatorStateKey} from '@libs/Navigation/helpers/tabNavigatorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
+import {isOnboardingSkippedForSession} from '@libs/OnboardingUtils';
 import Pusher from '@libs/Pusher';
 import PusherConnectionManager from '@libs/PusherConnectionManager';
 import {getReportIDFromLink} from '@libs/ReportUtils';
@@ -41,6 +43,7 @@ import {setUpPoliciesAndNavigate} from '@userActions/Policy/CreateWorkspaceFlow'
 import * as Report from '@userActions/Report';
 import * as Session from '@userActions/Session';
 import * as User from '@userActions/User';
+import {requireOpenApp, trustCachedAppData} from '@userActions/Welcome/AppDataSync';
 
 import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
@@ -50,10 +53,14 @@ import ROUTES from '@src/ROUTES';
 import type {ReportAttributesDerivedValue} from '@src/types/onyx';
 
 import {CommonActions} from '@react-navigation/native';
-import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
+import {isActingAsDelegateSelector} from '@selectors/Account';
+import {isSingleNewDotEntrySelector} from '@selectors/HybridApp';
+import {guidedSetupAndTourStatusSelector, isExemptFromOnboarding, tryNewDotOnyxSelector, wasInvitedToNewDotSelector} from '@selectors/Onboarding';
 import {accountIDSelector, displayNameSelector} from '@selectors/PersonalDetails';
+import {isSupportalSessionSelector} from '@selectors/Session';
 import React, {useEffect, useRef} from 'react';
 
+import ExperienceCookieRepairHandler from './ExperienceCookieRepairHandler';
 import SearchTabPreload from './SearchTabPreload';
 
 function initializePusher(
@@ -87,7 +94,8 @@ function initializePusher(
  * and all Onyx subscriptions that are only consumed during initialization.
  *
  * Extracted from AuthScreens to isolate useOnyx subscriptions:
- * - SESSION, NVP_INTRO_SELECTED, NVP_ACTIVE_POLICY_ID,
+ * - SESSION, CREDENTIALS, STASHED_SESSION, STASHED_CREDENTIALS, NVP_INTRO_SELECTED, NVP_ACTIVE_POLICY_ID,
+ *   HAS_NON_PERSONAL_POLICY, NVP_TRY_NEW_DOT, ACCOUNT (copilot selector), HYBRID_APP (single entry selector),
  *   NVP_ONBOARDING (guided-setup and tour status selector), ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT (x2),
  *   IS_LOADING_APP
  */
@@ -102,12 +110,19 @@ function AuthScreensInitHandler() {
     const hasOwnedPaidPolicy = useHasOwnedPaidPolicy();
 
     const [session] = useOnyx(ONYXKEYS.SESSION);
+    const [credentials] = useOnyx(ONYXKEYS.CREDENTIALS);
+    const [stashedSession] = useOnyx(ONYXKEYS.STASHED_SESSION);
+    const [stashedCredentials] = useOnyx(ONYXKEYS.STASHED_CREDENTIALS);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [initialLastUpdateIDAppliedToClient] = useOnyx(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT);
     const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
+    const [hasNonPersonalPolicy] = useOnyx(ONYXKEYS.HAS_NON_PERSONAL_POLICY);
+    const [tryNewDot] = useOnyx(ONYXKEYS.NVP_TRY_NEW_DOT, {selector: tryNewDotOnyxSelector});
+    const [isActingAsDelegate] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isActingAsDelegateSelector});
+    const [isSingleNewDotEntry] = useOnyx(ONYXKEYS.HYBRID_APP, {selector: isSingleNewDotEntrySelector});
     const lastWorkspaceNumber = useLastWorkspaceNumber(ownerEmail ?? undefined);
     const policyOwnerLogin = ownerEmail ?? session?.email;
     const policyOwnerAccountID = usePersonalDetailByLogin(policyOwnerLogin, accountIDSelector);
@@ -187,7 +202,12 @@ function AuthScreensInitHandler() {
                 isDelegateSession: Session.isDelegateSession(session),
                 isSupportalTransition,
             });
-            Session.signOutAndRedirectToSignIn(session, false, isSupportalTransition, true, undefined, CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER);
+            // The new user comes from Expensify Classic, so its web session there has to stay
+            Session.signOutAndRedirectToSignIn(session, credentials, stashedSession, stashedCredentials, {
+                shouldStashSession: isSupportalTransition,
+                signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER,
+                shouldEndClassicBrowserSession: false,
+            });
             return () => {
                 Session.cleanupSession();
             };
@@ -238,8 +258,23 @@ function AuthScreensInitHandler() {
                 setIsAuthenticatedAtStartup(true);
             }
             App.openApp();
+        } else if (
+            guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow === false &&
+            !isOnboardingSkippedForSession({
+                isSupportalSession: isSupportalSessionSelector(session),
+                isActingAsDelegate: !!isActingAsDelegate,
+                isSingleNewDotEntry: !!isSingleNewDotEntry,
+                isHybridAppOnboardingCompleted: tryNewDot?.isHybridAppOnboardingCompleted,
+            }) &&
+            !isExemptFromOnboarding(hasNonPersonalPolicy, wasInvitedToNewDotSelector(introSelected), tryNewDot?.hasBeenAddedToNudgeMigration)
+        ) {
+            // Onboarding could still open for this account, and only OpenApp returns hasNonPersonalPolicy
+            Log.info('[AuthScreens] Sending OpenApp to refresh onboarding eligibility');
+            requireOpenApp();
+            App.openAppOnceOnline();
         } else {
             Log.info('[AuthScreens] Sending ReconnectApp');
+            trustCachedAppData();
             App.reconnectApp(initialLastUpdateIDAppliedToClient);
         }
 
@@ -293,12 +328,16 @@ function AuthScreensInitHandler() {
         return () => task.cancel();
     }, [isLoadingApp, tabNavigatorStateKey]);
 
-    // Its own component, so its Onyx reads re-render only the preload. Rendered here to reuse isLoadingApp and tabNavigatorStateKey.
     return (
-        <SearchTabPreload
-            isLoadingApp={isLoadingApp}
-            tabNavigatorStateKey={tabNavigatorStateKey}
-        />
+        <>
+            {/* Only the host that serves both products uses the cookie, so the repair's Onyx reads exist nowhere else */}
+            {isSharedProductHost() && <ExperienceCookieRepairHandler />}
+            {/* Its own component, so its Onyx reads re-render only the preload. Rendered here to reuse isLoadingApp and tabNavigatorStateKey. */}
+            <SearchTabPreload
+                isLoadingApp={isLoadingApp}
+                tabNavigatorStateKey={tabNavigatorStateKey}
+            />
+        </>
     );
 }
 
