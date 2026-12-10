@@ -98,6 +98,7 @@ import type {
     SearchGroupBase,
     SearchDayGroup,
     SearchGroup,
+    SearchHandledByGroup,
     SearchMemberGroup,
     SearchMerchantGroup,
     SearchMonthGroup,
@@ -3796,14 +3797,36 @@ function getWorkflowStageSections(data: OnyxTypes.SearchResults['data'], transla
     return [workflowStageSections, workflowStageSections.length, hasDeletedTransactionInData(data)];
 }
 
+/** Merges the AI agents' groups into one, weighting each agent's average time by its report count */
+function mergeHandledByAgentGroups(agentGroups: SearchHandledByGroup[]): SearchHandledByGroup {
+    let count = 0;
+    let total = 0;
+    let percentOfTotal = 0;
+    let durationSum = 0;
+    let timedCount = 0;
+    for (const agentGroup of agentGroups) {
+        count += agentGroup.count;
+        total += agentGroup.total;
+        percentOfTotal += agentGroup.percentOfTotal ?? 0;
+        if (agentGroup.averageDuration !== null) {
+            durationSum += agentGroup.averageDuration * agentGroup.count;
+            timedCount += agentGroup.count;
+        }
+    }
+    return {
+        handledBy: CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT,
+        count,
+        total,
+        currency: agentGroups.at(0)?.currency ?? '',
+        percentOfTotal,
+        averageDuration: timedCount > 0 ? durationSum / timedCount : null,
+    };
+}
+
 /** Builds Insights sections grouped by who finished a workflow stage; call only via `getSections()`. */
-function getHandledBySections(
-    data: OnyxTypes.SearchResults['data'],
-    translate: LocalizedTranslate,
-    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
-    onyxPersonalDetailsList?: OnyxTypes.PersonalDetailsList,
-): [TransactionHandledByGroupListItemType[], number, boolean] {
+function getHandledBySections(data: OnyxTypes.SearchResults['data'], translate: LocalizedTranslate): [TransactionHandledByGroupListItemType[], number, boolean] {
     const handledBySections: TransactionHandledByGroupListItemType[] = [];
+    const agentGroups: SearchHandledByGroup[] = [];
 
     for (const key in data) {
         if (!isGroupEntry(key)) {
@@ -3813,17 +3836,26 @@ function getHandledBySections(
         if (!('handledBy' in handledByGroup)) {
             continue;
         }
-        let formattedHandledBy = translate(`insightsPage.handledBy.source.${handledByGroup.handledBy}`);
-        if (handledByGroup.handledBy === CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT && handledByGroup.accountID) {
-            const personalDetails = data.personalDetailsList?.[handledByGroup.accountID] ?? onyxPersonalDetailsList?.[handledByGroup.accountID] ?? emptyPersonalDetails;
-            formattedHandledBy = temporaryGetDisplayNameOrDefault({passedPersonalDetails: personalDetails, translate, formatPhoneNumber});
+        if (handledByGroup.handledBy === CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT) {
+            agentGroups.push(handledByGroup);
+            continue;
         }
         handledBySections.push({
             groupedBy: CONST.SEARCH.GROUP_BY.HANDLED_BY,
             transactions: [],
             ...handledByGroup,
-            formattedHandledBy,
+            formattedHandledBy: translate(`insightsPage.handledBy.source.${handledByGroup.handledBy}`),
             keyForList: key,
+        });
+    }
+
+    if (agentGroups.length > 0) {
+        handledBySections.push({
+            groupedBy: CONST.SEARCH.GROUP_BY.HANDLED_BY,
+            transactions: [],
+            ...mergeHandledByAgentGroups(agentGroups),
+            formattedHandledBy: translate(`insightsPage.handledBy.source.${CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT}`),
+            keyForList: `${CONST.SEARCH.GROUP_PREFIX}${CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT}`,
         });
     }
 
@@ -4439,7 +4471,7 @@ function getSections({
             case CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE:
                 return getWorkflowStageSections(data, translate);
             case CONST.SEARCH.GROUP_BY.HANDLED_BY:
-                return getHandledBySections(data, translate, formatPhoneNumber, onyxPersonalDetailsList);
+                return getHandledBySections(data, translate);
         }
     }
 

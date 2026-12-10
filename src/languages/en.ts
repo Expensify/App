@@ -1539,7 +1539,7 @@ const translations = {
             averageHoursColumn: 'Average hours',
             source: {
                 [CONST.INSIGHTS.HANDLED_BY_SOURCE.PEOPLE]: 'Members',
-                [CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT]: 'AI agent',
+                [CONST.INSIGHTS.HANDLED_BY_SOURCE.AGENT]: 'Agents',
                 [CONST.INSIGHTS.HANDLED_BY_SOURCE.RULES]: 'Rules',
             },
             agentSetup: {

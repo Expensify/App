@@ -9013,7 +9013,6 @@ const CONST = {
             VIOLATION: 'violation',
             PAID_BY: 'paid-by',
             WORKFLOW_STAGE: 'workflow-stage',
-            // Groups reports by who finished a workflow stage: people, each AI agent or rules. Only Insights queries use it.
             HANDLED_BY: 'handled-by',
         },
         WORKFLOW_STAGES: {
@@ -11319,9 +11318,6 @@ const CONST = {
             AGENT: 'agent',
             RULES: 'rules',
         },
-
-        /** The most sources the Handled by table lists */
-        HANDLED_BY_ROW_LIMIT: 10,
 
         /** Prefix of the saved filter keys that hold the items a user excluded from one graph, followed by the graph key */
         EXCLUSIONS_SEARCH_KEY_PREFIX: 'insightsExclusions_',

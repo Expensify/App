@@ -581,7 +581,7 @@ type TransactionWorkflowStageGroupListItemType = TransactionGroupListItemType & 
     };
 
 type TransactionHandledByGroupListItemType = TransactionGroupListItemType & {groupedBy: typeof CONST.SEARCH.GROUP_BY.HANDLED_BY} & SearchHandledByGroup & {
-        /** Source name for display: Members, Rules or the AI agent's name */
+        /** Source name for display: Members, Agents or Rules */
         formattedHandledBy: string;
     };
 

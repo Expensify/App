@@ -26,7 +26,7 @@ import InsightsHandledBySource from './InsightsHandledBySource';
 import InsightsRankingTable from './InsightsRankingTable';
 import useHandledBySetupRows from './useHandledBySetupRows';
 
-/** Rows the loading skeleton shows: people, an agent and rules */
+/** Rows the loading skeleton shows: people, agents and rules */
 const SKELETON_ROW_COUNT = 3;
 
 const SOURCE_ICONS: Record<ValueOf<typeof CONST.INSIGHTS.HANDLED_BY_SOURCE>, InsightsHandledBySourceIcon> = {
