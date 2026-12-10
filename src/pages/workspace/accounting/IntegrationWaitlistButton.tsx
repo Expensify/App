@@ -86,7 +86,7 @@ function IntegrationWaitlistButton({integration, policy}: IntegrationWaitlistBut
         <Button
             onPress={joinWaitlist}
             isDisabled={isOnWaitlist || !!pendingAction}
-            // Offline, the queued signup can't finish, so don't show a spinner
+            // A queued signup can't finish while offline, so don't show a spinner
             isLoading={!isOffline && !!pendingAction}
             style={styles.justifyContentCenter}
             innerStyles={!canWrite && !isOnWaitlist ? [styles.buttonOpacityDisabled, styles.buttonDisabled] : undefined}
