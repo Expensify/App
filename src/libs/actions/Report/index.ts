@@ -2375,7 +2375,7 @@ function openReport(params: OpenReportActionParams) {
     );
 }
 
-/** Start retention after a result settles. An offline request can wait in the queue longer than a week. */
+/** Removes expired results and starts the one-week retention for results that just settled. Retention starts when a result settles, not when it was requested, because an offline request can stay queued for longer than a week. */
 function pruneExpiredLiveTailResults(reportID: string, results: ReportPaginationState['liveTailRequestResults'], now: number) {
     if (!results) {
         return;
