@@ -38,6 +38,9 @@ jest.mock('@hooks/useLocalize', () => () => ({
         if (key === 'workflowsPage.ifReportIsOver') {
             return `If report is over ${params?.amount}`;
         }
+        if (key === 'workflowsApprovalForkPage.overAmount') {
+            return `over ${params?.amount}`;
+        }
         if (key === 'workflowsEditApprovalsPage.chooseWorkflowDescription') {
             return `${params?.approver} is the first approver in more than one workflow. Choose the one ${params?.member} should join.`;
         }
@@ -193,17 +196,17 @@ describe('Approval workflow composed rows', () => {
                 onBack={jest.fn()}
             />,
         );
-        fireEvent.press(screen.getByRole('button', {name: 'Amy, Zed, First › Next (If report is over $10.00)'}), pressEvent);
+        fireEvent.press(screen.getByRole('button', {name: 'Amy, Zed, First › Next (over $10.00)'}), pressEvent);
 
         // Then the whole workflow is selected immediately, with no card or secondary confirmation
         expect(onSelect).toHaveBeenCalledWith(workflow);
         expect(screen.getByText('Amy, Zed')).toBeOnTheScreen();
-        expect(screen.getAllByText(/Next \(If report is over \$10\.00\)/)).toHaveLength(2);
+        expect(screen.getAllByText(/Next \(over \$10\.00\)/)).toHaveLength(2);
         expect(view.UNSAFE_getAllByType(InlineIcon).filter((icon) => icon.props.size === CONST.ICON_SIZE.SMALL)).toHaveLength(2);
         expect(screen.getByTestId('member-workflow-divider')).toBeOnTheScreen();
         expect(view.UNSAFE_getAllByType(RadioButton)).toHaveLength(2);
         expect(workflow.members[0].displayName).toBe('Zed');
-        fireEvent.press(screen.getByRole('button', {name: 'workspace.common.everyone, First › Next (If report is over $10.00)'}), pressEvent);
+        fireEvent.press(screen.getByRole('button', {name: 'workspace.common.everyone, First › Next (over $10.00)'}), pressEvent);
         expect(onSelect).toHaveBeenLastCalledWith(defaultWorkflow);
     });
 

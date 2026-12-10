@@ -50,7 +50,9 @@ function MemberApprovalWorkflowRow({workflow, currency, onSelect}: MemberApprova
               .join(', ');
     const approverLabels = workflow.approvers.map((approver) => {
         const name = formatPhoneNumber(approver.displayName);
-        return approver.overLimitAmount === undefined ? name : `${name} (${translate('workflowsPage.ifReportIsOver', {amount: convertToDisplayString(approver.overLimitAmount, currency)})})`;
+        return approver.overLimitAmount === undefined
+            ? name
+            : `${name} (${translate('workflowsApprovalForkPage.overAmount', {amount: convertToDisplayString(approver.overLimitAmount, currency)})})`;
     });
     const chain = approverLabels.join(' › ');
     const label = `${members}, ${chain}`;
