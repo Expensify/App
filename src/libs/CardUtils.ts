@@ -1994,8 +1994,6 @@ function isExpensifyCardFullySetUp(policy?: OnyxEntry<Policy>, cardSettings?: On
  */
 type CardProgramKey = typeof CONST.COUNTRY.US | typeof CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT | typeof CONST.COUNTRY.GB | typeof CONST.TRAVEL.PROGRAM_TRAVEL_US;
 
-const CARD_PROGRAM_KEYS: CardProgramKey[] = [CONST.COUNTRY.US, CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT, CONST.COUNTRY.GB, CONST.TRAVEL.PROGRAM_TRAVEL_US];
-
 /**
  * Detects which card program key exists in the card settings object.
  * Returns the first matching program key (US, CURRENT, or GB), or undefined if none found.
@@ -2595,7 +2593,7 @@ function getCardOrFeedCurrency(card?: OnyxEntry<Card>, cardSettings?: OnyxEntry<
 
     // If not, attempt to get currency from the card settings.
     const feedCountry = card?.nameValuePairs?.feedCountry;
-    const programKey = CARD_PROGRAM_KEYS.find((key) => key === feedCountry);
+    const programKey = NESTED_EXPENSIFY_CARD_PROGRAM_KEYS.find((key) => key === feedCountry);
     // A feedCountry outside the card programs has no program settings; only a missing one detects them.
     const settings = !feedCountry || programKey ? getCardSettings(cardSettings, programKey) : undefined;
     if (settings?.currency) {
