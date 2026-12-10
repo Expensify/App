@@ -1472,27 +1472,29 @@ const translations = {
         flaggedExpenses: 'Flagged expenses',
         noFlaggedExpensesInRange: 'No flagged expenses in this range',
         summary: {
-            title: 'Summary',
-            over: (percentage: string) => `${percentage} over`,
-            under: (percentage: string) => `${percentage} under`,
-            versusMerchantAverage: (amount: string) => `${amount} vs this merchant's average`,
-            versusSpenderAverage: (amount: string) => `${amount} vs this spender's average`,
-            versusCategoryAverage: (amount: string) => `${amount} vs this category's average`,
-            versusAverageDay: (amount: string) => `${amount} vs average day`,
-            versusAverageWeek: (amount: string) => `${amount} vs average week`,
-            versusAverageMonth: (amount: string) => `${amount} vs average month`,
-            versusAverageQuarter: (amount: string) => `${amount} vs average quarter`,
-            moreHistoryNeeded: 'More history needed:',
-            daysOfHistoryNeeded: (count: number) => `Average comparison will show after ${count} complete days of history`,
-            weeksOfHistoryNeeded: (count: number) => `Average comparison will show after ${count} complete weeks of history`,
-            monthsOfHistoryNeeded: (count: number) => `Average comparison will show after ${count} complete months of history`,
-            quartersOfHistoryNeeded: (count: number) => `Average comparison will show after ${count} complete quarters of history`,
-            periodSpend: (period: string) => `${period} spend`,
-            dayAverage: (count: number) => `${count} day average`,
-            weekAverage: (count: number) => `${count} week average`,
-            monthAverage: (count: number) => `${count} month average`,
-            quarterAverage: (count: number) => `${count} quarter average`,
-            shareOfTotal: 'Share of total',
+            shareOfDay: (percentage: string) => `${percentage} of the day's spend`,
+            shareOfWeek: (percentage: string) => `${percentage} of the week's spend`,
+            shareOfMonth: (percentage: string) => `${percentage} of the month's spend`,
+            shareOfQuarter: (percentage: string) => `${percentage} of the quarter's spend`,
+            shareOfYear: (percentage: string) => `${percentage} of the year's spend`,
+            averageDay: 'Average day',
+            averageWeek: 'Average week',
+            averageMonth: 'Average month',
+            averageQuarter: 'Average quarter',
+            // @context Gray chip shown when spend is within a few percent of its average, followed by "with average".
+            inLine: 'In line',
+            // @context Text after the gray "In line" chip, completing "In line with average".
+            withAverage: 'with average',
+            // @context Text after a red chip with a percentage, e.g. "↑ 30.7% above average".
+            aboveAverage: 'above average',
+            // @context Text after a green chip with a percentage, e.g. "↓ 12.4% below average".
+            belowAverage: 'below average',
+            // @context Chip shown when spend is 1,000% or more above its average, followed by "average".
+            farAbove: 'Far above',
+            // @context Chip shown when spend is 1,000% or more below its average, followed by "average".
+            farBelow: 'Far below',
+            // @context Text after the "Far above" or "Far below" chip, completing "Far above average". A noun, not an adjective.
+            average: 'average',
         },
         recentHistory: {
             title: 'Recent history',
@@ -10631,7 +10633,6 @@ const translations = {
                 randomReportAuditDescription: 'Require that some reports be manually approved, even if eligible for auto-approval.',
                 autoPayApprovedReportsTitle: 'Auto-pay approved reports',
                 autoPayApprovedReportsSubtitle: 'Configure which expense reports are eligible for auto-pay.',
-                autoPayApprovedReportsLimitError: (currency?: string) => `Please enter an amount less than ${currency ?? ''}20,000`,
                 autoPayApprovedReportsLockedSubtitle: 'Go to more features and enable workflows, then add payments to unlock this feature.',
                 autoPayApprovedReportsControlPlanSubtitle: (upgradeLink: string) => `Auto-pay is only available on the Control plan. [Upgrade](${upgradeLink}) to unlock this feature.`,
                 autoPayReportsUnderTitle: 'Auto-pay reports less than',
@@ -13940,14 +13941,11 @@ const translations = {
         },
     },
     productMarketingWindow: {
-        member: {
-            heading: 'Mileage on cruise control',
-            body: "Jump straight to your frequent trips and fix a trip's stop location without starting over.",
+        insights: {
+            heading: 'Insights: Your spend, explained.',
+            body: 'See where your money goes, what’s slowing your close, and the numbers behind it all in one click.',
         },
-        admin: {
-            heading: 'Mileage handled automatically',
-            body: 'Mileage rates that keep themselves current, plus total control over how trips get logged.',
-        },
+        tryItOut: 'Try it out',
     },
     productTrainingTooltip: {
         // TODO: CONCIERGE_LHN_GBR tooltip will be replaced by a tooltip in the #admins room
@@ -14166,6 +14164,7 @@ const translations = {
     },
     domain: {
         notVerified: 'Not verified',
+        accountMergeRequests: 'Account merge requests',
         retry: 'Retry',
         requestSent: 'Request sent',
         requestAccessError: "We couldn't send your request. Please try again.",
@@ -14315,6 +14314,7 @@ const translations = {
                 other: 'Close accounts',
             }),
             moveToGroup: 'Move to group',
+            noBulkActionsAvailable: 'No options available for the selected rows.',
             domainGroup: 'Domain group',
             chooseWhereToMove: ({count}: {count: number}) => ({
                 one: 'Choose where to move 1 member.',
