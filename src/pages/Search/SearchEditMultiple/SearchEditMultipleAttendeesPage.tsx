@@ -11,12 +11,18 @@ import MoneyRequestAttendeeSelector from '@pages/iou/request/MoneyRequestAttende
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {Route} from '@src/ROUTES';
 import type {Attendee} from '@src/types/onyx/IOU';
 
 import {deepEqual} from 'fast-equals';
 import React, {useState} from 'react';
 
-function SearchEditMultipleAttendeesPage() {
+type SearchEditMultipleAttendeesPageProps = {
+    /** Where to return when the page opens from a flow other than Search, whose screen underneath isn't on the stack after a refresh */
+    backPath?: Route;
+};
+
+function SearchEditMultipleAttendeesPage({backPath}: SearchEditMultipleAttendeesPageProps) {
     const {translate} = useLocalize();
     const [draftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID}`);
     const [attendees, setAttendees] = useState<Attendee[]>(() => draftTransaction?.comment?.attendees ?? []);
@@ -28,12 +34,12 @@ function SearchEditMultipleAttendeesPage() {
 
         const currentAttendees = draftTransaction?.comment?.attendees ?? [];
         if (deepEqual(currentAttendees, attendees)) {
-            Navigation.goBack();
+            Navigation.goBack(backPath);
             return;
         }
 
         updateBulkEditDraftTransaction({comment: {attendees}});
-        Navigation.goBack();
+        Navigation.goBack(backPath);
     };
 
     return (
@@ -44,7 +50,7 @@ function SearchEditMultipleAttendeesPage() {
         >
             <HeaderWithBackButton
                 title={translate('iou.attendees')}
-                onBackButtonPress={Navigation.goBack}
+                onBackButtonPress={() => Navigation.goBack(backPath)}
             />
             <MoneyRequestAttendeeSelector
                 onFinish={saveAttendees}

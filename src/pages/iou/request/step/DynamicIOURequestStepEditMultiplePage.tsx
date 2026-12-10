@@ -12,9 +12,11 @@ import useTransactionDraftValues from '@hooks/useTransactionDraftValues';
 import {updateMultipleDraftMoneyRequests} from '@libs/actions/IOU/BulkEdit';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Growl from '@libs/Growl';
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 
 import EditMultipleExpensesForm from '@pages/Search/SearchEditMultiple/EditMultipleExpensesForm';
+import type {EditMultiplePickerRoutes} from '@pages/Search/SearchEditMultiple/EditMultipleExpensesForm';
 import {getDraftTransactionEditContext} from '@pages/Search/SearchEditMultiple/SearchEditMultipleUtils';
 
 import CONST from '@src/CONST';
@@ -24,6 +26,13 @@ import type {Transaction} from '@src/types/onyx';
 import type {TransactionChanges} from '@src/types/onyx/Transaction';
 
 import React, {useState} from 'react';
+
+const PICKER_ROUTES: EditMultiplePickerRoutes = {
+    getCategoryRoute: () => createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_EDIT_MULTIPLE_CATEGORY.path),
+    getTagRoute: (tagListIndex) => createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_EDIT_MULTIPLE_TAG.getRoute(tagListIndex)),
+    getTaxRoute: () => createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_EDIT_MULTIPLE_TAX.path),
+    getAttendeesRoute: () => createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_EDIT_MULTIPLE_ATTENDEES.path),
+};
 
 function DynamicIOURequestStepEditMultiplePage() {
     const {translate} = useLocalize();
@@ -68,6 +77,7 @@ function DynamicIOURequestStepEditMultiplePage() {
             ownerAccountID={currentUserAccountID}
             description={translate('iou.editMultipleDescription')}
             isSaving={isSaving}
+            pickerRoutes={PICKER_ROUTES}
             onBackButtonPress={goBack}
             onSave={save}
         />

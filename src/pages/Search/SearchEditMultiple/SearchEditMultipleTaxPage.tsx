@@ -14,13 +14,19 @@ import {transformedTaxRates} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {Route} from '@src/ROUTES';
 
 import React from 'react';
 import {View} from 'react-native';
 
 import {getBulkEditTaxCodeChange} from './SearchEditMultipleUtils';
 
-function SearchEditMultipleTaxPage() {
+type SearchEditMultipleTaxPageProps = {
+    /** Where to return when the page opens from a flow other than Search, whose screen underneath isn't on the stack after a refresh */
+    backPath?: Route;
+};
+
+function SearchEditMultipleTaxPage({backPath}: SearchEditMultipleTaxPageProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const [draftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID}`);
@@ -35,7 +41,7 @@ function SearchEditMultipleTaxPage() {
 
     const onSubmit = (taxes: TaxRatesOption) => {
         updateBulkEditDraftTransaction(getBulkEditTaxCodeChange(taxes.code ?? '', draftTransaction?.taxCode ?? ''));
-        Navigation.goBack();
+        Navigation.goBack(backPath);
     };
 
     return (
@@ -46,14 +52,14 @@ function SearchEditMultipleTaxPage() {
         >
             <HeaderWithBackButton
                 title={policy?.taxRates?.name ?? translate('common.tax')}
-                onBackButtonPress={Navigation.goBack}
+                onBackButtonPress={() => Navigation.goBack(backPath)}
             />
             <View style={[styles.flex1, styles.w100]}>
                 <TaxPicker
                     selectedTaxRate={selectedTaxRate}
                     policyID={policyID}
                     onSubmit={onSubmit}
-                    onDismiss={Navigation.goBack}
+                    onDismiss={() => Navigation.goBack(backPath)}
                     action={CONST.IOU.ACTION.EDIT}
                     iouType={CONST.IOU.TYPE.SUBMIT}
                     allowDeselect

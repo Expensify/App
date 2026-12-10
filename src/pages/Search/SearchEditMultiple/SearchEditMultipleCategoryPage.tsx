@@ -13,12 +13,18 @@ import Navigation from '@libs/Navigation/Navigation';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {Route} from '@src/ROUTES';
 
 import React from 'react';
 
 import {getBulkEditCategoryChange} from './SearchEditMultipleUtils';
 
-function SearchEditMultipleCategoryPage() {
+type SearchEditMultipleCategoryPageProps = {
+    /** Where to return when the page opens from a flow other than Search, whose screen underneath isn't on the stack after a refresh */
+    backPath?: Route;
+};
+
+function SearchEditMultipleCategoryPage({backPath}: SearchEditMultipleCategoryPageProps) {
     const {translate} = useLocalize();
     const [draftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID}`);
 
@@ -29,7 +35,7 @@ function SearchEditMultipleCategoryPage() {
 
     const saveCategory = (item: ListItem) => {
         updateBulkEditDraftTransaction(getBulkEditCategoryChange(item.searchText ?? '', currentCategory));
-        Navigation.goBack();
+        Navigation.goBack(backPath);
     };
 
     return (
@@ -40,7 +46,7 @@ function SearchEditMultipleCategoryPage() {
         >
             <HeaderWithBackButton
                 title={translate('common.category')}
-                onBackButtonPress={Navigation.goBack}
+                onBackButtonPress={() => Navigation.goBack(backPath)}
             />
             <CategoryPicker
                 policyID={policyID}

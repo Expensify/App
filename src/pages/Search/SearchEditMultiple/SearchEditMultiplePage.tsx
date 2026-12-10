@@ -19,12 +19,22 @@ import {getSearchBulkEditExpenseOwnerAccountID, getSearchBulkEditPolicyID} from 
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import type {TransactionChanges} from '@src/types/onyx/Transaction';
 
 import React, {useState} from 'react';
 
+import type {EditMultiplePickerRoutes} from './EditMultipleExpensesForm';
+
 import EditMultipleExpensesForm from './EditMultipleExpensesForm';
 import {getTransactionEditContext, withSnapshotReportActions, withSnapshotReports, withSnapshotTransactions} from './SearchEditMultipleUtils';
+
+const PICKER_ROUTES: EditMultiplePickerRoutes = {
+    getCategoryRoute: () => ROUTES.SEARCH_EDIT_MULTIPLE_CATEGORY_RHP,
+    getTagRoute: (tagListIndex) => ROUTES.SEARCH_EDIT_MULTIPLE_TAG_RHP.getRoute(tagListIndex),
+    getTaxRoute: () => ROUTES.SEARCH_EDIT_MULTIPLE_TAX_RHP,
+    getAttendeesRoute: () => ROUTES.SEARCH_EDIT_MULTIPLE_ATTENDEES_RHP,
+};
 
 function SearchEditMultiplePage() {
     const {translate} = useLocalize();
@@ -152,6 +162,7 @@ function SearchEditMultiplePage() {
             ownerAccountID={selectedExpensesOwnerAccountID}
             description={translate('search.bulkActions.editMultipleDescription')}
             isSaving={isSaving}
+            pickerRoutes={PICKER_ROUTES}
             onBackButtonPress={Navigation.goBack}
             onSave={save}
         />

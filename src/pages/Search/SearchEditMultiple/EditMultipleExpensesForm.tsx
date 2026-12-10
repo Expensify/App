@@ -57,7 +57,7 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
+import type {Route} from '@src/ROUTES';
 import type {Report} from '@src/types/onyx';
 import type {TransactionChanges} from '@src/types/onyx/Transaction';
 
@@ -89,6 +89,14 @@ import {
 /** The date input has no form around it, so this only names the input to the picker */
 const DATE_INPUT_ID = 'created';
 
+/** The full-page pickers each entry point opens. They are built on press, since a dynamic route extends the current URL. */
+type EditMultiplePickerRoutes = {
+    getCategoryRoute: () => Route;
+    getTagRoute: (tagListIndex: number) => Route;
+    getTaxRoute: () => Route;
+    getAttendeesRoute: () => Route;
+};
+
 type EditMultipleExpensesFormProps = {
     /** The expenses the changes go to, with the report and workspace each one is on */
     transactionContexts: TransactionEditContext[];
@@ -107,6 +115,8 @@ type EditMultipleExpensesFormProps = {
 
     isSaving: boolean;
 
+    pickerRoutes: EditMultiplePickerRoutes;
+
     onBackButtonPress: () => void;
 
     /** Called with only the fields the user set. It is called with no changes when nothing was set. */
@@ -120,6 +130,7 @@ function EditMultipleExpensesForm({
     ownerAccountID,
     description: formDescription,
     isSaving,
+    pickerRoutes,
     onBackButtonPress,
     onSave,
 }: EditMultipleExpensesFormProps) {
@@ -523,7 +534,7 @@ function EditMultipleExpensesForm({
                                 numberOfLinesValue={2}
                                 onPress={() => {
                                     startOpenCategoryPickerSpan();
-                                    Navigation.navigate(ROUTES.SEARCH_EDIT_MULTIPLE_CATEGORY_RHP);
+                                    Navigation.navigate(pickerRoutes.getCategoryRoute());
                                 }}
                                 shouldOpenInDropdown={canOpenListInDropdown}
                                 listHeaderHeight={SELECTION_LIST_POPOVER_HEADER_HEIGHT}
@@ -553,7 +564,7 @@ function EditMultipleExpensesForm({
                                         name={tagList.name || translate('common.tag')}
                                         value={tagName ? getCleanedTagName(tagName) : ''}
                                         numberOfLinesValue={2}
-                                        onPress={() => Navigation.navigate(ROUTES.SEARCH_EDIT_MULTIPLE_TAG_RHP.getRoute(tagListIndex))}
+                                        onPress={() => Navigation.navigate(pickerRoutes.getTagRoute(tagListIndex))}
                                         shouldOpenInDropdown={canOpenListInDropdown && !hasDependentTags}
                                         listHeaderHeight={SELECTION_LIST_POPOVER_HEADER_HEIGHT}
                                         renderDropdown={(dropdownProps) => (
@@ -578,7 +589,7 @@ function EditMultipleExpensesForm({
                                 onVisibilityChange={setIsDropdownVisible}
                                 name={taxRateName}
                                 value={selectedTaxRate}
-                                onPress={() => Navigation.navigate(ROUTES.SEARCH_EDIT_MULTIPLE_TAX_RHP)}
+                                onPress={() => Navigation.navigate(pickerRoutes.getTaxRoute())}
                                 shouldOpenInDropdown={canOpenListInDropdown && !isTaxDisabled}
                                 listHeaderHeight={SELECTION_LIST_POPOVER_HEADER_HEIGHT}
                                 renderDropdown={(dropdownProps) => (
@@ -645,7 +656,7 @@ function EditMultipleExpensesForm({
                                 accessibilityLabel={
                                     hasDraftAttendees ? `${translate('iou.attendees')}, ${getAttendeesListDisplayString(draftAttendees, formatPhoneNumber, localeCompare)}` : undefined
                                 }
-                                onPress={() => Navigation.navigate(ROUTES.SEARCH_EDIT_MULTIPLE_ATTENDEES_RHP)}
+                                onPress={() => Navigation.navigate(pickerRoutes.getAttendeesRoute())}
                                 shouldOpenInDropdown={canOpenListInDropdown && !isAttendeesDisabled}
                                 listHeaderHeight={SELECTION_LIST_POPOVER_HEADER_HEIGHT}
                                 renderDropdown={(dropdownProps) => (
@@ -668,3 +679,4 @@ function EditMultipleExpensesForm({
 }
 
 export default EditMultipleExpensesForm;
+export type {EditMultiplePickerRoutes};
