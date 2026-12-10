@@ -2781,6 +2781,77 @@ describe('actions/IOU/PayMoneyRequest', () => {
             expect(updatedReport?.nextStep?.messageKey).toBe(CONST.NEXT_STEP.MESSAGE_KEY.NO_FURTHER_ACTION);
         });
 
+        it('moves the report to Submitted and Closed when canceling an ACH payment on a policy with optional approval', async () => {
+            const adminEmail = 'admin4@expensifail.com';
+            const adminAccountID = 50;
+            const employeeAccountID = 51;
+            const parentReportActionID = 'cancelACHPreviewAction';
+
+            // Given a report on a policy with optional approval, with an ACH payment that has not settled yet
+            await Onyx.set(ONYXKEYS.SESSION, {email: adminEmail, accountID: adminAccountID});
+            const policy = {
+                id: 'cancelACHOptionalPolicy',
+                name: 'Test Policy',
+                role: CONST.POLICY.ROLE.ADMIN,
+                owner: adminEmail,
+                ownerAccountID: adminAccountID,
+                outputCurrency: CONST.CURRENCY.USD,
+                type: CONST.POLICY.TYPE.CORPORATE,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                achAccount: {
+                    bankAccountID: 1,
+                    accountNumber: '123456789',
+                    routingNumber: '011000015',
+                    addressName: 'Test User',
+                    bankName: 'Test Bank',
+                    reimburser: adminEmail,
+                },
+            };
+            const expenseReport = {
+                reportID: 'cancelACHOptionalExpense',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: employeeAccountID,
+                managerID: adminAccountID,
+                policyID: policy.id,
+                stateNum: CONST.REPORT.STATE_NUM.BILLING,
+                statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+                canCancelReimbursement: true,
+                total: -1000,
+                nonReimbursableTotal: 0,
+                currency: 'USD',
+                parentReportID: 'cancelACHOptionalChat',
+                parentReportActionID,
+                chatReportID: 'cancelACHOptionalChat',
+            };
+            const chatReport = {
+                reportID: 'cancelACHOptionalChat',
+                isOwnPolicyExpenseChat: true,
+                ownerAccountID: employeeAccountID,
+                iouReportID: expenseReport.reportID,
+                policyID: policy.id,
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, chatReport);
+
+            // When the admin cancels the payment while the request is still pending
+            mockFetch?.pause?.();
+            cancelPayment(expenseReport, chatReport, policy, true, adminAccountID, adminEmail, false, false, undefined);
+            await waitForBatchedUpdates();
+
+            // Then the report and its preview are Submitted and Closed, matching what Auth sets when it cancels an ACH payment
+            const optimisticReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
+            expect(optimisticReport?.stateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
+            expect(optimisticReport?.statusNum).toBe(CONST.REPORT.STATUS_NUM.CLOSED);
+            expect(optimisticReport?.nextStep?.messageKey).toBe(CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_PAY);
+            const optimisticPreview = (await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReport.reportID}`))?.[parentReportActionID];
+            expect(optimisticPreview?.childStateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
+            expect(optimisticPreview?.childStatusNum).toBe(CONST.REPORT.STATUS_NUM.CLOSED);
+        });
+
         it('clears canCancelReimbursement optimistically and restores it when the cancellation fails', async () => {
             const adminEmail = 'admin3@expensifail.com';
             const adminAccountID = 30;

@@ -176,6 +176,7 @@ import {
     getReportPreviewMessage,
     getReportPreviewMessageForCopy,
     getReportPreviewReportActionMessage,
+    getReportStatusColorStyle,
     getReportStatusTranslation,
     getReportSubtitlePrefix,
     getRouteFromLink,
@@ -285,6 +286,8 @@ import {buildTransactionsByReportID} from '@libs/TodosUtils';
 import {buildOptimisticTransaction} from '@libs/TransactionUtils';
 import {generateAccountID} from '@libs/UserUtils';
 import ViolationsUtils from '@libs/Violations/ViolationsUtils';
+
+import type {ThemeColors} from '@styles/theme/types';
 
 import {createDraftTransactionAndNavigateToParticipantSelector, getAddExpenseDropdownOptions} from '@userActions/IOU/StartExpenseFlows';
 
@@ -20974,6 +20977,18 @@ describe('ReportUtils', () => {
             expect(result).toBe(mockTranslate('common.done'));
         });
 
+        it('should return "Done" for state 1, status 2', () => {
+            // Given a report that a canceled payment on a policy with optional approval left Submitted and Closed
+            const stateNum = CONST.REPORT.STATE_NUM.SUBMITTED;
+            const statusNum = CONST.REPORT.STATUS_NUM.CLOSED;
+
+            // When the status label is built
+            const result = getReportStatusTranslation({stateNum, statusNum, translate: mockTranslate});
+
+            // Then it reads Done, like Approved and Closed, because both reports are closed and can still be paid
+            expect(result).toBe(mockTranslate('common.done'));
+        });
+
         it('should return "Approved" for state 2, status 3', () => {
             const result = getReportStatusTranslation({stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED, translate: mockTranslate});
             expect(result).toBe(mockTranslate('iou.approved'));
@@ -21013,6 +21028,21 @@ describe('ReportUtils', () => {
                 mockTranslate('iou.deleted'),
             );
             expect(getReportStatusTranslation({stateNum: undefined, statusNum: undefined, isDeleted: true, translate: mockTranslate})).toBe(mockTranslate('iou.deleted'));
+        });
+    });
+
+    describe('getReportStatusColorStyle', () => {
+        const closedBadge = {backgroundColor: '#c1', textColor: '#c2'};
+        const theme = createMock<ThemeColors>({reportStatusBadge: {closed: closedBadge}});
+
+        it('should use the closed badge for Submitted and Closed and for Approved and Closed', () => {
+            // Given the two closed states that both show the Done label
+            const submittedAndClosed = getReportStatusColorStyle(theme, CONST.REPORT.STATE_NUM.SUBMITTED, CONST.REPORT.STATUS_NUM.CLOSED);
+            const approvedAndClosed = getReportStatusColorStyle(theme, CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.CLOSED);
+
+            // Then both get the closed badge, so the Done label always has the same color
+            expect(submittedAndClosed).toBe(closedBadge);
+            expect(approvedAndClosed).toBe(closedBadge);
         });
     });
 

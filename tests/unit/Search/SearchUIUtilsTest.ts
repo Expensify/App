@@ -7745,6 +7745,17 @@ describe('SearchUIUtils', () => {
                 }
             });
 
+            it('should include a Submitted and Closed report in the DONE filter', () => {
+                // Given a report that a canceled payment on a policy with optional approval left Submitted and Closed
+                const data = makeFilterTestData({stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED});
+
+                // When the sections are built for the Done filter
+                const [sections] = callGetTransactionsSections(data, {queryJSON: makeExpenseQueryJSON([CONST.SEARCH.STATUS.EXPENSE.DONE])});
+
+                // Then the report stays in the results, because the server returns it for status:done
+                expect(sections.some((s) => s.transactionID === filterTestTxID)).toBe(true);
+            });
+
             it('should bypass status filter when isActionLoadingSet contains the report metadata key', () => {
                 const data = makeFilterTestData({stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN});
                 const loadingSet = new Set([`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${filterTestReportID}`]);

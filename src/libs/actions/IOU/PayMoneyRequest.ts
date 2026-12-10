@@ -720,7 +720,13 @@ function cancelPayment(
     const approvalMode = policy?.approvalMode ?? CONST.POLICY.APPROVAL_MODE.BASIC;
 
     const expenseReportActions = getAllReportActions(expenseReport.reportID);
-    let stateNum: ValueOf<typeof CONST.REPORT.STATE_NUM> = CONST.REPORT.STATE_NUM.APPROVED;
+
+    // Auth treats only an Approved and Paid report as paid elsewhere. For any other report it cancels the ACH payment,
+    // which leaves the report Submitted and Closed on a policy with optional approval.
+    const isSettledElsewhere =
+        !expenseReport.isWaitingOnBankAccount && expenseReport.stateNum === CONST.REPORT.STATE_NUM.APPROVED && expenseReport.statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED;
+    let stateNum: ValueOf<typeof CONST.REPORT.STATE_NUM> =
+        !isSettledElsewhere && approvalMode === CONST.POLICY.APPROVAL_MODE.OPTIONAL ? CONST.REPORT.STATE_NUM.SUBMITTED : CONST.REPORT.STATE_NUM.APPROVED;
     let statusNum: ValueOf<typeof CONST.REPORT.STATUS_NUM> = approvalMode === CONST.POLICY.APPROVAL_MODE.OPTIONAL ? CONST.REPORT.STATUS_NUM.CLOSED : CONST.REPORT.STATUS_NUM.APPROVED;
 
     // Submit workspaces can't approve or close reports, but a report approved or closed on another workspace keeps that
