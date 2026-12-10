@@ -79,12 +79,6 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
         searchKeys: [CONST.SEARCH.SEARCH_KEYS.INVOICES],
     },
     {
-        id: FLAT_NAV.SECTION.ACCOUNTING,
-        translationPath: 'search.tabs.accounting',
-        iconName: 'Book',
-        searchKeys: ACCOUNTING_SUBTAB_DEFINITIONS.flatMap((definition) => definition.searchKeys),
-    },
-    {
         id: FLAT_NAV.SECTION.TRAVEL,
         translationPath: 'search.tabs.travel',
         iconName: 'LuggageWithLines',
@@ -95,6 +89,12 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
         translationPath: SAVED_SEARCHES_TRANSLATION_PATH,
         iconName: 'Bookmark',
         searchKeys: [],
+    },
+    {
+        id: FLAT_NAV.SECTION.ACCOUNTING,
+        translationPath: 'search.tabs.accounting',
+        iconName: 'Book',
+        searchKeys: ACCOUNTING_SUBTAB_DEFINITIONS.flatMap((definition) => definition.searchKeys),
     },
 ];
 

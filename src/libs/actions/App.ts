@@ -339,6 +339,7 @@ function getOnyxDataForOpenOrReconnect(
     shouldKeepPublicRooms = false,
     allReportsWithDraftComments?: Record<string, string | undefined>,
     shouldClearAppLoading = false,
+    appDataRefreshID = rand64(),
 ): OnyxData<OnyxDataForOpenOrReconnectKeys> {
     let commandName: string;
     if (isOpenApp) {
@@ -399,7 +400,7 @@ function getOnyxDataForOpenOrReconnect(
         result.successData?.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.APP_DATA_REFRESH_ID,
-            value: rand64(),
+            value: appDataRefreshID,
         });
 
         // successData is applied only after a successful response, in the same Onyx update as its data, so the flag tells
@@ -455,8 +456,15 @@ function getOnyxDataForOpenOrReconnect(
  * @param allReportsWithDraftComments - All reports with draft comments
  * @param forceRun - Force run even when using imported state (used when exiting imported state mode)
  * @param shouldDedupeWithInFlight - Pass false when the response has to reflect state an in-flight OpenApp could not have seen.
+ * @param appDataRefreshID - The refresh ID this request writes when it succeeds
  */
-function openApp(shouldKeepPublicRooms = false, allReportsWithDraftComments?: Record<string, string | undefined>, forceRun = false, shouldDedupeWithInFlight = true) {
+function openApp(
+    shouldKeepPublicRooms = false,
+    allReportsWithDraftComments?: Record<string, string | undefined>,
+    forceRun = false,
+    shouldDedupeWithInFlight = true,
+    appDataRefreshID = rand64(),
+) {
     // Don't make API calls when using imported state to avoid infinite loading
     // The imported state already contains all the data, so we just need to mark the app as loaded
     // Exception: When forceRun is true (exiting imported state), always make the API call
@@ -464,7 +472,7 @@ function openApp(shouldKeepPublicRooms = false, allReportsWithDraftComments?: Re
         Onyx.multiSet({
             [ONYXKEYS.IS_LOADING_APP]: false,
             [ONYXKEYS.HAS_LOADED_APP]: true,
-            [ONYXKEYS.APP_DATA_REFRESH_ID]: rand64(),
+            [ONYXKEYS.APP_DATA_REFRESH_ID]: appDataRefreshID,
         });
         return Promise.resolve();
     }
@@ -484,7 +492,7 @@ function openApp(shouldKeepPublicRooms = false, allReportsWithDraftComments?: Re
     const hasPreservationData = shouldKeepPublicRooms || !!allReportsWithDraftComments;
     const openAppPromise = API.writeWithNoDuplicatesOpenAppConflictAction(
         params,
-        getOnyxDataForOpenOrReconnect(true, undefined, shouldKeepPublicRooms, allReportsWithDraftComments),
+        getOnyxDataForOpenOrReconnect(true, undefined, shouldKeepPublicRooms, allReportsWithDraftComments, false, appDataRefreshID),
         shouldDedupeWithInFlight && !hasPreservationData,
     ).finally(() => {
         if (!bootsplashSpan) {
@@ -495,6 +503,16 @@ function openApp(shouldKeepPublicRooms = false, allReportsWithDraftComments?: Re
     loadPersonalDetails();
 
     return openAppPromise;
+}
+
+/**
+ * Loads the data of the account that is signed in now, and returns the refresh ID that only this request writes, and only
+ * when it succeeds. A ReconnectApp that succeeds meanwhile writes its own ID, so comparing APP_DATA_REFRESH_ID with this
+ * one tells whether this particular load landed. It doesn't join an in-flight OpenApp, which may belong to another account.
+ */
+function openAppWithRefreshID() {
+    const appDataRefreshID = rand64();
+    return {appDataRefreshID, request: openApp(false, undefined, false, false, appDataRefreshID)};
 }
 
 function loadPersonalDetails() {
@@ -765,6 +783,7 @@ export {
     setSidebarLoaded,
     saveCurrentPathBeforeBackground,
     openApp,
+    openAppWithRefreshID,
     reconnectApp,
     loadPostDataForOpenOrReconnect,
     triggerFullReconnect,

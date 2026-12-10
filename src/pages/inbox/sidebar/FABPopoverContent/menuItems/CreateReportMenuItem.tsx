@@ -73,7 +73,7 @@ function CreateReportMenuItem() {
         });
     };
 
-    const {createReport, isVisible} = useCreateReport({
+    const createReport = useCreateReport({
         onCreateReport: handleCreateWorkspaceReport,
         onNavigateToWorkspaceSelection: () => navigateToCreateReportWorkspaceSelection({forceReplace: isReportInSearch}),
         shouldHandleNavigationBack: false,
@@ -83,7 +83,6 @@ function CreateReportMenuItem() {
         <FABFocusableMenuItem
             sentryLabel={CONST.SENTRY_LABEL.FAB_MENU.CREATE_REPORT}
             itemId={ITEM_ID}
-            isVisible={isVisible}
             pressableTestID={CONST.SENTRY_LABEL.FAB_MENU.CREATE_REPORT}
             icon={icons.Document}
             title={translate('report.newReport.createReport')}

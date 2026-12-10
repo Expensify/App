@@ -61,7 +61,7 @@ import Timers from '@libs/Timers';
 
 import {hideContextMenu} from '@pages/inbox/report/ContextMenu/ReportActionContextMenu';
 
-import {KEYS_TO_PRESERVE, openApp} from '@userActions/App';
+import {KEYS_TO_PRESERVE, openApp, openAppWithRefreshID} from '@userActions/App';
 import {clearCachedAttachments} from '@userActions/Attachment';
 import clearOnyxAndSeedFullReconnect from '@userActions/clearOnyxAndSeedFullReconnect';
 import {clearOnyxForDelegateTransition} from '@userActions/Delegate';
@@ -1699,6 +1699,12 @@ function openAppAndWaitForWrites() {
     return openApp().then(() => API.waitForWrites(WRITE_COMMANDS.OPEN_APP));
 }
 
+/** Resolves with the refresh ID that the OpenApp it sends writes only when it succeeds. */
+function openAppAndWaitForRefreshID() {
+    const {appDataRefreshID, request} = openAppWithRefreshID();
+    return request.then(() => API.waitForWrites(WRITE_COMMANDS.OPEN_APP)).then(() => appDataRefreshID);
+}
+
 function updateAuthTokenAndOpenApp(authToken?: string, encryptedAuthToken?: string) {
     updateAuthToken(authToken, encryptedAuthToken);
     return openAppAndWaitForWrites();
@@ -1998,7 +2004,12 @@ function addWorkEmail(workEmail: string, addWorkEmailTaskReport?: OnyxEntry<Repo
     });
 }
 
-function MergeIntoAccountAndLogin(workEmail: string | undefined, validateCode: string, accountID: number | undefined, completedTaskReportActionID?: string) {
+function MergeIntoAccountAndLogin(
+    workEmail: string | undefined,
+    validateCode: string,
+    accountID: number | undefined,
+    completedTaskReportActionID?: string,
+): Promise<{didMerge: boolean; shouldRedirectToClassicAfterMerge: boolean; conciergeReportID: string | undefined; destinationAccountID?: number; appDataRefreshID?: string}> {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY | typeof ONYXKEYS.ACCOUNT>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -2020,13 +2031,6 @@ function MergeIntoAccountAndLogin(workEmail: string | undefined, validateCode: s
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY,
             value: null,
-        },
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: ONYXKEYS.NVP_ONBOARDING,
-            value: {
-                isMergeAccountStepCompleted: true,
-            },
         },
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -2069,6 +2073,10 @@ function MergeIntoAccountAndLogin(workEmail: string | undefined, validateCode: s
             return {didMerge: false, shouldRedirectToClassicAfterMerge: false, conciergeReportID: undefined};
         }
 
+        if (response?.jsonCode !== CONST.JSON_CODE.SUCCESS) {
+            return {didMerge: false, shouldRedirectToClassicAfterMerge: false, conciergeReportID: undefined};
+        }
+
         const responseOnyxData = response?.onyxData as Array<{key: string; value?: unknown}> | undefined;
         const onboardingUpdate = responseOnyxData?.find((update) => update.key === ONYXKEYS.NVP_ONBOARDING);
         const shouldRedirectToClassicAfterMerge =
@@ -2077,6 +2085,9 @@ function MergeIntoAccountAndLogin(workEmail: string | undefined, validateCode: s
                 : false;
         const conciergeReportUpdate = responseOnyxData?.find((update) => update.key === ONYXKEYS.CONCIERGE_REPORT_ID);
         const conciergeReportID = typeof conciergeReportUpdate?.value === 'string' ? conciergeReportUpdate.value : undefined;
+        const destinationSession = responseOnyxData?.findLast((update) => update.key === ONYXKEYS.SESSION)?.value;
+        const responseAccountID = destinationSession && typeof destinationSession === 'object' && 'accountID' in destinationSession ? destinationSession.accountID : undefined;
+        const destinationAccountID = typeof responseAccountID === 'number' && Number.isSafeInteger(responseAccountID) && responseAccountID > 0 ? responseAccountID : undefined;
 
         if (!response?.authToken || !response?.encryptedAuthToken) {
             return {didMerge: false, shouldRedirectToClassicAfterMerge: false, conciergeReportID: undefined};
@@ -2086,9 +2097,14 @@ function MergeIntoAccountAndLogin(workEmail: string | undefined, validateCode: s
         // Switch to the work account's token before letting the queue finish.
         // For more information see the slack discussion: https://expensify.slack.com/archives/C08CZDJFJ77/p1742838796040369
         updateAuthToken(response.authToken, response.encryptedAuthToken);
+        // Callers wait for the returned refresh ID before using the work account's data, because a failed OpenApp doesn't write it.
         return SequentialQueue.waitForIdle()
-            .then(openAppAndWaitForWrites)
-            .then(() => ({didMerge: true, shouldRedirectToClassicAfterMerge, conciergeReportID}));
+            .then(openAppAndWaitForRefreshID)
+            .then(async (appDataRefreshID) => {
+                // Do not let the source account advance onboarding while destination initialization is in flight.
+                await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {isMergeAccountStepCompleted: true});
+                return {didMerge: true, shouldRedirectToClassicAfterMerge, conciergeReportID, destinationAccountID, appDataRefreshID};
+            });
     });
 }
 
