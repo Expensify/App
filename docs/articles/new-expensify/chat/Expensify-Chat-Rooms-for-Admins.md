@@ -40,7 +40,7 @@ The **#announce** room is ideal for sharing company-wide updates, policy announc
 
 ## What you can do in the #admins room
 
-The **#admins** room is designed for secure communication between admins and Expensify support contacts.
+The **#admins** room is designed for secure communication between admins and Expensify support contacts. For supported accounting connections with automatic exporting enabled, admins assigned to a failed-export alert can select its **workspace settings** link to fix the issue. Once the connection is ready, select **Re-export failed reports** in the alert to retry its failed reports.
 
 **You can use the #admins room to:**
 - Coordinate with your internal admin team.
