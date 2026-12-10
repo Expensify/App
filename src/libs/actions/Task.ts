@@ -545,6 +545,9 @@ function buildTaskData(
             value: {
                 stateNum: CONST.REPORT.STATE_NUM.APPROVED,
                 statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+                lastVisibleActionCreated: completedTaskReportAction.created,
+                lastMessageText: message,
+                lastActorAccountID: completedTaskReportAction.actorAccountID,
                 lastReadTime: DateUtils.getDBTime(),
             },
         },
@@ -574,6 +577,9 @@ function buildTaskData(
             value: {
                 stateNum: CONST.REPORT.STATE_NUM.OPEN,
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                lastVisibleActionCreated: taskReport?.lastVisibleActionCreated ?? null,
+                lastMessageText: taskReport?.lastMessageText ?? null,
+                lastActorAccountID: taskReport?.lastActorAccountID ?? null,
                 lastReadTime: taskReport?.lastReadTime ?? null,
             },
         },

@@ -119,51 +119,57 @@ function ReportActionItemParentAction({
         );
     };
 
+    const threadError =
+        report?.errorFields?.createChatThread ?? (report?.errorFields?.createChat ? getMicroSecondOnyxErrorWithTranslationKey('report.genericCreateReportFailureMessage') : null);
+
     return (
         <View style={[styles.pRelative]}>
             {!isConciergeConversationThread && <AnimatedEmptyStateBackground />}
             <OfflineWithFeedback
                 shouldDisableOpacity
-                errors={
-                    report?.errorFields?.createChatThread ?? (report?.errorFields?.createChat ? getMicroSecondOnyxErrorWithTranslationKey('report.genericCreateReportFailureMessage') : null)
-                }
+                errors={threadError}
                 errorRowStyles={styles.ml10}
                 onClose={onCloseParentReportActionItem}
             >
-                {ancestors.map(({report: ancestorReport, reportAction: ancestorReportAction, shouldDisplayNewMarker}) => (
-                    <AncestorReportActionItem
-                        key={ancestorReportAction.reportActionID}
-                        report={ancestorReport}
-                        // Ancestors come straight from Onyx, so resolve policy link placeholders as the main list does.
-                        reportAction={replaceBaseURLInPolicyChangeLogAction(ancestorReportAction)}
-                        shouldDisplayNewMarker={shouldDisplayNewMarker}
-                        reportNameValuePairs={ancestorsReportNameValuePairs}
-                        conciergePersonalDetail={conciergePersonalDetail}
-                        conciergeReportID={conciergeReportID}
-                        currentUserAccountID={currentUserAccountID}
-                        introSelected={introSelected}
-                        isReportArchived={isReportArchived}
-                        isSelfTourViewed={isSelfTourViewed}
-                        hasCompletedGuidedSetupFlow={hasCompletedGuidedSetupFlow}
-                        parentReportAction={parentReportAction}
-                        transactionThreadReport={transactionThreadReport}
-                        isFirstVisibleReportAction={isFirstVisibleReportAction}
-                        shouldUseThreadDividerLine={shouldUseThreadDividerLine}
-                        linkedTransactionRouteError={linkedTransactionRouteError}
-                        reportsParentHierarchy={reportsParentHierarchy}
-                        isConciergeThreadOpeningMessage={isInConciergePage && ancestorReport.reportID === conciergeReportID}
-                        isConciergeThreadOnScreen={ancestorReportAction.childReportID === report?.reportID}
-                    >
-                        {!(isInConciergePage && ancestorReport.reportID === conciergeReportID) && (
-                            <AncestorThreadDivider
-                                report={ancestorReport}
-                                reportAction={ancestorReportAction}
-                                shouldDisplayNewMarker={shouldDisplayNewMarker}
-                                isAncestorReportArchived={isArchivedReport(ancestorsReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${ancestorReport.reportID}`])}
-                            />
-                        )}
-                    </AncestorReportActionItem>
-                ))}
+                {ancestors.map(({report: ancestorReport, reportAction: ancestorReportAction, shouldDisplayNewMarker}) => {
+                    const isConciergeThreadOpeningMessage = isInConciergePage && ancestorReport.reportID === conciergeReportID;
+                    return (
+                        <AncestorReportActionItem
+                            key={ancestorReportAction.reportActionID}
+                            report={ancestorReport}
+                            // Ancestors come straight from Onyx, so resolve policy link placeholders as the main list does.
+                            reportAction={replaceBaseURLInPolicyChangeLogAction(ancestorReportAction)}
+                            shouldDisplayNewMarker={shouldDisplayNewMarker}
+                            reportNameValuePairs={ancestorsReportNameValuePairs}
+                            conciergePersonalDetail={conciergePersonalDetail}
+                            conciergeReportID={conciergeReportID}
+                            currentUserAccountID={currentUserAccountID}
+                            introSelected={introSelected}
+                            isReportArchived={isReportArchived}
+                            isSelfTourViewed={isSelfTourViewed}
+                            hasCompletedGuidedSetupFlow={hasCompletedGuidedSetupFlow}
+                            parentReportAction={parentReportAction}
+                            transactionThreadReport={transactionThreadReport}
+                            isFirstVisibleReportAction={isFirstVisibleReportAction}
+                            shouldUseThreadDividerLine={shouldUseThreadDividerLine}
+                            linkedTransactionRouteError={linkedTransactionRouteError}
+                            reportsParentHierarchy={reportsParentHierarchy}
+                            isConciergeThreadOpeningMessage={isConciergeThreadOpeningMessage}
+                            isConciergeThreadOnScreen={ancestorReportAction.childReportID === report?.reportID}
+                            // A message that fails to send also fails to create its Concierge thread, so the thread's error is the one the user dismisses
+                            shouldHideErrors={isConciergeThreadOpeningMessage && !!threadError}
+                        >
+                            {!isConciergeThreadOpeningMessage && (
+                                <AncestorThreadDivider
+                                    report={ancestorReport}
+                                    reportAction={ancestorReportAction}
+                                    shouldDisplayNewMarker={shouldDisplayNewMarker}
+                                    isAncestorReportArchived={isArchivedReport(ancestorsReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${ancestorReport.reportID}`])}
+                                />
+                            )}
+                        </AncestorReportActionItem>
+                    );
+                })}
             </OfflineWithFeedback>
             {shouldDisplayReplyDivider && <RepliesDivider shouldHideThreadDividerLine={shouldHideThreadDividerLine} />}
         </View>

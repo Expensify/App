@@ -70,6 +70,9 @@ type AncestorReportActionItemProps = {
 
     /** Whether the Concierge thread this message opens with is the one on screen */
     isConciergeThreadOnScreen?: boolean;
+
+    /** Whether to leave out this message's own errors, because the screen already shows them in another error row */
+    shouldHideErrors?: boolean;
 };
 
 function AncestorReportActionItem({
@@ -93,6 +96,7 @@ function AncestorReportActionItem({
     children,
     isConciergeThreadOpeningMessage = false,
     isConciergeThreadOnScreen = false,
+    shouldHideErrors = false,
 }: AncestorReportActionItemProps) {
     const styles = useThemeStyles();
     const currentUserPersonalDetail = useCurrentUserPersonalDetails();
@@ -166,6 +170,7 @@ function AncestorReportActionItem({
                 shouldUseThreadDividerLine={shouldUseThreadDividerLine}
                 isThreadReportParentAction
                 isAtTopOfList={isConciergeThreadOpeningMessage}
+                shouldHideErrors={shouldHideErrors}
                 isLatestConciergeFeedbackAction={!!latestConciergeFeedbackActionID && latestConciergeFeedbackActionID === reportAction.reportActionID}
                 linkedTransactionRouteError={linkedTransactionRouteError}
                 reportsParentHierarchy={reportsParentHierarchy}

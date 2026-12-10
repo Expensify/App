@@ -163,6 +163,9 @@ type ReportActionItemProps = {
     /** Whether this is the first message at the top of the list, so the hover menu sits lower to stay below the header */
     isAtTopOfList?: boolean;
 
+    /** Whether to leave out this message's own errors, because the screen already shows them in another error row */
+    shouldHideErrors?: boolean;
+
     /** Whether this is the newest comment of Concierge or of a custom agent that is eligible for the inline feedback prompt */
     isLatestConciergeFeedbackAction?: boolean;
 
@@ -201,6 +204,7 @@ function ReportActionItem({
     shouldUseThreadDividerLine = false,
     shouldDisplayContextMenu = true,
     isAtTopOfList = false,
+    shouldHideErrors = false,
     isLatestConciergeFeedbackAction = false,
     parentReportActionForTransactionThread,
     linkedTransactionRouteError: linkedTransactionRouteErrorProp,
@@ -659,7 +663,11 @@ function ReportActionItem({
                                                     hasDraft ? undefined : (action.pendingAction ?? (action.isOptimisticAction ? CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD : undefined))
                                                 }
                                                 shouldHideOnDelete={!isDeletedParentAction}
-                                                errors={(linkedTransactionRouteError ?? !isOnSearch) ? getLatestErrorMessageField({errors: visibleActionErrors} as OnyxDataWithErrors) : {}}
+                                                errors={
+                                                    (linkedTransactionRouteError ?? !isOnSearch) && !shouldHideErrors
+                                                        ? getLatestErrorMessageField({errors: visibleActionErrors} as OnyxDataWithErrors)
+                                                        : {}
+                                                }
                                                 errorRowStyles={styles.ml10}
                                                 needsOffscreenAlphaCompositing={isMoneyRequestAction(action)}
                                                 shouldDisableStrikeThrough
