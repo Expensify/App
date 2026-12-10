@@ -93,6 +93,7 @@ function FixBankAccountPage() {
                 </View>
             )}
             <Button
+                sentryLabel={CONST.SENTRY_LABEL.SETTINGS_WALLET.FIX_BANK_ACCOUNT_RESEND}
                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                 size={CONST.BUTTON_SIZE.LARGE}
                 isLoading={isLoading}
@@ -121,6 +122,7 @@ function FixBankAccountPage() {
                         description={translate('walletPage.fixBankAccount.successBody')}
                         descriptionStyle={styles.textSupportingNormal}
                         buttonText={translate('walletPage.fixBankAccount.successButton')}
+                        buttonSentryLabel={CONST.SENTRY_LABEL.SETTINGS_WALLET.FIX_BANK_ACCOUNT_SUCCESS_GOT_IT}
                         onButtonPress={onDismiss}
                         containerStyle={styles.flex1}
                     />
