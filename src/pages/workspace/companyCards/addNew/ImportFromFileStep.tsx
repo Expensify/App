@@ -77,11 +77,12 @@ function ImportFromFileStep() {
         if (addNewCard?.data?.companyCardLayoutName !== undefined) {
             return;
         }
-        const nicknames = cardFeeds?.settings?.companyCardNicknames ?? {};
+        const nicknames = Object.entries(cardFeeds?.settings?.companyCardNicknames ?? {}).filter(([, nickname]) => !!nickname);
+        const nicknamedFeeds = new Set(nicknames.map(([feed]) => feed));
         const existingNames = [
-            ...Object.values(nicknames),
+            ...nicknames.map(([, nickname]) => nickname),
             ...Object.entries(cardFeeds?.settings?.companyCards ?? {})
-                .filter(([feed]) => !nicknames[feed as keyof typeof nicknames])
+                .filter(([feed]) => !nicknamedFeeds.has(feed))
                 .map(([, feed]) => feed?.uploadLayoutSettings?.layoutName),
         ];
         setAddNewCompanyCardStepAndData({data: {companyCardLayoutName: getNextCardUploadName(CONST.COMPANY_CARDS.DEFAULT_UPLOAD_NAME_PREFIX, existingNames)}});
