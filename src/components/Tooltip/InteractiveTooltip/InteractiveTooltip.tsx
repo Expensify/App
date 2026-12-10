@@ -6,7 +6,7 @@ import Hoverable from '@components/Hoverable';
 import {getTooltipCoordinates} from '@components/Tooltip/EducationalTooltip/measureTooltipCoordinate';
 
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
-import usePrevious from '@hooks/usePrevious';
+import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import variables from '@styles/variables';
@@ -18,7 +18,7 @@ import callOrReturn from '@src/types/utils/callOrReturn';
 import type {ComponentRef, ReactNode} from 'react';
 import type {LayoutRectangle, View as RNView} from 'react-native';
 
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import {InteractiveTooltipActionsContext, InteractiveTooltipStateContext, useInteractiveTooltipActions, useInteractiveTooltipState} from './InteractiveTooltipContext';
@@ -26,6 +26,8 @@ import InteractiveTooltipPortal from './InteractiveTooltipPortal';
 
 // Bridges the pointer or focus gap when moving between the trigger and the tooltip body.
 const TOOLTIP_INTERACTION_CLOSE_DELAY_MS = 150;
+// Native rotation animations can finish laying out lists and safe-area insets after the initial resize debounce.
+const ORIENTATION_SETTLE_DELAY_MS = 400;
 const DEFAULT_TOOLTIP_MAX_WIDTH = variables.sideBarWidth - 2 * variables.uploadViewMargin;
 const INITIAL_BOUNDS: LayoutRectangle = {x: 0, y: 0, width: 0, height: 0};
 
@@ -77,8 +79,15 @@ function InteractiveTooltipRoot({
     const [isPinned, setIsPinned] = useState(false);
     const [anchorBounds, setAnchorBounds] = useState<LayoutRectangle>(INITIAL_BOUNDS);
     const {windowWidth, windowHeight} = useWindowDimensions();
-    const prevWindowWidth = usePrevious(windowWidth);
-    const prevWindowHeight = usePrevious(windowHeight);
+    const insets = useSafeAreaInsets();
+    const lastViewportMetricsRef = useRef({
+        width: windowWidth,
+        height: windowHeight,
+        insetTop: insets.top,
+        insetRight: insets.right,
+        insetBottom: insets.bottom,
+        insetLeft: insets.left,
+    });
     const triggerElementRef = useRef<ComponentRef<typeof RNView> | null>(null);
     const isVisibleRef = useRef(false);
     const measurementRequestIdRef = useRef(0);
@@ -151,12 +160,41 @@ function InteractiveTooltipRoot({
         });
     };
 
+    const onWindowResize = useEffectEvent(() => {
+        remeasureTrigger();
+    });
+
     useEffect(() => {
-        if (!isVisible || (windowWidth === prevWindowWidth && windowHeight === prevWindowHeight)) {
+        const previous = lastViewportMetricsRef.current;
+        const hasViewportChanged =
+            previous.width !== windowWidth ||
+            previous.height !== windowHeight ||
+            previous.insetTop !== insets.top ||
+            previous.insetRight !== insets.right ||
+            previous.insetBottom !== insets.bottom ||
+            previous.insetLeft !== insets.left;
+        lastViewportMetricsRef.current = {
+            width: windowWidth,
+            height: windowHeight,
+            insetTop: insets.top,
+            insetRight: insets.right,
+            insetBottom: insets.bottom,
+            insetLeft: insets.left,
+        };
+
+        if (!isVisible || !hasViewportChanged) {
             return;
         }
-        remeasureTrigger();
-    }, [isVisible, windowWidth, windowHeight, prevWindowWidth, prevWindowHeight, remeasureTrigger]);
+
+        // Native lists, tables, and safe-area paddings can finish laying out after window dimensions update, so measure now and again after layout settles.
+        onWindowResize();
+        const debounceTimer = setTimeout(onWindowResize, CONST.TIMING.RESIZE_DEBOUNCE_TIME);
+        const orientationSettleTimer = setTimeout(onWindowResize, ORIENTATION_SETTLE_DELAY_MS);
+        return () => {
+            clearTimeout(debounceTimer);
+            clearTimeout(orientationSettleTimer);
+        };
+    }, [isVisible, windowWidth, windowHeight, insets.top, insets.right, insets.bottom, insets.left]);
 
     const scheduleCloseIfInactive = () => {
         clearCloseTimer();

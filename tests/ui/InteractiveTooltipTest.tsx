@@ -151,25 +151,100 @@ describe('InteractiveTooltip', () => {
         expect(screen.getByTestId('tooltip-content')).toBeTruthy();
     });
 
-    it('re-measures when window dimensions change while visible even without trigger onLayout', () => {
-        // Given an open interactive tooltip
-        let currentBounds: LayoutRectangle = {x: 340, y: 250, width: 50, height: 28};
-        mockGetTooltipCoordinates.mockImplementation((_target, callback) => {
-            callback(currentBounds);
+    it('re-measures when window dimensions change and again after layout settles', () => {
+        // Given an open interactive tooltip whose native list row finishes laying out after the first dimension tick
+        jest.useFakeTimers();
+        try {
+            let currentBounds: LayoutRectangle = {x: 340, y: 250, width: 50, height: 28};
+            let triggerMeasureCount = 0;
+            let triggerNode: unknown;
+            mockGetTooltipCoordinates.mockImplementation((target, callback) => {
+                triggerNode ??= target;
+                if (target !== triggerNode) {
+                    callback({x: 0, y: 0, width: mockWindowDimensions.windowWidth, height: mockWindowDimensions.windowHeight});
+                    return;
+                }
+                triggerMeasureCount += 1;
+                callback(currentBounds);
+            });
+
+            const {rerender} = render(<InteractiveTooltipTree />);
+
+            fireEvent.press(screen.getByTestId('open-tooltip-trigger'));
+            fireEvent(getTooltipWrapper(), 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 200, height: 40}}});
+            expect(triggerMeasureCount).toBe(1);
+
+            const portraitLeft = StyleSheet.flatten((getTooltipWrapper().props as {style?: StyleProp<ViewStyle>}).style).left;
+
+            // When window dimensions change while native layout still reports portrait bounds on the first pass
+            mockWindowDimensions = {windowWidth: 932, windowHeight: 430};
+            rerender(<InteractiveTooltipTree />);
+            expect(triggerMeasureCount).toBe(2);
+
+            // And native layout lands at landscape coordinates before the settle timer fires
+            currentBounds = {x: 820, y: 140, width: 50, height: 28};
+            act(() => {
+                jest.advanceTimersByTime(CONST.TIMING.RESIZE_DEBOUNCE_TIME);
+            });
+
+            // Then the settled re-measurement updates the tooltip position to the landscape bounds
+            const landscapeLeft = StyleSheet.flatten((getTooltipWrapper().props as {style?: StyleProp<ViewStyle>}).style).left;
+            expect(triggerMeasureCount).toBe(3);
+            expect(landscapeLeft).not.toBe(portraitLeft);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('re-measures and subtracts the portal host origin when the full-screen portal container resizes on rotation', () => {
+        // Given an open interactive tooltip with a portal host offset (e.g. Android landscape camera cutout)
+        let currentTriggerBounds: LayoutRectangle = {x: 340, y: 250, width: 50, height: 28};
+        let currentPortalOrigin: LayoutRectangle = {x: 0, y: 0, width: 430, height: 932};
+        const getPortalResizeObserver = () =>
+            screen
+                .UNSAFE_getAllByType(View)
+                .find((node) => (node.props as {pointerEvents?: string; onLayout?: unknown}).pointerEvents === 'none' && !!(node.props as {onLayout?: unknown}).onLayout);
+
+        let portalNode: unknown;
+        mockGetTooltipCoordinates.mockImplementation((target, callback) => {
+            if (portalNode && target === portalNode) {
+                callback(currentPortalOrigin);
+                return;
+            }
+            callback(currentTriggerBounds);
         });
 
-        const {rerender} = render(<InteractiveTooltipTree />);
-
+        render(
+            <InteractiveTooltipTree
+                anchorAlignment={{
+                    horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT,
+                    vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP,
+                }}
+            />,
+        );
         fireEvent.press(screen.getByTestId('open-tooltip-trigger'));
-        expect(mockGetTooltipCoordinates).toHaveBeenCalledTimes(1);
+        fireEvent(getTooltipWrapper(), 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 200, height: 40}}});
 
-        // When window dimensions change without a trigger onLayout event
-        currentBounds = {x: 820, y: 140, width: 50, height: 28};
+        const portalResizeObserver = getPortalResizeObserver();
+        if (!portalResizeObserver) {
+            throw new Error('Portal resize observer not found');
+        }
+        portalNode = portalResizeObserver.instance;
+
+        fireEvent(portalResizeObserver, 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 430, height: 932}}});
+        const callsAfterInitialPortalLayout = mockGetTooltipCoordinates.mock.calls.length;
+
+        // When the portal container resizes to landscape with a 48px left cutout offset and no trigger onLayout fires
+        currentPortalOrigin = {x: 48, y: 0, width: 932, height: 430};
+        currentTriggerBounds = {x: 848, y: 140, width: 50, height: 28};
         mockWindowDimensions = {windowWidth: 932, windowHeight: 430};
-        rerender(<InteractiveTooltipTree />);
+        fireEvent(portalResizeObserver, 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 932, height: 430}}});
 
-        // Then the trigger is re-measured for the new window dimensions
-        expect(mockGetTooltipCoordinates).toHaveBeenCalledTimes(2);
+        // Then the portal origin and trigger are re-measured, and the cutout offset is subtracted from the tooltip position
+        expect(mockGetTooltipCoordinates.mock.calls.length).toBeGreaterThan(callsAfterInitialPortalLayout);
+        const landscapeLeft = Number(StyleSheet.flatten((getTooltipWrapper().props as {style?: StyleProp<ViewStyle>}).style).left);
+        // Right-aligned tooltip: (xOffset - portalOrigin.x) + targetWidth - tooltipWidth = (848 - 48) + 50 - 201 = 649
+        expect(landscapeLeft).toBe(649);
     });
 
     it('does not reopen a closed tooltip if a pending measurement resolves after close', () => {
@@ -219,5 +294,33 @@ describe('InteractiveTooltip', () => {
         const flattenedStyle = StyleSheet.flatten((getTooltipWrapper().props as {style?: StyleProp<ViewStyle>}).style);
         expect(Number(flattenedStyle.left)).toBeGreaterThanOrEqual(variables.gutterWidth);
         expect(flattenedStyle.maxWidth).toBe(320 - 2 * variables.gutterWidth);
+        expect(flattenedStyle.width).toBeUndefined();
+    });
+
+    it('updates tooltip horizontal position when width changes without a height change', () => {
+        // Given an open right-aligned tooltip with an initial measured layout
+        mockGetTooltipCoordinates.mockImplementation((_target, callback) => {
+            callback({x: 340, y: 250, width: 50, height: 28});
+        });
+
+        render(
+            <InteractiveTooltipTree
+                anchorAlignment={{
+                    horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT,
+                    vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP,
+                }}
+            />,
+        );
+
+        fireEvent.press(screen.getByTestId('open-tooltip-trigger'));
+        fireEvent(getTooltipWrapper(), 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 200, height: 40}}});
+        const initialLeft = StyleSheet.flatten((getTooltipWrapper().props as {style?: StyleProp<ViewStyle>}).style).left;
+
+        // When the tooltip width grows with the same height (e.g. maxWidth increases after rotation)
+        fireEvent(getTooltipWrapper(), 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 280, height: 40}}});
+
+        // Then the horizontal position recalculates for the wider tooltip
+        const updatedLeft = StyleSheet.flatten((getTooltipWrapper().props as {style?: StyleProp<ViewStyle>}).style).left;
+        expect(updatedLeft).not.toBe(initialLeft);
     });
 });
