@@ -6113,7 +6113,7 @@ ${amount} für ${merchant} – ${date}`,
             advancedConfig: {
                 autoSyncDescription: 'Expensify wird automatisch jeden Tag mit QuickBooks Desktop synchronisiert.',
                 createEntities: 'Entitäten automatisch erstellen',
-                createEntitiesDescription: 'Expensify erstellt in QuickBooks Desktop automatisch Kreditoren, wenn sie noch nicht vorhanden sind.',
+                createEntitiesDescription: 'Lieferantendatensätze für Mitarbeitende automatisch in QuickBooks Desktop erstellen, wenn sie noch nicht vorhanden sind.',
                 fxExpenseAccount: 'Konto für Währungsumrechnungsgebühren',
                 fxExpenseAccountDescription:
                     'Wenn Ihr Unternehmen die Kosten für die Währungsumrechnung bei einer im Ausland ausgezahlten Erstattung übernimmt, fügen wir sie dem Export als zusätzliche Zeile hinzu, die diesem Konto zugeordnet wird.',
@@ -6209,7 +6209,7 @@ ${amount} für ${merchant} – ${date}`,
                     `${integrationName}-Mitarbeiterdatensätze importieren und Mitarbeitende zu diesem Arbeitsbereich einladen.`,
                 createEntities: 'Entitäten automatisch erstellen',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
-                    `Expensify legt automatisch Lieferanten in ${integrationName} an, wenn sie noch nicht existieren, und erstellt beim Export von Rechnungen automatisch Kunden.`,
+                    `Lieferantendatensätze für Mitarbeitende automatisch in ${integrationName} erstellen, wenn sie noch nicht vorhanden sind, und beim Export von Rechnungen automatisch Kunden erstellen.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Jedes Mal, wenn ein Bericht über Expensify ACH bezahlt wird, wird die entsprechende Rechnungszahlung im untenstehenden ${integrationName}-Konto erstellt.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `${integrationName}-Rechnungskonto`,
@@ -7090,7 +7090,7 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
                 accountRequiredError: 'Bitte wählen Sie ein Rillet-Erstattungskonto aus.',
             },
             autoCreateVendor: 'Lieferanten automatisch erstellen',
-            autoCreateVendorDescription: 'Expensify erstellt in Rillet automatisch Lieferanten, wenn sie noch nicht vorhanden sind.',
+            autoCreateVendorDescription: 'Lieferantendatensätze für Mitarbeitende automatisch in Rillet erstellen, wenn sie noch nicht vorhanden sind.',
             achPaymentAccount: {label: 'ACH-Zahlungskonto', description: 'Wählen Sie aus, von wo Berichte bezahlt werden sollen, und wir erstellen die Zahlung in Rillet.'},
         },
         dualEntry: {
@@ -7196,7 +7196,7 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
                 },
             },
             autoCreateVendor: 'Lieferanten automatisch erstellen',
-            autoCreateVendorDescription: 'Expensify erstellt in DualEntry automatisch Lieferanten, wenn sie noch nicht vorhanden sind.',
+            autoCreateVendorDescription: 'Lieferantendatensätze für Mitarbeitende automatisch in DualEntry erstellen, wenn sie noch nicht vorhanden sind.',
             syncReimbursedReports: 'Abgerechnete Berichte synchronisieren',
             syncReimbursedReportsDescription: 'Wenn ein Bericht per ACH bezahlt oder als bezahlt markiert wird, wird in diesem Konto eine Rechnungszahlung erzeugt.',
             billPaymentAccount: {

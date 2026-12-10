@@ -6070,7 +6070,7 @@ ${amount} voor ${merchant} - ${date}`,
             advancedConfig: {
                 autoSyncDescription: 'Expensify synchroniseert elke dag automatisch met QuickBooks Desktop.',
                 createEntities: 'Entiteiten automatisch aanmaken',
-                createEntitiesDescription: 'Expensify maakt automatisch leveranciers aan in QuickBooks Desktop als ze nog niet bestaan.',
+                createEntitiesDescription: 'Maak automatisch leveranciersgegevens van werknemers aan in QuickBooks Desktop als ze nog niet bestaan.',
                 fxExpenseAccount: 'Rekening voor valutaomrekeningskosten',
                 fxExpenseAccountDescription:
                     'Wanneer je bedrijf de kosten voor valutaconversie dekt bij een terugbetaling die in het buitenland wordt betaald, voegen we deze toe aan de export als een extra regel die aan deze rekening wordt gekoppeld.',
@@ -6165,7 +6165,7 @@ ${amount} voor ${merchant} - ${date}`,
                 inviteEmployeesDescription: (integrationName = 'QuickBooks Online') => `Import ${integrationName}-medewerkersgegevens en nodig medewerkers uit naar deze werkruimte.`,
                 createEntities: 'Entiteiten automatisch aanmaken',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
-                    `Expensify maakt automatisch leveranciers aan in ${integrationName} als deze nog niet bestaan, en maakt automatisch klanten aan bij het exporteren van facturen.`,
+                    `Maak automatisch leveranciersgegevens van werknemers aan in ${integrationName} als ze nog niet bestaan, en maak automatisch klanten aan bij het exporteren van facturen.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Elke keer dat een rapport wordt betaald via Expensify ACH, wordt de bijbehorende rekeningbetaling aangemaakt in de onderstaande ${integrationName}-account.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `${integrationName}-betaalrekening voor rekeningen`,
@@ -7037,7 +7037,7 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
                 accountRequiredError: 'Selecteer een Rillet-vergoedingsrekening.',
             },
             autoCreateVendor: 'Leveranciers automatisch aanmaken',
-            autoCreateVendorDescription: 'Expensify maakt automatisch leveranciers aan in Rillet als ze nog niet bestaan.',
+            autoCreateVendorDescription: 'Maak automatisch leveranciersgegevens van werknemers aan in Rillet als ze nog niet bestaan.',
             achPaymentAccount: {label: 'ACH-betaalrekening', description: 'Kies vanwaar je rapporten wilt betalen en wij maken de betaling aan in Rillet.'},
         },
         dualEntry: {
@@ -7143,7 +7143,7 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
                 },
             },
             autoCreateVendor: 'Leveranciers automatisch aanmaken',
-            autoCreateVendorDescription: 'Expensify maakt automatisch leveranciers aan in DualEntry als ze nog niet bestaan.',
+            autoCreateVendorDescription: 'Maak automatisch leveranciersgegevens van werknemers aan in DualEntry als ze nog niet bestaan.',
             syncReimbursedReports: 'Terugbetaalde rapporten synchroniseren',
             syncReimbursedReportsDescription: 'Wanneer een rapport via ACH wordt betaald of als betaald wordt gemarkeerd, wordt in deze rekening een rekeningbetaling gegenereerd.',
             billPaymentAccount: {label: 'Rekening voor rekeningbetalingen', description: 'Kies vanwaar je rekeningen wilt betalen en wij maken de betaling aan in DualEntry.'},

@@ -6185,7 +6185,7 @@ ${amount} για ${merchant} - ${date}`,
             advancedConfig: {
                 autoSyncDescription: 'Το Expensify θα συγχρονίζεται αυτόματα με το QuickBooks Desktop κάθε μέρα.',
                 createEntities: 'Αυτόματη δημιουργία οντοτήτων',
-                createEntitiesDescription: 'Η Expensify θα δημιουργεί αυτόματα προμηθευτές στο QuickBooks Desktop, αν δεν υπάρχουν ήδη.',
+                createEntitiesDescription: 'Αυτόματη δημιουργία εγγραφών προμηθευτών των εργαζομένων στο QuickBooks Desktop, αν δεν υπάρχουν ήδη.',
                 fxExpenseAccount: 'Λογαριασμός προμήθειας μετατροπής νομίσματος',
                 fxExpenseAccountDescription:
                     'Όταν η εταιρεία σας καλύπτει το κόστος μετατροπής νομίσματος σε μια αποζημίωση που καταβάλλεται στο εξωτερικό, θα το προσθέτουμε στην εξαγωγή ως επιπλέον γραμμή που θα κωδικοποιείται σε αυτόν τον λογαριασμό.',
@@ -6279,7 +6279,7 @@ ${amount} για ${merchant} - ${date}`,
                     `Εισαγάγετε τα αρχεία εργαζομένων από το ${integrationName} και προσκαλέστε εργαζομένους σε αυτόν τον χώρο εργασίας.`,
                 createEntities: 'Αυτόματη δημιουργία οντοτήτων',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
-                    `Η Expensify θα δημιουργεί αυτόματα προμηθευτές στο ${integrationName}, αν δεν υπάρχουν ήδη, και θα δημιουργεί αυτόματα πελάτες κατά την εξαγωγή τιμολογίων.`,
+                    `Αυτόματη δημιουργία εγγραφών προμηθευτών των εργαζομένων στο ${integrationName}, αν δεν υπάρχουν ήδη, και αυτόματη δημιουργία πελατών κατά την εξαγωγή τιμολογίων.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Κάθε φορά που μια αναφορά πληρώνεται μέσω Expensify ACH, η αντίστοιχη πληρωμή λογαριασμού θα δημιουργείται στον παρακάτω λογαριασμό ${integrationName}.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `λογαριασμός πληρωμής λογαριασμών ${integrationName}`,
@@ -7187,7 +7187,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 accountRequiredError: 'Παρακαλούμε επιλέξτε έναν λογαριασμό αποζημίωσης Rillet.',
             },
             autoCreateVendor: 'Αυτόματη δημιουργία προμηθευτών',
-            autoCreateVendorDescription: 'Η Expensify θα δημιουργεί αυτόματα προμηθευτές στο Rillet, αν δεν υπάρχουν ήδη.',
+            autoCreateVendorDescription: 'Αυτόματη δημιουργία εγγραφών προμηθευτών των εργαζομένων στο Rillet, αν δεν υπάρχουν ήδη.',
             achPaymentAccount: {label: 'λογαριασμός πληρωμών ACH', description: 'Επιλέξτε από πού θα πληρώνονται οι αναφορές και θα δημιουργήσουμε την πληρωμή στο Rillet.'},
         },
         dualEntry: {
@@ -7293,7 +7293,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 },
             },
             autoCreateVendor: 'Αυτόματη δημιουργία προμηθευτών',
-            autoCreateVendorDescription: 'Η Expensify θα δημιουργεί αυτόματα προμηθευτές στο DualEntry, αν δεν υπάρχουν ήδη.',
+            autoCreateVendorDescription: 'Αυτόματη δημιουργία εγγραφών προμηθευτών των εργαζομένων στο DualEntry, αν δεν υπάρχουν ήδη.',
             syncReimbursedReports: 'Συγχρονισμός εξοφλημένων αναφορών',
             syncReimbursedReportsDescription: 'Όταν μια αναφορά πληρωθεί μέσω ACH ή σημειωθεί ως πληρωμένη, θα δημιουργηθεί πληρωμή λογαριασμού σε αυτόν τον λογαρια​σμό.',
             billPaymentAccount: {label: 'Λογαριασμός πληρωμής λογαριασμών', description: 'Επιλέξτε από πού θα πληρώνετε λογαριασμούς και θα δημιουργήσουμε την πληρωμή στο DualEntry.'},

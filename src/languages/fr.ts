@@ -6117,7 +6117,7 @@ ${amount} pour ${merchant} - ${date}`,
             advancedConfig: {
                 autoSyncDescription: 'Expensify se synchronisera automatiquement avec QuickBooks Desktop chaque jour.',
                 createEntities: 'Créer automatiquement les entités',
-                createEntitiesDescription: "Expensify créera automatiquement des fournisseurs dans QuickBooks Desktop s'ils n'existent pas déjà.",
+                createEntitiesDescription: "Créer automatiquement les fiches fournisseurs des employés dans QuickBooks Desktop si elles n'existent pas déjà.",
                 fxExpenseAccount: 'Compte de frais de conversion de devise',
                 fxExpenseAccountDescription:
                     'Lorsque votre entreprise prend en charge les frais de conversion de devise pour un remboursement payé à l’étranger, nous l’ajouterons à l’export comme une ligne supplémentaire imputée à ce compte.',
@@ -6213,7 +6213,7 @@ ${amount} pour ${merchant} - ${date}`,
                     `Importer les fiches des employés ${integrationName} et inviter les employés dans cet espace de travail.`,
                 createEntities: 'Créer automatiquement les entités',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
-                    `Expensify créera automatiquement les fournisseurs dans ${integrationName} s’ils n’existent pas encore, et créera automatiquement les clients lors de l’exportation des factures.`,
+                    `Créer automatiquement les fiches fournisseurs des employés dans ${integrationName} si elles n’existent pas déjà, et créer automatiquement les clients lors de l’exportation des factures.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Chaque fois qu’une note de frais est payée via Expensify ACH, le paiement de facture correspondant sera créé dans le compte ${integrationName} ci-dessous.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `Compte de paiement de facture ${integrationName}`,
@@ -7100,7 +7100,7 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
                 accountRequiredError: 'Veuillez sélectionner un compte de remboursement Rillet.',
             },
             autoCreateVendor: 'Créer automatiquement des fournisseurs',
-            autoCreateVendorDescription: "Expensify créera automatiquement des fournisseurs dans Rillet s'ils n'existent pas déjà.",
+            autoCreateVendorDescription: "Créer automatiquement les fiches fournisseurs des employés dans Rillet si elles n'existent pas déjà.",
             achPaymentAccount: {label: 'Compte de paiement ACH', description: 'Choisissez l’origine de paiement des notes de frais et nous créerons le paiement dans Rillet.'},
         },
         dualEntry: {
@@ -7206,7 +7206,7 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
                 },
             },
             autoCreateVendor: 'Créer automatiquement des fournisseurs',
-            autoCreateVendorDescription: "Expensify créera automatiquement des fournisseurs dans DualEntry s'ils n'existent pas déjà.",
+            autoCreateVendorDescription: "Créer automatiquement les fiches fournisseurs des employés dans DualEntry si elles n'existent pas déjà.",
             syncReimbursedReports: 'Synchroniser les notes de frais remboursées',
             syncReimbursedReportsDescription: 'Lorsqu’une note de frais est payée par ACH ou marquée comme payée, un règlement de facture sera généré dans ce compte.',
             billPaymentAccount: {label: 'Compte de paiement des factures', description: 'Choisissez d’où payer les factures et nous créerons le paiement dans DualEntry.'},

@@ -6019,7 +6019,7 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             advancedConfig: {
                 autoSyncDescription: 'Expensify は毎日、自動的に QuickBooks Desktop と同期します。',
                 createEntities: 'エンティティを自動作成',
-                createEntitiesDescription: 'Expensify は、存在しない場合は QuickBooks Desktop にベンダーを自動的に作成します。',
+                createEntitiesDescription: '従業員のベンダーレコードが QuickBooks Desktop にまだ存在しない場合、自動的に作成します。',
                 fxExpenseAccount: '為替換算手数料勘定',
                 fxExpenseAccountDescription: '海外で支払われる精算に対する為替手数料を会社が負担する場合、その金額をこの勘定科目にコードされた追加行としてエクスポートに含めます。',
             },
@@ -6112,7 +6112,7 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
                 inviteEmployeesDescription: (integrationName = 'QuickBooks Online') => `${integrationName} の従業員レコードをインポートし、このワークスペースに従業員を招待します。`,
                 createEntities: 'エンティティを自動作成',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
-                    `Expensify は、${integrationName} にまだ存在しない場合はベンダーを自動的に作成し、請求書をエクスポートする際に顧客も自動作成します。`,
+                    `従業員のベンダーレコードが ${integrationName} にまだ存在しない場合に自動的に作成し、請求書をエクスポートする際に顧客も自動作成します。`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Expensify ACH を使用してレポートが支払われるたびに、対応する支払伝票が下記の ${integrationName} アカウントに作成されます。`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `${integrationName} 請求書支払口座`,
@@ -6953,7 +6953,7 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             },
             reimbursementAccount: {label: '精算用口座', description: '精算対象経費のエクスポート先を選択してください。', accountRequiredError: 'Rillet の精算用口座を選択してください。'},
             autoCreateVendor: 'ベンダーを自動作成',
-            autoCreateVendorDescription: 'Expensify は、存在しない場合は Rillet にベンダーを自動的に作成します。',
+            autoCreateVendorDescription: '従業員のベンダーレコードが Rillet にまだ存在しない場合、自動的に作成します。',
             achPaymentAccount: {label: 'ACH 支払い口座', description: 'どこからレポートを支払うかを選択すると、Rillet 内に支払いを作成します。'},
         },
         dualEntry: {
@@ -7059,7 +7059,7 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
                 },
             },
             autoCreateVendor: 'ベンダーを自動作成',
-            autoCreateVendorDescription: 'Expensify は、存在しない場合は DualEntry にベンダーを自動的に作成します。',
+            autoCreateVendorDescription: '従業員のベンダーレコードが DualEntry にまだ存在しない場合、自動的に作成します。',
             syncReimbursedReports: '精算済みレポートを同期',
             syncReimbursedReportsDescription: 'レポートがACHで支払われるか支払済みにマークされると、この口座に支払い伝票が作成されます。',
             billPaymentAccount: {label: '請求支払口座', description: '請求書の支払元を選択すると、DualEntry 内に支払いを作成します。'},
