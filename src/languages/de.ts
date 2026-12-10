@@ -3834,19 +3834,20 @@ ${amount} für ${merchant} – ${date}`,
     workflowsEditApprovalsPage: {
         chooseWorkflow: 'Workflow auswählen',
         createNewWorkflow: 'Neuen Workflow erstellen',
-        memberNewWorkflowHeader: 'Add more approvers and confirm.',
-        createNewWorkflowDescription: ({member, approver}: {member: string; approver: string}) => `Add a new workflow for ${member} with ${approver} as the first approver.`,
+        memberNewWorkflowHeader: 'Fügen Sie weitere Genehmigende hinzu und bestätigen Sie.',
+        createNewWorkflowDescription: ({member, approver}: {member: string; approver: string}) =>
+            `Fügen Sie einen neuen Workflow für ${member} hinzu, mit ${approver} als erster genehmigender Person.`,
         chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
-            `${approver} is the first approver in more than one workflow. Choose the one ${member} should join.`,
-        memberChangeDescription: ({member}: {member: string}) => `Changing the first approver moves only ${member} to a different workflow.`,
-        memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} will join this workflow.`,
-        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} will move to this new workflow.`,
+            `${approver} ist die erste genehmigende Person in mehr als einem Workflow. Wählen Sie den Workflow aus, dem ${member} beitreten soll.`,
+        memberChangeDescription: ({member}: {member: string}) => `Wenn Sie die erste approver-rolle ändern, wird nur ${member} in einen anderen Workflow verschoben.`,
+        memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} wird diesem Workflow beitreten.`,
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} wird in diesen neuen Workflow wechseln.`,
         title: 'Genehmigungsworkflow bearbeiten',
         deleteTitle: 'Genehmigungsworkflow löschen',
         deletePrompt: 'Möchtest du diesen Genehmigungs-Workflow wirklich löschen? Alle Mitglieder werden anschließend dem Standard-Workflow folgen.',
         hiddenRoutesTitle: 'Einige Berichte werden anders weitergeleitet',
         hiddenRoutesPrompt:
-            'Dieser Workflow wurde mit Genehmigenden eingerichtet, die einige Berichte je nach Berichtssumme an andere Genehmigende senden. Beim Speichern bleiben nur die hier angezeigten Genehmigenden erhalten, sodass jeder Bericht über sie läuft.',
+            'Dieser Workflow wurde mit Genehmigenden eingerichtet, die je nach Gesamtsumme des Berichts einige Berichte an andere Genehmigende weiterleiten. Wenn Sie ihn speichern, werden nur die hier angezeigten Genehmigenden beibehalten, sodass jeder Bericht über sie läuft.',
     },
     workflowsExpensesFromPage: {
         title: 'Ausgaben ab',

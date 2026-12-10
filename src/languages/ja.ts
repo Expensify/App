@@ -3770,19 +3770,20 @@ ${date} の ${merchant} への ${amount}`,
     workflowsEditApprovalsPage: {
         chooseWorkflow: 'ワークフローを選択',
         createNewWorkflow: '新しいワークフローを作成',
-        memberNewWorkflowHeader: 'Add more approvers and confirm.',
-        createNewWorkflowDescription: ({member, approver}: {member: string; approver: string}) => `Add a new workflow for ${member} with ${approver} as the first approver.`,
+        memberNewWorkflowHeader: '承認者を追加して確定してください。',
+        createNewWorkflowDescription: ({member, approver}: {member: string; approver: string}) =>
+            `${member} に対して、新しいワークフローを追加し、最初の承認者として ${approver} を設定します。`,
         chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
-            `${approver} is the first approver in more than one workflow. Choose the one ${member} should join.`,
-        memberChangeDescription: ({member}: {member: string}) => `Changing the first approver moves only ${member} to a different workflow.`,
-        memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} will join this workflow.`,
-        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} will move to this new workflow.`,
+            `${approver} は複数のワークフローで最初の承認者です。${member} が参加するワークフローを選択してください。`,
+        memberChangeDescription: ({member}: {member: string}) => `最初の承認者を変更すると、${member} だけが別のワークフローに移動します。`,
+        memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} はこのワークフローに参加します。`,
+        memberNewWorkflowDescription: ({member}: {member: string}) => `${member} はこの新しいワークフローに移動します。`,
         title: '承認ワークフローを編集',
         deleteTitle: '承認ワークフローを削除',
         deletePrompt: 'この承認ワークフローを削除してもよろしいですか？すべてのメンバーは以後、デフォルトのワークフローに従うようになります。',
-        hiddenRoutesTitle: '一部のレポートの承認ルートが変わります',
+        hiddenRoutesTitle: '一部のレポートは別の経路で処理されます',
         hiddenRoutesPrompt:
-            'このワークフローは、レポート合計に応じて一部のレポートを別の承認者に送る承認者で設定されています。保存すると、ここに表示されている承認者のみが残り、すべてのレポートがその承認者を経由します。',
+            'このワークフローでは、レポートの合計金額に応じて、一部の承認者がレポートを別の承認者に回付するように設定されています。これを保存すると、ここに表示されている承認者だけが残り、すべてのレポートは必ずこの承認者たちを経由するようになります。',
     },
     workflowsExpensesFromPage: {
         title: '経費（開始日）',
