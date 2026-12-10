@@ -191,8 +191,8 @@ function useKeyboardResize<Target>({
         // A pointer focus shows nothing, so the first key press does.
         showFocus(event.currentTarget);
 
-        if (action.type === 'moveEdge') {
-            stepSize(target, isLeftEdge ? -action.travel : action.travel, event.currentTarget);
+        if (action.type === 'step') {
+            stepSize(target, isLeftEdge ? -action.step : action.step, event.currentTarget);
             return;
         }
 

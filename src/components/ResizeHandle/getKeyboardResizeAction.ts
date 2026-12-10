@@ -8,7 +8,7 @@ import CONST from '@src/CONST';
  * The arrows move the edge, so which way widens depends on its side. Up and down move it like right and left, matching a
  * range input and a screen reader's increase and decrease commands. Enter and Space stand in for a click.
  */
-type KeyboardResizeAction = {type: 'moveEdge'; travel: number} | {type: 'activate'};
+type KeyboardResizeAction = {type: 'step'; step: number} | {type: 'activate'};
 
 /** `undefined` for keys a handle leaves alone. */
 function getKeyboardResizeAction(event: KeyPress): KeyboardResizeAction | undefined {
@@ -19,11 +19,11 @@ function getKeyboardResizeAction(event: KeyPress): KeyboardResizeAction | undefi
     const {key} = event;
 
     if (key === CONST.KEYBOARD_SHORTCUTS.ARROW_LEFT.shortcutKey || key === CONST.KEYBOARD_SHORTCUTS.ARROW_DOWN.shortcutKey) {
-        return {type: 'moveEdge', travel: -CONST.RESIZE_HANDLE.KEYBOARD_STEP};
+        return {type: 'step', step: -CONST.RESIZE_HANDLE.KEYBOARD_STEP};
     }
 
     if (key === CONST.KEYBOARD_SHORTCUTS.ARROW_RIGHT.shortcutKey || key === CONST.KEYBOARD_SHORTCUTS.ARROW_UP.shortcutKey) {
-        return {type: 'moveEdge', travel: CONST.RESIZE_HANDLE.KEYBOARD_STEP};
+        return {type: 'step', step: CONST.RESIZE_HANDLE.KEYBOARD_STEP};
     }
 
     if (key === CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey || key === CONST.KEYBOARD_SHORTCUTS.SPACE.trigger.DEFAULT.input) {
