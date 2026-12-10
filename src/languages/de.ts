@@ -41,6 +41,7 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `hat diese Rechnung an ${receiver} gesendet`,
         invoiceCreated: ({sender}) => `hat diese Rechnung im Namen von ${sender} erstellt`,
         invoiceSubmitted: ({receiver}) => `hat diese Rechnung an ${receiver} gesendet`,
+        paymentFailed: 'Diese Rechnung konnte nicht bezahlt werden. Bitte versuche es erneut.',
     },
     common: {
         durationDays: ({count}: {count: number}) => ({
@@ -1336,6 +1337,8 @@ const translations: TranslationDeepObject<typeof en> = {
             monthlyAverageValue: (amount: string) => `${amount} monatlicher Durchschnitt`,
             quarterlyAverageValue: (amount: string) => `${amount} vierteljährlicher Durchschnitt`,
             yearlyAverageValue: (amount: string) => `${amount} jährlicher Durchschnitt`,
+            versusPreviousPeriod: (date: string) => `${date} im Vergleich zum vorherigen Zeitraum`,
+            versusAverage: (date: string) => `${date} vs. Durchschnitt`,
         },
         compliance: 'Compliance',
         runningTotal: 'Laufende Summe',
@@ -1623,6 +1626,10 @@ const translations: TranslationDeepObject<typeof en> = {
             phrase2: 'oder ziehe eine hierher und lege sie ab',
         },
         pageCount: ({page, pageCount}: {page: number; pageCount: number}) => `Seite ${page} von ${pageCount}`,
+        addImage: 'Bild hinzufügen',
+        addPageHint: 'Machen Sie ein Foto pro Seite, der Reihe nach. Bei einem langen Beleg lassen Sie die Teile etwas überlappen.',
+        deleteImage: 'Bild löschen',
+        deleteImageConfirmation: 'Sind Sie sicher, dass Sie dieses Bild löschen möchten?',
         translate: 'Übersetzen',
         viewOriginal: 'Original anzeigen',
         translationDisclaimer: 'KI kann Fehler machen. Bitte prüfen Sie das Original noch einmal.',
@@ -1878,7 +1885,10 @@ const translations: TranslationDeepObject<typeof en> = {
         forwarded: (memo?: string) => `genehmigt${memo ? `, mit dem Vermerk ${memo}` : ''}`,
         rejectedThisReport: 'abgelehnt',
         waitingOnBankAccount: (submitterDisplayName: string) => `hat die Zahlung gestartet, wartet aber darauf, dass ${submitterDisplayName} ein persönliches Bankkonto hinzufügt.`,
-        waitingOnVendorBankAccount: (vendorDisplayName: string) => `hat die Zahlung gestartet, wartet aber darauf, dass ${vendorDisplayName} ein Bankkonto hinzufügt.`,
+        waitingOnVendorBankAccount: (vendorDisplayName?: string) =>
+            vendorDisplayName
+                ? `hat die Zahlung gestartet, wartet aber darauf, dass ${vendorDisplayName} ein Bankkonto hinzufügt.`
+                : 'hat die Zahlung gestartet, wartet aber darauf, dass der Lieferant ein Bankkonto hinzufügt.',
         adminCanceledRequest: 'hat die Zahlung storniert',
         canceledRequest: (amount: string, submitterDisplayName: string) =>
             `${amount} Zahlung storniert, weil ${submitterDisplayName} ihr Expensify Wallet nicht innerhalb von 30 Tagen aktiviert hat`,
@@ -1970,6 +1980,7 @@ const translations: TranslationDeepObject<typeof en> = {
             genericCreateFailureMessage: 'Unerwarteter Fehler beim Einreichen dieser Ausgabe. Bitte versuche es später noch einmal.',
             genericCreateInvoiceFailureMessage: 'Unerwarteter Fehler beim Senden dieser Rechnung. Bitte versuche es später noch einmal.',
             genericHoldExpenseFailureMessage: 'Unerwarteter Fehler beim Zurückhalten dieser Ausgabe. Bitte versuche es später erneut.',
+            genericMergeDuplicatesFailureMessage: 'Unerwarteter Fehler beim Zusammenführen dieser Ausgaben. Bitte versuche es später erneut.',
             genericUnholdExpenseFailureMessage: 'Unerwarteter Fehler beim Aufheben der Sperre für diese Ausgabe. Bitte versuche es später noch einmal.',
             receiptDeleteFailureError: 'Unerwarteter Fehler beim Löschen dieses Belegs. Bitte versuche es später noch einmal.',
             receiptFailureMessage:
@@ -2056,6 +2067,8 @@ const translations: TranslationDeepObject<typeof en> = {
         expenseDuplicate: 'Diese Ausgabe hat ähnliche Details wie eine andere. Bitte überprüfe die Duplikate, um fortzufahren.',
         someDuplicatesArePaid: 'Einige dieser Duplikate wurden bereits genehmigt oder bezahlt.',
         someDuplicatesAreUnavailable: 'Einige dieser Duplikate konnten nicht geladen werden, daher kannst du nur alle behalten.',
+        cardDuplicatesCannotBeMerged: 'Kartenausgaben können nicht miteinander zusammengeführt werden, daher kannst du nur alle behalten.',
+        keepCardDuplicate: 'Kartenausgaben können nicht entfernt werden, behalte daher die Kartenausgabe.',
         reviewDuplicates: 'Duplikate prüfen',
         keepAll: 'Alle behalten',
         keepSelected: 'Auswahl behalten',
@@ -2350,6 +2363,7 @@ const translations: TranslationDeepObject<typeof en> = {
             header: 'Details bestätigen',
             pageTitle: 'Bestätige die Details, die du behältst. Die Details, die du nicht behältst, werden gelöscht.',
             confirmButton: 'Ausgaben zusammenführen',
+            sourceExpenseDeleted: 'Eine dieser Ausgaben wurde gelöscht, daher können sie nicht zusammengeführt werden.',
         },
     },
     share: {
@@ -9619,7 +9633,6 @@ Fordern Sie Spesendetails wie Belege und Beschreibungen an, legen Sie Limits und
                 randomReportAuditDescription: 'Verlange, dass einige Berichte manuell genehmigt werden, selbst wenn sie für die automatische Genehmigung infrage kommen.',
                 autoPayApprovedReportsTitle: 'Genehmigte Berichte automatisch bezahlen',
                 autoPayApprovedReportsSubtitle: 'Legen Sie fest, welche Spesenabrechnungen für die automatische Zahlung infrage kommen.',
-                autoPayApprovedReportsLimitError: (currency?: string) => `Bitte gib einen Betrag ein, der kleiner als ${currency ?? ''}20.000 ist`,
                 autoPayApprovedReportsLockedSubtitle: 'Gehe zu „Weitere Funktionen“ und aktiviere Workflows, dann füge Zahlungen hinzu, um diese Funktion freizuschalten.',
                 autoPayApprovedReportsControlPlanSubtitle: (upgradeLink: string) =>
                     `Automatische Zahlung ist nur im Control-Tarif verfügbar. [Upgrade](${upgradeLink}), um diese Funktion freizuschalten.`,
@@ -9632,6 +9645,8 @@ Fordern Sie Spesendetails wie Belege und Beschreibungen an, legen Sie Limits und
                     `Gehe zu [weitere Funktionen](${moreFeaturesLink}) und aktiviere ${featureName}, um diese Funktion freizuschalten.`,
                 preventPayoutNonReimbursableReportsTitle: 'Verhindern, dass nicht erstattungsfähige Berichte als bezahlt markiert werden',
                 preventPayoutNonReimbursableReportsSubtitle: 'Verhindern, dass Admins nicht erstattungsfähige Berichte als bezahlt markieren.',
+                preventPayoutNonReimbursableReportsPaymentsDisabledSubtitle: (paymentsLink: string) =>
+                    `Um diese Funktion zu nutzen, aktiviere [Zahlungen](${paymentsLink}). Solange Zahlungen deaktiviert sind, kannst du Berichte nicht als bezahlt markieren.`,
             },
             agentsPromoBanner: {
                 title: 'Sie sehen die benötigte Regel nicht? Fügen Sie eine:n Agent:in hinzu',
@@ -10383,6 +10398,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Auslagen aus eigener Tasche werden beim Bezahlen exportiert',
                 },
             },
+            autoCreateVendor: 'Lieferanten automatisch erstellen',
+            autoCreateVendorDescription: 'Lieferantendatensätze für Mitarbeitende automatisch in Campfire erstellen, wenn sie noch nicht vorhanden sind.',
             syncReimbursedReports: 'Erstattete Berichte synchronisieren',
             syncReimbursedReportsDescription: 'Wenn ein Bericht per ACH bezahlt wird, wird in diesem Konto eine Rechnungszahlung erstellt.',
             billPaymentAccount: {label: 'Rechnungskonto', description: 'Wählen Sie das Verrechnungskonto „Campfire-Guthaben“, wenn Expensify eine Rechnung als bezahlt markiert.'},
@@ -10681,7 +10698,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             },
             defaultCompanyCardVendor: {
                 label: 'Standardanbieter für Firmenkarten',
-                description: 'Wählen Sie einen standardmäßigen Dynamics 365 Business Central-Anbieter für Ausgaben, die nicht automatisch zugeordnet werden.',
+                description:
+                    'Wählen Sie einen standardmäßigen Dynamics 365 Business Central-Lieferanten für Ausgaben, die nicht automatisch zugeordnet werden. Ein Lieferant ist bei Exporten des Hauptbuchjournals optional, wenn ein Firmenkartenkonto festgelegt ist.',
             },
             companyCardAccount: {
                 label: 'Firmenkartenkonto',
@@ -10776,6 +10794,13 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             projectsAndCustomersCannotBeEnabled: 'Projekte und Kunden können nicht aktiviert werden',
             projectsAndCustomersCannotBeEnabledDescription: 'Projekte und Kunden können nur aktiviert werden, wenn die Exportoption „Eingangsrechnung“ ist',
             enableNewCategoriesDescription: 'Neue Dynamics 365 Business Central-Konten werden als Kategorien verfügbar sein.',
+        },
+        count: {
+            importDescription: 'Wählen Sie aus, welche Codierungskonfigurationen Sie aus COUNT importieren möchten.',
+            accountTypesDescription: 'Ihre aktiven COUNT-Spesenkonten werden als Kategorien importiert.',
+            enableNewAccountsTitle: 'Neu importierte Konten aktivieren',
+            enableNewAccountsDescription: 'Neue COUNT-Konten werden als Kategorien verfügbar sein.',
+            tagGroupsImport: 'COUNT-Taggruppen, die Sie aktivieren, werden als Tags importiert',
         },
     },
     getAssistancePage: {
@@ -12004,9 +12029,13 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             reports: 'Berichte',
             myReports: 'Meine Berichte',
             expenses: 'Ausgaben',
+            myExpenses: 'Meine Ausgaben',
+            allExpenses: 'Alle Ausgaben',
             submit: 'Entwürfe',
             approve: 'Genehmigung erforderlich',
             pay: 'Zahlungsbereit',
+            rejected: 'Abgelehnt',
+            held: 'Zurückgestellt',
             accounting: 'Buchhaltung',
             export: 'Export ausstehend',
             unapprovedCash: 'Kassenabgrenzungen',
@@ -12053,9 +12082,11 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         refresh: 'Aktualisieren',
     },
     fileDownload: {
+        inProgress: 'Download läuft...',
         success: {
             title: 'Heruntergeladen!',
             message: 'Anhang erfolgreich heruntergeladen!',
+            open: 'Öffnen',
             qrMessage:
                 'Überprüfe deinen Fotos- oder Downloads-Ordner auf eine Kopie deines QR-Codes. Profi-Tipp: Füge ihn einer Präsentation hinzu, damit dein Publikum ihn scannen und direkt mit dir in Kontakt treten kann.',
         },
@@ -12163,6 +12194,13 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 integrationSyncFailed: (label: string, errorMessage: string, workspaceAccountingLink?: string) =>
                     `Beim Synchronisieren mit ${label}${errorMessage ? ` ("${errorMessage}")` : ''} ist ein Problem aufgetreten. Bitte behebe das Problem in den <a href="${workspaceAccountingLink}">Workspace-Einstellungen</a>.`,
                 integrationSyncFailedRecurrence: ({count}: {count: number}) => `(${count} Mal wiederholt.)`,
+                exportFailed: ({count, workspaceAccountingLink}: {count: number; workspaceAccountingLink: string}) => ({
+                    one: `1 Bericht konnte nicht exportiert werden. Bitte behebe das Problem in den <a href="${workspaceAccountingLink}">Workspace-Einstellungen</a>.`,
+                    other: `${count} Berichte konnten nicht exportiert werden. Bitte behebe das Problem in den <a href="${workspaceAccountingLink}">Workspace-Einstellungen</a>.`,
+                }),
+                reExportFailedReports: 'Fehlgeschlagene Berichte erneut exportieren',
+                reExportQueued: 'Erneuter Export vorgemerkt',
+                reportsAlreadyExporting: 'Der Export dieser Berichte lief bereits.',
                 companyCardConnectionBroken: ({feedName, workspaceCompanyCardRoute}: {feedName: string; workspaceCompanyCardRoute: string}) =>
                     `Die Verbindung für ${feedName} ist unterbrochen. Um Kartenimporte wiederherzustellen, <a href='${workspaceCompanyCardRoute}'>melden Sie sich bei Ihrer Bank an</a>.`,
                 companyCardConnectionBroken30Days: ({
@@ -12852,6 +12890,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         customUnitRateOutOfDateRangeStartOnly: ({startDate}: {startDate: string}) => `Der Satz gilt erst ab dem ${startDate}`,
         customUnitRateOutOfDateRangeEndOnly: ({endDate}: {endDate: string}) => `Satz gilt nur bis ${endDate}`,
         cannotMergeDuplicates: 'Sie können Ausgaben nur in Entwürfen oder offenen Berichten zusammenführen. Ziehen Sie den Bericht zurück und versuchen Sie es erneut.',
+        cannotMergeCardDuplicates: 'Kartenausgaben können nicht miteinander zusammengeführt werden. Geh zurück und wähle „Alle behalten“.',
+        cannotRemoveCardDuplicate: 'Kartenausgaben können nicht entfernt werden. Geh zurück und behalte die Kartenausgabe.',
         overCategoryLimitPerNight: (formattedLimit: string) => `Nächtlicher Satz über dem Kategorienlimit von ${formattedLimit}/Person`,
         shortName: {
             allTagLevelsRequired: 'Alle Tags erforderlich',
@@ -13502,14 +13542,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         },
     },
     productMarketingWindow: {
-        member: {
-            heading: 'Kilometer im Autopilot',
-            body: 'Springen Sie direkt zu Ihren häufigen Fahrten und korrigieren Sie den Standort eines Stopps, ohne von vorne zu beginnen.',
-        },
-        admin: {
-            heading: 'Kilometer automatisch erledigt',
-            body: 'Kilometersätze, die sich selbst aktuell halten, plus volle Kontrolle darüber, wie Fahrten erfasst werden.',
-        },
+        insights: {heading: 'Insights: Ihre Ausgaben, erklärt.', body: 'Sehen Sie mit einem Klick, wohin Ihr Geld fließt, was Ihren Abschluss verlangsamt und welche Zahlen dahinterstehen.'},
+        tryItOut: 'Probieren Sie es aus',
     },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>Beginne <strong>hier!</strong></tooltip>',
@@ -13577,6 +13611,14 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
         conciergeWillSend: 'Concierge wird dir die Datei in Kürze senden.',
         currentView: 'Aktuelle Ansicht',
         currentViewGroupsOnly: 'Aktuelle Ansicht (nur Gruppen)',
+        convertedCurrency: 'Umrechnungswährung',
+        taxCurrency: 'Steuerwährung',
+        totalPerAttendeeCurrency: 'Währung pro Teilnehmenden',
+        reportCurrency: 'Berichtswährung',
+        reimbursableCurrency: 'Währung des erstattungsfähigen Betrags',
+        nonReimbursableCurrency: 'Währung des nicht erstattungsfähigen Betrags',
+        debitedCurrency: 'Belastungswährung',
+        reimbursedCurrency: 'Erstattungswährung',
     },
     exportDownload: {
         preparingTitle: 'Preparing download...',
@@ -13604,6 +13646,7 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
     },
     domain: {
         notVerified: 'Nicht verifiziert',
+        accountMergeRequests: 'Anfragen zur Kontenzusammenführung',
         retry: 'Wiederholen',
         requestSent: 'Anfrage gesendet',
         requestAccessError: 'Wir konnten deine Anfrage nicht senden. Bitte versuche es erneut.',
@@ -13760,6 +13803,7 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
             cannotSetVacationDelegateForMember: (email: string) => `Du kannst keine Urlaubsvertretung für ${email} festlegen, weil sie derzeit die Vertretung für folgende Mitglieder sind:`,
             emptyMembers: {title: 'Keine Mitglieder in dieser Gruppe', subtitle: 'Fügen Sie ein Mitglied hinzu oder versuchen Sie, den Filter oben zu ändern.'},
             moveToGroup: 'In Gruppe verschieben',
+            noBulkActionsAvailable: 'Für die ausgewählten Zeilen sind keine Optionen verfügbar.',
             chooseWhereToMove: ({count}: {count: number}) => ({
                 one: 'Wählen Sie aus, wohin Sie 1 Mitglied verschieben möchten.',
                 other: `Wählen Sie aus, wohin Sie ${count} Mitglieder verschieben möchten.`,

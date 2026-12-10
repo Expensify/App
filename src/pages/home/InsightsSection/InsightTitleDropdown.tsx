@@ -11,12 +11,11 @@ import usePopoverPosition from '@hooks/usePopoverPosition';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import type {SearchKey} from '@libs/SearchKeyUtils';
-
 import type {AnchorPosition} from '@styles/index';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
+import type {InsightsGraphKey} from '@src/types/onyx';
 import type IconAsset from '@src/types/utils/IconAsset';
 
 import type {ComponentRef} from 'react';
@@ -30,10 +29,10 @@ type InsightTitleDropdownProps = {
     /** The insight options to list in the dropdown, in display order */
     configs: HomeInsightConfig[];
 
-    selectedKey: SearchKey;
+    selectedKey: InsightsGraphKey;
 
     /** Called with the newly selected insight key */
-    onSelect: (key: SearchKey) => void;
+    onSelect: (key: InsightsGraphKey) => void;
 };
 
 const ANCHOR_ALIGNMENT = {
@@ -52,8 +51,8 @@ function InsightTitleDropdown({configs, selectedKey, onSelect}: InsightTitleDrop
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const [menuPosition, setMenuPosition] = useState<AnchorPosition>({horizontal: 0, vertical: 0});
 
-    const selectedConfig = configs.find((config) => config.key === selectedKey) ?? configs.at(0);
-    const title = selectedConfig ? translate(selectedConfig.translationPath) : '';
+    const selectedConfig = configs.find((config) => config.chart.graphKey === selectedKey) ?? configs.at(0);
+    const title = selectedConfig ? translate(selectedConfig.chart.titleKey) : '';
 
     const openMenu = () => {
         if (!triggerRef.current) {
@@ -67,10 +66,10 @@ function InsightTitleDropdown({configs, selectedKey, onSelect}: InsightTitleDrop
     const closeMenu = () => setIsMenuOpen(false);
 
     const menuItems: PopoverMenuItem[] = configs.map((config) => ({
-        text: translate(config.translationPath),
+        text: translate(config.chart.titleKey),
         icon: icons[config.icon],
-        isSelected: config.key === selectedKey,
-        onSelected: () => onSelect(config.key),
+        isSelected: config.chart.graphKey === selectedKey,
+        onSelected: () => onSelect(config.chart.graphKey),
         sentryLabel: config.sentryLabel,
     }));
 

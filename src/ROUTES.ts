@@ -522,6 +522,12 @@ const DYNAMIC_ROUTES = {
         getRoute: (transactionID: string, holdReportID: string | undefined) => getUrlWithParams('hold-reason', {transactionID, holdReportID}),
         queryParams: ['transactionID', 'holdReportID'],
     },
+    MONEY_REQUEST_ADD_RECEIPT_PAGE: {
+        path: 'add-receipt-page',
+        entryScreens: [SCREENS.MONEY_REQUEST.STEP_CONFIRMATION, SCREENS.MONEY_REQUEST.CREATE],
+        getRoute: (transactionID: string) => getUrlWithParams('add-receipt-page', {transactionID}),
+        queryParams: ['transactionID'],
+    },
     MONEY_REQUEST_RECEIPT_VIEW: {
         path: 'receipt-view',
         entryScreens: [SCREENS.MONEY_REQUEST.CREATE, SCREENS.MONEY_REQUEST.DYNAMIC_STEP_SCAN],
@@ -4290,11 +4296,13 @@ const ROUTES = {
     },
     WORKSPACE_COMPANY_CARD_ADD_WORK_EMAIL: {
         route: 'workspaces/:policyID/company-cards/:feed/work-email',
-        getRoute: (policyID: string, feed: CompanyCardFeedWithDomainID) => `workspaces/${policyID}/company-cards/${encodeURIComponent(feed)}/work-email` as const,
+        /** `feedID` is the id of a feed from another workspace (`${fundID}_${feed}`) */
+        getRoute: (policyID: string, feedID: string) => `workspaces/${policyID}/company-cards/${encodeURIComponent(feedID)}/work-email` as const,
     },
     WORKSPACE_COMPANY_CARD_VERIFY_WORK_EMAIL: {
         route: 'workspaces/:policyID/company-cards/:feed/verify-work-email',
-        getRoute: (policyID: string, feed: CompanyCardFeedWithDomainID) => `workspaces/${policyID}/company-cards/${encodeURIComponent(feed)}/verify-work-email` as const,
+        /** `feedID` is the id of a feed from another workspace (`${fundID}_${feed}`) */
+        getRoute: (policyID: string, feedID: string) => `workspaces/${policyID}/company-cards/${encodeURIComponent(feedID)}/verify-work-email` as const,
     },
     WORKSPACE_COMPANY_CARD_EDIT_TRANSACTION_START_DATE: {
         route: 'workspaces/:policyID/company-cards/:feed/:cardID/edit/transaction-start-date',
@@ -5965,6 +5973,10 @@ const ROUTES = {
     POLICY_ACCOUNTING_COUNT_EXISTING_CONNECTIONS: {
         route: 'workspaces/:policyID/accounting/count/existing-connections',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/existing-connections` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_IMPORT: {
+        route: 'workspaces/:policyID/accounting/count/import',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/import` as const,
     },
     POLICY_ACCOUNTING_BUSINESS_CENTRAL_COMPANY_SELECTOR: {
         route: 'workspaces/:policyID/accounting/business-central/company-selector',
