@@ -54,6 +54,18 @@ describe('bindHandlerToKeydownEvent', () => {
         expect(nonCapturingHandler.callback).not.toHaveBeenCalled();
     });
 
+    it('runs an arrow shortcut on a focused slider while a modifier is held', () => {
+        // Given a range input and an arrow shortcut
+        const slider = createInput('range');
+        const handler = createHandler(false);
+
+        // When Shift+ArrowLeft is pressed on the slider
+        pressKey(slider, 'ArrowLeft', [handler], {shiftKey: true});
+
+        // Then the shortcut runs, since modified keys belong to the browser and global shortcuts, not to the slider
+        expect(handler.callback).toHaveBeenCalledTimes(1);
+    });
+
     it('runs shortcuts that skip text fields on a focused slider for the keys it leaves alone', () => {
         // Given a range input and an Escape shortcut that doesn't run while the user types, e.g. the one clearing selected rows
         const slider = createInput('range');
