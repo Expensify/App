@@ -38,6 +38,13 @@ jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 
 jest.mock('@hooks/useTodoCounts', () => jest.fn());
 
+let mockIsBillPayBetaEnabled = true;
+jest.mock('@hooks/usePermissions', () =>
+    jest.fn(() => ({
+        isBetaEnabled: (beta: string) => beta === 'newDotBillPay' && mockIsBillPayBetaEnabled,
+    })),
+);
+
 // `useNetwork` reads this through `useSyncExternalStore` without a notification, so set it before the render
 // under test rather than after.
 jest.mock('@libs/NetworkState', () => ({
@@ -273,6 +280,7 @@ describe('ForYouSection', () => {
     beforeEach(async () => {
         mockIsOffline = false;
         mockIsFocused = true;
+        mockIsBillPayBetaEnabled = true;
         mockUseResponsiveLayout.mockReturnValue({
             shouldUseNarrowLayout: false,
             isSmallScreenWidth: false,
@@ -1227,6 +1235,20 @@ describe('ForYouSection', () => {
             // Then each kind of bill gets its own task with its count
             expect(screen.getByText('billPay.approveBills:{"count":1}')).toBeOnTheScreen();
             expect(screen.getByText('billPay.payBills:{"count":1}')).toBeOnTheScreen();
+        });
+
+        it('hides the bill tasks from users without the newDotBillPay beta', async () => {
+            // Given bills that wait for the user, but no newDotBillPay beta
+            mockIsBillPayBetaEnabled = false;
+            await seedBills();
+
+            // When Home renders the For You tasks
+            renderForYouSection();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then no bill task shows, because New Expensify hides bills from users without the beta
+            expect(screen.queryByText(/billPay\.approveBills/)).not.toBeOnTheScreen();
+            expect(screen.queryByText(/billPay\.payBills/)).not.toBeOnTheScreen();
         });
 
         it('opens Spend > Bills > Needs approval from the approve task', async () => {
