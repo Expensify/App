@@ -3180,6 +3180,7 @@ function getReportSections({
     const mergedPersonalDetails = mergePersonalDetailsLists(onyxPersonalDetailsList, data.personalDetailsList);
 
     for (const key of orderedKeys) {
+        // The bill receiver pays the vendor's invoice through its linked bill, so that invoice gets no row and the bill shows once.
         if (
             isReportEntry(key) &&
             !data[key].isHiddenForBillReceiver &&
