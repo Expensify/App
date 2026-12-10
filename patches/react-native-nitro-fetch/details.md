@@ -26,7 +26,7 @@
     the `location` header.
     ```
 
-- Upstream PR/issue: 🛑, upstream PR to be opened.
+- Upstream PR/issue: https://github.com/margelo/react-native-nitro-fetch/pull/370
 - E/App issue: https://github.com/Expensify/App/issues/99287
 - PR introducing patch: https://github.com/Expensify/App/pull/105816
 
@@ -41,6 +41,6 @@
     type from `tokenRefresh`, so both platforms share one definition.
     ```
 
-- Upstream PR/issue: 🛑, upstream PR to be opened.
+- Upstream PR/issue: https://github.com/margelo/react-native-nitro-fetch/pull/371
 - E/App issue: https://github.com/Expensify/App/issues/99287
 - PR introducing patch: https://github.com/Expensify/App/pull/107739
