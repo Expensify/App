@@ -354,6 +354,21 @@ describe('getDistanceTransactionForPolicyChange', () => {
             expect(result.updatedTransaction).toMatchObject({amount: -350, modifiedAmount: -350});
         });
 
+        it('shows the zero distance when the destination excludes the whole trip', () => {
+            // Given a 10 mi expense with a 2 mi exclusion, moving to a policy that excludes 15 mi of every trip
+            const params = createExcludedParams({
+                method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE,
+                fixedDistance: 15,
+                fixedDistanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+            });
+
+            // When selecting the destination rate
+            const result = getDistanceTransactionForPolicyChange(params);
+
+            // Then the merchant shows the zero distance the expense is priced at, rather than falling back to the old 8 mi
+            expect(result.updatedTransaction.modifiedMerchant).toBe('0.00 mi @ $0.50 / mi');
+        });
+
         it('keeps the price when the destination excludes the same distance', () => {
             // Given a 10 mi expense with a 2 mi exclusion, moving to a policy that also excludes 2 mi
             const params = createExcludedParams({
