@@ -15,26 +15,14 @@ function useReportScrollManager(): ReportScrollManagerData {
             return;
         }
 
-        listRef.current.scrollToIndex({index, animated, viewOffset, viewPosition});
+        // When LegendList scrolls instantly while a smooth scroll still animates, iOS 18 Safari moves the page but not what
+        // it shows, so the chat goes blank and later jumps snap back to the smooth scroll's target. Browsers without
+        // `scrollend` (Safari before 26.2) jump instead, like the Latest messages pill does.
+        listRef.current.scrollToIndex({index, animated: animated && 'onscrollend' in HTMLElement.prototype, viewOffset, viewPosition});
     };
 
-    /**
-     * Scroll to the bottom of the inverted FlatList.
-     * When FlatList is inverted it's "bottom" is really it's top
-     */
+    /** Scroll to the bottom of the chronological action list. */
     const scrollToBottom = () => {
-        const listRef = getListRef();
-        if (!listRef?.current) {
-            return;
-        }
-
-        listRef.current.scrollToIndex({animated: false, index: 0});
-    };
-
-    /**
-     * Scroll to the end of the FlatList.
-     */
-    const scrollToEnd = () => {
         const listRef = getListRef();
         if (!listRef?.current) {
             return;
@@ -52,7 +40,7 @@ function useReportScrollManager(): ReportScrollManagerData {
         listRef.current.scrollToOffset({animated: true, offset});
     };
 
-    return {scrollToIndex, scrollToBottom, scrollToEnd, scrollToOffset};
+    return {scrollToIndex, scrollToBottom, scrollToOffset};
 }
 
 export default useReportScrollManager;

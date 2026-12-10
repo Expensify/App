@@ -1,5 +1,4 @@
-import {renderScrollComponent as renderActionSheetAwareScrollView} from '@components/ActionSheetAwareScrollView';
-import InvertedFlashList from '@components/FlashList/InvertedFlashList';
+/** Renders report messages with history controls, unread indicators, and loading states. */
 import MerchantRuleSuggestionBanner from '@components/MerchantRuleSuggestionBanner';
 import {ReportActionsAnimatedSkeletonCover} from '@components/ReportActionsSkeletonCover';
 import ReportActionsSkeletonView from '@components/ReportActionsSkeletonView';
@@ -24,11 +23,12 @@ import {isArchivedReport} from '@libs/ReportUtils';
 
 import type {ReportsSplitNavigatorParamList} from '@navigation/types';
 
-import {useActionListContext} from '@pages/inbox/ActionListContext';
+import {useActionListContext, useActionListReady} from '@pages/inbox/ActionListContext';
 import {useConciergeChatHistoryActions} from '@pages/inbox/ConciergeChatHistoryContext';
 import AskConciergeWelcome from '@pages/inbox/report/AskConciergeWelcome';
 import CollapsedReportHeaderSpacer from '@pages/inbox/report/CollapsibleReportHeader/CollapsedReportHeaderSpacer';
 import ConciergeChatHistoryToggle from '@pages/inbox/report/ConciergeChatHistoryToggle';
+import {ReportActionAllowOverflowContext} from '@pages/inbox/report/ReportActionIndexContext';
 import {useReportActionsListActions, useReportActionsListState} from '@pages/inbox/report/ReportActionsListContext';
 import ReportActionsListHeader from '@pages/inbox/report/ReportActionsListHeader';
 import ReportActionsListPaddingView from '@pages/inbox/report/ReportActionsListPaddingView';
@@ -40,8 +40,10 @@ import type * as OnyxTypes from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
+import {LegendList} from '@legendapp/list/react-native';
 import {useRoute} from '@react-navigation/native';
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
+import {Platform, StyleSheet, View} from 'react-native';
 
 import type {ReportActionsListProps} from './types';
 
@@ -50,6 +52,11 @@ import useReportActionsListData from './useReportActionsListData';
 import useReportActionsListRenderItem from './useReportActionsListRenderItem';
 import useReportActionsListScroll from './useReportActionsListScroll';
 import useReportActionsListTelemetry from './useReportActionsListTelemetry';
+
+const REPORT_ACTIONS_DRAW_DISTANCE = 1500;
+// Close to a typical message row. Unmeasured rows keep this estimate, and LegendList's 100px default made every
+// measurement shift the scroll offset. On web, dragging the scrollbar undoes each shift, which shows as a jump.
+const REPORT_ACTIONS_ESTIMATED_ITEM_SIZE = 50;
 
 /**
  * Renders the report-actions list. Reads its data from `ReportActionsListStateContext` / `ReportActionsListActionsContext` and holds the
@@ -85,8 +92,6 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
     const isInSidePanel = useIsInSidePanel();
     const {openSidePanel} = useSidePanelActions();
 
-    const recordTimeToMeasureItemLayout = useReportActionsListTelemetry({reportID, onLayout});
-
     useLinkedMessageOfflineLoading({reportID: report?.reportID ?? reportID, reportActionIDFromRoute: linkedReportActionID});
 
     // Owned here rather than by the callout, which unmounts as the layout and composer change size.
@@ -112,7 +117,6 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
 
     const {getScrollOffset} = useActionListContext();
     const [hasScrolledOverThreshold, setHasScrolledOverThreshold] = useState(() => getScrollOffset() >= CONST.REPORT.ACTIONS.ACTION_VISIBLE_THRESHOLD);
-
     const {unreadMarkerReportActionID} = useUnreadMarker({
         reportID,
         sortedVisibleReportActions,
@@ -134,38 +138,54 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
 
     const reportActionsListData = useReportActionsListData({
         sortedVisibleReportActions,
+        isOffline,
         linkedReportActionID,
         unreadMarkerReportActionID,
     });
-    const {listData, reportActionIDToDisplayIndex, unreadMarkerListIndex, focusRequestedReportActionID, draftAutoScrollKey, isDraftPendingCompletion} = reportActionsListData;
+    const {listData, reportActionIDToDisplayIndex, unreadMarkerListIndex, focusRequestedReportActionID, isDraftPendingCompletion} = reportActionsListData;
 
     const {
         listID,
-        listProps,
+        legendListProps,
+        loadedInitialViewportListID,
+        shouldShowInitialViewportSkeleton,
+        shouldShowNewerActionsSkeleton,
+        shouldShowSkeletonBelowLinkedAction,
+        hasRowsBelowLinkedAction,
+        hideSkeletonBelowLinkedAction,
         shouldBeAlignedToTop,
         isFloatingMessageCounterVisible,
         isActionBadgeAboveViewport,
         isActionBadgeBelowViewport,
         scrollToBottomAndMarkReportAsRead,
         scrollToActionBadgeTarget,
+        allowActionOverflow,
     } = useReportActionsListScroll({
         reportID,
+        isDraftPendingCompletion,
         // Hidden surveys still prove that the selected page contains the newest action.
         sortedVisibleReportActions: visibleActionsWithHiddenSurveys,
         renderedVisibleReportActions: listData,
         reportActionIDToDisplayIndex,
-        hasScrolledOverThreshold,
         markNewestActionAsRead,
         completeSkippedMarkAsRead,
         unreadMarkerReportActionID,
         unreadMarkerReportActionIndex: unreadMarkerListIndex,
-        draftAutoScrollKey,
         focusRequestedReportActionID,
         actionBadgeTargetID: reportAttributes?.actionTargetReportActionID,
+        isOffline,
         linkedReportActionID,
         onScrolledOverThresholdChange: setHasScrolledOverThreshold,
-        onLayout: recordTimeToMeasureItemLayout,
+        onLayout,
     });
+
+    useReportActionsListTelemetry({reportID, listID, loadedInitialViewportListID, shouldShowInitialViewportSkeleton});
+
+    const {setIsReady} = useActionListReady();
+    useEffect(() => {
+        const isComposerReady = shouldShowConciergeWelcome || (!shouldShowInitialViewportSkeleton && loadedInitialViewportListID === listID);
+        setIsReady(isComposerReady);
+    }, [listID, loadedInitialViewportListID, setIsReady, shouldShowConciergeWelcome, shouldShowInitialViewportSkeleton]);
 
     const shouldShowActionBadgePill = !isProduction && (isActionBadgeAboveViewport || isActionBadgeBelowViewport);
 
@@ -178,9 +198,12 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         sortedReportActions,
         unreadMarkerReportActionID,
         linkedReportActionID,
+        shouldShowSkeletonBelowLinkedAction,
+        hasRowsBelowLinkedAction,
+        hideSkeletonBelowLinkedAction,
     });
 
-    const listHeaderComponent = (
+    const latestActionsFooter = (
         <>
             {isConciergeHistoryExpanded && (
                 <ConciergeChatHistoryToggle
@@ -195,7 +218,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                             openSidePanel({reportID: route.params.reportID});
                             return;
                         }
-                        Navigation.setParams({reportActionID: ''}, route.key);
+                        Navigation.setParams({reportActionID: '', reportActionAlignment: undefined}, route.key);
                     }}
                 />
             )}
@@ -203,6 +226,12 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                 reportID={reportID}
                 isDraftPendingCompletion={isDraftPendingCompletion}
             />
+            {shouldShowNewerActionsSkeleton && (
+                // While the linked row shows its own skeleton, this one only keeps the content tall enough for the link to open near the top
+                <View style={shouldShowSkeletonBelowLinkedAction && styles.opacity0}>
+                    <ReportActionsSkeletonView shouldAnimate={!isOffline && !shouldShowSkeletonBelowLinkedAction} />
+                </View>
+            )}
         </>
     );
 
@@ -213,7 +242,8 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
     // actions replace it. Removing it on reconnect would shrink the list and move the messages the user is reading.
     const shouldShowHistorySkeleton = isMissingOldestAction && (isOffline || (!!hasShownOfflineHistorySkeleton && isWaitingForOlderActions));
 
-    const listFooterComponent =
+    // The list is not inverted, so its header is the oldest end, where the collapsed header's spacer goes.
+    const offlineHistoryHeader =
         isMobilePhoneWeb || shouldShowHistorySkeleton ? (
             <>
                 <CollapsedReportHeaderSpacer />
@@ -261,26 +291,41 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                 report={report}
                 isReportArchived={isReportArchived}
             >
-                <InvertedFlashList
-                    {...listProps}
-                    accessibilityLabel={translate('sidebarScreen.listOfChatMessages')}
-                    testID={CONST.TEST_ID.REPORT_ACTIONS_LIST}
-                    style={styles.overscrollBehaviorContain}
-                    data={listData}
-                    renderItem={renderItem}
-                    drawDistance={1500}
-                    renderScrollComponent={renderActionSheetAwareScrollView}
-                    contentContainerStyle={styles.chatContentScrollView}
-                    ListHeaderComponent={listHeaderComponent}
-                    ListHeaderComponentStyle={shouldBeAlignedToTop ? styles.flex1 : undefined}
-                    ListFooterComponent={listFooterComponent}
-                    keyboardShouldPersistTaps="handled"
-                    // Android scrolls a focused input into view from where it would sit if its row were not flipped by the
-                    // inverted list, which throws an input in a tall row, like an expense's amount, out of view.
-                    scrollsChildToFocus={false}
-                    extraData={extraData}
-                    key={listID}
-                />
+                <ReportActionAllowOverflowContext.Provider value={allowActionOverflow}>
+                    <LegendList
+                        {...legendListProps}
+                        accessibilityLabel={Platform.OS === 'web' ? undefined : translate('sidebarScreen.listOfChatMessages')}
+                        aria-label={Platform.OS === 'web' ? translate('sidebarScreen.listOfChatMessages') : undefined}
+                        role={Platform.OS === 'web' ? CONST.ROLE.GROUP : undefined}
+                        data-testid={Platform.OS === 'web' ? CONST.TEST_ID.REPORT_ACTIONS_LIST : undefined}
+                        testID={Platform.OS === 'web' ? undefined : CONST.TEST_ID.REPORT_ACTIONS_LIST}
+                        style={[styles.flex1, styles.overscrollBehaviorContain]}
+                        data={listData}
+                        renderItem={renderItem}
+                        drawDistance={REPORT_ACTIONS_DRAW_DISTANCE}
+                        estimatedItemSize={REPORT_ACTIONS_ESTIMATED_ITEM_SIZE}
+                        recycleItems
+                        experimental_hideItemsUntilMeasured
+                        scrollEventThrottle={16}
+                        contentContainerStyle={[styles.chatContentScrollView, styles.pb0]}
+                        ListHeaderComponent={offlineHistoryHeader}
+                        ListFooterComponent={latestActionsFooter}
+                        ListFooterComponentStyle={shouldBeAlignedToTop ? styles.flex1 : undefined}
+                        keyboardShouldPersistTaps="handled"
+                        extraData={extraData}
+                        key={listID}
+                        // Chats are read from the bottom, so keep the last visible message in place when rows above it resize or load.
+                        maintainVisibleContentPosition={{data: true, size: true, anchor: shouldBeAlignedToTop ? 'start' : 'end'}}
+                    />
+                </ReportActionAllowOverflowContext.Provider>
+                {shouldShowInitialViewportSkeleton && (
+                    <View
+                        pointerEvents="none"
+                        style={[StyleSheet.absoluteFill, styles.zIndex10]}
+                    >
+                        <ReportActionsAnimatedSkeletonCover />
+                    </View>
+                )}
             </ReportActionsListPaddingView>
         </>
     );
