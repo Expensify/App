@@ -3,7 +3,7 @@ import {renderHook} from '@testing-library/react-native';
 import type {SearchColumnSizing} from '@components/Search/hooks/useSearchColumnWidths';
 import {PINNED_GROUP_TRAILING_INSET} from '@components/Search/pinnedCellStyles';
 import {PINNED_LINE_WIDTH_VARIABLE} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
-import {PinnedColumnsContext, usePinnedColumnSplit, usePinnedLineStyle} from '@components/Search/PinnedColumnsContext';
+import {PinnedColumnsContext, usePinnedColumnSplit, usePinnedGroupTrailingInset, usePinnedLineStyle} from '@components/Search/PinnedColumnsContext';
 import {ListScrollAxesContext} from '@components/Search/primitives/ListScrollAxesContext';
 import {SearchColumnWidthsProvider} from '@components/Search/SearchColumnWidthsContext';
 import type {SearchColumnType} from '@components/Search/types';
@@ -210,5 +210,18 @@ describe('pinned columns', () => {
 
         // Then the basis uses the wide Date width
         expect(flexStyle?.flexBasis).toBe(`calc(${ROW_PADDING}px + ${variables.w102}px + ${TRAILING}px)`);
+    });
+    it('asks the table for the room the pinned group keeps after its last column only while pins hold', () => {
+        // Given Merchant pinned left, read from above the list, where whether it scrolls both ways is passed in instead of read from context
+
+        // When the table asks how much room the group adds, for a list that scrolls both ways, one that doesn't, and with no pins
+        const inBothAxes = renderWithLeftPins([MERCHANT], () => usePinnedGroupTrailingInset(true));
+        const inOneAxis = renderWithLeftPins([MERCHANT], () => usePinnedGroupTrailingInset(false));
+        const withoutPins = renderWithLeftPins([], () => usePinnedGroupTrailingInset(true));
+
+        // Then only the list where pins hold gets the group's trailing gap, so the columns of every other table keep their room
+        expect(inBothAxes).toBe(TRAILING);
+        expect(inOneAxis).toBe(0);
+        expect(withoutPins).toBe(0);
     });
 });

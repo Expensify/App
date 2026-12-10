@@ -96,16 +96,16 @@ describe('PinnedGroup', () => {
         expect(selectedBorder).toMatchObject({borderRightWidth: 1, borderColor: theme.borderSelected});
     });
 
-    it('holds its border half a gap past the last pinned column without moving the next column', () => {
+    it('holds its border a full gap past the last pinned column', () => {
         // Given a pinned column whose content fills it, like a receipt thumbnail (#109361)
         renderGroup(PINNED);
 
         // When the group renders
         const group = queryGroup();
 
-        // Then it pads the half gap its basis reserves, so its border clears the content, and its margin hands that room back to the row,
-        // so the column after it stays where it is without pins
-        const halfGap = variables.searchTableColumnGap / 2;
-        expect(StyleSheet.flatten(group?.props.style)).toMatchObject({paddingRight: halfGap, marginRight: -halfGap});
+        // Then it pads the gap its basis reserves, so its border sits as far from the content as the checkbox does, and it keeps that room
+        // instead of handing it back to the row, so the next column stays a gap away from the border too
+        expect(StyleSheet.flatten(group?.props.style)).toMatchObject({paddingRight: variables.searchTableColumnGap});
+        expect(StyleSheet.flatten(group?.props.style)).not.toHaveProperty('marginRight');
     });
 });

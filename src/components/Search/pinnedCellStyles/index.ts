@@ -8,19 +8,19 @@ import type {ViewStyle} from 'react-native';
 import {PINNED_LINE_WIDTH_VARIABLE} from './pinnedScrollVariables';
 
 /**
- * How far the group reaches into the gap after its last column. Its border then sits mid-gap, as far from the last pinned column's
- * content as from the next column's, instead of on a cell's edge where a thumbnail or a full-width label touches it.
+ * Room the group keeps after its last column, a full gap. Its border then sits as far from the last pinned column's content as the
+ * checkbox sits from the first column, and the row's gap after it keeps the next column just as far away.
  */
-const PINNED_GROUP_TRAILING_INSET = variables.searchTableColumnGap / 2;
+const PINNED_GROUP_TRAILING_INSET = variables.searchTableColumnGap;
 
 /**
- * Covers the row padding before the group and half the gap after it. The negative margins hand that room back to the row, so pinning
- * a column moves no cell.
+ * Covers the row padding before the group and keeps a gap after it. The negative margin hands the padding back to the row. The
+ * trailing gap is the group's own, so the columns after it move right by it, and the table's width counts it while pins hold.
  *
  * @param edgeInset Row or header padding before the group.
  */
 function getPinnedGroupEdgeStyle(edgeInset: number): ViewStyle {
-    return {marginLeft: -edgeInset, paddingLeft: edgeInset, marginRight: -PINNED_GROUP_TRAILING_INSET, paddingRight: PINNED_GROUP_TRAILING_INSET};
+    return {marginLeft: -edgeInset, paddingLeft: edgeInset, paddingRight: PINNED_GROUP_TRAILING_INSET};
 }
 
 /**

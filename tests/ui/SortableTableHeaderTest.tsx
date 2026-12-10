@@ -121,7 +121,7 @@ describe('SortableTableHeader', () => {
     });
 
     it("puts only the last pinned column's resize line onto the pinned group's border", async () => {
-        // Given pinned Avatar and Title columns in a list that scrolls both ways, so the group's border sits half a gap past Title's edge
+        // Given pinned Avatar and Title columns in a list that scrolls both ways, so the group's border sits a gap past Title's edge
         const wrapper = ({children}: React.PropsWithChildren) => (
             <ListScrollAxesContext.Provider value>
                 <PinnedColumnsContext.Provider value={[CONST.SEARCH.TABLE_COLUMNS.AVATAR, CONST.SEARCH.TABLE_COLUMNS.TITLE]}>{children}</PinnedColumnsContext.Provider>
@@ -133,12 +133,12 @@ describe('SortableTableHeader', () => {
         renderHeader({wrapper});
         await waitForBatchedUpdatesWithAct();
 
-        // Then Title's resize line moves half a gap onto that border, so dragging its edge shows one line instead of two,
+        // Then Title's resize line moves a gap onto that border, so dragging its edge shows one line instead of two,
         // while the other columns' lines stay on their own edges
         const edgeOffsets = Object.fromEntries(mockColumnResizeHandle.mock.calls.map(([props]) => [props.columnKey, props.edgeOffset]));
         expect(edgeOffsets).toEqual({
             [CONST.SEARCH.TABLE_COLUMNS.AVATAR]: undefined,
-            [CONST.SEARCH.TABLE_COLUMNS.TITLE]: variables.searchTableColumnGap / 2,
+            [CONST.SEARCH.TABLE_COLUMNS.TITLE]: variables.searchTableColumnGap,
             [CONST.SEARCH.TABLE_COLUMNS.COMMENTS]: undefined,
         });
     });
