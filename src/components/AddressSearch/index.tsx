@@ -274,7 +274,7 @@ function AddressSearch({
             values.street += `, ${subpremise}`;
         }
 
-        const isValidCountryCode = !!Object.keys(CONST.ALL_COUNTRIES).find((foundCountry) => foundCountry === country);
+        const isValidCountryCode = Object.hasOwn(CONST.ALL_COUNTRIES, country);
         if (isValidCountryCode && (!allowedCountries || allowedCountries.includes(country))) {
             values.country = country;
         }

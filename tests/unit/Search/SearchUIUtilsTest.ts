@@ -65,6 +65,7 @@ import type {WorkspaceTravelSettings} from '@src/types/onyx/TravelSettings';
 
 /* eslint-disable @typescript-eslint/naming-convention */
 import type {OnyxCollection} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
 import {setDefaultOptions} from 'date-fns';
 import Onyx from 'react-native-onyx';
@@ -3569,6 +3570,8 @@ describe('SearchUIUtils', () => {
 
             // Then only the approve-stage labels are listed alphabetically, so the sort key matches the cell for this query
             expect(violationsTransaction?.formattedViolations).toBe(`${translateLocal('violations.shortName.missingComment')}, ${translateLocal('violations.shortName.overLimit')}`);
+            // And the row keeps the saved violation names the query counts, which tell the violation groups that hold the expense even once the violations are resolved
+            expect(violationsTransaction?.violationNames).toEqual([CONST.VIOLATIONS.OVER_LIMIT, CONST.VIOLATIONS.MISSING_COMMENT]);
         });
 
         it('should return getReportSections result when type is EXPENSE REPORT', async () => {
@@ -3655,6 +3658,40 @@ describe('SearchUIUtils', () => {
             )[0];
 
             expect(result.find((item) => item.reportID === reportID2)?.reportName).toBe("A & B 'C'");
+        });
+
+        it('should keep the From user empty when the report owner has no personal details', () => {
+            // Given a report without expenses whose owner is in neither the search personal details nor Onyx. It has no expenses because an expense row resets the report's From user, which would hide the fallback
+            const unknownOwnerAccountID = 999999;
+            const localSearchResults: OnyxTypes.SearchResults['data'] = {
+                personalDetailsList: searchResults.data.personalDetailsList,
+                [`report_${reportID2}`]: {
+                    ...searchResults.data[`report_${reportID2}`],
+                    ownerAccountID: unknownOwnerAccountID,
+                },
+            };
+
+            // When the expense report rows are built
+            const result = getSectionsByType(
+                SearchUIUtils.getSections({
+                    dateFnsLocale: undefined,
+                    type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+                    data: localSearchResults,
+                    currentAccountID: 2074551,
+                    currentUserEmail: '',
+                    translate: translateLocal,
+                    formatPhoneNumber,
+                    bankAccountList: {},
+                    approvalRulesByPolicyID: undefined,
+                    conciergeReportID: undefined,
+                    convertToDisplayString,
+                    reportAttributesDerivedValue: {},
+                }),
+                SearchUIUtils.isTransactionReportGroupListItemType,
+            )[0];
+
+            // Then the row's From user has the default ID, because the From cell shows no user for a falsy accountID instead of a placeholder avatar
+            expect(result.find((item) => item.reportID === reportID2)?.from?.accountID).toBe(CONST.DEFAULT_NUMBER_ID);
         });
 
         it('should use custom avatar from onyxPersonalDetailsList when search API personalDetailsList is absent', () => {
@@ -4308,6 +4345,40 @@ describe('SearchUIUtils', () => {
             expect(result).toHaveLength(2);
             expect(result.some((item) => item.category === '')).toBe(true);
             expect(result.some((item) => item.category === CONST.SEARCH.CATEGORY_EMPTY_VALUE)).toBe(true);
+        });
+
+        it.each([
+            {groupBy: CONST.SEARCH.GROUP_BY.FROM, validGroup: {accountID: 0, count: 2, currency: 'USD', total: 50}},
+            {groupBy: CONST.SEARCH.GROUP_BY.CATEGORY, validGroup: {category: '', count: 2, currency: 'USD', total: 50}},
+            {groupBy: CONST.SEARCH.GROUP_BY.MERCHANT, validGroup: {merchant: '', count: 2, currency: 'USD', total: 50}},
+            {groupBy: CONST.SEARCH.GROUP_BY.TAG, validGroup: {tag: '', count: 2, currency: 'USD', total: 50}},
+        ])('should skip a group without the field it is grouped by when grouping by $groupBy', ({groupBy, validGroup}) => {
+            // Given a group of the right shape, with an empty or zero value, and a day group that has no field to group it by
+            const data: OnyxTypes.SearchResults['data'] = {
+                personalDetailsList: {},
+                [`${CONST.SEARCH.GROUP_PREFIX}valid` as const]: validGroup,
+                [`${CONST.SEARCH.GROUP_PREFIX}day` as const]: {day: '2026-01-01', count: 1, currency: 'USD', total: 25},
+            };
+
+            // When the sections are built
+            const [sections] = SearchUIUtils.getSections({
+                dateFnsLocale: undefined,
+                type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                data,
+                currentAccountID: 2074551,
+                currentUserEmail: '',
+                translate: translateLocal,
+                formatPhoneNumber,
+                bankAccountList: {},
+                approvalRulesByPolicyID: undefined,
+                groupBy,
+                conciergeReportID: undefined,
+                convertToDisplayString,
+                reportAttributesDerivedValue: {},
+            });
+
+            // Then only the group of the right shape gets a section, because the other one cannot be labelled or opened
+            expect(sections.map((item) => item.keyForList)).toEqual([`${CONST.SEARCH.GROUP_PREFIX}valid`]);
         });
 
         it('should return isTransactionCategoryGroupListItemType true for category group items', () => {
@@ -10088,6 +10159,28 @@ describe('SearchUIUtils', () => {
             ).toStrictEqual(transactionMemberGroupListItemsSorted);
         });
 
+        it('should sort flat expense rows by From when they are sorted with the member grouping', () => {
+            // Given flat expense rows, which the expense-creation overlay sorts with the search's grouping and sort column
+            const rows = createMock<TransactionListItemType[]>([
+                {transactionID: 'zed', keyForList: 'zed', formattedFrom: 'Zed'},
+                {transactionID: 'amy', keyForList: 'amy', formattedFrom: 'Amy'},
+            ]);
+
+            // When they are sorted by the group From column with the member grouping
+            const sorted = SearchUIUtils.getSortedSections(
+                CONST.SEARCH.DATA_TYPES.EXPENSE,
+                [...rows],
+                localeCompare,
+                translateLocal,
+                CONST.SEARCH.TABLE_COLUMNS.GROUP_FROM,
+                CONST.SEARCH.SORT_ORDER.ASC,
+                CONST.SEARCH.GROUP_BY.FROM,
+            );
+
+            // Then they are ordered by their own From value, the one field they share with the member group rows
+            expect(sorted.map((row) => row.keyForList)).toStrictEqual(['amy', 'zed']);
+        });
+
         it('should sort card group data when type is EXPENSE and groupBy is card', () => {
             expect(
                 SearchUIUtils.getSortedSections(CONST.SEARCH.DATA_TYPES.EXPENSE, transactionCardGroupListItems, localeCompare, translateLocal, 'date', 'asc', CONST.SEARCH.GROUP_BY.CARD),
@@ -12358,6 +12451,127 @@ describe('SearchUIUtils', () => {
                 expect(menuSections).toHaveLength(sections.length - 1);
                 expect(menuKeys).toContain(CONST.SEARCH.SEARCH_KEYS.EXPENSES);
             });
+        });
+
+        describe('Invoices section', () => {
+            const createSections = ({role, areInvoicesEnabled}: {role: ValueOf<typeof CONST.POLICY.ROLE>; areInvoicesEnabled: boolean}) =>
+                SearchUIUtils.createTypeMenuSections({
+                    currentUserEmail: adminEmail,
+                    currentUserAccountID: adminAccountID,
+                    cardFeedsByPolicy: {},
+                    defaultCardFeed: undefined,
+                    policies: {
+                        [`${ONYXKEYS.COLLECTION.POLICY}1`]: {
+                            ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
+                            role,
+                            areInvoicesEnabled,
+                            pendingAction: null,
+                            archivedDate: undefined,
+                        },
+                    },
+                    savedSearches: {},
+                    isOffline: false,
+                    defaultExpensifyCard: undefined,
+                    draftTransactionIDs: [],
+                    isTrackIntentUser: false,
+                    session: undefined,
+                });
+            const getInvoicesSection = (sections: SearchUIUtils.SearchTypeMenuSection[]) => sections.find((section) => section.translationPath === 'search.tabs.invoices');
+
+            it('should show the Invoices section to an admin of a workspace with invoices enabled', () => {
+                // Given an admin of a workspace that sends invoices, without any invoice yet
+                const sections = createSections({role: CONST.POLICY.ROLE.ADMIN, areInvoicesEnabled: true});
+
+                // When looking for the Invoices section in the Spend menu
+                const invoicesSection = getInvoicesSection(sections);
+
+                // Then it holds only the Invoices search, which opens the invoice type, so they can find the invoices they send
+                expect(invoicesSection?.menuItems.map((item) => item.key)).toEqual([CONST.SEARCH.SEARCH_KEYS.INVOICES]);
+                expect(invoicesSection?.menuItems.at(0)?.searchQueryJSON?.type).toBe(CONST.SEARCH.DATA_TYPES.INVOICE);
+            });
+
+            it('should not show the Invoices section to a user who cannot send invoices', () => {
+                // Given a member of a workspace with invoices enabled, who cannot send invoices since only admins can
+                const sections = createSections({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: true});
+
+                // When looking for the Invoices search in the Spend menu
+                const menuKeys = sections.flatMap((section) => section.menuItems.map((item) => item.key));
+
+                // Then there is no Invoices section and no Invoices search, since it lists only sent invoices and received ones belong to Bill Pay
+                expect(getInvoicesSection(sections)).toBeUndefined();
+                expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.INVOICES);
+            });
+
+            it('should not show the Invoices section once invoices are turned off in every workspace', () => {
+                // Given an admin who sent invoices before turning invoices off in their only workspace
+                const sections = createSections({role: CONST.POLICY.ROLE.ADMIN, areInvoicesEnabled: false});
+
+                // When looking for the Invoices section in the Spend menu
+                // Then it is gone, and the old invoices stay reachable only through a type:invoice search
+                expect(getInvoicesSection(sections)).toBeUndefined();
+            });
+
+            it('should remove the Invoices section for users without the FlatNav beta', () => {
+                // Given an admin of a workspace that sends invoices
+                const sections = createSections({role: CONST.POLICY.ROLE.ADMIN, areInvoicesEnabled: true});
+                expect(getInvoicesSection(sections)).toBeDefined();
+
+                // When the menu drops the items added for the flat nav, as it does when the FlatNav beta is off
+                const menuSections = SearchUIUtils.omitFlatNavOnlyMenuItems(sections);
+                const menuKeys = menuSections.flatMap((section) => section.menuItems.map((item) => item.key));
+
+                // Then the empty Invoices section is removed and the other sections stay as they are, so the classic Spend menu is unchanged
+                expect(getInvoicesSection(menuSections)).toBeUndefined();
+                expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.INVOICES);
+                expect(menuSections).toHaveLength(sections.length - 1);
+                expect(menuKeys).toContain(CONST.SEARCH.SEARCH_KEYS.EXPENSES);
+            });
+        });
+    });
+
+    describe('getTypeOptions', () => {
+        const getTypeValues = ({role, areInvoicesEnabled, hasSentInvoiceReport}: {role: ValueOf<typeof CONST.POLICY.ROLE>; areInvoicesEnabled: boolean; hasSentInvoiceReport: boolean}) =>
+            SearchUIUtils.getTypeOptions(
+                translateLocal,
+                {
+                    [`${ONYXKEYS.COLLECTION.POLICY}1`]: {
+                        ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
+                        role,
+                        areInvoicesEnabled,
+                        pendingAction: null,
+                        archivedDate: undefined,
+                    },
+                },
+                adminEmail,
+                hasSentInvoiceReport,
+            ).map((option) => option.value);
+
+        it('should offer the invoice type to an admin of a workspace with invoices enabled', () => {
+            // Given an admin who can send invoices, without any invoice yet
+            // When the type filter lists its options
+            const values = getTypeValues({role: CONST.POLICY.ROLE.ADMIN, areInvoicesEnabled: true, hasSentInvoiceReport: false});
+
+            // Then the invoice type is offered, so they can find the invoices they are about to send
+            expect(values).toContain(CONST.SEARCH.DATA_TYPES.INVOICE);
+        });
+
+        it('should offer the invoice type to a user who sent invoices but cannot send them anymore', () => {
+            // Given a member who cannot send invoices anymore but has sent an invoice before
+            // When the type filter lists its options
+            const values = getTypeValues({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: true, hasSentInvoiceReport: true});
+
+            // Then the invoice type is offered, so they can still find the invoices they sent, even though the Invoices search is hidden
+            expect(values).toContain(CONST.SEARCH.DATA_TYPES.INVOICE);
+        });
+
+        it('should hide the invoice type from a user who cannot send invoices and has not sent any', () => {
+            // Given a member who cannot send invoices and has not sent any, even if they have received some
+            // When the type filter lists its options
+            const values = getTypeValues({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: true, hasSentInvoiceReport: false});
+
+            // Then the invoice type is hidden while the other types stay, since there is nothing for them to filter
+            expect(values).not.toContain(CONST.SEARCH.DATA_TYPES.INVOICE);
+            expect(values).toContain(CONST.SEARCH.DATA_TYPES.EXPENSE);
         });
     });
 

@@ -457,6 +457,14 @@ type SearchFilterKey =
     | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_LEVEL
     | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT;
 
+/** A filter key the way query text spells it: its user-friendly spelling, `report-field-` plus the name for a report field, or the key itself when it has no user-friendly spelling */
+type SearchQueryTextKey =
+    | UserFriendlyKey
+    | `${typeof CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.REPORT_FIELD}${string}`
+    | SearchFilterKey
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_BY
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_ORDER;
+
 type RawFilterKey = SyntaxFilterKey | ValueOf<typeof CONST.SEARCH.SYNTAX_ROOT_KEYS>;
 
 type RawQueryFilter = {
@@ -620,6 +628,7 @@ export type {
     RawQueryFilter,
     SearchFilterKey,
     UserFriendlyKey,
+    SearchQueryTextKey,
     SearchAutocompleteResult,
     PaymentData,
     BulkPaySelectionData,
