@@ -8466,6 +8466,10 @@ const translations = {
                         title: 'Sync coding to Expensify Travel',
                         subtitle: "Push this workspace's categories, tags, and report fields to Expensify Travel so travelers answer them at booking time.",
                     },
+                    autoEnableNewMembers: {
+                        title: 'Automatically turn on travel for new members',
+                        subtitle: 'Anyone who joins this workspace can book travel right away.',
+                    },
                 },
                 members: {
                     offDescription: "Can't book travel",
@@ -8474,6 +8478,8 @@ const translations = {
                     changeTravelAccess: 'Change travel access',
                     turnOnTravel: 'Turn on travel',
                     turnOffTravel: 'Turn off travel',
+                    manageMembers: 'Manage members',
+                    membersWithTravelAccess: ({enabledCount, totalCount}: {enabledCount: number; totalCount: number}) => `Can book travel: ${enabledCount} of ${totalCount}`,
                 },
                 travelBilling: {
                     travelBookingSection: {
@@ -11669,6 +11675,8 @@ const translations = {
                 `changed fixed distance exclusion to ${formattedNewDistance} per claim (previously ${formattedOldDistance})`,
             disabled: 'disabled exclude commutes for distance rates',
         },
+        // @context Workspace change log entry shown right after the admin's name (e.g. "Jane turned on travel booking for new members"). Keep the admin as the subject of an active past-tense verb, and make the "on" and "off" versions identical apart from the verb.
+        updatedTravelAutoEnableNewMembers: ({enabled}: {enabled: boolean}) => (enabled ? 'turned on travel booking for new members' : 'turned off travel booking for new members'),
         // @context Workspace change log entry shown right after the admin's name (e.g. "Jane turned on travel booking for Sam"). Keep the admin as the subject of an active past-tense verb, and make the "on" and "off" versions identical apart from the verb.
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `turned on travel booking for ${displayName}` : `turned off travel booking for ${displayName}`,

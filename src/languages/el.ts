@@ -7774,6 +7774,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                         subtitle:
                             'Σπρώξτε τις κατηγορίες, τις ετικέτες και τα πεδία αναφοράς αυτού του χώρου εργασίας στο Expensify Travel, ώστε οι ταξιδιώτες να τα απαντούν κατά την ώρα της κράτησης.',
                     },
+                    autoEnableNewMembers: {title: 'Αυτόματη ενεργοποίηση ταξιδιών για νέα μέλη', subtitle: 'Όποιος συμμετέχει σε αυτόν τον χώρο εργασίας μπορεί να κλείνει ταξίδια αμέσως.'},
                 },
                 members: {
                     offDescription: 'Δεν είναι δυνατή η κράτηση ταξιδιού',
@@ -7782,6 +7783,9 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                     changeTravelAccess: 'Αλλαγή πρόσβασης σε ταξίδια',
                     turnOnTravel: 'Ενεργοποίηση ταξιδιών',
                     turnOffTravel: 'Απενεργοποίηση ταξιδιών',
+                    manageMembers: 'Διαχείριση μελών',
+                    membersWithTravelAccess: ({enabledCount, totalCount}: {enabledCount: number; totalCount: number}) =>
+                        `Μπορούν να πραγματοποιούν κρατήσεις ταξιδιών: ${enabledCount} από ${totalCount}`,
                 },
                 travelBilling: {
                     travelBookingSection: {
@@ -11708,6 +11712,8 @@ ${reportName}`,
                 : `άλλαξε τη ροή έγκρισης για τον/την ${member} ώστε να σταματήσει η προώθηση αναφορών πάνω από ${previousLimit}`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `άλλαξε τη ροή έγκρισης για τον/την ${member} ώστε να προωθεί αναφορές πάνω από ${limit} (προηγουμένως ${previousLimit})`,
+        updatedTravelAutoEnableNewMembers: ({enabled}: {enabled: boolean}) =>
+            enabled ? 'ενεργοποίησε την κράτηση ταξιδιών για νέα μέλη' : 'απενεργοποίησε την κράτηση ταξιδιών για νέα μέλη',
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `ενεργοποίησε την κράτηση ταξιδιών για τον/την ${displayName}` : `απενεργοποίησε την κράτηση ταξιδιών για τον/την ${displayName}`,
         setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `απενεργοποίησε την κράτηση ταξιδιών για ${memberNames}`,

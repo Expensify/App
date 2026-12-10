@@ -7688,6 +7688,10 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
                         title: 'Synchronizuj kodowanie z Expensify Travel',
                         subtitle: 'Przekaż kategorie, tagi i pola raportu tego workspace’u do Expensify Travel, żeby podróżujący odpowiadali na nie podczas rezerwacji.',
                     },
+                    autoEnableNewMembers: {
+                        title: 'Automatycznie włączaj podróże dla nowych członków',
+                        subtitle: 'Każdy, kto dołączy do tego obszaru roboczego, może od razu rezerwować podróże.',
+                    },
                 },
                 members: {
                     offDescription: 'Nie można zarezerwować podróży',
@@ -7696,6 +7700,8 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
                     changeTravelAccess: 'Zmień dostęp do podróży',
                     turnOnTravel: 'Włącz podróże',
                     turnOffTravel: 'Wyłącz podróże',
+                    manageMembers: 'Zarządzaj członkami',
+                    membersWithTravelAccess: ({enabledCount, totalCount}: {enabledCount: number; totalCount: number}) => `Może rezerwować podróże: ${enabledCount} z ${totalCount}`,
                 },
                 travelBilling: {
                     travelBookingSection: {
@@ -11533,6 +11539,8 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                 : `zmienił(a) proces akceptacji dla ${member}, żeby przestać przekazywać raporty powyżej ${previousLimit}`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `zmienił obieg akceptacji dla ${member}, aby przekazywać raporty powyżej ${limit} (wcześniej ${previousLimit})`,
+        updatedTravelAutoEnableNewMembers: ({enabled}: {enabled: boolean}) =>
+            enabled ? 'włączył(a) rezerwację podróży dla nowych członków' : 'wyłączył(a) rezerwacje podróży dla nowych członków',
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `włączył(a) rezerwację podróży dla ${displayName}` : `wyłączył(a) rezerwację podróży dla ${displayName}`,
         setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `wyłączył rezerwację podróży dla ${memberNames}`,

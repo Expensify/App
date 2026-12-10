@@ -7507,6 +7507,7 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
                         title: 'コーディングを Expensify Travel と同期する',
                         subtitle: 'このワークスペースのカテゴリ、タグ、レポートフィールドを Expensify Travel にプッシュして、出張者が予約時にそれらに回答できるようにします。',
                     },
+                    autoEnableNewMembers: {title: '新しいメンバーのトラベルを自動的に有効にする', subtitle: 'このワークスペースに参加した人は、すぐに旅行を予約できます。'},
                 },
                 members: {
                     offDescription: '出張を予約できません',
@@ -7515,6 +7516,8 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
                     changeTravelAccess: '出張へのアクセスを変更',
                     turnOnTravel: '出張をオンにする',
                     turnOffTravel: '出張をオフにする',
+                    manageMembers: 'メンバーを管理',
+                    membersWithTravelAccess: ({enabledCount, totalCount}: {enabledCount: number; totalCount: number}) => `出張を予約できるユーザー：${enabledCount}/${totalCount}`,
                 },
                 travelBilling: {
                     travelBookingSection: {
@@ -11294,6 +11297,7 @@ ${reportName}`,
                 : `${member} さんの承認ワークフローを変更し、${previousLimit} を超えるレポートを転送しないようにしました`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `${member} さんの承認ワークフローを、${limit} を超えるレポートを転送するように変更しました（以前は ${previousLimit}）。`,
+        updatedTravelAutoEnableNewMembers: ({enabled}: {enabled: boolean}) => (enabled ? '新規メンバー向けの出張予約を有効にしました' : '新しいメンバー向けの出張予約をオフにしました'),
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `${displayName} さん向けの出張予約を有効にしました` : `${displayName} さんの出張予約をオフにしました`,
         setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `${memberNames} さんの出張予約をオフにしました`,

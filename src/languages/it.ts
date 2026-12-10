@@ -7611,6 +7611,10 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
                         subtitle:
                             'Invia le categorie, i tag e i campi di rendiconto di questo spazio di lavoro a Expensify Travel così che chi viaggia li compili al momento della prenotazione.',
                     },
+                    autoEnableNewMembers: {
+                        title: 'Attiva automaticamente i viaggi per i nuovi membri',
+                        subtitle: 'Chiunque si unisca a questo spazio di lavoro può prenotare viaggi subito.',
+                    },
                 },
                 members: {
                     offDescription: 'Impossibile prenotare viaggi',
@@ -7619,6 +7623,8 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
                     changeTravelAccess: "Modifica l'accesso ai viaggi",
                     turnOnTravel: 'Attiva i viaggi',
                     turnOffTravel: 'Disattiva i viaggi',
+                    manageMembers: 'Gestisci membri',
+                    membersWithTravelAccess: ({enabledCount, totalCount}: {enabledCount: number; totalCount: number}) => `Può prenotare viaggi: ${enabledCount} di ${totalCount}`,
                 },
                 travelBilling: {
                     travelBookingSection: {
@@ -11476,6 +11482,8 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                 : `ha modificato il workflow di approvazione per ${member} per smettere di inoltrare i report oltre ${previousLimit}`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `ha modificato il flusso di approvazione per ${member} per inoltrare i report superiori a ${limit} (in precedenza ${previousLimit})`,
+        updatedTravelAutoEnableNewMembers: ({enabled}: {enabled: boolean}) =>
+            enabled ? 'ha attivato la prenotazione viaggi per i nuovi membri' : 'ha disattivato la prenotazione viaggi per i nuovi membri',
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `ha attivato la prenotazione viaggi per ${displayName}` : `ha disattivato la prenotazione viaggi per ${displayName}`,
         setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `ha disattivato la prenotazione viaggi per ${memberNames}`,
