@@ -991,6 +991,12 @@ const SENTRY_LABEL = {
         FILTERS_POPUP_COMPARE: 'Insights-FiltersPopupCompare',
         AI_EXPLAIN: 'Insights-AIExplain',
         DASHBOARD_TAB: 'Insights-DashboardTab',
+        DASHBOARD_SWITCHER: 'Insights-DashboardSwitcher',
+        DASHBOARD_SWITCHER_ITEM: {
+            SPEND: 'Insights-DashboardSwitcherItem-Spend',
+            EFFICIENCY: 'Insights-DashboardSwitcherItem-Efficiency',
+            COMPLIANCE: 'Insights-DashboardSwitcherItem-Compliance',
+        },
         CHART_MENU: 'Insights-ChartMenu',
         TABLE_ROW: 'Insights-TableRow',
         CONTROL_POPUP_APPLY: {

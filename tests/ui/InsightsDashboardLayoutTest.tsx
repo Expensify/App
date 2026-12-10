@@ -38,6 +38,8 @@ let mockOnyxValues: (key: OnyxKey) => unknown = () => undefined;
 jest.mock('@components/ScreenWrapper', () => jest.requireActual<{View: typeof NativeView}>('react-native').View);
 jest.mock('@components/ScrollView', () => jest.requireActual<{ScrollView: React.ComponentType<ScrollViewProps>}>('react-native').ScrollView);
 let mockShouldUseFlatNavigationBar = false;
+let mockShouldUseMobileChrome = false;
+let mockMobileTopBarProps: {activeDashboardID: string; dashboardIDs: string[]} | undefined;
 let mockTopBarLabel: string | undefined;
 jest.mock('@components/Navigation/FlatNavigationBar/useShouldUseFlatNavigationBar', () => ({__esModule: true, default: () => mockShouldUseFlatNavigationBar}));
 jest.mock('@components/Navigation/TopBar', () => ({breadcrumbLabel}: {breadcrumbLabel: string}) => {
@@ -68,6 +70,12 @@ jest.mock('@react-navigation/native', () => ({
 jest.mock('@pages/Insights/charts/InsightsChartWidget', () => ({__esModule: true, default: () => <MockText>Chart</MockText>}));
 jest.mock('@pages/Insights/controls/InsightsPageControls', () => () => <MockText>Page controls</MockText>);
 jest.mock('@pages/Insights/controls/InsightsFlatNavControls', () => () => <MockText>Flat nav controls</MockText>);
+jest.mock('@pages/Insights/controls/InsightsMobileControls', () => () => <MockText>Mobile controls</MockText>);
+jest.mock('@pages/Insights/useShouldUseInsightsMobileChrome', () => ({__esModule: true, default: () => mockShouldUseMobileChrome}));
+jest.mock('@pages/Insights/InsightsMobileTopBar', () => ({activeDashboardID, dashboardIDs}: {activeDashboardID: string; dashboardIDs: string[]}) => {
+    mockMobileTopBarProps = {activeDashboardID, dashboardIDs};
+    return <MockText>Mobile top bar</MockText>;
+});
 jest.mock('@pages/Insights/InsightsTabSelector', () => () => <MockText>Dashboard tabs</MockText>);
 jest.mock('@pages/Insights/states/InsightsEmptyState', () => () => <MockText>No chart data</MockText>);
 jest.mock('@pages/Insights/states/InsightsUpsellState', () => () => <MockText>Upgrade</MockText>);
@@ -201,6 +209,54 @@ describe('Insights dashboard in the flat navigation layout', () => {
         expect(screen.getByText('Page controls')).toBeOnTheScreen();
         expect(screen.queryByText('Flat nav controls')).toBeNull();
         expect(mockTopBarLabel).toBe('common.insights');
+    });
+});
+
+describe('Insights dashboard with the mobile layout', () => {
+    beforeEach(() => {
+        mockShouldUseMobileChrome = true;
+        mockMobileTopBarProps = undefined;
+        mockLayout(false);
+        jest.spyOn(dashboardState, 'getDashboardState').mockReturnValue(dashboardState.INSIGHTS_DASHBOARD_STATE.READY);
+    });
+
+    afterEach(() => {
+        mockShouldUseMobileChrome = false;
+        jest.restoreAllMocks();
+    });
+
+    it('swaps the title, the tabs and the dropdown row for the switcher and the chips row', () => {
+        // Given a phone with the flat navigation, which lists the dashboards in the title
+        // When the dashboard renders
+        render(getDashboard());
+
+        // Then the title takes over listing the dashboards, so the tabs go, and the chips row replaces the dropdowns
+        expect(screen.getByText('Mobile top bar')).toBeOnTheScreen();
+        expect(screen.getByText('Mobile controls')).toBeOnTheScreen();
+        expect(screen.queryByText('Insights header')).toBeNull();
+        expect(screen.queryByText('Dashboard tabs')).toBeNull();
+        expect(screen.queryByText('Page controls')).toBeNull();
+    });
+
+    it('gives the switcher the dashboards the user can open', () => {
+        // Given a user who can open Spend and Compliance
+        // When the dashboard renders
+        render(getDashboard());
+
+        // Then the switcher lists only those, so it never offers a dashboard the user can't open, and knows which one is on screen
+        expect(mockMobileTopBarProps).toEqual({activeDashboardID: CONST.INSIGHTS.DASHBOARD.SPEND, dashboardIDs: DASHBOARDS});
+    });
+
+    it.each([dashboardState.INSIGHTS_DASHBOARD_STATE.LOADING, dashboardState.INSIGHTS_DASHBOARD_STATE.NO_EXPENSES])('hides only the chips in the %s state', (state) => {
+        // Given a dashboard with nothing to filter yet
+        jest.spyOn(dashboardState, 'getDashboardState').mockReturnValue(state);
+
+        // When the dashboard renders
+        render(getDashboard());
+
+        // Then the chips are hidden like the old controls were, while the title can still switch dashboards
+        expect(screen.queryByText('Mobile controls')).toBeNull();
+        expect(screen.getByText('Mobile top bar')).toBeOnTheScreen();
     });
 });
 
