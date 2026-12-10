@@ -180,37 +180,38 @@ function SearchTransactionsChangeReport() {
             ...reports,
             [`${ONYXKEYS.COLLECTION.REPORT}${optimisticReport.reportID}`]: {...optimisticReport, transactionCount: 0, unheldNonReimbursableTotal: 0},
         };
-        setNavigationActionToMicrotaskQueue(async () => {
+        setNavigationActionToMicrotaskQueue(() => {
             // The optimistic report has no expenses yet, so only the self DM report's transactions are needed
-            const allReportsTransactionsAndViolations = await Onyx.get(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS);
-            changeTransactionsReport({
-                isVendorMatchingBetaEnabled,
-                transactionIDs: selectedTransactionsKeys,
-                isASAPSubmitBetaEnabled,
-                accountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
-                email: session?.email ?? '',
-                currentUserPersonalDetails,
-                newReport: optimisticReport,
-                policy: policyForMovingExpenses,
-                policies: allPolicies,
-                policyCategories: allPolicyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyForMovingExpensesID}`],
-                policyTagList,
-                transactions,
-                allReportsTransactionsAndViolations,
-                allTransactionViolation: transactionViolations,
-                reports: reportsForCall,
-                rules,
-                cardList,
-                isTrackIntentUser,
-                personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
-                selfDMReportActions,
-                delegateAccountID,
-                getCurrencyDecimals,
-                getCurrencySymbol,
-                ...allMatchingQueryParams,
-                personalDetailsByLogins: getPersonalDetailsByLogin(),
+            Onyx.get(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS).then((allReportsTransactionsAndViolations) => {
+                changeTransactionsReport({
+                    isVendorMatchingBetaEnabled,
+                    transactionIDs: selectedTransactionsKeys,
+                    isASAPSubmitBetaEnabled,
+                    accountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
+                    email: session?.email ?? '',
+                    currentUserPersonalDetails,
+                    newReport: optimisticReport,
+                    policy: policyForMovingExpenses,
+                    policies: allPolicies,
+                    policyCategories: allPolicyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyForMovingExpensesID}`],
+                    policyTagList,
+                    transactions,
+                    allReportsTransactionsAndViolations,
+                    allTransactionViolation: transactionViolations,
+                    reports: reportsForCall,
+                    rules,
+                    cardList,
+                    isTrackIntentUser,
+                    personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
+                    selfDMReportActions,
+                    delegateAccountID,
+                    getCurrencyDecimals,
+                    getCurrencySymbol,
+                    ...allMatchingQueryParams,
+                    personalDetailsByLogins: getPersonalDetailsByLogin(),
+                });
+                clearSelectedTransactions();
             });
-            clearSelectedTransactions();
         });
         Navigation.goBack();
     };
