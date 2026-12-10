@@ -216,13 +216,16 @@ function isNetSuiteCustomFieldPropertyEditable(customField: NetSuiteCustomList |
 /**
  * Returns the custom field records with one field of the record at valueIndex set to newValue.
  * The mapping changes only to a value the mapping picker offers. A missing value, or any other mapping, keeps the record as it was.
+ * Custom segments come back as custom segments and custom lists as custom lists, typed as the base record type.
  */
-function getUpdatedNetSuiteCustomFieldRecords<TRecord extends NetSuiteCustomList | NetSuiteCustomSegment>(
-    records: TRecord[],
+function getUpdatedNetSuiteCustomFieldRecords(records: NetSuiteCustomSegment[], valueIndex: number, fieldName: string, newValue: string | undefined): NetSuiteCustomSegment[];
+function getUpdatedNetSuiteCustomFieldRecords(records: NetSuiteCustomList[], valueIndex: number, fieldName: string, newValue: string | undefined): NetSuiteCustomList[];
+function getUpdatedNetSuiteCustomFieldRecords(
+    records: Array<NetSuiteCustomList | NetSuiteCustomSegment>,
     valueIndex: number,
     fieldName: string,
     newValue: string | undefined,
-): TRecord[] {
+): Array<NetSuiteCustomList | NetSuiteCustomSegment> {
     return records.map((record, index) => {
         if (index !== Number(valueIndex) || newValue === undefined) {
             return record;
