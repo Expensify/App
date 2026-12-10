@@ -29,7 +29,7 @@ type CertiniaExistingConnectionsPageProps = PlatformStackScreenProps<SettingsNav
 function CertiniaExistingConnectionsPage({route}: CertiniaExistingConnectionsPageProps) {
     const {translate, datetimeToRelative} = useLocalize();
     const styles = useThemeStyles();
-    const {isExecuting, singleExecution} = useSingleExecution();
+    const {singleExecution} = useSingleExecution();
     const icons = useMemoizedLazyExpensifyIcons(['LinkCopy']);
     const policyID: string = route.params.policyID;
     const {reusablePoliciesConnectedTo: reusablePoliciesConnectedToCertinia} = useReusablePoliciesConnectedTo(CONST.POLICY.CONNECTIONS.NAME.CERTINIA, policyID);
@@ -43,7 +43,6 @@ function CertiniaExistingConnectionsPage({route}: CertiniaExistingConnectionsPag
                 policy={policy}
                 source={policy.avatarURL}
                 description={date ? translate('workspace.common.lastSyncDate', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.financialforce, date) : translate('workspace.certinia.title')}
-                isDisabled={isExecuting}
                 onPress={singleExecution(() => {
                     copyExistingPolicyConnection(policy.id, policyID, CONST.POLICY.CONNECTIONS.NAME.CERTINIA);
                     Navigation.dismissModal();

@@ -22,6 +22,9 @@ import createMock from '../../../../utils/createMock';
 import {translateLocal} from '../../../../utils/TestHelper';
 
 jest.mock('@react-navigation/native');
+jest.mock('@hooks/useSingleExecution', () => jest.requireActual('@hooks/useSingleExecution/index.native'));
+// Keep execution pending to verify appearance and repeated presses independently.
+jest.mock('@libs/Navigation/runAfterPredictedTransition', () => () => ({cancel: jest.fn()}));
 jest.mock('@hooks/useDynamicBackPath', () => () => undefined);
 jest.mock('@libs/actions/Link', () => ({openExternalLink: jest.fn()}));
 jest.mock('@libs/fileDownload', () => jest.fn());
@@ -56,6 +59,9 @@ describe('Accounting prerequisite rows', () => {
         // Then the original URL opens and remains available through the row's context menu.
         expect(openExternalLink).toHaveBeenCalledWith(link);
         expect(showContextMenu).toHaveBeenCalledWith(expect.objectContaining({selection: link, type: CONST.CONTEXT_MENU_TYPES.LINK}));
+        expect(row).toBeEnabled();
+        fireEvent.press(row, {nativeEvent: {}});
+        expect(openExternalLink).toHaveBeenCalledTimes(1);
     });
 
     it('downloads the Sage Intacct package rather than opening its URL as a regular link', () => {
@@ -68,9 +74,16 @@ describe('Accounting prerequisite rows', () => {
 
         // When the package is selected.
         fireEvent.press(screen.getByText(translateLocal('workspace.intacct.downloadExpensifyPackage')), {nativeEvent: {}});
+        const downloadRow = screen.getByText(translateLocal('workspace.intacct.downloadExpensifyPackage'));
+        const instructionsRow = screen.getByText(translateLocal('workspace.intacct.followSteps'));
+        expect(downloadRow).toBeEnabled();
+        expect(instructionsRow).toBeEnabled();
+        fireEvent.press(downloadRow, {nativeEvent: {}});
+        fireEvent.press(instructionsRow, {nativeEvent: {}});
 
-        // Then the existing download filename and behavior are preserved.
+        // Then the shared native guard blocks both actions without disabling either row.
         expect(fileDownload).toHaveBeenCalledWith(expect.any(Function), CONST.EXPENSIFY_PACKAGE_FOR_SAGE_INTACCT, CONST.EXPENSIFY_PACKAGE_FOR_SAGE_INTACCT_FILE_NAME, '', true);
+        expect(fileDownload).toHaveBeenCalledTimes(1);
         expect(openExternalLink).not.toHaveBeenCalled();
     });
 });

@@ -30,7 +30,7 @@ type ExistingConnectionsPageProps = PlatformStackScreenProps<SettingsNavigatorPa
 function ExistingConnectionsPage({route}: ExistingConnectionsPageProps) {
     const {translate, datetimeToRelative} = useLocalize();
     const styles = useThemeStyles();
-    const {isExecuting, singleExecution} = useSingleExecution();
+    const {singleExecution} = useSingleExecution();
     const icons = useMemoizedLazyExpensifyIcons(['LinkCopy']);
     const policyID: string = route.params.policyID;
     const {reusablePoliciesConnectedTo: reusablePoliciesConnectedToSageIntacct} = useReusablePoliciesConnectedTo(CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT, policyID);
@@ -44,7 +44,6 @@ function ExistingConnectionsPage({route}: ExistingConnectionsPageProps) {
                 policy={policy}
                 source={policy.avatarURL}
                 description={date ? translate('workspace.common.lastSyncDate', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.intacct, date) : translate('workspace.accounting.intacct')}
-                isDisabled={isExecuting}
                 onPress={singleExecution(() => {
                     copyExistingPolicyConnection(policy.id, policyID, CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT);
                     Navigation.dismissModal();

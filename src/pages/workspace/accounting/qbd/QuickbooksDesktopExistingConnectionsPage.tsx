@@ -33,7 +33,7 @@ type QuickbooksDesktopExistingConnectionsPageProps = PlatformStackScreenProps<Se
 function QuickbooksDesktopExistingConnectionsPage({route}: QuickbooksDesktopExistingConnectionsPageProps) {
     const {translate, datetimeToRelative, getLocalDateFromDatetime} = useLocalize();
     const styles = useThemeStyles();
-    const {isExecuting, singleExecution} = useSingleExecution();
+    const {singleExecution} = useSingleExecution();
     const icons = useMemoizedLazyExpensifyIcons(['LinkCopy']);
     const policyID: string = route.params.policyID;
     const {reusablePoliciesConnectedTo: reusablePoliciesConnectedToQBD} = useReusablePoliciesConnectedTo(CONST.POLICY.CONNECTIONS.NAME.QBD, policyID);
@@ -49,7 +49,6 @@ function QuickbooksDesktopExistingConnectionsPage({route}: QuickbooksDesktopExis
                 policy={policy}
                 source={policy.avatarURL}
                 description={date ? translate('workspace.common.lastSyncDate', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.quickbooksDesktop, date) : translate('workspace.accounting.qbd')}
-                isDisabled={isExecuting}
                 onPress={singleExecution(() => {
                     copyExistingPolicyConnection(policy.id, policyID, CONST.POLICY.CONNECTIONS.NAME.QBD);
                     Navigation.dismissModal();

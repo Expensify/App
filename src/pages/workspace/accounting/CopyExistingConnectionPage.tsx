@@ -40,7 +40,7 @@ type CopyExistingConnectionPageProps = {
 function CopyExistingConnectionPage({policyID, connectionName, onCreateNewConnection, testID}: CopyExistingConnectionPageProps) {
     const {translate, datetimeToRelative} = useLocalize();
     const styles = useThemeStyles();
-    const {isExecuting, singleExecution} = useSingleExecution();
+    const {singleExecution} = useSingleExecution();
     const icons = useMemoizedLazyExpensifyIcons(['LinkCopy']);
     const {reusablePoliciesConnectedTo} = useReusablePoliciesConnectedTo(connectionName, policyID);
     const connectionDisplayName = CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[connectionName];
@@ -54,7 +54,6 @@ function CopyExistingConnectionPage({policyID, connectionName, onCreateNewConnec
                 policy={policy}
                 source={policy.avatarURL || getDefaultWorkspaceAvatar(policy.name)}
                 description={date ? translate('workspace.common.lastSyncDate', connectionDisplayName, date) : connectionDisplayName}
-                isDisabled={isExecuting}
                 onPress={singleExecution(() => {
                     copyExistingPolicyConnection(policy.id, policyID, connectionName);
                     Navigation.dismissModal();

@@ -19,17 +19,15 @@ type CopyExistingConnectionRowProps = PropsWithChildren<{
     source?: AvatarSource;
     description: string;
     onPress: () => void;
-    isDisabled: boolean;
 }>;
 
-function CopyExistingConnectionRow({policy, source, description, onPress, isDisabled, children}: CopyExistingConnectionRowProps) {
+function CopyExistingConnectionRow({policy, source, description, onPress, children}: CopyExistingConnectionRowProps) {
     const session = useSession();
 
     return (
         <MenuItem.Root
             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.COPY_EXISTING_CONNECTION}
             onPress={callIfAuthenticated(onPress, session)}
-            isDisabled={isDisabled}
         >
             <MenuItem.Row>
                 <MenuItem.Leading>

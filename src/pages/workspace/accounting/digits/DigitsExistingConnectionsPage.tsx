@@ -36,7 +36,7 @@ type DigitsExistingConnectionsPageProps = PlatformStackScreenProps<SettingsNavig
 function DigitsExistingConnectionsPage({route}: DigitsExistingConnectionsPageProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    const {isExecuting, singleExecution} = useSingleExecution();
+    const {singleExecution} = useSingleExecution();
     const startDigitsOAuth = useStartAccountingOAuth({getSetupLink: getDigitsSetupLink, getOAuthRoute: ROUTES.POLICY_ACCOUNTING_DIGITS_OAUTH.getRoute});
     const icons = useMemoizedLazyExpensifyIcons(['LinkCopy']);
     const policyID: string = route.params.policyID;
@@ -49,7 +49,6 @@ function DigitsExistingConnectionsPage({route}: DigitsExistingConnectionsPagePro
             source={policy.avatarURL || getDefaultWorkspaceAvatar(policy.name)}
             // Each Digits sign-in covers one company, which identifies the connection being copied.
             description={policy.connections?.digits?.data?.company?.name ?? translate('workspace.accounting.digits')}
-            isDisabled={isExecuting}
             onPress={singleExecution(() => {
                 copyExistingPolicyConnection(policy.id, policyID, CONST.POLICY.CONNECTIONS.NAME.DIGITS);
                 Navigation.dismissModal();

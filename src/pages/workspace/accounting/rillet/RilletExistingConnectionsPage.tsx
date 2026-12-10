@@ -29,7 +29,7 @@ type RilletExistingConnectionsPageProps = PlatformStackScreenProps<SettingsNavig
 function RilletExistingConnectionsPage({route}: RilletExistingConnectionsPageProps) {
     const {translate, datetimeToRelative} = useLocalize();
     const styles = useThemeStyles();
-    const {isExecuting, singleExecution} = useSingleExecution();
+    const {singleExecution} = useSingleExecution();
     const icons = useMemoizedLazyExpensifyIcons(['LinkCopy']);
     const policyID: string = route.params.policyID;
     const {reusablePoliciesConnectedTo: reusablePoliciesConnectedToRillet} = useReusablePoliciesConnectedTo(CONST.POLICY.CONNECTIONS.NAME.RILLET, policyID);
@@ -43,7 +43,6 @@ function RilletExistingConnectionsPage({route}: RilletExistingConnectionsPagePro
                 policy={policy}
                 source={policy.avatarURL}
                 description={date ? translate('workspace.common.lastSyncDate', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.rillet, date) : translate('workspace.accounting.rillet')}
-                isDisabled={isExecuting}
                 onPress={singleExecution(() => {
                     copyExistingPolicyConnection(policy.id, policyID, CONST.POLICY.CONNECTIONS.NAME.RILLET);
                     Navigation.dismissModal();

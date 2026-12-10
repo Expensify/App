@@ -35,7 +35,7 @@ function BusinessCentralPrerequisitesPage({route}: BusinessCentralPrerequisitesP
     const icons = useMemoizedLazyExpensifyIcons(['Task']);
     const illustrations = useMemoizedLazyIllustrations(['Computer']);
     const session = useSession();
-    const {isExecuting, singleExecution} = useSingleExecution();
+    const {singleExecution} = useSingleExecution();
     const policyID: string = route.params.policyID;
 
     return (
@@ -54,7 +54,6 @@ function BusinessCentralPrerequisitesPage({route}: BusinessCentralPrerequisitesP
                 <Text style={[styles.textHeadlineH1, styles.p5, styles.p6]}>{translate('workspace.businessCentral.prerequisitesTitle')}</Text>
                 <MenuItem.Root
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL.PREREQUISITES_FOLLOW_STEPS}
-                    isDisabled={isExecuting}
                     onPress={callIfAuthenticated(
                         singleExecution(() => openExternalLink(CONST.BUSINESS_CENTRAL_HELP_URL)),
                         session,

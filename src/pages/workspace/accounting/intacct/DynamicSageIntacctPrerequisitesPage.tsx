@@ -37,7 +37,7 @@ function DynamicSageIntacctPrerequisitesPage({route}: DynamicSageIntacctPrerequi
     const icons = useMemoizedLazyExpensifyIcons(['Download', 'Task']);
     const illustrations = useMemoizedLazyIllustrations(['Computer']);
     const session = useSession();
-    const {isExecuting, singleExecution} = useSingleExecution();
+    const {singleExecution} = useSingleExecution();
     const policyID: string = route.params.policyID;
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.SAGE_INTACCT_PREREQUISITES.path);
 
@@ -62,7 +62,6 @@ function DynamicSageIntacctPrerequisitesPage({route}: DynamicSageIntacctPrerequi
                 <Text style={[styles.textHeadlineH1, styles.p5, styles.p6]}>{translate('workspace.intacct.prerequisitesTitle')}</Text>
                 <MenuItem.Root
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.SAGE_INTACCT.PREREQUISITES_DOWNLOAD_PACKAGE}
-                    isDisabled={isExecuting}
                     onPress={callIfAuthenticated(
                         singleExecution(() => {
                             fileDownload(translate, CONST.EXPENSIFY_PACKAGE_FOR_SAGE_INTACCT, CONST.EXPENSIFY_PACKAGE_FOR_SAGE_INTACCT_FILE_NAME, '', true);
@@ -84,7 +83,6 @@ function DynamicSageIntacctPrerequisitesPage({route}: DynamicSageIntacctPrerequi
                 </MenuItem.Root>
                 <MenuItem.Root
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.SAGE_INTACCT.PREREQUISITES_FOLLOW_STEPS}
-                    isDisabled={isExecuting}
                     onPress={callIfAuthenticated(
                         singleExecution(() => openExternalLink(CONST.HOW_TO_CONNECT_TO_SAGE_INTACCT)),
                         session,

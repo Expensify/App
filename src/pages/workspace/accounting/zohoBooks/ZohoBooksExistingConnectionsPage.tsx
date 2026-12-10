@@ -31,7 +31,7 @@ type ZohoBooksExistingConnectionsPageProps = PlatformStackScreenProps<SettingsNa
 function ZohoBooksExistingConnectionsPage({route}: ZohoBooksExistingConnectionsPageProps) {
     const {translate, datetimeToRelative} = useLocalize();
     const styles = useThemeStyles();
-    const {isExecuting, singleExecution} = useSingleExecution();
+    const {singleExecution} = useSingleExecution();
     const icons = useMemoizedLazyExpensifyIcons(['LinkCopy']);
     const policyID: string = route.params.policyID;
     const {reusablePoliciesConnectedTo: reusablePoliciesConnectedToZohoBooks} = useReusablePoliciesConnectedTo(CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS, policyID);
@@ -46,7 +46,6 @@ function ZohoBooksExistingConnectionsPage({route}: ZohoBooksExistingConnectionsP
                 policy={policy}
                 source={policy.avatarURL || getDefaultWorkspaceAvatar(policy.name)}
                 description={date ? translate('workspace.common.lastSyncDate', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.zohoBooks, date) : translate('workspace.accounting.zohoBooks')}
-                isDisabled={isExecuting}
                 onPress={singleExecution(() => {
                     copyExistingPolicyConnection(policy.id, policyID, CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS);
                     Navigation.dismissModal();
