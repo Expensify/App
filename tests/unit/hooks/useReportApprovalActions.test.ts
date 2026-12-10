@@ -203,6 +203,13 @@ describe('useLifecycleActions', () => {
     });
 });
 
+/** Picks an option on the hold menu, then runs the chosen action, as the hold menu does once it has hidden */
+async function chooseAndRun(holdMenuSubmit: ReturnType<typeof useHoldMenuSubmit>, full: boolean) {
+    const runChosenAction = await holdMenuSubmit.onSubmit(full);
+    runChosenAction();
+    await waitForBatchedUpdates();
+}
+
 describe('useHoldMenuSubmit', () => {
     describe.each([false, true])('full=%s', (full) => {
         it.each([ModalActions.CLOSE, ModalActions.CONFIRM])('gates approval and its completion callback on %s', async (action) => {
@@ -210,15 +217,11 @@ describe('useHoldMenuSubmit', () => {
             const {promise: modalAnswer, resolve: answerModal} = Promise.withResolvers<{action: typeof action}>();
             mockShowConfirmModal.mockReturnValue(modalAnswer);
             const onConfirm = jest.fn();
-            const onClose = jest.fn();
-            const {result} = renderHook(() => useHoldMenuSubmit({moneyRequestReport: report, chatReport: undefined, requestType: CONST.IOU.REPORT_ACTION_TYPE.APPROVE, onClose, onConfirm}));
+            const {result} = renderHook(() => useHoldMenuSubmit({moneyRequestReport: report, chatReport: undefined, requestType: CONST.IOU.REPORT_ACTION_TYPE.APPROVE, onConfirm}));
             await act(waitForBatchedUpdates);
 
-            // When the user chooses the scope, the hold menu closes but approval must wait for the warning
-            await act(async () => {
-                await result.current.onSubmit(full);
-            });
-            expect(onClose).toHaveBeenCalledTimes(1);
+            // When the user chooses the scope and the hold menu has hidden, approval must still wait for the warning
+            await act(async () => chooseAndRun(result.current, full));
             expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
             expect(mockedApproveMoneyRequest).not.toHaveBeenCalled();
             expect(onConfirm).not.toHaveBeenCalled();
@@ -244,11 +247,11 @@ describe('useHoldMenuSubmit', () => {
             // Given a report whose only warning belongs to a held expense
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${unheldTransaction.transactionID}`, []);
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${heldTransaction.transactionID}`, [violation]);
-            const {result} = renderHook(() => useHoldMenuSubmit({moneyRequestReport: report, chatReport: undefined, requestType: CONST.IOU.REPORT_ACTION_TYPE.APPROVE, onClose: jest.fn()}));
+            const {result} = renderHook(() => useHoldMenuSubmit({moneyRequestReport: report, chatReport: undefined, requestType: CONST.IOU.REPORT_ACTION_TYPE.APPROVE}));
             await act(waitForBatchedUpdates);
 
             // When approval is requested, held warnings must not block approval of only the unheld expenses
-            await act(async () => result.current.onSubmit(full));
+            await act(async () => chooseAndRun(result.current, full));
 
             // Then full approval still warns, while partial approval proceeds without a warning and forwards its scope
             expect(mockShowConfirmModal).toHaveBeenCalledTimes(full ? 1 : 0);
@@ -270,13 +273,11 @@ describe('useHoldMenuSubmit', () => {
             [ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED]: STORED_AMOUNT_OWED,
             [STORED_USER_BILLING_GRACE_PERIOD_END_KEY]: STORED_USER_BILLING_GRACE_PERIOD_END,
         });
-        const {result} = renderHook(() => useHoldMenuSubmit({moneyRequestReport: report, chatReport: undefined, requestType: CONST.IOU.REPORT_ACTION_TYPE.APPROVE, onClose: jest.fn()}));
+        const {result} = renderHook(() => useHoldMenuSubmit({moneyRequestReport: report, chatReport: undefined, requestType: CONST.IOU.REPORT_ACTION_TYPE.APPROVE}));
         await act(waitForBatchedUpdates);
 
         // When the user approves only the expenses that aren't on hold
-        await act(async () => {
-            await result.current.onSubmit(false);
-        });
+        await act(async () => chooseAndRun(result.current, false));
 
         // Then the stored delegate email, billing data, intent and rules still reach the approval
         expect(mockedApproveMoneyRequest).toHaveBeenCalledWith(

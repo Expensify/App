@@ -2,17 +2,15 @@ import DecisionModal from '@components/DecisionModal';
 import type {PaymentMethod} from '@components/KYCWall/types';
 
 import useHoldMenuSubmit from '@hooks/useHoldMenuSubmit';
-import type {ActionHandledType} from '@hooks/useHoldMenuSubmit';
+import type {ActionHandledType, RunPayOrApprove} from '@hooks/useHoldMenuSubmit';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
-import {waitForMenuToHide} from '@libs/actions/Modal';
-
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 
-import React, {useRef, useState} from 'react';
+import React, {useState} from 'react';
 
 import type {ModalProps} from './ModalContext';
 
@@ -47,6 +45,8 @@ function HoldMenuModalWrapper({
     onConfirm,
 }: HoldMenuModalWrapperProps) {
     const [isVisible, setIsVisible] = useState(true);
+    // The choice runs once this modal has hidden, so a modal it opens, like the Wise quote, doesn't stack on top of it
+    const [chosenAction, setChosenAction] = useState<Promise<RunPayOrApprove>>();
     const {translate} = useLocalize();
     // We need to use isSmallScreenWidth instead of shouldUseNarrowLayout to apply the correct modal type
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
@@ -62,21 +62,13 @@ function HoldMenuModalWrapper({
         paymentType,
         paymentMethod,
         methodID,
-        // The choice runs once this modal has hidden, so a modal it opens, like the Wise quote, doesn't stack on top of it
-        onClose: waitForMenuToHide,
         onConfirm,
     });
 
-    // Set at the press, because a second press can come before React re-renders with isVisible false
-    const hasChosenRef = useRef(false);
-
     const choose = (full: boolean) => {
-        // A press while the modal is already hiding would run the choice a second time
-        if (!isVisible || hasChosenRef.current) {
-            return;
-        }
-        hasChosenRef.current = true;
-        onSubmit(full);
+        // Read Onyx before the modal hides, because on web its hide callback runs inside an effect, where Onyx reads aren't allowed
+        setChosenAction(onSubmit(full));
+        setIsVisible(false);
     };
 
     let approvalPrompt: string;
@@ -104,6 +96,7 @@ function HoldMenuModalWrapper({
                     return;
                 }
                 closeModal({action: 'CLOSE'});
+                chosenAction?.then((runChosenAction) => runChosenAction());
             }}
         />
     );

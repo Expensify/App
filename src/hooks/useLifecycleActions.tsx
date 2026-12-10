@@ -74,7 +74,7 @@ type UseLifecycleActionsParams = {
 
 type UseLifecycleActionsResult = {
     actions: Record<string, SecondaryActionEntry>;
-    /** Pass menuHidden when a menu runs the action at the press. The action reads Onyx right away and waits for menuHidden before it opens a modal or acts */
+    /** A menu that runs the action at the press passes menuHidden, which the action waits on after reading Onyx */
     confirmApproval: (skipAnimation?: boolean, menuHidden?: Promise<void>) => void;
     handleSubmitReport: (skipAnimation?: boolean, menuHidden?: Promise<void>) => Promise<void>;
     /** Unapproves the report after any export warning is confirmed, clearing the expense selection when it proceeds if shouldClearSelection is true */

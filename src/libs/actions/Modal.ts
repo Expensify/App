@@ -63,8 +63,8 @@ function close(onModalCloseCallback?: () => void | Promise<void>, isNavigating =
 }
 
 /**
- * Closes the topmost modal, such as the menu an option was just picked from, and settles once it has hidden.
- * Only the menu should call it. With no menu open, it closes whatever modal is on top instead
+ * Closes the menu an option was just picked from, and resolves once it has hidden.
+ * It closes whatever modal is on top, so only call it from that menu
  */
 function waitForMenuToHide(): Promise<void> {
     return new Promise((resolve) => {

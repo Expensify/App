@@ -21,7 +21,7 @@ import useHoldSubmitterEducationalModal from './useHoldSubmitterEducationalModal
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 
-/** Onyx data the hold follow-up needs. Hold reads it at the press and passes it in, so dismissing an explanation doesn't read Onyx from the modal's hide */
+/** Onyx data for the hold that runs once the explanation is dismissed. It's read at the press, because the modal's hide callback can't read Onyx */
 type HoldFollowUpData = Pick<Parameters<typeof changeMoneyRequestHoldStatus>[0], 'isTrackIntentUser' | 'rules'> & {
     shouldFailAllRequests: boolean;
 };

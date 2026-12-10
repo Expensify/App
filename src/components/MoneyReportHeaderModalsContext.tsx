@@ -22,7 +22,7 @@ type MoneyReportHeaderModalsContextValue = {
     /** Resolves once the PDF download modal has finished hiding, with `CLOSE` if it was dismissed while the PDF was still generating */
     openPDFDownload: () => Promise<ModalStateChangePayload | undefined>;
     openHoldEducational: (holdFollowUpData: HoldFollowUpData) => void;
-    /** Hold passes the data it read at the press, which puts the expense on hold once the explanation is dismissed */
+    /** Only HOLD passes holdFollowUpData */
     openRejectModal: (action: RejectModalAction, holdFollowUpData?: HoldFollowUpData) => void;
     showOfflineModal: () => void;
     showDownloadErrorModal: () => void;

@@ -62,7 +62,7 @@ type PopoverMenuItem = MenuItemProps &
         /** Badge text to be shown near the right end. */
         badgeText?: string;
 
-        /** Gets menuHidden when shouldPassMenuHidden is set. It settles once the menu has hidden, so the item can read Onyx at the press and open nothing on top of the menu */
+        /** Gets menuHidden when shouldPassMenuHidden is set */
         onSelected?: (menuHidden?: Promise<void>) => void | Promise<void>;
         subMenuItems?: PopoverMenuItem[];
 
@@ -80,7 +80,7 @@ type PopoverMenuItem = MenuItemProps &
          */
         shouldCallAfterModalHide?: boolean;
 
-        /** Whether onSelected runs at the press and gets menuHidden, a promise that closes the menu and settles once it has hidden */
+        /** Whether onSelected runs at the press and gets menuHidden, which resolves once the menu has closed */
         shouldPassMenuHidden?: boolean;
 
         shouldCloseAllModals?: boolean;
@@ -575,7 +575,6 @@ function BasePopoverMenu({
             const shouldSuppressFocusRestore = prepareForSelection(selectedItem);
             onItemSelected?.(selectedItem, index, event);
             if (selectedItem.shouldPassMenuHidden) {
-                // The item runs at the press and waits on this promise before opening anything
                 selectedItem.onSelected?.(waitForMenuToHide());
             } else if (selectedItem.shouldCallAfterModalHide && (!isSafari() || shouldAvoidSafariException)) {
                 const onModalClose = () => selectedItem.onSelected?.();

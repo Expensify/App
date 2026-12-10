@@ -90,7 +90,7 @@ type ApprovalDropdownOptionProps = {
     moneyRequestReport: OnyxEntry<Report>;
     onPartialApprove: (menuHidden?: Promise<void>) => void | Promise<void>;
     onFullApprove: (menuHidden?: Promise<void>) => void | Promise<void>;
-    /** Set it when onPartialApprove and onFullApprove read Onyx. They then run at the press and wait on the menuHidden they get */
+    /** Set it when onPartialApprove and onFullApprove read Onyx, so they run at the press and get menuHidden */
     shouldPassMenuHidden?: boolean;
     translate: LocaleContextProps['translate'];
     illustrations: Record<'ThumbsUp' | 'DocumentCheck', IconAsset>;

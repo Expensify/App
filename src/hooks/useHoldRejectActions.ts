@@ -93,7 +93,6 @@ function useHoldRejectActions({reportID, onHoldEducationalOpen, onRejectModalOpe
                     return;
                 }
 
-                // The explanation modals put the expense on hold once dismissed, so they get what was read here instead of reading Onyx from their hide
                 const holdFollowUpData: HoldFollowUpData = {
                     isTrackIntentUser: isTrackIntentUserSelector(introSelected),
                     rules,
