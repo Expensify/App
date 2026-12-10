@@ -4694,7 +4694,7 @@ describe('ReportUtils', () => {
             });
 
             // Then it waits for the vendor without a name, instead of naming the owner or leaving a blank name
-            expect(message).toBe(translateLocal('iou.waitingOnUnknownVendorBankAccount'));
+            expect(message).toBe(translateLocal('iou.waitingOnVendorBankAccount'));
             expect(message).not.toContain('Bill Owner');
         });
     });

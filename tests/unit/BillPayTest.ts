@@ -333,6 +333,21 @@ describe('Bill Pay', () => {
         expect(canPayBill(approvedBill, memberPolicy, 'member@example.com')).toBe(false);
     });
 
+    it('follows the payer saved on the bank account when the payer moves from one member to another', () => {
+        // Given a policy whose payer moved to another non admin member. The bank account has the new payer, while policy.reimburser keeps the old one until Search loads.
+        const movedPayerPolicy: Policy = {
+            ...policy,
+            role: CONST.POLICY.ROLE.USER,
+            reimburser: 'old.payer@example.com',
+            achAccount: createMock<NonNullable<Policy['achAccount']>>({bankAccountID: 1, reimburser: 'new.payer@example.com'}),
+        };
+
+        // When each member checks whether they can pay the bill
+        // Then only the new payer can
+        expect(canPayBill(approvedBill, movedPayerPolicy, 'new.payer@example.com')).toBe(true);
+        expect(canPayBill(approvedBill, movedPayerPolicy, 'old.payer@example.com')).toBe(false);
+    });
+
     it.each([CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO, CONST.POLICY.DEPRECATED_REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO])(
         'hides Pay on a bill when the policy disables payments with %s',
         (reimbursementChoice) => {
@@ -482,6 +497,36 @@ describe('Bill Pay', () => {
         // Then Cancel payment follows Auth canCancelReimbursement directly
         expect(getMemberActions({...waitingBill, canCancelReimbursement: true})).toContain(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT);
         expect(getMemberActions({...waitingBill, canCancelReimbursement: false})).not.toContain(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT);
+    });
+
+    it('hides Cancel payment on a bill marked as paid when its policy turns payments off', () => {
+        // Given a bill marked as paid, on a policy that turned payments off afterward
+        const paidBill: Report = {...bill, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED};
+        const paymentsOffPolicy: Policy = {...policy, reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO};
+        const getActions = (currentPolicy: Policy) =>
+            getSecondaryReportActions({
+                currentUserLogin: email,
+                currentUserAccountID: accountID,
+                submitterLogin: email,
+                managerLogin: undefined,
+                report: paidBill,
+                chatReport: undefined,
+                reportTransactions: [createTransaction(paidBill)],
+                originalTransaction: undefined,
+                violations: {},
+                bankAccountList: {},
+                policy: currentPolicy,
+                reportActions: [createIOUAction(paidBill)],
+                policies: {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: currentPolicy},
+                policyApprovalRules: undefined,
+                rules: undefined,
+                cardList: undefined,
+            });
+
+        // When the payer opens the More menu, with payments on and off
+        // Then they can cancel the payment only while payments are on, because Auth rejects the cancellation otherwise
+        expect(getActions(policy)).toContain(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT);
+        expect(getActions(paymentsOffPolicy)).not.toContain(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT);
     });
 
     it('hides Reject on a submitted bill', () => {

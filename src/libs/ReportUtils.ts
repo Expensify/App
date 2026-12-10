@@ -144,7 +144,7 @@ import Parser from './Parser';
 import {getParsedMessageWithShortMentions} from './ParsingUtils';
 import {getAllPersonalDetailLogins, getAllPersonalDetails, getPersonalDetail} from './PersonalDetailsStore';
 import {buildPersonalDetailsUpdate, getAccountIDsByLogins, getLoginByAccountID, getPersonalDetailByEmail, temporaryGetDisplayNameOrDefault} from './PersonalDetailsUtils';
-import {getPolicyReimburserAccountID} from './PolicyPaymentUtils';
+import {getPolicyReimburserAccountID, getPolicyReimburserEmail} from './PolicyPaymentUtils';
 import {
     arePaymentsEnabled,
     canMemberRead as canMemberReadPolicyUtils,
@@ -3583,7 +3583,7 @@ function canApproveBill(
 
 /** As in Auth's PayMoneyRequest, the policy's reimburser and the policy's admins and payments admins pay the bill. */
 function isBillPayer(policy: OnyxInputOrEntry<Policy>, currentUserLogin: string): boolean {
-    const reimburser = policy?.reimburser ?? policy?.achAccount?.reimburser;
+    const reimburser = getPolicyReimburserEmail(policy);
     return (!!reimburser && reimburser === currentUserLogin) || policy?.role === CONST.POLICY.ROLE.ADMIN || policy?.role === CONST.POLICY.ROLE.PAYMENTS_ADMIN;
 }
 
@@ -5251,7 +5251,7 @@ function getReimbursementQueuedMessageKey(
 /** Returns the message for a queued payment, naming the payee who must add a bank account when the payee is known. */
 function getReimbursementQueuedMessage(translate: LocalizedTranslate, report: OnyxEntry<Report>, paymentType: string | undefined, payeeDisplayName: string): string {
     if (isBillReport(report) && !getQueuedPaymentPayeeAccountID(report)) {
-        return translate('iou.waitingOnUnknownVendorBankAccount');
+        return translate('iou.waitingOnVendorBankAccount');
     }
     return translate(getReimbursementQueuedMessageKey(report, paymentType), payeeDisplayName);
 }

@@ -41,7 +41,6 @@ const translations: TranslationDeepObject<typeof en> = {
         billSubmitted: ({receiver}) => `ha inviato questa fattura a ${receiver}`,
         invoiceCreated: ({sender}) => `ha creato questa fattura per conto di ${sender}`,
         invoiceSubmitted: ({receiver}) => `ha inviato questa fattura a ${receiver}`,
-        markAsPaid: 'Segna come pagata',
         paymentFailed: 'Non è stato possibile pagare questa fattura. Riprova.',
     },
     common: {
@@ -1876,8 +1875,10 @@ const translations: TranslationDeepObject<typeof en> = {
         forwarded: (memo?: string) => `approvato${memo ? `, con nota: ${memo}` : ''}`,
         rejectedThisReport: 'rifiutato',
         waitingOnBankAccount: (submitterDisplayName: string) => `ha avviato il pagamento, ma sta aspettando che ${submitterDisplayName} aggiunga un conto bancario personale.`,
-        waitingOnVendorBankAccount: (vendorDisplayName: string) => `ha avviato il pagamento, ma sta aspettando che ${vendorDisplayName} aggiunga un conto bancario.`,
-        waitingOnUnknownVendorBankAccount: 'ha avviato il pagamento, ma sta aspettando che il fornitore aggiunga un conto bancario.',
+        waitingOnVendorBankAccount: (vendorDisplayName?: string) =>
+            vendorDisplayName
+                ? `ha avviato il pagamento, ma sta aspettando che ${vendorDisplayName} aggiunga un conto bancario.`
+                : 'ha avviato il pagamento, ma sta aspettando che il fornitore aggiunga un conto bancario.',
         adminCanceledRequest: 'ha annullato il pagamento',
         canceledRequest: (amount: string, submitterDisplayName: string) =>
             `ha annullato il pagamento di ${amount}, perché ${submitterDisplayName} non ha abilitato il proprio Expensify Wallet entro 30 giorni`,

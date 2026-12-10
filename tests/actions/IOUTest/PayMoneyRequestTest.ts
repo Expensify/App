@@ -2565,6 +2565,67 @@ describe('actions/IOU/PayMoneyRequest', () => {
             }
         });
 
+        it('leaves the workspace chat of an older bill alone when canceling its payment', () => {
+            // Given a paid bill that still has a workspace chat showing another expense report
+            const policy: Policy = {...createRandomPolicy(103), approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC};
+            const chatReport: Report = {...createRandomReport(104, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT), policyID: policy.id, iouReportID: 'currentExpenseReport'};
+            const paidBill = createMock<Report>({
+                ...createRandomReport(103, undefined),
+                type: CONST.REPORT.TYPE.BILL,
+                policyID: policy.id,
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+                total: -amount,
+                nonReimbursableTotal: 0,
+            });
+            const writeSpy = jest.spyOn(APIActions, 'write').mockImplementation(jest.fn());
+            try {
+                // When the payer cancels the payment
+                cancelPayment(paidBill, chatReport, policy, false, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, false, false, undefined);
+
+                // Then the request and its Onyx data skip the chat, so the chat keeps its current expense report
+                const [, parameters, onyxData] = getRequiredWriteCall(writeSpy.mock.calls, 0);
+                expect(parameters).not.toHaveProperty('chatReportID');
+                const chatKey = `${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`;
+                expect(() => getRequiredOnyxUpdate(onyxData, 'optimisticData', chatKey, Onyx.METHOD.MERGE)).toThrow();
+                expect(() => getRequiredOnyxUpdate(onyxData, 'failureData', chatKey, Onyx.METHOD.MERGE)).toThrow();
+            } finally {
+                writeSpy.mockRestore();
+            }
+        });
+
+        it.each([
+            ['a bill with a payment in flight', CONST.REPORT.TYPE.BILL, CONST.REPORT.STATE_NUM.BILLING, true],
+            ['a bill marked as paid', CONST.REPORT.TYPE.BILL, CONST.REPORT.STATE_NUM.APPROVED, false],
+            ['an expense report', CONST.REPORT.TYPE.EXPENSE, CONST.REPORT.STATE_NUM.APPROVED, false],
+        ] as const)('replaces the optimistic cancellation action of %s only when Auth saves its own', (_, type, stateNum, shouldRemoveAction) => {
+            // Given a paid report. Auth saves a payment in flight on the vendor's invoice, and adds a separate cancellation action to the bill.
+            const policy: Policy = {...createRandomPolicy(105), approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC};
+            const paidReport = createMock<Report>({
+                ...createRandomReport(105, undefined),
+                type,
+                policyID: policy.id,
+                stateNum,
+                statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+                total: -amount,
+                nonReimbursableTotal: 0,
+            });
+            const writeSpy = jest.spyOn(APIActions, 'write').mockImplementation(jest.fn());
+            try {
+                // When the payer cancels the payment
+                cancelPayment(paidReport, undefined, policy, false, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, false, false, undefined);
+
+                // Then the optimistic action is removed once the request succeeds, so the bill doesn't show the cancellation twice
+                const [, parameters, onyxData] = getRequiredWriteCall(writeSpy.mock.calls, 0);
+                const actionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${paidReport.reportID}`;
+                const successActions = getRequiredOnyxUpdate(onyxData, 'successData', actionsKey, Onyx.METHOD.MERGE, true).value;
+                const optimisticActionID = String(parameters.reportActionID);
+                expect(successActions[optimisticActionID]).toEqual(shouldRemoveAction ? null : {pendingAction: null});
+            } finally {
+                writeSpy.mockRestore();
+            }
+        });
+
         it.each([
             ['a bill', CONST.REPORT.TYPE.BILL, CONST.POLICY.APPROVAL_MODE.OPTIONAL, CONST.REPORT.STATE_NUM.SUBMITTED, CONST.REPORT.STATUS_NUM.CLOSED],
             ['a bill', CONST.REPORT.TYPE.BILL, CONST.POLICY.APPROVAL_MODE.BASIC, CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.APPROVED],

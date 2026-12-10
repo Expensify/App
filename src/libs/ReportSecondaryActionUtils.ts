@@ -591,7 +591,8 @@ function isCancelPaymentAction(
     // Mirror the pay gate for payments marked as paid elsewhere. Submit workspaces have payments turned off, so Auth only lets
     // the submitter undo their own confirmation there, which canSubmitterUndoPaymentReceived already covers. isPayer would
     // otherwise count the report's approver as a payer, because Submit isn't a paid group policy.
-    const canCancelPayment = !isSubmitPolicy(policy) && (isPayer || canAdminPayReport(policy, currentUserEmail));
+    // Auth also rejects canceling a bill marked as paid after its policy turns payments off, so only bills need the extra payments check.
+    const canCancelPayment = !isSubmitPolicy(policy) && (isPayer || canAdminPayReport(policy, currentUserEmail)) && (!isBillReport(report) || arePaymentsEnabledUtils(policy));
 
     if (!canCancelPayment) {
         return false;

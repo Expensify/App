@@ -131,7 +131,7 @@ function BillPaymentButton({report, isDisabled = false}: BillPaymentButtonProps)
     };
 
     const markAsPaidOption: DropdownOption<string> = {
-        text: translate('billPay.markAsPaid'),
+        text: translate('iou.payElsewhere', ''),
         value: CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
         icon: icons.CheckCircle,
         sentryLabel: CONST.SENTRY_LABEL.BILL_PAYMENT_BUTTON.PAYMENT_MENU.MARK_AS_PAID,
