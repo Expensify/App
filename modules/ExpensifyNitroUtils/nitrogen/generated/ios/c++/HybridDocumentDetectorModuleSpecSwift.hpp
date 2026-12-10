@@ -114,8 +114,8 @@ namespace margelo::nitro::utils {
         std::rethrow_exception(__result.error());
       }
     }
-    inline std::shared_ptr<Promise<std::optional<DetectedDocument>>> detectInImage(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image) override {
-      auto __result = _swiftPart.detectInImage(image);
+    inline std::shared_ptr<Promise<std::optional<DetectedDocument>>> detectInImage(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image, const std::optional<std::vector<DocumentCorner>>& outline) override {
+      auto __result = _swiftPart.detectInImage(image, outline);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
       }
@@ -124,6 +124,22 @@ namespace margelo::nitro::utils {
     }
     inline std::shared_ptr<Promise<std::shared_ptr<margelo::nitro::image::HybridImageSpec>>> warpImage(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image, const std::vector<DocumentCorner>& quad, double maxLongSide) override {
       auto __result = _swiftPart.warpImage(image, quad, std::forward<decltype(maxLongSide)>(maxLongSide));
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+      auto __value = std::move(__result.value());
+      return __value;
+    }
+    inline std::shared_ptr<Promise<std::shared_ptr<margelo::nitro::image::HybridImageSpec>>> evenLighting(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image) override {
+      auto __result = _swiftPart.evenLighting(image);
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+      auto __value = std::move(__result.value());
+      return __value;
+    }
+    inline std::shared_ptr<Promise<std::shared_ptr<margelo::nitro::image::HybridImageSpec>>> enhanceTones(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image) override {
+      auto __result = _swiftPart.enhanceTones(image);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
       }
