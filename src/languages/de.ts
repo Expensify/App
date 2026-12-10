@@ -530,8 +530,6 @@ const translations: TranslationDeepObject<typeof en> = {
         vacationDelegate: 'Urlaubsvertretung',
         expensifyLogo: 'Expensify-Logo',
         concierge: {
-            greeting: 'Hallo, wie kann ich helfen?',
-            showHistory: 'Verlauf anzeigen',
             subtitle: 'Dein persönlicher KI-Assistent',
             welcomeDescription: 'Concierge kann Fragen beantworten, Ausgaben aktualisieren und mehr.',
             viewChatHistory: 'Chatverlauf anzeigen',
@@ -597,6 +595,8 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Betrag',
         submitter: 'Einreicher',
         clearField: (fieldName: string) => `${fieldName} löschen`,
+        merchants: 'Händler',
+        spenders: 'Ausgebende Personen',
         previousExpense: 'Vorherige Ausgabe',
         nextExpense: 'Nächste Ausgabe',
         previousReport: 'Vorheriger Bericht',
@@ -1364,27 +1364,22 @@ const translations: TranslationDeepObject<typeof en> = {
         share: 'Anteil',
         averageDays: 'Durchschnittliche Tage',
         summary: {
-            title: 'Zusammenfassung',
-            over: (percentage: string) => `${percentage} darüber`,
-            under: (percentage: string) => `${percentage} darunter`,
-            versusMerchantAverage: (amount: string) => `${amount} vs. dem Durchschnitt dieses Händlers`,
-            versusMemberAverage: (amount: string) => `${amount} vs. dem Durchschnitt dieses Mitglieds`,
-            versusCategoryAverage: (amount: string) => `${amount} im Vergleich zum Durchschnitt dieser Kategorie`,
-            versusAverageDay: (amount: string) => `${amount} vs durchschnittlicher Tag`,
-            versusAverageWeek: (amount: string) => `${amount} vs durchschnittliche Woche`,
-            versusAverageMonth: (amount: string) => `${amount} im Vergleich zum durchschnittlichen Monat`,
-            versusAverageQuarter: (amount: string) => `${amount} vs durchschnittliches Quartal`,
-            moreHistoryNeeded: 'Mehr Verlauf erforderlich:',
-            daysOfHistoryNeeded: (count: number) => `Der Durchschnittsvergleich wird nach ${count} vollständigen Tagen Verlauf angezeigt`,
-            weeksOfHistoryNeeded: (count: number) => `Der Durchschnittsvergleich wird nach ${count} vollständigen Wochen Verlauf angezeigt`,
-            monthsOfHistoryNeeded: (count: number) => `Der Durchschnittsvergleich wird nach ${count} vollständigen Monaten Verlauf angezeigt`,
-            quartersOfHistoryNeeded: (count: number) => `Der Durchschnittsvergleich wird angezeigt, nachdem ${count} vollständige Quartale Verlauf vorhanden sind`,
-            periodSpend: (period: string) => `Ausgaben in ${period}`,
-            dayAverage: (count: number) => `${count}-Tage-Durchschnitt`,
-            weekAverage: (count: number) => `${count}-Wochen-Durchschnitt`,
-            monthAverage: (count: number) => `${count}-Monatsdurchschnitt`,
-            quarterAverage: (count: number) => `Durchschnitt der letzten ${count} Quartale`,
-            shareOfTotal: 'Anteil am Gesamtbetrag',
+            shareOfDay: (percentage: string) => `${percentage} der Tagesausgaben`,
+            shareOfWeek: (percentage: string) => `${percentage} der Wochenausgaben`,
+            shareOfMonth: (percentage: string) => `${percentage} der Monatsausgaben`,
+            shareOfQuarter: (percentage: string) => `${percentage} der Quartalsausgaben`,
+            shareOfYear: (percentage: string) => `${percentage} der Jahresausgaben`,
+            averageDay: 'Durchschnittstag',
+            averageWeek: 'Durchschnittswoche',
+            averageMonth: 'Durchschnittsmonat',
+            averageQuarter: 'Durchschnittsquartal',
+            inLine: 'Im Rahmen',
+            withAverage: 'des Durchschnitts',
+            aboveAverage: 'über dem Durchschnitt',
+            belowAverage: 'unter dem Durchschnitt',
+            farAbove: 'Weit über',
+            farBelow: 'Weit unter',
+            average: 'dem Durchschnitt',
         },
         generatingAIInsights: 'KI-Einblicke werden erzeugt ...',
         generatingAIInsightsSubtitle: 'Das sollte nicht länger als eine Minute dauern',
@@ -1409,6 +1404,8 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Markierte Ausgaben',
         noFlaggedExpensesInRange: 'Keine markierten Ausgaben in diesem Zeitraum',
+        biggestChanges: 'Größte Änderungen',
+        noSpenderData: 'Keine Daten zu ausgebenden Personen für diesen Zeitraum.',
         chartEmptyState: {
             noExpenses: 'Keine Ausgaben',
             noTaggedExpenses: 'Keine getaggten Ausgaben',
@@ -2645,6 +2642,7 @@ const translations: TranslationDeepObject<typeof en> = {
             validateSecondaryLogin: 'Falscher oder ungültiger Sicherheitscode. Bitte versuchen Sie es erneut oder fordern Sie einen neuen Code an.',
             deleteContactMethod: 'Kontaktmethode konnte nicht gelöscht werden. Bitte wende dich für Hilfe an Concierge.',
             setDefaultContactMethod: 'Fehler beim Festlegen einer neuen Standardkontaktmethode. Bitte wende dich für Hilfe an Concierge.',
+            setAlertContactMethod: 'Fehler beim Aktualisieren der Kontaktmethode. Bitte versuche es erneut.',
             addContactMethod: 'Diese Kontaktmethode konnte nicht hinzugefügt werden. Bitte wende dich für Hilfe an Concierge.',
             enteredMethodIsAlreadySubmitted: 'Diese Kontaktmethode existiert bereits',
             passwordRequired: 'Passwort erforderlich.',
@@ -2652,6 +2650,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: 'Ungültige Kontaktmethode',
         },
         newContactMethod: 'Neue Kontaktmethode',
+        yourContactMethods: 'Deine Kontaktmethoden',
+        alerts: 'Warnungen',
+        usedForNotifications: 'Für Benachrichtigungen verwendet',
+        usedForAlerts: `Für <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">zeitkritische Warnungen</a> verwendet`,
+        usedForNotificationsAndAlerts: `Für Benachrichtigungen und <a href="${CONST.HELP_DOC_LINKS.ALERT_CONTACT_METHOD}">zeitkritische Warnungen</a> verwendet`,
+        useForAlerts: 'Für Warnungen verwenden',
         goBackContactMethods: 'Zurück zu den Kontaktmethoden',
         integrationServerLogin: {
             title: 'Integrationen',
@@ -4175,6 +4179,10 @@ ${amount} für ${merchant} – ${date}`,
             incorrectSecurityCode: 'Falscher oder ungültiger Sicherheitscode. Bitte versuchen Sie es erneut oder fordern Sie einen neuen Code an.',
             pleaseFillTwoFactorAuth: 'Bitte gib deinen Zwei-Faktor-Authentifizierungscode ein',
         },
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: 'Fordern Sie in 1 Sekunde einen neuen Code an',
+            other: `Fordern Sie in ${count} Sekunden einen neuen Code an`,
+        }),
     },
     passwordForm: {
         pleaseFillOutAllFields: 'Bitte füllen Sie alle Felder aus',
@@ -4757,6 +4765,9 @@ ${amount} für ${merchant} – ${date}`,
             willClearOn: (date: string) => `Die Urlaubsvertretung wird am ${date} entfernt`,
             until: (date: string) => `Bis ${date}`,
             removeDelegate: 'Urlaubsvertretung entfernen',
+            unsupportedTimezone: 'Ein Löschdatum kann nicht festgelegt werden, weil die Zeitzone im Profil nicht erkannt wird. Aktualisiere die Zeitzone im Profil und versuche es erneut.',
+            unsupportedMemberTimezone:
+                'Ein Löschdatum kann nicht festgelegt werden, weil die Zeitzone im Profil dieses Mitglieds nicht erkannt wird. Bitte das Mitglied, die Zeitzone in seinem Profil zu aktualisieren, oder entferne das Löschdatum.',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}, abgeschlossen`,
@@ -4845,9 +4856,11 @@ ${amount} für ${merchant} – ${date}`,
             deletePaymentBankAccount:
                 'Dieses Bankkonto kann nicht gelöscht werden, da es für Zahlungen mit der Expensify Karte verwendet wird. Wenn Sie dieses Konto trotzdem löschen möchten, wenden Sie sich bitte an Concierge.',
             sameDepositAndWithdrawalAccount: 'Die Einzahlungs- und Auszahlungskonten sind identisch.',
+            bsbNumber: 'Bitte geben Sie eine gültige BSB ein, z. B. 123-456',
         },
         unlockAlreadyRequestedTitle: 'Anfrage bereits eingereicht',
         unlockAlreadyRequestedDescription: 'Ihre Anfrage zur Entsperrung dieses Bankkontos wurde bereits gesendet. Concierge meldet sich bei Ihnen, falls noch etwas benötigt wird.',
+        bsbNumber: 'BSB',
     },
     listField: {
         editItem: ({name}: {name: string}) => `${name} bearbeiten`,
@@ -4914,6 +4927,9 @@ ${amount} für ${merchant} – ${date}`,
             malaysianNonResidentLimit:
                 'Nichtansässige mit einem Bankkonto in Malaysia können nur 10.000 Malaysische Ringgit pro Tag empfangen. Eine Zahlung über diesem Limit kann dazu führen, dass Ihre Bank Ihr Konto schließt.',
         },
+        nameCheckMismatch: (nameOnAccount: string) =>
+            `Dies stimmt nicht mit dem Namen auf dem Konto überein: ${nameOnAccount}. Korrigieren Sie ihn oder bestätigen Sie erneut, um diese Angaben trotzdem zu verwenden.`,
+        nameCheckUnmatched: 'Wir konnten dies keinem Konto zuordnen. Überprüfen Sie die Angaben oder bestätigen Sie erneut, um diese Details trotzdem zu verwenden.',
     },
     addPersonalBankAccountPage: {
         enterPassword: 'Expensify-Passwort eingeben',
@@ -7180,6 +7196,19 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
             },
             syncExpensifyCardSettlements: 'Expensify Karten-Abrechnungen synchronisieren',
             settlementAccount: {label: 'Expensify Karte Verrechnungskonto', description: 'Wählen Sie Ihr Verrechnungskonto, und wir erstellen die Zahlung in DualEntry.'},
+            settlementStream: {
+                sync: (currency: string) => `${currency}-Abrechnungen der Expensify Karte synchronisieren`,
+                description: (currency: string) => `Wir erstellen jede ${currency}-Abrechnung in DualEntry als Umbuchung zwischen den beiden folgenden Konten.`,
+                selectAccountsFirst: 'Wählen Sie beide Konten aus, um dies zu aktivieren.',
+                bankAccount: {
+                    label: (currency: string) => `${currency}-Verrechnungskonto`,
+                    description: (currency: string) => `Wählen Sie das ${currency}-Bankkonto, von dem Ihre Expensify Karten-Abrechnungen bezahlt werden.`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `${currency}-Konto der Expensify Karte`,
+                    description: (currency: string) => `Wählen Sie das ${currency}-Konto, das den Saldo Ihrer Expensify Karte in DualEntry führt.`,
+                },
+            },
             syncTravelBillingSettlements: 'Abgerechnete konsolidierte Reisekosten synchronisieren',
             travelBillingSettlementAccount: {
                 label: 'Abrechnungskonto für konsolidierte Reiseabrechnung',
@@ -9590,7 +9619,6 @@ Fordern Sie Spesendetails wie Belege und Beschreibungen an, legen Sie Limits und
                 randomReportAuditDescription: 'Verlange, dass einige Berichte manuell genehmigt werden, selbst wenn sie für die automatische Genehmigung infrage kommen.',
                 autoPayApprovedReportsTitle: 'Genehmigte Berichte automatisch bezahlen',
                 autoPayApprovedReportsSubtitle: 'Legen Sie fest, welche Spesenabrechnungen für die automatische Zahlung infrage kommen.',
-                autoPayApprovedReportsLimitError: (currency?: string) => `Bitte gib einen Betrag ein, der kleiner als ${currency ?? ''}20.000 ist`,
                 autoPayApprovedReportsLockedSubtitle: 'Gehe zu „Weitere Funktionen“ und aktiviere Workflows, dann füge Zahlungen hinzu, um diese Funktion freizuschalten.',
                 autoPayApprovedReportsControlPlanSubtitle: (upgradeLink: string) =>
                     `Automatische Zahlung ist nur im Control-Tarif verfügbar. [Upgrade](${upgradeLink}), um diese Funktion freizuschalten.`,
@@ -9925,6 +9953,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 createRule: 'Regel erstellen',
                 saveAnyway: 'Trotzdem speichern',
                 checkingRule: 'Ihre Regel wird geprüft...',
+                standardRuleExplanation: 'Eine Standardregel kann das ohne Agent erledigen, und Sie können sie vor dem Speichern prüfen.',
+                useStandardRule: 'Standardregel verwenden',
                 fallbackBanner:
                     'Dies ist keine Standardregel, daher haben wir eine Agentenregel erstellt. Agentenregeln werden ausgeführt, wenn eine Ausgabe oder ein Bericht erstellt oder aktualisiert wird.',
                 fallbackBannerWithExplanation: (explanation: string) =>
@@ -10020,9 +10050,9 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                     historyLimit: 'Regeln können nicht so weit zurückblicken.',
                     useSuggestion: 'Vorschlag verwenden',
                     explanationWithSuggestion: (explanation: string) => `${explanation} Probieren Sie stattdessen den Vorschlag unten aus:`,
-                    quotedSuggestion: (suggestedPrompt: string) => `„${suggestedPrompt}“`,
-                    createAnyway: 'Trotzdem erstellen',
                 },
+                quotedText: (text: string) => `„${text}“`,
+                createAnyway: 'Trotzdem erstellen',
             },
             expenseDefaultsTable: {
                 tableColumnType: 'Typ',
@@ -10500,6 +10530,25 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             enableNewAccountsTitle: 'Neu importierte Konten aktivieren',
             enableNewAccountsDescription: 'Neue Odoo-Konten werden als Kategorien verfügbar sein.',
             analyticPlansImport: 'Odoo-Analysepläne, die Sie aktivieren, werden als Tags importiert',
+            exportDescription: 'Konfigurieren Sie, wie Expensify-Daten nach Odoo exportiert werden.',
+            exportReimbursable: {label: 'Erstattungsfähige Ausgaben exportieren als', values: {VENDOR_BILL: {label: 'Lieferantenrechnungen'}}},
+            exportDate: {
+                label: 'Rechnungsdatum des Lieferanten',
+                description: 'Verwenden Sie dieses Datum beim Exportieren von Berichten nach Odoo.',
+                values: {
+                    LAST_EXPENSE: {label: 'Datum der letzten Ausgabe', description: 'Datum der jüngsten Ausgabe im Bericht.'},
+                    REPORT_EXPORTED: {label: 'Exportdatum', description: 'Datum, an dem der Bericht nach Odoo exportiert wurde.'},
+                    REPORT_SUBMITTED: {label: 'Eingereichtes Datum', description: 'Datum, an dem der Bericht zur Genehmigung eingereicht wurde.'},
+                },
+            },
+            exportNonReimbursable: {label: 'Firmenkarten-Ausgaben exportieren als', values: {JOURNAL_ENTRY: {label: 'Buchungsbelege'}}},
+            companyCardAccount: {label: 'Firmenkartenkonto', description: 'Wählen Sie aus, wohin Unternehmenskartentransaktionen exportiert werden sollen.'},
+            noVendorsFoundDescription: 'Bitte fügen Sie Lieferanten in Odoo hinzu und synchronisieren Sie die Verbindung erneut',
+            noAccountsFound: 'Keine Konten gefunden',
+            noAccountsFoundDescription: 'Bitte fügen Sie Konten in Odoo hinzu und synchronisieren Sie die Verbindung erneut',
+            defaultCompanyCardVendor: {
+                label: 'Standardlieferant für Firmenkarten',
+            },
         },
         zohoBooks: {
             organization: 'Zoho Books-Organisation',
@@ -10950,6 +10999,12 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         deleteReportField: ({fieldType, fieldName}: {fieldType: string; fieldName?: string}) => `${fieldType}-Berichts-Feld „${fieldName}“ entfernt`,
         preventSelfApproval: (oldValue: string, newValue: string) =>
             `aktualisierte „Selbstgenehmigung verhindern“ auf „${newValue === 'true' ? 'Aktiviert' : 'Deaktiviert'}“ (zuvor „${oldValue === 'true' ? 'Aktiviert' : 'Deaktiviert'}“)`,
+        updateSecondSemiMonthlyOffset: (oldValue: string, newValue: string) => {
+            if (!oldValue) {
+                return `das zweite Berichtsabgabedatum bei zweimal monatlicher Einreichung auf „${newValue}“ festlegen`;
+            }
+            return `hat das zweite Berichtsabgabedatum bei zweimal monatlicher Einreichung auf „${newValue}“ aktualisiert (zuvor „${oldValue}“)`;
+        },
         updateMonthlyOffset: (oldValue: string, newValue: string) => {
             if (!oldValue) {
                 return `monatliches Berichtsabgabedatum auf „${newValue}“ festlegen`;
@@ -11965,6 +12020,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             violationsBySubmitter: 'Verstöße durch Einreichende',
             travel: 'Reisen',
             trips: 'Reisen',
+            invoices: 'Rechnungen',
+            monthEndClose: 'Monatsabschluss',
         },
         mergeReports: {
             title: 'Berichte zusammenführen',
@@ -14001,12 +14058,10 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
     },
     abaWithdrawalDetailsStep: {
         title: 'Wie lauten Ihre Kontodaten?',
-        bsbNumber: 'BSB',
         bankUserIdentificationNumber: 'Bank-Benutzeridentifikationsnummer',
         companyName: 'Firmenname',
         includeSelfBalancingTransaction: 'Selbstausgleichende Transaktion in die ABA-Datei aufnehmen',
         error: {
-            bsbNumber: 'Bitte geben Sie eine gültige BSB ein, z. B. 123-456',
             bankUserIdentificationNumber: 'Bitte geben Sie eine gültige Bank-Benutzerkennnummer mit bis zu 6 Ziffern ein',
         },
     },
