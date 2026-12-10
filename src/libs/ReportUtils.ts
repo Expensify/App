@@ -15883,8 +15883,12 @@ function canRejectReportAction(report: Report, currentUserAccountID: number | un
         return false;
     }
 
-    // A bill's owner is the internal receiver rather than the vendor, so a policy admin who owns the bill can still reject it.
-    if (!isCurrentUserManager && !(isCurrentUserAdmin && (isBill || !isCurrentUserSubmitter(report, currentUserAccountID)))) {
+    if (!isCurrentUserManager && !isCurrentUserAdmin) {
+        return false;
+    }
+
+    // A policy admin who owns a bill can reject it because the vendor, not the bill owner, receives the rejection.
+    if (!isBill && !isCurrentUserManager && isCurrentUserSubmitter(report, currentUserAccountID)) {
         return false;
     }
 
