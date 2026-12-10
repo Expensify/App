@@ -113,13 +113,12 @@ function ChartSkiaLoading() {
  * react-native-skia throws a SkiaSurfaceUnavailableError when the browser cannot give its renderer a drawing
  * surface: no WebGL context (hardware acceleration disabled, GPU blocked by the browser), no graphics context on
  * it, or no 2D context for the canvas. The capability probe cannot rule these out, because the context is created
- * only after the CanvasKit WASM module has loaded and WebGL can become unavailable in between. We check the class
- * rather than the message because react-native-skia does not treat its error messages as a stable API.
+ * only after the CanvasKit WASM module has loaded and WebGL can become unavailable in between.
  *
  * These errors are thrown while the renderer is created, in a layout effect, where the boundary catches them. A surface
  * that cannot be created for a later draw does not throw: the view skips that frame.
  */
-function isSurfaceUnavailableError(error: unknown): error is SkiaSurfaceUnavailableError {
+function isSurfaceUnavailableError(error: unknown): boolean {
     return error instanceof SkiaSurfaceUnavailableError;
 }
 
