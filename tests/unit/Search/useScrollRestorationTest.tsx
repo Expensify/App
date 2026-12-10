@@ -67,8 +67,9 @@ function renderScrollRestoration(listRef: RefObject<FlashListRef<unknown> | null
     function Wrapper({children}: {children: ReactNode}) {
         return <ScrollOffsetContext.Provider value={contextValue}>{children}</ScrollOffsetContext.Provider>;
     }
+    const initialProps: HookProps = {count: rowCount};
     return renderHook(({count, canLoadMoreRows, isEditingCell}: HookProps) => useScrollRestoration(listRef, count, {canLoadMoreRows, isEditingCell}), {
-        initialProps: {count: rowCount},
+        initialProps,
         wrapper: Wrapper,
     });
 }
