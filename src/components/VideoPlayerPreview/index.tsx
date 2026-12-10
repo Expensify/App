@@ -6,6 +6,7 @@ import {buildVideoSourceURL} from '@components/VideoPlayer/utils';
 import {usePlaybackActionsContext, usePlaybackStateContext} from '@components/VideoPlayerContexts/PlaybackContext';
 
 import useCheckIfRouteHasRemainedUnchanged from '@hooks/useCheckIfRouteHasRemainedUnchanged';
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -51,6 +52,8 @@ function VideoPlayerPreview({videoUrl, thumbnailUrl, reportID, fileName, videoDi
     const icons = useMemoizedLazyExpensifyIcons(['Expand']);
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    // On the web, file names from a masked chat stay out of the label, which FullStory would record
+    const isFileNameMasked = useIsFSLabelMasked();
     const {currentlyPlayingURL, currentRouteReportID} = usePlaybackStateContext();
     const {updateCurrentURLAndReportID} = usePlaybackActionsContext();
     const report = useReportOrReportDraft(reportID);
@@ -136,7 +139,7 @@ function VideoPlayerPreview({videoUrl, thumbnailUrl, reportID, fileName, videoDi
                 <VideoPlayerThumbnail
                     thumbnailUrl={thumbnailUrl}
                     onPress={handleOnPress}
-                    accessibilityLabel={fileName}
+                    accessibilityLabel={isFileNameMasked ? translate('common.attachment') : fileName}
                     isDeleted={isDeleted}
                 />
             ) : (

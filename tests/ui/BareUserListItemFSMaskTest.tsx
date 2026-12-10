@@ -68,7 +68,9 @@ describe('BareUserListItem FullStory masking', () => {
         // When screen readers look at the row
         const row = screen.getByRole(CONST.ROLE.OPTION);
 
-        // Then nothing changes: the preview isn't recorded through the label in an unmasked area, so the row needs no description
+        // Then nothing changes: the preview isn't recorded through the label in an unmasked area, so the label keeps it and the row
+        // needs no description
+        expect(row.props.accessibilityLabel).toContain(PREVIEW);
         expect(row.props['aria-describedby']).toBeUndefined();
     });
     it('keeps the preview in the label of a masked row on native', () => {

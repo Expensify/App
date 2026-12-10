@@ -85,4 +85,16 @@ describe('useTaskCheckboxAccessibility', () => {
         expect(result.current.taskCheckboxAccessibilityLabel).toBe('task.task');
         expect(result.current.taskCheckboxAccessibilityHint).toBeUndefined();
     });
+    it('describes the checkbox of a masked task by its title, and an unmasked one by nothing', () => {
+        // Given a masked and an unmasked task on the web, where a masked title stays out of the checkbox's label
+        // When the labels are built
+        const {result: masked} = renderHook(() => useTaskCheckboxAccessibility(false, TITLE), {wrapper: MaskedChat});
+        const {result: unmasked} = renderHook(() => useTaskCheckboxAccessibility(false, TITLE));
+
+        // Then the masked checkbox points at the title's ID, so screen readers can tell tasks apart without the title being
+        // recorded, while the unmasked one already has the title in its label
+        expect(masked.current.taskCheckboxAccessibilityDescribedBy).toBe(masked.current.taskTitleNativeID);
+        expect(masked.current.taskTitleNativeID).toEqual(expect.any(String));
+        expect(unmasked.current.taskCheckboxAccessibilityDescribedBy).toBeUndefined();
+    });
 });

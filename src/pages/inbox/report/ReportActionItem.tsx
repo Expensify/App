@@ -570,8 +570,8 @@ function ReportActionItem({
         ? getAgentPromptUpdatedMessage(translate, action)
         : getPaymentMessageWithExpectedDate(translate, dateFnsLocale, getReportActionText(action), paymentExpectedDate);
     const accessibilityLabel = isMessageMasked ? '' : `${actorDisplayName ?? ''}, ${formattedTimestamp}, ${plainMessage}`;
-    // A grouped message has no header with its sender and time, so its masked content doesn't name them. On the web it's described
-    // by a hidden summary inside the masked chat instead, which keeps them out of a recorded attribute
+    // A grouped message has no header with its sender and time, so its masked content doesn't name them. A label would replace the
+    // content the message is read from, so on the web they go in a description instead, from a hidden summary inside the masked chat
     const shouldDescribeWithSenderSummary = isMessageMasked && displayAsGroup;
 
     return (

@@ -1,7 +1,7 @@
 import Accessibility from '@libs/Accessibility';
 import shouldBreakAccessibilityGrouping from '@libs/shouldBreakAccessibilityGrouping';
 
-import {useState} from 'react';
+import {useId, useState} from 'react';
 
 import useAccessibilityAnnouncement from './useAccessibilityAnnouncement';
 import useIsFSLabelMasked from './useIsFSLabelMasked';
@@ -42,6 +42,10 @@ function useTaskCheckboxAccessibility(isCompletedFromOnyx: boolean, taskTitlePla
     }
     const taskCheckboxAccessibilityLabel = shouldSplitTaskAccessibilityTargets || !taskAccessibilityLabel ? translate('task.task') : taskAccessibilityLabel;
     const taskCheckboxAccessibilityHint = shouldSplitTaskAccessibilityTargets && recordableTitle ? recordableTitle : undefined;
+    // A masked title stays out of the checkbox's label, so every task's checkbox would sound the same. On the web the checkbox points
+    // at the (masked) title instead, which only records an ID, so screen readers read the title as its description
+    const taskTitleNativeID = useId();
+    const taskCheckboxAccessibilityDescribedBy = isTitleMasked && !!taskTitlePlainText ? taskTitleNativeID : undefined;
     // NativeGenericPressable falls back to accessibilityLabel when hint is undefined. Use an empty string to avoid
     // duplicating the full task title as a hint on the title pressable, since its label already includes the title.
     const titlePressableAccessibilityHint = shouldSplitTaskAccessibilityTargets ? '' : undefined;
@@ -65,6 +69,8 @@ function useTaskCheckboxAccessibility(isCompletedFromOnyx: boolean, taskTitlePla
         taskAccessibilityLabel,
         taskCheckboxAccessibilityLabel,
         taskCheckboxAccessibilityHint,
+        taskCheckboxAccessibilityDescribedBy,
+        taskTitleNativeID,
         titlePressableAccessibilityHint,
         updateTaskCheckboxStateForAccessibility,
     };
