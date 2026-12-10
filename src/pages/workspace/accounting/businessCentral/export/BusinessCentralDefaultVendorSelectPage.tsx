@@ -54,6 +54,8 @@ function BusinessCentralDefaultVendorSelectPage({policy}: WithPolicyConnectionsP
     };
     const options = isJournalEntry ? [noneOption, ...vendorOptions] : vendorOptions;
     const {filteredData, textInputOptions} = useSelectionListSearch(options, translate('common.noResultsFound'), true);
+
+    // Search pins the selected vendor first, but the empty-value "None" option should remain at the top when it matches.
     const data = isJournalEntry ? [...filteredData.filter((item) => item.value === ''), ...filteredData.filter((item) => item.value !== '')] : filteredData;
 
     const headerContent = (
@@ -74,6 +76,7 @@ function BusinessCentralDefaultVendorSelectPage({policy}: WithPolicyConnectionsP
     );
 
     const selectVendor = (item: VendorListItem) => {
+        // Selecting "None" only needs an update when there is an existing vendor to clear.
         if ((item.value ? item.value !== defaultVendorID : !!defaultVendorID) && policyID) {
             updateBusinessCentralDefaultVendor(policyID, item.value, defaultVendorID);
         }
