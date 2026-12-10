@@ -36,8 +36,8 @@ const selected = Object.values(transactions).filter((transaction) => selectedRep
 ```ts
 // BAD: resolveHop walks every rule, and it runs for every step of every member's chain.
 // Each visited rule also re-reads its own email list. Cost: members × steps × rules × emails per rule.
-function resolveHop(submitter: string, previousApprover: string | undefined, rules: Record<string, Rule>) {
-    for (const rule of Object.values(rules)) {
+function resolveHop(submitter: string, previousApprover: string | undefined, rules: Rule[]) {
+    for (const rule of rules) {
         if (!getSubmitterEmails(rule).includes(submitter)) {
             continue;
         }
@@ -96,12 +96,12 @@ Flag when ALL of these are true:
 - The lookup is one of:
   - `.find`, `.findLast`, `.some`, `.every`, `.includes`, `.indexOf`, `.findIndex`, `.filter` on an array that does not change during the loop
   - a helper that scans a collection, such as `getIOUActionForTransactionID`, `getIOUActionForReportID`, `getPolicyExpenseChat`, `getChatByParticipants`, `isPolicyApprover`, `isApproverOfOutstandingPolicyReports`, `getChildTransactions`
-  - any other function, new or existing, that receives the loop item (or a value from it) together with a whole collection, and iterates that collection to find what matches the item. Open the callee to check: follow calls that receive a collection up to 3 levels, and cite the line that iterates it. A callee that only reads by key (`collection[id]`, `map.get(id)`) is not a scan, whatever its parameters look like.
+  - any other function, new or existing, that receives the loop item (or a value from it) together with a whole collection, and iterates that collection to find what matches the item. Open the callee to check: follow calls that receive a collection up to 3 levels, and cite the line that iterates it. A callee that only reads by key (`collection[id]`, `map.get(id)`) is not a scan, whatever its parameters look like. When the diff changes the callee, judge it from the diff: the checkout is the base branch, so Read shows the old code.
 - Neither collection is bounded by a small constant.
 
-The loop can be indirect: a function that does the scan, called from a loop in its caller, counts the same as a scan written in the loop body. When the diff adds or changes the scanning function and its caller loops elsewhere, Grep for its callers and name the loop in the comment.
+The loop can be indirect: a function that does the scan, called from a loop in its caller, counts the same as a scan written in the loop body. Flag it only when the diff adds the scan, the loop, or the call that puts the scan in a loop. When the loop is in a caller outside the diff, Grep for its callers and name the loop in the comment.
 
-Report one violation per scanning function, not one per caller. Anchor it on the call inside the outermost loop that is in the diff, or on the scanning line when no caller is in the diff, and list the other looping callers in the same comment.
+Report one violation per scanning function, not one per caller. Anchor it on a changed line: the call inside the outermost loop when it is in the diff, otherwise the changed scanning line. If neither is in the diff, don't flag. List the other looping callers in the same comment.
 
 **DO NOT flag if:**
 
