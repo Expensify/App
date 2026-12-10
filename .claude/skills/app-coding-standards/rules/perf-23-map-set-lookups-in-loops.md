@@ -115,7 +115,7 @@ Report one violation per scanning function, not one per caller. Anchor it on a c
 
 **Fix:** build the `Map` or `Set` once, before the loop, from the same source and with the same normalization the old code used. If the same index is built in many places, use a shared helper such as `getIOUActionsByTransactionID` in `ReportActionsUtils`.
 
-**Related:** [PERF-13](perf-13-hoist-iterator-calls.md) for calls that don't depend on the iterator, [PERF-11](perf-11-optimize-data-selection.md) for selector cost. This rule applies wherever the loop runs, including actions and pages opened once, because the N × M cost is paid each time.
+**Related:** [PERF-13](perf-13-hoist-iterator-calls.md) for calls that don't depend on the iterator, [PERF-11](perf-11-optimize-data-selection.md) for selector cost. This rule applies wherever the loop runs, including actions and pages opened once, because the N × M cost is paid each time. When the loop runs on a hot path as defined in [PERF-25](perf-25-hot-path-account-size.md) (an always-mounted render, a list row, a collection selector), report PERF-25 instead, with the index as its fix; don't report both on one line.
 
 **Search Patterns** (hints for reviewers):
 - `\.(map|filter|forEach|some|every|reduce|flatMap)\([^)]*=>[^;]*\.(includes|some|find|indexOf|findIndex)\(`
