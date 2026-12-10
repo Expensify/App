@@ -153,6 +153,24 @@ describe('ImportFromFileStep default names', () => {
         expect(screen.getByText('Company Card Upload 2')).toBeOnTheScreen();
     });
 
+    it('frees the number of a renamed feed even though its layout name keeps it', async () => {
+        // Given a feed imported as "Company Card Upload 1" and then renamed, which only updates its nickname
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {policyAccountID: 123});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}123`, {
+            settings: {
+                companyCardNicknames: {ccupload1: 'Amex'},
+                companyCards: {ccupload1: {uploadLayoutSettings: {layoutName: 'Company Card Upload 1'}}},
+            },
+        });
+
+        // When a default is generated
+        renderImportFromFileStep();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the stale layout name does not reserve the number
+        expect(screen.getByText('Company Card Upload 1')).toBeOnTheScreen();
+    });
+
     it.each(['My custom feed', ''])('preserves an existing draft name %p, including after remount', async (name) => {
         // Given an edited draft, including a deliberately cleared name
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {policyAccountID: 123});

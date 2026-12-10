@@ -22,6 +22,7 @@ let mockBeforeRemove: (() => void) | undefined;
 const PERSONAL_CARD_ID = 1;
 const BANK_CARD_ID = 2;
 const COMPANY_CARD_ID = 3;
+const RENAMED_CARD_ID = 4;
 const mockNavigation = {
     navigate: jest.fn(),
     goBack: jest.fn(),
@@ -93,8 +94,9 @@ describe('ImportTransactionsPage default names', () => {
             [PERSONAL_CARD_ID]: {cardID: PERSONAL_CARD_ID, fundID: '0', bank: CONST.PERSONAL_CARDS.BANK_NAME.CSV, cardName: 'Personal Card Upload 1'},
             [BANK_CARD_ID]: {cardID: BANK_CARD_ID, fundID: '0', bank: CONST.PERSONAL_CARDS.BANK_NAME.CHASE, nameValuePairs: {cardTitle: 'Personal Card Upload 4'}},
             [COMPANY_CARD_ID]: {cardID: COMPANY_CARD_ID, fundID: '123', bank: CONST.PERSONAL_CARDS.BANK_NAME.CHASE, cardName: 'Personal Card Upload 3'},
+            [RENAMED_CARD_ID]: {cardID: RENAMED_CARD_ID, fundID: '0', bank: CONST.PERSONAL_CARDS.BANK_NAME.CSV, cardName: 'My card'},
         });
-        await Onyx.set(ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES, {[PERSONAL_CARD_ID]: 'Personal Card Upload 2'});
+        await Onyx.set(ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES, {[RENAMED_CARD_ID]: 'Personal Card Upload 2'});
         renderPage();
         await waitForBatchedUpdatesWithAct();
 
@@ -103,6 +105,28 @@ describe('ImportTransactionsPage default names', () => {
 
         // Then company cards do not reserve Wallet numbers
         expect(settings?.cardDisplayName).toBe('Personal Card Upload 3');
+    });
+
+    it('frees the number of a renamed card even though its import-time name and saved layout keep it', async () => {
+        // Given a card imported as "Personal Card Upload 1" and then renamed, which only updates its title and custom name
+        await Onyx.merge(ONYXKEYS.CARD_LIST, {
+            [PERSONAL_CARD_ID]: {
+                cardID: PERSONAL_CARD_ID,
+                fundID: '0',
+                bank: CONST.PERSONAL_CARDS.BANK_NAME.CSV,
+                cardName: 'Personal Card Upload 1',
+                nameValuePairs: {cardTitle: 'My Visa'},
+            },
+        });
+        await Onyx.set(ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES, {[PERSONAL_CARD_ID]: 'My Visa'});
+        await Onyx.merge(ONYXKEYS.NVP_SAVED_CSV_COLUMN_LAYOUT_LIST, {[PERSONAL_CARD_ID]: {name: 'Personal Card Upload 1'}});
+
+        // When a new import is opened
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the name the Wallet shows is counted, so number 1 is free again
+        expect(screen.getByText('Personal Card Upload 1')).toBeOnTheScreen();
     });
 
     it('reserves names from saved layouts even without a current card', async () => {
