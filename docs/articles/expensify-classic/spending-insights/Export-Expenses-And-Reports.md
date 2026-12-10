@@ -4,7 +4,6 @@ description: How to export expenses and reports using custom reports, PDF files,
 keywords: [Expensify Classic, export expense reports]
 ---
 
-<!-- cspell:ignore feedname -->
 
 Expensify offers multiple ways to export your expenses and reports:
 - **Export as a PDF**
@@ -207,8 +206,6 @@ Enter any of the following formulas into the Formula field for each column. Be s
 | {expense:card} | Manual/Cash Expenses — would output Cash assuming the expense was manually entered using either the website or the mobile app.|
 | {expense:card} | Bank Card Expenses — would output user@company.com – 1234 assuming the expense was imported from a credit card feed.|
 | | Note - If you do not have access to the card that the expense was created on 'Unknown' will be displayed.  If cards are assigned to users under Domain, then you'll need to be a Domain Admin to export the card number.|
-| Card feed | |
-| {expense:feedname} | Outputs the card feed nickname, or the default feed name if no nickname is set. Leaves the field blank for expenses without a card feed. |
 | Card feed program | |
 | {expense:feedcountry} | Would output the card program for the expense. Outputs `TRAVEL_US` for Consolidated Travel Billing card expenses and `US` for regular Expensify Card expenses. Outputs an empty string for non-card expenses.|
 | Expense ID | |
@@ -304,3 +301,4 @@ Excel may automatically remove leading zeros. To prevent this:
 1. Open Excel and click **File > Import**.
 2. Select your CSV file.
 3. In step 3, set relevant columns to **Text format**.
+
