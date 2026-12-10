@@ -3,183 +3,251 @@ import {getImportFailedFinalModal} from '@libs/actions/ImportSpreadsheet';
 // Namespace import on purpose. `rulesdir/no-api-side-effects-method` only matches member calls, so importing
 // `makeRequestWithSideEffects` by name would quietly switch that guardrail off.
 import * as API from '@libs/API';
+import {waitForWrites} from '@libs/API';
 import type {
     AddPolicyAgentRuleParams,
     DeletePolicyAgentRuleParams,
+    DeleteRuleParams,
     GenerateRuleParams,
     GetAgentRuleSuggestionsParams,
     ImportMerchantRulesSpreadsheetParams,
+    SetRuleParams,
     UpdatePolicyAgentRuleParams,
 } from '@libs/API/parameters';
 import type OpenPolicyRulesPageParams from '@libs/API/parameters/OpenPolicyRulesPageParams';
-import type SetPolicyCodingRuleParams from '@libs/API/parameters/SetPolicyCodingRuleParams';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
-import {buildMerchantRule, isExpenseDefaultTaxValue} from '@libs/ExpenseDefaultRuleUtils';
-import type {BuiltMerchantRule, MerchantRuleFormValues} from '@libs/ExpenseDefaultRuleUtils';
 import Log from '@libs/Log';
-import {getIsOffline} from '@libs/NetworkState';
+import {getAccountID} from '@libs/Network/NetworkStore';
+import {getIsOffline, subscribe as subscribeToNetworkState} from '@libs/NetworkState';
 import {rand64} from '@libs/NumberUtils';
+import readOnceOnyxValue from '@libs/readOnceOnyxValue';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ExpenseDefaultAction} from '@src/types/onyx/ExpenseDefaultRules';
+import type {OnyxValues} from '@src/ONYXKEYS';
 import type {GeneratedRuleState, GeneratedRuleType} from '@src/types/onyx/GeneratedRule';
 import type {ImportFinalModal} from '@src/types/onyx/ImportedSpreadsheet';
 import type Policy from '@src/types/onyx/Policy';
-import type {AgentRule, CodingRule, CodingRuleFilter} from '@src/types/onyx/Policy';
+import type {AgentRule, CodingRule} from '@src/types/onyx/Policy';
 import type {OnyxData} from '@src/types/onyx/Request';
 import type Rule from '@src/types/onyx/Rule';
+import type {RuleBody} from '@src/types/onyx/Rule';
 
-import type {OnyxUpdate} from 'react-native-onyx';
+import type {OnyxCollection, OnyxMultiSetInput, OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
 /** A coding rule parsed from an imported spreadsheet row, keyed by a client-generated ruleID */
 type ImportedMerchantRule = Omit<CodingRule, 'ruleID' | 'pendingAction' | 'errors'>;
 
-/**
- * Builds the `codingRuleValue` sent to `SetPolicyCodingRule`. Writes go through the legacy command rather than
- * `SetRule` because it dual-writes into both `policy.rules.codingRules` and the `rules_` collection, while
- * `SetRule` only writes the new collection. Older clients read `codingRules`, so writing only the new collection
- * would silently stop them seeing rules created or edited on a newer client. This whole path goes away once the
- * minimum supported version reads the `rules_` collection.
- *
- * This reads the built rule rather than the form so the optimistic Onyx value and the saved rule share one
- * definition of what an empty field is. Reading the form separately let a padded merchant, a whitespace-only
- * description, or a tax selected before the rates loaded reach the server after the rule had already dropped it.
- */
-function buildLegacyCodingRule(ruleValue: BuiltMerchantRule, ruleID: string, created: string): Partial<CodingRule> {
-    const {FIELD} = CONST.RULES.EXPENSE_DEFAULT;
-    const {ACTIONS: ACTION} = CONST.RULES;
-
-    const valuesByField = new Map<string, ExpenseDefaultAction['value']>();
-    for (const action of Object.values(ruleValue.actions)) {
-        if (action.name !== ACTION.SET) {
-            continue;
-        }
-        valuesByField.set(action.field, action.value);
-    }
-
-    const getStringValue = (field: string): string | undefined => {
-        const value = valuesByField.get(field);
-        return typeof value === 'string' ? value : undefined;
-    };
-    const getBooleanValue = (field: string): boolean | undefined => {
-        const value = valuesByField.get(field);
-        return typeof value === 'boolean' ? value : undefined;
-    };
-
-    const taxValue = valuesByField.get(FIELD.TAX);
-    const tax = isExpenseDefaultTaxValue(taxValue) ? taxValue : undefined;
-    const merchant = getStringValue(FIELD.MERCHANT);
-    const category = getStringValue(FIELD.CATEGORY);
-    const tag = getStringValue(FIELD.TAG);
-    const vendorID = getStringValue(FIELD.VENDOR_ID);
-    const comment = getStringValue(FIELD.COMMENT);
-    const reimbursable = getBooleanValue(FIELD.REIMBURSABLE);
-    const billable = getBooleanValue(FIELD.BILLABLE);
-
-    const {left, operator, right} = ruleValue.filters;
-
-    return {
-        ruleID,
-        filters: {
-            left,
-            operator,
-            right: typeof right === 'string' ? right : String(right),
-        },
-        ...(merchant && {merchant}),
-        ...(category && {category}),
-        ...(tag && {tag}),
-        ...(tax && {tax}),
-        ...(vendorID && {vendorID}),
-        ...(comment && {comment}),
-        ...(reimbursable !== undefined && {reimbursable}),
-        ...(billable !== undefined && {billable}),
-        created,
-    };
-}
-
-/** How long a `GetRules` read may stay marked in flight before the flag is treated as stale. */
 const RULES_FETCH_TIMEOUT_MS = 30 * 1000;
 
-let staleRulesFetchTimeoutID: ReturnType<typeof setTimeout> | undefined;
+type RulesFetchStatus = OnyxValues[typeof ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS];
+type RuleKey = `${typeof ONYXKEYS.COLLECTION.RULE}${string}`;
 
-/**
- * Fetches every rule the user has access to. The response SETs the whole `rules_` collection.
- *
- * Two flags rather than one: the in-flight flag is set before the request so a second screen mounting
- * during it waits instead of sending its own, and so a deep linked editor can hold off on rendering
- * not-found. The fetched flag is only set once the collection has actually arrived.
- */
-function getRules() {
-    // A read is discarded rather than queued when there is no connectivity, and a discarded request applies
-    // neither its success nor its failure data. Sending one offline would leave the in-flight flag set for the
-    // rest of the session, which blocks every later fetch.
-    if (getIsOffline()) {
+type PendingRulesFetch = {
+    accountID: ReturnType<typeof getAccountID>;
+    finish: () => Promise<void>;
+    isFinishing?: boolean;
+    canRetry?: boolean;
+};
+
+const pendingRulesFetches = new Map<string, PendingRulesFetch>();
+
+function isRuleKey(key: string): key is RuleKey {
+    return key.startsWith(ONYXKEYS.COLLECTION.RULE) && key !== ONYXKEYS.COLLECTION.RULE;
+}
+
+function getPolicyRulesSnapshotUpdates(policyID: string, snapshot: Record<string, Rule>, cachedRules: OnyxCollection<Rule>): OnyxMultiSetInput {
+    const updates: OnyxMultiSetInput = {};
+    const {POLICY} = CONST.RULES.SCOPE;
+    const isRuleForPolicy = (rule: Rule | undefined) => rule?.scope === POLICY && rule.scopeID === policyID;
+    const canReplaceCachedRule = (rule: Rule | undefined) => !rule || (isRuleForPolicy(rule) && !rule.pendingAction && !rule.errors);
+
+    for (const key in cachedRules) {
+        if (!Object.hasOwn(cachedRules, key)) {
+            continue;
+        }
+        const rule = cachedRules[key];
+        if (rule && canReplaceCachedRule(rule) && isRuleKey(key) && !Object.hasOwn(snapshot, key)) {
+            updates[key] = null;
+        }
+    }
+    for (const [key, rule] of Object.entries(snapshot)) {
+        if (isRuleForPolicy(rule) && isRuleKey(key) && canReplaceCachedRule(cachedRules?.[key])) {
+            updates[key] = rule;
+        }
+    }
+    return updates;
+}
+
+/** Refreshes one workspace without replacing the rules for other workspaces or accounts. */
+async function getPolicyRules(policyID: string | undefined) {
+    if (!policyID || getIsOffline()) {
         return;
     }
 
-    type RulesFetchKey = typeof ONYXKEYS.RAM_ONLY_HAS_RULES_DATA_BEEN_FETCHED | typeof ONYXKEYS.RAM_ONLY_IS_LOADING_RULES;
+    const key = `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS}${policyID}` as const;
+    const {FAILED, LOADED, LOADING} = CONST.RULES.FETCH_STATUS;
+    const command = SIDE_EFFECT_REQUEST_COMMANDS.GET_RULES;
+    // A fetch can outlive sign-out or a copilot switch and must not update the next account's status or rules.
+    const accountID = getAccountID();
+    const pendingFetch = pendingRulesFetches.get(policyID);
+    if (pendingFetch && pendingFetch.accountID === accountID && !pendingFetch.isFinishing && !pendingFetch.canRetry) {
+        return;
+    }
+    pendingFetch?.finish();
 
-    const optimisticData: Array<OnyxUpdate<RulesFetchKey>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: ONYXKEYS.RAM_ONLY_IS_LOADING_RULES,
-            value: true,
-        },
-    ];
-    const successData: Array<OnyxUpdate<RulesFetchKey>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: ONYXKEYS.RAM_ONLY_IS_LOADING_RULES,
-            value: false,
-        },
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: ONYXKEYS.RAM_ONLY_HAS_RULES_DATA_BEEN_FETCHED,
-            value: true,
-        },
-    ];
-    const failureData: Array<OnyxUpdate<RulesFetchKey>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: ONYXKEYS.RAM_ONLY_IS_LOADING_RULES,
-            value: false,
-        },
-        {
-            // A failed attempt still counts as one. Left false, the prefetch hook sees a fetch as needed again the
-            // moment the in-flight flag clears, so a server error retries for as long as the screen stays mounted.
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: ONYXKEYS.RAM_ONLY_HAS_RULES_DATA_BEEN_FETCHED,
-            value: true,
-        },
-    ];
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    let unsubscribeFromNetwork: (() => void) | undefined;
+    let unsubscribeFromStatus: (() => void) | undefined;
+    let unsubscribeFromRules: (() => void) | undefined;
+    const finishFetch = async (status?: RulesFetchStatus, didTimeout = false) => {
+        const fetch = pendingRulesFetches.get(policyID);
+        if (fetch?.finish !== finishFetch || (status && fetch.isFinishing)) {
+            return;
+        }
+        if (didTimeout) {
+            fetch.canRetry = true;
+        } else {
+            fetch.isFinishing = true;
+            clearTimeout(timeout);
+        }
+        // A cache clear can remove the status before our subscription hears about it.
+        const currentStatus = status ? await readOnceOnyxValue(key) : undefined;
+        if (pendingRulesFetches.get(policyID) !== fetch || (didTimeout && (fetch.isFinishing || !fetch.canRetry))) {
+            return;
+        }
 
-    API.read(READ_COMMANDS.GET_RULES, {}, {optimisticData, successData, failureData});
+        const hasSameCache = !!currentStatus && accountID === getAccountID();
+        if (!didTimeout || !hasSameCache) {
+            pendingRulesFetches.delete(policyID);
+            unsubscribeFromNetwork?.();
+            unsubscribeFromStatus?.();
+            unsubscribeFromRules?.();
+        }
+        if (status && hasSameCache && currentStatus !== LOADED) {
+            await Onyx.set(key, status);
+        }
+    };
+    const isCurrentFetch = () => {
+        const fetch = pendingRulesFetches.get(policyID);
+        return fetch?.finish === finishFetch && !fetch.isFinishing && accountID === getAccountID();
+    };
 
-    // A read that throws, which is what a 5xx, a 429 or a socket error does, applies neither its success nor its
-    // failure data, and `API.read` reports nothing back to the caller. Without a bound the in-flight flag would
-    // outlive its request and block every later fetch for the session. Clearing a flag that is already false once
-    // the response has landed costs nothing, so the timer runs either way.
-    clearTimeout(staleRulesFetchTimeoutID);
-    staleRulesFetchTimeoutID = setTimeout(() => {
-        Onyx.set(ONYXKEYS.RAM_ONLY_IS_LOADING_RULES, false);
-    }, RULES_FETCH_TIMEOUT_MS);
-}
+    // Let reconnect start a new fetch even if the interrupted request never settles.
+    unsubscribeFromNetwork = subscribeToNetworkState(() => {
+        if (!getIsOffline()) {
+            return;
+        }
+        finishFetch(FAILED);
+    });
+    const fetchState: PendingRulesFetch = {accountID, finish: finishFetch};
+    pendingRulesFetches.set(policyID, fetchState);
+    let status: RulesFetchStatus = FAILED;
+    try {
+        const previousStatus = await readOnceOnyxValue(key);
+        if (!isCurrentFetch()) {
+            return;
+        }
+        // Stop the UI wait even when writes are queued, but let this attempt complete.
+        timeout = setTimeout(() => {
+            finishFetch(FAILED, true);
+        }, RULES_FETCH_TIMEOUT_MS);
+        if (previousStatus !== LOADED) {
+            await Onyx.set(key, LOADING);
+        }
+        if (!isCurrentFetch()) {
+            return;
+        }
+        // Cancel on cache clear even if the screen that started the fetch has unmounted.
+        const statusConnection = Onyx.connectWithoutView({
+            key,
+            callback: (value) => {
+                if (value) {
+                    return;
+                }
+                finishFetch();
+            },
+        });
+        unsubscribeFromStatus = () => statusConnection.unsubscribe();
+        await waitForWrites(command);
+        if (!isCurrentFetch()) {
+            return;
+        }
 
-/**
- * Clears the fetch flags so the next screen that needs the collection fetches it again.
- *
- * A read that never settles, such as one sent as the connection drops, applies neither its success nor its
- * failure data, which leaves the in-flight flag set and blocks every later fetch. Connectivity returning is the
- * point at which that stale state is known to be wrong.
- */
-function resetRulesFetchState() {
-    Onyx.set(ONYXKEYS.RAM_ONLY_IS_LOADING_RULES, false);
-    Onyx.set(ONYXKEYS.RAM_ONLY_HAS_RULES_DATA_BEEN_FETCHED, false);
+        let cachedRules: OnyxCollection<Rule>;
+        let didRulesChange = false;
+        const {promise: rulesReady, resolve: resolveRulesReady} = Promise.withResolvers<void>();
+        // Fetches can outlive their screens, and a before-and-after comparison misses rules added and deleted in between.
+        const rulesConnection = Onyx.connectWithoutView({
+            key: ONYXKEYS.COLLECTION.RULE,
+            callback: (rules) => {
+                cachedRules = rules;
+                didRulesChange = true;
+                resolveRulesReady();
+            },
+        });
+        unsubscribeFromRules = () => {
+            rulesConnection.unsubscribe();
+            resolveRulesReady();
+        };
+        await rulesReady;
+
+        const fetchAndApplyRules = async (shouldRetry: boolean): Promise<void> => {
+            if (!isCurrentFetch()) {
+                return;
+            }
+            didRulesChange = false;
+            // eslint-disable-next-line rulesdir/no-api-side-effects-method -- Scoped GetRules returns a snapshot outside onyxData.
+            const response = await API.makeRequestWithSideEffects(command, {scope: CONST.RULES.SCOPE.POLICY, scopeID: policyID});
+            if (!isCurrentFetch()) {
+                return;
+            }
+            if (response?.jsonCode !== CONST.JSON_CODE.SUCCESS || !response.rules || typeof response.rules !== 'object' || Array.isArray(response.rules)) {
+                Log.hmmm('[Rules] GetRules returned no usable snapshot', {policyID, jsonCode: response?.jsonCode});
+                return;
+            }
+
+            // Writes queued during the fetch can make the snapshot stale before it lands.
+            await waitForWrites(command);
+            if (!isCurrentFetch()) {
+                return;
+            }
+            // Cache clear drops the status before notifying subscribers, so confirm it before applying the snapshot.
+            const currentStatus = await readOnceOnyxValue(key);
+            if (!currentStatus) {
+                finishFetch();
+                return;
+            }
+            if (!isCurrentFetch()) {
+                return;
+            }
+            // Stock Onyx can't tell which workspace changed without scanning each snapshot.
+            if (didRulesChange) {
+                if (shouldRetry) {
+                    await waitForWrites(command);
+                    await fetchAndApplyRules(false);
+                }
+                return;
+            }
+
+            // Onyx publishes the snapshot before persisting it.
+            clearTimeout(timeout);
+            fetchState.canRetry = false;
+            rulesConnection.unsubscribe();
+            const updates = getPolicyRulesSnapshotUpdates(policyID, response.rules, cachedRules);
+            await Onyx.multiSet(updates);
+            status = LOADED;
+        };
+        await fetchAndApplyRules(true);
+    } catch (error) {
+        Log.hmmm('[Rules] Failed to fetch workspace rules', {policyID, error: String(error)});
+    } finally {
+        await finishFetch(status);
+    }
 }
 
 /**
@@ -232,26 +300,17 @@ function getAgentRuleSuggestions(policyID: string | undefined) {
 }
 
 /**
- * Creates or updates a merchant rule. Editing a rule reuses its `ruleID`, since the rules engine has no separate update command.
+ * Creates or updates a rule of any kind. Editing a rule reuses its `ruleID`, since the rules engine has no separate update command.
  * @param policyID - The ID of the policy the rule belongs to
- * @param formValues - The merchant rule editor's values
- * @param policy - Used to resolve the selected tax rate
+ * @param ruleBody - The triggers, filters and actions to store, built by whichever editor owns this kind of rule
+ * @param priority - Determines the order rules are applied in when more than one matches
  * @param ruleID - The ID of the rule being edited, or undefined to create one
  * @param existingRule - The rule being edited, restored on failure
  * @param shouldUpdateMatchingTransactions - Whether to apply the rule to transactions that already match it
  */
-function setMerchantRule(
-    policyID: string,
-    formValues: Partial<MerchantRuleFormValues>,
-    policy: Policy | undefined,
-    ruleID?: string,
-    existingRule?: Rule,
-    shouldUpdateMatchingTransactions = false,
-) {
-    const ruleValue = buildMerchantRule(formValues, policy);
-
-    if (!policyID || !ruleValue) {
-        Log.warn('Invalid params for setMerchantRule', {policyID, merchantToMatch: formValues.merchantToMatch});
+function setRule(policyID: string, ruleBody: RuleBody | undefined, priority: number, ruleID?: string, existingRule?: Rule, shouldUpdateMatchingTransactions = false) {
+    if (!policyID || !ruleBody) {
+        Log.warn('Invalid params for setRule', {policyID, ruleID});
         return;
     }
 
@@ -259,12 +318,17 @@ function setMerchantRule(
     const targetRuleID = ruleID ?? rand64();
     const ruleKey = `${ONYXKEYS.COLLECTION.RULE}${targetRuleID}` as const;
     const created = existingRule?.created ?? new Date().toISOString();
+    // A rule migrated from the old policy rules carries a higher priority than anything this editor creates, and
+    // priority is what decides which of two matching rules the engine applies last. Saving the editor's priority
+    // over it would change which tax an expense ends up with on an edit that never touched the tax.
+    const resolvedPriority = existingRule?.priority ?? priority;
+
+    // Shared between the optimistic rule and the request so the rule shown while offline matches what the server saves.
+    const ruleScope = {scope: CONST.RULES.SCOPE.POLICY, scopeID: policyID, priority: resolvedPriority};
 
     const optimisticRule: Rule = {
-        ...ruleValue,
-        scope: CONST.RULES.SCOPE.POLICY,
-        scopeID: policyID,
-        priority: CONST.RULES.EXPENSE_DEFAULT.PRIORITY,
+        ...ruleBody,
+        ...ruleScope,
         created,
         pendingAction: isEditing ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
     };
@@ -287,14 +351,15 @@ function setMerchantRule(
         ],
     };
 
-    const parameters: SetPolicyCodingRuleParams = {
-        policyID,
-        codingRuleID: targetRuleID,
-        codingRuleValue: JSON.stringify(buildLegacyCodingRule(ruleValue, targetRuleID, created)),
+    const parameters: SetRuleParams = {
+        ...ruleScope,
+        ruleID: targetRuleID,
+        // FormData cannot carry an object, so the rule body goes over the wire as a string.
+        value: JSON.stringify(ruleBody),
         shouldUpdateMatchingTransactions,
     };
 
-    API.write(WRITE_COMMANDS.SET_POLICY_CODING_RULE, parameters, onyxData);
+    API.write(WRITE_COMMANDS.SET_RULE, parameters, onyxData);
 }
 
 /**
@@ -340,7 +405,15 @@ async function importMerchantRulesSpreadsheet(policyID: string, rules: Record<st
     }
 }
 
-function getTransactionsMatchingCodingRule(policyID: string, filters: CodingRuleFilter) {
+/**
+ * Asks which of a policy's expenses a rule would apply to.
+ *
+ * The previous answer is cleared first. The collection is keyed by transaction, so without the clear a preview
+ * that matches fewer expenses than the last one keeps showing the ones it no longer matches.
+ */
+function getTransactionsMatchingRule(policyID: string, filters: string) {
+    Onyx.setCollection(ONYXKEYS.COLLECTION.RULE_MATCHING_TRANSACTION, {});
+
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.IS_LOADING_POLICY_CODING_RULES_PREVIEW>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -363,18 +436,17 @@ function getTransactionsMatchingCodingRule(policyID: string, filters: CodingRule
         },
     ];
 
-    return API.read(READ_COMMANDS.GET_TRANSACTIONS_MATCHING_CODING_RULE, {policyID, filters: JSON.stringify(filters)}, {optimisticData, successData, failureData});
+    return API.read(READ_COMMANDS.GET_TRANSACTIONS_MATCHING_RULE, {scope: CONST.RULES.SCOPE.POLICY, scopeID: policyID, filters}, {optimisticData, successData, failureData});
 }
 
 /**
- * Deletes a merchant rule
- * @param policyID - The ID of the policy the rule belongs to
+ * Deletes a rule of any kind
  * @param ruleID - The ID of the rule to delete
  * @param rule - The rule being deleted, restored on failure
  */
-function deleteMerchantRule(policyID: string, ruleID: string, rule: Rule | undefined) {
-    if (!policyID || !ruleID) {
-        Log.warn('Invalid params for deleteMerchantRule', {policyID, ruleID});
+function deleteRule(ruleID: string, rule: Rule | undefined) {
+    if (!ruleID) {
+        Log.warn('Invalid params for deleteRule', {ruleID});
         return;
     }
 
@@ -392,29 +464,25 @@ function deleteMerchantRule(policyID: string, ruleID: string, rule: Rule | undef
         ],
     };
 
-    // An empty codingRuleValue tells SetPolicyCodingRule to delete rather than upsert the rule.
-    const parameters: SetPolicyCodingRuleParams = {
-        policyID,
-        codingRuleID: ruleID,
-        codingRuleValue: '',
-        shouldUpdateMatchingTransactions: false,
-    };
+    const parameters: DeleteRuleParams = {ruleID};
 
-    API.write(WRITE_COMMANDS.SET_POLICY_CODING_RULE, parameters, onyxData);
+    API.write(WRITE_COMMANDS.DELETE_RULE, parameters, onyxData);
 }
 
 const PROMPT_ERROR_BY_STATE: Partial<Record<GeneratedRuleState, TranslationPaths>> = {
     [CONST.GENERATED_RULE.STATE.UNSUPPORTED]: 'workspace.rules.newRule.promptErrors.unsupported',
     [CONST.GENERATED_RULE.STATE.MULTIPLE_RULES]: 'workspace.rules.newRule.promptErrors.multipleRules',
     [CONST.GENERATED_RULE.STATE.UNINTELLIGIBLE]: 'workspace.rules.newRule.promptErrors.unintelligible',
+    [CONST.GENERATED_RULE.STATE.AGENT_RULE]: 'workspace.rules.newRule.promptErrors.unsupported',
 };
 
 /**
- * Asks Concierge to turn a description into values for the given rule form. The response only confirms the job was
- * queued. The answer arrives later under `ONYXKEYS.GENERATED_RULE`, so the form stays loading until it does.
+ * Asks Concierge to turn a description into rule form values. The answer carries its own rule type, which can differ
+ * from `ruleType`. The response only confirms that the server queued the job. The answer arrives later under
+ * `ONYXKEYS.GENERATED_RULE`. Therefore the form stays in the loading state until the answer arrives.
  * @returns the generationID the answer carries
  */
-function generateRule(policyID: string, ruleType: GeneratedRuleType, prompt: string): string {
+function generateRule(policyID: string, prompt: string, ruleType?: GeneratedRuleType): string {
     const generationID = rand64();
     type GenerateRuleKey = typeof ONYXKEYS.FORMS.NEW_RULE_PROMPT_FORM | typeof ONYXKEYS.GENERATED_RULE;
 
@@ -445,11 +513,67 @@ function generateRule(policyID: string, ruleType: GeneratedRuleType, prompt: str
     return generationID;
 }
 
+type AgentRuleFormID = typeof ONYXKEYS.FORMS.ADD_AGENT_RULE_FORM | typeof ONYXKEYS.FORMS.EDIT_AGENT_RULE_FORM;
+
+/**
+ * Asks Concierge whether RuleBot can carry out an agent rule before the rule saves. The agent rule form shows its loading
+ * state until the answer arrives under `ONYXKEYS.GENERATED_RULE`. A failed request gets a `failed` answer, so the rule
+ * still saves.
+ * @returns the generationID the answer carries
+ */
+function checkAgentRulePrompt(formID: AgentRuleFormID, policyID: string, prompt: string): string {
+    const generationID = rand64();
+    type CheckAgentRuleKey = AgentRuleFormID | typeof ONYXKEYS.GENERATED_RULE;
+
+    const optimisticData: Array<OnyxUpdate<CheckAgentRuleKey>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: formID,
+            value: {isLoading: true},
+        },
+    ];
+    const failureData: Array<OnyxUpdate<CheckAgentRuleKey>> = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: ONYXKEYS.GENERATED_RULE,
+            value: {generationID, state: CONST.GENERATED_RULE.STATE.FAILED},
+        },
+    ];
+
+    const parameters: GenerateRuleParams = {policyID, generationID, prompt};
+
+    API.write(WRITE_COMMANDS.GENERATE_RULE, parameters, {optimisticData, failureData});
+
+    return generationID;
+}
+
+/** Stops the loading state of an agent rule form */
+function stopAgentRuleCheckLoading(formID: AgentRuleFormID) {
+    Onyx.merge(formID, {isLoading: false});
+}
+
 /** Shows on the prompt form why a description did not become a rule */
 function setNewRulePromptError(state: GeneratedRuleState) {
+    setNewRulePromptErrorMessage(PROMPT_ERROR_BY_STATE[state] ?? 'common.genericErrorMessage');
+}
+
+/** Shows an error on the prompt form */
+function setNewRulePromptErrorMessage(translationKey: TranslationPaths) {
     Onyx.merge(ONYXKEYS.FORMS.NEW_RULE_PROMPT_FORM, {
         isLoading: false,
-        errors: getMicroSecondOnyxErrorWithTranslationKey(PROMPT_ERROR_BY_STATE[state] ?? 'common.genericErrorMessage'),
+        errors: getMicroSecondOnyxErrorWithTranslationKey(translationKey),
+    });
+}
+
+/** Stops the loading state of the prompt form when the answer is shown in the form and not as an error */
+function stopNewRulePromptLoading() {
+    Onyx.merge(ONYXKEYS.FORMS.NEW_RULE_PROMPT_FORM, {isLoading: false});
+}
+
+/** Shows the empty description error above the submit button of the new rule prompt form */
+function setNewRulePromptEmptyError() {
+    Onyx.merge(ONYXKEYS.FORMS.NEW_RULE_PROMPT_FORM, {
+        errors: getMicroSecondOnyxErrorWithTranslationKey('workspace.rules.newRule.selectTemplateOrDescribe'),
     });
 }
 
@@ -457,13 +581,20 @@ function clearGeneratedRule() {
     Onyx.set(ONYXKEYS.GENERATED_RULE, null);
 }
 
+/**
+ * Clears the prompt form and its draft. The answer stays, because a page that opens after the form closes reads it by
+ * its generationID. The next `generateRule` call clears it.
+ */
 function clearNewRulePrompt() {
     Onyx.set(ONYXKEYS.FORMS.NEW_RULE_PROMPT_FORM, null);
     clearDraftValues(ONYXKEYS.FORMS.NEW_RULE_PROMPT_FORM);
-    clearGeneratedRule();
 }
 
-function addPolicyAgentRule(policyID: string, agentRuleID: string, prompt: string) {
+/**
+ * @param title - Known title of the rule, for example from a selected suggestion. The list shows it right away instead
+ * of the prompt, until the server returns its generated title.
+ */
+function addPolicyAgentRule(policyID: string, agentRuleID: string, prompt: string, title?: string) {
     if (!policyID || !agentRuleID || !prompt) {
         Log.warn('Invalid params for addPolicyAgentRule', {policyID, agentRuleID, prompt});
         return;
@@ -483,6 +614,7 @@ function addPolicyAgentRule(policyID: string, agentRuleID: string, prompt: strin
                                 ruleID: agentRuleID,
                                 created: new Date().toISOString(),
                                 prompt,
+                                ...(title ? {title} : {}),
                                 pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
                             },
                         },
@@ -719,20 +851,24 @@ function clearPolicyAgentRuleErrors(policyID: string, agentRuleID: string, agent
 export {
     openPolicyRulesPage,
     getAgentRuleSuggestions,
-    getRules,
-    resetRulesFetchState,
-    setMerchantRule,
+    getPolicyRules,
+    setRule,
     importMerchantRulesSpreadsheet,
-    deleteMerchantRule,
-    getTransactionsMatchingCodingRule,
+    deleteRule,
+    getTransactionsMatchingRule,
     addPolicyAgentRule,
     generateRule,
+    setNewRulePromptEmptyError,
     setNewRulePromptError,
+    setNewRulePromptErrorMessage,
     clearGeneratedRule,
     clearNewRulePrompt,
+    stopNewRulePromptLoading,
+    checkAgentRulePrompt,
+    stopAgentRuleCheckLoading,
     updatePolicyAgentRule,
     deletePolicyAgentRule,
     clearMerchantRuleErrors,
     clearPolicyAgentRuleErrors,
 };
-export type {ImportedMerchantRule};
+export type {AgentRuleFormID, ImportedMerchantRule};

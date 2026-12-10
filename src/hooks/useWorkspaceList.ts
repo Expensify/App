@@ -2,7 +2,7 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import type {WorkspaceListItemType as WorkspaceListItem} from '@components/SelectionList/ListItem/types';
 import type {Section} from '@components/SelectionList/SelectionListWithSections/types';
 
-import {isPolicyAdmin, isArchivedPolicy, shouldShowPolicy, sortWorkspacesBySelected} from '@libs/PolicyUtils';
+import {isPolicyAdmin, isArchivedPolicy, shouldShowPolicyInWorkspaceList, sortWorkspacesBySelected} from '@libs/PolicyUtils';
 import {getDefaultWorkspaceAvatar} from '@libs/ReportUtils';
 import tokenizedSearch from '@libs/tokenizedSearch';
 
@@ -11,8 +11,6 @@ import type {Policy} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
-
-import {useMemo} from 'react';
 
 import {useMemoizedLazyExpensifyIcons} from './useLazyAsset';
 
@@ -42,22 +40,15 @@ function useWorkspaceList({
     includeArchivedPolicy = false,
 }: UseWorkspaceListParams) {
     const icons = useMemoizedLazyExpensifyIcons(['FallbackWorkspaceAvatar']);
-    const usersWorkspaces = useMemo(() => {
-        if (!policies || isEmptyObject(policies)) {
-            return [];
-        }
-
+    let usersWorkspaces: WorkspaceListItem[];
+    if (!policies || isEmptyObject(policies)) {
+        usersWorkspaces = [];
+    } else {
         const result = [];
         for (const policy of Object.values(policies)) {
-            if (
-                !policy ||
-                policy.isJoinRequestPending ||
-                !shouldShowPolicy(policy, shouldShowPendingDeletePolicy, currentUserLogin, includeArchivedPolicy) ||
-                (additionalFilter && !additionalFilter(policy))
-            ) {
+            if (!shouldShowPolicyInWorkspaceList(policy, shouldShowPendingDeletePolicy, currentUserLogin, includeArchivedPolicy) || (additionalFilter && !additionalFilter(policy))) {
                 continue;
             }
-
             result.push({
                 text: policy.name ?? '',
                 policyID: policy.id,
@@ -76,34 +67,28 @@ function useWorkspaceList({
                 isSelected: policy.id && selectedPolicyIDs ? selectedPolicyIDs.includes(policy.id) : false,
             });
         }
-        return result;
-    }, [policies, shouldShowPendingDeletePolicy, currentUserLogin, additionalFilter, icons.FallbackWorkspaceAvatar, selectedPolicyIDs, includeArchivedPolicy]);
+        usersWorkspaces = result;
+    }
 
-    const filteredAndSortedUserWorkspaces = useMemo<WorkspaceListItem[]>(
-        () =>
-            tokenizedSearch(usersWorkspaces, searchTerm, (policy) => [policy.text]).sort((policy1, policy2) => {
-                if (shouldSortSelectedToTop) {
-                    return sortWorkspacesBySelected(
-                        {policyID: policy1.policyID, name: policy1.text},
-                        {policyID: policy2.policyID, name: policy2.text},
-                        policyIDsToSortToTop ?? selectedPolicyIDs,
-                        localeCompare,
-                    );
-                }
-                return localeCompare(policy1.text, policy2.text);
-            }),
-        [searchTerm, usersWorkspaces, selectedPolicyIDs, policyIDsToSortToTop, localeCompare, shouldSortSelectedToTop],
-    );
+    const filteredAndSortedUserWorkspaces: WorkspaceListItem[] = tokenizedSearch(usersWorkspaces, searchTerm, (policy) => [policy.text]).sort((policy1, policy2) => {
+        if (shouldSortSelectedToTop) {
+            return sortWorkspacesBySelected(
+                {policyID: policy1.policyID, name: policy1.text},
+                {policyID: policy2.policyID, name: policy2.text},
+                policyIDsToSortToTop ?? selectedPolicyIDs,
+                localeCompare,
+            );
+        }
+        return localeCompare(policy1.text, policy2.text);
+    });
 
-    const sections = useMemo(() => {
-        const options: Array<Section<WorkspaceListItem>> = [
-            {
-                data: filteredAndSortedUserWorkspaces,
-                sectionIndex: 0,
-            },
-        ];
-        return options;
-    }, [filteredAndSortedUserWorkspaces]);
+    const options: Array<Section<WorkspaceListItem>> = [
+        {
+            data: filteredAndSortedUserWorkspaces,
+            sectionIndex: 0,
+        },
+    ];
+    const sections = options;
 
     const shouldShowNoResultsFoundMessage = filteredAndSortedUserWorkspaces.length === 0 && usersWorkspaces.length;
     const shouldShowSearchInput = usersWorkspaces.length >= CONST.STANDARD_LIST_ITEM_LIMIT;

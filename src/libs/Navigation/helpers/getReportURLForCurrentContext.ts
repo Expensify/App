@@ -1,12 +1,12 @@
-import {getEnvironmentURL} from '@libs/Environment/Environment';
+import {getCachedEnvironmentURL} from '@libs/Environment/Environment';
 import Navigation from '@libs/Navigation/Navigation';
 
 import ROUTES from '@src/ROUTES';
 
 import isSearchTopmostFullScreenRoute from './isSearchTopmostFullScreenRoute';
 
-let environmentURL: string;
-getEnvironmentURL().then((url: string) => (environmentURL = url));
+// Static part of the search report path (everything before the first route param), used to detect sibling search-report routes.
+const SEARCH_REPORT_ROUTE_PREFIX = ROUTES.SEARCH_REPORT.route.slice(0, ROUTES.SEARCH_REPORT.route.indexOf(':'));
 
 /**
  * Generates a URL for a report that respects the current navigation context.
@@ -14,6 +14,8 @@ getEnvironmentURL().then((url: string) => (environmentURL = url));
  * Otherwise, returns a simple report URL.
  */
 function getReportURLForCurrentContext(reportID: string | undefined): string {
+    // Read synchronously, native evaluates this module lazily on its first call so an async copy would still be unset
+    const environmentURL = getCachedEnvironmentURL();
     if (!reportID) {
         return `${environmentURL}/r/`;
     }
@@ -48,6 +50,12 @@ function getReportURLForCurrentContext(reportID: string | undefined): string {
                 // Prefer the backTo param when present; it points to the exact search state we left.
                 backToRoute = normalizeRoute(isAlreadyDecoded ? backTo : decodeURIComponent(backTo));
             }
+        }
+
+        // When paging between sibling expenses in the RHP, the stored backTo points at the previous expense.
+        // Return to the expense currently shown instead, so going back reopens the same report rather than a sibling.
+        if (backToRoute?.startsWith(SEARCH_REPORT_ROUTE_PREFIX) && activeRoute.startsWith(SEARCH_REPORT_ROUTE_PREFIX)) {
+            backToRoute = activeRoute;
         }
 
         if (!backToRoute && activeRoute.startsWith(ROUTES.SEARCH_ROOT.route)) {

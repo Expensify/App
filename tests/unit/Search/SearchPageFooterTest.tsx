@@ -18,7 +18,7 @@ type CapturedPopupProps = {
 };
 
 const mockCapturedPopupProps: {current: CapturedPopupProps | undefined} = {current: undefined};
-const mockCapturedSkeletonProps: {current: {height?: number; shouldStandInForWholeRow?: boolean} | undefined} = {current: undefined};
+const mockCapturedSkeletonProps: {current: {width?: number; height?: number} | undefined} = {current: undefined};
 
 type MockFilterPopupButtonProps = {
     PopoverComponent: (props: {closeOverlay: () => void; isExpanded: boolean}) => React.ReactNode;
@@ -33,14 +33,6 @@ const mockIsOffline = {current: false};
 jest.mock('@hooks/useNetwork', () => ({__esModule: true, default: () => ({isOffline: mockIsOffline.current})}));
 jest.mock('@hooks/useResponsiveLayout', () => ({__esModule: true, default: () => ({shouldUseNarrowLayout: false, isSmallScreenWidth: false})}));
 jest.mock('@hooks/useKeyboardShortcut', () => ({__esModule: true, default: () => {}}));
-const mockIsFooterSelectorsBetaEnabled = {current: true};
-jest.mock('@hooks/usePermissions', () => ({
-    __esModule: true,
-    default: () => ({
-        isBetaEnabled: (beta: string) => (beta === 'spendFooterSelectors' ? mockIsFooterSelectorsBetaEnabled.current : false),
-        isBetaEnabledOrUnknown: () => false,
-    }),
-}));
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => new Proxy({}, {get: () => undefined})}));
 jest.mock('@hooks/useLocalize', () => ({
     __esModule: true,
@@ -70,16 +62,8 @@ jest.mock('@components/Button', () => {
 });
 jest.mock('@components/Search/SearchPageFooterSkeleton', () => ({
     __esModule: true,
-    default: (props: {height?: number; shouldStandInForWholeRow?: boolean}) => {
+    default: (props: {width?: number; height?: number}) => {
         mockCapturedSkeletonProps.current = props;
-        return null;
-    },
-}));
-const mockCapturedCurrencyPopupProps: {current: {value?: string; defaultValue?: string} | undefined} = {current: undefined};
-jest.mock('@components/Search/FilterDropdowns/CurrencyPopup', () => ({
-    __esModule: true,
-    default: (props: {value?: string; defaultValue?: string}) => {
-        mockCapturedCurrencyPopupProps.current = props;
         return null;
     },
 }));
@@ -120,11 +104,9 @@ const defaultProps = {
 
 describe('SearchPageFooter', () => {
     beforeEach(() => {
-        mockIsFooterSelectorsBetaEnabled.current = true;
         mockIsOffline.current = false;
         mockCapturedPopupProps.current = undefined;
         mockCapturedSkeletonProps.current = undefined;
-        mockCapturedCurrencyPopupProps.current = undefined;
     });
 
     it('labels the count with the unit the footer is displaying', () => {
@@ -221,12 +203,12 @@ describe('SearchPageFooter', () => {
         expect(trigger.getByText('USD-192000')).toBeOnTheScreen();
     });
 
-    it('stands the skeleton in at the height the real total was measured at, so the row does not grow', () => {
+    it('stands the skeleton in at the size the real total was measured at, so the total keeps its line and the row does not grow', () => {
+        // Given a footer whose real total was laid out, which reports the size the skeleton has to match
         const {rerender} = render(<SearchPageFooter {...defaultProps} />);
-
-        // The layout pass the real total goes through is what reports the height the skeleton has to match.
         fireEvent(screen.getByTestId('searchPageFooterTotal'), 'layout', {nativeEvent: {layout: {width: 87, height: 16, x: 0, y: 0}}});
 
+        // When the total starts reloading
         rerender(
             <SearchPageFooter
                 {...defaultProps}
@@ -234,6 +216,8 @@ describe('SearchPageFooter', () => {
             />,
         );
 
+        // Then the skeleton takes the total's width and height, so a long total does not move between one line and two
+        expect(mockCapturedSkeletonProps.current?.width).toBe(87);
         expect(mockCapturedSkeletonProps.current?.height).toBe(16);
     });
 
@@ -253,63 +237,5 @@ describe('SearchPageFooter', () => {
                 currency: CONST.CURRENCY.USD,
             }),
         );
-    });
-
-    describe('with the beta off', () => {
-        beforeEach(() => {
-            mockIsFooterSelectorsBetaEnabled.current = false;
-        });
-
-        it('hangs the currency picker off the total itself, with no display menu in between', () => {
-            render(<SearchPageFooter {...defaultProps} />);
-
-            // The menu is never rendered, and the popover the chevron opens is the currency list
-            expect(mockCapturedPopupProps.current).toBeUndefined();
-            expect(mockCapturedCurrencyPopupProps.current).toEqual(expect.objectContaining({value: CONST.CURRENCY.USD, defaultValue: CONST.CURRENCY.USD}));
-        });
-
-        it('labels the count and the total the way they read without the selectors', () => {
-            render(<SearchPageFooter {...defaultProps} />);
-
-            expect(screen.getByText('common.expenses:')).toBeOnTheScreen();
-            expect(screen.getByText('common.totalSpend:')).toBeOnTheScreen();
-            expect(screen.getByText('1204')).toBeOnTheScreen();
-        });
-
-        it('ignores a count selection it cannot offer', () => {
-            render(
-                <SearchPageFooter
-                    {...defaultProps}
-                    countType={CONST.SEARCH.FOOTER_COUNT.REPORTS}
-                />,
-            );
-
-            // Reports would be the label with the beta on; without it the footer only ever counts expenses
-            expect(screen.getByText('common.expenses:')).toBeOnTheScreen();
-            expect(screen.queryByText('common.reports:')).not.toBeOnTheScreen();
-        });
-
-        it('stands the skeleton in for the whole row while the total reloads', () => {
-            render(
-                <SearchPageFooter
-                    {...defaultProps}
-                    isTotalLoading
-                />,
-            );
-
-            expect(mockCapturedSkeletonProps.current).toEqual(expect.objectContaining({shouldStandInForWholeRow: true}));
-        });
-
-        it('renders nothing for the total when there is none, so no chevron is left behind', () => {
-            render(
-                <SearchPageFooter
-                    {...defaultProps}
-                    total={undefined}
-                />,
-            );
-
-            expect(screen.queryByText('common.totalSpend:')).not.toBeOnTheScreen();
-            expect(mockCapturedCurrencyPopupProps.current).toBeUndefined();
-        });
     });
 });

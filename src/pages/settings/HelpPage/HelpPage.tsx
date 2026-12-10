@@ -1,5 +1,5 @@
 import BookCallButton from '@components/BookCallButton';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import MenuItemList from '@components/MenuItemList';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
@@ -13,6 +13,7 @@ import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useOpenConciergeAnywhere from '@hooks/useOpenConciergeAnywhere';
+import useOpenSupportTicket from '@hooks/useOpenSupportTicket';
 import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -21,9 +22,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {openHelpPage} from '@libs/actions/Help';
 import {openExternalLink} from '@libs/actions/Link';
-import {isNoSupportRepAvailableResponse, navigateToAndOpenReportWithAccountIDs, openSupportTicket} from '@libs/actions/Report';
-import Growl from '@libs/Growl';
-import Navigation from '@libs/Navigation/Navigation';
+import {navigateToAndOpenReportWithAccountIDs} from '@libs/actions/Report';
 
 import colors from '@styles/theme/colors';
 
@@ -64,20 +63,8 @@ function HelpPage() {
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const {openConciergeAnywhere} = useOpenConciergeAnywhere();
+    const {openSupportTicketOrConcierge} = useOpenSupportTicket();
     const {isOffline} = useNetwork();
-
-    const openSupportTicketOrConcierge = () => {
-        openSupportTicket()
-            .then((response) => {
-                if (!isNoSupportRepAvailableResponse(response)) {
-                    return;
-                }
-
-                Growl.error(translate('supportTicket.noSupportRepAvailable'));
-                Navigation.goBack(undefined, {afterTransition: () => openConciergeAnywhere({forceConcierge: true})});
-            })
-            .catch(() => undefined);
-    };
 
     // Remove the row's accessibility grouping so native (iOS/Android) screen readers can announce the nested
     // Book a call button as its own element; on web this prop is a no-op and the button is reached via keyboard Tab instead
@@ -217,7 +204,7 @@ function HelpPage() {
         icon: icons.ChatBubbles,
         iconType: CONST.ICON_TYPE_ICON,
         onPress: openSupportTicketOrConcierge,
-        isDisabled: isOffline,
+        disabled: isOffline,
         shouldShowRightIcon: true,
         wrapperStyle: [styles.sectionMenuItemTopDescription],
         sentryLabel: CONST.SENTRY_LABEL.SETTINGS_HELP.SUPPORT_TICKET,
@@ -236,13 +223,9 @@ function HelpPage() {
             shouldShowOfflineIndicatorInWideScreen
             testID="HelpPage"
         >
-            <HeaderWithBackButton
+            <HeaderCentralPane
                 title={translate('common.help')}
-                shouldUseHeadlineHeader
-                shouldShowBackButton={shouldUseNarrowLayout}
                 shouldDisplaySearchRouter
-                shouldDisplayHelpButton
-                onBackButtonPress={Navigation.goBack}
             />
             <ScrollView contentContainerStyle={styles.pt3}>
                 <View style={[styles.flex1, shouldUseNarrowLayout ? styles.workspaceSectionMobile : styles.workspaceSection]}>

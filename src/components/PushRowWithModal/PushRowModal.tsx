@@ -9,15 +9,16 @@ import useDebouncedState from '@hooks/useDebouncedState';
 import useInitialSelection from '@hooks/useInitialSelection';
 import useLocalize from '@hooks/useLocalize';
 
+import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import searchOptions from '@libs/searchOptions';
 import moveInitialSelectionToTop from '@libs/SelectionListOrderUtils';
 import StringUtils from '@libs/StringUtils';
 
 import CONST from '@src/CONST';
 
-import React, {useMemo} from 'react';
+import React from 'react';
 
-type PushRowModalProps = {
+type PushRowModalProps = ForwardedFSClassProps & {
     isVisible: boolean;
 
     /** Keys of the checked rows. A single selection has at most one. */
@@ -46,23 +47,30 @@ type ListItemType = {
     isSelected: boolean;
 };
 
-function PushRowModal({isVisible, selectedOptions, canSelectMultiple = false, onOptionChange, onConfirm, onClose, optionsList, headerTitle, searchInputTitle}: PushRowModalProps) {
+function PushRowModal({
+    isVisible,
+    selectedOptions,
+    canSelectMultiple = false,
+    onOptionChange,
+    onConfirm,
+    onClose,
+    optionsList,
+    headerTitle,
+    searchInputTitle,
+    forwardedFSClass,
+}: PushRowModalProps) {
     const {translate} = useLocalize();
 
     const [searchValue, debouncedSearchValue, setSearchValue] = useDebouncedState('');
     const initialSelectedValues = useInitialSelection(selectedOptions, {isVisible});
 
-    const options = useMemo(
-        () =>
-            Object.entries(optionsList).map(([key, value]) => ({
-                value: key,
-                text: value,
-                keyForList: key,
-                isSelected: selectedOptions.includes(key),
-                searchValue: StringUtils.sanitizeString(value),
-            })),
-        [optionsList, selectedOptions],
-    );
+    const options = Object.entries(optionsList).map(([key, value]) => ({
+        value: key,
+        text: value,
+        keyForList: key,
+        isSelected: selectedOptions.includes(key),
+        searchValue: StringUtils.sanitizeString(value),
+    }));
 
     const orderedOptions = moveInitialSelectionToTop(options, initialSelectedValues);
 
@@ -80,15 +88,12 @@ function PushRowModal({isVisible, selectedOptions, canSelectMultiple = false, on
 
     const searchResults = searchOptions(debouncedSearchValue, debouncedSearchValue ? options : orderedOptions);
 
-    const textInputOptions = useMemo(
-        () => ({
-            headerMessage: debouncedSearchValue.trim() && !searchResults.length ? translate('common.noResultsFound') : '',
-            label: searchInputTitle,
-            value: searchValue,
-            onChangeText: setSearchValue,
-        }),
-        [debouncedSearchValue, searchInputTitle, searchResults.length, searchValue, setSearchValue, translate],
-    );
+    const textInputOptions = {
+        headerMessage: debouncedSearchValue.trim() && !searchResults.length ? translate('common.noResultsFound') : '',
+        label: searchInputTitle,
+        value: searchValue,
+        onChangeText: setSearchValue,
+    };
 
     return (
         <Modal
@@ -98,11 +103,13 @@ function PushRowModal({isVisible, selectedOptions, canSelectMultiple = false, on
             onModalHide={handleClose}
             shouldUseCustomBackdrop
             shouldHandleNavigationBack
+            forwardedFSClass={forwardedFSClass}
         >
             <ScreenWrapper
                 includePaddingTop={false}
                 includeSafeAreaPaddingBottom={false}
                 testID="PushRowModal"
+                forwardedFSClass={forwardedFSClass}
             >
                 <HeaderWithBackButton
                     title={headerTitle}

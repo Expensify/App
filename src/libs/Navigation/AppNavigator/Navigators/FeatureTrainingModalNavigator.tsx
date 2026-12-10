@@ -9,6 +9,7 @@ import Animations from '@libs/Navigation/PlatformStackNavigation/navigationOptio
 import type {FeatureTrainingNavigatorParamList} from '@libs/Navigation/types';
 
 import ChangePolicyEducationalModal from '@pages/ChangePolicyEducationalModal';
+import DynamicWisePaymentDetailsModal from '@pages/DynamicWisePaymentDetailsModal';
 import TrackTrainingPage from '@pages/TrackTrainingPage';
 
 import SCREENS from '@src/SCREENS';
@@ -25,7 +26,12 @@ function FeatureTrainingModalNavigator() {
                 screenOptions={{
                     headerShown: false,
                     animation: Animations.SLIDE_FROM_RIGHT,
-                    web: {cardStyle: {backgroundColor: 'transparent'}, transitionSpec: shouldUseNarrowLayout ? undefined : RHP_WEB_TRANSITION_SPEC},
+                    web: {
+                        // The stack gives the active card only a minimum height of the window, so a tall modal grows past it and can't scroll.
+                        // flex: 1 caps the card at the window height, so the modal's own ScrollView takes over.
+                        cardStyle: {backgroundColor: 'transparent', flex: 1},
+                        transitionSpec: shouldUseNarrowLayout ? undefined : RHP_WEB_TRANSITION_SPEC,
+                    },
                     native: {contentStyle: {backgroundColor: 'transparent'}},
                 }}
             >
@@ -36,6 +42,10 @@ function FeatureTrainingModalNavigator() {
                 <Stack.Screen
                     name={SCREENS.DYNAMIC_CHANGE_POLICY_EDUCATIONAL_ROOT}
                     component={ChangePolicyEducationalModal}
+                />
+                <Stack.Screen
+                    name={SCREENS.DYNAMIC_PAYMENT_DETAILS_ROOT}
+                    component={DynamicWisePaymentDetailsModal}
                 />
                 <Stack.Screen
                     name={SCREENS.AUTO_SUBMIT_ROOT}

@@ -1,6 +1,6 @@
 import Button from '@components/Button';
 import FixedFooter from '@components/FixedFooter';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Icon from '@components/Icon';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import PlaidCardFeedIcon from '@components/PlaidCardFeedIcon';
@@ -20,7 +20,7 @@ import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useOtherFeedsForFeedSelector from '@hooks/useOtherFeedsForFeedSelector';
-import type {CardFeedListItem} from '@hooks/useOtherFeedsForFeedSelector';
+import type {CardFeedListItem, OtherWorkspaceCardFeedListItem} from '@hooks/useOtherFeedsForFeedSelector';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import usePrimaryContactMethod from '@hooks/usePrimaryContactMethod';
@@ -77,12 +77,18 @@ function WorkspaceCompanyCardFeedSelectorPage({route}: WorkspaceCompanyCardFeedS
     const icons = useMemoizedLazyExpensifyIcons(['Plus']);
     const [feedWithError, setFeedWithError] = useState<{feed?: string; error?: Errors} | undefined>(undefined);
 
-    const {companyCardFeeds, feedName: selectedFeedName} = useCompanyCards({policyID});
+    const {companyCardFeeds: liveCompanyCardFeeds, feedName: selectedFeedName} = useCompanyCards({policyID});
     const {shouldShowRbrForFeedNameWithDomainID} = useCardFeedErrors();
-    const otherFeeds = useOtherFeedsForFeedSelector(policyID);
+    const liveOtherFeeds = useOtherFeedsForFeedSelector(policyID);
+
+    // The link response reaches Onyx before the RHP starts closing, so the lists are frozen while linking to keep the feed from jumping between sections.
+    const [frozenFeeds, setFrozenFeeds] = useState<{companyCardFeeds: typeof liveCompanyCardFeeds; otherFeeds: OtherWorkspaceCardFeedListItem[]}>();
+    const companyCardFeeds = frozenFeeds ? frozenFeeds.companyCardFeeds : liveCompanyCardFeeds;
+    const otherFeeds = frozenFeeds?.otherFeeds ?? liveOtherFeeds;
     const primaryContactMethod = usePrimaryContactMethod();
 
-    const [draftFeed, setDraftFeed] = useState<CompanyCardFeedWithDomainID>();
+    // A feed key, or the feed id of a feed from another workspace that has no key in this policy yet
+    const [draftFeed, setDraftFeed] = useState<string>();
     const currentSelectedFeed = draftFeed ?? selectedFeedName;
 
     const isUserFromPublicDomain = isEmailPublicDomain(primaryContactMethod);
@@ -148,7 +154,7 @@ function WorkspaceCompanyCardFeedSelectorPage({route}: WorkspaceCompanyCardFeedS
     const goBack = () => Navigation.goBack(ROUTES.WORKSPACE_COMPANY_CARDS.getRoute(policyID));
 
     /** The user may first have to add or validate a work email, in which case that flow carries the feed and finishes the selection on its own. */
-    const linkOtherWorkspaceFeed = (feed: CardFeedListItem) => {
+    const linkOtherWorkspaceFeed = (feed: OtherWorkspaceCardFeedListItem) => {
         if (isUserFromPublicDomain) {
             Navigation.navigate(ROUTES.WORKSPACE_COMPANY_CARD_ADD_WORK_EMAIL.getRoute(policyID, feed.value));
             return;
@@ -163,12 +169,14 @@ function WorkspaceCompanyCardFeedSelectorPage({route}: WorkspaceCompanyCardFeedS
             return;
         }
         const feedValue = getCardFeedWithDomainID(feed.feed, feed.fundID);
+        setFrozenFeeds({companyCardFeeds: liveCompanyCardFeeds, otherFeeds: liveOtherFeeds});
         linkCardFeedToPolicy(feed.fundID, policyID, CONST.COMPANY_CARD.LINK_FEED_TYPE.COMPANY_CARD, feed?.country, feed.feed)
             .then(() => {
                 updateSelectedFeed(feedValue, policyID);
                 goBack();
             })
             .catch((error: TranslationPaths) => {
+                setFrozenFeeds(undefined);
                 setFeedWithError({
                     feed: feed.value,
                     error: getMicroSecondOnyxErrorWithTranslationKey(error),
@@ -176,13 +184,17 @@ function WorkspaceCompanyCardFeedSelectorPage({route}: WorkspaceCompanyCardFeedS
             });
     };
 
-    const selectFeed = (feed: CardFeedListItem) => {
+    // Other-workspace feeds are selected by the key they get in the main list once linked, so the checkmark follows the feed when it moves there on Save.
+    const getSelectionValue = (feed: CardFeedListItem<string>) => feed.selectionValue ?? feed.value;
+
+    const selectFeed = (feed: CardFeedListItem<string>) => {
         setFeedWithError(undefined);
-        setDraftFeed(feed.value);
+        setDraftFeed(getSelectionValue(feed));
     };
 
-    const stagedOtherWorkspaceFeed = otherFeeds.find((feed) => feed.value === currentSelectedFeed);
-    const isStagedFeedOnPage = !!stagedOtherWorkspaceFeed || feeds.some((feed) => feed.value === currentSelectedFeed);
+    const stagedOtherWorkspaceFeed = otherFeeds.find((feed) => getSelectionValue(feed) === currentSelectedFeed);
+    const stagedFeed = feeds.find((feed) => feed.value === currentSelectedFeed);
+    const isStagedFeedOnPage = !!stagedOtherWorkspaceFeed || !!stagedFeed;
 
     const saveFeed = () => {
         if (!currentSelectedFeed) {
@@ -192,7 +204,10 @@ function WorkspaceCompanyCardFeedSelectorPage({route}: WorkspaceCompanyCardFeedS
             linkOtherWorkspaceFeed(stagedOtherWorkspaceFeed);
             return;
         }
-        updateSelectedFeed(currentSelectedFeed, policyID);
+        if (!stagedFeed) {
+            return;
+        }
+        updateSelectedFeed(stagedFeed.value, policyID);
         goBack();
     };
 
@@ -228,7 +243,7 @@ function WorkspaceCompanyCardFeedSelectorPage({route}: WorkspaceCompanyCardFeedS
                         const item = {
                             ...feed,
                             // The hook marks the committed feed as selected, but the checkmark has to follow the staged one.
-                            isSelected: feed.value === currentSelectedFeed,
+                            isSelected: getSelectionValue(feed) === currentSelectedFeed,
                             errors: feedWithError?.feed === feed.value ? feedWithError.error : undefined,
                         };
                         return (
@@ -263,7 +278,7 @@ function WorkspaceCompanyCardFeedSelectorPage({route}: WorkspaceCompanyCardFeedS
                 shouldEnableMaxHeight
                 enableEdgeToEdgeBottomSafeAreaPadding
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('workspace.companyCards.selectCards')}
                     onBackButtonPress={goBack}
                 />
@@ -294,6 +309,7 @@ function WorkspaceCompanyCardFeedSelectorPage({route}: WorkspaceCompanyCardFeedS
                                 addBottomSafeAreaPadding
                             >
                                 <Button
+                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.FEED_SELECTOR_SAVE}
                                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                                     size="large"
                                     style={styles.w100}

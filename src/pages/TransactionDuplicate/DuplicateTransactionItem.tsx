@@ -2,15 +2,16 @@ import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import {PressableWithFeedback} from '@components/Pressable';
 import RadioButton from '@components/RadioButton';
-import type {ExpenseReportListItemType, TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
 import UserInfoAndActionButtonRow from '@components/Search/SearchList/ListItem/UserInfoAndActionButtonRow';
 import TransactionItemRow from '@components/TransactionItemRow';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getOriginalMessage, isMoneyRequestAction} from '@libs/ReportActionsUtils';
+import {getTransactionSelectionAccessibilityLabel} from '@libs/TransactionUtils';
 
 import variables from '@styles/variables';
 
@@ -23,8 +24,11 @@ import type {Transaction} from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
+import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
 import React from 'react';
 import {View} from 'react-native';
+
+import getDuplicateRowSelectionAccessibilityProps from './getDuplicateRowSelectionAccessibilityProps';
 
 type DuplicateTransactionItemProps = {
     transaction: OnyxEntry<Transaction>;
@@ -37,11 +41,13 @@ type DuplicateTransactionItemProps = {
 
 function DuplicateTransactionItem({transaction, isLastItem, isSelected, shouldShowSelection = true, onSelectTransaction, onPreviewPressed}: DuplicateTransactionItemProps) {
     const styles = useThemeStyles();
+    const {translate} = useLocalize();
     const personalDetails = usePersonalDetails();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`);
     const [reportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report?.reportID}`);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`);
+    const [fullPolicySnapshotLastModified] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT}${report?.policyID}`, {selector: fullPolicySnapshotLastModifiedSelector});
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
@@ -53,12 +59,12 @@ function DuplicateTransactionItem({transaction, isLastItem, isSelected, shouldSh
     });
     const ownerPersonalDetails = report?.ownerAccountID ? personalDetails?.[report.ownerAccountID] : undefined;
     const reportStatusItem = ownerPersonalDetails
-        ? ({
+        ? {
               ...report,
               from: ownerPersonalDetails,
               to: ownerPersonalDetails,
               formattedFrom: ownerPersonalDetails.displayName ?? '',
-          } as ExpenseReportListItemType)
+          }
         : undefined;
 
     const handlePreviewPress = () => {
@@ -82,6 +88,7 @@ function DuplicateTransactionItem({transaction, isLastItem, isSelected, shouldSh
             iouReportAction: action,
             transaction,
             personalDetails,
+            fullPolicySnapshotLastModified,
         });
         if (!transactionThreadReport?.reportID) {
             return;
@@ -102,6 +109,7 @@ function DuplicateTransactionItem({transaction, isLastItem, isSelected, shouldSh
                 accessibilityLabel={transaction.comment?.comment ?? ''}
                 role={CONST.ROLE.BUTTON}
                 isNested
+                {...getDuplicateRowSelectionAccessibilityProps(shouldShowSelection, isSelected, translate('common.select'), () => onSelectTransaction(transaction.transactionID))}
                 hoverStyle={styles.hoveredComponentBG}
                 style={[!isLastItem && styles.borderBottom, styles.pt4, styles.pb4, styles.pl4, shouldShowSelection ? styles.pr0 : styles.pr4]}
             >
@@ -117,7 +125,7 @@ function DuplicateTransactionItem({transaction, isLastItem, isSelected, shouldSh
                             />
                         )}
                         <TransactionItemRow
-                            transactionItem={transaction as TransactionListItemType}
+                            transactionItem={transaction}
                             report={report}
                             policy={policy}
                             shouldUseNarrowLayout
@@ -136,7 +144,7 @@ function DuplicateTransactionItem({transaction, isLastItem, isSelected, shouldSh
                             <RadioButton
                                 isChecked={isSelected}
                                 onPress={() => onSelectTransaction(transaction.transactionID)}
-                                accessibilityLabel={CONST.ROLE.RADIO}
+                                accessibilityLabel={getTransactionSelectionAccessibilityLabel(transaction, translate)}
                                 shouldStopMouseDownPropagation
                                 style={[styles.justifyContentCenter, {width: variables.componentSizeMedium, height: variables.w44, paddingLeft: 10, paddingRight: 14}]}
                             />

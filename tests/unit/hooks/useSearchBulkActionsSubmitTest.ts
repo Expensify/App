@@ -6,6 +6,7 @@ import type {SearchQueryJSON, SelectedReports, SelectedTransactions} from '@comp
 import useSearchBulkActions from '@hooks/useSearchBulkActions';
 
 import {submitMoneyRequestOnSearch} from '@libs/actions/Search';
+import type * as SearchActions from '@libs/actions/Search';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -29,6 +30,11 @@ jest.mock('@libs/actions/SplitExpenses.ts', () => ({
     default: jest.fn(),
 }));
 
+jest.mock('@libs/actions/PaymentMethods', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/PaymentMethods'),
+    openPaymentMethods: jest.fn(),
+}));
+
 jest.mock('@libs/actions/Report', () => ({
     deleteAppReport: jest.fn(),
     moveIOUReportToPolicy: jest.fn(),
@@ -38,6 +44,9 @@ jest.mock('@libs/actions/Report', () => ({
 }));
 
 jest.mock('@libs/actions/Search', () => ({
+    getPolicyFromSearchSnapshot: jest.requireActual<typeof SearchActions>('@libs/actions/Search').getPolicyFromSearchSnapshot,
+    // The hook and shouldShowDeleteOption resolve report actions through this helper, so the real implementation has to stay available
+    getReportActionsFromSearchSnapshot: jest.requireActual<typeof SearchActions>('@libs/actions/Search').getReportActionsFromSearchSnapshot,
     openSearchCardFiltersPage: jest.fn(),
     getExportTemplates: jest.fn(() => ({customTemplates: [], defaultTemplates: []})),
     exportSearchItemsToCSV: jest.fn(),
@@ -255,6 +264,7 @@ function makeSelectedReport(reportID: string, policyID = POLICY_ID): SelectedRep
         canApprove: false,
         canSubmit: true,
         canChangeApprover: false,
+        canReject: false,
         total: 100,
         currency: 'USD',
         chatReportID: `chat-${reportID}`,
@@ -279,7 +289,6 @@ async function mergeTransaction(transactionID: string, reportID: string, overrid
         canHold: false,
         canSplit: false,
         hasBeenSplit: false,
-        canChangeReport: false,
         isHeld: false,
         canUnhold: false,
         action: CONST.SEARCH.ACTION_TYPES.SUBMIT,

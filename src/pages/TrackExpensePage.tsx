@@ -15,7 +15,6 @@ import {findSelfDMReportID, generateReportID} from '@libs/ReportUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {useFocusEffect} from '@react-navigation/native';
 import {validTransactionDraftIDsSelector} from '@selectors/TransactionDraft';
@@ -28,27 +27,22 @@ import {View} from 'react-native';
  *     - Else re-route to the login page
  */
 function TrackExpensePage() {
+    const [session] = useOnyx(ONYXKEYS.SESSION);
     const styles = useThemeStyles();
     const isUnmounted = useRef(false);
     const {isOffline} = useNetwork();
     const shouldSuppressPromotionalUI = useShouldSuppressPromotionalUI();
-    const [hasSeenTrackTraining, hasSeenTrackTrainingResult] = useOnyx(ONYXKEYS.NVP_HAS_SEEN_TRACK_TRAINING);
-    const isLoadingHasSeenTrackTraining = isLoadingOnyxValue(hasSeenTrackTrainingResult);
+    const [hasSeenTrackTraining] = useOnyx(ONYXKEYS.NVP_HAS_SEEN_TRACK_TRAINING);
     const [draftTransactionIDs] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: validTransactionDraftIDsSelector});
 
     useFocusEffect(() => {
         interceptAnonymousUser(() => {
             Navigation.isNavigationReady().then(() => {
-                if (isUnmounted.current || isLoadingHasSeenTrackTraining) {
+                if (isUnmounted.current) {
                     return;
                 }
                 Navigation.goBack();
-                startMoneyRequest(
-                    CONST.IOU.TYPE.TRACK,
-                    // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-                    findSelfDMReportID() || generateReportID(),
-                    draftTransactionIDs,
-                );
+                startMoneyRequest(CONST.IOU.TYPE.TRACK, findSelfDMReportID() || generateReportID(), draftTransactionIDs);
 
                 if (!hasSeenTrackTraining && !isOffline && !shouldSuppressPromotionalUI) {
                     setTimeout(() => {
@@ -56,7 +50,7 @@ function TrackExpensePage() {
                     }, CONST.ANIMATED_TRANSITION);
                 }
             });
-        });
+        }, session);
     });
 
     useEffect(

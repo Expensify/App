@@ -1,3 +1,4 @@
+import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import MenuItem from '@components/MenuItem';
 import Popover from '@components/Popover';
 
@@ -6,26 +7,30 @@ import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddi
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
-import useStyleUtils from '@hooks/useStyleUtils';
-import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {cleanFileName, showCameraPermissionsAlert} from '@libs/fileDownload/FileUtils';
+import {cleanFileName, isLabelledDng, showCameraPermissionsAlert} from '@libs/fileDownload/FileUtils';
 import processPickedAssetsSequentially from '@libs/fileDownload/processPickedAssets';
 import fileURIToPath from '@libs/fileURIToPath';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import {getPickerCaptureSource, logReceiptAdoptFailed} from '@libs/telemetry/ReceiptObservability';
 
+import {callIfAuthenticated} from '@userActions/Session';
+
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {FileObject, ImagePickerResponse as FileResponse} from '@src/types/utils/Attachment';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {FileToCopy} from '@react-native-documents/picker';
 import type {Asset, Callback, CameraOptions, ImageLibraryOptions, ImagePickerResponse} from 'react-native-image-picker';
 
 import {keepLocalCopy, pick, types} from '@react-native-documents/picker';
+import {authTokenTypeSelector} from '@selectors/Session';
 import {Str} from 'expensify-common';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Alert, View} from 'react-native';
@@ -71,6 +76,9 @@ type Item = {
     icon: IconAsset;
     /** The key in the translations file to use for the title */
     textTranslationKey: TranslationPaths;
+
+    /** Sentry label for the menu item */
+    sentryLabel: SentryLabel;
 } & (
     | {
           pickAttachment: () => Promise<Asset[] | void | LocalCopy[]>;
@@ -80,6 +88,7 @@ type Item = {
           onPress: () => void;
       }
 );
+
 /**
  * Return imagePickerOptions based on the type
  */
@@ -139,6 +148,55 @@ const getDataForUpload = (fileData: FileResponse): Promise<FileObject> => {
 };
 
 /**
+ * Transcodes document-picked DNG files (e.g. an iPhone ProRAW browsed to via "Choose file") to JPEG, the same
+ * way gallery picks are, so both entry points accept the same photos. Anything else is returned untouched: plain
+ * TIFFs are an accepted receipt format, and `.heic` documents keep the existing HEIC-through-validation flow.
+ *
+ * Files are converted one at a time (see `processPickedAssetsSequentially`) and failures are collected so a
+ * multi-selection produces at most one alert. A file that can't be decoded is dropped from the result, since the
+ * backend rejects DNG and it must never be uploaded unconverted.
+ */
+async function transcodeDngFiles(files: LocalCopy[], showGeneralAlert: (message?: string) => void, translate: LocaleContextProps['translate']): Promise<LocalCopy[]> {
+    const failureMessages = new Set<string>();
+    const collectFailure = (message = translate('attachmentPicker.errorWhileSelectingAttachment')) => {
+        failureMessages.add(message);
+    };
+
+    const results: LocalCopy[] = [];
+    for (const file of files) {
+        if (!isLabelledDng(file)) {
+            results.push(file);
+            continue;
+        }
+
+        // eslint-disable-next-line no-await-in-loop -- converting one image at a time keeps a single decoded bitmap in memory, see processPickedAssetsSequentially
+        const convertedAssets = await processPickedAssetsSequentially(
+            [{uri: file.uri, fileName: file.name ?? undefined, type: file.type ?? undefined, fileSize: file.size ?? undefined}],
+            collectFailure,
+            translate,
+        );
+        const convertedAsset = convertedAssets?.at(0);
+        if (!convertedAsset?.uri) {
+            continue;
+        }
+
+        results.push({
+            name: convertedAsset.fileName ?? file.name,
+            uri: convertedAsset.uri,
+            // The JPEG's size differs from the DNG's and isn't reported by the transcode. `getDataForUpload` reads it from disk.
+            size: null,
+            type: convertedAsset.type ?? file.type,
+        });
+    }
+
+    if (failureMessages.size > 0) {
+        showGeneralAlert([...failureMessages].join('\n'));
+    }
+
+    return results;
+}
+
+/**
  * This component renders a function as a child and
  * returns a "show attachment picker" method that takes
  * a callback. This is the ios/android implementation
@@ -157,13 +215,12 @@ function AttachmentPicker({
 }: AttachmentPickerProps) {
     const icons = useMemoizedLazyExpensifyIcons(['Camera', 'Gallery', 'Paperclip']);
     const styles = useThemeStyles();
+    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const [isVisible, setIsVisible] = useState(false);
     // Mount and visibility are tracked separately so the camera stays mounted through its hide
     // animation. Unmounting on close cuts the animation off midway and the modal vanishes abruptly.
     const [isAttachmentCameraMounted, setIsAttachmentCameraMounted] = useState(false);
     const [isAttachmentCameraVisible, setIsAttachmentCameraVisible] = useState(false);
-    const StyleUtils = useStyleUtils();
-    const theme = useTheme();
 
     const completeAttachmentSelection = useRef<(data: FileObject[]) => void>(() => {});
     const onModalHide = useRef<(() => void) | undefined>(undefined);
@@ -272,7 +329,7 @@ function AttachmentPicker({
             destination: 'cachesDirectory',
         });
 
-        return pickedFiles.map((file) => {
+        const localFiles: LocalCopy[] = pickedFiles.map((file) => {
             const localCopy = localCopies.find((copy) => copy.sourceUri === file.uri);
 
             if (localCopy?.status !== 'success') {
@@ -286,13 +343,16 @@ function AttachmentPicker({
                 type: file.type,
             };
         });
-    }, [acceptedFileTypes, fileLimit, type]);
+
+        return transcodeDngFiles(localFiles, showGeneralAlert, translate);
+    }, [acceptedFileTypes, fileLimit, showGeneralAlert, translate, type]);
 
     const menuItemData: Item[] = useMemo(() => {
         const data: Item[] = [
             {
                 icon: icons.Paperclip,
                 textTranslationKey: 'attachmentPicker.chooseDocument',
+                sentryLabel: CONST.SENTRY_LABEL.ATTACHMENT_PICKER.CHOOSE_DOCUMENT,
                 pickAttachment: showDocumentPicker,
             },
         ];
@@ -300,6 +360,7 @@ function AttachmentPicker({
             data.unshift({
                 icon: icons.Gallery,
                 textTranslationKey: 'attachmentPicker.chooseFromGallery',
+                sentryLabel: CONST.SENTRY_LABEL.ATTACHMENT_PICKER.CHOOSE_FROM_GALLERY,
                 pickAttachment: () => showImagePicker(launchImageLibrary),
             });
         }
@@ -307,6 +368,7 @@ function AttachmentPicker({
             data.unshift({
                 icon: icons.Camera,
                 textTranslationKey: 'attachmentPicker.takePhoto',
+                sentryLabel: CONST.SENTRY_LABEL.ATTACHMENT_PICKER.TAKE_PHOTO,
                 onPress: launchInAppCamera,
             });
         }
@@ -365,7 +427,6 @@ function AttachmentPicker({
                     return Promise.resolve(null);
                 }
 
-                /* eslint-disable @typescript-eslint/prefer-nullish-coalescing */
                 const fileDataName = ('fileName' in fileData && fileData.fileName) || ('name' in fileData && fileData.name) || '';
                 const fileDataUri = ('uri' in fileData && fileData.uri) || '';
 
@@ -594,14 +655,21 @@ function AttachmentPicker({
             >
                 <View style={[!shouldUseNarrowLayout && styles.createMenuContainer, bottomSafeAreaPaddingStyle]}>
                     {menuItemData.map((item, menuIndex) => (
-                        <MenuItem
+                        <MenuItem.Root
+                            sentryLabel={item.sentryLabel}
                             key={item.textTranslationKey}
-                            icon={item.icon}
-                            title={translate(item.textTranslationKey)}
-                            onPress={() => selectItem(item)}
-                            focused={focusedIndex === menuIndex}
-                            wrapperStyle={StyleUtils.getItemBackgroundColorStyle(false, focusedIndex === menuIndex, false, theme.activeComponentBG, theme.hoverComponentBG)}
-                        />
+                            onPress={() => callIfAuthenticated(() => selectItem(item), session)()}
+                            isFocused={focusedIndex === menuIndex}
+                        >
+                            <MenuItem.Row>
+                                <MenuItem.Leading>
+                                    <MenuItem.Icon src={item.icon} />
+                                </MenuItem.Leading>
+                                <MenuItem.Content>
+                                    <MenuItem.Title>{translate(item.textTranslationKey)}</MenuItem.Title>
+                                </MenuItem.Content>
+                            </MenuItem.Row>
+                        </MenuItem.Root>
                     ))}
                 </View>
             </Popover>

@@ -130,27 +130,11 @@ describe('SubmitPlanWelcomeModalGuard', () => {
         // The eligible user's domain security group forbids creating workspaces, so the modal (whose CTA
         // creates a Submit workspace) must not be shown.
         const restrictedDomain = 'restricted.example.com';
-        await Onyx.merge(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {[restrictedDomain]: 'group1'});
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.SECURITY_GROUP}group1`, {enableRestrictedPolicyCreation: true});
-        await waitForBatchedUpdates();
-        // The guard reads the email from its cached session, populated via its SESSION subscription.
-        await markSessionReady({authToken: 'test-token', accountID: 123, email: `employee@${restrictedDomain}`});
-
-        const result = SubmitPlanWelcomeModalGuard.evaluate(mockState, mockAction, defaultContext);
-        expect(result.type).toBe('ALLOW');
-    });
-
-    it("should allow when the user's domain restricts workspace creation via a migrated security group", async () => {
-        // Same case as the previous test, but the membership is the migrated object form and the group lives under the
-        // sharedNVP collection instead of the legacy SECURITY_GROUP collection.
-        // Given an eligible user with an object membership for their domain
-        await setUpEligibleUser();
-        const restrictedDomain = 'restricted.example.com';
         const securityGroupID = '654321';
         const ownerAccountID = 456;
         await Onyx.merge(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {[restrictedDomain]: {securityGroupID, ownerAccountID}});
 
-        // Given the group forbids creating workspaces, stored under the sharedNVP key
+        // Given the group forbids creating workspaces
         await Onyx.merge(`${ONYXKEYS.COLLECTION.SHARED_NVP_SECURITY_GROUP}${securityGroupID}_${ownerAccountID}`, {enableRestrictedPolicyCreation: true});
         await waitForBatchedUpdates();
         // The guard reads the email from its cached session, populated via its SESSION subscription.
@@ -272,6 +256,59 @@ describe('SubmitPlanWelcomeModalGuard', () => {
 
             await markSessionReady({authToken: 'test-token', accountID: 123});
 
+            expect(mockNavigate).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('proactive navigation on workspace changes', () => {
+        it('should navigate when the user loses their last reportable workspace, such as an offline delete', async () => {
+            // Given a fully loaded user who would be eligible except that they have a reportable workspace
+            await setUpEligibleUser();
+            mockGetGroupPoliciesWhereReportCanBeCreated.mockReturnValue([{id: 'policy1'}]);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {id: 'policy1'});
+            await markSessionReady({authToken: 'test-token', accountID: 123});
+            await waitForBatchedUpdates();
+            mockNavigate.mockClear();
+
+            // When the workspace is deleted offline, which only marks it pending delete and doesn't navigate or reload
+            mockGetGroupPoliciesWhereReportCanBeCreated.mockReturnValue([]);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
+            await waitForBatchedUpdates();
+
+            // Then the modal opens without waiting for a refresh or a navigation action
+            expect(mockNavigate).toHaveBeenCalledWith(submitPlanWelcomeRoute);
+        });
+
+        it('should not navigate on a workspace update while the user still has a reportable workspace', async () => {
+            // Given a fully loaded user who has a reportable workspace
+            await setUpEligibleUser();
+            mockGetGroupPoliciesWhereReportCanBeCreated.mockReturnValue([{id: 'policy1'}]);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {id: 'policy1'});
+            await markSessionReady({authToken: 'test-token', accountID: 123});
+            await waitForBatchedUpdates();
+            mockNavigate.mockClear();
+
+            // When an unrelated workspace update arrives
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {name: 'Renamed'});
+            await waitForBatchedUpdates();
+
+            // Then the modal is not opened, because the user can still create reports
+            expect(mockNavigate).not.toHaveBeenCalled();
+        });
+
+        it('should not recompute workspace eligibility for users without the EMPLOYER intent', async () => {
+            // Given a user who picked a different onboarding intent
+            await setUpEligibleUser();
+            await Onyx.merge(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM});
+            await markSessionReady({authToken: 'test-token', accountID: 123});
+            mockGetGroupPoliciesWhereReportCanBeCreated.mockClear();
+
+            // When a workspace update arrives
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
+            await waitForBatchedUpdates();
+
+            // Then the guard skips the eligibility check, so policy churn stays cheap for everyone else
+            expect(mockGetGroupPoliciesWhereReportCanBeCreated).not.toHaveBeenCalled();
             expect(mockNavigate).not.toHaveBeenCalled();
         });
     });

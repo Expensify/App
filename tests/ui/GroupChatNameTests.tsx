@@ -72,22 +72,6 @@ jest.mock('@src/components/Avatar/WorkspaceAvatar', () => {
     };
 });
 
-// Mock ReportActionAvatars component to prevent act() warnings
-jest.mock('@src/components/ReportActionAvatars', () => {
-    const {View} = require('react-native');
-    return ({participants, size = 'default'}: {participants?: unknown[]; size?: string}) => {
-        return (
-            <View
-                dataSet={{
-                    participants: Array.isArray(participants) ? participants.length : 0,
-                    size,
-                }}
-                testID="MockedReportActionAvatars"
-            />
-        );
-    };
-});
-
 // Mock Indicator component to prevent act() warnings
 jest.mock('@src/components/Indicator', () => {
     const {View} = require('react-native');
@@ -107,7 +91,7 @@ jest.mock('@src/components/Indicator', () => {
 // Mock TopBar component to prevent act() warnings
 jest.mock('@src/components/Navigation/TopBar', () => {
     const {View} = require('react-native');
-    return ({title, ...props}: {title?: string; [key: string]: unknown}) => {
+    function MockTopBar({title, ...props}: {title?: string; [key: string]: unknown}) {
         return (
             <View
                 dataSet={{
@@ -117,7 +101,8 @@ jest.mock('@src/components/Navigation/TopBar', () => {
                 testID="MockedTopBar"
             />
         );
-    };
+    }
+    return Object.assign(MockTopBar, {Root: MockTopBar, Breadcrumb: () => null, Title: () => null, Actions: () => null});
 });
 
 // Mock NavigationTabBar component to prevent act() warnings

@@ -36,6 +36,7 @@
 import composeTableListHeader from './composeTableListHeader';
 import TableComponent from './Table';
 import TableBody from './TableBody';
+import TableBulkActionBar from './TableBulkActionBar';
 import TableContext from './TableContext';
 import TableEmptyState from './TableEmptyStates/TableEmptyState';
 import TableNoResultsState from './TableEmptyStates/TableNoResultsState';
@@ -44,6 +45,7 @@ import TableHeader from './TableHeader';
 import TableListHeader from './TableListHeader';
 import TableLoadingState from './TableLoadingState';
 import TableRow from './TableRow';
+import TableSectionHeader from './TableSectionHeader';
 
 /**
  * Table compound component with attached sub-components.
@@ -55,9 +57,11 @@ import TableRow from './TableRow';
  * - `Table.Body` - Data rows using FlashList
  * - `Table.FilterBar` - Search input & filter bar
  * - `Table.Row` - A single row in the table
+ * - `Table.SectionHeader` - A decorative label between groups of data rows
  * - `Table.EmptyState` - Renders when the table has no rows
  * - `Table.NoResultsState` - Renders when the table has rows, but the user has filtered all of them out
  * - `Table.LoadingState` - Renders a loading indicator when the table is loading its data
+ * - `Table.BulkActionBar` - The floating bar of bulk actions for the current selection
  */
 const Table = Object.assign(TableComponent, {
     /** The React context for accessing table state directly. */
@@ -75,6 +79,9 @@ const Table = Object.assign(TableComponent, {
     /** Renders a row in the table */
     Row: TableRow,
 
+    /** A non-selectable section label that follows the row geometry. */
+    SectionHeader: TableSectionHeader,
+
     /** The filter bar with a searchbar/filters menu */
     FilterBar: TableFilterBar,
 
@@ -86,6 +93,9 @@ const Table = Object.assign(TableComponent, {
 
     /** Renders a loading indicator when the table is loading its data */
     LoadingState: TableLoadingState,
+
+    /** The floating bar of bulk actions, shown in the wide layout while rows are selected */
+    BulkActionBar: TableBulkActionBar,
 });
 
 export default Table;

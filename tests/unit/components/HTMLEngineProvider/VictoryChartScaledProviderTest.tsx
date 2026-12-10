@@ -8,7 +8,7 @@ import {useVictoryChartContext, VictoryChartProvider, VictoryChartScaledProvider
 import type {ProcessNodeResult} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/types';
 import Text from '@components/Text';
 
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 
 import React from 'react';
 
@@ -23,7 +23,10 @@ const processedResult = {
     domain: undefined,
     domainPadding: 20,
     padding: 16,
-    leftAxisLabelPadding: undefined,
+    leftAxisSize: undefined,
+    rightAxisSize: undefined,
+    bottomAxisSize: undefined,
+    topAxisSize: undefined,
     isHorizontal: false,
     categories: undefined,
     labelItems: [{x: 340, y: 24, text: 'Title', fontSize: {0: 14}}],

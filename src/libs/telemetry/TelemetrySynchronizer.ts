@@ -1,5 +1,4 @@
-import {getActivePolicies} from '@libs/PolicyUtils';
-import getHighestPolicyRole from '@libs/PolicyUtils/getHighestPolicyRole';
+import {getActivePolicies, getHighestPolicyRole} from '@libs/PolicyUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -43,6 +42,10 @@ Onyx.connectWithoutView({
 Onyx.connectWithoutView({
     key: ONYXKEYS.SESSION,
     callback: (value) => {
+        Sentry.setUser({
+            id: value?.accountID,
+            email: value?.email,
+        });
         if (!value?.email) {
             session = undefined;
             handleAccountChange();

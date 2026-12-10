@@ -9,6 +9,7 @@ import useAutoCreateSubmitWorkspace from '@hooks/useAutoCreateSubmitWorkspace';
 import useAutoCreateTrackWorkspace from '@hooks/useAutoCreateTrackWorkspace';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
+import useIsAnonymousUser from '@hooks/useIsAnonymousUser';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnboardingMessages from '@hooks/useOnboardingMessages';
@@ -35,12 +36,11 @@ import ROUTES from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/OnboardingWorkEmailForm';
 import type {OnboardingPurpose} from '@src/types/onyx';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {useIsFocused} from '@react-navigation/native';
 import {hasSeenTourSelector} from '@selectors/Onboarding';
 import {PUBLIC_DOMAINS_SET} from 'expensify-common';
-import React, {useCallback, useEffect, useImperativeHandle, useMemo, useRef} from 'react';
+import React, {useEffect, useImperativeHandle, useRef} from 'react';
 import {View} from 'react-native';
 import {ScrollView} from 'react-native-gesture-handler';
 
@@ -56,22 +56,28 @@ function getOnboardingChoices(customChoices: OnboardingPurpose[]) {
     return selectableOnboardingChoices.filter((choice) => customChoices.includes(choice));
 }
 
+const purposeItemSentryLabels = {
+    [CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE]: CONST.SENTRY_LABEL.ONBOARDING.PURPOSE_ITEM.JOIN_WORKSPACE,
+    [CONST.ONBOARDING_CHOICES.MANAGE_TEAM]: CONST.SENTRY_LABEL.ONBOARDING.PURPOSE_ITEM.MANAGE_TEAM,
+    [CONST.ONBOARDING_CHOICES.EMPLOYER]: CONST.SENTRY_LABEL.ONBOARDING.PURPOSE_ITEM.EMPLOYER,
+    [CONST.ONBOARDING_CHOICES.TRACK_BUSINESS]: CONST.SENTRY_LABEL.ONBOARDING.PURPOSE_ITEM.TRACK_BUSINESS,
+    [CONST.ONBOARDING_CHOICES.TRACK_PERSONAL]: CONST.SENTRY_LABEL.ONBOARDING.PURPOSE_ITEM.TRACK_PERSONAL,
+    [CONST.ONBOARDING_CHOICES.LOOKING_AROUND]: CONST.SENTRY_LABEL.ONBOARDING.PURPOSE_ITEM.LOOKING_AROUND,
+};
+
 function BaseOnboardingPurpose({shouldUseNativeStyles, shouldEnableMaxHeight, route}: BaseOnboardingPurposeProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const illustrations = useMemoizedLazyIllustrations(['Abacus', 'Binoculars', 'BriefcaseHandshake', 'CalculatorMoney', 'ReceiptUpload', 'PiggyBank']);
 
-    const menuIcons = useMemo(
-        () => ({
-            [CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE]: illustrations.BriefcaseHandshake,
-            [CONST.ONBOARDING_CHOICES.EMPLOYER]: illustrations.ReceiptUpload,
-            [CONST.ONBOARDING_CHOICES.MANAGE_TEAM]: illustrations.Abacus,
-            [CONST.ONBOARDING_CHOICES.TRACK_BUSINESS]: illustrations.CalculatorMoney,
-            [CONST.ONBOARDING_CHOICES.TRACK_PERSONAL]: illustrations.PiggyBank,
-            [CONST.ONBOARDING_CHOICES.LOOKING_AROUND]: illustrations.Binoculars,
-        }),
-        [illustrations.Abacus, illustrations.Binoculars, illustrations.BriefcaseHandshake, illustrations.CalculatorMoney, illustrations.ReceiptUpload, illustrations.PiggyBank],
-    );
+    const menuIcons = {
+        [CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE]: illustrations.BriefcaseHandshake,
+        [CONST.ONBOARDING_CHOICES.EMPLOYER]: illustrations.ReceiptUpload,
+        [CONST.ONBOARDING_CHOICES.MANAGE_TEAM]: illustrations.Abacus,
+        [CONST.ONBOARDING_CHOICES.TRACK_BUSINESS]: illustrations.CalculatorMoney,
+        [CONST.ONBOARDING_CHOICES.TRACK_PERSONAL]: illustrations.PiggyBank,
+        [CONST.ONBOARDING_CHOICES.LOOKING_AROUND]: illustrations.Binoculars,
+    };
     const {onboardingIsMediumOrLargerScreenWidth, shouldUseNarrowLayout} = useResponsiveLayout();
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const delegateAccountID = useDelegateAccountID();
@@ -79,10 +85,11 @@ function BaseOnboardingPurpose({shouldUseNativeStyles, shouldEnableMaxHeight, ro
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const {onboardingMessages} = useOnboardingMessages();
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
+    const isAnonymousUser = useIsAnonymousUser();
 
     const isPrivateDomainAndHasAccessiblePolicies = !account?.isFromPublicDomain && !!account?.hasAccessibleDomainPolicies;
 
-    const [onboardingErrorMessage, onboardingErrorMessageResult] = useOnyx(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY);
+    const [onboardingErrorMessage] = useOnyx(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY);
     const [onboardingPolicyID] = useOnyx(ONYXKEYS.ONBOARDING_POLICY_ID);
     const [onboardingAdminsChatReportID] = useOnyx(ONYXKEYS.ONBOARDING_ADMINS_CHAT_REPORT_ID);
     const [adminsChatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${onboardingAdminsChatReportID}`);
@@ -118,7 +125,7 @@ function BaseOnboardingPurpose({shouldUseNativeStyles, shouldEnableMaxHeight, ro
             iconStyles: [styles.mh3],
             wrapperStyle: [styles.purposeMenuItem],
             numberOfLinesTitle: 0,
-            sentryLabel: CONST.SENTRY_LABEL.ONBOARDING.PURPOSE_ITEM,
+            sentryLabel: purposeItemSentryLabels[choice],
             onPress: () => {
                 if (choice === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE && isJoinWorkspaceNavigationPending.current) {
                     return;
@@ -194,6 +201,7 @@ function BaseOnboardingPurpose({shouldUseNativeStyles, shouldEnableMaxHeight, ro
                             isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS),
                             conciergeReportID,
                             reportNameValuePairs,
+                            isAnonymousUser,
                             onboardingPolicyID,
                             onboardingAdminsChatReportID,
                             false,
@@ -216,9 +224,9 @@ function BaseOnboardingPurpose({shouldUseNativeStyles, shouldEnableMaxHeight, ro
         isJoinWorkspaceNavigationPending.current = false;
     }, [isFocused]);
 
-    const handleOuterClick = useCallback(() => {
+    const handleOuterClick = () => {
         setOnboardingErrorMessage('onboarding.errorSelection');
-    }, []);
+    };
 
     const onboardingLocalRef = useRef<TOnboardingRef>(null);
     useImperativeHandle(isFocused ? OnboardingRefManager.ref : onboardingLocalRef, () => ({handleOuterClick}), [handleOuterClick]);
@@ -234,9 +242,6 @@ function BaseOnboardingPurpose({shouldUseNativeStyles, shouldEnableMaxHeight, ro
         return translate(onboardingErrorMessage);
     };
 
-    if (isLoadingOnyxValue(onboardingErrorMessageResult)) {
-        return null;
-    }
     return (
         <ScreenWrapper
             includeSafeAreaPaddingBottom

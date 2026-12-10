@@ -2,12 +2,18 @@ import {beforeEach} from '@jest/globals';
 
 import Permissions from '@libs/Permissions';
 import {getTransactionViolations, hasWarningTypeViolation, isViolationDismissed} from '@libs/TransactionUtils';
-import ViolationsUtils, {filterReceiptViolations, getIsViolationFixed, isHardViolationOrRateDateWarning, syncCustomUnitRateOutOfDateRangeViolation} from '@libs/Violations/ViolationsUtils';
+import ViolationsUtils, {
+    filterReceiptViolations,
+    getIsViolationFixed,
+    isHardViolationOrRateDateWarning,
+    syncCustomUnitOutOfPolicyViolation,
+    syncCustomUnitRateOutOfDateRangeViolation,
+} from '@libs/Violations/ViolationsUtils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Beta, BetaOverrides, Policy, PolicyCategories, PolicyTagLists, PolicyVendors, Report, Transaction, TransactionViolation} from '@src/types/onyx';
+import type {Beta, BetaOverrides, Policy, PolicyCategories, PolicyTagLists, PolicyVendors, Report, ReportAction, Transaction, TransactionViolation} from '@src/types/onyx';
 import type {SageIntacctExportConfig} from '@src/types/onyx/Policy';
 import type {RuleFilterComparison, RuleFilterNode} from '@src/types/onyx/RuleFilters';
 import type {TransactionCollectionDataSet} from '@src/types/onyx/Transaction';
@@ -24,8 +30,18 @@ jest.mock('@libs/actions/Report', () => ({
     getCurrentUserEmail: jest.fn(() => MOCK_CURRENT_USER_EMAIL),
 }));
 
+jest.mock('@expensify/react-native-hybrid-app', () => ({
+    isHybridApp: jest.fn(() => false),
+}));
+
 const categoryOutOfPolicyViolation = {
     name: CONST.VIOLATIONS.CATEGORY_OUT_OF_POLICY,
+    type: CONST.VIOLATION_TYPES.VIOLATION,
+    showInReview: true,
+};
+
+const restrictedCategoryViolation = {
+    name: CONST.VIOLATIONS.CATEGORY_NOT_ALLOWED,
     type: CONST.VIOLATION_TYPES.VIOLATION,
     showInReview: true,
 };
@@ -117,13 +133,6 @@ const inactiveVendorViolation = {
     showInReview: true,
 };
 
-const inactiveSupplierViolation = {
-    name: CONST.VIOLATIONS.INACTIVE_VENDOR,
-    type: CONST.VIOLATION_TYPES.VIOLATION,
-    showInReview: true,
-    data: {isSupplierViolation: true},
-};
-
 const smartScanFailedViolation = {
     name: CONST.VIOLATIONS.SMARTSCAN_FAILED,
     type: CONST.VIOLATION_TYPES.WARNING,
@@ -167,6 +176,31 @@ describe('getViolationsOnyxData', () => {
         policy = createMock<Policy>({requiresTag: false, requiresCategory: false});
         policyTags = {};
         policyCategories = {};
+    });
+
+    it('flags a stale selected value at a level with missing tags as out of policy', () => {
+        // Given independent levels with a valid selection followed by an empty list.
+        policyTags = createMock<PolicyTagLists>({
+            Department: {name: 'Department', orderWeight: 0, required: false, tags: {Sales: {name: 'Sales', enabled: true}}},
+            Broken: {name: 'Broken', orderWeight: 99},
+        });
+        transaction.tag = 'Sales:Previous selection';
+
+        // When an expense edit recalculates violations.
+        const result = ViolationsUtils.getViolationsOnyxData({
+            isVendorMatchingBetaEnabled: false,
+            ownerLogin: undefined,
+            updatedTransaction: transaction,
+            transactionViolations,
+            policy,
+            policyTagList: policyTags,
+            policyCategories,
+            hasDependentTags: false,
+            isInvoiceTransaction: false,
+        });
+
+        // Then the empty map invalidates its stale selection without crashing or shifting levels.
+        expect(getTransactionViolationsFromResult(result)).toContainEqual({...tagOutOfPolicyViolation, data: {tagName: 'Broken'}});
     });
 
     it('should return an object with correct shape and with empty transactionViolations array', () => {
@@ -259,8 +293,53 @@ describe('getViolationsOnyxData', () => {
             expect(result.value).not.toContainEqual(customUnitOutOfPolicyViolation);
         });
 
-        it('should remove the customUnitOutOfPolicy violation if the rate exists but is disabled', () => {
+        it('should add the customUnitOutOfPolicy violation if the distance rate exists but is disabled', () => {
             const customUnitRateID = 'rate_id';
+            transaction.iouRequestType = CONST.IOU.REQUEST_TYPE.DISTANCE;
+            policy.customUnits = {
+                unitId: {
+                    attributes: {unit: 'mi'},
+                    customUnitID: 'unitId',
+                    defaultCategory: 'Car',
+                    enabled: true,
+                    name: 'Distance',
+                    rates: {
+                        [customUnitRateID]: {
+                            currency: 'USD',
+                            customUnitRateID,
+                            enabled: false,
+                            name: 'Default Rate',
+                            rate: 65.5,
+                        },
+                    },
+                },
+            };
+            const result = ViolationsUtils.getViolationsOnyxData({
+                isVendorMatchingBetaEnabled: false,
+                ownerLogin: undefined,
+                updatedTransaction: transaction,
+                transactionViolations,
+                policy,
+                policyTagList: policyTags,
+                policyCategories,
+                hasDependentTags: false,
+                isInvoiceTransaction: false,
+            });
+
+            expect(result.value).toContainEqual(
+                expect.objectContaining({
+                    name: CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY,
+                    type: CONST.VIOLATION_TYPES.VIOLATION,
+                    showInReview: true,
+                }),
+            );
+        });
+
+        it('should not add customUnitOutOfPolicy for an unreported distance expense with a disabled rate', () => {
+            const customUnitRateID = 'rate_id';
+            transaction.iouRequestType = CONST.IOU.REQUEST_TYPE.DISTANCE;
+            transaction.reportID = CONST.REPORT.UNREPORTED_REPORT_ID;
+            transactionViolations = [customUnitOutOfPolicyViolation];
             policy.customUnits = {
                 unitId: {
                     attributes: {unit: 'mi'},
@@ -813,6 +892,193 @@ describe('getViolationsOnyxData', () => {
         });
     });
 
+    describe('syncCustomUnitOutOfPolicyViolation', () => {
+        const customUnitRateID = 'rate_id';
+
+        beforeEach(() => {
+            transactionViolations = [];
+            transaction.iouRequestType = CONST.IOU.REQUEST_TYPE.DISTANCE;
+            transaction.comment = {
+                ...transaction.comment,
+                customUnit: {
+                    ...(transaction?.comment?.customUnit ?? {}),
+                    customUnitRateID,
+                },
+            };
+            policy.customUnits = {
+                unitId: {
+                    attributes: {unit: 'mi'},
+                    customUnitID: 'unitId',
+                    defaultCategory: 'Car',
+                    enabled: true,
+                    name: 'Distance',
+                    rates: {
+                        [customUnitRateID]: {
+                            currency: 'USD',
+                            customUnitRateID,
+                            enabled: true,
+                            name: 'Default Rate',
+                            rate: 65.5,
+                        },
+                    },
+                },
+            };
+        });
+
+        it('should add the customUnitOutOfPolicy violation when the distance rate is disabled', () => {
+            const rate = policy.customUnits?.unitId.rates[customUnitRateID];
+            if (rate) {
+                rate.enabled = false;
+            }
+
+            const result = syncCustomUnitOutOfPolicyViolation(transactionViolations, transaction, policy);
+
+            expect(result).toContainEqual(
+                expect.objectContaining({
+                    name: CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY,
+                    type: CONST.VIOLATION_TYPES.VIOLATION,
+                    showInReview: true,
+                }),
+            );
+        });
+
+        it('should not add customUnitOutOfPolicy for an unreported self-DM distance expense with a disabled workspace rate', () => {
+            const rate = policy.customUnits?.unitId.rates[customUnitRateID];
+            if (rate) {
+                rate.enabled = false;
+            }
+            // Self-DM Track expenses are stored unreported. Passing a boolean hid the broken report lookup.
+            transaction.reportID = CONST.REPORT.UNREPORTED_REPORT_ID;
+
+            const result = syncCustomUnitOutOfPolicyViolation(transactionViolations, transaction, policy);
+
+            expect(result).not.toContainEqual(expect.objectContaining({name: CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY}));
+        });
+
+        it('should keep a server customUnitOutOfPolicy violation when the resolved rate is enabled', () => {
+            transactionViolations = [
+                {
+                    name: CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY,
+                    type: CONST.VIOLATION_TYPES.VIOLATION,
+                    showInReview: true,
+                },
+            ];
+
+            const result = syncCustomUnitOutOfPolicyViolation(transactionViolations, transaction, policy);
+
+            expect(result).toContainEqual(expect.objectContaining({name: CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY}));
+        });
+
+        it('should leave per-diem customUnitOutOfPolicy violations untouched', () => {
+            transaction.iouRequestType = CONST.IOU.REQUEST_TYPE.PER_DIEM;
+            transaction.comment = {
+                ...transaction.comment,
+                customUnit: {
+                    ...(transaction?.comment?.customUnit ?? {}),
+                    name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL,
+                    customUnitRateID: 'per_diem_rate_id',
+                },
+            };
+            transactionViolations = [
+                {
+                    name: CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY,
+                    type: CONST.VIOLATION_TYPES.VIOLATION,
+                    showInReview: true,
+                },
+            ];
+
+            const result = syncCustomUnitOutOfPolicyViolation(transactionViolations, transaction, policy);
+
+            expect(result).toContainEqual(expect.objectContaining({name: CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY}));
+        });
+
+        it('should keep customUnitOutOfPolicy for non-distance non-per-diem transactions', () => {
+            transaction.iouRequestType = CONST.IOU.REQUEST_TYPE.MANUAL;
+            transaction.comment = {...transaction.comment, customUnit: undefined};
+            transactionViolations = [
+                {
+                    name: CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY,
+                    type: CONST.VIOLATION_TYPES.VIOLATION,
+                    showInReview: true,
+                },
+            ];
+
+            const result = syncCustomUnitOutOfPolicyViolation(transactionViolations, transaction, policy);
+
+            expect(result).toContainEqual(expect.objectContaining({name: CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY}));
+        });
+
+        it('should keep customUnitOutOfPolicy for a P2P rate when participants is missing', () => {
+            transaction.comment = {
+                ...transaction.comment,
+                customUnit: {
+                    ...(transaction?.comment?.customUnit ?? {}),
+                    customUnitRateID: CONST.CUSTOM_UNITS.FAKE_P2P_ID,
+                },
+            };
+            transaction.participants = undefined;
+            transactionViolations = [
+                {
+                    name: CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY,
+                    type: CONST.VIOLATION_TYPES.VIOLATION,
+                    showInReview: true,
+                },
+            ];
+
+            const result = syncCustomUnitOutOfPolicyViolation(transactionViolations, transaction, policy);
+
+            expect(result).toContainEqual(expect.objectContaining({name: CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY}));
+        });
+
+        it('should not add customUnitOutOfPolicy when the rate cannot be resolved (Track unresolvable-rate case)', () => {
+            // Self-DM / Track distance expenses often have no resolvable workspace rate.
+            // Sync must not invent a false "Rate not valid" violation in that case.
+            policy.customUnits = {};
+
+            const result = syncCustomUnitOutOfPolicyViolation(transactionViolations, transaction, policy);
+
+            expect(result).not.toContainEqual(expect.objectContaining({name: CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY}));
+        });
+
+        it('should preserve customUnitOutOfPolicy when the workspace rate was deleted', () => {
+            transactionViolations = [
+                {
+                    name: CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY,
+                    type: CONST.VIOLATION_TYPES.VIOLATION,
+                    showInReview: true,
+                },
+            ];
+            transaction.participants = [{accountID: 1, login: 'admin@expensify.com', isPolicyExpenseChat: true}];
+            policy.customUnits = {};
+
+            const result = syncCustomUnitOutOfPolicyViolation(transactionViolations, transaction, policy);
+
+            expect(result).toContainEqual(expect.objectContaining({name: CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY}));
+        });
+
+        it('should preserve customUnitOutOfPolicy for FAKE_P2P_ID on a policy expense chat', () => {
+            transactionViolations = [
+                {
+                    name: CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY,
+                    type: CONST.VIOLATION_TYPES.VIOLATION,
+                    showInReview: true,
+                },
+            ];
+            transaction.comment = {
+                ...transaction.comment,
+                customUnit: {
+                    ...(transaction?.comment?.customUnit ?? {}),
+                    customUnitRateID: CONST.CUSTOM_UNITS.FAKE_P2P_ID,
+                },
+            };
+            transaction.participants = [{accountID: 1, login: 'admin@expensify.com', isPolicyExpenseChat: true}];
+
+            const result = syncCustomUnitOutOfPolicyViolation(transactionViolations, transaction, policy);
+
+            expect(result).toContainEqual(expect.objectContaining({name: CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY}));
+        });
+    });
+
     describe('per diem rate validation', () => {
         beforeEach(() => {
             transactionViolations = [customUnitOutOfPolicyViolation];
@@ -944,6 +1210,50 @@ describe('getViolationsOnyxData', () => {
                 transaction.created = '2026-08-30';
 
                 expect(getFutureDateResult().value).toContainEqual(futureDateViolation);
+            });
+
+            it('should add futureDate violation for a time later than the +14 hour window on the latest date', () => {
+                // Given SmartScan saved today's UTC+14 date with a time that hasn't happened yet at UTC+14
+                jest.useFakeTimers();
+                jest.setSystemTime(new Date('2026-08-29T20:00:00Z'));
+                transaction.modifiedCreated = '2026-08-30 18:11:40';
+
+                // When the violations are calculated
+                // Then the time is compared like the backend does, so the violation is added
+                expect(getFutureDateResult().value).toContainEqual(futureDateViolation);
+            });
+
+            it('should not add futureDate violation for a time within the +14 hour window on the latest date', () => {
+                // Given SmartScan saved today's UTC+14 date with a time that has already happened at UTC+14
+                jest.useFakeTimers();
+                jest.setSystemTime(new Date('2026-08-29T20:00:00Z'));
+                transaction.modifiedCreated = '2026-08-30 09:30:00';
+
+                // When the violations are calculated
+                // Then the violation isn't added
+                expect(getFutureDateResult().value).not.toContainEqual(futureDateViolation);
+            });
+
+            it('should add futureDate violation for a time later than the +14 hour window on the current UTC date', () => {
+                // Given SmartScan saved the current UTC date with a time later than now + 14 hours
+                jest.useFakeTimers();
+                jest.setSystemTime(new Date('2026-08-29T02:00:00Z'));
+                transaction.modifiedCreated = '2026-08-29 18:00:00';
+
+                // When the violations are calculated
+                // Then the violation is added, because the date alone is within the window and only the time is beyond it
+                expect(getFutureDateResult().value).toContainEqual(futureDateViolation);
+            });
+
+            it('should not add futureDate violation for a time within the +14 hour window on the current UTC date', () => {
+                // Given SmartScan saved the current UTC date with a time earlier than now + 14 hours
+                jest.useFakeTimers();
+                jest.setSystemTime(new Date('2026-08-29T02:00:00Z'));
+                transaction.modifiedCreated = '2026-08-29 15:00:00';
+
+                // When the violations are calculated
+                // Then the violation isn't added
+                expect(getFutureDateResult().value).not.toContainEqual(futureDateViolation);
             });
 
             it('should add futureDate violation from created when modifiedCreated is an empty string', () => {
@@ -1606,6 +1916,91 @@ describe('getViolationsOnyxData', () => {
                 isInvoiceTransaction: false,
             });
             expect(result.value).toEqual(expect.arrayContaining([categoryOutOfPolicyViolation, ...transactionViolations]));
+        });
+
+        it('should remove the categoryNotAllowed violation when the owner can use the new category', () => {
+            // Given an expense with categoryNotAllowed, recoded to a category the owner can see
+            const ownerAccountID = 1;
+            policyCategories = {Food: {name: 'Food', enabled: true, visibleTo: {[ownerAccountID]: true}}};
+            const iouReport = createMock<Report>({reportID: '1234', type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID});
+
+            // When the violations are recalculated
+            const result = ViolationsUtils.getViolationsOnyxData({
+                isVendorMatchingBetaEnabled: false,
+                ownerLogin: undefined,
+                updatedTransaction: transaction,
+                transactionViolations: [restrictedCategoryViolation],
+                policy,
+                policyTagList: policyTags,
+                policyCategories,
+                hasDependentTags: false,
+                isInvoiceTransaction: false,
+                iouReport,
+            });
+
+            // Then the violation is removed
+            expect(result.value).not.toContainEqual(restrictedCategoryViolation);
+        });
+
+        it.each([
+            [false, ''],
+            [false, undefined],
+            [false, CONST.SEARCH.CATEGORY_DEFAULT_VALUE],
+            [false, CONST.SEARCH.CATEGORY_EMPTY_VALUE],
+            [true, ''],
+            [true, undefined],
+            [true, CONST.SEARCH.CATEGORY_DEFAULT_VALUE],
+            [true, CONST.SEARCH.CATEGORY_EMPTY_VALUE],
+        ])('should clear categoryNotAllowed when requiresCategory is %s and category is %s', (requiresCategory, category) => {
+            // Given an expense with a restricted category warning and no owner account ID available
+            policy.requiresCategory = requiresCategory;
+            transaction.category = category;
+
+            // When the category is cleared, its restriction no longer applies
+            const result = ViolationsUtils.getViolationsOnyxData({
+                isVendorMatchingBetaEnabled: false,
+                ownerLogin: undefined,
+                updatedTransaction: transaction,
+                transactionViolations: [restrictedCategoryViolation],
+                policy,
+                policyTagList: policyTags,
+                policyCategories,
+                hasDependentTags: false,
+                isInvoiceTransaction: false,
+            });
+
+            // Then only the required category warning depends on the policy setting
+            expect(result.value).not.toContainEqual(restrictedCategoryViolation);
+            if (requiresCategory) {
+                expect(result.value).toContainEqual(missingCategoryViolation);
+            } else {
+                expect(result.value).not.toContainEqual(missingCategoryViolation);
+            }
+        });
+
+        it('should keep the categoryNotAllowed violation when the owner still cannot use the category', () => {
+            // Given an expense with categoryNotAllowed, coded to a category only another member can see
+            const ownerAccountID = 1;
+            const otherAccountID = 2;
+            policyCategories = {Food: {name: 'Food', enabled: true, visibleTo: {[otherAccountID]: true}}};
+            const iouReport = createMock<Report>({reportID: '1234', type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID});
+
+            // When the violations are recalculated
+            const result = ViolationsUtils.getViolationsOnyxData({
+                isVendorMatchingBetaEnabled: false,
+                ownerLogin: undefined,
+                updatedTransaction: transaction,
+                transactionViolations: [restrictedCategoryViolation],
+                policy,
+                policyTagList: policyTags,
+                policyCategories,
+                hasDependentTags: false,
+                isInvoiceTransaction: false,
+                iouReport,
+            });
+
+            // Then the violation stays
+            expect(result.value).toContainEqual(restrictedCategoryViolation);
         });
 
         it('should not include a categoryOutOfPolicy violation when category is in policy', () => {
@@ -3180,7 +3575,7 @@ describe('getViolationsOnyxData', () => {
 
         // Pass a `vendors` array to control the synced list, or `null` to simulate the list still
         // hydrating (`data.vendors` absent, so `isMatchingVendorListLoaded` returns false).
-        const policyWithQBOVendorFeature = (vendors: Array<{id: string; name: string; currency: string}> | null = [{id: 'v-active', name: 'Acme Co', currency: 'USD'}]) =>
+        const policyWithQBOVendorFeature = (vendors: Array<{id: string; name: string; currency: string}> | null = [{id: 'vActive', name: 'Acme Co', currency: 'USD'}]) =>
             createMock<Policy>({
                 requiresTag: false,
                 requiresCategory: false,
@@ -3247,7 +3642,31 @@ describe('getViolationsOnyxData', () => {
 
         it('removes an existing violation when the vendor is restored in the policy list', () => {
             policy = policyWithQBOVendorFeature();
-            transaction.comment = {...transaction.comment, vendor: {externalID: 'v-active', wasManuallySet: true}};
+            transaction.comment = {...transaction.comment, vendor: {externalID: 'vActive', wasManuallySet: true}};
+            const result = ViolationsUtils.getViolationsOnyxData({
+                isVendorMatchingBetaEnabled: true,
+                ownerLogin: undefined,
+                updatedTransaction: transaction,
+                transactionViolations: [inactiveVendorViolation],
+                policy,
+                policyTagList: policyTags,
+                policyCategories,
+                hasDependentTags: false,
+                isInvoiceTransaction: false,
+                policyVendors: {
+                    vActive: {
+                        externalID: 'vActive',
+                        name: 'Acme Co',
+                        enabled: true,
+                    },
+                },
+            });
+            expect(result.value).not.toContainEqual(inactiveVendorViolation);
+        });
+
+        it('preserves an existing violation when policyVendors is not provided even if the vendor is in the raw integration list', () => {
+            policy = policyWithQBOVendorFeature();
+            transaction.comment = {...transaction.comment, vendor: {externalID: 'vActive', wasManuallySet: true}};
             const result = ViolationsUtils.getViolationsOnyxData({
                 isVendorMatchingBetaEnabled: true,
                 ownerLogin: undefined,
@@ -3259,7 +3678,111 @@ describe('getViolationsOnyxData', () => {
                 hasDependentTags: false,
                 isInvoiceTransaction: false,
             });
+            expect(result.value).toContainEqual(inactiveVendorViolation);
+        });
+
+        it('adds the violation when the vendor remains in the raw integration list but is disabled in policyVendors', () => {
+            const activeVendorID = 'vActive';
+            policy = policyWithQBOVendorFeature();
+            transaction.comment = {...transaction.comment, vendor: {externalID: activeVendorID, wasManuallySet: true}};
+            const policyVendors: PolicyVendors = {
+                [activeVendorID]: {
+                    externalID: activeVendorID,
+                    name: 'Acme Co',
+                    enabled: false,
+                },
+            };
+            const result = ViolationsUtils.getViolationsOnyxData({
+                isVendorMatchingBetaEnabled: true,
+                ownerLogin: undefined,
+                updatedTransaction: transaction,
+                transactionViolations: [],
+                policy,
+                policyTagList: policyTags,
+                policyCategories,
+                hasDependentTags: false,
+                isInvoiceTransaction: false,
+                policyVendors,
+            });
+            expect(result.value).toEqual(expect.arrayContaining([inactiveVendorViolation]));
+        });
+
+        it('retains an existing violation through an optimistic update while the vendor remains disabled in policyVendors', () => {
+            const activeVendorID = 'vActive';
+            policy = policyWithQBOVendorFeature();
+            transaction.comment = {...transaction.comment, vendor: {externalID: activeVendorID, wasManuallySet: true}};
+            const policyVendors: PolicyVendors = {
+                [activeVendorID]: {
+                    externalID: activeVendorID,
+                    name: 'Acme Co',
+                    enabled: false,
+                },
+            };
+            const result = ViolationsUtils.getViolationsOnyxData({
+                isVendorMatchingBetaEnabled: true,
+                ownerLogin: undefined,
+                updatedTransaction: transaction,
+                transactionViolations: [inactiveVendorViolation],
+                policy,
+                policyTagList: policyTags,
+                policyCategories,
+                hasDependentTags: false,
+                isInvoiceTransaction: false,
+                policyVendors,
+            });
+            expect(result.value).toContainEqual(inactiveVendorViolation);
+        });
+
+        it('removes an existing violation when the vendor is re-enabled in policyVendors', () => {
+            const activeVendorID = 'vActive';
+            policy = policyWithQBOVendorFeature();
+            transaction.comment = {...transaction.comment, vendor: {externalID: activeVendorID, wasManuallySet: true}};
+            const policyVendors: PolicyVendors = {
+                [activeVendorID]: {
+                    externalID: activeVendorID,
+                    name: 'Acme Co',
+                    enabled: true,
+                },
+            };
+            const result = ViolationsUtils.getViolationsOnyxData({
+                isVendorMatchingBetaEnabled: true,
+                ownerLogin: undefined,
+                updatedTransaction: transaction,
+                transactionViolations: [inactiveVendorViolation],
+                policy,
+                policyTagList: policyTags,
+                policyCategories,
+                hasDependentTags: false,
+                isInvoiceTransaction: false,
+                policyVendors,
+            });
             expect(result.value).not.toContainEqual(inactiveVendorViolation);
+        });
+
+        it('leaves the violation untouched when the active integration vendor list is not loaded yet even if policyVendors is present', () => {
+            const activeVendorID = 'vActive';
+            policy = policyWithQBOVendorFeature(null);
+            transaction.comment = {...transaction.comment, vendor: {externalID: activeVendorID, wasManuallySet: true}};
+            const policyVendors: PolicyVendors = {
+                [activeVendorID]: {
+                    externalID: activeVendorID,
+                    name: 'Acme Co',
+                    enabled: false,
+                },
+            };
+            const result = ViolationsUtils.getViolationsOnyxData({
+                isVendorMatchingBetaEnabled: true,
+                ownerLogin: undefined,
+                updatedTransaction: transaction,
+                transactionViolations: [inactiveVendorViolation],
+                policy,
+                policyTagList: policyTags,
+                policyCategories,
+                hasDependentTags: false,
+                isInvoiceTransaction: false,
+                policyVendors,
+            });
+            expect(result.value).toContainEqual(inactiveVendorViolation);
         });
 
         it('removes an existing violation when the user clears the vendor while the feature is still active', () => {
@@ -3286,11 +3809,11 @@ describe('getViolationsOnyxData', () => {
                 connections: {
                     [CONST.POLICY.CONNECTIONS.NAME.QBO]: {
                         config: {nonReimbursableExpensesExportDestination: CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.VENDOR_BILL},
-                        data: {vendors: [{id: 'v-active', name: 'Acme Co', currency: 'USD'}]},
+                        data: {vendors: [{id: 'vActive', name: 'Acme Co', currency: 'USD'}]},
                     },
                 },
             });
-            transaction.comment = {...transaction.comment, vendor: {externalID: 'v-active', wasManuallySet: true}};
+            transaction.comment = {...transaction.comment, vendor: {externalID: 'vActive', wasManuallySet: true}};
             const result = ViolationsUtils.getViolationsOnyxData({
                 isVendorMatchingBetaEnabled: true,
                 ownerLogin: undefined,
@@ -3364,7 +3887,7 @@ describe('getViolationsOnyxData', () => {
         it('preserves an existing violation while the QBO vendor list is still hydrating', () => {
             // Given the vendor list is still hydrating but an inactive-vendor violation already exists from a prior real check
             policy = policyWithQBOVendorFeature(null);
-            transaction.comment = {...transaction.comment, vendor: {externalID: 'v-active', wasManuallySet: true}};
+            transaction.comment = {...transaction.comment, vendor: {externalID: 'vActive', wasManuallySet: true}};
 
             // When violations are recomputed
             const result = ViolationsUtils.getViolationsOnyxData({
@@ -3388,7 +3911,7 @@ describe('getViolationsOnyxData', () => {
             // hydrating. Intacct vendors carry the display name in `value`.
             const policyWithIntacctVendorFeature = (
                 nonReimbursable: SageIntacctExportConfig['nonReimbursable'] = CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.CREDIT_CARD_CHARGE,
-                vendors: Array<{id: string; name: string; value: string}> | null = [{id: 'iv-active', name: 'V001', value: 'Acme Intacct'}],
+                vendors: Array<{id: string; name: string; value: string}> | null = [{id: 'ivActive', name: 'V001', value: 'Acme Intacct'}],
             ) =>
                 createMock<Policy>({
                     requiresTag: false,
@@ -3416,14 +3939,13 @@ describe('getViolationsOnyxData', () => {
                     hasDependentTags: false,
                     isInvoiceTransaction: false,
                 });
-                // Intacct is not a supplier source, so the plain vendor violation (no isSupplierViolation flag) is expected.
                 expect(result.value).toEqual(expect.arrayContaining([inactiveVendorViolation]));
             });
 
             it('does not add the violation when the Intacct vendor is in the synced list', () => {
                 isBetaEnabledSpy.mockImplementation(() => false);
                 policy = policyWithIntacctVendorFeature();
-                transaction.comment = {...transaction.comment, vendor: {externalID: 'iv-active', wasManuallySet: true}};
+                transaction.comment = {...transaction.comment, vendor: {externalID: 'ivActive', wasManuallySet: true}};
                 const result = ViolationsUtils.getViolationsOnyxData({
                     ownerLogin: undefined,
                     isVendorMatchingBetaEnabled: false,
@@ -3495,12 +4017,12 @@ describe('getViolationsOnyxData', () => {
                     },
                 });
 
-            it('adds the violation with isSupplierViolation flag when the Xero supplier ID is not in the synced contacts list', () => {
-                // Xero is the active matching source — the violation must carry the isSupplierViolation
-                // flag so the render layer uses the "Supplier no longer valid" copy that matches the
-                // rest of the Xero UI (picker, default-supplier row).
+            it('adds the violation when the Xero supplier ID is not in the synced contacts list', () => {
+                // Given a Xero workspace and a transaction whose vendor is missing from the synced contacts
                 policy = policyWithXeroVendorFeature();
                 transaction.comment = {...transaction.comment, vendor: {externalID: 'xcMissing', wasManuallySet: true}};
+
+                // When violations are recomputed
                 const result = ViolationsUtils.getViolationsOnyxData({
                     isVendorMatchingBetaEnabled: true,
                     ownerLogin: undefined,
@@ -3512,67 +4034,9 @@ describe('getViolationsOnyxData', () => {
                     hasDependentTags: false,
                     isInvoiceTransaction: false,
                 });
-                expect(result.value).toEqual(expect.arrayContaining([inactiveSupplierViolation]));
-            });
 
-            it('backfills isSupplierViolation on an existing server-fired violation when Xero is the active matching source', () => {
-                // The backend can fire `inactiveVendor` directly (e.g. after a supplier deletion +
-                // sync) — that violation has no `data.isSupplierViolation` flag, so the render
-                // layer would default to the "Vendor" wording even though the rest of the Xero UI
-                // shows "Supplier". The reconciliation pass must stamp the flag on existing
-                // violations so the copy matches.
-                policy = policyWithXeroVendorFeature();
-                transaction.comment = {...transaction.comment, vendor: {externalID: 'xcMissing', wasManuallySet: true}};
-                const result = ViolationsUtils.getViolationsOnyxData({
-                    isVendorMatchingBetaEnabled: true,
-                    ownerLogin: undefined,
-                    updatedTransaction: transaction,
-                    transactionViolations: [inactiveVendorViolation],
-                    policy,
-                    policyTagList: policyTags,
-                    policyCategories,
-                    hasDependentTags: false,
-                    isInvoiceTransaction: false,
-                });
-                expect(result.value).toEqual(expect.arrayContaining([inactiveSupplierViolation]));
-                expect(result.value).not.toContainEqual(inactiveVendorViolation);
-            });
-
-            it('strips a stale isSupplierViolation flag when the active matching source switched back from Xero to QBO', () => {
-                // Dual-connected: QBO is in CC export mode (now the active matching source), Xero
-                // is also connected with supplier data. An existing violation still carries the
-                // supplier flag from when Xero was previously active. The reconciliation must
-                // strip the stale flag so the render layer renders "Vendor" copy that matches the
-                // QBO picker, not the stale "Supplier" wording.
-                const xeroPolicyContacts = {xcActive: {id: 'xcActive', name: 'Acme Xero', email: 'acme@example.com'}};
-                policy = createMock<Policy>({
-                    requiresTag: false,
-                    requiresCategory: false,
-                    connections: {
-                        [CONST.POLICY.CONNECTIONS.NAME.QBO]: {
-                            config: {nonReimbursableExpensesExportDestination: CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD},
-                            data: {vendors: [{id: 'v-active', name: 'Acme QBO', currency: 'USD'}]},
-                        },
-                        [CONST.POLICY.CONNECTIONS.NAME.XERO]: {
-                            config: {isConfigured: true},
-                            data: {contacts: xeroPolicyContacts},
-                        },
-                    },
-                });
-                transaction.comment = {...transaction.comment, vendor: {externalID: 'v-missing', wasManuallySet: true}};
-                const result = ViolationsUtils.getViolationsOnyxData({
-                    isVendorMatchingBetaEnabled: true,
-                    ownerLogin: undefined,
-                    updatedTransaction: transaction,
-                    transactionViolations: [inactiveSupplierViolation],
-                    policy,
-                    policyTagList: policyTags,
-                    policyCategories,
-                    hasDependentTags: false,
-                    isInvoiceTransaction: false,
-                });
-                expect(result.value).toContainEqual(inactiveVendorViolation);
-                expect(result.value).not.toContainEqual(inactiveSupplierViolation);
+                // Then the plain inactive vendor violation is added, the same as for every other integration
+                expect(result.value).toEqual(expect.arrayContaining([inactiveVendorViolation]));
             });
 
             it('removes an existing violation when the Xero supplier is restored in the contacts list', () => {
@@ -3588,6 +4052,13 @@ describe('getViolationsOnyxData', () => {
                     policyCategories,
                     hasDependentTags: false,
                     isInvoiceTransaction: false,
+                    policyVendors: {
+                        xcActive: {
+                            externalID: 'xcActive',
+                            name: 'Acme Xero',
+                            enabled: true,
+                        },
+                    },
                 });
                 expect(result.value).not.toContainEqual(inactiveVendorViolation);
             });
@@ -3652,8 +4123,8 @@ describe('getViolationsOnyxData', () => {
                     isInvoiceTransaction: false,
                 });
 
-                // Then the violation is added with the supplier wording because Xero does not depend on the beta
-                expect(result.value).toEqual(expect.arrayContaining([inactiveSupplierViolation]));
+                // Then the violation is added because Xero does not depend on the beta
+                expect(result.value).toEqual(expect.arrayContaining([inactiveVendorViolation]));
             });
 
             it('removes an existing violation when the Xero connection is not configured with the beta disabled', () => {
@@ -3676,7 +4147,7 @@ describe('getViolationsOnyxData', () => {
                     isVendorMatchingBetaEnabled: false,
                     ownerLogin: undefined,
                     updatedTransaction: transaction,
-                    transactionViolations: [inactiveSupplierViolation],
+                    transactionViolations: [inactiveVendorViolation],
                     policy,
                     policyTagList: policyTags,
                     policyCategories,
@@ -3700,7 +4171,7 @@ describe('getViolationsOnyxData', () => {
                     connections: {
                         [CONST.POLICY.CONNECTIONS.NAME.QBO]: {
                             config: {nonReimbursableExpensesExportDestination: CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD},
-                            data: {vendors: [{id: 'v-active', name: 'Acme QBO', currency: 'USD'}]},
+                            data: {vendors: [{id: 'vActive', name: 'Acme QBO', currency: 'USD'}]},
                         },
                         [CONST.POLICY.CONNECTIONS.NAME.XERO]: {
                             config: {},
@@ -4556,6 +5027,150 @@ describe('getRBRMessages', () => {
 
         expect(result).toBe(expectedResult);
     });
+
+    it('should deduplicate the server rejection message when ReceiptError carries the same server reason', () => {
+        // Given a scan transaction with a server rejection string and a reconciled ReceiptError carrying that same message.
+        const serverReason = 'New expenses cannot be added to this report.';
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Onyx.merge combines server string errors and client ReceiptError entries on the same errors map at runtime.
+        const mixedErrors = {
+            receiptError: {
+                error: CONST.IOU.RECEIPT_ERROR,
+                source: 'file:///receipt.jpg',
+                filename: 'receipt.jpg',
+                message: serverReason,
+            },
+            serverError: serverReason,
+        } as unknown as Transaction['errors'];
+        const transactionWithErrors: Transaction = {
+            ...mockTransaction,
+            errors: mixedErrors,
+        };
+
+        // When building the RBR message for the report table row.
+        const result = ViolationsUtils.getRBRMessages({
+            dateFnsLocale: undefined,
+            transaction: transactionWithErrors,
+            transactionViolations: [],
+            translate: translateLocal,
+            convertToDisplayString,
+            transactionThreadActions: [],
+        });
+
+        // Then only the server rejection reason is returned without appending Receipt upload failed.
+        expect(result).toBe(serverReason);
+    });
+
+    it('should preserve the generic receipt failure message alongside an unrelated transaction error', () => {
+        // Given a scan transaction with an ordinary ReceiptError and an unrelated server edit error string.
+        const editError = 'Unable to find that request';
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Onyx.merge combines server string errors and client ReceiptError entries on the same errors map at runtime.
+        const mixedErrors = {
+            receiptError: {
+                error: CONST.IOU.RECEIPT_ERROR,
+                source: 'file:///receipt.jpg',
+                filename: 'receipt.jpg',
+            },
+            editError,
+        } as unknown as Transaction['errors'];
+        const transactionWithErrors: Transaction = {
+            ...mockTransaction,
+            errors: mixedErrors,
+        };
+
+        // When building the RBR message for the report table row.
+        const result = ViolationsUtils.getRBRMessages({
+            dateFnsLocale: undefined,
+            transaction: transactionWithErrors,
+            transactionViolations: [],
+            translate: translateLocal,
+            convertToDisplayString,
+            transactionThreadActions: [],
+        });
+
+        // Then both the receipt upload failure and the unrelated edit error are returned.
+        expect(result).toBe(`${translateLocal('iou.error.receiptFailureMessageShort')} ${editError}`);
+    });
+
+    it('should keep the generic receipt failure message when only a ReceiptError is present', () => {
+        // Given a scan transaction with only a ReceiptError and no server error string.
+        const transactionWithReceiptError: Transaction = {
+            ...mockTransaction,
+            errors: {
+                receiptError: {
+                    error: CONST.IOU.RECEIPT_ERROR,
+                    source: 'file:///receipt.jpg',
+                    filename: 'receipt.jpg',
+                },
+            },
+        };
+
+        // When building the RBR message for the report table row.
+        const result = ViolationsUtils.getRBRMessages({
+            dateFnsLocale: undefined,
+            transaction: transactionWithReceiptError,
+            transactionViolations: [],
+            translate: translateLocal,
+            convertToDisplayString,
+            transactionThreadActions: [],
+        });
+
+        // Then the generic short receipt failure copy is still returned.
+        expect(result).toBe(translateLocal('iou.error.receiptFailureMessageShort'));
+    });
+
+    it('should preserve the generic receipt failure message when an unrelated thread action fails', () => {
+        // Given a scan transaction with only a ReceiptError and an unrelated failed comment in its thread.
+        const commentError = 'Failed to post comment.';
+        const transactionWithReceiptError: Transaction = {
+            ...mockTransaction,
+            errors: {
+                receiptError: {
+                    error: CONST.IOU.RECEIPT_ERROR,
+                    source: 'file:///receipt.jpg',
+                    filename: 'receipt.jpg',
+                },
+            },
+        };
+        const failedThreadComment = createMock<ReportAction>({
+            errors: {commentError},
+        });
+
+        // When building the RBR message for the report table row.
+        const result = ViolationsUtils.getRBRMessages({
+            dateFnsLocale: undefined,
+            transaction: transactionWithReceiptError,
+            transactionViolations: [],
+            translate: translateLocal,
+            convertToDisplayString,
+            transactionThreadActions: [failedThreadComment],
+        });
+
+        // Then both the receipt failure message and the failed thread comment message are returned.
+        expect(result).toBe(`${translateLocal('iou.error.receiptFailureMessageShort')} ${commentError}`);
+    });
+
+    it('should prefer the latest error for a shared key and show numeric keys in order', () => {
+        // Given thread actions replace an expense error and the later action also adds a lower numeric key.
+        const sharedErrorKey = '10';
+        const receiptErrorKey = '20';
+        const attachmentErrorKey = '2';
+        const transaction: Transaction = {...mockTransaction, errors: {[sharedErrorKey]: 'Expense update failed.', [receiptErrorKey]: 'Receipt update failed.'}};
+        const firstAction = createMock<ReportAction>({errors: {[sharedErrorKey]: 'First comment failed.'}});
+        const laterAction = createMock<ReportAction>({errors: {[attachmentErrorKey]: 'Attachment failed.', [sharedErrorKey]: 'Latest comment failed.'}});
+
+        // When the report table builds its message from the expense and thread errors.
+        const result = ViolationsUtils.getRBRMessages({
+            dateFnsLocale: undefined,
+            transaction,
+            transactionViolations: [],
+            translate: translateLocal,
+            convertToDisplayString,
+            transactionThreadActions: [firstAction, laterAction],
+        });
+
+        // Then users see the latest error for the shared key, with the lower key first even though it arrived later.
+        expect(result).toBe('Attachment failed. Latest comment failed. Receipt update failed.');
+    });
 });
 
 describe('hasVisibleViolationsForUser', () => {
@@ -4717,12 +5332,6 @@ describe('hasVisibleViolationsForUser', () => {
 });
 
 describe('getIsViolationFixed', () => {
-    const mockCurrentUserPersonalDetails = {
-        accountID: 1,
-        login: 'user@example.com',
-        email: 'user@example.com',
-    };
-
     const defaultParams = {
         category: '',
         tag: '',
@@ -4730,9 +5339,7 @@ describe('getIsViolationFixed', () => {
         policyCategories: undefined,
         policyTagLists: undefined,
         policyTaxRates: undefined,
-        iouAttendees: undefined,
-        currentUserPersonalDetails: mockCurrentUserPersonalDetails,
-        isAttendeeTrackingEnabled: false,
+        isMissingAttendees: false,
     };
 
     const createPolicyTagList = (tagName: string, enabled: boolean) => ({
@@ -4742,12 +5349,6 @@ describe('getIsViolationFixed', () => {
             orderWeight: 1,
             tags: {[tagName]: {name: tagName, enabled}},
         },
-    });
-
-    const createAttendee = (email: string) => ({
-        email,
-        displayName: email.split('@')?.at(0) ?? '',
-        avatarUrl: '',
     });
 
     describe('violations.categoryOutOfPolicy', () => {
@@ -4921,73 +5522,25 @@ describe('getIsViolationFixed', () => {
     });
 
     describe('violations.missingAttendees', () => {
-        it('should return true when attendee tracking is disabled', () => {
-            const result = getIsViolationFixed('violations.missingAttendees', {
-                ...defaultParams,
-                isAttendeeTrackingEnabled: false,
-                category: 'Meals',
-                policyCategories: {Meals: {name: 'Meals', enabled: true, areAttendeesRequired: true}},
-            });
-            expect(result).toBe(true);
-        });
+        it('should return false while the expense still needs attendees', () => {
+            // Given an expense whose category still needs attendees it doesn't have
+            const params = {...defaultParams, isMissingAttendees: true};
 
-        it('should return true when category does not require attendees', () => {
-            const result = getIsViolationFixed('violations.missingAttendees', {
-                ...defaultParams,
-                isAttendeeTrackingEnabled: true,
-                category: 'Meals',
-                policyCategories: {Meals: {name: 'Meals', enabled: true, areAttendeesRequired: false}},
-            });
-            expect(result).toBe(true);
-        });
+            // When checking whether the missing-attendees violation is fixed
+            const result = getIsViolationFixed('violations.missingAttendees', params);
 
-        it('should return false when no attendees are present and category requires them', () => {
-            const result = getIsViolationFixed('violations.missingAttendees', {
-                ...defaultParams,
-                isAttendeeTrackingEnabled: true,
-                isControlPolicy: true,
-                category: 'Meals',
-                policyCategories: {Meals: {name: 'Meals', enabled: true, areAttendeesRequired: true}},
-                iouAttendees: [],
-            });
+            // Then it stays, so the confirmation keeps saying why it is blocked
             expect(result).toBe(false);
         });
 
-        it('should return false when only the creator is an attendee', () => {
-            const result = getIsViolationFixed('violations.missingAttendees', {
-                ...defaultParams,
-                isAttendeeTrackingEnabled: true,
-                isControlPolicy: true,
-                category: 'Meals',
-                policyCategories: {Meals: {name: 'Meals', enabled: true, areAttendeesRequired: true}},
-                iouAttendees: [createAttendee('user@example.com')],
-            });
-            expect(result).toBe(false);
-        });
+        it('should return true once the expense no longer needs attendees', () => {
+            // Given an expense whose attendees were added or whose category no longer needs them
+            const params = {...defaultParams, isMissingAttendees: false};
 
-        it('should return true when there is a non-creator attendee', () => {
-            const result = getIsViolationFixed('violations.missingAttendees', {
-                ...defaultParams,
-                isAttendeeTrackingEnabled: true,
-                isControlPolicy: true,
-                category: 'Meals',
-                policyCategories: {Meals: {name: 'Meals', enabled: true, areAttendeesRequired: true}},
-                iouAttendees: [createAttendee('user@example.com'), createAttendee('other@example.com')],
-            });
-            expect(result).toBe(true);
-        });
+            // When checking whether the missing-attendees violation is fixed
+            const result = getIsViolationFixed('violations.missingAttendees', params);
 
-        it('should return true (violation fixed) when policy is not Control type, even if category requires attendees', () => {
-            // This covers the downgrade scenario: after downgrading from Control to Collect,
-            // the category may still have areAttendeesRequired: true but we should not enforce it
-            const result = getIsViolationFixed('violations.missingAttendees', {
-                ...defaultParams,
-                isAttendeeTrackingEnabled: true,
-                isControlPolicy: false,
-                category: 'Meals',
-                policyCategories: {Meals: {name: 'Meals', enabled: true, areAttendeesRequired: true}},
-                iouAttendees: [],
-            });
+            // Then it is fixed, so the confirmation clears the error
             expect(result).toBe(true);
         });
     });

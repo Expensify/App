@@ -13,16 +13,18 @@ import addEncryptedAuthTokenToURL from '@libs/addEncryptedAuthTokenToURL';
 import {getAddAgentRuleMessage, getDeleteAgentRuleMessage, getUpdateAgentRuleMessage} from '@libs/AgentRuleChangeLogUtils';
 import {isMobileSafari} from '@libs/Browser';
 import Clipboard from '@libs/Clipboard';
-import getClipboardText from '@libs/Clipboard/getClipboardText';
+import formatClipboardContent from '@libs/Clipboard/formatClipboardContent';
 import EmailUtils from '@libs/EmailUtils';
 import {getEnvironmentURL} from '@libs/Environment/Environment';
 import fileDownload from '@libs/fileDownload';
+import {getDownloadFileName} from '@libs/fileDownload/FileUtils';
 import getAttachmentDetails from '@libs/fileDownload/getAttachmentDetails';
 import {getForReportAction} from '@libs/ModifiedExpenseMessage';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import Parser from '@libs/Parser';
 import {getLoginByAccountID, getParticipantsPersonalDetails, getPersonalDetailsByID, getPersonalDetailsListByIDs} from '@libs/PersonalDetailsUtils';
+import {getPolicyReimburserAccountID} from '@libs/PolicyPaymentUtils';
 import {getCleanedTagName, isPolicyAdmin} from '@libs/PolicyUtils';
 import ReportActionComposeFocusManager from '@libs/ReportActionComposeFocusManager';
 import stripFollowupListFromHtml from '@libs/ReportActionFollowupUtils/stripFollowupListFromHtml';
@@ -40,6 +42,7 @@ import {
     getAssignedCompanyCardMessage,
     getAutoCategorizeNewExpensesMessage,
     getAutoPayApprovedReportsEnabledMessage,
+    getAutoPayFeeDisclosureMessage,
     getAutoReimbursementMessage,
     getCardConnectionBrokenMessage,
     getCardIssuedMessage,
@@ -47,6 +50,7 @@ import {
     getChangedApproverActionMessage,
     getCompanyAddressUpdateMessage,
     getCompanyCardConnectionBroken30DaysMessage,
+    getCompanyCardConsentExpiringMessage,
     getCompanyCardConnectionBrokenMessage,
     getConciergeAutoSelectDistanceRateMessage,
     getCreatedReportForUnapprovedTransactionsMessage,
@@ -89,13 +93,13 @@ import {
     getPolicyChangeLogMaxExpenseAmountNoItemizedReceiptMessage,
     getPolicyChangeLogMaxExpenseAmountNoReceiptMessage,
     getPolicyChangeLogUpdateEmployee,
+    getPolicyWorkArrangementMessage,
     getReimbursedMessage,
     getReimburserUpdateMessage,
     getRemovedCardFeedMessage,
     getRemovedConnectionMessage,
     getRenamedAction,
     getRenamedCardFeedMessage,
-    getReportAction,
     getReportActionMessageText,
     getRequireCompanyCardsEnabledMessage,
     getRequiresCategoryMessage,
@@ -116,7 +120,9 @@ import {
     getUpdatedBudgetMessage,
     getUpdatedCardFeedLiabilityMessage,
     getUpdatedCardFeedStatementPeriodMessage,
+    getUpdatedCardFeedReimbursableMessage,
     getUpdatedDefaultTitleMessage,
+    getUpdatedEmployeeOfficeLocationMessage,
     getUpdatedIndividualBudgetNotificationMessage,
     getUpdatedManualApprovalThresholdMessage,
     getUpdatedMemberWorkArrangementMessage,
@@ -140,6 +146,7 @@ import {
     getWorkspaceCustomUnitSubRateUpdatedMessage,
     getWorkspaceCustomUnitUpdatedMessage,
     getWorkspaceDescriptionUpdatedMessage,
+    getWorkspaceRulesDocumentUpdatedMessage,
     getWorkspaceFeatureEnabledMessage,
     getWorkspaceFrequencyUpdateMessage,
     getWorkspaceReimbursementUpdateMessage,
@@ -204,7 +211,9 @@ import {
     getReportPreviewMessageForCopy,
     getUnreportedTransactionMessage,
     getWorkspaceNameUpdatedMessage,
-    isExpenseReport,
+    isChatThread,
+    isExpenseOrBillReport,
+    isResolvedSupportTicket,
     isSelfDM,
     isSupportTicket,
     shouldDisableThread,
@@ -248,12 +257,13 @@ import type {
     ReportActionReactions,
     ReportActions,
     ReportAttributesDerivedValue,
+    ReportNameValuePairs,
     Report as ReportType,
     Rule,
     Transaction,
     TransactionViolations,
 } from '@src/types/onyx';
-import type WithSentryLabel from '@src/types/utils/SentryLabel';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 import KeyboardUtils from '@src/utils/keyboard';
 
 import type {ComponentRef, RefObject} from 'react';
@@ -267,7 +277,7 @@ import React from 'react';
 
 import type {ContextMenuAnchor} from './ReportActionContextMenu';
 
-import {hideContextMenu, showDeleteModal} from './ReportActionContextMenu';
+import {handleHoldEducationalModal, hideContextMenu, showDeleteModal} from './ReportActionContextMenu';
 
 /** Gets the HTML version of the message in an action */
 function getActionHtml(reportAction: OnyxInputOrEntry<ReportAction>): string {
@@ -275,28 +285,44 @@ function getActionHtml(reportAction: OnyxInputOrEntry<ReportAction>): string {
     return message?.html ?? '';
 }
 
-/** Sets the HTML string to Clipboard */
-function setClipboardMessage(content: string | undefined, reportIDToName?: Record<string, string>) {
+/** Writes one HTML message through the shared HTML and plain-text clipboard contract. */
+function setClipboardMessage(content: string | undefined, reportIDToName?: Record<string, string>, accountIDToName?: Record<string, string>) {
     const strippedContent = stripFollowupListFromHtml(content);
     if (!strippedContent) {
         return;
     }
-    const clipboardText = getClipboardText(strippedContent, reportIDToName);
-    if (!Clipboard.canSetHtml()) {
-        Clipboard.setString(clipboardText);
-    } else {
-        Clipboard.setHtml(strippedContent, clipboardText);
+    const {html, plainText} = formatClipboardContent({html: strippedContent}, {reportIDToName, accountIDToName});
+    if (!plainText) {
+        return;
     }
+    if (!html || !Clipboard.canSetHtml()) {
+        Clipboard.setString(plainText);
+        return;
+    }
+    Clipboard.setHtml(html, plainText);
+}
+
+/** Writes an already-plain message without parsing it as HTML. */
+function setClipboardText(text: string | undefined) {
+    if (!text) {
+        return;
+    }
+    const {plainText} = formatClipboardContent({plainText: text});
+    if (!plainText) {
+        return;
+    }
+    Clipboard.setString(plainText);
 }
 
 /** Sets the HTML string to Clipboard after stripping the SMS domain from any user mentions */
-function setClipboardMessageWithCleanedMentions(value: string, reportIDToName?: Record<string, string>) {
+function setClipboardMessageWithCleanedMentions(value: string, reportIDToName?: Record<string, string>, accountIDToName?: Record<string, string>) {
     setClipboardMessage(
         value.replaceAll(/(<mention-user>)(.*?)(<\/mention-user>)/gi, (match, openTag: string, innerContent: string, closeTag: string): string => {
             const modifiedContent = Str.removeSMSDomain(innerContent) || '';
             return openTag + modifiedContent + closeTag || '';
         }),
         reportIDToName,
+        accountIDToName,
     );
 }
 
@@ -309,6 +335,8 @@ type ShouldShow = (args: {
     /** Actions of the money request report that `moneyRequestAction` belongs to */
     moneyRequestReportActions: OnyxEntry<ReportActions>;
     isArchivedRoom: boolean;
+    isMoneyRequestReportArchived?: boolean;
+    moneyRequestReportNameValuePairs?: OnyxCollection<ReportNameValuePairs>;
     menuTarget: RefObject<ContextMenuAnchor> | undefined;
     isChronosReport: boolean;
     reportID?: string;
@@ -325,12 +353,19 @@ type ShouldShow = (args: {
     areHoldRequirementsMet: boolean;
     isDebugModeEnabled: OnyxEntry<boolean>;
     iouTransaction: OnyxEntry<Transaction>;
+    /** The action that put `iouTransaction` on hold, read from the thread of `moneyRequestAction` */
+    holdReportAction: OnyxEntry<ReportAction>;
     transactions?: OnyxCollection<Transaction>;
     moneyRequestReport?: OnyxEntry<ReportType>;
     moneyRequestPolicy?: OnyxEntry<Policy>;
     isHarvestReport?: boolean;
     currentUserAccountID: number;
     rules: OnyxCollection<Rule>;
+    /**
+     * The full list is needed because canDeleteReportAction resolves the report owner from the reportID it is given.
+     * Hold and unhold also read the money request report's owner and manager logins from it.
+     */
+    personalDetails: OnyxEntry<PersonalDetailsList>;
     cardList: OnyxEntry<CardList>;
 }) => boolean;
 
@@ -344,7 +379,15 @@ type ContextMenuActionPayload = {
     originalReportID: string | undefined;
     currentUserAccountID: number;
     report: OnyxEntry<ReportType>;
+
+    /** The action in the parent report that `report` is a thread of */
+    reportParentAction: OnyxEntry<ReportAction>;
+
     policy?: OnyxEntry<Policy>;
+
+    /** The lastModified of the full policy snapshot for the report's policy */
+    fullPolicySnapshotLastModified?: number;
+
     selection: string;
     close: () => void;
     transitionActionSheetState: (params: {type: string; payload?: Record<string, unknown>}) => void;
@@ -378,6 +421,8 @@ type ContextMenuActionPayload = {
     introSelected: OnyxEntry<IntroSelected>;
     isSelfTourViewed: boolean | undefined;
     hasCompletedGuidedSetupFlow: boolean | undefined;
+    /** The stored onboarding flag (`undefined` when the NVP has no flag), for actions that pass it to openReport so its own fallback still applies */
+    storedHasCompletedGuidedSetupFlow: boolean | undefined;
     personalDetails: OnyxEntry<PersonalDetailsList>;
     isDelegateAccessRestricted?: boolean;
     showDelegateNoAccessModal?: () => void;
@@ -385,6 +430,9 @@ type ContextMenuActionPayload = {
     encryptedAuthToken: string;
     iouTransaction: OnyxEntry<Transaction>;
     iouTransactionViolations: OnyxEntry<TransactionViolations>;
+    iouTransactionReport: OnyxEntry<ReportType>;
+    moneyRequestActionChildReport: OnyxEntry<ReportType>;
+    moneyRequestChatReport: OnyxEntry<ReportType>;
     bankAccountList: OnyxEntry<BankAccountList>;
     isOffline: boolean;
     conciergeReportID: string | undefined;
@@ -395,6 +443,14 @@ type ContextMenuActionPayload = {
     memberChangeLogRoomReportName: string | undefined;
     rules: OnyxCollection<Rule>;
     reportIDToName: Record<string, string>;
+    accountIDToName: Record<string, string>;
+
+    /** Whether the action is shown at the top of its own thread, where some messages show more detail */
+    isThreadReportParentAction?: boolean;
+
+    /** Whether the action is shown in the side panel, where threads open in the side panel instead of the main pane */
+    isInSidePanel?: boolean;
+    openSidePanel?: (options?: {reportID?: string}) => void;
 };
 
 type OnPress = (closePopover: boolean, payload: ContextMenuActionPayload, selection?: string, reportID?: string) => void;
@@ -407,7 +463,7 @@ type ContextMenuActionWithContent = {
     renderContent: RenderContent;
 };
 
-type ContextMenuActionWithIcon = WithSentryLabel & {
+type ContextMenuActionWithIcon = WithRequiredSentryLabel & {
     textTranslateKey: TranslationPaths;
     icon: Extract<
         ExpensifyIconName,
@@ -536,26 +592,45 @@ const ContextMenuActions: ContextMenuAction[] = [
             }
             return !isSupportTicket(report) && !isCreatedSupportTicketReportAction(reportAction) && !shouldDisableThread(reportAction, isThreadReportParentAction, isArchivedRoom);
         },
-        onPress: (closePopover, {reportAction, childReport, originalReport, currentUserAccountID, introSelected, isSelfTourViewed, personalDetails, conciergeChat}) => {
+        onPress: (
+            closePopover,
+            {
+                reportAction,
+                childReport,
+                originalReport,
+                currentUserAccountID,
+                introSelected,
+                isSelfTourViewed,
+                storedHasCompletedGuidedSetupFlow,
+                personalDetails,
+                conciergeChat,
+                isInSidePanel,
+                openSidePanel,
+            },
+        ) => {
             const participantsPersonalDetails = getParticipantsPersonalDetails([currentUserAccountID, Number(reportAction.actorAccountID)], personalDetails);
+            const openThread = () => {
+                navigateToAndOpenChildReport(
+                    childReport,
+                    reportAction,
+                    originalReport,
+                    currentUserAccountID,
+                    introSelected,
+                    participantsPersonalDetails,
+                    isSelfTourViewed,
+                    conciergeChat,
+                    storedHasCompletedGuidedSetupFlow,
+                    undefined,
+                    isInSidePanel && openSidePanel ? (threadReportID) => openSidePanel({reportID: threadReportID}) : undefined,
+                );
+            };
             if (closePopover) {
                 hideContextMenu(false, () => {
-                    KeyboardUtils.dismiss().then(() => {
-                        navigateToAndOpenChildReport(
-                            childReport,
-                            reportAction,
-                            originalReport,
-                            currentUserAccountID,
-                            introSelected,
-                            participantsPersonalDetails,
-                            isSelfTourViewed,
-                            conciergeChat,
-                        );
-                    });
+                    KeyboardUtils.dismiss().then(openThread);
                 });
                 return;
             }
-            navigateToAndOpenChildReport(childReport, reportAction, originalReport, currentUserAccountID, introSelected, participantsPersonalDetails, isSelfTourViewed, conciergeChat);
+            openThread();
         },
         getDescription: () => {},
         sentryLabel: CONST.SENTRY_LABEL.CONTEXT_MENU.REPLY_IN_THREAD,
@@ -591,48 +666,56 @@ const ContextMenuActions: ContextMenuAction[] = [
         },
         onPress: (
             closePopover,
-            {reportAction, childReport, originalReport, translate, currentUserPersonalDetails, introSelected, isSelfTourViewed, delegateAccountID, personalDetails, conciergeChat},
+            {
+                reportAction,
+                childReport,
+                originalReport,
+                translate,
+                currentUserPersonalDetails,
+                introSelected,
+                isSelfTourViewed,
+                storedHasCompletedGuidedSetupFlow,
+                delegateAccountID,
+                personalDetails,
+                conciergeChat,
+                isInSidePanel,
+                openSidePanel,
+            },
         ) => {
             if (!originalReport?.reportID) {
                 return;
             }
 
             const participantsPersonalDetails = getParticipantsPersonalDetails([currentUserPersonalDetails.accountID, Number(reportAction?.actorAccountID)], personalDetails);
+            const openExplanation = () => {
+                const threadReportID = explain({
+                    childReport,
+                    originalReport,
+                    reportAction,
+                    translate,
+                    currentUserAccountID: currentUserPersonalDetails.accountID,
+                    introSelected,
+                    conciergeChat,
+                    isSelfTourViewed,
+                    hasCompletedGuidedSetupFlow: storedHasCompletedGuidedSetupFlow,
+                    delegateAccountID,
+                    participantsPersonalDetails,
+                    timezone: currentUserPersonalDetails?.timezone,
+                    shouldNavigateToThread: !isInSidePanel,
+                });
+                if (isInSidePanel && threadReportID) {
+                    openSidePanel?.({reportID: threadReportID});
+                }
+            };
 
             if (closePopover) {
                 hideContextMenu(false, () => {
-                    KeyboardUtils.dismiss().then(() => {
-                        explain({
-                            childReport,
-                            originalReport,
-                            reportAction,
-                            translate,
-                            currentUserAccountID: currentUserPersonalDetails.accountID,
-                            introSelected,
-                            conciergeChat,
-                            isSelfTourViewed,
-                            delegateAccountID,
-                            participantsPersonalDetails,
-                            timezone: currentUserPersonalDetails?.timezone,
-                        });
-                    });
+                    KeyboardUtils.dismiss().then(openExplanation);
                 });
                 return;
             }
 
-            explain({
-                childReport,
-                originalReport,
-                reportAction,
-                translate,
-                currentUserAccountID: currentUserPersonalDetails.accountID,
-                introSelected,
-                conciergeChat,
-                isSelfTourViewed,
-                delegateAccountID,
-                participantsPersonalDetails,
-                timezone: currentUserPersonalDetails?.timezone,
-            });
+            openExplanation();
         },
         getDescription: () => {},
         sentryLabel: CONST.SENTRY_LABEL.CONTEXT_MENU.EXPLAIN,
@@ -656,10 +739,24 @@ const ContextMenuActions: ContextMenuAction[] = [
         isAnonymousAction: false,
         textTranslateKey: 'reportActionContextMenu.editAction',
         icon: 'Pencil',
-        shouldShow: ({type, reportAction, originalReportActions, isArchivedRoom, isChronosReport, moneyRequestAction, moneyRequestReportActions, iouTransaction, rules}) =>
+        shouldShow: ({
+            type,
+            report,
+            reportAction,
+            originalReportActions,
+            isArchivedRoom,
+            isChronosReport,
+            moneyRequestAction,
+            moneyRequestReportActions,
+            moneyRequestReportNameValuePairs,
+            iouTransaction,
+            rules,
+        }) =>
             type === CONST.CONTEXT_MENU_TYPES.REPORT_ACTION &&
-            (canEditReportAction(reportAction, iouTransaction, rules, originalReportActions) || canEditReportAction(moneyRequestAction, iouTransaction, rules, moneyRequestReportActions)) &&
+            (canEditReportAction(reportAction, iouTransaction, rules, originalReportActions, moneyRequestReportNameValuePairs) ||
+                canEditReportAction(moneyRequestAction, iouTransaction, rules, moneyRequestReportActions, moneyRequestReportNameValuePairs)) &&
             !isArchivedRoom &&
+            !isResolvedSupportTicket(report) &&
             !isChronosReport,
         onPress: (
             closePopover,
@@ -671,18 +768,34 @@ const ContextMenuActions: ContextMenuAction[] = [
                 reportAction,
                 moneyRequestAction,
                 introSelected,
+                storedHasCompletedGuidedSetupFlow,
                 childReportActions,
                 currentUserAccountID,
                 conciergeChat,
                 isOffline,
                 personalDetails,
                 reportIDToName,
+                accountIDToName,
+                report,
+                fullPolicySnapshotLastModified,
             },
         ) => {
             if (isMoneyRequestAction(reportAction) || isMoneyRequestAction(moneyRequestAction)) {
                 const editExpense = () => {
                     const childReportID = reportAction?.childReportID;
-                    openReport({reportID: childReportID, introSelected, personalDetails, hasReportActions: !!childReportActions, currentUserAccountID, conciergeChat});
+                    // The child report shares the policy of the report the action lives in
+                    const fullPolicySnapshot = report?.policyID && fullPolicySnapshotLastModified ? {policyID: report.policyID, lastModified: fullPolicySnapshotLastModified} : undefined;
+                    openReport({
+                        reportID: childReportID,
+                        introSelected,
+                        personalDetails,
+                        hasReportActions: !!childReportActions,
+                        currentUserAccountID,
+                        conciergeChat,
+                        // The stored flag, so openReport keeps its own fallback when the NVP has no flag
+                        hasCompletedGuidedSetupFlow: storedHasCompletedGuidedSetupFlow,
+                        fullPolicySnapshot,
+                    });
                     Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(childReportID));
                 };
                 if (closePopover) {
@@ -697,7 +810,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                     originalReportID ?? reportID,
                     reportAction,
                     originalReportActions ?? reportActions,
-                    Parser.htmlToMarkdown(getActionHtml(reportAction), {reportIDToName}),
+                    Parser.htmlToMarkdown(getActionHtml(reportAction), {reportIDToName, accountIDToName}),
                     isOffline,
                 );
             };
@@ -718,12 +831,35 @@ const ContextMenuActions: ContextMenuAction[] = [
         isAnonymousAction: false,
         textTranslateKey: 'iou.unhold',
         icon: 'Stopwatch',
-        shouldShow: ({type, moneyRequestReport, moneyRequestAction, moneyRequestPolicy, areHoldRequirementsMet, iouTransaction, currentUserAccountID, rules}) => {
+        shouldShow: ({
+            type,
+            moneyRequestReport,
+            moneyRequestAction,
+            moneyRequestPolicy,
+            areHoldRequirementsMet,
+            iouTransaction,
+            holdReportAction,
+            currentUserAccountID,
+            rules,
+            personalDetails,
+            moneyRequestReportActions,
+        }) => {
             if (type !== CONST.CONTEXT_MENU_TYPES.REPORT_ACTION || !areHoldRequirementsMet) {
                 return false;
             }
-            const holdReportAction = getReportAction(moneyRequestAction?.childReportID, `${iouTransaction?.comment?.hold ?? ''}`);
-            return canHoldUnholdReportAction(moneyRequestReport, moneyRequestAction, holdReportAction, iouTransaction, moneyRequestPolicy, currentUserAccountID, rules).canUnholdRequest;
+            return canHoldUnholdReportAction(
+                moneyRequestReport,
+                moneyRequestAction,
+                holdReportAction,
+                iouTransaction,
+                moneyRequestPolicy,
+                currentUserAccountID,
+                rules,
+                getLoginByAccountID(moneyRequestReport?.ownerAccountID, personalDetails),
+                // Only canUnholdRequest is read here, and whether an expense can be unheld never depends on the report manager's login, so none is passed.
+                undefined,
+                moneyRequestReportActions,
+            ).canUnholdRequest;
         },
         onPress: (
             closePopover,
@@ -732,6 +868,8 @@ const ContextMenuActions: ContextMenuAction[] = [
                 iouTransaction,
                 moneyRequestPolicy,
                 iouTransactionViolations,
+                iouTransactionReport,
+                moneyRequestActionChildReport,
                 isDelegateAccessRestricted,
                 showDelegateNoAccessModal,
                 isOffline,
@@ -748,35 +886,39 @@ const ContextMenuActions: ContextMenuAction[] = [
 
             if (closePopover) {
                 hideContextMenu(false, () =>
-                    changeMoneyRequestHoldStatus(
-                        moneyRequestAction,
+                    changeMoneyRequestHoldStatus({
+                        reportAction: moneyRequestAction,
                         iouTransaction,
-                        moneyRequestPolicy,
+                        iouTransactionReport,
+                        reportActionChildReport: moneyRequestActionChildReport,
+                        policy: moneyRequestPolicy,
                         isOffline,
-                        currentUserPersonalDetails?.login ?? '',
-                        currentUserPersonalDetails.accountID,
-                        iouTransactionViolations,
+                        currentUserLogin: currentUserPersonalDetails?.login ?? '',
+                        currentUserAccountID: currentUserPersonalDetails.accountID,
+                        transactionViolations: iouTransactionViolations,
                         isTrackIntentUser,
                         delegateAccountID,
                         rules,
-                    ),
+                    }),
                 );
                 return;
             }
 
             // No popover to hide, call changeMoneyRequestHoldStatus immediately
-            changeMoneyRequestHoldStatus(
-                moneyRequestAction,
+            changeMoneyRequestHoldStatus({
+                reportAction: moneyRequestAction,
                 iouTransaction,
-                moneyRequestPolicy,
+                iouTransactionReport,
+                reportActionChildReport: moneyRequestActionChildReport,
+                policy: moneyRequestPolicy,
                 isOffline,
-                currentUserPersonalDetails?.login ?? '',
-                currentUserPersonalDetails.accountID,
-                iouTransactionViolations,
+                currentUserLogin: currentUserPersonalDetails?.login ?? '',
+                currentUserAccountID: currentUserPersonalDetails.accountID,
+                transactionViolations: iouTransactionViolations,
                 isTrackIntentUser,
                 delegateAccountID,
                 rules,
-            );
+            });
         },
         getDescription: () => {},
         sentryLabel: CONST.SENTRY_LABEL.CONTEXT_MENU.UNHOLD,
@@ -785,12 +927,34 @@ const ContextMenuActions: ContextMenuAction[] = [
         isAnonymousAction: false,
         textTranslateKey: 'iou.hold',
         icon: 'Stopwatch',
-        shouldShow: ({type, moneyRequestReport, moneyRequestAction, moneyRequestPolicy, areHoldRequirementsMet, iouTransaction, currentUserAccountID, rules}) => {
+        shouldShow: ({
+            type,
+            moneyRequestReport,
+            moneyRequestAction,
+            moneyRequestPolicy,
+            areHoldRequirementsMet,
+            iouTransaction,
+            holdReportAction,
+            currentUserAccountID,
+            rules,
+            personalDetails,
+            moneyRequestReportActions,
+        }) => {
             if (type !== CONST.CONTEXT_MENU_TYPES.REPORT_ACTION || !areHoldRequirementsMet) {
                 return false;
             }
-            const holdReportAction = getReportAction(moneyRequestAction?.childReportID, `${iouTransaction?.comment?.hold ?? ''}`);
-            return canHoldUnholdReportAction(moneyRequestReport, moneyRequestAction, holdReportAction, iouTransaction, moneyRequestPolicy, currentUserAccountID, rules).canHoldRequest;
+            return canHoldUnholdReportAction(
+                moneyRequestReport,
+                moneyRequestAction,
+                holdReportAction,
+                iouTransaction,
+                moneyRequestPolicy,
+                currentUserAccountID,
+                rules,
+                getLoginByAccountID(moneyRequestReport?.ownerAccountID, personalDetails),
+                getLoginByAccountID(moneyRequestReport?.managerID, personalDetails),
+                moneyRequestReportActions,
+            ).canHoldRequest;
         },
         onPress: (
             closePopover,
@@ -799,6 +963,9 @@ const ContextMenuActions: ContextMenuAction[] = [
                 iouTransaction,
                 moneyRequestPolicy,
                 iouTransactionViolations,
+                iouTransactionReport,
+                moneyRequestActionChildReport,
+                moneyRequestChatReport,
                 isDelegateAccessRestricted,
                 showDelegateNoAccessModal,
                 isOffline,
@@ -813,37 +980,28 @@ const ContextMenuActions: ContextMenuAction[] = [
                 return;
             }
 
+            const performHold = () =>
+                changeMoneyRequestHoldStatus({
+                    reportAction: moneyRequestAction,
+                    iouTransaction,
+                    iouTransactionReport,
+                    reportActionChildReport: moneyRequestActionChildReport,
+                    policy: moneyRequestPolicy,
+                    isOffline,
+                    currentUserLogin: currentUserPersonalDetails?.login ?? '',
+                    currentUserAccountID: currentUserPersonalDetails.accountID,
+                    transactionViolations: iouTransactionViolations,
+                    isTrackIntentUser,
+                    delegateAccountID,
+                    rules,
+                });
+
             if (closePopover) {
-                hideContextMenu(false, () =>
-                    changeMoneyRequestHoldStatus(
-                        moneyRequestAction,
-                        iouTransaction,
-                        moneyRequestPolicy,
-                        isOffline,
-                        currentUserPersonalDetails?.login ?? '',
-                        currentUserPersonalDetails.accountID,
-                        iouTransactionViolations,
-                        isTrackIntentUser,
-                        delegateAccountID,
-                        rules,
-                    ),
-                );
+                hideContextMenu(false, () => handleHoldEducationalModal(performHold, moneyRequestChatReport));
                 return;
             }
 
-            // No popover to hide, call changeMoneyRequestHoldStatus immediately
-            changeMoneyRequestHoldStatus(
-                moneyRequestAction,
-                iouTransaction,
-                moneyRequestPolicy,
-                isOffline,
-                currentUserPersonalDetails?.login ?? '',
-                currentUserPersonalDetails.accountID,
-                iouTransactionViolations,
-                isTrackIntentUser,
-                delegateAccountID,
-                rules,
-            );
+            handleHoldEducationalModal(performHold, moneyRequestChatReport);
         },
         getDescription: () => {},
         sentryLabel: CONST.SENTRY_LABEL.CONTEXT_MENU.HOLD,
@@ -1057,6 +1215,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 transaction,
                 selection,
                 report,
+                reportParentAction,
                 card,
                 originalReport,
                 isHarvestReport,
@@ -1084,11 +1243,13 @@ const ContextMenuActions: ContextMenuAction[] = [
                 currentUserAccountID,
                 rules,
                 reportIDToName,
+                accountIDToName,
+                isThreadReportParentAction,
             },
         ) => {
             const isReportPreviewAction = isReportPreviewActionReportActionsUtils(reportAction);
             const messageHtml = getActionHtml(reportAction);
-            const messageText = getReportActionMessageText(reportAction);
+            const messageText = getReportActionMessageText(reportAction, reportIDToName);
 
             const isAttachment = isReportActionAttachment(reportAction);
             if (!isAttachment) {
@@ -1096,7 +1257,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 if (selection) {
                     // When the user has highlighted part of a message, always copy exactly what's selected,
                     // regardless of the report action type (including system messages like "marked as paid").
-                    setClipboardMessageWithCleanedMentions(selection, reportIDToName);
+                    setClipboardMessageWithCleanedMentions(selection, reportIDToName, accountIDToName);
                 } else if (isReportPreviewAction) {
                     const iouReportID = getIOUReportIDFromReportActionPreview(reportAction);
                     const displayMessage = getReportPreviewMessageForCopy({
@@ -1104,7 +1265,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                         iouReportAction: reportAction,
                         derivedReportName: iouReportID ? reportAttributes?.[iouReportID]?.reportName : undefined,
                     });
-                    Clipboard.setString(displayMessage);
+                    setClipboardText(displayMessage);
                 } else if (isTaskActionReportActionsUtils(reportAction)) {
                     const {text, html} = getTaskReportActionMessage(translate, reportAction);
                     const displayMessage = html ?? text;
@@ -1123,22 +1284,29 @@ const ContextMenuActions: ContextMenuAction[] = [
                         formatPhoneNumber,
                         movedFromReportName: undefined,
                     });
-                    // Convert HTML to markdown for clipboard copy to preserve links and formatting
-                    const modifyExpenseMessage = Parser.htmlToMarkdown(modifyExpenseMessageWithHTML);
-                    Clipboard.setString(modifyExpenseMessage);
+                    setClipboardMessage(modifyExpenseMessageWithHTML, undefined, accountIDToName);
                 } else if (isReimbursementDeQueuedOrCanceledAction(reportAction)) {
-                    const displayMessage = getReimbursementDeQueuedOrCanceledActionMessage(translate, reportAction, report?.ownerAccountID, convertToDisplayString);
-                    Clipboard.setString(displayMessage);
+                    const displayMessage = getReimbursementDeQueuedOrCanceledActionMessage(translate, formatPhoneNumber, reportAction, report?.ownerAccountID, convertToDisplayString);
+                    setClipboardText(displayMessage);
                 } else if (isMoneyRequestAction(reportAction)) {
-                    const displayMessage = getIOUReportActionDisplayMessage(translate, reportAction, convertToDisplayString, policy?.achAccount?.accountNumber, transaction, bankAccountList);
+                    const displayMessage = getIOUReportActionDisplayMessage(
+                        translate,
+                        reportAction,
+                        convertToDisplayString,
+                        policy,
+                        transaction,
+                        bankAccountList,
+                        getPolicyReimburserAccountID(policy, personalDetails),
+                    );
+                    // htmlToText leaves a plain payer or merchant string unchanged, including a name like `<Team>`.
                     if (displayMessage === Parser.htmlToText(displayMessage)) {
-                        Clipboard.setString(displayMessage);
+                        setClipboardText(displayMessage);
                     } else {
-                        setClipboardMessage(displayMessage);
+                        setClipboardMessage(displayMessage, reportIDToName, accountIDToName);
                     }
                 } else if (isCreatedTaskReportAction(reportAction)) {
                     const taskPreviewMessage = getTaskCreatedMessage(translate, reportAction, childReport, true);
-                    Clipboard.setString(taskPreviewMessage);
+                    setClipboardText(taskPreviewMessage);
                 } else if (isMemberChangeAction(reportAction)) {
                     const targetAccountIDs = getOriginalMessage(reportAction)?.targetAccountIDs;
                     const logMessage =
@@ -1151,123 +1319,126 @@ const ContextMenuActions: ContextMenuAction[] = [
                         ).html ?? '';
                     setClipboardMessage(logMessage);
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_NAME) {
-                    Clipboard.setString(Str.htmlDecode(getWorkspaceNameUpdatedMessage(translate, reportAction)));
+                    setClipboardText(Str.htmlDecode(getWorkspaceNameUpdatedMessage(translate, reportAction)));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_DESCRIPTION) {
                     setClipboardMessage(getWorkspaceDescriptionUpdatedMessage(translate, reportAction));
+                } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_RULES_DOCUMENT) {
+                    setClipboardMessage(getWorkspaceRulesDocumentUpdatedMessage(translate, reportAction, true));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CURRENCY) {
-                    Clipboard.setString(getWorkspaceCurrencyUpdateMessage(translate, reportAction));
+                    setClipboardText(getWorkspaceCurrencyUpdateMessage(translate, reportAction));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUTO_REPORTING_FREQUENCY) {
-                    Clipboard.setString(getWorkspaceFrequencyUpdateMessage(translate, reportAction));
+                    setClipboardText(getWorkspaceFrequencyUpdateMessage(translate, reportAction));
                 } else if (reportAction?.actionName && isCategoryModificationAction(reportAction.actionName)) {
-                    Clipboard.setString(getWorkspaceCategoryUpdateMessage(translate, reportAction));
+                    setClipboardText(getWorkspaceCategoryUpdateMessage(translate, reportAction, policy, isThreadReportParentAction, personalDetails));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORIES) {
-                    Clipboard.setString(getWorkspaceCategoriesUpdatedMessage(translate, reportAction));
+                    setClipboardText(getWorkspaceCategoriesUpdatedMessage(translate, reportAction));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.IMPORT_TAGS) {
-                    Clipboard.setString(translate('workspaceActions.importTags'));
+                    setClipboardText(translate('workspaceActions.importTags'));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_ALL_TAGS) {
-                    Clipboard.setString(translate('workspaceActions.deletedAllTags'));
+                    setClipboardText(translate('workspaceActions.deletedAllTags'));
                 } else if (
                     reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_TAX ||
                     reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_TAX ||
                     reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_TAX
                 ) {
-                    Clipboard.setString(getWorkspaceTaxUpdateMessage(translate, reportAction));
+                    setClipboardText(getWorkspaceTaxUpdateMessage(translate, reportAction));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CUSTOM_TAX_NAME) {
-                    Clipboard.setString(getCustomTaxNameUpdateMessage(translate, reportAction));
+                    setClipboardText(getCustomTaxNameUpdateMessage(translate, reportAction));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CURRENCY_DEFAULT_TAX) {
-                    Clipboard.setString(getCurrencyDefaultTaxUpdateMessage(translate, reportAction));
+                    setClipboardText(getCurrencyDefaultTaxUpdateMessage(translate, reportAction));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_FOREIGN_CURRENCY_DEFAULT_TAX) {
-                    Clipboard.setString(getForeignCurrencyDefaultTaxUpdateMessage(translate, reportAction));
+                    setClipboardText(getForeignCurrencyDefaultTaxUpdateMessage(translate, reportAction));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_TAG_LIST_NAME) {
-                    Clipboard.setString(getCleanedTagName(getTagListNameUpdatedMessage(translate, reportAction)));
+                    setClipboardText(getCleanedTagName(getTagListNameUpdatedMessage(translate, reportAction)));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_TAG_LIST) {
-                    Clipboard.setString(getCleanedTagName(getTagListUpdatedMessage(translate, reportAction)));
+                    setClipboardText(getCleanedTagName(getTagListUpdatedMessage(translate, reportAction)));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_TAG_LIST_REQUIRED) {
-                    Clipboard.setString(getCleanedTagName(getTagListUpdatedRequiredMessage(translate, reportAction)));
-                } else if (isTagModificationAction(reportAction.actionName)) {
-                    Clipboard.setString(getCleanedTagName(getWorkspaceTagUpdateMessage(translate, reportAction)));
+                    setClipboardText(getCleanedTagName(getTagListUpdatedRequiredMessage(translate, reportAction)));
+                } else if (isTagModificationAction(reportAction?.actionName)) {
+                    setClipboardText(getCleanedTagName(getWorkspaceTagUpdateMessage(translate, reportAction)));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CUSTOM_UNIT) {
-                    Clipboard.setString(getWorkspaceCustomUnitUpdatedMessage(translate, reportAction));
+                    setClipboardText(getWorkspaceCustomUnitUpdatedMessage(translate, reportAction));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.IMPORT_CUSTOM_UNIT_RATES) {
-                    Clipboard.setString(getWorkspaceCustomUnitRateImportedMessage(translate, reportAction));
+                    setClipboardText(getWorkspaceCustomUnitRateImportedMessage(translate, reportAction));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_CUSTOM_UNIT_RATE) {
-                    Clipboard.setString(getWorkspaceCustomUnitRateAddedMessage(translate, dateFnsLocale, reportAction));
+                    setClipboardText(getWorkspaceCustomUnitRateAddedMessage(translate, dateFnsLocale, reportAction));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CUSTOM_UNIT_RATE) {
-                    Clipboard.setString(getWorkspaceCustomUnitRateUpdatedMessage(translate, dateFnsLocale, reportAction));
+                    setClipboardText(getWorkspaceCustomUnitRateUpdatedMessage(translate, dateFnsLocale, reportAction));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_CUSTOM_UNIT_RATE) {
-                    Clipboard.setString(getWorkspaceCustomUnitRateDeletedMessage(translate, reportAction));
+                    setClipboardText(getWorkspaceCustomUnitRateDeletedMessage(translate, reportAction));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CUSTOM_UNIT_SUB_RATE) {
-                    Clipboard.setString(getWorkspaceCustomUnitSubRateUpdatedMessage(translate, reportAction));
+                    setClipboardText(getWorkspaceCustomUnitSubRateUpdatedMessage(translate, reportAction));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_CUSTOM_UNIT_SUB_RATE) {
-                    Clipboard.setString(getWorkspaceCustomUnitSubRateDeletedMessage(translate, reportAction));
+                    setClipboardText(getWorkspaceCustomUnitSubRateDeletedMessage(translate, reportAction));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_REPORT_FIELD) {
-                    Clipboard.setString(getWorkspaceReportFieldAddMessage(translate, reportAction));
+                    setClipboardText(getWorkspaceReportFieldAddMessage(translate, reportAction));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_REPORT_FIELD) {
-                    Clipboard.setString(getWorkspaceReportFieldUpdateMessage(translate, reportAction));
+                    setClipboardText(getWorkspaceReportFieldUpdateMessage(translate, reportAction));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_REPORT_FIELD) {
-                    Clipboard.setString(getWorkspaceReportFieldDeleteMessage(translate, reportAction));
+                    setClipboardText(getWorkspaceReportFieldDeleteMessage(translate, reportAction));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_FIELD) {
                     setClipboardMessage(getWorkspaceUpdateFieldMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_FEATURE_ENABLED) {
-                    Clipboard.setString(getWorkspaceFeatureEnabledMessage(translate, reportAction));
+                    setClipboardText(getWorkspaceFeatureEnabledMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_IS_ATTENDEE_TRACKING_ENABLED) {
-                    Clipboard.setString(getWorkspaceAttendeeTrackingUpdateMessage(translate, reportAction));
+                    setClipboardText(getWorkspaceAttendeeTrackingUpdateMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_DEFAULT_APPROVER) {
-                    Clipboard.setString(getDefaultApproverUpdateMessage(translate, reportAction));
+                    setClipboardText(getDefaultApproverUpdateMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_SUBMITS_TO) {
-                    Clipboard.setString(getSubmitsToUpdateMessage(translate, reportAction));
+                    setClipboardText(getSubmitsToUpdateMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_FORWARDS_TO) {
-                    Clipboard.setString(getForwardsToUpdateMessage(translate, reportAction));
+                    setClipboardText(getForwardsToUpdateMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_OVER_LIMIT_FORWARDS_TO) {
-                    Clipboard.setString(getOverLimitForwardsToUpdateMessage(translate, reportAction, convertToDisplayString));
+                    setClipboardText(getOverLimitForwardsToUpdateMessage(translate, reportAction, convertToDisplayString));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_APPROVAL_LIMIT) {
-                    Clipboard.setString(getApprovalLimitUpdateMessage(translate, reportAction, convertToDisplayString));
+                    setClipboardText(getApprovalLimitUpdateMessage(translate, reportAction, convertToDisplayString));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUTO_PAY_APPROVED_REPORTS_ENABLED) {
-                    Clipboard.setString(getAutoPayApprovedReportsEnabledMessage(translate, reportAction));
+                    setClipboardText(getAutoPayApprovedReportsEnabledMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_REQUIRE_COMPANY_CARDS_ENABLED) {
-                    Clipboard.setString(getRequireCompanyCardsEnabledMessage(translate, reportAction));
+                    setClipboardText(getRequireCompanyCardsEnabledMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUTO_CATEGORIZE_NEW_EXPENSES) {
-                    Clipboard.setString(getAutoCategorizeNewExpensesMessage(translate, reportAction));
+                    setClipboardText(getAutoCategorizeNewExpensesMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_REQUIRES_CATEGORY) {
-                    Clipboard.setString(getRequiresCategoryMessage(translate, reportAction));
+                    setClipboardText(getRequiresCategoryMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_REQUIRES_TAG) {
-                    Clipboard.setString(getRequiresTagMessage(translate, reportAction));
+                    setClipboardText(getRequiresTagMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_GLOBAL_REIMBURSEMENTS_FX_PREFERENCE) {
-                    Clipboard.setString(getCurrencyConversionFeeMessage(translate, reportAction));
+                    setClipboardText(getCurrencyConversionFeeMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUTO_REIMBURSEMENT) {
-                    Clipboard.setString(getAutoReimbursementMessage(translate, reportAction, convertToDisplayString));
+                    setClipboardText(getAutoReimbursementMessage(translate, reportAction, convertToDisplayString));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY_TAX_RATE) {
-                    Clipboard.setString(getCategoryTaxRateMessage(translate, reportAction));
+                    setClipboardText(getCategoryTaxRateMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MCC_GROUP_CATEGORY) {
-                    Clipboard.setString(getMccGroupCategoryMessage(translate, reportAction));
+                    setClipboardText(getMccGroupCategoryMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_INVOICE_COMPANY_NAME) {
-                    Clipboard.setString(getInvoiceCompanyNameUpdateMessage(translate, reportAction));
+                    setClipboardText(getInvoiceCompanyNameUpdateMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_INVOICE_COMPANY_WEBSITE) {
-                    Clipboard.setString(getInvoiceCompanyWebsiteUpdateMessage(translate, reportAction));
+                    setClipboardText(getInvoiceCompanyWebsiteUpdateMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_REIMBURSER) {
-                    Clipboard.setString(getReimburserUpdateMessage(translate, reportAction));
+                    setClipboardText(getReimburserUpdateMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_REIMBURSEMENT_ENABLED) {
-                    Clipboard.setString(getWorkspaceReimbursementUpdateMessage(translate, reportAction));
+                    setClipboardText(getWorkspaceReimbursementUpdateMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_ACH_ACCOUNT) {
-                    Clipboard.setString(getUpdateACHAccountMessage(translate, reportAction));
+                    setClipboardText(getUpdateACHAccountMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_ADDRESS) {
-                    Clipboard.setString(getCompanyAddressUpdateMessage(translate, reportAction));
+                    setClipboardText(getCompanyAddressUpdateMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MAX_EXPENSE_AMOUNT_NO_RECEIPT) {
-                    Clipboard.setString(getPolicyChangeLogMaxExpenseAmountNoReceiptMessage(translate, reportAction, convertToDisplayString));
+                    setClipboardText(getPolicyChangeLogMaxExpenseAmountNoReceiptMessage(translate, reportAction, convertToDisplayString));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MAX_EXPENSE_AMOUNT_NO_ITEMIZED_RECEIPT) {
-                    Clipboard.setString(getPolicyChangeLogMaxExpenseAmountNoItemizedReceiptMessage(translate, reportAction, convertToDisplayString));
+                    setClipboardText(getPolicyChangeLogMaxExpenseAmountNoItemizedReceiptMessage(translate, reportAction, convertToDisplayString));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MAX_EXPENSE_AMOUNT) {
-                    Clipboard.setString(getPolicyChangeLogMaxExpenseAmountMessage(translate, reportAction, convertToDisplayString));
+                    setClipboardText(getPolicyChangeLogMaxExpenseAmountMessage(translate, reportAction, convertToDisplayString));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MAX_EXPENSE_AGE) {
-                    Clipboard.setString(getPolicyChangeLogMaxExpenseAgeMessage(translate, reportAction));
+                    setClipboardText(getPolicyChangeLogMaxExpenseAgeMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_DEFAULT_BILLABLE) {
-                    Clipboard.setString(getPolicyChangeLogDefaultBillableMessage(translate, reportAction));
+                    setClipboardText(getPolicyChangeLogDefaultBillableMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_DEFAULT_REIMBURSABLE) {
-                    Clipboard.setString(getPolicyChangeLogDefaultReimbursableMessage(translate, reportAction));
+                    setClipboardText(getPolicyChangeLogDefaultReimbursableMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_DEFAULT_TITLE_ENFORCED) {
-                    Clipboard.setString(getPolicyChangeLogDefaultTitleEnforcedMessage(translate, reportAction));
+                    setClipboardText(getPolicyChangeLogDefaultTitleEnforcedMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_OWNERSHIP) {
-                    setClipboardMessage(Parser.htmlToText(getUpdatedOwnershipMessage(translate, reportAction, policy) ?? ''));
+                    // The translation is plain text, so a workspace or owner name like `<Team>` must not be parsed as HTML.
+                    setClipboardText(getUpdatedOwnershipMessage(translate, reportAction, policy) ?? '');
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.UNREPORTED_TRANSACTION)) {
                     const {fromReportID} = parseMovedTransactionReportIDs(reportAction);
                     setClipboardMessage(
@@ -1278,11 +1449,11 @@ const ContextMenuActions: ContextMenuAction[] = [
                         }),
                     );
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED)) {
-                    Clipboard.setString(getMarkedReimbursedMessage(translate, reportAction));
+                    setClipboardText(getMarkedReimbursedMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.AGENT_PROMPT_UPDATED)) {
-                    Clipboard.setString(getAgentPromptUpdatedMessage(translate, reportAction));
+                    setClipboardText(getAgentPromptUpdatedMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.REIMBURSED)) {
-                    Clipboard.setString(
+                    setClipboardText(
                         getReimbursedMessage(
                             translate,
                             dateFnsLocale,
@@ -1295,7 +1466,9 @@ const ContextMenuActions: ContextMenuAction[] = [
                         ),
                     );
                 } else if (isReimbursementQueuedAction(reportAction)) {
-                    Clipboard.setString(getReimbursementQueuedActionMessage({reportAction, translate, formatPhoneNumber, report, shouldUseShortDisplayName: false}));
+                    // Match ReimbursementQueuedContent, which names the parent report's owner when the action is in a thread.
+                    const queuedPaymentReport = isChatThread(report) ? getReportOrDraftReport({reportID: report?.parentReportID}) : report;
+                    setClipboardText(getReimbursementQueuedActionMessage({reportAction, translate, formatPhoneNumber, report: queuedPaymentReport, shouldUseShortDisplayName: false}));
                 } else if (isActionableMentionWhisper(reportAction)) {
                     const targetAccountIDs = getOriginalMessage(reportAction)?.inviteeAccountIDs;
                     const mentionWhisperMessage = getActionableMentionWhisperMessage(translate, reportAction, getPersonalDetailsListByIDs(targetAccountIDs, personalDetails));
@@ -1303,7 +1476,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 } else if (isActionableTrackExpense(reportAction)) {
                     setClipboardMessage(CONST.ACTIONABLE_TRACK_EXPENSE_WHISPER_MESSAGE);
                 } else if (isRenamedAction(reportAction)) {
-                    setClipboardMessage(getRenamedAction(translate, reportAction, isExpenseReport(report)));
+                    setClipboardMessage(getRenamedAction(translate, reportAction, isExpenseOrBillReport(report)));
                 } else if (
                     isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED) ||
                     isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED) ||
@@ -1313,7 +1486,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                     if (harvesting) {
                         setClipboardMessage(translate('iou.automaticallySubmitted'));
                     } else {
-                        Clipboard.setString(
+                        setClipboardText(
                             shouldShowMarkAsDone({
                                 policy,
                                 isTrackIntentUser,
@@ -1329,53 +1502,55 @@ const ContextMenuActions: ContextMenuAction[] = [
                     if (automaticAction) {
                         setClipboardMessage(translate('iou.automaticallyApproved'));
                     } else {
-                        Clipboard.setString(translate('iou.approvedMessage'));
+                        setClipboardText(translate('iou.approvedMessage'));
                     }
                 } else if (isUnapprovedAction(reportAction)) {
-                    Clipboard.setString(translate('iou.unapproved'));
+                    setClipboardText(translate('iou.unapproved'));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.FORWARDED)) {
                     const {automaticAction} = getOriginalMessage(reportAction) ?? {};
                     if (automaticAction) {
                         setClipboardMessage(translate('iou.automaticallyForwarded'));
                     } else {
-                        Clipboard.setString(getForwardedReportActionMessage(reportAction, translate));
+                        setClipboardText(getForwardedReportActionMessage(reportAction, translate));
                     }
                 } else if (isRejectedAction(reportAction)) {
-                    Clipboard.setString(translate('iou.rejectedThisReport'));
+                    setClipboardText(translate('iou.rejectedThisReport'));
+                } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ARCHIVE_POLICY) {
+                    setClipboardText(translate('workspaceActions.archivedWorkspace'));
+                } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UNARCHIVE_POLICY) {
+                    setClipboardText(translate('workspaceActions.unarchivedWorkspace'));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.CORPORATE_UPGRADE) {
                     const displayMessage = translate('workspaceActions.upgradedWorkspace');
-                    Clipboard.setString(displayMessage);
+                    setClipboardText(displayMessage);
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.CORPORATE_FORCE_UPGRADE) {
-                    const displayMessage = Parser.htmlToText(translate('workspaceActions.forcedCorporateUpgrade'));
-                    Clipboard.setString(displayMessage);
+                    setClipboardMessage(translate('workspaceActions.forcedCorporateUpgrade'));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.TEAM_DOWNGRADE) {
-                    Clipboard.setString(translate('workspaceActions.downgradedWorkspace'));
+                    setClipboardText(translate('workspaceActions.downgradedWorkspace'));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_RULE) {
-                    Clipboard.setString(translate('workspaceActions.addedRule'));
+                    setClipboardText(translate('workspaceActions.addedRule'));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_RULE) {
-                    Clipboard.setString(translate('workspaceActions.updatedRule'));
+                    setClipboardText(translate('workspaceActions.updatedRule'));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.REMOVE_RULE) {
-                    Clipboard.setString(translate('workspaceActions.removedRule'));
+                    setClipboardText(translate('workspaceActions.removedRule'));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.HOLD) {
-                    Clipboard.setString(translate('iou.heldExpense'));
+                    setClipboardText(translate('iou.heldExpense'));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.UNHOLD) {
-                    Clipboard.setString(translate('iou.unheldExpense'));
+                    setClipboardText(translate('iou.unheldExpense'));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.UNDELETED_TRANSACTION) {
-                    Clipboard.setString(translate('iou.undeletedExpense'));
+                    setClipboardText(translate('iou.undeletedExpense'));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.REJECTEDTRANSACTION_THREAD) {
-                    Clipboard.setString(translate('iou.reject.reportActions.rejectedExpense'));
+                    setClipboardText(translate('iou.reject.reportActions.rejectedExpense'));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.REJECTED_TRANSACTION_MARKASRESOLVED) {
-                    Clipboard.setString(translate('iou.reject.reportActions.markedAsResolved'));
+                    setClipboardText(translate('iou.reject.reportActions.markedAsResolved'));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.RETRACTED) {
-                    Clipboard.setString(translate('iou.retracted'));
+                    setClipboardText(translate('iou.retracted'));
                 } else if (isOldDotReportAction(reportAction)) {
-                    const oldDotActionMessage = getMessageOfOldDotReportAction(translate, reportAction);
-                    Clipboard.setString(oldDotActionMessage);
+                    setClipboardMessage(getMessageOfOldDotReportAction(translate, reportAction));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.DISMISSED_VIOLATION) {
                     const originalMessage = getOriginalMessage(reportAction) as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.DISMISSED_VIOLATION>['originalMessage'];
-                    Clipboard.setString(getDismissedViolationMessageText(translate, originalMessage));
+                    setClipboardText(getDismissedViolationMessageText(translate, originalMessage));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.RESOLVED_DUPLICATES) {
-                    Clipboard.setString(translate('violations.resolvedDuplicates'));
+                    setClipboardText(translate('violations.resolvedDuplicates'));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION)) {
                     const integrationName = getOriginalMessage(reportAction)?.label;
                     setClipboardMessage(getExportIntegrationMessageHTML(translate, reportAction, integrationName));
@@ -1386,7 +1561,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_EMPLOYEE) {
                     setClipboardMessage(getPolicyChangeLogAddEmployeeMessage(translate, reportAction));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_EMPLOYEE) {
-                    setClipboardMessage(getPolicyChangeLogUpdateEmployee(translate, reportAction));
+                    setClipboardMessage(getPolicyChangeLogUpdateEmployee(translate, reportAction, convertToDisplayString));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_EMPLOYEE) {
                     setClipboardMessage(getPolicyChangeLogDeleteMemberMessage(translate, reportAction));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.DELETED_TRANSACTION) {
@@ -1399,6 +1574,8 @@ const ContextMenuActions: ContextMenuAction[] = [
                     setClipboardMessage(getCompanyCardConnectionBrokenMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN_30_DAYS)) {
                     setClipboardMessage(getCompanyCardConnectionBroken30DaysMessage(translate, reportAction));
+                } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONSENT_EXPIRING)) {
+                    setClipboardMessage(getCompanyCardConsentExpiringMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.PERSONAL_CARD_CONNECTION_BROKEN)) {
                     setClipboardMessage(getCardConnectionBrokenMessage(undefined, getOriginalMessage(reportAction)?.cardName, translate, false));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.PERSONAL_CARD_CONNECTION_BROKEN_30_DAYS)) {
@@ -1437,11 +1614,12 @@ const ContextMenuActions: ContextMenuAction[] = [
                     setClipboardMessage(getUpdatedCardFeedLiabilityMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CARD_FEED_STATEMENT_PERIOD)) {
                     setClipboardMessage(getUpdatedCardFeedStatementPeriodMessage(translate, reportAction));
+                } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CARD_FEED_REIMBURSABLE)) {
+                    setClipboardMessage(getUpdatedCardFeedReimbursableMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.TRAVEL_UPDATE)) {
                     setClipboardMessage(getTravelUpdateMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.CONCIERGE_AUTO_SELECT_DISTANCE_RATE)) {
-                    // setClipboardMessage treats its argument as HTML, and the helper returns plain text, so encode it to copy a workspace name containing an entity literally.
-                    setClipboardMessage(Str.htmlEncode(getConciergeAutoSelectDistanceRateMessage(translate, reportAction)));
+                    setClipboardText(getConciergeAutoSelectDistanceRateMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUDIT_RATE)) {
                     setClipboardMessage(getUpdatedAuditRateMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_APPROVER_RULE)) {
@@ -1484,6 +1662,8 @@ const ContextMenuActions: ContextMenuAction[] = [
                     setClipboardMessage(getUpdatedDefaultTitleMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUTO_HARVESTING)) {
                     setClipboardMessage(getUpdatedAutoHarvestingMessage(translate, reportAction));
+                } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_POLICY_WORK_ARRANGEMENT)) {
+                    setClipboardMessage(getPolicyWorkArrangementMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MEMBER_WORK_ARRANGEMENT)) {
                     setClipboardMessage(getUpdatedMemberWorkArrangementMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_OFFICE_LOCATION)) {
@@ -1492,6 +1672,8 @@ const ContextMenuActions: ContextMenuAction[] = [
                     setClipboardMessage(getUpdatedOfficeLocationMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_OFFICE_LOCATION)) {
                     setClipboardMessage(getDeletedOfficeLocationMessage(translate, reportAction));
+                } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_EMPLOYEE_OFFICE_LOCATION)) {
+                    setClipboardMessage(getUpdatedEmployeeOfficeLocationMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.INDIVIDUAL_BUDGET_NOTIFICATION)) {
                     setClipboardMessage(getUpdatedIndividualBudgetNotificationMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SHARED_BUDGET_NOTIFICATION)) {
@@ -1527,7 +1709,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                     setClipboardMessage(getActionableCard3DSTransactionApprovalMessage(translate, reportAction, convertToDisplayString, convertToDisplayStringWithoutCurrency));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.CHANGE_POLICY) {
                     const displayMessage = getPolicyChangeMessage(translate, reportAction);
-                    Clipboard.setString(displayMessage);
+                    setClipboardText(displayMessage);
                 } else if (isActionableJoinRequest(reportAction)) {
                     const displayMessage = getJoinRequestMessage(
                         translate,
@@ -1535,12 +1717,12 @@ const ContextMenuActions: ContextMenuAction[] = [
                         reportAction,
                         getPersonalDetailsByID(getOriginalMessage(reportAction)?.accountID, personalDetails),
                     );
-                    Clipboard.setString(displayMessage);
+                    setClipboardText(displayMessage);
                 } else if (
                     reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.ROOM_CHANGE_LOG.LEAVE_ROOM ||
                     reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.LEAVE_ROOM
                 ) {
-                    Clipboard.setString(translate('report.actions.type.leftTheChat'));
+                    setClipboardText(translate('report.actions.type.leftTheChat'));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.DYNAMIC_EXTERNAL_WORKFLOW_ROUTED)) {
                     setClipboardMessage(getDynamicExternalWorkflowRoutedMessage(reportAction, translate));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.CREATED) && isHarvestReport) {
@@ -1562,15 +1744,16 @@ const ContextMenuActions: ContextMenuAction[] = [
                 } else if (isDynamicExternalWorkflowApproveFailedAction(reportAction)) {
                     setClipboardMessage(getDynamicExternalWorkflowApproveFailedActionMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.RECEIPT_SCAN_FAILED)) {
-                    const iouAction = getReportAction(report?.parentReportID, report?.parentReportActionID);
                     const missingFields = getOriginalMessage(reportAction)?.missingFields;
-                    setClipboardMessage(translate('violations.smartscanFailed', {canEdit: wasActionTakenByCurrentUser(iouAction, currentUserAccountID), missingFields}));
+                    setClipboardMessage(translate('violations.smartscanFailed', {canEdit: wasActionTakenByCurrentUser(reportParentAction, currentUserAccountID), missingFields}));
+                } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.AUTO_PAY_FEE_DISCLOSURE)) {
+                    setClipboardMessage(getAutoPayFeeDisclosureMessage(translate, reportAction, getPersonalDetailsByID(getOriginalMessage(reportAction)?.accountID, personalDetails)));
                 } else if (content) {
-                    setClipboardMessageWithCleanedMentions(content, reportIDToName);
+                    setClipboardMessageWithCleanedMentions(content, reportIDToName, accountIDToName);
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.SETTLEMENT_ACCOUNT_LOCKED)) {
                     setClipboardMessage(getSettlementAccountLockedMessage(translate, reportAction));
                 } else if (messageText) {
-                    Clipboard.setString(messageText);
+                    setClipboardText(messageText);
                 }
             }
 
@@ -1676,13 +1859,15 @@ const ContextMenuActions: ContextMenuAction[] = [
         },
         onPress: (closePopover, {reportAction, translate, encryptedAuthToken}) => {
             const html = getActionHtml(reportAction);
-            const {originalFileName, sourceURL} = getAttachmentDetails(html);
+            const {originalFileName, sourceURL} = getAttachmentDetails(html, reportAction?.reportActionID);
             const sourceURLWithAuth = addEncryptedAuthTokenToURL(sourceURL ?? '', encryptedAuthToken);
             const sourceID = (sourceURL?.match(CONST.REGEX.ATTACHMENT.ATTACHMENT_SOURCE_ID) ?? [])[1];
             setDownload(sourceID, true);
             const anchorRegex = CONST.REGEX_LINK_IN_ANCHOR;
             const isAnchorTag = anchorRegex.test(html);
-            fileDownload(translate, sourceURLWithAuth, originalFileName ?? '', '', isAnchorTag && isMobileSafari()).then(() => setDownload(sourceID, false));
+            fileDownload(translate, sourceURLWithAuth, getDownloadFileName(originalFileName ?? '', sourceURL ?? ''), '', isAnchorTag && isMobileSafari()).then(() =>
+                setDownload(sourceID, false),
+            );
             if (closePopover) {
                 hideContextMenu(true, ReportActionComposeFocusManager.focus);
             }
@@ -1756,7 +1941,9 @@ const ContextMenuActions: ContextMenuAction[] = [
             childReportActions,
             currentUserAccountID,
             rules,
+            personalDetails,
             cardList,
+            isMoneyRequestReportArchived,
         }) => {
             // A single-expense report preview also exposes its embedded money request action.
             // Preserve the expense-delete flow for its author. Otherwise, use the preview action so an admin
@@ -1774,7 +1961,7 @@ const ContextMenuActions: ContextMenuAction[] = [
 
             // Hide Delete for per-diem expense split children in selfDM — users must edit the
             // splits instead (matches the secondary "More" menu behavior).
-            const chatReport = getReportOrDraftReport(reportIDParam);
+            const chatReport = getReportOrDraftReport({reportID: reportIDParam});
             if (isSelfDM(chatReport) && iouTransaction) {
                 const originalTransaction = transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${iouTransaction.comment?.originalTransactionID}`];
                 if (isExpenseSplit(iouTransaction, originalTransaction) && isPerDiemRequest(originalTransaction ?? iouTransaction)) {
@@ -1785,7 +1972,18 @@ const ContextMenuActions: ContextMenuAction[] = [
             return (
                 !!reportIDParam &&
                 type === CONST.CONTEXT_MENU_TYPES.REPORT_ACTION &&
-                canDeleteReportAction(actionToDelete, reportID, iouTransaction, transactions, childReportActions, currentUserAccountID, rules, cardList) &&
+                canDeleteReportAction(
+                    actionToDelete,
+                    reportID,
+                    iouTransaction,
+                    transactions,
+                    childReportActions,
+                    currentUserAccountID,
+                    rules,
+                    personalDetails,
+                    cardList,
+                    isMoneyRequestReportArchived,
+                ) &&
                 !isArchivedRoom &&
                 !isChronosReport &&
                 !isMessageDeleted(reportAction)

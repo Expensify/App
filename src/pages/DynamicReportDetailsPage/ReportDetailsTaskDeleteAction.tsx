@@ -3,6 +3,7 @@ import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import useAncestors from '@hooks/useAncestors';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useHasOutstandingChildTask from '@hooks/useHasOutstandingChildTask';
+import useIsAnonymousUser from '@hooks/useIsAnonymousUser';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -23,6 +24,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {delegateEmailSelector} from '@selectors/Account';
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 import type {CaseID} from './types';
 
@@ -47,6 +49,7 @@ function ReportDetailsTaskDeleteActionContent({report, parentReport, parentRepor
     const taskDeleteBackTo = Navigation.getTopmostSearchReportRouteParams()?.backTo;
     const hasOutstandingChildTask = useHasOutstandingChildTask(report);
     const [guideAccountIDs] = useOnyx(ONYXKEYS.DERIVED.GUIDE_ACCOUNT_IDS);
+    const isAnonymousUser = useIsAnonymousUser();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [reportActionsForOriginalReportID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`);
     const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
@@ -54,7 +57,9 @@ function ReportDetailsTaskDeleteActionContent({report, parentReport, parentRepor
     const ancestors = useAncestors(report);
     const showDeleteModal = useReportDetailsDeleteModal(report.reportID, caseID, parentReportAction);
 
-    const deleteTransaction = () => {
+    const deleteTransaction = async () => {
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces a module-level Onyx.connect used only by handlers, never read a snapshot
+        const reportNameValuePairs = await Onyx.get(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
         deleteTask(
             report,
             parentReport,
@@ -68,17 +73,22 @@ function ReportDetailsTaskDeleteActionContent({report, parentReport, parentRepor
             {
                 ancestors,
                 shouldNavigateBack: !taskDeleteBackTo,
-                lastAccessedReportID: findLastAccessedReport(false, guideAccountIDs, false, report.reportID)?.reportID,
+                lastAccessedReportID: findLastAccessedReport(false, guideAccountIDs, isAnonymousUser, false, report.reportID, reportNameValuePairs)?.reportID,
             },
         );
     };
 
     return (
         <MenuItemAction
+            sentryLabel={CONST.SENTRY_LABEL.REPORT_DETAILS.DELETE_TASK}
             key={CONST.REPORT_DETAILS_MENU_ITEM.DELETE}
             icon={expensifyIcons.Trashcan}
             title={translate('common.delete')}
-            onPress={() => showDeleteModal(undefined, deleteTransaction)}
+            onPress={() =>
+                showDeleteModal(undefined, () => {
+                    deleteTransaction();
+                })
+            }
         />
     );
 }

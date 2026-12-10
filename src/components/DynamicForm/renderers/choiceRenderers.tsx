@@ -1,17 +1,17 @@
 import CheckboxWithLabel from '@components/CheckboxWithLabel';
-import CountryPicker from '@components/CountryPicker';
-import CurrencyPicker from '@components/CurrencyPicker';
 import CurrencyInlineListAdapter from '@components/DynamicForm/adapters/CurrencyInlineListAdapter';
 import InlineSelectionListAdapter from '@components/DynamicForm/adapters/InlineSelectionListAdapter';
 import TabsAdapter from '@components/DynamicForm/adapters/TabsAdapter';
+import ToggleLinkAdapter from '@components/DynamicForm/adapters/ToggleLinkAdapter';
 import YesNoAdapter from '@components/DynamicForm/adapters/YesNoAdapter';
 import {getFieldChoices} from '@components/DynamicForm/utils/getFieldOptions';
-import {getFieldLabel} from '@components/DynamicForm/utils/getLocalizedText';
+import getLocalizedText, {getFieldLabel, getInputLabel} from '@components/DynamicForm/utils/getLocalizedText';
 import InputWrapper from '@components/Form/InputWrapper';
-import PushRowWithModal from '@components/PushRowWithModal';
+import CurrencyDropdownAdapter from '@components/FormDropdownField/CurrencyDropdownAdapter';
+import DropdownChoiceAdapter from '@components/FormDropdownField/DropdownChoiceAdapter';
+import MultiChoiceDropdownAdapter from '@components/FormDropdownField/MultiChoiceDropdownAdapter';
 import type {Choice} from '@components/RadioButtons';
 import RadioButtons from '@components/RadioButtons';
-import ValuePicker from '@components/ValuePicker';
 
 import CONST from '@src/CONST';
 
@@ -23,10 +23,6 @@ type InlineChoiceOptions = {
     canSelectMultiple: boolean;
     isSearchable: boolean;
 };
-
-function getChoiceOptionsList(choices: Choice[]): Record<string, string> {
-    return Object.fromEntries(choices.map((choice) => [choice.value, choice.label]));
-}
 
 /** A lone choice field is the page itself: its options are listed inline under its question, which a page without its own title shows as its title instead */
 function renderInlineChoice(
@@ -67,23 +63,24 @@ function renderTabs(label: string, choices: Choice[], inputProps: DynamicFieldIn
 }
 
 const renderMultiChoice: DynamicFieldRenderer<'multiselect' | 'countryMultiselect'> = (field, {values, translate, isLoneField}, inputProps) => {
-    const label = getFieldLabel(field, translate);
+    const title = getFieldLabel(field, translate);
     const choices = getFieldChoices(field, values, translate);
     if (isLoneField) {
-        return renderInlineChoice(label, choices, inputProps, {canSelectMultiple: true, isSearchable: choices.length > CONST.DYNAMIC_FORM.LARGE_SELECT_MIN_OPTIONS});
+        return renderInlineChoice(title, choices, inputProps, {canSelectMultiple: true, isSearchable: choices.length > CONST.DYNAMIC_FORM.LARGE_SELECT_MIN_OPTIONS});
     }
     return {
-        isMenuRow: true,
+        isMenuRow: false,
         input: (
             <InputWrapper
-                InputComponent={PushRowWithModal}
+                InputComponent={MultiChoiceDropdownAdapter}
+                sentryLabel={CONST.SENTRY_LABEL.DYNAMIC_FORM.CHOICE_FIELD}
+                backButtonSentryLabel={CONST.SENTRY_LABEL.DYNAMIC_FORM.CHOICE_FIELD_BACK}
+                applyButtonSentryLabel={CONST.SENTRY_LABEL.DYNAMIC_FORM.CHOICE_FIELD_APPLY}
                 {...inputProps}
                 valueType="stringList"
-                canSelectMultiple
-                optionsList={getChoiceOptionsList(choices)}
-                description={label}
-                modalHeaderTitle={label}
-                searchInputTitle={label}
+                label={getInputLabel(field, translate)}
+                title={title}
+                items={choices}
             />
         ),
     };
@@ -92,44 +89,32 @@ const renderMultiChoice: DynamicFieldRenderer<'multiselect' | 'countryMultiselec
 /** Fields answered by picking from options */
 const CHOICE_RENDERERS: Pick<DynamicFieldRendererMap, 'select' | 'radio' | 'multiselect' | 'country' | 'countryMultiselect' | 'currency' | 'boolean'> = {
     select: (field, {values, translate, isLoneField}, inputProps) => {
-        const label = getFieldLabel(field, translate);
+        const title = getFieldLabel(field, translate);
+        const label = getInputLabel(field, translate);
         const choices = getFieldChoices(field, values, translate);
-        const isLong = choices.length > CONST.DYNAMIC_FORM.LARGE_SELECT_MIN_OPTIONS;
         if (field.presentation === 'tabs') {
             return renderTabs(label, choices, inputProps, isLoneField);
         }
         if (isLoneField) {
-            return renderInlineChoice(label, choices, inputProps, {canSelectMultiple: false, isSearchable: isLong});
-        }
-        if (isLong) {
-            return {
-                isMenuRow: true,
-                input: (
-                    <InputWrapper
-                        InputComponent={PushRowWithModal}
-                        {...inputProps}
-                        optionsList={getChoiceOptionsList(choices)}
-                        description={label}
-                        modalHeaderTitle={label}
-                        searchInputTitle={label}
-                    />
-                ),
-            };
+            return renderInlineChoice(title, choices, inputProps, {canSelectMultiple: false, isSearchable: choices.length > CONST.DYNAMIC_FORM.LARGE_SELECT_MIN_OPTIONS});
         }
         return {
-            isMenuRow: true,
+            isMenuRow: false,
             input: (
                 <InputWrapper
-                    InputComponent={ValuePicker}
+                    InputComponent={DropdownChoiceAdapter}
+                    sentryLabel={CONST.SENTRY_LABEL.DYNAMIC_FORM.CHOICE_FIELD}
+                    backButtonSentryLabel={CONST.SENTRY_LABEL.DYNAMIC_FORM.CHOICE_FIELD_BACK}
                     {...inputProps}
                     label={label}
+                    title={title}
                     items={choices}
                 />
             ),
         };
     },
-    radio: (field, {values, translate, isLoneField}, inputProps) => {
-        const label = getFieldLabel(field, translate);
+    radio: (field, {values, translate, styles, isLoneField}, inputProps) => {
+        const label = getInputLabel(field, translate);
         const choices = getFieldChoices(field, values, translate);
         if (field.presentation === 'tabs') {
             return renderTabs(label, choices, inputProps, isLoneField);
@@ -143,23 +128,28 @@ const CHOICE_RENDERERS: Pick<DynamicFieldRendererMap, 'select' | 'radio' | 'mult
                     {...inputProps}
                     items={choices}
                     accessibilityLabel={label}
+                    containerStyle={styles.mt0}
                 />
             ),
         };
     },
     multiselect: renderMultiChoice,
     country: (field, {values, translate, isLoneField}, inputProps) => {
-        const label = getFieldLabel(field, translate);
+        const label = getInputLabel(field, translate);
         if (isLoneField) {
             return renderInlineChoice(translate('common.country'), getFieldChoices(field, values, translate), inputProps, {canSelectMultiple: false, isSearchable: true});
         }
         return {
-            isMenuRow: true,
+            isMenuRow: false,
             input: (
                 <InputWrapper
-                    InputComponent={CountryPicker}
+                    InputComponent={DropdownChoiceAdapter}
+                    sentryLabel={CONST.SENTRY_LABEL.DYNAMIC_FORM.CHOICE_FIELD}
+                    backButtonSentryLabel={CONST.SENTRY_LABEL.DYNAMIC_FORM.CHOICE_FIELD_BACK}
                     {...inputProps}
                     label={label}
+                    title={getFieldLabel(field, translate)}
+                    items={getFieldChoices(field, values, translate)}
                 />
             ),
         };
@@ -179,17 +169,34 @@ const CHOICE_RENDERERS: Pick<DynamicFieldRendererMap, 'select' | 'radio' | 'mult
             };
         }
         return {
-            isMenuRow: true,
+            isMenuRow: false,
             input: (
                 <InputWrapper
-                    InputComponent={CurrencyPicker}
+                    InputComponent={CurrencyDropdownAdapter}
+                    sentryLabel={CONST.SENTRY_LABEL.DYNAMIC_FORM.CHOICE_FIELD}
+                    backButtonSentryLabel={CONST.SENTRY_LABEL.DYNAMIC_FORM.CHOICE_FIELD_BACK}
                     {...inputProps}
-                    label={getFieldLabel(field, translate)}
+                    label={getInputLabel(field, translate)}
+                    title={getFieldLabel(field, translate)}
                 />
             ),
         };
     },
     boolean: (field, {translate, isLoneField}, inputProps) => {
+        if (field.presentation === 'link') {
+            return {
+                isMenuRow: false,
+                input: (
+                    <InputWrapper
+                        InputComponent={ToggleLinkAdapter}
+                        {...inputProps}
+                        valueType="boolean"
+                        label={getFieldLabel(field, translate)}
+                        toggledLabel={getLocalizedText(translate, field.toggledLabelKey, field.toggledLabel)}
+                    />
+                ),
+            };
+        }
         if (field.presentation !== 'checkbox') {
             return {
                 isMenuRow: true,
@@ -198,7 +205,7 @@ const CHOICE_RENDERERS: Pick<DynamicFieldRendererMap, 'select' | 'radio' | 'mult
                     <InputWrapper
                         InputComponent={YesNoAdapter}
                         {...inputProps}
-                        accessibilityLabel={getFieldLabel(field, translate)}
+                        accessibilityLabel={getInputLabel(field, translate)}
                     />
                 ),
             };

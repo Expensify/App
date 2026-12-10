@@ -9,12 +9,14 @@ import type {
     DeletePersonalCardParams,
     FreezeCardParams,
     OpenCardDetailsPageParams,
+    OpenIssueNewCardShippingAddressStepParams,
     ReportVirtualExpensifyCardFraudParams,
     RequestReplacementExpensifyCardParams,
     ResolveFraudAlertParams,
     RevealExpensifyCardDetailsParams,
     SetExpensifyCardRuleParams,
     SetPersonalCardReimbursableParams,
+    SetPersonalDetailsAndActivateExpensifyCardParams,
     StartIssueNewCardFlowParams,
     ToggleCardContinuousReconciliationParams,
     UnassignCardParams,
@@ -24,15 +26,18 @@ import type {
     UpdateExpensifyCardLimitTypeParams,
     UpdateExpensifyCardTitleParams,
 } from '@libs/API/parameters';
+import type {ActivatePhysicalCardPersonalDetails} from '@libs/API/parameters/SetPersonalDetailsAndActivateExpensifyCardParams';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import type {CardProgramKey} from '@libs/CardUtils';
-import {getDisplayedExpensifyCardLimitType, getTranslationKeyForLimitType} from '@libs/CardUtils';
+import {getDisplayedExpensifyCardLimitType, getTranslationKeyForLimitType, shouldShowShippingAddressStep} from '@libs/CardUtils';
 import {convertToShortDisplayString} from '@libs/CurrencyUtils';
 import DateUtils from '@libs/DateUtils';
 import * as ErrorUtils from '@libs/ErrorUtils';
+import escapeCsvField from '@libs/escapeCsvField';
 import localFileDownload from '@libs/localFileDownload';
 import Log from '@libs/Log';
 import deferNavigate from '@libs/Navigation/deferNavigate';
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {rand64} from '@libs/NumberUtils';
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
@@ -42,7 +47,7 @@ import {buildSpendRuleAST} from '@libs/SpendRulesUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {SpendRuleForm} from '@src/types/form';
 import type {Card, CompanyCardFeedWithDomainID, PersonalDetailsList, Report, Transaction} from '@src/types/onyx';
 import type {CardLimitType, ExpensifyCardDetails, IssueNewCardData, IssueNewCardStep, PossibleFraudData} from '@src/types/onyx/Card';
@@ -233,12 +238,28 @@ function activatePhysicalExpensifyCard(cardLastFourDigits: string, cardID: numbe
 }
 
 /**
+ * Saves the details the cardholder confirmed and activates their physical Expensify card, once they enter a magic code
+ */
+function setPersonalDetailsAndActivateExpensifyCard(cardLastFourDigits: string, cardID: number, personalDetails: ActivatePhysicalCardPersonalDetails, validateCode?: string) {
+    const parameters: SetPersonalDetailsAndActivateExpensifyCardParams = {
+        ...personalDetails,
+        cardLastFourDigits,
+        cardID,
+        validateCode,
+    };
+
+    // The server sends the error for a wrong magic code or wrong digits, so a failure doesn't add a generic error
+    const {optimisticData, successData} = buildCardLoadingOnyxData(cardID);
+    API.write(WRITE_COMMANDS.SET_PERSONAL_DETAILS_AND_ACTIVATE_EXPENSIFY_CARD, parameters, {optimisticData, finallyData: successData});
+}
+
+/**
  * Opens the confirm or deny flow for a digital wallet addition. Every entry point goes through here so they share one
  * URL and `backTo` keeps the page they came from underneath. This card's details page is already where the route goes
  * back to, so it sends no `backTo`.
  */
 function navigateToAddCardToDigitalWallet(cardID: number) {
-    const isOpenedOverCardDetails = Navigation.getActiveRouteWithoutParams() === `/${ROUTES.SETTINGS_WALLET_DOMAIN_CARD.getRoute(String(cardID))}`;
+    const isOpenedOverCardDetails = Navigation.getActiveRouteWithoutParams() === `/${createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(String(cardID)), ROUTES.SETTINGS_WALLET)}`;
     const backTo = isOpenedOverCardDetails ? undefined : Navigation.getActiveRoute();
 
     // Called straight from a press handler, so defer it and let the touch finish before the RHP mounts.
@@ -574,7 +595,7 @@ function updateAssignedCardTransactionStartDate(cardID: string, newStartDate: st
             key: ONYXKEYS.CARD_LIST,
             value: {
                 [cardID]: {
-                    scrapeMinDate: oldStartDate,
+                    scrapeMinDate: oldStartDate ?? null,
                     pendingFields: {
                         scrapeMinDate: null,
                     },
@@ -705,6 +726,7 @@ function updateSettlementFrequency(
     const parameters = {
         policyAccountID: workspaceAccountID,
         settlementFrequency,
+        feedCountry: programKey,
     };
 
     API.write(WRITE_COMMANDS.UPDATE_CARD_SETTLEMENT_FREQUENCY, parameters, {optimisticData, successData, failureData});
@@ -1408,6 +1430,24 @@ function startIssueNewCardFlow(policyID: string | undefined) {
     API.read(READ_COMMANDS.START_ISSUE_NEW_CARD_FLOW, parameters);
 }
 
+/** Finds out whether the cardholder has a phone number for the shipping label, so we know if the admin needs to enter one */
+function openIssueNewCardShippingAddressStep(policyID: string | undefined, assigneeEmail: string | undefined) {
+    if (!assigneeEmail) {
+        return;
+    }
+
+    const parameters: OpenIssueNewCardShippingAddressStepParams = {
+        policyID,
+        assigneeEmail: addSMSDomainIfPhoneNumber(assigneeEmail),
+    };
+
+    API.read(READ_COMMANDS.OPEN_ISSUE_NEW_CARD_SHIPPING_ADDRESS_STEP, parameters);
+}
+
+function clearIssueNewCardAssigneePhoneNumber(policyID: string | undefined) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_ISSUE_NEW_EXPENSIFY_CARD}${policyID}`, {hasAssigneePhoneNumber: null});
+}
+
 function configureExpensifyCardsForPolicy(policyID: string, workspaceAccountID: number, bankAccountID?: number) {
     if (!bankAccountID) {
         return;
@@ -1487,7 +1527,7 @@ function issueExpensifyCard(domainAccountID: number, policyID: string | undefine
 
     const spendRuleEnabled = !!data.spendRuleEnabled;
     const spendRuleOption = data.spendRuleOption ?? CONST.EXPENSIFY_CARD.SPEND_RULE_OPTION.COPY_EXISTING;
-    const {assigneeEmail, limit, limitType, cardTitle, cardType, validFrom, validThru, spendRuleValue, spendRuleID} = data;
+    const {assigneeEmail, limit, limitType, cardTitle, cardType, validFrom, validThru, spendRuleValue, spendRuleID, shippingAddress} = data;
     const normalizedAssigneeEmail = addSMSDomainIfPhoneNumber(assigneeEmail);
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.RAM_ONLY_ISSUE_NEW_EXPENSIFY_CARD | typeof ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS>> = [
@@ -1585,7 +1625,7 @@ function issueExpensifyCard(domainAccountID: number, policyID: string | undefine
     if (cardType === CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL) {
         API.write(
             WRITE_COMMANDS.CREATE_EXPENSIFY_CARD,
-            {...parameters, policyID},
+            {...parameters, policyID, shippingAddress: shippingAddress && shouldShowShippingAddressStep(data) ? JSON.stringify(shippingAddress) : undefined},
             {
                 optimisticData,
                 successData,
@@ -1775,7 +1815,7 @@ function updateSelectedExpensifyCardFeed(feed: number, policyID: string | undefi
     ]);
 }
 
-function queueExpensifyCardForBilling(feedCountry: string, domainAccountID: number) {
+function queueExpensifyCardForBilling(domainAccountID: number, feedCountry?: CardProgramKey) {
     const parameters = {
         feedCountry,
         domainAccountID,
@@ -1987,13 +2027,6 @@ function resolveFraudAlert(
     API.write(WRITE_COMMANDS.RESOLVE_FRAUD_ALERT, parameters, {optimisticData, successData, failureData});
 }
 
-function escapeCsvField(value: string): string {
-    if (value.includes('"') || value.includes(',') || value.includes('\n') || value.includes('\r')) {
-        return `"${value.replaceAll('"', '""')}"`;
-    }
-    return value;
-}
-
 function getOwnerEmailForCard(card: Card, personalDetailsList: PersonalDetailsList | undefined): string {
     const accountID = card.accountID ?? CONST.DEFAULT_NUMBER_ID;
     return personalDetailsList?.[String(accountID)]?.login ?? '';
@@ -2079,6 +2112,7 @@ function exportExpensifyCardListToCSV({policyID, cards, personalDetailsList, set
 export {
     requestReplacementExpensifyCard,
     activatePhysicalExpensifyCard,
+    setPersonalDetailsAndActivateExpensifyCard,
     clearCardListErrors,
     clearReportVirtualCardFraudForm,
     clearIssueNewCardError,
@@ -2094,6 +2128,8 @@ export {
     updateSettlementAccount,
     clearSettlementAccountError,
     startIssueNewCardFlow,
+    openIssueNewCardShippingAddressStep,
+    clearIssueNewCardAssigneePhoneNumber,
     configureExpensifyCardsForPolicy,
     issueExpensifyCard,
     openCardDetailsPage,

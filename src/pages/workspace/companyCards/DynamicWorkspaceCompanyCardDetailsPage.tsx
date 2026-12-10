@@ -1,9 +1,10 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import UserAvatar from '@components/Avatar/UserAvatar';
+import CardUnsubmittedTransactionsPrompt from '@components/CardUnsubmittedTransactionsPrompt';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ImageSVG from '@components/ImageSVG';
 import MenuItem from '@components/MenuItem';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import PlaidCardFeedIcon from '@components/PlaidCardFeedIcon';
@@ -11,6 +12,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 
+import useActiveServer from '@hooks/useActiveServer';
 import useCardFeeds from '@hooks/useCardFeeds';
 import useCardsList from '@hooks/useCardsList';
 import {useCompanyCardFeedIcons} from '@hooks/useCompanyCardIcons';
@@ -26,11 +28,12 @@ import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useThemeIllustrations from '@hooks/useThemeIllustrations';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getActiveServer} from '@libs/ApiUtils';
+import {isUsingNonProductionAPI} from '@libs/ApiUtils';
 import navigateToCardTransactions from '@libs/CardNavigationUtils';
 import {
     getCardFeedIcon,
     getCardFeedTextColor,
+    getCardLastUpdated,
     getCompanyCardCustomName,
     getCompanyCardFeed,
     getCompanyFeeds,
@@ -56,16 +59,16 @@ import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import variables from '@styles/variables';
 
 import {clearCompanyCardErrorField, unassignWorkspaceCompanyCard, updateWorkspaceCompanyCard} from '@userActions/CompanyCards';
+import {callIfAuthenticated} from '@userActions/Session';
 
-import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {CompanyCardFeedWithDomainID} from '@src/types/onyx';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {companyCardCustomNamesSelector} from '@selectors/Card';
+import {authTokenTypeSelector} from '@selectors/Session';
 import {format, parseISO} from 'date-fns';
 import React, {useState} from 'react';
 import {View} from 'react-native';
@@ -82,6 +85,7 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
 
     const {translate, formatPhoneNumber, getLocalDateFromDatetime} = useLocalize();
     const styles = useThemeStyles();
+    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const illustrations = useThemeIllustrations();
     const companyCardFeedIcons = useCompanyCardFeedIcons();
     const expensifyIcons = useMemoizedLazyExpensifyIcons([
@@ -99,7 +103,11 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
         'RilletSquare',
         'DualEntrySquare',
         'CampfireSquare',
+        'DigitsSquare',
+        'ZohoBooksSquare',
         'BusinessCentralSquare',
+        'OdooSquare',
+        'CountSquare',
         'GustoSquare',
     ]);
     const {isOffline} = useNetwork();
@@ -109,9 +117,9 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
     const {canWrite: canWriteCompanyCards} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.COMPANY_CARDS);
     const [connectionSyncProgress] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${policyID}`);
     const [customCardNames] = useOnyx(ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES);
-    const [activeServer = getActiveServer()] = useOnyx(ONYXKEYS.ACTIVE_SERVER);
-    const [allBankCards, allBankCardsMetadata] = useCardsList(feedName);
-    const [cardList, cardListMetadata] = useOnyx(ONYXKEYS.CARD_LIST);
+    const {activeServer} = useActiveServer();
+    const [allBankCards] = useCardsList(feedName);
+    const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
     const [cardFeeds] = useCardFeeds(policyID);
 
     const [isUnassigning, setIsUnassigning] = useState(false);
@@ -140,12 +148,9 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
 
     // Show "Break connection" only when Mock Bank requests target non-production APIs.
     const isMockBank = bank?.includes(CONST.COMPANY_CARDS.BANK_CONNECTIONS.MOCK_BANK);
-    const isUsingNonProductionAPI = activeServer !== CONST.SERVER.PRODUCTION || CONFIG.IS_USING_LOCAL_WEB;
-    const shouldShowBreakConnection = isMockBank && isUsingNonProductionAPI;
+    const shouldShowBreakConnection = isMockBank && isUsingNonProductionAPI(activeServer);
 
-    const lastScrape = card?.lastScrape
-        ? format(getLocalDateFromDatetime(card.lastScrape), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING)
-        : translate('workspace.moreFeatures.companyCards.neverUpdated');
+    const lastUpdatedText = card ? getCardLastUpdated(card, translate, getLocalDateFromDatetime).text : translate('workspace.moreFeatures.companyCards.neverUpdated');
 
     const errorRowStyles = [styles.ph5, styles.mb3];
 
@@ -155,6 +160,32 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
             unassignWorkspaceCompanyCard(domainOrWorkspaceAccountID, bank, card);
         }
         Navigation.setNavigationActionToMicrotaskQueue(() => Navigation.goBack());
+    };
+
+    const confirmUnassignCard = () => {
+        if (!card) {
+            return;
+        }
+
+        showConfirmModal({
+            shouldSetModalVisibility: false,
+            title: translate('common.areYouSure'),
+            prompt: (
+                <CardUnsubmittedTransactionsPrompt
+                    cardIDs={[card.cardID]}
+                    descriptionKey="workspace.moreFeatures.companyCards.unassignCardDescription"
+                />
+            ),
+            confirmText: translate('workspace.moreFeatures.companyCards.unassign'),
+            cancelText: translate('common.cancel'),
+            buttonVariant: CONST.BUTTON_VARIANT.DANGER,
+        }).then((result) => {
+            if (result.action !== ModalActions.CONFIRM) {
+                return;
+            }
+
+            unassignCard();
+        });
     };
 
     const updateCard = () => {
@@ -167,8 +198,8 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
 
     const navigateToTransactions = () => navigateToCardTransactions(cardID);
 
-    // Don't show NotFoundPage if the card is being unassigned or data is still loading.
-    if ((!card && !isUnassigning && !isLoadingOnyxValue(allBankCardsMetadata) && !isLoadingOnyxValue(cardListMetadata)) || (isCardBeingUnassigned && !isUnassigning)) {
+    // Don't show NotFoundPage while this page is unassigning the card.
+    if (!isUnassigning && (!card || isCardBeingUnassigned)) {
         return <NotFoundPage />;
     }
 
@@ -182,7 +213,7 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
                 enableEdgeToEdgeBottomSafeAreaPadding
                 testID="DynamicWorkspaceCompanyCardDetailsPage"
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('workspace.moreFeatures.companyCards.cardDetails')}
                     onBackButtonPress={() => Navigation.goBack(backPath)}
                 />
@@ -211,7 +242,7 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
                         </Text>
                     </View>
                     <Text style={[styles.textLabelSupporting, styles.textAlignCenter, styles.ph5, styles.mb3]}>
-                        {`${translate('workspace.moreFeatures.companyCards.lastUpdated')}: ${card?.isLoadingLastUpdated ? translate('workspace.moreFeatures.companyCards.updating') : lastScrape}`}
+                        {`${translate('workspace.moreFeatures.companyCards.lastUpdated')}: ${lastUpdatedText}`}
                     </Text>
                     <OfflineWithFeedback
                         pendingAction={card?.pendingFields?.lastScrape}
@@ -222,6 +253,7 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
                         <CardDetailsActionButtons>
                             {canWriteCompanyCards && (
                                 <CardDetailsActionButton
+                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.UPDATE_CARD}
                                     onPress={updateCard}
                                     isDisabled={isOffline || card?.isLoadingLastUpdated}
                                     isLoading={card?.isLoadingLastUpdated}
@@ -232,6 +264,7 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
                                 </CardDetailsActionButton>
                             )}
                             <CardDetailsActionButton
+                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.VIEW_TRANSACTIONS}
                                 onPress={navigateToTransactions}
                                 style={styles.flexShrink0}
                             >
@@ -279,6 +312,7 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
                     </OfflineWithFeedback>
                     {canWriteCompanyCards && shouldShowBreakConnection && (
                         <MenuItemAction
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.BREAK_CONNECTION}
                             icon={expensifyIcons.Trashcan}
                             isDisabled={isOffline || card?.isLoadingLastUpdated}
                             title="Break connection (Testing)"
@@ -286,28 +320,14 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
                         />
                     )}
                     {canWriteCompanyCards && (
-                        <MenuItem
-                            icon={expensifyIcons.RemoveMembers}
-                            title={translate('workspace.moreFeatures.companyCards.unassignCard')}
-                            style={styles.mb1}
-                            onPress={() => {
-                                showConfirmModal({
-                                    shouldSetModalVisibility: false,
-                                    title: translate('workspace.moreFeatures.companyCards.unassignCard'),
-                                    prompt: translate('workspace.moreFeatures.companyCards.unassignCardDescription'),
-                                    confirmText: translate('workspace.moreFeatures.companyCards.unassign'),
-                                    cancelText: translate('common.cancel'),
-                                    buttonVariant: CONST.BUTTON_VARIANT.DANGER,
-                                }).then((result) => {
-                                    if (result.action !== ModalActions.CONFIRM) {
-                                        return;
-                                    }
-
-                                    unassignCard();
-                                });
-                            }}
-                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.UNASSIGN_CARD}
-                        />
+                        <View style={styles.mb1}>
+                            <MenuItemAction
+                                icon={expensifyIcons.RemoveMembers}
+                                title={translate('workspace.moreFeatures.companyCards.unassignCard')}
+                                onPress={confirmUnassignCard}
+                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.UNASSIGN_CARD}
+                            />
+                        </View>
                     )}
                     {exportMenuItem?.shouldShowMenuItem ? (
                         <>
@@ -325,18 +345,46 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
                                     clearCompanyCardErrorField(domainOrWorkspaceAccountID, cardID, bank, exportMenuItem.exportType);
                                 }}
                             >
-                                <MenuItemWithTopDescription
-                                    description={exportMenuItem.shouldHideMenuItemDescription ? undefined : exportMenuItem.description}
-                                    title={exportMenuItem.title}
-                                    numberOfLinesTitle={2}
-                                    icon={exportMenuItem.shouldShowMenuItemIcon ? getIntegrationIcon(connectedIntegration, expensifyIcons, policy) : undefined}
-                                    iconType={CONST.ICON_TYPE_AVATAR}
-                                    avatarSize={CONST.AVATAR_SIZE.X_SMALL}
-                                    shouldShowRightIcon={canWriteCompanyCards}
-                                    onPress={() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_EXPORT.getRoute(feedName, cardID)))}
-                                    interactive={canWriteCompanyCards}
+                                <MenuItem.Root
+                                    onPress={
+                                        canWriteCompanyCards
+                                            ? callIfAuthenticated(
+                                                  () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_EXPORT.getRoute(feedName, cardID))),
+                                                  session,
+                                              )
+                                            : undefined
+                                    }
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.CARD_EXPORT}
-                                />
+                                    forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                                >
+                                    <MenuItem.Row>
+                                        {exportMenuItem.shouldShowMenuItemIcon && (
+                                            <MenuItem.Leading>
+                                                <UserAvatar
+                                                    accountID={CONST.DEFAULT_NUMBER_ID}
+                                                    source={getIntegrationIcon(connectedIntegration, expensifyIcons, policy)}
+                                                    size={CONST.AVATAR_SIZE.X_SMALL}
+                                                />
+                                            </MenuItem.Leading>
+                                        )}
+                                        <MenuItem.Content>
+                                            {!exportMenuItem.shouldHideMenuItemDescription && !!exportMenuItem.description && (
+                                                <MenuItem.FieldName>{exportMenuItem.description}</MenuItem.FieldName>
+                                            )}
+                                            <MenuItem.FieldValue
+                                                numberOfLines={2}
+                                                forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                                            >
+                                                {exportMenuItem.title ?? ''}
+                                            </MenuItem.FieldValue>
+                                        </MenuItem.Content>
+                                        {canWriteCompanyCards && (
+                                            <MenuItem.Trailing>
+                                                <MenuItem.Chevron />
+                                            </MenuItem.Trailing>
+                                        )}
+                                    </MenuItem.Row>
+                                </MenuItem.Root>
                             </OfflineWithFeedback>
                         </>
                     ) : null}

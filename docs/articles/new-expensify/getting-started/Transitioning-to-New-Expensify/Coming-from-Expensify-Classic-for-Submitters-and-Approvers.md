@@ -17,7 +17,7 @@ If you'd like a guided walkthrough of the New Expensify experience, explore the 
 - [Launch the New Expensify interactive tour for web](https://expensify.storylane.io/share/rbncowjn0nav)
 - [Launch the New Expensify interactive tour for mobile](https://expensify.storylane.io/share/em54uaq7wbgk)
 
-You can find additional training resources in [How to Access Expensify Training](/articles/new-expensify/getting-started/How-to-Access-Expensify-Training).
+You can find additional training resources in [How to Access Expensify Training](/articles/new-expensify/getting-started/learn-how-expensify-works/How-to-Access-Expensify-Training).
 
 ---
 
@@ -63,7 +63,7 @@ New Expensify introduces several workflow and collaboration improvements while s
 
 - **Concierge-assisted workflows** — Instead of manually searching for settings or workflows, Concierge can answer questions, guide you to the correct feature, and help complete actions directly inside Expensify. [Learn what Concierge can do](/articles/new-expensify/concierge-ai/What-Concierge-Can-Do).
 
-- **Consistent web and mobile navigation** — Web and mobile use the same core navigation structure, making it easier to switch between devices without learning separate workflows. Learn how to [navigate New Expensify on web and mobile](/articles/new-expensify/getting-started/Navigating-New-Expensify).
+- **Consistent web and mobile navigation** — Web and mobile use the same core navigation structure, making it easier to switch between devices without learning separate workflows. Learn how to [navigate New Expensify on web and mobile](/articles/new-expensify/getting-started/learn-how-expensify-works/Navigating-New-Expensify).
 
 - **More powerful search and reporting tools** — Customize the columns you see, apply far more filters than Expensify Classic offered, and save searches you run often so they're one click away. Combine that with pre-built reports and Insights dashboards to analyze expenses and financial activity more efficiently. [Learn how to use advanced search operators](/articles/new-expensify/reports-and-expenses/Use-Search-Operators-to-Filter-and-Analyze), [save a search](/articles/new-expensify/reports-and-expenses/Using-Reports-in-New-Expensify#how-to-save-a-search), and [use Insights](/articles/new-expensify/insights/How-to-Use-Insights-in-Expensify).
 
@@ -95,7 +95,7 @@ The **Home** tab also highlights important tasks and issues that need your atten
 
 ## Can I use both New Expensify and Expensify Classic?
 
-Yes. You can switch between them unless it has been disabled for your organization. [Learn how to switch between New Expensify and Expensify Classic](/articles/new-expensify/settings/Switch-between-New-Expensify-and-Expensify-Classic).
+Yes, you can switch between New Expensify and Expensify Classic as long as your account is eligible. Switching may be unavailable if your account or domain has been migrated to New Expensify. [Learn how to switch between New Expensify and Expensify Classic](/articles/new-expensify/settings/Switch-between-New-Expensify-and-Expensify-Classic).
 
 ## Will my data carry over when I switch to New Expensify?
 
@@ -111,5 +111,4 @@ Historical reports created in Expensify Classic are available in the **Spend** t
 
 ## Do I have to use New Expensify?
 
-Your domain admin may require it. If your account still supports both experiences, you can continue using Expensify Classic, although new features and workflow improvements are focused on New Expensify.
-
+Not necessarily. If your account is eligible, you can continue using Expensify Classic. However, new features and workflow improvements are focused on New Expensify. [Learn who can switch to Expensify Classic](/articles/new-expensify/settings/Switch-between-New-Expensify-and-Expensify-Classic#who-can-switch-between-new-expensify-and-expensify-classic).

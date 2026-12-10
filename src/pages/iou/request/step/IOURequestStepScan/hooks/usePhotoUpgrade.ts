@@ -2,19 +2,23 @@
  * Captures a full-resolution photo alongside the fast snapshot and, once a receipt exists, swaps the
  * higher-quality photo in behind it. Owns capture deadlines, rotation, and upgrade telemetry.
  */
+import {capturePhotoToPath} from '@libs/cameraCapture';
+import type CapturedPhoto from '@libs/cameraCapture/types';
+import type {TransformImage} from '@libs/cameraCapture/types';
+import getReceiptsUploadFolderPath from '@libs/getReceiptsUploadFolderPath';
 import Log from '@libs/Log';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import {finish as finishUpgrade, isClaimedForRead as wasReceiptClaimed, recordUpgrade, start as startUpgrade} from '@libs/ReceiptStorage/receiptUpgrades';
 import {endSpanWithAttributes, getSpan, startSpan} from '@libs/telemetry/activeSpans';
 
+import getReceiptFilePath from '@pages/iou/request/step/IOURequestStepScan/captureReceipt/getReceiptFilePath';
 import rotatePhotoToUpright from '@pages/iou/request/step/IOURequestStepScan/utils/rotatePhotoToUpright';
 
 import CONST from '@src/CONST';
 
-import type {Camera, PhotoFile} from 'react-native-vision-camera';
+import type {CameraPhotoOutput} from 'react-native-vision-camera';
 
 import {useEffect, useRef, useState} from 'react';
-import RNFS from 'react-native-fs';
 
 const PHOTO_CAPTURE_TIMEOUT_MS = 3000;
 
@@ -74,7 +78,7 @@ function withDeadline<T>(promise: Promise<T>, capMs: number, step: string, disca
 }
 
 type PendingPhoto = {
-    promise: Promise<PhotoFile | undefined>;
+    promise: Promise<CapturedPhoto | undefined>;
 
     discard: () => void;
 
@@ -122,7 +126,7 @@ function usePhotoUpgrade() {
         setHasPendingPhotoCapture(false);
     };
 
-    const startPhotoCapture = (camera: Camera) => {
+    const startPhotoCapture = (photoOutput: CameraPhotoOutput, transformImage?: TransformImage) => {
         const orphaned = pendingPhotoRef.current;
         pendingPhotoRef.current = undefined;
         if (orphaned) {
@@ -130,7 +134,7 @@ function usePhotoUpgrade() {
         }
 
         // Abandoning a capture does not stop it: `discard` only marks the result for deletion, and
-        // vision-camera cannot cancel a `takePhoto`. A second one started over a capture still running
+        // vision-camera cannot cancel a `capturePhoto`. A second one started over a capture still running
         // makes them contend, and the next `takeSnapshot` pays for it. 6.6s measured against an 80ms
         // baseline. A receipt keeping its snapshot is the cheaper loss.
         if (photosInFlightRef.current > 0) {
@@ -148,12 +152,41 @@ function usePhotoUpgrade() {
         let failureOutcome: string = CONST.TELEMETRY.UPGRADE_OUTCOME.CAPTURE_FAILED;
         let isDiscarded = false;
 
-        const nativeCapture = camera.takePhoto({flash: 'off', enableShutterSound: false, path: RNFS.TemporaryDirectoryPath});
+        let hasPhotoArrived = false;
+        const markPhotoArrived = () => {
+            hasPhotoArrived = true;
+        };
 
+        // The camera is kept running only until the photo is in hand, not through the crop, which can take seconds and
+        // would keep the camera and its frame analysis busy while the confirmation page opens.
+        let isSessionReleased = false;
+        const releaseSessionOnce = () => {
+            if (isSessionReleased) {
+                return;
+            }
+            isSessionReleased = true;
+            releaseSession();
+        };
+
+        // The slot guards against two photos contending for the camera, so it is freed once the photo is in hand rather than
+        // after its crop, which would make the next quick scan skip its own upgrade.
         photosInFlightRef.current += 1;
+        let isPhotoSlotReleased = false;
         const releasePhotoSlot = () => {
+            if (isPhotoSlotReleased) {
+                return;
+            }
+            isPhotoSlotReleased = true;
             photosInFlightRef.current -= 1;
         };
+
+        const photoSettings = {flashMode: 'off', enableShutterSound: false} as const;
+        const nativeCapture = transformImage
+            ? capturePhotoToPath(photoOutput, photoSettings, getReceiptFilePath(getReceiptsUploadFolderPath()), {onDidCapturePhoto: markPhotoArrived}, transformImage, () => {
+                  releaseSessionOnce();
+                  releasePhotoSlot();
+              })
+            : capturePhotoToPath(photoOutput, photoSettings);
         nativeCapture.then(releasePhotoSlot, releasePhotoSlot);
 
         const capture = nativeCapture.then(
@@ -174,6 +207,11 @@ function usePhotoUpgrade() {
         let deadlineTimeout: ReturnType<typeof setTimeout>;
         const deadline = new Promise<undefined>((resolve) => {
             deadlineTimeout = setTimeout(() => {
+                // Once the photo is in hand its crop runs under its own time limit, so this deadline no longer applies and is
+                // left unresolved.
+                if (hasPhotoArrived) {
+                    return;
+                }
                 isDiscarded = true;
                 failureOutcome = CONST.TELEMETRY.UPGRADE_OUTCOME.CAPTURE_TIMED_OUT;
                 resolve(undefined);
@@ -182,7 +220,7 @@ function usePhotoUpgrade() {
 
         const promise = Promise.race([capture, deadline]).then((photo) => {
             clearTimeout(deadlineTimeout);
-            releaseSession();
+            releaseSessionOnce();
 
             if (!photo) {
                 Log.info('[PhotoUpgrade] no photo to upgrade with, keeping the snapshot');
@@ -204,7 +242,7 @@ function usePhotoUpgrade() {
         setHasPendingPhotoCapture(true);
     };
 
-    const upgradeReceiptWithPhoto = (durableName: string) => {
+    const upgradeReceiptWithPhoto = (durableName: string, isSnapshotTransformed = false) => {
         const pending = pendingPhotoRef.current;
         if (!pending) {
             Log.info('[PhotoUpgrade] no pending photo for this receipt, so it keeps its snapshot', false, {durableName});
@@ -239,7 +277,14 @@ function usePhotoUpgrade() {
                     return undefined;
                 }
 
-                const rotation = rotatePhotoToUpright(photo.path, photo.orientation).catch((error: unknown) => {
+                if (isSnapshotTransformed && !photo.isTransformed) {
+                    Log.info('[PhotoUpgrade] keeping the cropped snapshot, the full-resolution photo could not be cropped', false, {durableName});
+                    reportOutcome(CONST.TELEMETRY.UPGRADE_OUTCOME.ENHANCE_FAILED);
+                    discardPhoto(photo.path);
+                    return undefined;
+                }
+
+                const rotation = (photo.isTransformed ? Promise.resolve(undefined) : rotatePhotoToUpright(photo.path, photo.orientation)).catch((error: unknown) => {
                     throw new UpgradeStepError('rotate', `failed: ${error instanceof Error ? error.message : String(error)}`, false);
                 });
                 return withDeadline(rotation, ROTATE_TIMEOUT_MS, 'rotate', (latePath) => {

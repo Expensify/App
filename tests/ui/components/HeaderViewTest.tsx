@@ -3,11 +3,16 @@ import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-na
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import {SidePanelActionsContext} from '@components/SidePanel/SidePanelContextProvider';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import {IsInSidePanelContext} from '@hooks/useIsInSidePanel';
+import useNetwork from '@hooks/useNetwork';
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import type Navigation from '@libs/Navigation/Navigation';
+import NavigationActions from '@libs/Navigation/Navigation';
 import {buildOptimisticCreatedReportForUnapprovedAction} from '@libs/ReportUtils';
 
 import HeaderView from '@pages/inbox/HeaderView';
@@ -38,24 +43,36 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
+const mockOpenSupportTicketOrConcierge = jest.fn();
+
 jest.mock('@hooks/useCurrentUserPersonalDetails');
+jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: false})));
+jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
+jest.mock('@hooks/useOpenSupportTicket', () => () => ({openSupportTicketOrConcierge: mockOpenSupportTicketOrConcierge}));
 jest.mock('@userActions/Report', () => ({
     ...jest.requireActual<typeof ReportType>('@userActions/Report'),
     joinRoom: jest.fn(),
 }));
 
 const mockUseCurrentUserPersonalDetails = jest.mocked(useCurrentUserPersonalDetails);
+const mockUseNetwork = jest.mocked(useNetwork);
+const mockUseResponsiveLayout = jest.mocked(useResponsiveLayout);
 const currentUserAccountID = 1;
 
 describe('HeaderView', () => {
+    let navigateSpy: jest.SpyInstance | undefined;
+
     beforeEach(() => {
         // Set up default mock return value
         mockUseCurrentUserPersonalDetails.mockReturnValue({
             accountID: currentUserAccountID,
         });
+        mockUseNetwork.mockReturnValue({isOffline: false});
+        mockUseResponsiveLayout.mockReturnValue(createMock<ReturnType<typeof useResponsiveLayout>>({shouldUseNarrowLayout: false, isSmallScreenWidth: false}));
     });
 
     afterEach(async () => {
+        navigateSpy?.mockRestore();
         jest.clearAllMocks();
         await Onyx.clear();
     });
@@ -122,6 +139,135 @@ describe('HeaderView', () => {
 
         // Then the header title should be updated using the new display name
         await waitFor(() => expect(screen.getByTestId('DisplayNames')).toHaveTextContent(displayName));
+    });
+
+    it('should go back to the Concierge chat when New chat is pressed in a Concierge thread', async () => {
+        // Given the header of a thread that Concierge opened for a question
+        const conciergeReportID = '10';
+        const questionAction: ReportAction = {
+            reportActionID: '100',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            created: '2024-06-01 10:00:00.000',
+            actorAccountID: currentUserAccountID,
+            childReportID: '11',
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'How do I submit an expense?', text: 'How do I submit an expense?'}],
+        };
+        const threadReport: Report = {
+            ...createRandomReport(11, undefined),
+            type: CONST.REPORT.TYPE.CHAT,
+            parentReportID: conciergeReportID,
+            parentReportActionID: questionAction.reportActionID,
+        };
+        await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, conciergeReportID);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${conciergeReportID}`, {[questionAction.reportActionID]: questionAction});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${threadReport.reportID}`, threadReport);
+        await waitForBatchedUpdates();
+        navigateSpy = jest.spyOn(NavigationActions, 'navigate').mockImplementation(() => {});
+
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <HeaderView
+                    onNavigationMenuButtonClicked={() => {}}
+                    reportID={threadReport.reportID}
+                />
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user presses New chat
+        fireEvent.press(screen.getByText(translateLocal('common.concierge.newChat')));
+
+        // Then the user is taken back to the Concierge chat to ask another question
+        expect(navigateSpy).toHaveBeenCalledWith(expect.stringContaining(`r/${conciergeReportID}`));
+    });
+
+    it('should show New chat as an icon in the side panel and open the Concierge chat there', async () => {
+        // Given the header of a Concierge thread open in the side panel
+        const conciergeReportID = '10';
+        const questionAction: ReportAction = {
+            reportActionID: '100',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            created: '2024-06-01 10:00:00.000',
+            actorAccountID: currentUserAccountID,
+            childReportID: '11',
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'How do I submit an expense?', text: 'How do I submit an expense?'}],
+        };
+        const threadReport: Report = {
+            ...createRandomReport(11, undefined),
+            type: CONST.REPORT.TYPE.CHAT,
+            parentReportID: conciergeReportID,
+            parentReportActionID: questionAction.reportActionID,
+        };
+        await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, conciergeReportID);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${conciergeReportID}`, {[questionAction.reportActionID]: questionAction});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${threadReport.reportID}`, threadReport);
+        await waitForBatchedUpdates();
+        navigateSpy = jest.spyOn(NavigationActions, 'navigate').mockImplementation(() => {});
+        const openSidePanel = jest.fn();
+
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <SidePanelActionsContext.Provider value={{openSidePanel, closeSidePanel: () => {}}}>
+                    <IsInSidePanelContext.Provider value>
+                        <HeaderView
+                            onNavigationMenuButtonClicked={() => {}}
+                            reportID={threadReport.reportID}
+                        />
+                    </IsInSidePanelContext.Provider>
+                </SidePanelActionsContext.Provider>
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user presses the New chat icon
+        const newChatLabel = translateLocal('common.concierge.newChat');
+        expect(screen.queryByText(newChatLabel)).toBeNull();
+        fireEvent.press(screen.getByLabelText(newChatLabel));
+
+        // Then the side panel goes back to the Concierge chat, and the main pane stays where it was
+        expect(openSidePanel).toHaveBeenCalledWith({forceConcierge: true});
+        expect(navigateSpy).not.toHaveBeenCalled();
+    });
+
+    it('should keep the New chat icon in the side panel for a reply nested inside a Concierge thread', async () => {
+        // Given the header of a reply thread started from an answer inside a Concierge thread, open in the side panel
+        const conciergeReportID = '10';
+        const conciergeThread: Report = {...createRandomReport(11, undefined), type: CONST.REPORT.TYPE.CHAT, parentReportID: conciergeReportID, parentReportActionID: '100'};
+        const nestedReply: Report = {...createRandomReport(12, undefined), type: CONST.REPORT.TYPE.CHAT, parentReportID: conciergeThread.reportID, parentReportActionID: '200'};
+        const answerAction: ReportAction = {
+            reportActionID: '200',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            created: '2024-06-01 10:00:00.000',
+            actorAccountID: CONST.ACCOUNT_ID.CONCIERGE,
+            childReportID: nestedReply.reportID,
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'Open the Create menu', text: 'Open the Create menu'}],
+        };
+        await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, conciergeReportID);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${conciergeThread.reportID}`, conciergeThread);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${nestedReply.reportID}`, nestedReply);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${conciergeThread.reportID}`, {[answerAction.reportActionID]: answerAction});
+        await waitForBatchedUpdates();
+        const openSidePanel = jest.fn();
+
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <SidePanelActionsContext.Provider value={{openSidePanel, closeSidePanel: () => {}}}>
+                    <IsInSidePanelContext.Provider value>
+                        <HeaderView
+                            onNavigationMenuButtonClicked={() => {}}
+                            reportID={nestedReply.reportID}
+                        />
+                    </IsInSidePanelContext.Provider>
+                </SidePanelActionsContext.Provider>
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user presses the New chat icon
+        fireEvent.press(screen.getByLabelText(translateLocal('common.concierge.newChat')));
+
+        // Then the side panel goes back to the Concierge chat, since the back button is hidden in the wide side panel
+        expect(openSidePanel).toHaveBeenCalledWith({forceConcierge: true});
     });
 
     it('should display join button', async () => {
@@ -307,14 +453,16 @@ describe('HeaderView', () => {
             await Onyx.merge(ONYXKEYS.ACCOUNT, {accountManagerAccountID, accountManagerCalendarLink});
         });
 
+        // When the chat header renders
         renderHeader(report.reportID);
         await waitForBatchedUpdatesWithAct();
 
-        // Then the Book a call button is shown
+        // Then the Book a call button is shown, and Talk to a human is not
         expect(screen.getByText(translateLocal('videoChatButtonAndMenu.tooltip'))).toBeOnTheScreen();
+        expect(screen.queryByText(translateLocal('initialSettingsPage.talkToAHuman'))).not.toBeOnTheScreen();
     });
 
-    it('should display the Book a call button in the Concierge chat when an account manager is assigned', async () => {
+    it('should display Talk to a human instead of Book a call in the Concierge chat when an account manager is assigned', async () => {
         // Given the Concierge chat and an assigned account manager with a calendar link
         const report = createRegularChat(501, [currentUserAccountID]);
         await act(async () => {
@@ -324,11 +472,120 @@ describe('HeaderView', () => {
             await Onyx.merge(ONYXKEYS.ACCOUNT, {accountManagerAccountID, accountManagerCalendarLink});
         });
 
+        // When the chat header renders
         renderHeader(report.reportID);
         await waitForBatchedUpdatesWithAct();
 
-        // Then the Book a call button is shown
-        expect(screen.getByText(translateLocal('videoChatButtonAndMenu.tooltip'))).toBeOnTheScreen();
+        // Then Talk to a human replaces Book a call
+        expect(screen.getByText(translateLocal('initialSettingsPage.talkToAHuman'))).toBeOnTheScreen();
+        expect(screen.queryByText(translateLocal('videoChatButtonAndMenu.tooltip'))).not.toBeOnTheScreen();
+    });
+
+    it('should display Talk to a human in the Concierge chat for a user with no assigned support contact', async () => {
+        // Given the Concierge chat for a user with no account manager, partner manager or guide
+        const report = createRegularChat(501, [currentUserAccountID]);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsList);
+            await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, report.reportID);
+        });
+
+        // When the chat header renders
+        renderHeader(report.reportID);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Talk to a human is still shown
+        expect(screen.getByText(translateLocal('initialSettingsPage.talkToAHuman'))).toBeOnTheScreen();
+    });
+
+    it.each([
+        [true, false],
+        [true, true],
+        [false, false],
+        [false, true],
+    ])('should show the trial button only outside Concierge (Concierge: %s, narrow: %s)', async (isConciergeChat, shouldUseNarrowLayout) => {
+        // Given an onboarding chat for a small company eligible to start a free trial
+        const policyID = 'trial-policy';
+        const report = isConciergeChat ? createRegularChat(501, [currentUserAccountID]) : createRandomReport(502, CONST.REPORT.CHAT_TYPE.POLICY_ADMINS);
+        mockUseResponsiveLayout.mockReturnValue(createMock<ReturnType<typeof useResponsiveLayout>>({shouldUseNarrowLayout, isSmallScreenWidth: shouldUseNarrowLayout}));
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsList);
+            await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, isConciergeChat ? report.reportID : '503');
+            await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {chatReportID: report.reportID});
+            await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, {companySize: CONST.ONBOARDING_COMPANY_SIZE.MICRO_SMALL});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {id: policyID, type: CONST.POLICY.TYPE.CORPORATE, ownerAccountID: currentUserAccountID});
+            await Onyx.merge(ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION, {autoRenew: true});
+        });
+
+        // When the onboarding chat header renders
+        renderHeader(report.reportID);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Concierge keeps its two support actions without the trial button, while other onboarding chats retain it
+        expect(screen.getByText(translateLocal('getAssistancePage.registerForWebinar'))).toBeOnTheScreen();
+        const trialButton = screen.queryByText(translateLocal('subscription.billingBanner.preTrial.title'));
+        if (isConciergeChat) {
+            expect(screen.getByText(translateLocal('initialSettingsPage.talkToAHuman'))).toBeOnTheScreen();
+            expect(trialButton).not.toBeOnTheScreen();
+        } else {
+            expect(trialButton).toBeOnTheScreen();
+        }
+    });
+
+    it('should request a support ticket when Talk to a human is pressed', async () => {
+        // Given the Concierge chat
+        const report = createRegularChat(501, [currentUserAccountID]);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsList);
+            await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, report.reportID);
+        });
+        renderHeader(report.reportID);
+        await waitForBatchedUpdatesWithAct();
+
+        // When Talk to a human is pressed
+        fireEvent.press(screen.getByText(translateLocal('initialSettingsPage.talkToAHuman')));
+
+        // Then a new support ticket is requested
+        expect(mockOpenSupportTicketOrConcierge).toHaveBeenCalledTimes(1);
+    });
+
+    it('should disable Talk to a human while offline', async () => {
+        // Given the Concierge chat while the device is offline
+        const report = createRegularChat(501, [currentUserAccountID]);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsList);
+            await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, report.reportID);
+        });
+        mockUseNetwork.mockReturnValue({isOffline: true});
+        renderHeader(report.reportID);
+        await waitForBatchedUpdatesWithAct();
+
+        // When Talk to a human is pressed
+        fireEvent.press(screen.getByText(translateLocal('initialSettingsPage.talkToAHuman')));
+
+        // Then no ticket is requested
+        expect(mockOpenSupportTicketOrConcierge).not.toHaveBeenCalled();
+    });
+
+    it('should not display Talk to a human outside the Concierge chat', async () => {
+        // Given a regular chat that is not the Concierge chat
+        const report = createRegularChat(502, [currentUserAccountID, otherAccountID]);
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsList);
+        });
+
+        // When the chat header renders
+        renderHeader(report.reportID);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Talk to a human is not shown
+        expect(screen.queryByText(translateLocal('initialSettingsPage.talkToAHuman'))).not.toBeOnTheScreen();
     });
 
     it('should not display the Book a call button in the account manager DM when there is no calendar link', async () => {

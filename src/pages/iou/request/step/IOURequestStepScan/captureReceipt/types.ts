@@ -1,4 +1,7 @@
-import type {Camera, PhotoFile} from 'react-native-vision-camera';
+import type CapturedPhoto from '@libs/cameraCapture/types';
+import type {TransformImage} from '@libs/cameraCapture/types';
+
+import type {CameraPhotoOutput, CameraRef} from 'react-native-vision-camera';
 
 type CaptureReceiptOptions = {
     flash: boolean;
@@ -6,8 +9,13 @@ type CaptureReceiptOptions = {
     isPlatformMuted: boolean | undefined;
     path: string;
     isInLandscapeMode: boolean;
+    isTorchOn?: boolean;
+    onWillCapturePhoto?: () => void;
+
+    /** Runs on the captured image before it is saved */
+    transformImage?: TransformImage;
 };
 
-type CaptureReceipt = (camera: Camera, options: CaptureReceiptOptions) => Promise<PhotoFile>;
+type CaptureReceipt = (camera: CameraRef, photoOutput: CameraPhotoOutput, options: CaptureReceiptOptions) => Promise<CapturedPhoto>;
 
 export type {CaptureReceipt, CaptureReceiptOptions};

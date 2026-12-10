@@ -1,5 +1,6 @@
 import {useActivePolicyContext} from '@components/ActivePolicyProvider';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
+import {getPersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 import type {SearchFilterCommonProps} from '@components/Search/types';
 import InviteMemberListItem from '@components/SelectionList/ListItem/InviteMemberListItem';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
@@ -55,7 +56,7 @@ function getSelectedOptionData(option: Option & Pick<OptionData, 'reportID'>): O
 }
 
 function InSelector({value = [], selectionListTextInputStyle, selectionListStyle, autoFocus, ready = true, footer, onChange}: InSelectorProps) {
-    const {translate, dateFnsLocale} = useLocalize();
+    const {translate, dateFnsLocale, formatPhoneNumber} = useLocalize();
     const shouldFooterBeInsideList = useShouldFooterBeInsideList();
     const {convertToDisplayString, convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
     const personalDetails = usePersonalDetails();
@@ -119,6 +120,12 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
                     reportAttributesDerived,
                     isTrackIntentUser,
                     pendingDeleteMemberAccountIDs: pendingDeleteMemberAccountIDsByReportID?.[id],
+                    formatPhoneNumber,
+                    // Derived from personalDetails instead of read from the provider's store, which publishes a render later,
+                    // so the option always gets a login map that matches the list it's built from. It's derived here, where it's
+                    // used, because React Compiler treats the returned map as mutable: computed at the top of the component, its
+                    // mutable range would span every buildReportOption call and the hooks in between, dropping memoization.
+                    personalDetailsByLogin: getPersonalDetailsByLogin(personalDetails),
                 }),
             ),
             isSelected,
@@ -130,6 +137,7 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
             report,
             {},
             {
+                report: reportData,
                 dateFnsLocale,
                 convertToDisplayString,
                 convertToDisplayStringWithoutCurrency,
@@ -138,11 +146,14 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
                 policy,
                 reportAttributesDerived,
                 policyTags: reportPolicyTags,
+                lastActions,
                 conciergeReportID,
+                transactionThreadIDs,
                 isTrackIntentUser,
                 translate,
                 currentUserAccountID,
                 rules,
+                formatPhoneNumber,
             },
         );
         return {...report, alternateText};
@@ -174,12 +185,15 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
                   personalDetails,
                   policyCollection: allPolicies,
                   sortedActions,
+                  lastActions,
                   currentUserLogin: currentUserEmail,
                   conciergeReportID,
+                  reportAttributesDerived,
                   isTrackIntentUser,
                   translate,
                   getReportByID,
                   rules,
+                  formatPhoneNumber,
               }).options;
 
     const chatOptions = filterAndOrderOptions({
@@ -198,6 +212,7 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
             currentUserAccountID,
         },
         translate,
+        formatPhoneNumber,
         rules,
         activePolicyID,
     });

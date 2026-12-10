@@ -8,18 +8,20 @@ import useOnyx from '@hooks/useOnyx';
 import useParentReportAction from '@hooks/useParentReportAction';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import useReportTransactions from '@hooks/useReportTransactions';
+import useSubmitterWorkspaceChatActions from '@hooks/useSubmitterWorkspaceChatActions';
 
 import {openPersonalBankAccountSetupView, setPersonalBankAccountContinueKYCOnSuccess} from '@libs/actions/BankAccounts';
 import {completePaymentOnboarding, savePreferredPaymentMethod} from '@libs/actions/IOU/PayMoneyRequest';
-import {navigateToBankAccountRoute} from '@libs/actions/ReimbursementAccount';
+import {navigateToBankAccountRoute, prepareStandaloneBankAccountSetup} from '@libs/actions/ReimbursementAccount';
 import {moveIOUReportToPolicy, moveIOUReportToPolicyAndInviteSubmitter} from '@libs/actions/Report';
-import {doesPolicyHavePartiallySetupBankAccount} from '@libs/BankAccountUtils';
+import {doesPolicyHavePartiallySetupBankAccount, isBankAccountPartiallySetup} from '@libs/BankAccountUtils';
 import getClickedTargetLocation from '@libs/getClickedTargetLocation';
 import Log from '@libs/Log';
 import setNavigationActionToMicrotaskQueue from '@libs/Navigation/helpers/setNavigationActionToMicrotaskQueue';
 import Navigation from '@libs/Navigation/Navigation';
 import {hasExpensifyPaymentMethod} from '@libs/PaymentUtils';
-import {getAllPolicyExpenseChatReportActions, getBankAccountRoute, getInvoiceReceiverPolicyID, isExpenseReport as isExpenseReportReportUtils, isIOUReport} from '@libs/ReportUtils';
+import {getAccessiblePolicyBankAccount} from '@libs/PolicyPaymentUtils';
+import {getBankAccountRoute, getInvoiceReceiverPolicyID, isExpenseReport as isExpenseReportReportUtils, isIOUReport} from '@libs/ReportUtils';
 import {getEligibleExistingBusinessBankAccounts, getOpenConnectedToPolicyBusinessBankAccounts} from '@libs/WorkflowUtils';
 
 import {createWorkspaceFromIOUPayment} from '@userActions/Policy/Policy';
@@ -36,7 +38,7 @@ import {getEmptyObject} from '@src/types/utils/EmptyObject';
 import viewRef from '@src/types/utils/viewRef';
 
 import type {ComponentRef} from 'react';
-import type {EmitterSubscription, View} from 'react-native';
+import type {EventSubscription, View} from 'react-native';
 
 import {hasSeenTourSelector} from '@selectors/Onboarding';
 import React, {useCallback, useEffect, useImperativeHandle, useRef, useState} from 'react';
@@ -94,10 +96,9 @@ function KYCWall({
     const localCurrency = currentUserDetails.localCurrencyCode ?? CONST.CURRENCY.USD;
     const reportPreviewAction = useParentReportAction(iouReport);
     const reportTransactions = useReportTransactions(iouReport?.reportID);
-    const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
-    const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
-    const anchorRef = useRef<HTMLDivElement | ComponentRef<typeof View>>(null);
-    const transferBalanceButtonRef = useRef<HTMLDivElement | ComponentRef<typeof View> | null>(null);
+    const submitterWorkspaceChatActions = useSubmitterWorkspaceChatActions(isIOUReport(iouReport) ? ownerAccountID : undefined);
+    const anchorRef = useRef<ComponentRef<typeof View>>(null);
+    const transferBalanceButtonRef = useRef<unknown>(null);
 
     const [shouldShowAddPaymentMenu, setShouldShowAddPaymentMenu] = useState(false);
     // Holds the fallback route while the add-payment menu is open. When the user picks "Personal bank account" from the menu,
@@ -142,7 +143,7 @@ function KYCWall({
         if (!transferBalanceButtonRef.current) {
             return;
         }
-        const buttonPosition = getClickedTargetLocation(transferBalanceButtonRef.current as HTMLDivElement);
+        const buttonPosition = getClickedTargetLocation(transferBalanceButtonRef.current);
         const position = getAnchorPosition(buttonPosition);
 
         setPositionAddPaymentMenu(position);
@@ -166,14 +167,13 @@ function KYCWall({
             } else if (paymentMethod === CONST.PAYMENT_METHODS.DEBIT_CARD) {
                 Navigation.navigate(addDebitCardRoute ?? ROUTES.INBOX);
             } else if (paymentMethod === CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT || policy) {
-                const filteredReportActions = getAllPolicyExpenseChatReportActions(allReports, allReportActions);
                 if (iouReport && isIOUReport(iouReport)) {
                     const adminPolicy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policy?.id}`];
                     if (adminPolicy) {
                         const inviteResult = moveIOUReportToPolicyAndInviteSubmitter(
                             iouReport,
                             adminPolicy,
-                            filteredReportActions,
+                            submitterWorkspaceChatActions,
                             reportPreviewAction,
                             currentUserAccountID,
                             employeeLogin,
@@ -219,7 +219,7 @@ function KYCWall({
                             currentUserLocalCurrency: localCurrency,
                             lastWorkspaceNumber,
                             localeTranslate: translate,
-                            reportActionsList: filteredReportActions,
+                            reportActionsList: submitterWorkspaceChatActions,
                             doesEmployeePersonalDetailExist: doesSubmitterPersonalDetailExist ?? false,
                             getCurrencyDecimals,
                             reportTransactions,
@@ -243,6 +243,34 @@ function KYCWall({
                     setNavigationActionToMicrotaskQueue(() => {
                         Navigation.navigate(ROUTES.BANK_ACCOUNT_WITH_STEP_TO_OPEN.getRoute({policyID, backTo: workspaceReportRoute}));
                     });
+                    return;
+                }
+
+                // Adding a funding source for a report must preserve an existing workspace bank account. Use the
+                // wallet setup without a policyID, rather than linking a new or existing account to the workspace.
+                const expenseReportPolicy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${iouReport?.policyID}`] ?? policy;
+                if (isExpenseReportReportUtils(iouReport) && expenseReportPolicy?.achAccount?.bankAccountID) {
+                    const workspaceBankAccount = getAccessiblePolicyBankAccount(expenseReportPolicy, bankAccountList);
+                    if (workspaceBankAccount && isBankAccountPartiallySetup(workspaceBankAccount.accountData?.state)) {
+                        navigateToBankAccountRoute({policyID: expenseReportPolicy.id, backTo: Navigation.getActiveRoute()});
+                        return;
+                    }
+
+                    const currency = expenseReportPolicy.outputCurrency ?? iouReport?.currency ?? CONST.CURRENCY.USD;
+                    const partialBusinessBankAccount = Object.values(bankAccountList).find(
+                        (bankAccount) =>
+                            bankAccount.accountData?.type === CONST.BANK_ACCOUNT.TYPE.BUSINESS &&
+                            isBankAccountPartiallySetup(bankAccount.accountData?.state) &&
+                            !bankAccount.accountData?.policyIDs?.length &&
+                            bankAccount.bankCurrency === currency,
+                    );
+                    if (partialBusinessBankAccount?.accountData?.bankAccountID) {
+                        navigateToBankAccountRoute({bankAccountID: partialBusinessBankAccount.accountData.bankAccountID, backTo: Navigation.getActiveRoute()});
+                        return;
+                    }
+
+                    prepareStandaloneBankAccountSetup(currency);
+                    navigateToBankAccountRoute({backTo: Navigation.getActiveRoute()});
                     return;
                 }
 
@@ -294,8 +322,7 @@ function KYCWall({
             introSelected,
             translate,
             reportTransactions,
-            allReports,
-            allReportActions,
+            submitterWorkspaceChatActions,
             lastPaymentMethod,
             isSelfTourViewed,
             conciergeChat,
@@ -330,7 +357,7 @@ function KYCWall({
             }
 
             // Use event target as fallback if anchorRef is null for safety
-            const targetElement = anchorRef.current ?? (event?.currentTarget as HTMLDivElement);
+            const targetElement = anchorRef.current ?? event?.currentTarget;
 
             transferBalanceButtonRef.current = targetElement;
 
@@ -370,7 +397,7 @@ function KYCWall({
                     return;
                 }
 
-                const clickedElementLocation = getClickedTargetLocation(targetElement as HTMLDivElement);
+                const clickedElementLocation = getClickedTargetLocation(targetElement);
                 const position = getAnchorPosition(clickedElementLocation);
 
                 setPositionAddPaymentMenu(position);
@@ -428,7 +455,7 @@ function KYCWall({
     );
 
     useEffect(() => {
-        let dimensionsSubscription: EmitterSubscription | null = null;
+        let dimensionsSubscription: EventSubscription | null = null;
 
         if (shouldListenForResize) {
             dimensionsSubscription = Dimensions.addEventListener('change', setMenuPosition);

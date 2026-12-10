@@ -1,10 +1,14 @@
 import {useActionListContext} from '@pages/inbox/ActionListContext';
 
-import type {ComponentRef} from 'react';
-// eslint-disable-next-line no-restricted-imports
-import type {ScrollView} from 'react-native';
-
 import type {ReportScrollManagerData, ScrollToIndexOptions} from './types';
+
+type NativeScrollRef = {
+    scrollToEnd: (params?: {animated?: boolean}) => void;
+};
+
+function canScrollToEnd(scrollView: unknown): scrollView is NativeScrollRef {
+    return typeof scrollView === 'object' && scrollView !== null && 'scrollToEnd' in scrollView && typeof scrollView.scrollToEnd === 'function';
+}
 
 function useReportScrollManager(): ReportScrollManagerData {
     const {getListRef} = useActionListContext();
@@ -44,9 +48,9 @@ function useReportScrollManager(): ReportScrollManagerData {
             return;
         }
 
-        const scrollViewRef = listRef.current.getNativeScrollRef?.() as ComponentRef<typeof ScrollView> | undefined;
+        const scrollViewRef = listRef.current.getNativeScrollRef?.();
         // Try to scroll on underlying scrollView if available, fallback to usual listRef
-        if (scrollViewRef && typeof scrollViewRef.scrollToEnd === 'function') {
+        if (canScrollToEnd(scrollViewRef)) {
             scrollViewRef.scrollToEnd({animated: false});
             return;
         }

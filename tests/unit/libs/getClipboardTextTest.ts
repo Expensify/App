@@ -20,17 +20,15 @@ describe('getClipboardText', () => {
         jest.clearAllMocks();
     });
 
-    // In the jest-expo test environment, platform resolution prefers .native files,
-    // so getClipboardText resolves to the native implementation (htmlToMarkdown).
-    // The web implementation (htmlToText) is structurally identical and tested via
-    // useCopySelectionHelper and ContextMenuActions integration tests.
+    // Jest prefers the native module, which keeps Markdown. The web module inserts block breaks
+    // and is covered by formatClipboardContentTest and SelectionScraperTest via requireActual.
     it('calls Parser.htmlToMarkdown with the selection', () => {
         mockedParser.htmlToMarkdown.mockReturnValue('[Expensify](https://expensify.com)');
 
         const result = getClipboardText(selection);
 
         expect(result).toBe('[Expensify](https://expensify.com)');
-        expect(mockedParser.htmlToMarkdown.mock.calls).toContainEqual([selection, {reportIDToName: undefined}]);
+        expect(mockedParser.htmlToMarkdown.mock.calls).toContainEqual([selection, {reportIDToName: undefined, accountIDToName: undefined}]);
     });
 
     it('returns the parser output without modification', () => {
@@ -40,7 +38,7 @@ describe('getClipboardText', () => {
         const result = getClipboardText('<b>test</b>');
 
         expect(result).toBe(expected);
-        expect(mockedParser.htmlToMarkdown.mock.calls).toContainEqual(['<b>test</b>', {reportIDToName: undefined}]);
+        expect(mockedParser.htmlToMarkdown.mock.calls).toContainEqual(['<b>test</b>', {reportIDToName: undefined, accountIDToName: undefined}]);
     });
 
     it('forwards the report name map so a report mention resolves instead of rendering as "#Hidden"', () => {
@@ -51,6 +49,6 @@ describe('getClipboardText', () => {
         getClipboardText(selection, reportIDToName);
 
         // Then the map reaches the parser, which is what turns `<mention-report reportID>` into the room name
-        expect(mockedParser.htmlToMarkdown.mock.calls).toContainEqual([selection, {reportIDToName}]);
+        expect(mockedParser.htmlToMarkdown.mock.calls).toContainEqual([selection, {reportIDToName, accountIDToName: undefined}]);
     });
 });

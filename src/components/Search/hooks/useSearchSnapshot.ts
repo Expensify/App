@@ -2,6 +2,7 @@ import {useSearchQueryContext, useSearchResultsContext} from '@components/Search
 import type {SearchListItem, TransactionGroupListItemType, TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
 import type {SearchColumnType, SearchData, SearchQueryJSON, SelectedTransactions} from '@components/Search/types';
 
+import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import useActionLoadingReportIDs from '@hooks/useActionLoadingReportIDs';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -11,19 +12,22 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
-import useReportAttributes from '@hooks/useReportAttributes';
+import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
+import useStableReference from '@hooks/useStableReference';
 
-import {getSections, getSortedSections, getSortedTransactionData, getValidGroupBy, isSearchDataLoaded, isTransactionGroupListItemType} from '@libs/SearchUIUtils';
+import {isReportEntry} from '@libs/SearchKeyUtils';
+import {getEffectiveSortBy, getValidGroupBy} from '@libs/SearchQueryUtils';
+import {getSections, getSortedSections, getSortedTransactionData, isSearchDataLoaded, isTransactionEntry, isTransactionGroupListItemType} from '@libs/SearchUIUtils';
 import {shouldShowAttendees} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {PolicyCategories, PolicyTagLists} from '@src/types/onyx';
+import type {PolicyCategories, PolicyTagLists, ReportNameValuePairs} from '@src/types/onyx';
 import type SearchResults from '@src/types/onyx/SearchResults';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
-import {useMemo} from 'react';
+import {selectNoReportAttributes} from '@selectors/ReportAttributes';
 
 import useLiveFilteredReportActions from './useLiveFilteredReportActions';
 import useOptimisticSearchTracking from './useOptimisticSearchTracking';
@@ -92,6 +96,36 @@ const EMPTY_DATA: SearchListItem[] = [];
 const EMPTY_HASHES: string[] = [];
 const EMPTY_GROUP_ITEMS: TransactionGroupListItemType[] = [];
 
+type SearchSectionData = {
+    baseFilteredData: SearchListItem[];
+    filteredDataLength: number;
+    allDataLength: number;
+    hasDeletedTransaction: boolean;
+};
+
+function useSearchSections(options: Parameters<typeof getSections>[0] | undefined): SearchSectionData {
+    // This projection has no other hooks, so opt it into compilation explicitly.
+    'use memo';
+
+    if (!options) {
+        return {baseFilteredData: EMPTY_DATA, filteredDataLength: 0, allDataLength: 0, hasDeletedTransaction: false};
+    }
+
+    const [filtered, allDataLength, hasDeletedTransaction] = getSections(options);
+    return {baseFilteredData: filtered as SearchListItem[], filteredDataLength: filtered.length, allDataLength, hasDeletedTransaction};
+}
+
+function useSortedSearchSections(shouldComputeSections: boolean, hash: number, sortArgs: Parameters<typeof getSortedSections>): SearchListItem[] {
+    // The hook boundary keeps projection results immutable for the downstream optimistic-state hook.
+    'use memo';
+
+    if (!shouldComputeSections) {
+        return EMPTY_DATA;
+    }
+
+    return getSortedSections(...sortArgs).map((item) => (item.hash === hash ? item : {...item, hash}));
+}
+
 /** How many leading rows the cap keeps: `rowLimit` rows on screen, stretched down to the last ticked row. */
 function getRowLimitEnd(rows: SearchListItem[], rowLimit: number, selectedTransactions: SelectedTransactions | undefined, isOffline: boolean): number {
     const isKeySelected = (key: string | undefined) => !!key && !!selectedTransactions?.[key]?.isSelected;
@@ -111,7 +145,42 @@ function getRowLimitEnd(rows: SearchListItem[], rowLimit: number, selectedTransa
     return end;
 }
 
+/** Selector for a subscription a search type doesn't read, so its writes never re-render the search. */
+const selectNoReportNameValuePairs = (): OnyxCollection<ReportNameValuePairs> => undefined;
+
 const hashToString = (queryHash?: number) => (queryHash || queryHash === 0 ? String(queryHash) : undefined);
+
+/** IDs of the reports whose actions getSections reads: every report in the data and the report of every transaction in it. */
+function getReportIDsFromSearchData(data: Partial<SearchResults['data']> | undefined, reportIDs = new Set<string>()): Set<string> {
+    for (const key of Object.keys(data ?? {})) {
+        if (isTransactionEntry(key)) {
+            const reportID = data?.[key]?.reportID;
+            if (reportID) {
+                reportIDs.add(reportID);
+            }
+        } else if (isReportEntry(key)) {
+            reportIDs.add(key.slice(ONYXKEYS.COLLECTION.REPORT.length));
+        }
+    }
+    return reportIDs;
+}
+
+/** Linear check for ID sets; fast-equals deepEqual matches Set members pairwise, which is quadratic. */
+function areReportIDSetsEqual(previous: Set<string>, next: Set<string>): boolean {
+    if (previous === next) {
+        return true;
+    }
+
+    if (previous.size !== next.size) {
+        return false;
+    }
+    for (const reportID of next) {
+        if (!previous.has(reportID)) {
+            return false;
+        }
+    }
+    return true;
+}
 
 /**
  * Single data layer for the Search screen.
@@ -122,7 +191,8 @@ const hashToString = (queryHash?: number) => (queryHash || queryHash === 0 ? Str
  * optimistic-tracking carriers that `<Search>` consumes.
  */
 function useSearchSnapshot({queryJSON, searchResults, transactions, reportActions, visibleRowLimit, selectedTransactions}: UseSearchSnapshotParams): SearchSnapshotResult {
-    const {type, sortBy, sortOrder, hash, groupBy} = queryJSON;
+    const {type, sortOrder, hash, groupBy} = queryJSON;
+    const shouldReturnTripRooms = useShouldReturnTripRooms(type);
 
     const {isOffline} = useNetwork();
     const {translate, localeCompare, formatPhoneNumber, dateFnsLocale} = useLocalize();
@@ -130,12 +200,11 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
     const {convertToDisplayString} = useCurrencyListActions();
     const {currentSearchKey} = useSearchQueryContext();
     const {shouldUseLiveData} = useSearchResultsContext();
+    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
     const isActionLoadingSet = useActionLoadingReportIDs();
-    const reportAttributesDerivedValue = useReportAttributes();
     const {policyForMovingExpensesID, policyForMovingExpenses} = usePolicyForMovingExpenses();
     const isAttendeesEnabledForMovingPolicy = shouldShowAttendees(CONST.IOU.TYPE.SUBMIT, policyForMovingExpenses);
 
-    const exportReportActions = useLiveFilteredReportActions();
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [onyxPersonalDetailsList] = useAllPersonalDetails();
     const [cardFeeds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER);
@@ -145,8 +214,6 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [policyCategories] = useOnyx(ONYXKEYS.COLLECTION.POLICY_CATEGORIES);
     const [policyTags] = useOnyx(ONYXKEYS.COLLECTION.POLICY_TAGS);
-    const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     // Inject an optimistically-created transaction the server has not indexed yet so its row mounts
     // immediately.
@@ -162,21 +229,25 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
     } = useOptimisticSearchTracking({
         searchResults,
         queryJSON,
+        currentUserAccountID: accountID,
         transactions,
         reportActions,
     });
     const optimisticTransactionID = trackingState.optimisticWatchKey?.toString().replace(ONYXKEYS.COLLECTION.TRANSACTION, '');
+    // Scope the live actions to the reports shown, so the selector filters only their actions and actions written to other reports never change the result.
+    // The data already holds the optimistic transaction, so its report is included before the server returns it.
+    const searchDataReportIDs = useStableReference(getReportIDsFromSearchData(searchDataWithOptimisticTransaction), areReportIDSetsEqual);
+    const exportReportActions = useLiveFilteredReportActions(searchDataReportIDs);
 
     const validGroupBy = getValidGroupBy(groupBy);
     const isChat = type === CONST.SEARCH.DATA_TYPES.CHAT;
     const isTask = type === CONST.SEARCH.DATA_TYPES.TASK;
     const isExpenseReportType = type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
 
-    // Only CHAT/TASK sections read reportAttributesDerivedValue. It's a derived value that gets a new
-    // reference whenever any report changes (e.g. on every step of a PAY), so keeping it in the deps for
-    // other types forces needless full getSections recomputes. Gate it to undefined elsewhere so the dep
-    // stays stable.
-    const reportAttributesForSections = isChat || isTask ? reportAttributesDerivedValue : undefined;
+    // Only CHAT/TASK sections read report attributes, and only TASK sections read name-value pairs (parent archived state).
+    // Both change on almost every report write, so other types select nothing and aren't re-rendered by them.
+    const [reportAttributesForSections] = useOnyx(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {selector: isChat || isTask ? undefined : selectNoReportAttributes});
+    const [reportNameValuePairsForSections] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {selector: isTask ? undefined : selectNoReportNameValuePairs});
 
     const isLoading = !!searchResults?.search?.isLoading;
     const hasMore = !!searchResults?.search?.hasMoreResults;
@@ -185,180 +256,141 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
     // addition to checking that the data is loaded we also check that the snapshot matches the query.
     const isDataLoaded = shouldUseLiveData || isSearchDataLoaded(searchResults, queryJSON);
 
+    const mentionHtml = (() => {
+        if ((!isTask && !isExpenseReportType) || !searchDataWithOptimisticTransaction) {
+            return undefined;
+        }
+        return Object.keys(searchDataWithOptimisticTransaction)
+            .filter(isReportEntry)
+            .flatMap((key) => {
+                const item = searchDataWithOptimisticTransaction[key];
+                return isTask ? [item?.reportName, item?.description] : [item?.reportName];
+            })
+            .filter(Boolean)
+            .join(' ');
+    })();
+    const accountIDToName = useMentionedAccountIDToNameMap(mentionHtml);
+
     // Mirror the legacy `<Search>` gate: skip the heavy projection while deferring, before data is
     // loaded, or for the invalid group-by-on-chat/task combo. Drives every stage below.
     const shouldComputeSections =
         !shouldDeferHeavySearchWork && searchResults !== undefined && isDataLoaded && !!searchDataWithOptimisticTransaction && !(validGroupBy && (isChat || isTask));
 
     // Stage 1: base sections from the (optimistically augmented) snapshot.
-    // Memoized explicitly: React Compiler caches the inline callbacks of these projection stages but NOT
-    // the getSections/getSortedSections/getColumnsToShow call results themselves, so without useMemo each
-    // stage returns a fresh array every render. An unstable `data` reference drives
-    // useStableOptimisticSortedData's setState effect into an infinite render loop during the
-    // optimistic-create flow ("Maximum update depth exceeded").
-    const {baseFilteredData, filteredDataLength, allDataLength, hasDeletedTransaction} = useMemo<{
-        baseFilteredData: SearchListItem[];
-        filteredDataLength: number;
-        allDataLength: number;
-        hasDeletedTransaction: boolean;
-    }>(() => {
-        if (!shouldComputeSections) {
-            return {
-                baseFilteredData: EMPTY_DATA,
-                filteredDataLength: 0,
-                allDataLength: 0,
-                hasDeletedTransaction: false,
-            };
-        }
-
-        const [filtered, allLength, hasDeletedTransactionFromSections] = getSections({
-            dateFnsLocale,
-            type,
-            data: searchDataWithOptimisticTransaction,
-            currentAccountID: accountID,
-            currentUserEmail: email ?? '',
-            translate,
-            formatPhoneNumber,
-            bankAccountList,
-            rules,
-            groupBy: validGroupBy,
-            reportActions: exportReportActions,
-            currentSearch: currentSearchKey,
-            reportNameValuePairs,
-            queryJSON,
-            isActionLoadingSet,
-            cardFeeds,
-            cardList: personalAndWorkspaceCards,
-            nonPersonalAndWorkspaceCardList: nonPersonalAndWorkspaceCards,
-            isOffline,
-            customCardNames,
-            conciergeReportID,
-            onyxPersonalDetailsList,
-            isAttendeesEnabledForMovingPolicy,
-            convertToDisplayString,
-            reportAttributesDerivedValue: reportAttributesForSections,
-            optimisticTransactionID,
-        });
-        return {
-            baseFilteredData: filtered as SearchListItem[],
-            filteredDataLength: filtered.length,
-            allDataLength: allLength,
-            hasDeletedTransaction: hasDeletedTransactionFromSections,
-        };
-    }, [
-        shouldComputeSections,
-        searchDataWithOptimisticTransaction,
-        type,
-        accountID,
-        email,
-        translate,
-        formatPhoneNumber,
-        bankAccountList,
-        rules,
-        validGroupBy,
-        exportReportActions,
-        currentSearchKey,
-        reportNameValuePairs,
-        queryJSON,
-        isActionLoadingSet,
-        cardFeeds,
-        personalAndWorkspaceCards,
-        nonPersonalAndWorkspaceCards,
-        isOffline,
-        customCardNames,
-        conciergeReportID,
-        onyxPersonalDetailsList,
-        isAttendeesEnabledForMovingPolicy,
-        convertToDisplayString,
-        reportAttributesForSections,
-        optimisticTransactionID,
-        dateFnsLocale,
-    ]);
+    const {baseFilteredData, filteredDataLength, allDataLength, hasDeletedTransaction} = useSearchSections(
+        shouldComputeSections
+            ? {
+                  dateFnsLocale,
+                  type,
+                  data: searchDataWithOptimisticTransaction,
+                  currentAccountID: accountID,
+                  currentUserEmail: email ?? '',
+                  translate,
+                  formatPhoneNumber,
+                  bankAccountList,
+                  approvalRulesByPolicyID,
+                  groupBy: validGroupBy,
+                  reportActions: exportReportActions,
+                  currentSearch: currentSearchKey,
+                  reportNameValuePairs: reportNameValuePairsForSections,
+                  queryJSON,
+                  isActionLoadingSet,
+                  cardFeeds,
+                  cardList: personalAndWorkspaceCards,
+                  nonPersonalAndWorkspaceCardList: nonPersonalAndWorkspaceCards,
+                  isOffline,
+                  customCardNames,
+                  conciergeReportID,
+                  onyxPersonalDetailsList,
+                  isAttendeesEnabledForMovingPolicy,
+                  convertToDisplayString,
+                  reportAttributesDerivedValue: reportAttributesForSections?.reports,
+                  optimisticTransactionID,
+                  shouldReturnTripRooms,
+                  accountIDToName: isTask || isExpenseReportType ? accountIDToName : undefined,
+              }
+            : undefined,
+    );
 
     // Stage 2: for grouped views, fetch each group's sub-snapshot and enrich it with its transactions.
     // validGroupBy guarantees these are group containers (chat/task are guarded out above).
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- guarded by validGroupBy
     const groupItems = validGroupBy ? (baseFilteredData as TransactionGroupListItemType[]) : EMPTY_GROUP_ITEMS;
-    const groupByTransactionHashes = useMemo(
-        () => (validGroupBy ? groupItems.map((item) => hashToString(item.transactionsQueryJSON?.hash)).filter((hashValue): hashValue is string => !!hashValue) : EMPTY_HASHES),
-        [validGroupBy, groupItems],
-    );
+    const groupByTransactionHashes = validGroupBy
+        ? groupItems.map((item) => hashToString(item.transactionsQueryJSON?.hash)).filter((hashValue): hashValue is string => !!hashValue)
+        : EMPTY_HASHES;
     const groupByTransactionSnapshots = useMultipleSnapshots(groupByTransactionHashes);
-
-    const filteredData = useMemo<SearchData>(() => {
-        if (!validGroupBy || isExpenseReportType) {
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- snapshot rows are a SearchData subset
-            return baseFilteredData as SearchData;
+    const groupReportIDs = new Set<string>();
+    if (validGroupBy && !isExpenseReportType) {
+        for (const subSnapshot of Object.values(groupByTransactionSnapshots)) {
+            getReportIDsFromSearchData(subSnapshot?.data, groupReportIDs);
         }
-        return groupItems.map((item) => {
-            const subSnapshot = groupByTransactionSnapshots[hashToString(item.transactionsQueryJSON?.hash) ?? ''];
-            if (!subSnapshot?.data) {
-                return item;
-            }
-            const [groupTransactions] = getSections({
-                dateFnsLocale,
-                type: CONST.SEARCH.DATA_TYPES.EXPENSE,
-                data: subSnapshot.data,
-                currentAccountID: accountID,
-                currentUserEmail: email ?? '',
-                bankAccountList,
-                rules,
-                translate,
-                formatPhoneNumber,
-                isActionLoadingSet,
-                cardFeeds,
-                conciergeReportID,
-                convertToDisplayString,
-                reportActions: exportReportActions,
-                reportAttributesDerivedValue: undefined,
-            });
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- group children are flat transactions
-            const typedGroupTransactions = groupTransactions as TransactionListItemType[];
-            return {
-                ...item,
-                transactions: getSortedTransactionData(typedGroupTransactions, localeCompare, translate, CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.SORT_ORDER.DESC),
-            };
-        });
-    }, [
-        validGroupBy,
-        isExpenseReportType,
-        baseFilteredData,
-        groupItems,
-        groupByTransactionSnapshots,
-        accountID,
-        email,
-        bankAccountList,
-        rules,
-        translate,
-        localeCompare,
-        formatPhoneNumber,
-        isActionLoadingSet,
-        cardFeeds,
-        conciergeReportID,
-        convertToDisplayString,
-        dateFnsLocale,
-        exportReportActions,
-    ]);
+    }
+    const stableGroupReportIDs = useStableReference(groupReportIDs, areReportIDSetsEqual);
+    const groupReportActions = useLiveFilteredReportActions(stableGroupReportIDs);
+
+    const filteredData: SearchData =
+        !validGroupBy || isExpenseReportType
+            ? // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- snapshot rows are a SearchData subset
+              (baseFilteredData as SearchData)
+            : groupItems.map((item) => {
+                  const subSnapshot = groupByTransactionSnapshots[hashToString(item.transactionsQueryJSON?.hash) ?? ''];
+                  if (!subSnapshot?.data) {
+                      return item;
+                  }
+                  const [groupTransactions] = getSections({
+                      dateFnsLocale,
+                      type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                      data: subSnapshot.data,
+                      currentAccountID: accountID,
+                      currentUserEmail: email ?? '',
+                      bankAccountList,
+                      approvalRulesByPolicyID,
+                      translate,
+                      formatPhoneNumber,
+                      isActionLoadingSet,
+                      cardFeeds,
+                      cardList: personalAndWorkspaceCards,
+                      conciergeReportID,
+                      onyxPersonalDetailsList,
+                      convertToDisplayString,
+                      reportActions: groupReportActions,
+                      reportAttributesDerivedValue: undefined,
+                  });
+                  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- group children are flat transactions
+                  const typedGroupTransactions = groupTransactions as TransactionListItemType[];
+                  const shownTransactionIDs = new Set(typedGroupTransactions.map((transaction) => transaction.transactionID));
+                  const hiddenTransactionIDs = Object.keys(subSnapshot.data)
+                      .filter(isTransactionEntry)
+                      .map((key) => subSnapshot.data[key]?.transactionID)
+                      .filter((transactionID): transactionID is string => !!transactionID && !shownTransactionIDs.has(transactionID));
+                  return {
+                      ...item,
+                      transactions: getSortedTransactionData(typedGroupTransactions, localeCompare, translate, CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.SORT_ORDER.DESC),
+                      hiddenTransactionIDs,
+                      hasMoreTransactions: subSnapshot.search?.hasMoreResults,
+                      transactionsOffset: subSnapshot.search?.offset,
+                  };
+              });
 
     // Stage 3: sort the (enriched) data. getSortedSections accepts the full section union; our
     // SearchListItem[] is a compatible subset of that input.
-    const chartData = useMemo<SearchListItem[]>(() => {
-        if (!shouldComputeSections) {
-            return EMPTY_DATA;
-        }
-        const sortInput = filteredData as Parameters<typeof getSortedSections>[1];
-        return getSortedSections(type, sortInput, localeCompare, translate, sortBy, sortOrder, validGroupBy, {
+    const sortInput = filteredData as Parameters<typeof getSortedSections>[1];
+    const chartData = useSortedSearchSections(shouldComputeSections, hash, [
+        type,
+        sortInput,
+        localeCompare,
+        translate,
+        getEffectiveSortBy(queryJSON),
+        sortOrder,
+        validGroupBy,
+        {
+            shouldReturnTripRooms,
             policyCategories,
             policyTags,
             fallbackPolicyID: policyForMovingExpensesID,
-        }).map((item) => {
-            if (item.hash === hash) {
-                return item;
-            }
-
-            return {...item, hash};
-        });
-    }, [shouldComputeSections, type, filteredData, localeCompare, translate, sortBy, sortOrder, validGroupBy, policyCategories, policyTags, policyForMovingExpensesID, hash]);
+        },
+    ]);
 
     // Keep the optimistic row visible across a snapshot-replacement gap for up to
     // OPTIMISTIC_ROLLBACK_GRACE_MS until the new snapshot picks it up or the grace expires.
@@ -371,13 +403,15 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
 
     // Non-grouped views are always fully loaded; grouped views require every group's sub-snapshot to
     // report no further results.
-    const hasLoadedAllTransactions = !validGroupBy
-        ? true
-        : groupItems.every((item) => {
-              const subSnapshot =
-                  item.transactionsQueryJSON?.hash || item.transactionsQueryJSON?.hash === 0 ? groupByTransactionSnapshots[String(item.transactionsQueryJSON.hash)] : undefined;
-              return item.transactions.length === 0 || !subSnapshot || !subSnapshot?.search?.hasMoreResults;
-          });
+    let hasLoadedAllTransactions;
+    if (!validGroupBy) {
+        hasLoadedAllTransactions = true;
+    } else {
+        hasLoadedAllTransactions = groupItems.every((item) => {
+            const subSnapshot = item.transactionsQueryJSON?.hash || item.transactionsQueryJSON?.hash === 0 ? groupByTransactionSnapshots[String(item.transactionsQueryJSON.hash)] : undefined;
+            return item.transactions.length === 0 || !subSnapshot || !subSnapshot?.search?.hasMoreResults;
+        });
+    }
 
     // slice after the sort so page 2 continues the order on screen
     const rowLimitEnd = visibleRowLimit === undefined ? stableSortedData.length : getRowLimitEnd(stableSortedData, visibleRowLimit, selectedTransactions, isOffline);

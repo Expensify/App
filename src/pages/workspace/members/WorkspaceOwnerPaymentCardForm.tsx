@@ -23,16 +23,30 @@ import type ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
 import {useRoute} from '@react-navigation/native';
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
+
+type PaymentCardData = {
+    cardNumber: string;
+    cardYear: string;
+    cardMonth: string;
+    cardCVV: string;
+    addressName: string;
+    addressZip: string;
+    currency: ValueOf<typeof CONST.PAYMENT_CARD_CURRENCY>;
+};
 
 type WorkspaceOwnerPaymentCardFormProps = {
     policy: OnyxEntry<OnyxTypes.Policy>;
+
+    /** Saves the card instead of taking over this workspace with it, for a card that doesn't need 3D Secure */
+    onAddPaymentCard?: (cardData: PaymentCardData) => void;
 };
 
-function WorkspaceOwnerPaymentCardForm({policy}: WorkspaceOwnerPaymentCardFormProps) {
+function WorkspaceOwnerPaymentCardForm({policy, onAddPaymentCard}: WorkspaceOwnerPaymentCardFormProps) {
     const route = useRoute();
     const {translate} = useLocalize();
     const theme = useTheme();
@@ -41,14 +55,14 @@ function WorkspaceOwnerPaymentCardForm({policy}: WorkspaceOwnerPaymentCardFormPr
     const {asset: ShieldYellow} = useMemoizedLazyAsset(() => loadIllustration('ShieldYellow' as IllustrationName));
     const {accountID: currentUserAccountID, email: currentUserEmail = ''} = useCurrentUserPersonalDetails();
 
-    const checkIfCanBeRendered = useCallback(() => {
+    const checkIfCanBeRendered = () => {
         const changeOwnerErrors = Object.keys(policy?.errorFields?.changeOwner ?? {});
         if (changeOwnerErrors.at(0) !== CONST.POLICY.OWNERSHIP_ERRORS.NO_BILLING_CARD) {
             setShouldShowPaymentCardForm(false);
         }
 
         setShouldShowPaymentCardForm(true);
-    }, [policy?.errorFields?.changeOwner]);
+    };
 
     useEffect(
         () => {
@@ -67,21 +81,22 @@ function WorkspaceOwnerPaymentCardForm({policy}: WorkspaceOwnerPaymentCardFormPr
         checkIfCanBeRendered();
     }, [checkIfCanBeRendered]);
 
-    const addPaymentCard = useCallback(
-        (values: FormOnyxValues<typeof ONYXKEYS.FORMS.ADD_PAYMENT_CARD_FORM>) => {
-            const cardData = {
-                cardNumber: getMCardNumberString(values.cardNumber),
-                cardMonth: getMonthFromExpirationDateString(values.expirationDate),
-                cardYear: getYearFromExpirationDateString(values.expirationDate),
-                cardCVV: values.securityCode,
-                addressName: values.nameOnCard,
-                addressZip: values.addressZipCode,
-                currency: values.currency,
-            };
-            addBillingCardAndRequestPolicyOwnerChange(policy, currentUserAccountID, currentUserEmail, cardData, route.name);
-        },
-        [currentUserAccountID, currentUserEmail, policy, route.name],
-    );
+    const addPaymentCard = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.ADD_PAYMENT_CARD_FORM>) => {
+        const cardData: PaymentCardData = {
+            cardNumber: getMCardNumberString(values.cardNumber),
+            cardMonth: getMonthFromExpirationDateString(values.expirationDate),
+            cardYear: getYearFromExpirationDateString(values.expirationDate),
+            cardCVV: values.securityCode,
+            addressName: values.nameOnCard,
+            addressZip: values.addressZipCode,
+            currency: values.currency,
+        };
+        if (onAddPaymentCard && !CONST.SCA_CURRENCIES.has(cardData.currency)) {
+            onAddPaymentCard(cardData);
+            return;
+        }
+        addBillingCardAndRequestPolicyOwnerChange(policy, currentUserAccountID, currentUserEmail, cardData, route.name);
+    };
     const icons = useMemoizedLazyExpensifyIcons(['Checkmark']);
 
     return (
@@ -139,3 +154,4 @@ function WorkspaceOwnerPaymentCardForm({policy}: WorkspaceOwnerPaymentCardFormPr
 }
 
 export default WorkspaceOwnerPaymentCardForm;
+export type {PaymentCardData};

@@ -1,7 +1,9 @@
+import FSClassContext from '@components/FSClassView/FSClassContext';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import Text from '@components/Text';
 
+import useIsFSMasked from '@hooks/useIsFSMasked';
 import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -13,9 +15,9 @@ import CONST from '@src/CONST';
 import type {ComponentRef} from 'react';
 import type {StyleProp, ViewStyle} from 'react-native';
 
-import {addMonths, addYears, clamp, isSameDay, isValid, setMonth, setYear, startOfDay, startOfMonth, subMonths, subYears} from 'date-fns';
+import {addMonths, addYears, clamp, isSameDay, isToday, isValid, setMonth, setYear, startOfDay, startOfMonth, subMonths, subYears} from 'date-fns';
 import {Str} from 'expensify-common';
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useContext, useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 import Animated, {useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 
@@ -74,9 +76,13 @@ function CalendarPicker({
     containerStyle,
     shouldEnableMonthYearBackdropInNarrowPane = false,
 }: CalendarPickerProps) {
+    // A masked calendar shows a date of birth, so its day, month and year stay out of the labels FullStory records
+    const isCalendarMasked = useIsFSMasked();
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {isSmallScreenWidth} = useResponsiveLayout();
     const styles = useThemeStyles();
+    // The year and month pickers open their own modal and screen, so they take the calendar's class to stay masked for dates of birth
+    const fsClass = useContext(FSClassContext);
     const themeStyles = useThemeStyles();
     const {translate, dateFnsLocale} = useLocalize();
     const pressableRef = useRef<ComponentRef<typeof View>>(null);
@@ -184,7 +190,7 @@ function CalendarPicker({
     const webOnlyMarginStyle = isSmallScreenWidth ? {} : styles.mh1;
     const headerPaddingStyle = headerContainerStyle ?? themeStyles.ph3;
 
-    const getAccessibilityState = useCallback((isSelected: boolean) => ({selected: isSelected}), []);
+    const getAccessibilityState = (isSelected: boolean) => ({selected: isSelected});
 
     const calendarWeeks = calendarDaysMatrix?.map((week) => (
         <View
@@ -196,6 +202,7 @@ function CalendarPicker({
                 const currentDate = day ? new Date(currentYearView, currentMonthView, day) : undefined;
                 const isDisabled = !currentDate || currentDate < minDay || currentDate > maxDay || !(isDateSelectable?.(currentDate) ?? true);
                 const isSelected = !!currentDate && !!value && isSameDay(value, currentDate);
+                const isCurrentDay = !!currentDate && isToday(currentDate);
                 const handleOnPress = () => {
                     if (!currentDate || isDisabled) {
                         return;
@@ -204,14 +211,16 @@ function CalendarPicker({
                     onDayPressed(currentDate);
                 };
                 const key = `${index}_day-${day}`;
-                const accessibilityDateLabel = currentDate ? DateUtils.formatToLongDateWithWeekday(currentDate, dateFnsLocale) : '';
+                const longDateLabel = currentDate ? DateUtils.formatToLongDateWithWeekday(currentDate, dateFnsLocale) : '';
+                // Screen readers can't see today's fill, so today's label says it too
+                const accessibilityDateLabel = isCurrentDay ? translate('common.todayDateLabel', longDateLabel) : longDateLabel;
                 return (
                     <PressableWithoutFeedback
                         key={key}
                         disabled={isDisabled}
                         onPress={handleOnPress}
                         style={themeStyles.calendarDayRoot}
-                        accessibilityLabel={accessibilityDateLabel}
+                        accessibilityLabel={isCalendarMasked ? '' : accessibilityDateLabel}
                         accessibilityHint=""
                         accessibilityState={getAccessibilityState(isSelected)}
                         aria-selected={isSelected}
@@ -229,6 +238,7 @@ function CalendarPicker({
                                 disabled={isDisabled}
                                 hovered={hovered}
                                 pressed={pressed}
+                                today={isCurrentDay}
                             >
                                 {day}
                             </DayComponent>
@@ -273,7 +283,9 @@ function CalendarPicker({
                             hoverDimmingValue={1}
                             disabled={maxMonth <= minMonth}
                             testID="currentMonthButton"
-                            accessibilityLabel={`${monthNames.at(currentMonthView)}, ${translate('common.currentMonth')}`}
+                            // A masked calendar names the button from its visible (masked) month and keeps the fixed "Current month" as the hint
+                            accessibilityLabel={isCalendarMasked ? '' : `${monthNames.at(currentMonthView)}, ${translate('common.currentMonth')}`}
+                            accessibilityHint={isCalendarMasked ? translate('common.currentMonth') : undefined}
                             role={CONST.ROLE.BUTTON}
                             sentryLabel={CONST.SENTRY_LABEL.CALENDAR_PICKER.MONTH_PICKER}
                         >
@@ -327,7 +339,8 @@ function CalendarPicker({
                             hoverDimmingValue={1}
                             disabled={maxYear <= minYear}
                             testID="currentYearButton"
-                            accessibilityLabel={`${currentYearView}, ${translate('common.currentYear')}`}
+                            accessibilityLabel={isCalendarMasked ? '' : `${currentYearView}, ${translate('common.currentYear')}`}
+                            accessibilityHint={isCalendarMasked ? translate('common.currentYear') : undefined}
                             role={CONST.ROLE.BUTTON}
                             sentryLabel={CONST.SENTRY_LABEL.CALENDAR_PICKER.YEAR_PICKER}
                         >
@@ -391,6 +404,7 @@ function CalendarPicker({
                 onYearChange={onYearSelected}
                 onClose={() => setIsYearPickerVisible(false)}
                 shouldEnableBackdropInNarrowPane={shouldEnableMonthYearBackdropInNarrowPane}
+                forwardedFSClass={fsClass}
             />
             <MonthPickerModal
                 isVisible={isMonthPickerVisible}
@@ -400,6 +414,7 @@ function CalendarPicker({
                 onMonthChange={onMonthSelected}
                 onClose={() => setIsMonthPickerVisible(false)}
                 shouldEnableBackdropInNarrowPane={shouldEnableMonthYearBackdropInNarrowPane}
+                forwardedFSClass={fsClass}
             />
         </View>
     );

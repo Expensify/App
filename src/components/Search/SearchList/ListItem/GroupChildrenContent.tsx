@@ -1,3 +1,5 @@
+import {resolveGroupCount} from '@components/Search/selectionBuilders';
+
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
@@ -10,8 +12,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Transaction, TransactionViolation, TransactionViolations} from '@src/types/onyx';
 
-import {useIsFocused} from '@react-navigation/native';
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useState} from 'react';
 
 import type {GroupChildrenContentProps, TransactionListItemType} from './types';
 
@@ -20,7 +21,6 @@ import useGroupChildren from './useGroupChildren';
 
 function GroupChildrenContent({
     item,
-    isExpanded,
     groupBy,
     searchType,
     columns,
@@ -30,10 +30,8 @@ function GroupChildrenContent({
     onLongPressRow,
     nonPersonalAndWorkspaceCards,
     onUndelete,
-    newTransactionID,
 }: GroupChildrenContentProps) {
     const currentUserDetails = useCurrentUserPersonalDetails();
-    const isScreenFocused = useIsFocused();
     const {isOffline} = useNetwork();
 
     const groupItem = item;
@@ -47,23 +45,11 @@ function GroupChildrenContent({
     const {transactions} = useGroupChildren({
         groupKey: groupItem.groupKeyForList,
         groupTransactions: groupItem.transactions,
+        groupCount: resolveGroupCount(groupItem),
     });
 
     const isEmpty = transactions.length === 0;
     const shouldDisplayEmptyView = isEmpty && isExpenseReportType;
-
-    const refreshTransactions = () => {
-        if (!groupItem.transactionsQueryJSON) {
-            return;
-        }
-        search({
-            queryJSON: groupItem.transactionsQueryJSON,
-            searchKey: undefined,
-            offset: 0,
-            shouldCalculateTotals: false,
-            isLoading: !!transactionsSnapshot?.search?.isLoading,
-        });
-    };
 
     const searchTransactions = (pageSize = 0) => {
         if (!groupItem.transactionsQueryJSON) {
@@ -78,48 +64,16 @@ function GroupChildrenContent({
         });
     };
 
-    useEffect(() => {
-        if (!newTransactionID || !isExpanded) {
-            return;
-        }
-        refreshTransactions();
-        // Only refresh when a new transaction is created in this group — refreshTransactions is excluded to avoid infinite loops
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [newTransactionID, isExpanded]);
-
-    useEffect(() => {
-        if (!isExpanded || isExpenseReportType) {
-            return;
-        }
-        refreshTransactions();
-        // Only fetch on expand — refreshTransactions and isExpenseReportType are excluded to prevent re-fetching on every render
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isExpanded]);
-
-    const wasScreenFocusedRef = React.useRef(isScreenFocused);
-    useEffect(() => {
-        const didReturnToScreen = wasScreenFocusedRef.current === false && isScreenFocused === true;
-        wasScreenFocusedRef.current = isScreenFocused;
-        if (!didReturnToScreen || !isExpanded || isExpenseReportType) {
-            return;
-        }
-        refreshTransactions();
-        // Only refresh when returning to this screen while expanded — other deps excluded to avoid redundant fetches
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isScreenFocused]);
-
-    const filteredViolations: Record<string, TransactionViolation[]> = useMemo(() => {
-        if (!snapshotData) {
-            return {};
-        }
-
+    let filteredViolations: Record<string, TransactionViolation[]>;
+    if (!snapshotData) {
+        filteredViolations = {};
+    } else {
         const groupViolations: Record<string, TransactionViolations | undefined> = {};
         for (const [key, value] of Object.entries(snapshotData)) {
             if (key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS)) {
                 groupViolations[key] = value as TransactionViolations;
             }
         }
-
         const result: Record<string, TransactionViolation[]> = {};
         for (const key of Object.keys(snapshotData)) {
             if (!key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION)) {
@@ -129,10 +83,8 @@ function GroupChildrenContent({
             if (!snapshotTransaction || typeof snapshotTransaction !== 'object' || !('transactionID' in snapshotTransaction) || !('reportID' in snapshotTransaction)) {
                 continue;
             }
-
             const report = snapshotData[`${ONYXKEYS.COLLECTION.REPORT}${snapshotTransaction.reportID}`];
             const policy = snapshotData[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`];
-
             if (report && policy) {
                 const transactionViolations = groupViolations[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${snapshotTransaction.transactionID}`];
                 if (transactionViolations) {
@@ -151,8 +103,8 @@ function GroupChildrenContent({
                 }
             }
         }
-        return result;
-    }, [snapshotData, currentUserDetails.email, currentUserDetails.accountID]);
+        filteredViolations = result;
+    }
 
     const onExpandedRowLongPress = (transaction: TransactionListItemType) => {
         onLongPressRow?.(transaction);

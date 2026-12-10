@@ -1,12 +1,11 @@
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapperWithRef from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TextInput from '@components/TextInput';
 
-import useAccountIDToNameMap from '@hooks/useAccountIDToNameMap';
+import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
@@ -26,7 +25,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/NewTaskForm';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -34,9 +32,9 @@ import {View} from 'react-native';
 function DynamicNewTaskTitlePage() {
     const styles = useThemeStyles();
     const {inputCallbackRef} = useAutoFocusInput();
-    const [task, taskMetadata] = useOnyx(ONYXKEYS.TASK);
+    const [task] = useOnyx(ONYXKEYS.TASK);
     const {translate} = useLocalize();
-    const accountIDToName = useAccountIDToNameMap();
+    const accountIDToName = useMentionedAccountIDToNameMap(task?.title);
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.NEW_TASK_TITLE.path);
 
     const goBack = () => Navigation.goBack(backPath);
@@ -62,19 +60,14 @@ function DynamicNewTaskTitlePage() {
         goBack();
     };
 
-    if (isLoadingOnyxValue(taskMetadata)) {
-        return <FullScreenLoadingIndicator onGoBack={goBack} />;
-    }
-
     return (
         <ScreenWrapper
             includeSafeAreaPaddingBottom
             shouldEnableMaxHeight
             testID="DynamicNewTaskTitlePage"
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('task.title')}
-                shouldShowBackButton
                 onBackButtonPress={goBack}
             />
             <FormProvider

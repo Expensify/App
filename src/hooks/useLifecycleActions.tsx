@@ -1,11 +1,13 @@
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import {getApprovalDropdownOptions} from '@components/ExpenseHeaderApprovalButton';
+import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import type {SecondaryActionEntry} from '@components/MoneyReportHeaderActions/types';
 import {useOpenReportSubmitToPopover} from '@components/ReportSubmitToPopoverAnchor';
 import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
 import Text from '@components/Text';
 
+import {isBillReport} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getValidConnectedIntegration, isSubmitPolicy} from '@libs/PolicyUtils';
 import {getFilteredReportActionsForReportView} from '@libs/ReportActionsUtils';
@@ -16,6 +18,7 @@ import {
     hasOnlyHeldExpenses as hasOnlyHeldExpensesReportUtils,
     hasViolations as hasViolationsReportUtils,
     isExported as isExportedUtils,
+    shouldBlockSubmitDueToDeletedWorkspace,
     shouldBlockSubmitDueToPreventSelfApproval,
     shouldBlockSubmitDueToStrictPolicyRules,
     shouldShowMarkAsDone,
@@ -33,11 +36,12 @@ import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 
 import {delegateEmailSelector} from '@selectors/Account';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
-import {loginSelector} from '@selectors/PersonalDetails';
+import {getArchiveReason} from '@selectors/Report';
 import React, {useEffect, useRef} from 'react';
 
 import type {ActionHandledType} from './useHoldMenuSubmit';
 
+import useConfirmApproveReportViolations from './useConfirmApproveReportViolations';
 import useConfirmModal from './useConfirmModal';
 import useConfirmSubmitReportViolations from './useConfirmSubmitReportViolations';
 import {useCurrencyListActions} from './useCurrencyList';
@@ -53,6 +57,7 @@ import {useGetPersonalDetailsByLogin} from './usePersonalDetailByLogin';
 import {usePersonalDetail} from './usePersonalDetails';
 import useReportIsArchived from './useReportIsArchived';
 import useSearchShouldCalculateTotals from './useSearchShouldCalculateTotals';
+import useShouldReturnTripRooms from './useShouldReturnTripRooms';
 import useStrictPolicyRules from './useStrictPolicyRules';
 import useThemeStyles from './useThemeStyles';
 import useTransactionsAndViolationsForReport from './useTransactionsAndViolationsForReport';
@@ -70,6 +75,8 @@ type UseLifecycleActionsResult = {
     actions: Record<string, SecondaryActionEntry>;
     confirmApproval: (skipAnimation?: boolean) => void;
     handleSubmitReport: (skipAnimation?: boolean) => void;
+    /** Unapproves the report after any export warning is confirmed, clearing the expense selection when it proceeds if shouldClearSelection is true */
+    handleUnapproveReport: (shouldClearSelection?: boolean) => Promise<void>;
     shouldBlockSubmit: boolean;
     isBlockSubmitDueToPreventSelfApproval: boolean;
     /** Approve submenu options (partial/full) for selection-mode dropdowns when the report has held expenses; undefined otherwise */
@@ -91,7 +98,8 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(moneyRequestReport?.chatReportID)}`);
     const isChatReportArchived = useReportIsArchived(chatReport?.reportID);
     const [chatReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(moneyRequestReport?.chatReportID)}`);
-    const [submitterLogin] = usePersonalDetail(moneyRequestReport?.ownerAccountID, loginSelector);
+    const [submitterPersonalDetails] = usePersonalDetail(moneyRequestReport?.ownerAccountID);
+    const submitterLogin = submitterPersonalDetails?.login;
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
 
     // The "Received payment" handler awaits a confirmation modal (and the hold menu on top of it), so the collection captured when the
@@ -138,8 +146,11 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
     const {showConfirmModal} = useConfirmModal();
     const {isDelegateAccessRestricted} = useDelegateNoAccessState();
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
+    const {isAccountLocked} = useLockedAccountState();
+    const {showLockedAccountModal} = useLockedAccountActions();
 
     const {currentSearchQueryJSON, currentSearchKey} = useSearchQueryContext();
+    const shouldReturnTripRooms = useShouldReturnTripRooms(currentSearchQueryJSON?.type);
     const {currentSearchResults} = useSearchResultsContext();
     const {selectedTransactionIDs} = useSearchSelectionContext();
     const {clearSelectedTransactions} = useSearchSelectionActions();
@@ -147,7 +158,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
 
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Send', 'ThumbsUp', 'CircularArrowBackwards', 'Clear', 'MoneyBag', 'ArrowRight', 'DocumentCheck']);
 
-    const isBlockSubmitDueToPreventSelfApproval = shouldBlockSubmitDueToPreventSelfApproval(moneyRequestReport, policy, rules);
+    const isBlockSubmitDueToPreventSelfApproval = shouldBlockSubmitDueToPreventSelfApproval(moneyRequestReport, policy, rules, submitterPersonalDetails);
 
     const isBlockSubmitDueToStrictPolicyRules = shouldBlockSubmitDueToStrictPolicyRules(
         moneyRequestReport?.reportID,
@@ -156,13 +167,19 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
         accountID,
         email ?? '',
         transactions,
+        moneyRequestReport,
+        policy,
     );
 
-    const selectedTransactions = transactions.filter((transaction) => selectedTransactionIDs.includes(transaction.transactionID));
+    const selectedTransactionIDSet = new Set(selectedTransactionIDs);
+    const selectedTransactions = transactions.filter((transaction) => selectedTransactionIDSet.has(transaction.transactionID));
 
     const isBlockSubmitDueToSelectedTransactionsOnSubmitPolicy = isSubmitPolicy(policy) && selectedTransactions.length > 1;
 
-    const shouldBlockSubmit = isBlockSubmitDueToStrictPolicyRules || isBlockSubmitDueToPreventSelfApproval || isBlockSubmitDueToSelectedTransactionsOnSubmitPolicy;
+    const isBlockSubmitDueToDeletedWorkspace = shouldBlockSubmitDueToDeletedWorkspace(isChatReportArchived, getArchiveReason(chatReportActions));
+
+    const shouldBlockSubmit =
+        isBlockSubmitDueToStrictPolicyRules || isBlockSubmitDueToPreventSelfApproval || isBlockSubmitDueToSelectedTransactionsOnSubmitPolicy || isBlockSubmitDueToDeletedWorkspace;
 
     const hasViolations = hasViolationsReportUtils(moneyRequestReport?.reportID, allTransactionViolations, accountID, email ?? '');
 
@@ -186,44 +203,59 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
         report: moneyRequestReport,
         policy,
         shouldShowMarkAsDoneCopy,
+        shouldDeferForPopoverDismiss: true,
     });
+
+    const confirmApproveReportViolations = useConfirmApproveReportViolations({report: moneyRequestReport, policy, transactions, violationsCollection: violations});
 
     const onApprove = (isFullApproval: boolean, skipAnimation = false) => {
         if (isDelegateAccessRestricted) {
             showDelegateNoAccessModal();
             return;
         }
-        if (!skipAnimation && !isSubmitPolicy(policy)) {
-            startApprovedAnimation();
+        if (isAccountLocked) {
+            showLockedAccountModal();
+            return;
         }
-        approveMoneyRequest({
-            getCurrencyDecimals,
-            expenseReport: moneyRequestReport,
-            currentUserAccountIDParam: accountID,
-            currentUserEmailParam: email ?? '',
-            hasViolations,
-            isASAPSubmitBetaEnabled,
-            full: isFullApproval,
-            expenseReportPolicy: policy,
-            userBillingGracePeriodEnds,
-            ownerBillingGracePeriodEnd,
-            ownerLogin: submitterLogin,
-            amountOwed,
-            onApproved: () => {
-                if (skipAnimation) {
-                    return;
-                }
+        // Bills don't show Pay, so nothing would end the approved animation on a bill.
+        const shouldAnimateApproval = !skipAnimation && !isBillReport(moneyRequestReport);
+        confirmApproveReportViolations(() => {
+            if (shouldAnimateApproval && !isSubmitPolicy(policy)) {
                 startApprovedAnimation();
-            },
-            delegateEmail,
-            delegateAccountID,
-            isTrackIntentUser,
-            rules,
-        });
-        if (skipAnimation) {
-            clearSelectedTransactions(true);
-            onCleanup?.();
-        }
+            }
+            approveMoneyRequest({
+                personalDetailsByLogins: getPersonalDetailsByLogin(),
+                getCurrencyDecimals,
+                expenseReport: moneyRequestReport,
+                expenseReportTransactions: transactions,
+                currentUserAccountIDParam: accountID,
+                currentUserEmailParam: email ?? '',
+                hasViolations,
+                isASAPSubmitBetaEnabled,
+                full: isFullApproval,
+                expenseReportPolicy: policy,
+                userBillingGracePeriodEnds,
+                ownerBillingGracePeriodEnd,
+                ownerLogin: submitterLogin,
+                amountOwed,
+                onApproved: () => {
+                    if (!shouldAnimateApproval) {
+                        return;
+                    }
+                    startApprovedAnimation();
+                },
+                delegateEmail,
+                delegateAccountID,
+                isTrackIntentUser,
+                rules,
+                allTransactionViolations,
+                isChatReportArchived,
+            });
+            if (skipAnimation) {
+                clearSelectedTransactions(true);
+                onCleanup?.();
+            }
+        }, isFullApproval);
     };
 
     const isIOUPayable = canIOUBePaid(moneyRequestReport, chatReport, policy, bankAccountList, currentUserPersonalDetails.login ?? '', accountID, undefined, false, isChatReportArchived);
@@ -304,6 +336,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
             submitReport({
                 getCurrencyDecimals,
                 expenseReport: moneyRequestReport,
+                expenseReportTransactions: transactions,
                 policy,
                 currentUserAccountIDParam: accountID,
                 currentUserEmailParam: email ?? '',
@@ -332,12 +365,59 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                 shouldCalculateTotals,
                 isOffline,
                 isLoading: !!currentSearchResults?.search?.isLoading,
+                shouldReturnTripRooms,
             });
             if (skipAnimation) {
                 clearSelectedTransactions(true);
                 onCleanup?.();
             }
         });
+    };
+
+    const handleUnapproveReport = async (shouldClearSelection = false) => {
+        if (isDelegateAccessRestricted) {
+            showDelegateNoAccessModal();
+            return;
+        }
+
+        if (isExported) {
+            const unapproveWarningText = (
+                <Text>
+                    <Text style={[styles.textStrong, styles.noWrap]}>{translate('iou.headsUp')}</Text>{' '}
+                    <Text>{translate('iou.unapproveWithIntegrationWarning', connectedIntegrationName)}</Text>
+                </Text>
+            );
+
+            const result = await showConfirmModalAfterMoreMenuDismiss(showConfirmModal, {
+                title: translate('iou.unapproveReport'),
+                prompt: unapproveWarningText,
+                confirmText: translate('iou.unapproveReport'),
+                cancelText: translate('common.cancel'),
+                buttonVariant: CONST.BUTTON_VARIANT.DANGER,
+            });
+
+            if (result.action !== ModalActions.CONFIRM) {
+                return;
+            }
+        }
+
+        unapproveExpenseReport({
+            expenseReport: moneyRequestReport,
+            policy,
+            currentUserAccountIDParam: accountID,
+            currentUserEmailParam: email ?? '',
+            hasViolations,
+            isASAPSubmitBetaEnabled,
+            delegateEmail,
+            isTrackIntentUser,
+            getCurrencyDecimals,
+            rules,
+        });
+
+        if (shouldClearSelection) {
+            clearSelectedTransactions(true);
+            onCleanup?.();
+        }
     };
 
     const actions: Record<string, SecondaryActionEntry> = {
@@ -388,17 +468,18 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                         CONST.IOU.REPORT_ACTION_TYPE.PAY,
                         () => {
                             startAnimation();
-                            markReportPaymentReceived(
+                            markReportPaymentReceived({
                                 chatReport,
-                                moneyRequestReport,
-                                accountID,
-                                email ?? '',
+                                iouReport: moneyRequestReport,
+                                currentUserAccountID: accountID,
+                                currentUserEmail: email ?? '',
                                 chatReportActions,
                                 isTrackIntentUser,
-                                allTransactionViolationsRef.current,
+                                allTransactionViolations: allTransactionViolationsRef.current,
                                 getCurrencyDecimals,
                                 rules,
-                            );
+                                isChatReportArchived,
+                            });
                         },
                         CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
                     );
@@ -406,17 +487,18 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                 }
 
                 startAnimation();
-                markReportPaymentReceived(
+                markReportPaymentReceived({
                     chatReport,
-                    moneyRequestReport,
-                    accountID,
-                    email ?? '',
+                    iouReport: moneyRequestReport,
+                    currentUserAccountID: accountID,
+                    currentUserEmail: email ?? '',
                     chatReportActions,
                     isTrackIntentUser,
-                    allTransactionViolationsRef.current,
+                    allTransactionViolations: allTransactionViolationsRef.current,
                     getCurrencyDecimals,
                     rules,
-                );
+                    isChatReportArchived,
+                });
             },
         },
         [CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE]: {
@@ -424,46 +506,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
             text: translate('iou.unapprove'),
             icon: expensifyIcons.CircularArrowBackwards,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.UNAPPROVE,
-            onSelected: async () => {
-                if (isDelegateAccessRestricted) {
-                    showDelegateNoAccessModal();
-                    return;
-                }
-
-                if (isExported) {
-                    const unapproveWarningText = (
-                        <Text>
-                            <Text style={[styles.textStrong, styles.noWrap]}>{translate('iou.headsUp')}</Text>{' '}
-                            <Text>{translate('iou.unapproveWithIntegrationWarning', connectedIntegrationName)}</Text>
-                        </Text>
-                    );
-
-                    const result = await showConfirmModalAfterMoreMenuDismiss(showConfirmModal, {
-                        title: translate('iou.unapproveReport'),
-                        prompt: unapproveWarningText,
-                        confirmText: translate('iou.unapproveReport'),
-                        cancelText: translate('common.cancel'),
-                        buttonVariant: CONST.BUTTON_VARIANT.DANGER,
-                    });
-
-                    if (result.action !== ModalActions.CONFIRM) {
-                        return;
-                    }
-                }
-
-                unapproveExpenseReport(
-                    moneyRequestReport,
-                    policy,
-                    accountID,
-                    email ?? '',
-                    hasViolations,
-                    isASAPSubmitBetaEnabled,
-                    delegateEmail,
-                    isTrackIntentUser,
-                    getCurrencyDecimals,
-                    rules,
-                );
-            },
+            onSelected: () => handleUnapproveReport(),
         },
         [CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT]: {
             value: CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT,
@@ -483,7 +526,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                     return;
                 }
 
-                cancelPayment(moneyRequestReport, chatReport, policy, isASAPSubmitBetaEnabled, accountID, email ?? '', hasViolations, isTrackIntentUser, rules);
+                cancelPayment(moneyRequestReport, chatReport, policy, isASAPSubmitBetaEnabled, accountID, email ?? '', hasViolations, isTrackIntentUser, rules, getPersonalDetailsByLogin());
             },
         },
         [CONST.REPORT.SECONDARY_ACTIONS.RETRACT]: {
@@ -560,6 +603,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
         actions,
         confirmApproval,
         handleSubmitReport,
+        handleUnapproveReport,
         shouldBlockSubmit,
         isBlockSubmitDueToPreventSelfApproval,
         approveSubMenuItems,

@@ -4,22 +4,19 @@ import type {IOUAction, IOURequestType, IOUType} from '@src/CONST';
 import CONST from '@src/CONST';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {OnyxInputOrEntry, Policy, Report, ReportAction, ReportNameValuePairs, Rule, Transaction} from '@src/types/onyx';
-import type {Attendee, Participant} from '@src/types/onyx/IOU';
-import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
+import type {Participant} from '@src/types/onyx/IOU';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
-
-import {SafeString} from 'expensify-common';
 
 import createDynamicRoute from './Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from './Navigation/Navigation';
 import {isGroupPolicy} from './PolicyUtils';
 import {getOriginalMessage} from './ReportActionMessageUtils';
 import {isMoneyRequestAction} from './ReportActionTypeGuards';
-import {canAddTransaction, generateReportID, getChatByParticipants, isArchivedReport, isSelfDM} from './ReportUtils';
+import {canAddTransaction, generateReportID, getChatByParticipants, isArchivedReport, isSelfDM, willScanRequestCreateNewReport} from './ReportUtils';
 import {endSpan, getSpan, startSpan} from './telemetry/activeSpans';
-import {getTagArrayFromName, hasRoute, isDistanceRequest} from './TransactionUtils';
+import {getTagArrayFromName, hasRoute, isDistanceRequest, isScanRequest} from './TransactionUtils';
 
 function navigateToStartMoneyRequestStep(requestType: IOURequestType, iouType: IOUType, transactionID: string, reportID: string, iouAction?: IOUAction, backToReport?: string): void {
     if (iouAction === CONST.IOU.ACTION.CATEGORIZE || iouAction === CONST.IOU.ACTION.SUBMIT || iouAction === CONST.IOU.ACTION.SHARE) {
@@ -379,26 +376,6 @@ function shouldUseTransactionDraft(action: IOUAction | undefined, type?: IOUType
     return action === CONST.IOU.ACTION.CREATE || type === CONST.IOU.TYPE.SPLIT_EXPENSE || isMovingTransactionFromTrackExpense(action);
 }
 
-function formatCurrentUserToAttendee(currentUser?: CurrentUserPersonalDetails) {
-    if (!currentUser) {
-        return;
-    }
-    const login = currentUser.login ? currentUser.login : (currentUser.email ?? '');
-    const displayName = currentUser.displayName ? currentUser.displayName : login;
-
-    if (!login) {
-        return;
-    }
-
-    const initialAttendee: Attendee = {
-        email: login,
-        displayName,
-        avatarUrl: SafeString(currentUser.avatar),
-    };
-
-    return [initialAttendee];
-}
-
 function navigateToConfirmationPage(
     iouType: IOUType,
     transactionID: string,
@@ -419,16 +396,7 @@ function navigateToConfirmationPage(
             Navigation.navigate(ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(CONST.IOU.ACTION.CREATE, CONST.IOU.TYPE.SUBMIT, transactionID, reportID, backToReport));
             break;
         case CONST.IOU.TYPE.CREATE:
-            Navigation.navigate(
-                ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(
-                    CONST.IOU.ACTION.CREATE,
-                    CONST.IOU.TYPE.SUBMIT,
-                    transactionID,
-                    // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-                    reportIDParam || reportID,
-                    backToReport,
-                ),
-            );
+            Navigation.navigate(ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(CONST.IOU.ACTION.CREATE, CONST.IOU.TYPE.SUBMIT, transactionID, reportIDParam || reportID, backToReport));
             break;
         case CONST.IOU.TYPE.SEND:
             if (fromManualDistanceRequest) {
@@ -443,7 +411,6 @@ function navigateToConfirmationPage(
                     CONST.IOU.ACTION.CREATE,
                     shouldNavigateToSubmit ? CONST.IOU.TYPE.SUBMIT : iouType,
                     transactionID,
-                    // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
                     reportIDParam || reportID,
                     backToReport,
                 ),
@@ -460,6 +427,27 @@ function getExistingTransactionID(linkedTrackedExpenseReportAction: ReportAction
         return undefined;
     }
     return getOriginalMessage(linkedTrackedExpenseReportAction)?.IOUTransactionID;
+}
+
+/**
+ * Resolve the `reimbursable` value a brand new expense should be created with.
+ *
+ * `defaultReimbursable` is optional on the policy blob and an absent value means "reimbursable",
+ * which is what the backend assumes too. The policy default, locked or not, only applies when the policy
+ * is where the expense goes (its policy expense chat, or a track expense). `policy` can be an unrelated
+ * workspace - for example the policy for moving expenses when an unreported expense is submitted to a
+ * P2P participant - and that workspace's rules must not leak into the P2P expense.
+ */
+function getDefaultReimbursableForPolicy({
+    policy,
+    isPolicyExpenseChat,
+    isCreatingTrackExpense,
+}: {
+    policy: OnyxEntry<Policy>;
+    isPolicyExpenseChat: boolean;
+    isCreatingTrackExpense: boolean;
+}): boolean {
+    return (isPolicyExpenseChat && isGroupPolicy(policy)) || isCreatingTrackExpense ? (policy?.defaultReimbursable ?? true) : true;
 }
 
 function calculateDefaultReimbursable({
@@ -479,7 +467,7 @@ function calculateDefaultReimbursable({
     const isUnreported = transactionReportID === CONST.REPORT.UNREPORTED_REPORT_ID;
     const isPolicyExpenseChat = !!participant?.isPolicyExpenseChat;
     const reportPolicy = isCreatingTrackExpense || isUnreported ? policyForMovingExpenses : policy;
-    return (isPolicyExpenseChat && isGroupPolicy(reportPolicy)) || isCreatingTrackExpense ? (reportPolicy?.defaultReimbursable ?? true) : true;
+    return getDefaultReimbursableForPolicy({policy: reportPolicy, isPolicyExpenseChat, isCreatingTrackExpense});
 }
 
 function getInitialPerDiemTargetReport(
@@ -636,6 +624,15 @@ function isSelfDMParticipant(participant: Participant | undefined, currentUserAc
 }
 
 /**
+ * Whether the expense is addressed 1:1 to another user (a P2P IOU). P2P chats don't support negative amounts, so the
+ * amount input and the confirmation validation both rely on this. Unlike `isParticipantP2P`, it also excludes a raw
+ * current-user participant (self-DM seeded before the flag is set) and an invoice sender.
+ */
+function isP2PRecipient(participant: Participant | undefined, currentUserAccountID: number | undefined): boolean {
+    return isParticipantP2P(participant) && !isSelfDMParticipant(participant, currentUserAccountID);
+}
+
+/**
  * An expense targets the current user's self-DM (and therefore must be tracked rather than requested) when it has a
  * single selected participant that resolves to the current user's self-DM. SPLIT/INVOICE/PAY are never self-DM
  * destinations. This is the single source of truth shared by the confirmation step (to resolve the destination report)
@@ -676,6 +673,32 @@ function resolveEarlyReportID(isFromGlobalCreate: boolean, participants: Partici
     return firstParticipant?.reportID;
 }
 
+/** Parameters used to decide if a batch item should defer instant auto-submit. */
+type ShouldDeferAutoSubmitForBatchItemParams = {
+    /** Next transaction in the batch, or undefined when the next receipt has no draft transaction. */
+    nextTransaction: OnyxEntry<Transaction>;
+    hasNextItem: boolean;
+    /** True when the batch targets an existing expense report rather than a chat report. */
+    isFromExistingReport: boolean;
+    isASAPSubmitBetaEnabled: boolean;
+    /** IOU action for the batch, used to keep tracked-expense submissions on the same report. */
+    action?: IOUAction;
+};
+
+/**
+ * Whether an item in a multi-expense batch should defer instant auto-submit.
+ * Defers only when another item follows and will land on the same report, so earlier items do not close
+ * the report before the rest arrive and no report stays open when the next item starts a new report.
+ */
+function shouldDeferAutoSubmitForBatchItem({nextTransaction, hasNextItem, isFromExistingReport, isASAPSubmitBetaEnabled, action}: ShouldDeferAutoSubmitForBatchItemParams): boolean {
+    if (!hasNextItem) {
+        return false;
+    }
+
+    // Under ASAP Submit, a SmartScan next item starts a new report unless it targets an existing report or submits a tracked expense.
+    return !willScanRequestCreateNewReport(isScanRequest(nextTransaction), isASAPSubmitBetaEnabled, action, isFromExistingReport);
+}
+
 export {
     calculateAmount,
     calculateSplitAmountFromPercentage,
@@ -688,16 +711,17 @@ export {
     isValidMoneyRequestType,
     navigateToStartMoneyRequestStep,
     updateIOUOwnerAndTotal,
-    formatCurrentUserToAttendee,
     navigateToParticipantPage,
     shouldShowReceiptEmptyState,
     shouldShowPerDiemTabOption,
     navigateToConfirmationPage,
     calculateDefaultReimbursable,
+    getDefaultReimbursableForPolicy,
     getInitialPerDiemTargetReport,
     getIsWorkspacesOnlyForTransaction,
     getReusableP2PReportID,
     isParticipantP2P,
+    isP2PRecipient,
     isSelfDMSoleDestination,
     isLookingAroundSearchRoutingActive,
     resolveOptimisticChatReportID,
@@ -706,4 +730,5 @@ export {
     reportHasRealPolicy,
     pickReportForPolicy,
     getSelectedWorkspacePolicyID,
+    shouldDeferAutoSubmitForBatchItem,
 };

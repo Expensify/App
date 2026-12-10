@@ -1,7 +1,7 @@
 import BlockingView from '@components/BlockingViews/BlockingView';
 import Button from '@components/Button';
 import FixedFooter from '@components/FixedFooter';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 import MultiSelectListItem from '@components/SelectionList/ListItem/MultiSelectListItem';
@@ -28,7 +28,7 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import type SCREENS from '@src/SCREENS';
 
-import React, {useMemo, useState} from 'react';
+import React, {useState} from 'react';
 import {View} from 'react-native';
 
 type MergeHRGroupsPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.HR_MERGE_GROUPS>;
@@ -112,18 +112,15 @@ function MergeHRGroupsPage({
         Navigation.goBack();
     };
 
-    const listEmptyContent = useMemo(
-        () => (
-            <BlockingView
-                icon={illustrations.Telescope}
-                iconWidth={variables.emptyListIconWidth}
-                iconHeight={variables.emptyListIconHeight}
-                title={translate('workspace.hr.mergeHR.groups.noGroupsFound')}
-                subtitle={translate('workspace.hr.mergeHR.groups.noGroupsFoundDescription')}
-                containerStyle={styles.pb10}
-            />
-        ),
-        [illustrations.Telescope, translate, styles.pb10],
+    const listEmptyContent = (
+        <BlockingView
+            icon={illustrations.Telescope}
+            iconWidth={variables.emptyListIconWidth}
+            iconHeight={variables.emptyListIconHeight}
+            title={translate('workspace.hr.mergeHR.groups.noGroupsFound')}
+            subtitle={translate('workspace.hr.mergeHR.groups.noGroupsFoundDescription')}
+            containerStyle={styles.pb10}
+        />
     );
 
     return (
@@ -138,7 +135,7 @@ function MergeHRGroupsPage({
                 shouldEnableMaxHeight
                 testID="MergeHRGroupsPage"
             >
-                <HeaderWithBackButton title={translate('workspace.hr.mergeHR.groups.title')} />
+                <HeaderWithBackButtonAndTitle title={translate('workspace.hr.mergeHR.groups.title')} />
                 <View style={styles.flex1}>
                     <Text style={[styles.ph5, styles.mb5]}>{translate('workspace.hr.mergeHR.groups.description')}</Text>
                     <SelectionList
@@ -163,6 +160,7 @@ function MergeHRGroupsPage({
                         addBottomSafeAreaPadding
                     >
                         <Button
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.HR.MERGE_GROUPS_SAVE}
                             size={CONST.BUTTON_SIZE.LARGE}
                             variant={CONST.BUTTON_VARIANT.SUCCESS}
                             onPress={handleSave}

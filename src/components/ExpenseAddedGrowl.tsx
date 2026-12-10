@@ -7,11 +7,12 @@ import useReportTransactions from '@hooks/useReportTransactions';
 import {close} from '@libs/actions/Modal';
 import {createTransactionThreadReport, setOptimisticTransactionThread} from '@libs/actions/Report';
 import {mergeExpenseAddedGrowlTransactionIDs} from '@libs/actions/Transaction';
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Log from '@libs/Log';
 import navigateToCreatedExpense from '@libs/Navigation/helpers/navigateToCreatedExpense';
 import Navigation from '@libs/Navigation/Navigation';
 import {getIOUActionForTransactionID} from '@libs/ReportActionsUtils';
-import {findSelfDMReportID, isInvoiceReport, isMoneyRequestReport} from '@libs/ReportUtils';
+import {findSelfDMReportID, isInvoiceReport, isMoneyRequestReport, isOneTransactionReport} from '@libs/ReportUtils';
 import {isTransactionPendingDelete} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
@@ -20,6 +21,7 @@ import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 
 import type {Dispatch, SetStateAction} from 'react';
 
+import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
 import {useEffect, useRef, useState} from 'react';
 
 import GrowlNotificationContent from './GrowlNotification/GrowlNotificationContent';
@@ -95,6 +97,9 @@ function ExpenseAddedGrowlContent({transactionID, signal, active, setActive}: Ex
     const iouReport = isMoneyRequestReport(report) || isInvoiceReport(report) ? report : undefined;
     const iouReportID = iouReport?.reportID;
     const reportTransactions = useReportTransactions(iouReportID);
+    const [fullPolicySnapshotLastModified] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT}${getNonEmptyStringOnyxID(iouReport?.policyID)}`, {
+        selector: fullPolicySnapshotLastModifiedSelector,
+    });
 
     useEffect(() => {
         if (active) {
@@ -148,6 +153,7 @@ function ExpenseAddedGrowlContent({transactionID, signal, active, setActive}: Ex
                 iouReportAction: iouAction,
                 transaction,
                 personalDetails,
+                fullPolicySnapshotLastModified,
             });
             threadReportID = optimisticThread?.reportID;
         }
@@ -156,7 +162,9 @@ function ExpenseAddedGrowlContent({transactionID, signal, active, setActive}: Ex
             return;
         }
         // The growl sits above popovers, so close any open one first, the same as tapping a notification.
-        close(() => navigateToCreatedExpense({threadReportID, transactionID: active.transactionID, iouReportID, reportTransactions}));
+        close(() =>
+            navigateToCreatedExpense({threadReportID, transactionID: active.transactionID, iouReportID, reportTransactions, isOneTransactionIOUReport: isOneTransactionReport(iouReport)}),
+        );
     };
 
     return (

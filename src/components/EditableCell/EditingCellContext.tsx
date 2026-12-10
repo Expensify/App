@@ -1,6 +1,6 @@
 import type {ReactNode} from 'react';
 
-import React, {useCallback, useContext, useState} from 'react';
+import React, {useContext, useRef, useState} from 'react';
 
 /**
  * Context for managing inline editable cell state across the component tree.
@@ -15,11 +15,15 @@ type EditingCellStateContextType = {
 
 type EditingCellActionsContextType = {
     setIsEditingCell: (value: boolean) => void;
+    getShouldPreserveEditorFocus: () => boolean;
+    setShouldPreserveEditorFocus: (value: boolean) => void;
     setFocusedCellId: (cellId: string | null) => void;
 };
 
 const defaultEditingCellActionsContextValue: EditingCellActionsContextType = {
     setIsEditingCell: () => {},
+    getShouldPreserveEditorFocus: () => false,
+    setShouldPreserveEditorFocus: () => {},
     setFocusedCellId: () => {},
 };
 
@@ -37,10 +41,17 @@ type EditingCellProviderProps = {
 
 function EditingCellProvider({children}: EditingCellProviderProps) {
     const [isEditingCell, setIsEditingCellState] = useState(false);
+    // Only event handlers need this flag; changing it must not notify every editable cell.
+    const shouldPreserveEditorFocusRef = useRef(false);
     const [wasRecentlyEditingCell, setWasRecentlyEditingCell] = useState(false);
     const [focusedCellId, setFocusedCellId] = useState<string | null>(null);
 
-    const setIsEditingCell = useCallback((value: boolean) => {
+    const getShouldPreserveEditorFocus = () => shouldPreserveEditorFocusRef.current;
+    const setShouldPreserveEditorFocus = (value: boolean) => {
+        shouldPreserveEditorFocusRef.current = value;
+    };
+
+    const setIsEditingCell = (value: boolean) => {
         setIsEditingCellState(value);
 
         if (!value) {
@@ -51,7 +62,7 @@ function EditingCellProvider({children}: EditingCellProviderProps) {
                 setWasRecentlyEditingCell(false);
             });
         }
-    }, []);
+    };
 
     const stateValue = {
         isEditingCell,
@@ -61,6 +72,8 @@ function EditingCellProvider({children}: EditingCellProviderProps) {
 
     const actionsValue = {
         setIsEditingCell,
+        getShouldPreserveEditorFocus,
+        setShouldPreserveEditorFocus,
         setFocusedCellId,
     };
 

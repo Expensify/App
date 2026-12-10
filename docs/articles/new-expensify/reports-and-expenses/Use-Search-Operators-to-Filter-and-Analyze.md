@@ -1,7 +1,7 @@
 ---
 title: Use Search Operators to Filter and Analyze
 description: Learn how to use search operators, filters, and grouping to find, organize, and analyze expenses, chats, reports, and tasks in Expensify.
-keywords: [New Expensify, search operators, advanced filters, search rules, expense search, report search, chat filters, advanced search, group-by, view, chart, search syntax, bank account filter, custom field, international reimbursement IDs, transaction status filter, pending card expenses, posted card expenses, paid by filter, paid-by]
+keywords: [New Expensify, search operators, advanced filters, search rules, expense search, report search, chat filters, advanced search, group-by, view, chart, search syntax, bank account filter, custom field, international reimbursement IDs, transaction status filter, pending card expenses, posted card expenses, paid by filter, paid-by, vendor filter, rejected filter, declined, held filter, held expenses, approved violation, any-approval, group-by approver, violation filter, group-by violation, top violations]
 internalScope: Audience is all Expensify members. Covers search operator syntax for filtering, grouping, and chart views. Does not cover saved search management or Search page UI navigation.
 ---
 
@@ -67,17 +67,22 @@ You can use the following operators to filter expenses:
 
 | **Syntax** | **Description** | **Example** |
 |---|---|---|
-| `merchant:` | Filter by expense merchant name | `merchant:"Delta Air Lines"` |
+| `merchant:` / `merchant=` | Filter by expense merchant name. `merchant:` matches merchant names that contain the value, and `merchant=` matches the exact merchant name only | `merchant="Delta Air Lines"` |
 | `category:` | Filter by expense category label | `category:"Travel"` |
 | `tag:` | Filter by one or multiple tags | `tag:"Client A"` |
-| `amount:` / `purchase-amount:` | Filter by amount using `=`, `>`, `<`, `>=`, or `<=` | `amount:>100` |
+| `vendor:` | Filter by the vendor assigned to an expense. Available only when one of your workspaces uses vendor matching. | `vendor:"Starbucks"` |
+| `amount:` / `purchase-amount:` | Filter by amount using `=`, `>`, `<`, `>=`, or `<=`. To compare amounts in a specific currency, include the currency code with the amount in quotes. | `amount>"100 USD"` |
 | `status:` | Filter by expense status (`unreported`, `draft`, `outstanding`, `approved`, `paid`, `done`) | `status:approved` |
 | `date:` | Filter by expense date using relative dates or comparison operators for a date range | `date:this-month` |
-| `has:` | Filter by expenses with an `attachment`, `receipt`, `category`, `tag`, or `submitted-violation` | `has:receipt` |
+| `has:` | Filter by expenses with an `attachment`, `receipt`, `category`, `tag`, `submitted-violation`, or `approved-violation`. Use `approved-violation` to find expenses that still had a violation when they were approved | `has:receipt` |
+| `any-approval:` | Filter expenses with approved violations by the date any approver approved them, using relative dates or comparison operators for a date range | `any-approval:last-month` |
+| `violation:` | Filter by the type of violation an expense had when it was submitted or approved. Start typing after the colon to choose a violation type. Combine with `has:submitted-violation` or `has:approved-violation` to choose which stage to check | `violation:missingCategory has:submitted-violation` |
 | `expense-type:` | Filter by expense type (`cash`, `card`, `distance`, `per-diem`) | `expense-type:card` |
 | `receipt-type:` | Filter by receipt type (`ereceipt`, `itemized`) | `receipt-type:itemized` |
 | `reimbursable:` | Filter by whether an expense is reimbursable (`yes` or `no`) | `reimbursable:yes` |
 | `billable:` | Filter by whether an expense is billable (`yes` or `no`) | `billable:no` |
+| `held:` | Filter by whether an expense is on hold (`yes` or `no`) | `held:yes` |
+| `declined:` | Filter by whether an expense was rejected (`yes` or `no`). Matches the **Rejected** filter | `declined:yes` |
 | `attendee:` | Filter by expense attendee using an email, phone number, display name, or `me` | `attendee:"Jason Mills"` |
 | `posted:` | Filter by the date a credit card expense was posted | `posted:last-statement` |
 | `transaction-status:` | Filter by whether a card expense is still `pending` or has `posted`. Accepts one value at a time, and only card expenses are returned. Available only when you have at least one card. | `transaction-status:pending` |
@@ -86,6 +91,7 @@ You can use the following operators to filter expenses:
 **Example queries:**
 - `type:expense merchant:Starbucks category:Meals amount>20 has:receipt`
 - `type:expense -has:tag` – find expenses that have no tag assigned
+- `type:expense violation:overLimit has:approved-violation` – find expenses that were approved while over the workspace's **Max expense amount**
 
 ---
 
@@ -104,8 +110,9 @@ You can use the following operators to filter reports:
 | `amount-debited:` | Filter by the amount the company was debited when a report was reimbursed across currencies, in the settlement currency. Supports `=`, `>`, `<`, `>=`, `<=` | `amount-debited:>1000` |
 | `amount-reimbursed:` | Filter by the amount the member was reimbursed when a report was paid across currencies, in their deposit account's currency. Supports `=`, `>`, `<`, `>=`, `<=` | `amount-reimbursed:>1000` |
 | `withdrawn:` | Filter by ACH withdrawal date | `withdrawn:2024-01-15` |
-| `withdrawal-type:` | Filter by withdrawal type (`reimbursement`, `expensify-card`, `central-travel-invoicing`) | `withdrawal-type:reimbursement` |
+| `withdrawal-type:` | Filter by withdrawal type (`reimbursement`, `expensify-card`, `central-travel-billing`) | `withdrawal-type:reimbursement` |
 | `paid-status:` | Filter by how the report was paid (`markedAsPaid`, `withdrawing`, `confirmed`). Combine multiple values with commas | `paid-status:markedAsPaid,confirmed` |
+| `declined:` | Filter by whether a report was rejected (`yes` or `no`). Matches the **Rejected** filter | `declined:yes` |
 | `paid-by:` | Filter by the member who paid the report (email, phone, display name, or `me`). Combine multiple members with commas. Reports that have not been paid never match. This operator also works on expense, invoice, and trip searches | `paid-by:me,alice@acme.com` |
 | `action:` | Filter by blocking report action | `action:approve` |
 | `submitter-user-id:` | Filter by the Custom field 1 value set for the report submitter | `submitter-user-id:12345` |
@@ -181,6 +188,8 @@ Use `group-by:` to group results by a specific dimension.
 | **Syntax** | **Description** | **Example** |
 |---|---|---|
 | `group-by:from` | Group results by submitter | `type:expense group-by:from` |
+| `group-by:approver` | Group results by approver. Each group shows the approver, the number of expenses, and the total amount. Expand a group to see that approver's expenses | `type:expense group-by:approver` |
+| `group-by:violation` | Group expenses by the type of violation recorded when they were submitted or approved. Each group shows the violation, the number of expenses, and the total amount. An expense with more than one violation type appears in each of those groups | `type:expense group-by:violation has:submitted-violation` |
 | `group-by:card` | Group results by card | `type:expense group-by:card` |
 | `group-by:withdrawal-id` | Group results by withdrawal ID | `type:expense group-by:withdrawal-id` |
 | `group-by:merchant` | Group results by merchant | `type:expense group-by:merchant` |
@@ -222,8 +231,11 @@ Here are some common examples:
 - **Violations by submitter (table)**  
   `type:expense group-by:from submitted:last-month has:submitted-violation sort-by:group-expenses sort-order:desc view:table limit:10`
 
+- **Top violations (bar chart)**  
+  `type:expense group-by:violation has:submitted-violation,approved-violation date:last-month view:bar`
+
 - **Spend over time (line chart)**  
-  `type:expense group-by:month date:year-to-date view:line`
+  `type:expense group-by:month date:this-year view:line`
 
 - **Last month category breakdown (pie chart)**  
   `type:expense group-by:category date:last-month view:pie`

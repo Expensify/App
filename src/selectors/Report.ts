@@ -2,6 +2,7 @@ import type {ReportHierarchyInfo} from '@libs/actions/ClearReportActionErrors';
 import {getOriginalMessage, isClosedAction} from '@libs/ReportActionsUtils';
 import {
     canShowReportRecipientLocalTime,
+    getPolicyExpenseChat,
     getPolicyIDsWithEmptyReportsForAccount,
     isArchivedReport,
     isChatRoom,
@@ -34,6 +35,10 @@ function getArchiveReason(reportActions: OnyxEntry<ReportActions>): ValueOf<type
 
 function getReportChatType(report: OnyxEntry<Report>) {
     return report?.chatType;
+}
+
+function getReportType(report: OnyxEntry<Report>) {
+    return report?.type;
 }
 
 function getReportPolicyID(report: OnyxEntry<Report>) {
@@ -71,6 +76,10 @@ function reportAvatarKindSelector(report: OnyxEntry<Report>): ValueOf<typeof CON
             if (isThread(report)) {
                 return CONST.REPORT_AVATAR_KIND.CHAT_THREAD;
             }
+            // Only a trip room missing its parent fields gets here. Legacy `isTripRoom` requires type=chat, so one without a type stays DEFAULT.
+            if (report.chatType === CONST.REPORT.CHAT_TYPE.TRIP_ROOM) {
+                return CONST.REPORT_AVATAR_KIND.TRIP_ROOM;
+            }
             break;
         case undefined:
             // Legacy `getIcons` classifies chats purely off chatType, so a chat row whose `type` hasn't populated
@@ -92,7 +101,7 @@ function reportAvatarKindSelector(report: OnyxEntry<Report>): ValueOf<typeof CON
         case CONST.REPORT.CHAT_TYPE.INVOICE:
             return CONST.REPORT_AVATAR_KIND.ROOM;
         default:
-            // DM, self-DM, system, a trip room without its parent fields and anything unclassified
+            // DM, self-DM, system, a trip room without a type and anything unclassified
             return CONST.REPORT_AVATAR_KIND.DEFAULT;
     }
 }
@@ -155,6 +164,27 @@ function reportPolicyFieldsSelector(report: OnyxEntry<Report>): Pick<Report, 'po
         return undefined;
     }
     return {policyID: report.policyID, policyName: report.policyName, oldPolicyName: report.oldPolicyName, policyAvatar: report.policyAvatar};
+}
+
+function reportTypeAndParentIDsSelector(report: OnyxEntry<Report>): Pick<Report, 'type' | 'chatReportID' | 'parentReportID' | 'transactionCount'> | undefined {
+    if (!report) {
+        return undefined;
+    }
+    return {type: report.type, chatReportID: report.chatReportID, parentReportID: report.parentReportID, transactionCount: report.transactionCount};
+}
+
+function reportPolicyAndChatReportIDsSelector(report: OnyxEntry<Report>): Pick<Report, 'policyID' | 'chatReportID'> | undefined {
+    if (!report) {
+        return undefined;
+    }
+    return {policyID: report.policyID, chatReportID: report.chatReportID};
+}
+
+function reportLastVisibleActionCreatedSelector(report: OnyxEntry<Report>): Pick<Report, 'lastVisibleActionCreated'> | undefined {
+    if (!report) {
+        return undefined;
+    }
+    return {lastVisibleActionCreated: report.lastVisibleActionCreated};
 }
 
 const policyIDsWithEmptyReportsSelector =
@@ -319,6 +349,7 @@ function getStableReportSelector(report: OnyxEntry<Report>) {
         created: report.created,
         submitted: report.submitted,
         approved: report.approved,
+        paid: report.paid,
         submitterUserID: report.submitterUserID,
         submitterPayrollID: report.submitterPayrollID,
         orderDealNumbers: report.orderDealNumbers,
@@ -326,6 +357,10 @@ function getStableReportSelector(report: OnyxEntry<Report>) {
         debitedCurrency: report.debitedCurrency,
         creditedAmount: report.creditedAmount,
         creditedCurrency: report.creditedCurrency,
+        withdrawalIDs: report.withdrawalIDs,
+        wiseQuote: report.wiseQuote,
+        wiseQuoteRequest: report.wiseQuoteRequest,
+        wiseQuoteError: report.wiseQuoteError,
         chatType: report.chatType,
         hasOutstandingChildRequest: report.hasOutstandingChildRequest,
         hasOutstandingChildTask: report.hasOutstandingChildTask,
@@ -346,16 +381,18 @@ function getStableReportSelector(report: OnyxEntry<Report>) {
         type: report.type,
         visibility: report.visibility,
         invoiceReceiver: report.invoiceReceiver,
+        isHiddenForBillReceiver: report.isHiddenForBillReceiver,
+        isAwaitingActionFromCurrentUser: report.isAwaitingActionFromCurrentUser,
         transactionCount: report.transactionCount,
         parentReportID: report.parentReportID,
         parentReportActionID: report.parentReportActionID,
         // Coerce placeholder `0` to `undefined`. The backend ships `managerID: 0` on chat reports
         // without a manager, and a later push removes the key entirely; treating both as
         // `undefined` keeps the projection stable through that reconciliation.
-        // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
         managerID: report.managerID || undefined,
         supportTicketCalendarLink: report.supportTicketCalendarLink,
         ownerAccountID: report.ownerAccountID,
+        billSenderAccountID: report.billSenderAccountID,
         participants: report.participants,
         total: report.total,
         unheldTotal: report.unheldTotal,
@@ -367,6 +404,7 @@ function getStableReportSelector(report: OnyxEntry<Report>) {
         errors: report.errors,
         isWaitingOnBankAccount: report.isWaitingOnBankAccount,
         canCancelReimbursement: report.canCancelReimbursement,
+        isWaitingForCancelledReimbursement: report.isWaitingForCancelledReimbursement,
         isCancelledIOU: report.isCancelledIOU,
         hasReportBeenRetracted: report.hasReportBeenRetracted,
         hasReportBeenReopened: report.hasReportBeenReopened,
@@ -387,6 +425,10 @@ function getStableReportSelector(report: OnyxEntry<Report>) {
 
 function isDraftReportSelector(draft: OnyxEntry<Report>): boolean {
     return !!draft;
+}
+
+function hasDraftCommentSelector(draftComment: OnyxEntry<string>): boolean {
+    return !!draftComment;
 }
 
 /**
@@ -412,6 +454,32 @@ function reportParentChainSelector(reportID: string | undefined) {
 }
 
 /**
+ * Creates a selector telling whether the report sits anywhere below the Concierge chat, so replies nested in a Concierge thread count too.
+ */
+function isConciergeDescendantSelector(reportID: string | undefined, conciergeReportID: string | undefined) {
+    return function selectIsConciergeDescendant(reports: OnyxCollection<Report>): boolean {
+        if (!reportID || !conciergeReportID || reportID === conciergeReportID) {
+            return false;
+        }
+        const visitedReportIDs = new Set<string>();
+        let currentReportID: string | undefined = reportID;
+        // Stop at an already visited report in case the links form a cycle
+        while (currentReportID && !visitedReportIDs.has(currentReportID)) {
+            visitedReportIDs.add(currentReportID);
+            const parentReportID: string | undefined = reports?.[`${ONYXKEYS.COLLECTION.REPORT}${currentReportID}`]?.parentReportID;
+            if (parentReportID === conciergeReportID) {
+                return true;
+            }
+            currentReportID = parentReportID;
+        }
+        return false;
+    };
+}
+
+const policyExpenseChatSelector = (ownerAccountID: number | undefined, policyID: string | undefined) => (reports: OnyxCollection<Report>) =>
+    getPolicyExpenseChat(ownerAccountID, policyID, reports ?? {});
+
+/**
  * Creates a selector returning only the reports for the given IDs, so a consumer that knows the exact
  * reports it needs doesn't re-render when any other report in the account changes.
  */
@@ -429,6 +497,7 @@ const reportsByIDsSelector =
 export {
     getArchiveReason,
     getReportChatType,
+    getReportType,
     groupChatAvatarReportSelector,
     getReportOwnerAccountID,
     getReportParentReportID,
@@ -439,14 +508,20 @@ export {
     policyChatRoomsSelector,
     reportAvatarFieldsSelector,
     reportAvatarKindSelector,
+    reportPolicyAndChatReportIDsSelector,
+    reportLastVisibleActionCreatedSelector,
     reportPolicyFieldsSelector,
+    reportTypeAndParentIDsSelector,
     roomAvatarFieldsSelector,
     createMoveExpenseReportNVPSelector,
     createOutstandingReportsForPolicySelector,
     openExpenseReportIDsSelector,
     getStableReportSelector,
     isDraftReportSelector,
+    hasDraftCommentSelector,
     reportParentChainSelector,
+    isConciergeDescendantSelector,
+    policyExpenseChatSelector,
     reportsByIDsSelector,
 };
 

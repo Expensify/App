@@ -2,16 +2,23 @@
 import {getAllReportActions, isCreatedAction} from '@libs/ReportActionsUtils';
 import {isSelfDM} from '@libs/ReportUtils';
 
-import {getAllReports} from '@userActions/IOU';
 import type {CreateTrackExpenseParams} from '@userActions/IOU/types/CreateTrackExpenseParams';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
+import type {ReceiptError} from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
 
-import type {ReceiptRetryContext} from './types';
+import type {ReceiptRetryContext, ReceiptRetryDispatchContext} from './types';
 
-import {buildRetryTransactionParams, isRetryableFlow, resolveParticipant} from './buildRetryPayload';
+import {buildRetryTransactionParams, isRetryableFlow, parseRetryParams, resolveParticipant} from './buildRetryPayload';
+
+function getRetryWhisperReportActionID(receiptError: ReceiptError): string | undefined {
+    const parsed = parseRetryParams(receiptError.retryParams);
+    if (!parsed || typeof parsed !== 'object' || !('actionableWhisperReportActionID' in parsed) || typeof parsed.actionableWhisperReportActionID !== 'string') {
+        return undefined;
+    }
+    return parsed.actionableWhisperReportActionID;
+}
 
 function canBuildTrackExpenseRetryPayload(context: ReceiptRetryContext): boolean {
     const {transaction, iouReport, receiptError, currentUserPersonalDetails} = context;
@@ -22,7 +29,7 @@ function canBuildTrackExpenseRetryPayload(context: ReceiptRetryContext): boolean
 }
 
 /** Rebuilds the `TrackExpense` call behind a failed receipt upload from the records the failure left in Onyx. */
-function buildTrackExpenseRetryPayload(context: ReceiptRetryContext, receiptFile: FileObject): CreateTrackExpenseParams | undefined {
+function buildTrackExpenseRetryPayload(context: ReceiptRetryDispatchContext, receiptFile: FileObject): CreateTrackExpenseParams | undefined {
     const {
         transaction,
         iouReport,
@@ -30,7 +37,7 @@ function buildTrackExpenseRetryPayload(context: ReceiptRetryContext, receiptFile
         transactionThreadReportID,
         policyParams,
         rules,
-        conciergeReportID,
+        conciergeChat,
         isSelfTourViewed,
         isASAPSubmitBetaEnabled,
         introSelected,
@@ -63,14 +70,16 @@ function buildTrackExpenseRetryPayload(context: ReceiptRetryContext, receiptFile
         currentReportActionID: iouActionID,
         existingTransactionThreadReportID: transactionThreadReportID,
         existingTransactionThreadCreatedReportActionID: Object.values(getAllReportActions(transactionThreadReportID)).find((action) => isCreatedAction(action))?.reportActionID,
+        existingActionableWhisperReportActionID: getRetryWhisperReportActionID(context.receiptError),
         existingTransaction: transaction,
         isASAPSubmitBetaEnabled,
         currentUser: {
             accountID: currentUser.accountID,
             email: currentUser.login ?? '',
         },
+        currentUserPersonalDetails: currentUser,
         introSelected,
-        conciergeChat: conciergeReportID ? getAllReports()?.[`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`] : undefined,
+        conciergeChat,
         quickAction: undefined,
         recentWaypoints: [],
         isSelfTourViewed,

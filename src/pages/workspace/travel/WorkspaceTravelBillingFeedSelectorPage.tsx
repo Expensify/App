@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Icon from '@components/Icon';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -105,8 +105,8 @@ function WorkspaceTravelBillingFeedSelectorPage({route}: WorkspaceTravelBillingF
                 shouldEnableMaxHeight
                 enableEdgeToEdgeBottomSafeAreaPadding
             >
-                <HeaderWithBackButton
-                    title={translate('workspace.moreFeatures.travel.travelInvoicing.travelInvoicingSection.title')}
+                <HeaderWithBackButtonAndTitle
+                    title={translate('workspace.moreFeatures.travel.travelBilling.travelBillingSection.title')}
                     onBackButtonPress={goBack}
                 />
                 <SelectionList
@@ -115,12 +115,13 @@ function WorkspaceTravelBillingFeedSelectorPage({route}: WorkspaceTravelBillingF
                     data={allFeeds.map(toListItem)}
                     customListHeaderContent={
                         <Text style={[styles.ph5, styles.mb3, styles.mt1, styles.textNormal]}>
-                            {translate('workspace.moreFeatures.travel.travelInvoicing.travelInvoicingSection.feedSelectorIntro')}
+                            {translate('workspace.moreFeatures.travel.travelBilling.travelBillingSection.feedSelectorIntro')}
                         </Text>
                     }
                     listFooterContent={
                         <MenuItemAction
-                            title={translate('workspace.moreFeatures.travel.travelInvoicing.travelInvoicingSection.setUpNewFeed')}
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.TRAVEL.BILLING_SET_UP_NEW_FEED}
+                            title={translate('workspace.moreFeatures.travel.travelBilling.travelBillingSection.setUpNewFeed')}
                             icon={expensifyIcons.Plus}
                             onPress={startTravelBillingSetup}
                         />

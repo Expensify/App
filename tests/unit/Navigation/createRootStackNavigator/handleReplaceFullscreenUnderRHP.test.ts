@@ -1,11 +1,14 @@
 import getPlatform from '@libs/getPlatform';
 import {
     clearPreInsertedOriginalTabRoute,
+    consumePreMountReplaceOutcome,
     removeStalePreMountsFromResetAction,
     handleRemoveFullscreenUnderRHP,
     handleReplaceFullscreenUnderRHP,
 } from '@libs/Navigation/AppNavigator/createRootStackNavigator/GetStateForActionHandlers';
 import type {RemoveFullscreenUnderRHPActionType, ReplaceFullscreenUnderRHPActionType} from '@libs/Navigation/AppNavigator/createRootStackNavigator/types';
+import {buildWideTabPreMount} from '@libs/Navigation/helpers/wideTabPreMount';
+import type {TabStateWithPreloads} from '@libs/Navigation/helpers/wideTabPreMount';
 import {markWideTabPreMountRouteKeyRevealed, setLiveWideTabPreMountRouteKey} from '@libs/Navigation/helpers/wideTabPreMountRouteKey';
 import type {NavigationPartialRoute, NavigationStateRoute, ReportsSplitNavigatorParamList} from '@libs/Navigation/types';
 
@@ -338,7 +341,7 @@ describe('handleReplaceFullscreenUnderRHP — focused Reports stack preservation
         expect(getReportIDs(result)).toEqual([undefined, 'B']);
     });
 
-    it('drops the focused tab route key on wide layout when no pre-mount is revealed', () => {
+    it('keeps the focused tab route key on wide layout when no pre-mount is revealed', () => {
         // Given a wide layout with the Reports tab focused on report A and no wide pre-mount
         mockGetPlatform.mockReturnValue(CONST.PLATFORM.WEB);
         mockGetIsNarrowLayout.mockReturnValue(false);
@@ -352,8 +355,9 @@ describe('handleReplaceFullscreenUnderRHP — focused Reports stack preservation
             stackRouter,
         );
 
-        // Then the Reports split route is keyless and remounts, so reveals that do not use a pre-mount behave as before
-        expect(getReportsSplitRouteKey(result)).toBeUndefined();
+        // Then the Reports split route keeps its key, because wide has no push animation to flash and a remount would
+        // re-render the whole tab, while the destination is still report B
+        expect(getReportsSplitRouteKey(result)).toBe('reports-split-key');
         expect(getReportIDs(result)).toEqual([undefined, 'B']);
     });
 
@@ -396,6 +400,9 @@ describe('handleReplaceFullscreenUnderRHP — focused Reports stack preservation
         expect(getReportIDs(result)).toEqual([undefined, 'B']);
         expect(getReportsSplitState(result)?.routes.map((route) => route.key)).toEqual(['inbox-key', 'Report-wide-pre-mount-1']);
         expect(getReportsSplitRouteKey(result)).toBe('reports-split-key');
+
+        // And the outcome says the pre-mounted screen was shown, so the reveal can end the live pre-mount
+        expect(consumePreMountReplaceOutcome()).toEqual({routeKey: 'Report-wide-pre-mount-1', isRevealed: true});
     });
 
     it('reveals the wide pre-mount in the mounted stack state with the params of the built destination', () => {
@@ -425,6 +432,32 @@ describe('handleReplaceFullscreenUnderRHP — focused Reports stack preservation
         expect(getReportsSplitState(result)?.routes.at(-1)?.params).toEqual({reportID: 'B'});
     });
 
+    it('keeps the mounted route object of the wide pre-mount when the reveal asks for the same params', () => {
+        // Given a wide layout with a mounted Reports stack where report B was pre-mounted with the params the reveal asks for
+        mockGetPlatform.mockReturnValue(CONST.PLATFORM.WEB);
+        mockStubbedParsedState = makeReportsParsedState('B');
+        const state = makeExistingReportsState(
+            [
+                makeRoute(SCREENS.INBOX, undefined, undefined, 'inbox-key'),
+                makeRoute(SCREENS.REPORT, {reportID: 'B'}, undefined, 'Report-wide-pre-mount-5'),
+                makeRoute(SCREENS.REPORT, {reportID: 'A'}, undefined, 'report-a-key'),
+            ],
+            2,
+        );
+        const reportsSplitState = getReportsSplitState(state);
+        if (reportsSplitState) {
+            Object.assign(reportsSplitState, {stale: false, key: 'reports-split-state-key'});
+        }
+        const preMountedRoute = reportsSplitState?.routes.at(1);
+        const action: ReplaceFullscreenUnderRHPActionType = {...makeReportsAction('B'), payload: {...makeReportsAction('B').payload, preMountedRouteKey: 'Report-wide-pre-mount-5'}};
+
+        // When report B is revealed under the RHP
+        const result = handleReplaceFullscreenUnderRHP(state, action, CONFIG_OPTIONS, stackRouter);
+
+        // Then the revealed route is the same object, because a new route object would re-render the revealed screen
+        expect(getReportsSplitState(result)?.routes.at(-1)).toBe(preMountedRoute);
+    });
+
     it('rebuilds the route snapshot history of the mounted stack from the revealed routes', () => {
         // Given a wide layout with a mounted stack whose route snapshot history still holds report A and an older params snapshot
         mockGetPlatform.mockReturnValue(CONST.PLATFORM.WEB);
@@ -432,7 +465,7 @@ describe('handleReplaceFullscreenUnderRHP — focused Reports stack preservation
         const state = makeExistingReportsState(
             [
                 makeRoute(SCREENS.INBOX, undefined, undefined, 'inbox-key'),
-                makeRoute(SCREENS.REPORT, {reportID: 'B', reportActionID: 'old-action'}, undefined, 'Report-wide-pre-mount-7'),
+                makeRoute(SCREENS.REPORT, {reportID: 'B', reportActionID: 'old-action'}, undefined, 'Report-wide-pre-mount-8'),
                 makeRoute(SCREENS.REPORT, {reportID: 'A'}, undefined, 'report-a-key'),
             ],
             2,
@@ -444,19 +477,47 @@ describe('handleReplaceFullscreenUnderRHP — focused Reports stack preservation
                 key: 'reports-split-state-key',
                 history: [
                     {key: 'inbox-key', name: SCREENS.INBOX},
-                    {key: 'Report-wide-pre-mount-7', name: SCREENS.REPORT, params: {reportID: 'B', reportActionID: 'old-action'}},
+                    {key: 'Report-wide-pre-mount-8', name: SCREENS.REPORT, params: {reportID: 'B', reportActionID: 'old-action'}},
                     {key: 'report-a-key', name: SCREENS.REPORT, params: {reportID: 'A'}},
                 ],
             });
         }
-        const action: ReplaceFullscreenUnderRHPActionType = {...makeReportsAction('B'), payload: {...makeReportsAction('B').payload, preMountedRouteKey: 'Report-wide-pre-mount-7'}};
+        const action: ReplaceFullscreenUnderRHPActionType = {...makeReportsAction('B'), payload: {...makeReportsAction('B').payload, preMountedRouteKey: 'Report-wide-pre-mount-8'}};
 
         // When report B is revealed under the RHP
         const result = handleReplaceFullscreenUnderRHP(state, action, CONFIG_OPTIONS, stackRouter);
 
         // Then the history matches the revealed routes one to one, like a rehydrated stack, so back cannot land on the dropped report A
         const resultHistory: unknown[] = getReportsSplitState(result)?.history ?? [];
-        expect(resultHistory).toEqual([expect.objectContaining({key: 'inbox-key'}), expect.objectContaining({key: 'Report-wide-pre-mount-7', params: {reportID: 'B'}})]);
+        expect(resultHistory).toEqual([expect.objectContaining({key: 'inbox-key'}), expect.objectContaining({key: 'Report-wide-pre-mount-8', params: {reportID: 'B'}})]);
+    });
+
+    it.each([CONST.PLATFORM.WEB, CONST.PLATFORM.IOS])('reveals the pre-mount with the key and params it was mounted with on %s', (platform) => {
+        // Given a wide layout where report B was pre-mounted under the focused report A the way the submit flow builds it
+        mockGetPlatform.mockReturnValue(platform);
+        mockGetIsNarrowLayout.mockReturnValue(false);
+        mockStubbedParsedState = makeReportsParsedState('B');
+        const state = makeExistingReportsState([makeRoute(SCREENS.INBOX, undefined, undefined, 'inbox-key'), makeRoute(SCREENS.REPORT, {reportID: 'A'}, undefined, 'report-a-key')], 1);
+        const tabRoute = state.routes.at(0);
+        const reportsSplitState = getReportsSplitState(state);
+        if (!tabRoute?.state || !reportsSplitState) {
+            throw new Error('Expected the Reports tab to have a stack');
+        }
+        Object.assign(reportsSplitState, {stale: false, key: 'reports-split-state-key', routeNames: [SCREENS.INBOX, SCREENS.REPORT]});
+        const target = createMock<NavigationPartialRoute>({name: NAVIGATORS.REPORTS_SPLIT_NAVIGATOR, state: {index: 0, routes: [{name: SCREENS.REPORT, params: {reportID: 'B'}}]}});
+        const preMount = buildWideTabPreMount(createMock<TabStateWithPreloads>({...tabRoute.state, key: 'tab-state', stale: false}), target, 'Report-wide-pre-mount-7');
+        const preMountedRoute = preMount?.tabState.routes.at(0)?.state?.routes.find((route) => route.key === 'Report-wide-pre-mount-7');
+        Object.assign(tabRoute, {state: preMount?.tabState});
+        const action: ReplaceFullscreenUnderRHPActionType = {...makeReportsAction('B'), payload: {...makeReportsAction('B').payload, preMountedRouteKey: 'Report-wide-pre-mount-7'}};
+
+        // When report B is revealed under the RHP
+        const result = handleReplaceFullscreenUnderRHP(state, action, CONFIG_OPTIONS, stackRouter);
+        const destination = getReportsSplitState(result)?.routes.at(-1);
+
+        // Then the destination has the same key and params, which ReportFetchHandler needs to skip the reveal fetch and keep the unread marker
+        expect(preMountedRoute).toBeDefined();
+        expect(destination?.key).toBe(preMountedRoute?.key);
+        expect(destination?.params).toEqual(preMountedRoute?.params);
     });
 
     it('drops the pre-mount kept in the preserved native history, so the revealed destination is its only copy', () => {
@@ -482,6 +543,30 @@ describe('handleReplaceFullscreenUnderRHP — focused Reports stack preservation
         expect(getReportsSplitState(result)?.routes.map((route) => route.key)).toEqual(['inbox-key', undefined, 'Report-wide-pre-mount-6']);
     });
 
+    it('takes an unrevealed pre-mount out of the preserved native history', () => {
+        // Given a wide native layout with a pre-mount under the focused report A that does not match the revealed destination
+        mockGetPlatform.mockReturnValue(CONST.PLATFORM.IOS);
+        mockGetIsNarrowLayout.mockReturnValue(false);
+        mockStubbedParsedState = makeReportsParsedState('B');
+        const state = makeExistingReportsState(
+            [
+                makeRoute(SCREENS.INBOX, undefined, undefined, 'inbox-key'),
+                makeRoute(SCREENS.INBOX, undefined, undefined, 'Report-wide-pre-mount-7'),
+                makeRoute(SCREENS.REPORT, {reportID: 'A'}, undefined, 'report-a-key'),
+            ],
+            2,
+        );
+        const action: ReplaceFullscreenUnderRHPActionType = {...makeReportsAction('B'), payload: {...makeReportsAction('B').payload, preMountedRouteKey: 'Report-wide-pre-mount-7'}};
+
+        // When report B is revealed under the RHP, which on native keeps the history through the focused report A
+        const result = handleReplaceFullscreenUnderRHP(state, action, CONFIG_OPTIONS, stackRouter);
+
+        // Then the pre-mount is gone, since the reveal forgets it and it would otherwise stay hidden in the stack
+        expect(getReportsSplitState(result)?.routes.map((route) => route.key)).not.toContain('Report-wide-pre-mount-7');
+        expect(getReportIDs(result)).toEqual([undefined, 'A', 'B']);
+        expect(consumePreMountReplaceOutcome()).toEqual({routeKey: 'Report-wide-pre-mount-7', isRevealed: false});
+    });
+
     it('reveals a report pre-mounted in a covered tab and stops keeping that tab preloaded', () => {
         // Given the Search tab focused and report B pre-mounted on top of the covered Reports tab, which is marked preloaded
         mockGetPlatform.mockReturnValue(CONST.PLATFORM.WEB);
@@ -504,6 +589,27 @@ describe('handleReplaceFullscreenUnderRHP — focused Reports stack preservation
         // Then the Reports tab is focused on the mounted report, and it may freeze again once the user leaves it
         expect(resultTabState?.index).toBe(0);
         expect(getReportsSplitState(result)?.routes.at(-1)?.key).toBe('Report-wide-pre-mount-2');
+        expect(resultTabState?.preloadedRouteKeys).toEqual([]);
+    });
+
+    it('stops keeping the Reports tab preloaded when a wide reveal without a pre-mount focuses it', () => {
+        // Given the Search tab focused and the Reports tab marked preloaded by the idle tab preload, with nothing pre-mounted
+        mockGetPlatform.mockReturnValue(CONST.PLATFORM.WEB);
+        mockGetIsNarrowLayout.mockReturnValue(false);
+        mockStubbedParsedState = makeReportsParsedState('B');
+        const existing = makeExistingReportsState([makeRoute(SCREENS.INBOX, undefined, undefined, 'inbox-key')], 0, false);
+        const tabNavigatorState = existing.routes.at(0)?.state;
+        if (tabNavigatorState) {
+            Object.assign(tabNavigatorState, {preloadedRouteKeys: ['reports-split-key']});
+        }
+
+        // When report B is revealed under the RHP, e.g. after a submit made before any pre-mount ran
+        const result = handleReplaceFullscreenUnderRHP(existing, makeReportsAction('B'), CONFIG_OPTIONS, stackRouter);
+        const resultTabState: {index?: number; preloadedRouteKeys?: string[]} | undefined = result?.routes.at(0)?.state;
+
+        // Then the focused Reports tab is no longer preloaded, so report B is marked read and fetched like an opened report
+        expect(resultTabState?.index).toBe(0);
+        expect(getReportIDs(result)).toEqual([undefined, 'B']);
         expect(resultTabState?.preloadedRouteKeys).toEqual([]);
     });
 
@@ -578,6 +684,9 @@ describe('handleReplaceFullscreenUnderRHP — focused Reports stack preservation
         expect(getReportsSplitRouteKey(result)).toBe('reports-split-key');
         expect(getReportIDs(result)).toEqual([undefined, 'B']);
         expect(getReportsSplitState(result)?.routes.at(-1)?.key).toBeUndefined();
+
+        // And the outcome says the pre-mount was not shown, so it is not marked revealed
+        expect(consumePreMountReplaceOutcome()).toEqual({routeKey: 'Report-wide-pre-mount-gone', isRevealed: false});
     });
 
     it('stops keeping the destination tab preloaded when the pre-mount is gone before a cross-tab reveal', () => {
@@ -619,6 +728,140 @@ describe('handleReplaceFullscreenUnderRHP — focused Reports stack preservation
         expect(getReportIDs(restoredState)).toEqual([undefined, 'A']);
         expect(routes?.at(0)?.key).toBe('inbox-key');
         expect(routes?.at(1)?.key).toBe('report-a-key');
+    });
+
+    it('restores the original tab into its own slot when another tab and RHP were pushed above it', () => {
+        // Given report B was pre-inserted under the RHP, and the RHP then opened a second fullscreen tab with its own RHP on top
+        mockStubbedParsedState = makeReportsParsedState('B');
+        const originalState = makeExistingReportsState(
+            [makeRoute(SCREENS.INBOX, undefined, undefined, 'inbox-key'), makeRoute(SCREENS.REPORT, {reportID: 'A'}, undefined, 'report-a-key')],
+            1,
+        );
+        const preInsertedState = handleReplaceFullscreenUnderRHP(originalState, makeReportsAction('B'), CONFIG_OPTIONS, stackRouter);
+        if (!preInsertedState) {
+            throw new Error('Expected the report pre-insert to return a navigation state');
+        }
+        const secondTabRoute = makeRoute(
+            NAVIGATORS.TAB_NAVIGATOR,
+            undefined,
+            {index: 0, routes: [makeRoute(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR, undefined, undefined, 'second-search-key')]},
+            'second-tab-key',
+        );
+        const secondRHPRoute = makeRoute(NAVIGATORS.RIGHT_MODAL_NAVIGATOR, undefined, undefined, 'second-rhp-key');
+        const stackedRoutes = [...preInsertedState.routes, secondTabRoute, secondRHPRoute];
+        const stackedState = {...preInsertedState, routes: stackedRoutes, index: stackedRoutes.length - 1};
+
+        // When the first pre-insert is cancelled while the second RHP is on top
+        const restoredState = handleRemoveFullscreenUnderRHP(stackedState, makeRemoveAction(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR), CONFIG_OPTIONS, stackRouter);
+
+        // Then the saved tab goes back to its own slot and the second tab is untouched, so no two root routes share a key
+        expect(restoredState?.routes.map((route) => route.key)).toEqual(['tab-nav-key', 'rhp-key', 'second-tab-key', 'second-rhp-key']);
+        const firstTabReports = restoredState?.routes.at(0)?.state?.routes.find((route) => route.name === NAVIGATORS.REPORTS_SPLIT_NAVIGATOR)?.state;
+        expect(firstTabReports?.routes.at(1)?.key).toBe('report-a-key');
+        expect(restoredState?.routes.at(2)).toBe(secondTabRoute);
+    });
+});
+
+describe('handleReplaceFullscreenUnderRHP — Spend screens kept under a submit destination', () => {
+    function makeExistingSpendState(focusedTabIndex = 0): StackNavigationState<ParamListBase> {
+        const searchNavRoute = {
+            key: 'search-nav-key',
+            name: NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR,
+            state: {
+                index: 1,
+                routes: [
+                    makeRoute(SCREENS.SEARCH.ROOT, {q: 'type:expense'}, undefined, 'search-expenses-key'),
+                    makeRoute(SCREENS.SEARCH.ROOT, {q: 'type:expense-report'}, undefined, 'search-reports-key'),
+                    makeRoute(SCREENS.SEARCH.ROOT, {q: 'type:expense'}, undefined, 'Search_Root-wide-pre-mount-1'),
+                ],
+            },
+        };
+        const homeRoute = {key: 'home-key', name: SCREENS.HOME};
+        const tabNavRoute = makeRoute(NAVIGATORS.TAB_NAVIGATOR, undefined, {index: focusedTabIndex, routes: [homeRoute, searchNavRoute]}, 'tab-nav-key');
+        return makeStackState([tabNavRoute, makeRHPRoute()]);
+    }
+
+    function getSpendRouteKeys(result: StackNavigationState<ParamListBase> | null) {
+        const tabState = result?.routes.at(0)?.state;
+        const searchNav = tabState?.routes.find((route) => route.name === NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
+        return searchNav?.state?.routes.map((route) => route.key);
+    }
+
+    beforeEach(() => {
+        mockStubbedParsedState = {
+            routes: [
+                {
+                    name: NAVIGATORS.TAB_NAVIGATOR,
+                    state: {index: 0, routes: [{name: NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR, state: {index: 0, routes: [{name: SCREENS.SEARCH.ROOT, params: {q: 'type:expense'}}]}}]},
+                },
+            ],
+        };
+    });
+
+    const action: ReplaceFullscreenUnderRHPActionType = {
+        type: CONST.NAVIGATION.ACTION_TYPE.REPLACE_FULLSCREEN_UNDER_RHP,
+        payload: {route: ROUTES.SEARCH_ROOT.getRoute({query: 'type:expense'})},
+    };
+
+    it('keeps the Spend screens the user visited under the destination on wide web', () => {
+        // Given wide web, with Spend Expenses and then Spend Reports visited before going back Home to submit
+        mockGetPlatform.mockReturnValue(CONST.PLATFORM.WEB);
+        mockGetIsNarrowLayout.mockReturnValue(false);
+
+        // When the submit puts Spend Expenses under the RHP, while the hidden pre-mount is still the live one
+        setLiveWideTabPreMountRouteKey('Search_Root-wide-pre-mount-1');
+        const result = handleReplaceFullscreenUnderRHP(makeExistingSpendState(), action, CONFIG_OPTIONS, stackRouter);
+        setLiveWideTabPreMountRouteKey(undefined);
+
+        // Then the visited screens stay below it, because their browser history entries need routes to go Back to, while
+        // the hidden pre-mount is not kept as a second copy
+        const keys = getSpendRouteKeys(result);
+        expect(keys?.slice(0, 2)).toEqual(['search-expenses-key', 'search-reports-key']);
+        expect(keys).toHaveLength(3);
+        expect(keys).not.toContain('Search_Root-wide-pre-mount-1');
+    });
+
+    it('keeps a Spend screen revealed by an earlier submit, which keeps its pre-mount key after the reveal', () => {
+        // Given wide web, where the Expenses screen under Reports was revealed by an earlier submit and is no longer the live pre-mount
+        mockGetPlatform.mockReturnValue(CONST.PLATFORM.WEB);
+        mockGetIsNarrowLayout.mockReturnValue(false);
+
+        markWideTabPreMountRouteKeyRevealed('Search_Root-wide-pre-mount-1');
+
+        // When the next submit puts Spend Expenses under the RHP, and browser Back later restores that state with a RESET
+        const result = handleReplaceFullscreenUnderRHP(makeExistingSpendState(), action, CONFIG_OPTIONS, stackRouter);
+        const restoredAction = removeStalePreMountsFromResetAction(CommonActions.reset(result ?? undefined));
+
+        // Then that earlier screen stays in both, since browser Back still has an entry for it
+        expect(getSpendRouteKeys(result)?.slice(0, 3)).toEqual(['search-expenses-key', 'search-reports-key', 'Search_Root-wide-pre-mount-1']);
+        const revealedSearchScreen = expect.objectContaining({key: 'Search_Root-wide-pre-mount-1'});
+        const spendNavigator = expect.objectContaining({state: expect.objectContaining({routes: expect.arrayContaining([revealedSearchScreen])})});
+        const tabNavigator = expect.objectContaining({state: expect.objectContaining({routes: expect.arrayContaining([spendNavigator])})});
+        expect(restoredAction).toMatchObject({payload: {routes: expect.arrayContaining([tabNavigator])}});
+    });
+
+    it('replaces the Spend screens when the submit starts on Spend itself, so repeated submits do not grow the stack', () => {
+        // Given wide web with Spend focused, where the submit lands on the tab it started from
+        mockGetPlatform.mockReturnValue(CONST.PLATFORM.WEB);
+        mockGetIsNarrowLayout.mockReturnValue(false);
+
+        // When the submit puts Spend Expenses under the RHP
+        const result = handleReplaceFullscreenUnderRHP(makeExistingSpendState(1), action, CONFIG_OPTIONS, stackRouter);
+
+        // Then only the destination is left, since stacking it on the same Expenses page would add a copy on every submit
+        expect(getSpendRouteKeys(result)).toHaveLength(1);
+    });
+
+    it('replaces the Spend screens on narrow layout, where the browser history does not keep them', () => {
+        // Given narrow web with the same visited Spend screens
+        mockGetPlatform.mockReturnValue(CONST.PLATFORM.WEB);
+        mockGetIsNarrowLayout.mockReturnValue(true);
+
+        // When the submit puts Spend Expenses under the RHP
+        const result = handleReplaceFullscreenUnderRHP(makeExistingSpendState(), action, CONFIG_OPTIONS, stackRouter);
+
+        // Then only the destination is left, because keeping the visited screens is limited to wide web
+        expect(getSpendRouteKeys(result)).toHaveLength(1);
     });
 });
 
@@ -859,6 +1102,70 @@ describe('removeStalePreMountsFromResetAction', () => {
 
         // When the root router sanitizes the RESET
         // Then the route survives, or the restored page would lose the report it shows
+        expect(removeStalePreMountsFromResetAction(action)).toBe(action);
+    });
+
+    it('drops a revealed pre-mount from a history entry saved before the reveal, where it is still under its covering report', () => {
+        // Given a pre-mount of report B mounted under report A and revealed, and browser history returning to an entry saved before that
+        const revealedKey = 'Report-wide-pre-mount-4';
+        markWideTabPreMountRouteKeyRevealed(revealedKey, 'a-key');
+        const action = makeResetWithReportsStack(
+            [
+                makeRoute(SCREENS.INBOX, undefined, undefined, 'inbox-key'),
+                makeRoute(SCREENS.REPORT, {reportID: 'B'}, undefined, revealedKey),
+                makeRoute(SCREENS.REPORT, {reportID: 'A'}, undefined, 'a-key'),
+            ],
+            2,
+        );
+
+        // When the root router sanitizes the RESET
+        const reportsStack = getResetReportsStack(removeStalePreMountsFromResetAction(action));
+
+        // Then report B is gone and report A stays focused, so in-app back from A does not open a report the user never opened there
+        expect(reportsStack?.routes.map((route) => route.key)).toEqual(['inbox-key', 'a-key']);
+        expect(reportsStack?.index).toBe(1);
+    });
+
+    it('drops a cross-tab revealed pre-mount from a history entry saved before the reveal, where its RHP is still open', () => {
+        // Given report B pre-mounted on top of a covered Reports tab behind the RHP and revealed, so no screen was above it
+        const revealedKey = 'Report-wide-pre-mount-8';
+        markWideTabPreMountRouteKeyRevealed(revealedKey, undefined, 'rhp-key');
+        const action = makeResetWithReportsStack([makeRoute(SCREENS.INBOX, undefined, undefined, 'inbox-key'), makeRoute(SCREENS.REPORT, {reportID: 'B'}, undefined, revealedKey)], 1);
+
+        // When browser back resets to an entry saved before the reveal, which still holds that RHP
+        const reportsStack = getResetReportsStack(removeStalePreMountsFromResetAction(action));
+
+        // Then report B is gone, so selecting the Reports tab later does not show a screen that entry never had
+        expect(reportsStack?.routes.map((route) => route.key)).toEqual(['inbox-key']);
+        expect(reportsStack?.index).toBe(0);
+    });
+
+    it('keeps a cross-tab revealed pre-mount once the RHP it was mounted behind is gone', () => {
+        // Given report B revealed from behind an RHP that was closed by the reveal, and a later entry with another RHP open
+        const revealedKey = 'Report-wide-pre-mount-9';
+        markWideTabPreMountRouteKeyRevealed(revealedKey, undefined, 'closed-rhp-key');
+        const action = makeResetWithReportsStack([makeRoute(SCREENS.INBOX, undefined, undefined, 'inbox-key'), makeRoute(SCREENS.REPORT, {reportID: 'B'}, undefined, revealedKey)], 1);
+
+        // When the root router sanitizes the RESET
+        // Then nothing changes, because report B is a regular screen after the reveal
+        expect(removeStalePreMountsFromResetAction(action)).toBe(action);
+    });
+
+    it('keeps a revealed pre-mount that another report was opened on top of after the reveal', () => {
+        // Given a pre-mount of report B mounted under report A and revealed, and report C opened on top of B afterwards
+        const revealedKey = 'Report-wide-pre-mount-5';
+        markWideTabPreMountRouteKeyRevealed(revealedKey, 'a-key');
+        const action = makeResetWithReportsStack(
+            [
+                makeRoute(SCREENS.INBOX, undefined, undefined, 'inbox-key'),
+                makeRoute(SCREENS.REPORT, {reportID: 'B'}, undefined, revealedKey),
+                makeRoute(SCREENS.REPORT, {reportID: 'C'}, undefined, 'c-key'),
+            ],
+            2,
+        );
+
+        // When the root router sanitizes the RESET
+        // Then nothing changes, because only report A right above B means the entry is from before the reveal
         expect(removeStalePreMountsFromResetAction(action)).toBe(action);
     });
 });

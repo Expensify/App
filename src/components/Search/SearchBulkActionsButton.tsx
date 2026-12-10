@@ -1,9 +1,6 @@
 import BulkActionBar from '@components/BulkActionBar';
 import ButtonWithDropdownMenu from '@components/ButtonWithDropdownMenu';
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
-import ExpensifyCardStatementPDFDownloadModal from '@components/ExpensifyCardStatementPDFDownloadModal';
-import HoldOrRejectEducationalModal from '@components/HoldOrRejectEducationalModal';
-import HoldSubmitterEducationalModal from '@components/HoldSubmitterEducationalModal';
 import KYCWall from '@components/KYCWall';
 import {KYCWallContext} from '@components/KYCWall/KYCWallContext';
 import type {ContinueActionParams} from '@components/KYCWall/types';
@@ -32,14 +29,16 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import {getEmptyObject} from '@src/types/utils/EmptyObject';
 
-import React, {useContext, useMemo, useRef} from 'react';
+import React, {useContext, useRef} from 'react';
 import {View} from 'react-native';
 
 import type {BulkPaySelectionData, SearchQueryJSON, SelectedTransactions} from './types';
 
 import BulkDuplicateHandler from './BulkDuplicateHandler';
 import BulkDuplicateReportHandler from './BulkDuplicateReportHandler';
+import useSharedGroupUnion, {SHARED_GROUP_UNION_STATUS} from './hooks/useSharedGroupUnion';
 import {useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from './SearchContext';
+import {getRowsCheckedInExcludedGroups, mergeRowsIntoPartlyLoadedGroups} from './selectionBuilders';
 
 type SearchBulkActionsButtonProps = {
     queryJSON: SearchQueryJSON;
@@ -62,7 +61,7 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
     const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     // Sends an unvalidated user to the verify-account (security code) screen and resumes the stored bulk pay once they validate.
-    const {isUserValidated, verifyAccountAndResume} = useVerifyAccountAndResume((retry) => retry?.());
+    const {isUserValidated, verifyAccountAndResume} = useVerifyAccountAndResume((retry?: () => void) => retry?.());
     const activeAdminPolicies = useSortedActiveAdminPolicies();
     const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
@@ -76,16 +75,9 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
         selectedTransactionReportIDs,
         selectedReportIDs,
         businessBankAccountOptions,
+        isBankPayBlockedForSelection,
         confirmPayment,
-        isHoldEducationalModalVisible,
-        areAllTransactionsFromDMReports,
-        rejectModalAction,
-        isExpensifyCardStatementPDFModalVisible,
-        setIsExpensifyCardStatementPDFModalVisible,
-        expensifyCardStatementPDFParams,
-        handleExpensifyCardStatementPDFModalHide,
-        dismissModalAndUpdateUseHold,
-        dismissRejectModalBasedOnAction,
+        showOfflineModal,
         isDuplicateOptionVisible,
         setDuplicateHandler,
         isDuplicateReportOptionVisible,
@@ -111,32 +103,41 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
     const isExpenseReportType = queryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
 
     const popoverUseScrollView = shouldPopoverUseScrollView(dropdownButtonsOptions);
-    const {selectedItemsCount, excludedItemsCount} = useMemo(() => {
-        const getItemsCount = (transactionsToCount: typeof selectedTransactions, cashBackCount: number) => {
-            if (isExpenseReportType) {
-                const reportIDs = new Set(
-                    Object.values(transactionsToCount)
-                        .map((transaction) => transaction?.reportID)
-                        .filter((reportID): reportID is string => !!reportID),
-                );
-                return reportIDs.size;
+    const getItemsCount = (transactionsToCount: typeof selectedTransactions, cashBackCount: number) => {
+        if (isExpenseReportType) {
+            const reportIDs = new Set(
+                Object.values(transactionsToCount)
+                    .map((transaction) => transaction?.reportID)
+                    .filter((reportID): reportID is string => !!reportID),
+            );
+            return reportIDs.size;
+        }
+        return Object.keys(transactionsToCount).reduce((count, key) => {
+            if (key.startsWith(CONST.SEARCH.GROUP_PREFIX)) {
+                const group = searchData?.[key as keyof typeof searchData] as
+                    | {
+                          count?: number;
+                          isCashBack?: boolean;
+                      }
+                    | undefined;
+                return count + (group?.isCashBack ? cashBackCount : (group?.count ?? 0));
             }
-
-            return Object.keys(transactionsToCount).reduce((count, key) => {
-                if (key.startsWith(CONST.SEARCH.GROUP_PREFIX)) {
-                    const group = searchData?.[key as keyof typeof searchData] as {count?: number; isCashBack?: boolean} | undefined;
-                    return count + (group?.isCashBack ? cashBackCount : (group?.count ?? 0));
-                }
-                return count + 1;
-            }, 0);
-        };
-
-        return {
-            selectedItemsCount: getItemsCount(selectedTransactions, 1),
-            // Excluded items come off the server count, which only sums expenses, so a cash back row takes nothing off.
-            excludedItemsCount: getItemsCount(excludedTransactions, 0),
-        };
-    }, [excludedTransactions, selectedTransactions, isExpenseReportType, searchData]);
+            return count + 1;
+        }, 0);
+    };
+    // Groups that share an expense add up to more expenses than they hold, so their count is the server's answer for the groups' union, which the footer asks for.
+    const {sharedGroupUnion, answer: sharedGroupAnswer, status: sharedGroupUnionStatus} = useSharedGroupUnion();
+    // With no answer coming, the bar says how many groups are selected rather than a count it can't know.
+    const shouldShowSelectedGroupCount = sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.UNAVAILABLE;
+    const isSharedGroupCountLoading = sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.LOADING;
+    const {selectedItemsCount, excludedItemsCount} = {
+        selectedItemsCount:
+            sharedGroupUnion && sharedGroupAnswer
+                ? sharedGroupAnswer.count + sharedGroupUnion.looseEntries.length
+                : getItemsCount(mergeRowsIntoPartlyLoadedGroups(selectedTransactions, searchData, areAllMatchingItemsSelected), 1),
+        // Excluded items come off the server count, which only sums expenses, so a cash back row takes nothing off.
+        excludedItemsCount: getItemsCount(excludedTransactions, 0) - getItemsCount(getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions), 0),
+    };
 
     const payBulkSelectedItem = (subItem: PopoverMenuItem, triggerKYCFlow: (kycParams: ContinueActionParams) => void) =>
         handleBulkPayItemSelected({
@@ -160,7 +161,10 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
             },
             currentUserAccountID: currentUserPersonalDetails.accountID,
             isOffline,
+            showOfflineModal,
+            areAllMatchingItemsSelected: !!areAllMatchingItemsSelected,
             verifyAccountAndResume,
+            isBankPayBlockedForSelection,
         });
 
     const allMatchingItemsCount = currentSearchResults?.search?.count;
@@ -173,10 +177,10 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
     // The server count is the only source for how many items "select all" covers, so keep the button loading until it
     // arrives. Offline or on error it never will, so fall back to the count of the items we do have selected.
     const isAllMatchingItemsCountLoading = areAllMatchingItemsSelected && typeof relevantAllMatchingCount !== 'number' && !isOffline && !hasSearchErrors;
+    // Show the matching-report total minus excluded reports once it lands. Before then, or while offline, fall back
+    // to the loaded-page selected report count.
     let selectedAllMatchingItemsCount: number;
     if (isExpenseReportType) {
-        // Show the matching-report total minus excluded reports once it lands. Before then, or while offline, fall back
-        // to the loaded-page selected report count.
         selectedAllMatchingItemsCount = typeof allMatchingReportsCount === 'number' ? Math.max(allMatchingReportsCount - excludedItemsCount, 0) : selectedItemsCount;
     } else if (typeof allMatchingItemsCount !== 'number') {
         selectedAllMatchingItemsCount = selectedItemsCount;
@@ -185,9 +189,13 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
     }
     const selectedBulkActionsCount = areAllMatchingItemsSelected ? selectedAllMatchingItemsCount : selectedItemsCount;
     const shouldShowAllMatchingItemsSelected = isExpenseType && areAllMatchingItemsSelected && Object.keys(excludedTransactions).length === 0;
-    const selectionButtonText = shouldShowAllMatchingItemsSelected
-        ? translate('search.exportAll.allMatchingItemsSelected')
-        : translate('workspace.common.selected', {count: selectedBulkActionsCount});
+    const isSelectedCountLoading = isAllMatchingItemsCountLoading || isSharedGroupCountLoading;
+    let selectionButtonText = translate('workspace.common.selected', {count: selectedBulkActionsCount});
+    if (shouldShowAllMatchingItemsSelected) {
+        selectionButtonText = translate('search.exportAll.allMatchingItemsSelected');
+    } else if (shouldShowSelectedGroupCount) {
+        selectionButtonText = translate('search.groupsSelected', {count: sharedGroupUnion?.groupCount ?? 0});
+    }
 
     return (
         <>
@@ -232,7 +240,7 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
                                 options={dropdownButtonsOptions}
                                 menuHeaderText={bulkActionsMenuHeaderText}
                                 customText={selectionButtonText}
-                                isLoading={isAllMatchingItemsCountLoading}
+                                isLoading={isSelectedCountLoading}
                                 shouldAlwaysShowDropdownMenu
                                 isDisabled={dropdownButtonsOptions.length === 0}
                                 onPress={() => null}
@@ -252,8 +260,8 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
                     ) : (
                         <BulkActionBar
                             selectedCount={selectedBulkActionsCount}
-                            customText={shouldShowAllMatchingItemsSelected ? selectionButtonText : undefined}
-                            isSelectedCountLoading={isAllMatchingItemsCountLoading}
+                            customText={shouldShowAllMatchingItemsSelected || shouldShowSelectedGroupCount ? selectionButtonText : undefined}
+                            isSelectedCountLoading={isSelectedCountLoading}
                             options={headerButtonsOptions}
                             // No argument: the boolean flag only clears the report view's `selectedTransactionIDs`.
                             onClearSelection={() => clearSelectedTransactions()}
@@ -263,27 +271,6 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
                     )
                 }
             </KYCWall>
-            {!!expensifyCardStatementPDFParams && (
-                <ExpensifyCardStatementPDFDownloadModal
-                    statementParams={expensifyCardStatementPDFParams}
-                    isVisible={isExpensifyCardStatementPDFModalVisible}
-                    onClose={() => setIsExpensifyCardStatementPDFModalVisible(false)}
-                    onModalHide={handleExpensifyCardStatementPDFModalHide}
-                />
-            )}
-            {!!rejectModalAction && (
-                <HoldOrRejectEducationalModal
-                    onClose={dismissRejectModalBasedOnAction}
-                    onConfirm={dismissRejectModalBasedOnAction}
-                />
-            )}
-            {!!isHoldEducationalModalVisible && (
-                <HoldSubmitterEducationalModal
-                    onClose={dismissModalAndUpdateUseHold}
-                    onConfirm={dismissModalAndUpdateUseHold}
-                    isDM={areAllTransactionsFromDMReports}
-                />
-            )}
         </>
     );
 }

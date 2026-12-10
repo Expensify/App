@@ -2,7 +2,7 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 
 import memoize, {equivalentArgsComparator} from '@libs/memoize';
-import {createOptionList, filterPersonalDetailsByLogins} from '@libs/PersonalDetailOptionsListUtils';
+import {createOptionList, filterAgentsPersonalDetailsByAccountIDs, filterPersonalDetailsByLogins} from '@libs/PersonalDetailOptionsListUtils';
 import type {OptionData, PrivateIsArchivedMap} from '@libs/PersonalDetailOptionsListUtils/types';
 import {isOneOnOneChat, isSelfDM} from '@libs/ReportUtils';
 import {registerSessionCleanupCallback} from '@libs/SessionCleanup';
@@ -10,7 +10,6 @@ import {registerSessionCleanupCallback} from '@libs/SessionCleanup';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PersonalDetailsList, Report, ReportAttributesDerivedValue, ReportNameValuePairs} from '@src/types/onyx';
 import type {ReportAttributes} from '@src/types/onyx/DerivedValues';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -23,6 +22,10 @@ type UseFilteredOptionsConfig = {
     enabled?: boolean;
     /** When set, only the personal details whose login is in this set are turned into options */
     includeLoginsOnly?: Set<string>;
+    /**
+     * When set, only the agents in this set are turned into options.
+     */
+    agentsWhitelist?: Set<number>;
     /* Whether to include report errors in the option data (default: false) */
     shouldStoreReportErrors?: boolean;
     /* Whether to include brick road indicator status in the option data (default: false) */
@@ -108,7 +111,7 @@ const createReportAttributesSelector =
 /**
  * Building an option per personal details entry is the expensive step of this hook and depends only on Onyx values.
  * Arguments are compared one level deep because the maps are rebuilt each render from those same unchanged values.
- * A single entry is held, so a consumer narrowing the list with `includeLoginsOnly` evicts the whole-list one.
+ * A single entry is held, so a consumer narrowing the list with `includeLoginsOnly` or `agentsWhitelist` evicts the whole-list one.
  */
 const memoizedCreateOptionList = memoize(createOptionList, {
     maxSize: 1,
@@ -128,6 +131,7 @@ type BuildOptionsDataParams = {
     accountID: number;
     allPersonalDetails: OnyxEntry<PersonalDetailsList>;
     includeLoginsOnly: Set<string> | undefined;
+    agentsWhitelist: Set<number> | undefined;
     reports: OnyxCollection<Report>;
     reportAttributes: FilteredReportAttributes | undefined;
     reportNameValuePairs: PrivateIsArchivedMap | undefined;
@@ -142,6 +146,7 @@ function buildOptionsData({
     accountID,
     allPersonalDetails,
     includeLoginsOnly,
+    agentsWhitelist,
     reports,
     reportAttributes,
     reportNameValuePairs,
@@ -150,9 +155,14 @@ function buildOptionsData({
     shouldStoreReportErrors,
     shouldShowBrickRoadIndicator,
 }: BuildOptionsDataParams) {
-    const personalDetails = includeLoginsOnly ? filterPersonalDetailsByLogins(allPersonalDetails, includeLoginsOnly) : allPersonalDetails;
+    let personalDetails = allPersonalDetails;
+    if (includeLoginsOnly) {
+        personalDetails = filterPersonalDetailsByLogins(personalDetails, includeLoginsOnly);
+    }
+    if (agentsWhitelist) {
+        personalDetails = filterAgentsPersonalDetailsByAccountIDs(personalDetails, agentsWhitelist);
+    }
     const accountIDToReportIDMap = generateAccountIDToReportIDMap(reports, accountID);
-
     return memoizedCreateOptionList(accountID, personalDetails, accountIDToReportIDMap, reports, reportAttributes, reportNameValuePairs ?? {}, formatPhoneNumber, translate, {
         shouldStoreReportErrors,
         shouldShowBrickRoadIndicator,
@@ -179,27 +189,25 @@ function buildOptionsData({
  * />
  */
 function usePersonalDetailOptions(config: UseFilteredOptionsConfig = {}): UseFilteredOptionsResult {
-    const {enabled = true, includeLoginsOnly, shouldStoreReportErrors = false, shouldShowBrickRoadIndicator = false} = config;
+    const {enabled = true, includeLoginsOnly, agentsWhitelist, shouldStoreReportErrors = false, shouldShowBrickRoadIndicator = false} = config;
 
     const reportAttributesSelector = createReportAttributesSelector(shouldStoreReportErrors, shouldShowBrickRoadIndicator);
 
     const {accountID} = useCurrentUserPersonalDetails();
     const {formatPhoneNumber, translate} = useLocalize();
-    const [reports, reportsMetadata] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: reportsSelector});
-    const [reportAttributes, reportAttributesMetadata] = useOnyx(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {selector: reportAttributesSelector});
-    const [reportNameValuePairs, reportNameValuePairsMetadata] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {selector: privateIsArchivedSelector});
+    const [reports] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: reportsSelector});
+    const [reportAttributes] = useOnyx(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {selector: reportAttributesSelector});
+    const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {selector: privateIsArchivedSelector});
     const allPersonalDetails = usePersonalDetails();
 
-    const isLoading = !enabled || isLoadingOnyxValue(reportsMetadata, reportAttributesMetadata, reportNameValuePairsMetadata);
-
-    // The whole derivation chain is skipped while loading (or disabled), so a consumer that only holds the Onyx
+    // The whole derivation chain is skipped while disabled, so a consumer that only holds the Onyx
     // subscriptions doesn't rebuild these maps on every collection update.
-    const optionsData = isLoading
-        ? undefined
-        : buildOptionsData({
+    const optionsData = enabled
+        ? buildOptionsData({
               accountID,
               allPersonalDetails,
               includeLoginsOnly,
+              agentsWhitelist,
               reports,
               reportAttributes,
               reportNameValuePairs,
@@ -207,7 +215,8 @@ function usePersonalDetailOptions(config: UseFilteredOptionsConfig = {}): UseFil
               translate,
               shouldStoreReportErrors,
               shouldShowBrickRoadIndicator,
-          });
+          })
+        : undefined;
 
     return {
         options: optionsData?.options,

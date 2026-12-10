@@ -21,6 +21,9 @@ import type * as OnyxTypes from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
+import Onyx from 'react-native-onyx';
+
+import useAlertModals from './useAlertModals';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useDecisionModal from './useDecisionModal';
 import useExportAgainModal from './useExportAgainModal';
@@ -87,6 +90,7 @@ function useExportActions({reportID, policy, onPDFModalOpen}: UseExportActionsPa
     const isExported = isExportedUtils(reportActions, moneyRequestReport);
 
     const {showDecisionModal} = useDecisionModal();
+    const {showOfflineModal, showDownloadErrorModal} = useAlertModals();
     const {triggerExportOrConfirm} = useExportAgainModal(moneyRequestReport?.reportID, moneyRequestReport?.policyID);
     const {clearSelectedTransactions} = useSearchSelectionActions();
 
@@ -106,26 +110,14 @@ function useExportActions({reportID, policy, onPDFModalOpen}: UseExportActionsPa
         'RilletSquare',
         'DualEntrySquare',
         'CampfireSquare',
+        'DigitsSquare',
+        'ZohoBooksSquare',
         'BusinessCentralSquare',
+        'OdooSquare',
+        'CountSquare',
         'GustoSquare',
         'ArrowRight',
     ]);
-
-    const showOfflineModal = () => {
-        showDecisionModal({
-            title: translate('common.youAppearToBeOffline'),
-            prompt: translate('common.offlinePrompt'),
-            secondOptionText: translate('common.buttonConfirm'),
-        });
-    };
-
-    const showDownloadErrorModal = () => {
-        showDecisionModal({
-            title: translate('common.downloadFailedTitle'),
-            prompt: translate('common.downloadFailedDescription'),
-            secondOptionText: translate('common.buttonConfirm'),
-        });
-    };
 
     const showEmptyReportDownloadErrorModal = () => {
         showDecisionModal({
@@ -231,7 +223,7 @@ function useExportActions({reportID, policy, onPDFModalOpen}: UseExportActionsPa
             displayInDefaultIconColor: true,
             value: CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.EXPORT_FILE,
-            onSelected: () => {
+            onSelected: async () => {
                 if (!connectedIntegrationFallback || !moneyRequestReport) {
                     return;
                 }
@@ -239,7 +231,11 @@ function useExportActions({reportID, policy, onPDFModalOpen}: UseExportActionsPa
                     triggerExportOrConfirm(CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED);
                     return;
                 }
-                markAsManuallyExported([moneyRequestReport.reportID ?? CONST.DEFAULT_NUMBER_ID], connectedIntegrationFallback, policy);
+                const reportIDToMark = moneyRequestReport.reportID ?? CONST.DEFAULT_NUMBER_ID;
+                // `moneyRequestReport` can come from a Search snapshot, so read the live export state the failure data restores
+                // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces the module-level Onyx.connect markAsManuallyExported used for its rollback, which always read live data
+                const liveReport = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${reportIDToMark}`);
+                markAsManuallyExported([{reportID: reportIDToMark, isExportedToIntegration: liveReport?.isExportedToIntegration}], connectedIntegrationFallback, policy);
             },
         },
     };
@@ -263,7 +259,7 @@ function useExportActions({reportID, policy, onPDFModalOpen}: UseExportActionsPa
 
     // The accounting export actions (export to integration / mark as exported) the user is allowed to perform on the report
     const secondaryExportActions: string[] = moneyRequestReport
-        ? getReportAccountingExportActions(accountID, currentUserLogin ?? '', moneyRequestReport, bankAccountList, policy ?? undefined)
+        ? getReportAccountingExportActions(accountID, currentUserLogin ?? '', moneyRequestReport, bankAccountList, policy ?? undefined, reportActions)
         : [];
 
     // Assemble the export submenu from its pre-sorted groups (accounting actions, custom templates, default templates), with a divider between each non-empty group
