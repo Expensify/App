@@ -664,8 +664,9 @@ function mergeRowsIntoPartlyLoadedGroups(
             partlyLoadedGroups.set(groupKey, {group, rowKeys});
         }
     }
-    // A group checked while collapsed counts every row it holds through its own entry, including one stored under another group. So does a partly loaded group
-    // replaced by an entry below, for a row checked on its own that lists its check. A row stored with its own group's header check stays, since it is that check's record.
+    // A group checked while collapsed counts every row it holds through its own entry, including one stored under another group. A partly loaded group's entry
+    // below also counts a row checked on its own under another group that lists this group's check. A row stored with its own group's header check stays, since
+    // it is that check's record.
     const isCountedByCheckedGroupEntry = (key: string, transaction: SelectedTransactionInfo) => {
         if (isGroupEntry(key)) {
             return false;
@@ -681,9 +682,11 @@ function mergeRowsIntoPartlyLoadedGroups(
 
     // The group's entry stands for every row in it, so a row of the group checked one by one would otherwise be counted a second time.
     const merged: SelectedTransactions = {};
+    const rowsCountedByGroupEntry: SelectedTransactionInfo[] = [];
     for (const [key, transaction] of Object.entries(selectedTransactions)) {
         const groupKey = transaction.groupKey;
         if (isCountedByCheckedGroupEntry(key, transaction)) {
+            rowsCountedByGroupEntry.push(transaction);
             continue;
         }
         if (!groupKey || !isGroupEntry(groupKey) || !partlyLoadedGroups.has(groupKey)) {
@@ -702,9 +705,7 @@ function mergeRowsIntoPartlyLoadedGroups(
         }
         // The Export menu reads the workspace, and whether every expense is from a one-expense report, to decide which options apply. That includes an expense
         // checked on its own that this entry counts in place of its own entry, whose amount the entry's total already holds.
-        const heldRows = Object.entries(selectedTransactions)
-            .filter(([key, transaction]) => !rowKeys.includes(key) && isCountedByCheckedGroupEntry(key, transaction) && getClaimedGroupKeys(transaction).includes(groupKey))
-            .map(([, transaction]) => transaction);
+        const heldRows = rowsCountedByGroupEntry.filter((transaction) => getClaimedGroupKeys(transaction).includes(groupKey));
         const exportedRows = [...rows, ...heldRows];
         merged[groupKey] = {
             ...buildGroupSelectedEntry({
