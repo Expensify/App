@@ -1,3 +1,6 @@
+import type Response from '@src/types/onyx/Response';
+
+import type {OnyxKey} from 'react-native-onyx';
 import type {Merge} from 'type-fest';
 
 // Making an exception to this rule here since we don't need an "action" for Log and Log should just be used directly. Creating a Log
@@ -23,14 +26,13 @@ type LogCommandParameters = {
     logPacket: string;
 };
 
-function LogCommand(parameters: LogCommandParameters): Promise<{requestID: string}> {
+function LogCommand(parameters: LogCommandParameters): Promise<Response<OnyxKey>> {
     const commandName = 'Log';
     requireParameters(['logPacket', 'expensifyCashAppVersion'], parameters, commandName);
 
     // Note: We are forcing Log to run since it requires no authToken and should only be queued when we are offline.
     // Non-cancellable request: during logout, when requests are cancelled, we don't want to cancel any remaining logs
-    // The Logger treats a missing requestID and an empty one the same way.
-    return MainQueueStore.enqueue(commandName, {...parameters, forceNetworkRequest: true, canCancel: false}).then((response) => ({requestID: response.requestID ?? ''}));
+    return MainQueueStore.enqueue(commandName, {...parameters, forceNetworkRequest: true, canCancel: false});
 }
 
 // eslint-disable-next-line
@@ -65,7 +67,7 @@ function serverLoggingCallback(logger: Logger, params: ServerLoggingCallbackOpti
     }
 
     // Create a request for each email group
-    const requests: Array<Promise<{requestID: string}>> = [];
+    const requests: Array<Promise<Response<OnyxKey>>> = [];
     for (const [email, lines] of logsByEmail) {
         const requestParams: RequestParams = {
             ...params,
@@ -93,7 +95,7 @@ function serverLoggingCallback(logger: Logger, params: ServerLoggingCallbackOpti
     // if ALL fail (allowing the Logger to retry). This trades potential log loss on
     // partial failure for guaranteed no duplicates.
     return Promise.allSettled(requests).then((results) => {
-        const fulfilled = results.filter((r): r is PromiseFulfilledResult<{requestID: string}> => r.status === 'fulfilled');
+        const fulfilled = results.filter((r): r is PromiseFulfilledResult<Response<OnyxKey>> => r.status === 'fulfilled');
         const rejected = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
 
         if (fulfilled.length > 0) {
@@ -102,7 +104,8 @@ function serverLoggingCallback(logger: Logger, params: ServerLoggingCallbackOpti
                 // Log warning about lost logs (rare: partial failure + multiple email groups)
                 console.error(`[Log] ${rejected.length} of ${results.length} log groups failed to upload and will not be retried`);
             }
-            return fulfilled.at(0)?.value ?? {requestID: ''};
+            // The Logger treats a missing requestID and an empty one the same way
+            return {requestID: fulfilled.at(0)?.value.requestID ?? ''};
         }
 
         // All requests failed - reject so Logger can retry the whole batch

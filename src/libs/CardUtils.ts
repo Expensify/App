@@ -1290,14 +1290,15 @@ function getCorrectStepForPlaidSelectedBank(selectedBank: BankName) {
     return CONST.COMPANY_CARDS.STEP.BANK_CONNECTION;
 }
 
-/** Every card feed key except the Expensify Card one belongs to a company card feed. */
-function isCompanyCardFeedWithDomainID(feed: CardFeedWithDomainID): feed is CompanyCardFeedWithDomainID {
-    return !feed.startsWith(CONST.EXPENSIFY_CARD.BANK);
+/** The keys of combined card feeds, typed as the company card feed keys their callers read them as. */
+function getCombinedCardFeedKeys(cardFeeds: CombinedCardFeeds): CompanyCardFeedWithDomainID[] {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the keys also hold Plaid feeds (plaid.ins_123#1) and, when it has assigned cards, the Expensify Card feed, which this type omits; typing them truthfully reaches 103 uses in 35 files
+    return Object.keys(cardFeeds) as CompanyCardFeedWithDomainID[];
 }
 
 function getSelectedFeed(lastSelectedFeed: OnyxEntry<CompanyCardFeedWithDomainID>, cardFeeds: OnyxEntry<CombinedCardFeeds>): CompanyCardFeedWithDomainID | undefined {
     const availableFeeds = getCompanyFeeds(cardFeeds, true);
-    const defaultFeed = ObjectUtils.typedKeys(availableFeeds).find(isCompanyCardFeedWithDomainID);
+    const defaultFeed = getCombinedCardFeedKeys(availableFeeds).at(0);
     const isValidLastFeed = !!lastSelectedFeed && lastSelectedFeed.includes(CONST.COMPANY_CARD.FEED_KEY_SEPARATOR) && availableFeeds[lastSelectedFeed];
 
     return isValidLastFeed ? lastSelectedFeed : defaultFeed;
@@ -1326,17 +1327,16 @@ function splitCardFeedWithDomainID(feedName: CardFeedWithNumber | CardFeedWithDo
         return;
     }
 
-    const feedNameParts = feedName.split(CONST.COMPANY_CARD.FEED_KEY_SEPARATOR);
-
-    if (feedNameParts.length !== 2) {
+    // Exactly one separator, with a feed name before it and a numeric domain ID after it
+    const separatorIndex = feedName.indexOf(CONST.COMPANY_CARD.FEED_KEY_SEPARATOR);
+    const domainIDIndex = separatorIndex + CONST.COMPANY_CARD.FEED_KEY_SEPARATOR.length;
+    if (separatorIndex === -1 || feedName.includes(CONST.COMPANY_CARD.FEED_KEY_SEPARATOR, domainIDIndex)) {
         return;
     }
 
-    const feedNamePart = feedNameParts.at(0);
-    const domainIDPart = feedNameParts.at(1);
-    const domainID = Number(domainIDPart);
+    const domainID = Number(feedName.slice(domainIDIndex));
 
-    if (!feedNamePart || Number.isNaN(domainID)) {
+    if (separatorIndex === 0 || Number.isNaN(domainID)) {
         return;
     }
 
@@ -1615,8 +1615,8 @@ function getCardAssignmentStartDate(isEditing: boolean | undefined, existingStar
 
 function checkIfNewFeedConnected(prevFeedsData: CombinedCardFeeds, currentFeedsData: CombinedCardFeeds, plaidBank?: string) {
     const prevFeeds = Object.keys(prevFeedsData);
-    const currentFeeds = ObjectUtils.typedKeys(currentFeedsData);
-    const newFeed = currentFeeds.filter(isCompanyCardFeedWithDomainID).find((feed) => !prevFeeds.includes(feed));
+    const currentFeeds = getCombinedCardFeedKeys(currentFeedsData);
+    const newFeed = currentFeeds.find((feed) => !prevFeeds.includes(feed));
 
     const plaidBankFound = plaidBank
         ? currentFeeds.find((feed) => {
