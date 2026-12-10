@@ -22,6 +22,9 @@ import {isAnonymousSessionSelector, isDelegateSessionSelector, isSupportalSessio
 
 import type {RedirectToSharedProductHost, ShouldRedirectToSharedProductHost} from './types';
 
+// When the server cannot close a connection popup, it sends it to one of these pages, which only tell the user to close the window
+const CONNECTION_COMPLETE_PATHS = new Set<string>([`/${ROUTES.CONNECTION_COMPLETE}`, `/${ROUTES.BANK_CONNECTION_COMPLETE}`]);
+
 function isNewExpensifyOwnHost(): boolean {
     return window.location.origin === new URL(getCachedEnvironmentURL()).origin;
 }
@@ -168,6 +171,12 @@ const shouldRedirectToSharedProductHost: ShouldRedirectToSharedProductHost = () 
     // Plaid sends its OAuth return to this host, and Plaid Link has to resume the flow on the page it returned to
     if (getPlaidOAuthReceivedRedirectURI()) {
         Log.info('[SharedProductHostRedirect] Staying on this host for the Plaid OAuth return');
+        return false;
+    }
+
+    // A connection popup has no state to carry over, so moving it would only load the same page again on the shared host
+    if (CONNECTION_COMPLETE_PATHS.has(window.location.pathname)) {
+        Log.info('[SharedProductHostRedirect] Staying on this host on a connection complete page');
         return false;
     }
 

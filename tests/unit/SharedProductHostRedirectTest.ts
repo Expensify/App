@@ -4,6 +4,7 @@ import type * as WebSharedProductHostRedirect from '@libs/SharedProductHostRedir
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import type {Session} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
@@ -140,6 +141,28 @@ describe('SharedProductHostRedirect', () => {
 
             // Then it stays, because Plaid Link resumes the flow only on the origin that opened it
             expect(shouldRedirect).toBe(false);
+        });
+
+        it.each([`/${ROUTES.CONNECTION_COMPLETE}`, `/${ROUTES.BANK_CONNECTION_COMPLETE}`])('stays on the connection complete page %s', (path) => {
+            // Given a connection popup that the server sent to its last page on New Expensify's own host
+            arrangeLocation(`${OWN_HOST_ORIGIN}${path}`);
+
+            // When startup asks whether to redirect
+            const shouldRedirect = shouldRedirectToSharedProductHost();
+
+            // Then it stays, because the page only tells the user to close the window and has nothing to move
+            expect(shouldRedirect).toBe(false);
+        });
+
+        it('redirects from a page whose path only starts like a connection complete page', () => {
+            // Given a page whose path has more segments after the connection complete route
+            arrangeLocation(`${OWN_HOST_ORIGIN}/${ROUTES.CONNECTION_COMPLETE}/other`);
+
+            // When startup asks whether to redirect
+            const shouldRedirect = shouldRedirectToSharedProductHost();
+
+            // Then it redirects, because only the two pages that end a connection popup stay
+            expect(shouldRedirect).toBe(true);
         });
 
         it('stays while the browser is offline', () => {
