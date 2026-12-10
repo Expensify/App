@@ -45,7 +45,9 @@ const DEFAULT_WIDTH = variables.rhpWidth;
 function renderHandle() {
     const handleElement = document.createElement('div');
 
+    // A range input, as the handle renders, so the press that focuses it finds it by its type.
     const inputElement = document.createElement('input');
+    inputElement.type = 'range';
     handleElement.appendChild(inputElement);
 
     // jsdom has no pointer capture.
@@ -77,12 +79,20 @@ function renderHandle() {
     /** The hidden range input inside the handle, which takes keyboard focus. */
     const getInput = () => getFirstElement('input');
 
+    // The element stands in for the rendered input, so it takes its range, or jsdom would clamp every width to the default 0-100.
+    const syncInputRange = () => {
+        const {min, max} = getInput().props as Record<string, unknown>;
+        inputElement.min = String(min);
+        inputElement.max = String(max);
+    };
+
     /** Fires a pointer event carrying only what the handle reads. */
     const firePointer = (eventName: PointerEventName, clientX: number) =>
         fireEvent(getHandle(), eventName, {button: 0, clientX, pointerId: 1, currentTarget: handleElement, preventDefault: jest.fn(), stopPropagation: jest.fn()});
 
     /** Fires a key press carrying only what the handle reads, returning the spies that tell whether the handle took the key. */
     const fireKey = (eventName: 'keyDown' | 'keyUp', key: string, {repeat = false, ...modifiers}: Pick<KeyboardEventInit, 'repeat' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'> = {}) => {
+        syncInputRange();
         const keyEvent = {key, repeat, ...modifiers, currentTarget: inputElement, preventDefault: jest.fn(), stopPropagation: jest.fn()};
         fireEvent(getInput(), eventName, keyEvent);
         return keyEvent;
@@ -106,6 +116,7 @@ function renderHandle() {
 
     /** Sets the range input's value the way a screen reader's slider command does, without any key event. */
     const fireValueChange = (value: number) => {
+        syncInputRange();
         inputElement.value = String(value);
         fireEvent(getInput(), 'change', {currentTarget: inputElement});
     };
@@ -631,6 +642,19 @@ describe('RHPResizeHandle', () => {
         expect(readLiveWidth()).toBe('500px');
         expect(setPaneWidth).not.toHaveBeenCalled();
         expect(arrowLeft.preventDefault).toHaveBeenCalled();
+    });
+
+    it('focuses the edge when it is pressed, so the arrow keys reach it', () => {
+        // Given a single RHP whose edge doesn't have focus
+        const {firePointer, inputElement} = renderHandle();
+        const focus = jest.spyOn(inputElement, 'focus');
+
+        // When the edge is pressed, which cancels the browser's own focusing so the drag selects no text
+        firePointer('pointerDown', 1000);
+
+        // Then the edge's range input takes focus without scrolling the page, so a following arrow key resizes the RHP,
+        // and without the focus ring, which a script focus would otherwise show whenever a key was pressed earlier on the page
+        expect(focus).toHaveBeenCalledWith({preventScroll: true, focusVisible: false});
     });
 
     it('shows the line while the edge has keyboard focus', () => {
