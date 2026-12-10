@@ -724,12 +724,13 @@ describe('useColumnResize', () => {
         expect(readWidth(NAME_COLUMN_KEY)).toBe(`${widenedWidth}px`);
         expect(setTableColumnWidths).toHaveBeenCalledTimes(1);
 
-        // When the next command raises the value from the 200 the input still shows, before the stored width renders
+        // When the next command raises the value from the widened width the input shows, before the stored width renders
+        expect(inputElement.value).toBe(String(widenedWidth));
         act(() => {
-            renderedInputProps.onChange?.(createValueChangeEvent(inputElement, 201));
+            renderedInputProps.onChange?.(createValueChangeEvent(inputElement, widenedWidth + 1));
         });
 
-        // Then the column widens by a second step, rather than reading the raise as a drop below the painted width and narrowing
+        // Then the column widens by a second step, from the painted width rather than the 200px still rendered
         const twiceWidenedWidth = 200 + 2 * CONST.RESIZE_HANDLE.KEYBOARD_STEP;
         expect(readWidth(NAME_COLUMN_KEY)).toBe(`${twiceWidenedWidth}px`);
         expect(setTableColumnWidths).toHaveBeenCalledTimes(2);
