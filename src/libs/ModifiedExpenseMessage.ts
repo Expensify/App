@@ -24,7 +24,7 @@ import {getOriginalMessage} from './ReportActionMessageUtils';
 import {isModifiedExpenseAction} from './ReportActionTypeGuards';
 import {buildReportNameFromParticipantNames, getPolicyExpenseChatName, getReportName} from './ReportNameUtils';
 import {getPolicyName, getRootParentReport, isPolicyExpenseChat, isSelfDM} from './ReportUtils';
-import {getFormattedAttendees, getTagArrayFromName, normalizeTaxAmountSign} from './TransactionUtils';
+import {getAmountWithDisplaySign, getFormattedAttendees, getTagArrayFromName} from './TransactionUtils';
 import {isInvalidMerchantValue} from './ValidationUtils';
 
 let environmentURL: string;
@@ -475,8 +475,8 @@ function getForReportAction({
         const currency = reportActionOriginalMessage?.currency;
 
         // The server sends tax edit messages with the stored expense report sign.
-        const taxAmount = convertToDisplayString(normalizeTaxAmountSign(reportActionOriginalMessage?.taxAmount, true), currency);
-        const oldTaxAmount = convertToDisplayString(normalizeTaxAmountSign(reportActionOriginalMessage?.oldTaxAmount, true), currency);
+        const taxAmount = convertToDisplayString(getAmountWithDisplaySign(reportActionOriginalMessage?.taxAmount ?? 0, true), currency);
+        const oldTaxAmount = convertToDisplayString(getAmountWithDisplaySign(reportActionOriginalMessage?.oldTaxAmount ?? 0, true), currency);
         buildMessageFragmentForValue(translate, taxAmount, oldTaxAmount, translate('iou.taxAmount'), false, setFragments, removalFragments, changeFragments);
     }
 

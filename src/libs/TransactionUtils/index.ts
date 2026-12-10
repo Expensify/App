@@ -510,24 +510,17 @@ function areRequiredFieldsEmpty(transaction: OnyxEntry<Transaction>, transaction
 }
 
 /**
- * Convert a stored tax amount to the sign we display.
- */
-function normalizeTaxAmountSign(rawAmount: number | undefined, isFromExpenseReport: boolean, isFromTrackedExpense = false): number {
-    return getAmountWithDisplaySign(rawAmount ?? 0, isFromExpenseReport, isFromTrackedExpense);
-}
-
-/**
  * Return the tax amount field from the transaction.
  */
 function getTaxAmount(transaction: OnyxInputOrEntry<Transaction>, isFromExpenseReport: boolean, isFromTrackedExpense = false): number {
-    return normalizeTaxAmountSign(transaction?.taxAmount, isFromExpenseReport, isFromTrackedExpense);
+    return getAmountWithDisplaySign(transaction?.taxAmount ?? 0, isFromExpenseReport, isFromTrackedExpense);
 }
 
 /**
  * Return the converted tax amount with the same display sign convention as the tax amount.
  */
 function getConvertedTaxAmount(transaction: OnyxInputOrEntry<Transaction>, isFromExpenseReport: boolean, isFromTrackedExpense = false): number {
-    return normalizeTaxAmountSign(transaction?.convertedTaxAmount, isFromExpenseReport, isFromTrackedExpense);
+    return getAmountWithDisplaySign(transaction?.convertedTaxAmount ?? 0, isFromExpenseReport, isFromTrackedExpense);
 }
 
 /**
@@ -1669,7 +1662,6 @@ export {
     getAmount,
     getAttendees,
     getTaxAmount,
-    normalizeTaxAmountSign,
     getTaxCode,
     getCurrency,
     shouldClearConvertedAmount,

@@ -4613,6 +4613,7 @@ describe('TransactionUtils', () => {
             {isFromExpenseReport: true, isFromTrackedExpense: false, storedTax: -182, expected: 182},
             {isFromExpenseReport: false, isFromTrackedExpense: true, storedTax: 182, expected: -182},
             {isFromExpenseReport: true, isFromTrackedExpense: false, storedTax: 0, expected: 0},
+            {isFromExpenseReport: true, isFromTrackedExpense: false, storedTax: undefined, expected: 0},
         ])('normalizes original and converted tax: %o', ({isFromExpenseReport, isFromTrackedExpense, storedTax, expected}) => {
             // Given original and converted taxes with the stored sign
             const transaction = generateTransaction({taxAmount: storedTax, convertedTaxAmount: storedTax});
