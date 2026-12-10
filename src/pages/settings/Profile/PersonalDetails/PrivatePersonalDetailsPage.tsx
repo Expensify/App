@@ -31,7 +31,7 @@ import CONST from '@src/CONST';
 import type {Country} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type SCREENS from '@src/SCREENS';
+import SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/PersonalDetailsForm';
 
 import {useRoute} from '@react-navigation/native';
@@ -40,8 +40,11 @@ import {CONST as COMMON_CONST} from 'expensify-common';
 import React, {useEffect, useRef, useState} from 'react';
 
 function PrivatePersonalDetailsPage() {
-    const route = useRoute<PlatformStackRouteProp<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS>>();
-    const fieldToFocus = route.params?.fieldToFocus;
+    const route = useRoute<
+        | PlatformStackRouteProp<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS>
+        | PlatformStackRouteProp<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS>
+    >();
+    const fieldToFocus = route.name === SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS ? route.params?.fieldToFocus : undefined;
     const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
     const [draftValues] = useOnyx(ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM_DRAFT);
     const [isLoadingApp = true] = useOnyx(ONYXKEYS.IS_LOADING_APP);

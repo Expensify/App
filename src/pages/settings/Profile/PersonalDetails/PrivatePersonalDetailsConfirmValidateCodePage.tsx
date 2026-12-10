@@ -54,6 +54,13 @@ function getOpenerRoute(navigation: PrivatePersonalDetailsConfirmValidateCodePag
  * so return there after a successful save instead of to the Profile page.
  */
 function getBackRouteAfterSave(navigation: PrivatePersonalDetailsConfirmValidateCodePageProps['navigation']): Route {
+    const formRoute = navigation
+        .getState()
+        .routes.findLast((route) => route.name === SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS || route.name === SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS);
+    // The Preferences alias shares this verification screen, but its background page is not Profile.
+    if (formRoute?.name === SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS) {
+        return ROUTES.SETTINGS_PREFERENCES;
+    }
     const openerRoute = getOpenerRoute(navigation);
     const openerParams = openerRoute?.params;
     if (!openerParams || !('cardID' in openerParams) || typeof openerParams.cardID !== 'string') {
