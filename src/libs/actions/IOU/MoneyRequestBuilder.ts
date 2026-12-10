@@ -512,7 +512,7 @@ function isReportShowingRowsBesidesThisAdd(report: OnyxInputValue<OnyxTypes.Repo
     return existingReportTransactions.some((reportTransaction) => reportTransaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
 }
 
-function buildOnyxDataForMoneyRequest(moneyRequestParams: BuildOnyxDataForMoneyRequestParams): OnyxData<BuildOnyxDataForMoneyRequestKeys> {
+function buildOnyxDataForMoneyRequest(moneyRequestParams: BuildOnyxDataForMoneyRequestParams): OnyxData<BuildOnyxDataForMoneyRequestKeys> & {transactionOnyxValue: OnyxTypes.Transaction} {
     const allReports = getAllReports();
     const {
         isNewChatReport,
@@ -579,13 +579,15 @@ function buildOnyxDataForMoneyRequest(moneyRequestParams: BuildOnyxDataForMoneyR
         newQuickAction = CONST.QUICK_ACTIONS.REQUEST_DISTANCE;
     }
     const existingTransactionThreadReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${existingTransactionThreadReportID}`] ?? null;
+    // Both branches below SET this value. It is returned too, so callers can adjust the transaction they wrote.
+    const transactionOnyxValue = getTransactionWithPreservedLocalReceiptSource(transaction, isScanRequest);
 
     // For selfDM split, we don't create chat/IOU reports - only add IOU action to selfDM report
     if (isSelfDMSplit && selfDMReportID) {
         onyxData.optimisticData?.push({
             onyxMethod: Onyx.METHOD.SET,
             key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-            value: getTransactionWithPreservedLocalReceiptSource(transaction, isScanRequest),
+            value: transactionOnyxValue,
         });
 
         // Add IOU action directly to selfDM report (no CREATED or REPORTPREVIEW)
@@ -686,7 +688,7 @@ function buildOnyxDataForMoneyRequest(moneyRequestParams: BuildOnyxDataForMoneyR
             {
                 onyxMethod: Onyx.METHOD.SET,
                 key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-                value: getTransactionWithPreservedLocalReceiptSource(transaction, isScanRequest),
+                value: transactionOnyxValue,
             },
             isNewChatReport
                 ? {
@@ -1197,7 +1199,7 @@ function buildOnyxDataForMoneyRequest(moneyRequestParams: BuildOnyxDataForMoneyR
 
     // We don't need to compute violations unless we're on a group policy
     if (!policy || !isGroupPolicy(policy) || transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID) {
-        return onyxData;
+        return {...onyxData, transactionOnyxValue};
     }
     const violationsOnyxData = ViolationsUtils.getViolationsOnyxData({
         updatedTransaction: transaction,
@@ -1269,7 +1271,7 @@ function buildOnyxDataForMoneyRequest(moneyRequestParams: BuildOnyxDataForMoneyR
         });
     }
 
-    return onyxData;
+    return {...onyxData, transactionOnyxValue};
 }
 
 function recalculateOptimisticReportName(
@@ -1326,7 +1328,7 @@ function maybeUpdateReportNameForFormulaTitle(
     return {...iouReport, reportName: updatedReportName};
 }
 
-function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInformationParams): MoneyRequestInformation {
+function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInformationParams): MoneyRequestInformation & {transactionOnyxValue: OnyxTypes.Transaction} {
     const allReports = getAllReports();
     const allPersonalDetails = getAllPersonalDetails();
     const {
@@ -1824,7 +1826,7 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
     });
 
     // STEP 5: Build Onyx Data
-    const {optimisticData, successData, failureData} = buildOnyxDataForMoneyRequest({
+    const {optimisticData, successData, failureData, transactionOnyxValue} = buildOnyxDataForMoneyRequest({
         participant,
         isNewChatReport,
         shouldCreateNewMoneyRequestReport,
@@ -1899,6 +1901,7 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
             successData,
             failureData,
         },
+        transactionOnyxValue,
     };
 }
 
