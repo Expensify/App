@@ -10,6 +10,7 @@ import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionAction
 import type {SplitListItemType} from '@components/SelectionList/ListItem/types';
 import TabSelector from '@components/TabSelector/TabSelector';
 
+import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import useAllTransactions from '@hooks/useAllTransactions';
 import useConfirmModal from '@hooks/useConfirmModal';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -161,17 +162,19 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
     const isSplitAvailable =
         report &&
         transaction &&
-        isSplitAction(
-            currentReport,
-            [transaction],
+        isSplitAction({
+            report: currentReport,
+            reportTransactions: [transaction],
             originalTransaction,
-            currentUserPersonalDetails.login ?? '',
-            currentUserPersonalDetails.accountID,
+            currentUserLogin: currentUserPersonalDetails.login ?? '',
+            currentUserAccountID: currentUserPersonalDetails.accountID,
             rules,
-            getLoginByAccountID(currentReport?.ownerAccountID, personalDetails),
-            effectivePolicy,
+            reportOwnerLogin: getLoginByAccountID(currentReport?.ownerAccountID, personalDetails),
+            reportManagerLogin: getLoginByAccountID(currentReport?.managerID, personalDetails),
+            policy: effectivePolicy,
             parentReport,
-        );
+            reportActions: allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${currentReport?.reportID}`],
+        });
 
     const transactionDetails: Partial<TransactionDetails> = getTransactionDetails(transaction, effectivePolicy, true) ?? {};
     let transactionDetailsAmount;
@@ -228,6 +231,8 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
     const isPercentageMode = selectedSplitTab === CONST.TAB.SPLIT.PERCENTAGE;
     const isDateMode = selectedSplitTab === CONST.TAB.SPLIT.DATE;
     const childTransactions = getChildTransactions(allTransactions, transactionID);
+    const allTransactionComments = [transaction?.comment?.comment, ...childTransactions.map((child) => child?.comment?.comment)].filter(Boolean).join(' ');
+    const accountIDToName = useMentionedAccountIDToNameMap(allTransactionComments);
     const isDraftSelfDMContext = isSelfDM(draftTransactionReport);
     const splitFieldDataFromChildTransactions = childTransactions.map((childTransaction) => {
         const childTransactionReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${childTransaction?.reportID}`];
@@ -451,6 +456,7 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
             isTrackIntentUser: isTrackIntentUserSelector(introSelected),
             formatPhoneNumber,
             rules,
+            accountIDToName,
             personalDetailsByLogins: getPersonalDetailsByLogin(),
         });
     };

@@ -150,7 +150,7 @@ import type {
     InsightsSearchKey,
 } from './InsightsDashboard';
 import type InsightsDetails from './InsightsDetails';
-import type {InsightsDetailsHistoryPeriod, InsightsDetailsSummary} from './InsightsDetails';
+import type {InsightsBiggestChangesGroupBy, InsightsDetailsBiggestChange, InsightsDetailsHistoryPeriod, InsightsDetailsSummary} from './InsightsDetails';
 import type InsightsExplanation from './InsightsExplanation';
 import type IntroSelected from './IntroSelected';
 import type InvitedEmailsToAccountIDs from './InvitedEmailsToAccountIDs';
@@ -271,6 +271,7 @@ import type TableColumnWidths from './TableColumnWidths';
 import type Task from './Task';
 import type Transaction from './Transaction';
 import type TransactionPending3DSReview from './TransactionPending3DSReview';
+import type TransactionPendingFraudReview from './TransactionPendingFraudReview';
 import type TransactionsPending3DSReview from './TransactionsPending3DSReview';
 import type TransactionsPendingFraudReview from './TransactionsPendingFraudReview';
 import type {TransactionViolation, ViolationName} from './TransactionViolation';
@@ -298,6 +299,7 @@ import type WiseBankAccountFields from './WiseBankAccountFields';
 import type {WiseKYCReviewEmbeddedLink} from './WiseKYCReview';
 import type WiseOnboardingUnsavedPages from './WiseOnboardingUnsavedPages';
 import type WiseQuote from './WiseQuote';
+import type WiseQuoteRequired from './WiseQuoteRequired';
 import type WorkspaceCategoriesSelectedForBulkEdit from './WorkspaceCategoriesSelectedForBulkEdit';
 import type WorkspaceMembersSelectedForBulkEdit from './WorkspaceMembersSelectedForBulkEdit';
 import type WorkspaceMembersSelectedForRoleChange from './WorkspaceMembersSelectedForRoleChange';
@@ -316,6 +318,7 @@ export type {
     AssignCard,
     TransactionPending3DSReview,
     TransactionsPending3DSReview,
+    TransactionPendingFraudReview,
     TransactionsPendingFraudReview,
     BankAccount,
     BankAccountList,
@@ -368,7 +371,9 @@ export type {
     AIInsightChip,
     InsightsDashboard,
     InsightsDashboardID,
+    InsightsBiggestChangesGroupBy,
     InsightsDetails,
+    InsightsDetailsBiggestChange,
     InsightsDetailsHistoryPeriod,
     InsightsDetailsSummary,
     InsightsExclusions,
@@ -553,6 +558,7 @@ export type {
     WiseKYCReviewEmbeddedLink,
     WiseOnboardingUnsavedPages,
     WiseQuote,
+    WiseQuoteRequired,
     CorpayFormField,
     DynamicFormAddressField,
     DynamicFormChoiceField,

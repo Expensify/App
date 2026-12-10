@@ -1872,6 +1872,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyCategories: fakePolicyCategories,
                 targetReport: policyExpenseChat,
                 existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
                 personalDetails: mockPersonalDetails,
                 recentWaypoints,
                 targetPolicyTags,
@@ -1919,6 +1920,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyCategories: fakePolicyCategories,
                 targetReport: policyExpenseChat,
                 existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
                 personalDetails: mockPersonalDetails,
                 recentWaypoints,
                 targetPolicyTags,
@@ -2009,6 +2011,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyCategories: fakePolicyCategories,
                 targetReport: sourceExpenseReport,
                 existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
                 personalDetails: mockPersonalDetails,
                 recentWaypoints,
                 targetPolicyTags: {},
@@ -2078,6 +2081,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyCategories: fakePolicyCategories,
                 targetReport: policyExpenseChat,
                 existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
                 personalDetails: mockPersonalDetails,
                 recentWaypoints,
                 targetPolicyTags,
@@ -2143,6 +2147,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyCategories: fakePolicyCategories,
                 targetReport: policyExpenseChat,
                 existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
                 personalDetails: mockPersonalDetails,
                 recentWaypoints,
                 targetPolicyTags,
@@ -2201,6 +2206,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyCategories: undefined,
                 targetReport: undefined,
                 existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
                 personalDetails: {},
                 recentWaypoints,
                 targetPolicyTags,
@@ -2274,6 +2280,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyCategories: targetPolicy ? fakePolicyCategories : undefined,
                 targetReport: targetPolicy ? policyExpenseChat : undefined,
                 existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
                 personalDetails: {},
                 recentWaypoints,
                 targetPolicyTags,
@@ -2356,6 +2363,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyCategories: fakePolicyCategories,
                 targetReport: policyExpenseChat,
                 existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
                 personalDetails: {},
                 recentWaypoints,
                 targetPolicyTags,
@@ -2425,6 +2433,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyCategories: fakePolicyCategories,
                 targetReport: policyExpenseChat,
                 existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
                 personalDetails: {},
                 recentWaypoints: [],
                 targetPolicyTags,
@@ -2486,6 +2495,7 @@ describe('actions/Duplicate', () => {
                 targetReport: policyExpenseChat,
                 isSelfTourViewed: false,
                 existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
                 personalDetails: {},
                 recentWaypoints: [],
                 targetPolicyTags,
@@ -2557,6 +2567,7 @@ describe('actions/Duplicate', () => {
                 targetReport: policyExpenseChat,
                 isSelfTourViewed: false,
                 existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
                 personalDetails: {},
                 recentWaypoints: [],
                 targetPolicyTags,
@@ -2613,6 +2624,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyCategories: fakePolicyCategories,
                 targetReport: policyExpenseChat,
                 existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
                 personalDetails: {},
                 recentWaypoints: [],
                 targetPolicyTags,
@@ -2663,6 +2675,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyCategories: undefined,
                 targetReport: undefined,
                 existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
                 personalDetails: {},
                 recentWaypoints: [],
                 targetPolicyTags,
@@ -2714,6 +2727,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyCategories: fakePolicyCategories,
                 targetReport: policyExpenseChat,
                 existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
                 personalDetails: mockPersonalDetails,
                 recentWaypoints,
                 targetPolicyTags,
@@ -2769,6 +2783,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyCategories: fakePolicyCategories,
                 targetReport: policyExpenseChat,
                 existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
                 personalDetails: mockPersonalDetails,
                 recentWaypoints,
                 targetPolicyTags,
@@ -2789,6 +2804,57 @@ describe('actions/Duplicate', () => {
             // Then it is written through the distance command, and the action does not navigate
             expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.CREATE_DISTANCE_REQUEST, expect.objectContaining({}), expect.objectContaining({}));
             expect(Navigation.dismissModal).not.toHaveBeenCalled();
+        });
+
+        it('plans a distance duplicate with the given optimistic transaction draft', async () => {
+            // Given a distance expense to duplicate to a workspace and the draft at the optimistic transaction ID
+            const planDistanceRequestSpy = jest.spyOn(require('@libs/actions/IOU/Split'), 'planDistanceRequest');
+            const optimisticTransactionDraft: Transaction = {...createRandomTransaction(9), transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID};
+            const mockDistanceTransaction = {
+                ...mockTransaction,
+                amount: mockTransaction.amount * -1,
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP,
+                comment: {type: 'customUnit' as const, customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE}},
+            };
+
+            // When it is duplicated
+            duplicateExpenseTransaction({
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                conciergeChat: undefined,
+                transaction: mockDistanceTransaction,
+                optimisticChatReportID: mockOptimisticChatReportID,
+                optimisticIOUReportID: mockOptimisticIOUReportID,
+                isASAPSubmitBetaEnabled: mockIsASAPSubmitBetaEnabled,
+                introSelected: undefined,
+                quickAction: undefined,
+                policyRecentlyUsedCurrencies: [],
+                isSelfTourViewed: false,
+                customUnitPolicyID: '',
+                targetPolicy: mockPolicy,
+                targetPolicyCategories: fakePolicyCategories,
+                targetReport: policyExpenseChat,
+                existingTransactionDraft: undefined,
+                optimisticTransactionDraft,
+                personalDetails: mockPersonalDetails,
+                recentWaypoints,
+                targetPolicyTags,
+                policyTagList: targetPolicyTags ?? {},
+                currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                currentUserLocalCurrency: undefined,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participantsPolicyTags: {},
+                rules: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the distance request is planned with that draft
+            expect(planDistanceRequestSpy).toHaveBeenCalledWith(expect.objectContaining({existingTransactionDraft: optimisticTransactionDraft}));
+            planDistanceRequestSpy.mockRestore();
         });
 
         it('should not corrupt modifiedCreated or leak top-level Transaction fields when duplicating a distance expense', async () => {
@@ -2828,6 +2894,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyCategories: fakePolicyCategories,
                 targetReport: policyExpenseChat,
                 existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
                 personalDetails: mockPersonalDetails,
                 recentWaypoints,
                 targetPolicyTags,
@@ -2908,6 +2975,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyCategories: fakePolicyCategories,
                 targetReport: policyExpenseChat,
                 existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
                 personalDetails: mockPersonalDetails,
                 recentWaypoints,
                 targetPolicyTags,
@@ -2971,6 +3039,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyCategories: fakePolicyCategories,
                 targetReport: policyExpenseChat,
                 existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
                 personalDetails: {},
                 recentWaypoints: [],
                 targetPolicyTags,
@@ -3056,6 +3125,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyCategories: fakePolicyCategories,
                 targetReport: policyExpenseChat,
                 existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
                 personalDetails: {},
                 recentWaypoints: [],
                 targetPolicyTags,
@@ -3140,6 +3210,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyCategories: fakePolicyCategories,
                 targetReport: policyExpenseChat,
                 existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
                 personalDetails: {},
                 recentWaypoints,
                 targetPolicyTags,
@@ -3198,6 +3269,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyCategories: undefined,
                 targetReport: undefined,
                 existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
                 personalDetails: {},
                 recentWaypoints,
                 targetPolicyTags,
@@ -3267,6 +3339,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyCategories: fakePolicyCategories,
                 targetReport: policyExpenseChat,
                 existingTransactionDraft: undefined,
+                optimisticTransactionDraft: undefined,
                 personalDetails: {},
                 recentWaypoints,
                 targetPolicyTags,
@@ -4265,6 +4338,57 @@ describe('actions/Duplicate', () => {
             }
         });
 
+        it('plans distance duplicates with the draft at the optimistic transaction ID', async () => {
+            // Given a distance expense to bulk duplicate to a workspace and a saved draft at the optimistic transaction ID
+            const planDistanceRequestSpy = jest.spyOn(require('@libs/actions/IOU/Split'), 'planDistanceRequest');
+            const optimisticTransactionDraft: Transaction = {...createRandomTransaction(9), transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID};
+            const distanceTransaction: Transaction = {
+                ...createRandomTransaction(1),
+                transactionID: 'bulk_distance_1',
+                amount: -500,
+                currency: 'USD',
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP,
+                comment: {type: 'customUnit', customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE}},
+            };
+
+            // When it is duplicated
+            bulkDuplicateExpenses({
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                conciergeChat: undefined,
+                transactionIDs: ['bulk_distance_1'],
+                allTransactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}bulk_distance_1`]: distanceTransaction},
+                sourcePolicyIDMap: {},
+                targetPolicy: mockPolicy,
+                targetPolicyCategories: fakePolicyCategories,
+                targetPolicyTags: {},
+                targetReport: policyExpenseChat,
+                policyTagList: {},
+                personalDetails: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
+                isASAPSubmitBetaEnabled: false,
+                introSelected: undefined,
+                quickAction: undefined,
+                policyRecentlyUsedCurrencies: [],
+                isSelfTourViewed: false,
+                transactionDrafts: {[CONST.IOU.OPTIMISTIC_TRANSACTION_ID]: optimisticTransactionDraft},
+                recentWaypoints: [],
+                currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                currentUserLocalCurrency: undefined,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participantsPolicyTags: {},
+                rules: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the distance request is planned with that draft
+            expect(planDistanceRequestSpy).toHaveBeenCalledWith(expect.objectContaining({existingTransactionDraft: optimisticTransactionDraft}));
+            planDistanceRequestSpy.mockRestore();
+        });
+
         it('should create a single IOU report for multiple bulk-duplicated expenses', async () => {
             // Given bulk duplication is initiated from Spend
             jest.mocked(isSearchTopmostFullScreenRoute).mockReturnValue(true);
@@ -4339,6 +4463,105 @@ describe('actions/Duplicate', () => {
             // And no copy is flagged as new, since every copy lands on a report this action created, though the later ones look like an insertion by count
             const [copyReportID] = [...iouReportIDs];
             expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${copyReportID}`))?.pendingNewTransactionIDs).toBeUndefined();
+        });
+
+        it('should still duplicate the expenses when no personal details are loaded', async () => {
+            // Given an expense to duplicate while the personal details list has not loaded yet
+            jest.mocked(isSearchTopmostFullScreenRoute).mockReturnValue(true);
+            const transaction: Transaction = {
+                ...createRandomTransaction(1),
+                transactionID: 'bulk_1',
+                amount: -500,
+                currency: 'USD',
+            };
+
+            // When the expense is duplicated
+            bulkDuplicateExpenses({
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                conciergeChat: undefined,
+                transactionIDs: ['bulk_1'],
+                allTransactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}bulk_1`]: transaction},
+                sourcePolicyIDMap: {},
+                targetPolicy: mockPolicy,
+                targetPolicyCategories: fakePolicyCategories,
+                targetPolicyTags: {},
+                targetReport: policyExpenseChat,
+                policyTagList: {},
+                personalDetails: undefined,
+                isASAPSubmitBetaEnabled: false,
+                introSelected: undefined,
+                quickAction: undefined,
+                policyRecentlyUsedCurrencies: [],
+                isSelfTourViewed: false,
+                transactionDrafts: undefined,
+                recentWaypoints: [],
+                currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                currentUserLocalCurrency: undefined,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participantsPolicyTags: {},
+                rules: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the copy is still created, since mention names are only a nice-to-have for the copied description
+            expect(writeSpy.mock.calls.filter(isWriteMockCallForCommand(WRITE_COMMANDS.REQUEST_MONEY))).toHaveLength(1);
+        });
+
+        it('should keep the mentioned user login in the duplicated expense description', async () => {
+            // Given an expense whose description mentions a user by accountID, with that user's personal details loaded
+            jest.mocked(isSearchTopmostFullScreenRoute).mockReturnValue(true);
+            const mentionedAccountID = 9876;
+            const mentionedLogin = 'mentioned@test.com';
+            const transaction: Transaction = {
+                ...createRandomTransaction(1),
+                transactionID: 'bulk_1',
+                amount: -500,
+                currency: 'USD',
+                comment: {comment: `<mention-user accountID="${mentionedAccountID}"></mention-user> please check`},
+            };
+
+            // When the expense is duplicated
+            bulkDuplicateExpenses({
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                conciergeChat: undefined,
+                transactionIDs: ['bulk_1'],
+                allTransactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}bulk_1`]: transaction},
+                sourcePolicyIDMap: {},
+                targetPolicy: mockPolicy,
+                targetPolicyCategories: fakePolicyCategories,
+                targetPolicyTags: {},
+                targetReport: policyExpenseChat,
+                policyTagList: {},
+                personalDetails: {[mentionedAccountID]: {accountID: mentionedAccountID, login: mentionedLogin}},
+                isASAPSubmitBetaEnabled: false,
+                introSelected: undefined,
+                quickAction: undefined,
+                policyRecentlyUsedCurrencies: [],
+                isSelfTourViewed: false,
+                transactionDrafts: undefined,
+                recentWaypoints: [],
+                currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                currentUserLocalCurrency: undefined,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participantsPolicyTags: {},
+                rules: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the copy's description names the mentioned user by login, since the accountID-only tag is resolved through the passed personal details
+            const requestMoneyCalls = writeSpy.mock.calls.filter(isWriteMockCallForCommand(WRITE_COMMANDS.REQUEST_MONEY));
+            expect(requestMoneyCalls).toHaveLength(1);
+            expect(requestMoneyCalls.at(0)?.[1].comment).toContain(`@${mentionedLogin}`);
         });
 
         it('should read each written transaction ID from the distance plan when bulk-duplicating distance expenses', async () => {
@@ -4951,6 +5174,7 @@ describe('actions/Duplicate', () => {
             ownerPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL, displayName: 'Rory'},
             currentUserLogin: RORY_EMAIL,
             currentUserAccountID: RORY_ACCOUNT_ID,
+            getActiveSessionAccountID: () => Promise.resolve(RORY_ACCOUNT_ID),
             isASAPSubmitBetaEnabled: false,
             personalDetails: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL, displayName: 'Rory'}},
             quickAction: undefined,
@@ -5055,10 +5279,8 @@ describe('actions/Duplicate', () => {
             expect(countWriteCommandCalls(WRITE_COMMANDS.REQUEST_MONEY)).toBe(3);
         });
 
-        it('should stop duplicating the remaining reports when the account changes mid-flight', async () => {
-            await Onyx.merge(ONYXKEYS.SESSION, {accountID: RORY_ACCOUNT_ID});
-            await waitForBatchedUpdates();
-
+        it('should duplicate only the first report when the active session account differs from currentUserAccountID', async () => {
+            // Given three reports to duplicate and an active session that belongs to another account once the first report is done
             const reportIDs = ['rpt1', 'rpt2', 'rpt3'];
             const allReports: Record<string, Report> = {
                 [`${ONYXKEYS.COLLECTION.REPORT}${ACTIVE_PEC_REPORT_ID}`]: activePolicyExpenseChat,
@@ -5076,13 +5298,10 @@ describe('actions/Duplicate', () => {
                 allTransactions[`${ONYXKEYS.COLLECTION.TRANSACTION}tx-${reportID}`] = createCashTransaction(`1${reportID.slice(-1)}`, reportID);
             }
 
-            const duplicating = bulkDuplicateReports(getDefaultBulkParams(reportIDs, {allReports, allTransactions}));
-            expect(countWriteCommandCalls(WRITE_COMMANDS.CREATE_APP_REPORT)).toBe(1);
+            // When the reports are duplicated
+            await bulkDuplicateReports(getDefaultBulkParams(reportIDs, {allReports, allTransactions, getActiveSessionAccountID: () => Promise.resolve(RORY_ACCOUNT_ID + 1)}));
 
-            await Onyx.merge(ONYXKEYS.SESSION, {accountID: RORY_ACCOUNT_ID + 1});
-            await waitForBatchedUpdates();
-            await duplicating;
-
+            // Then only the first report is duplicated, so the other account gets none of the remaining reports
             expect(countWriteCommandCalls(WRITE_COMMANDS.CREATE_APP_REPORT)).toBe(1);
             expect(countWriteCommandCalls(WRITE_COMMANDS.REQUEST_MONEY)).toBe(1);
         });
@@ -5151,6 +5370,67 @@ describe('actions/Duplicate', () => {
             const reportNames = createReportCalls.map((call) => call[1].reportName);
             expect(reportNames).toContain('Copy of Source Policy Report');
             expect(reportNames).toContain('Copy of Inaccessible Policy Report');
+        });
+
+        it('should still duplicate the report when no personal details are loaded', async () => {
+            // Given a report to duplicate while the personal details list has not loaded yet
+            const report1: Report = {
+                reportID: 'rpt1',
+                policyID: SOURCE_POLICY_ID,
+                ownerAccountID: RORY_ACCOUNT_ID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                reportName: 'Report 1',
+                chatReportID: ACTIVE_PEC_REPORT_ID,
+            };
+            const allReports = {
+                [`${ONYXKEYS.COLLECTION.REPORT}rpt1`]: report1,
+                [`${ONYXKEYS.COLLECTION.REPORT}${ACTIVE_PEC_REPORT_ID}`]: activePolicyExpenseChat,
+            };
+            const allTransactions = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}tx1`]: createCashTransaction('tx1', 'rpt1'),
+            };
+
+            // When the report is duplicated
+            await bulkDuplicateReports(getDefaultBulkParams(['rpt1'], {allReports, allTransactions, personalDetails: undefined}));
+            await waitForBatchedUpdates();
+
+            // Then the copy is still created, since mention names are only a nice-to-have for the copied descriptions
+            expect(countWriteCommandCalls(WRITE_COMMANDS.CREATE_APP_REPORT)).toBe(1);
+            expect(countWriteCommandCalls(WRITE_COMMANDS.REQUEST_MONEY)).toBe(1);
+        });
+
+        it('should keep the mentioned user login in the duplicated report expense descriptions', async () => {
+            // Given a report whose expense description mentions a user by accountID, with that user's personal details loaded
+            const mentionedAccountID = 9876;
+            const mentionedLogin = 'mentioned@test.com';
+            const report1: Report = {
+                reportID: 'rpt1',
+                policyID: SOURCE_POLICY_ID,
+                ownerAccountID: RORY_ACCOUNT_ID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                reportName: 'Report 1',
+                chatReportID: ACTIVE_PEC_REPORT_ID,
+            };
+            const allReports = {
+                [`${ONYXKEYS.COLLECTION.REPORT}rpt1`]: report1,
+                [`${ONYXKEYS.COLLECTION.REPORT}${ACTIVE_PEC_REPORT_ID}`]: activePolicyExpenseChat,
+            };
+            const allTransactions = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}tx1`]: {
+                    ...createCashTransaction('tx1', 'rpt1'),
+                    comment: {comment: `<mention-user accountID="${mentionedAccountID}"></mention-user> please check`},
+                },
+            };
+            const personalDetails = {[mentionedAccountID]: {accountID: mentionedAccountID, login: mentionedLogin}};
+
+            // When the report is duplicated
+            await bulkDuplicateReports(getDefaultBulkParams(['rpt1'], {allReports, allTransactions, personalDetails}));
+            await waitForBatchedUpdates();
+
+            // Then the copied expense's description names the mentioned user by login, since the accountID-only tag is resolved through the passed personal details
+            const requestMoneyCalls = writeSpy.mock.calls.filter(isWriteMockCallForCommand(WRITE_COMMANDS.REQUEST_MONEY));
+            expect(requestMoneyCalls).toHaveLength(1);
+            expect(requestMoneyCalls.at(0)?.[1].comment).toContain(`@${mentionedLogin}`);
         });
 
         it('should filter out pending-delete transactions', async () => {
@@ -5249,6 +5529,45 @@ describe('actions/Duplicate', () => {
 
             const requestMoneyCall = writeSpy.mock.calls.find(isWriteMockCallForCommand(WRITE_COMMANDS.REQUEST_MONEY));
             expect(requestMoneyCall).toBeDefined();
+            expect(requestMoneyCall?.[1]?.chatReportID).toBe(ACTIVE_PEC_REPORT_ID);
+        });
+
+        it('should use activePolicyExpenseChat when the source policy is archived', async () => {
+            // Given a report on a workspace the user still belongs to but that has since been archived
+            const report1: Report = {
+                reportID: 'rpt1',
+                policyID: SOURCE_POLICY_ID,
+                ownerAccountID: RORY_ACCOUNT_ID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                reportName: 'Archived Workspace Report',
+                chatReportID: 'chatSource',
+            };
+            const chatSource: Report = {
+                reportID: 'chatSource',
+                policyID: SOURCE_POLICY_ID,
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                ownerAccountID: RORY_ACCOUNT_ID,
+            };
+            const allReports = {
+                [`${ONYXKEYS.COLLECTION.REPORT}rpt1`]: report1,
+                [`${ONYXKEYS.COLLECTION.REPORT}chatSource`]: chatSource,
+                [`${ONYXKEYS.COLLECTION.REPORT}${ACTIVE_PEC_REPORT_ID}`]: activePolicyExpenseChat,
+            };
+            const allTransactions = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}tx1`]: createCashTransaction('tx1', 'rpt1'),
+            };
+            const allPolicies = createMock<BulkDuplicateReportsParams['allPolicies']>({
+                [`${ONYXKEYS.COLLECTION.POLICY}${SOURCE_POLICY_ID}`]: {...sourcePolicy, archivedDate: '2024-01-01'},
+                [`${ONYXKEYS.COLLECTION.POLICY}${DEFAULT_POLICY_ID}`]: defaultPolicy,
+            });
+
+            // When the report is duplicated
+            await bulkDuplicateReports(getDefaultBulkParams(['rpt1'], {allReports, allTransactions, allPolicies}));
+            await waitForBatchedUpdates();
+
+            // Then the copy goes to the default workspace, because nothing new can be created on an archived one
+            const requestMoneyCall = writeSpy.mock.calls.find(isWriteMockCallForCommand(WRITE_COMMANDS.REQUEST_MONEY));
             expect(requestMoneyCall?.[1]?.chatReportID).toBe(ACTIVE_PEC_REPORT_ID);
         });
 

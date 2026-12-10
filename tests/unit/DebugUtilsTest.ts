@@ -28,6 +28,9 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const MOCK_REPORT: Report = {
     ...createRandomReport(0, undefined),
+
+    // A random report never holds a Wise refusal, so the validator's wiseQuoteError case only runs with one set here
+    wiseQuoteError: {code: CONST.WISE.QUOTE_ERROR_CODE.MAX_AMOUNT, limit: 100000000, limitCurrency: CONST.CURRENCY.GBP, paymentCurrency: CONST.CURRENCY.GBP},
 };
 
 const MOCK_REPORT_ACTION: ReportAction = {
@@ -1229,7 +1232,6 @@ describe('DebugUtils', () => {
                     reportActionID: '0',
                     actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_JOIN_REQUEST,
                     created: '2024-08-08 19:70:44.171',
-                    // @ts-expect-error -- persisted join requests can contain an empty choice.
                     message: {
                         choice: '',
                         policyID: '0',
@@ -1322,7 +1324,6 @@ describe('DebugUtils', () => {
                     reportActionID: '1',
                     actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_JOIN_REQUEST,
                     created: '2024-08-08 19:70:44.171',
-                    // @ts-expect-error -- persisted join requests can contain an empty choice.
                     message: {
                         choice: '',
                         policyID: '0',
