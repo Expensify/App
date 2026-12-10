@@ -11,6 +11,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import useVerifyAccountAndResume from '@hooks/useVerifyAccountAndResume';
 
 import {clearBillPaymentError, payBill} from '@libs/actions/BillPay';
+import type AdditionalPayOnyxData from '@libs/actions/IOU/types/AdditionalPayOnyxData';
 import Navigation from '@libs/Navigation/Navigation';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {formatPaymentMethods} from '@libs/PaymentUtils';
@@ -40,6 +41,9 @@ type BillPaymentButtonProps = {
     report: OnyxEntry<Report>;
 
     isDisabled?: boolean;
+
+    /** Extra Onyx updates for the payment, built when the user pays, such as the updates of the Search row that pays the bill */
+    getAdditionalOnyxData?: () => AdditionalPayOnyxData;
 };
 
 /**
@@ -66,7 +70,7 @@ function payableBankAccountsSelector(bankAccounts: OnyxEntry<BankAccountList>): 
     );
 }
 
-function BillPaymentButton({report, isDisabled = false}: BillPaymentButtonProps) {
+function BillPaymentButton({report, isDisabled = false, getAdditionalOnyxData}: BillPaymentButtonProps) {
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const styles = useThemeStyles();
@@ -119,6 +123,7 @@ function BillPaymentButton({report, isDisabled = false}: BillPaymentButtonProps)
                 delegateAccountID,
                 isTrackIntentUser: isTrackOnboardingChoice(introSelected?.choice),
                 rules,
+                additionalOnyxData: getAdditionalOnyxData?.(),
             });
 
         // Paying outside Expensify doesn't move money, so only bank payments need a validated account.
