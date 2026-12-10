@@ -4,6 +4,7 @@ import Button from '@components/Button';
 import useConfirmModal from '@hooks/useConfirmModal';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useNetwork from '@hooks/useNetwork';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -35,6 +36,7 @@ type IntegrationWaitlistButtonProps = {
 function IntegrationWaitlistButton({integration, policy}: IntegrationWaitlistButtonProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const {isOffline} = useNetwork();
     const {showConfirmModal} = useConfirmModal();
     const icons = useMemoizedLazyExpensifyIcons(['Checkmark']);
     // Recruiting providers belong to the More features section, not Accounting
@@ -84,7 +86,8 @@ function IntegrationWaitlistButton({integration, policy}: IntegrationWaitlistBut
         <Button
             onPress={joinWaitlist}
             isDisabled={isOnWaitlist || !!pendingAction}
-            isLoading={!!pendingAction}
+            // A queued signup can't finish offline, so the button stays disabled instead of spinning until the connection returns
+            isLoading={!isOffline && !!pendingAction}
             style={styles.justifyContentCenter}
             innerStyles={!canWrite && !isOnWaitlist ? [styles.buttonOpacityDisabled, styles.buttonDisabled] : undefined}
             hoverStyles={!canWrite && !isOnWaitlist ? [styles.buttonOpacityDisabled, styles.buttonDisabled] : undefined}
