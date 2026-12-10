@@ -1403,7 +1403,7 @@ type OriginalMessageMergedReports = {
         /** ID of a report the merge deleted, so it no longer resolves to a report in Onyx */
         reportID: string;
 
-        /** Name the report had at merge time, kept here because the merge deletes the report */
+        /** Name the report had at merge time, kept here because the merge deletes the report. Empty for a report with no stored name */
         reportName: string;
     }>;
 

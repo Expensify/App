@@ -5627,9 +5627,10 @@ function getDemotedFromWorkspaceMessage(translate: LocalizedTranslate, reportAct
 
 /**
  * Joins the names of the reports a merge deleted into the comma-separated list the MERGED_REPORTS message shows.
+ * The server stores each report's raw name, which is empty for an unnamed report, so that report shows as "New Report" like it does elsewhere.
  */
 function getMergedReportNames(sourceReports: OriginalMessageMergedReports['sourceReports']) {
-    return sourceReports.map((sourceReport) => sourceReport.reportName).join(', ');
+    return sourceReports.map((sourceReport) => sourceReport.reportName || CONST.REPORT.DEFAULT_EXPENSE_REPORT_NAME).join(', ');
 }
 
 /**

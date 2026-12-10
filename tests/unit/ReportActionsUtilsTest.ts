@@ -10727,6 +10727,20 @@ describe('ReportActionsUtils', () => {
             // Then it gives the count and lists every report name, so the history shows where the expenses came from
             expect(message).toBe('merged 2 reports into this report: Lunch with client, Taxi');
         });
+
+        it('names a merged report without a name as New Report', () => {
+            // Given an action from the server for a merge of a report whose stored name is empty
+            const action = buildMergedReportsAction([
+                {reportID: '1', reportName: ''},
+                {reportID: '2', reportName: 'Taxi'},
+            ]);
+
+            // When the message is built
+            const message = getMergedReportsMessage(translateLocal, action);
+
+            // Then the unnamed report shows as New Report like it does elsewhere, so the list never has a blank name
+            expect(message).toBe(`merged 2 reports into this report: ${CONST.REPORT.DEFAULT_EXPENSE_REPORT_NAME}, Taxi`);
+        });
     });
 
     describe('getReportActionBefore and isCurrentActionUnread', () => {
