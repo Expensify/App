@@ -443,8 +443,7 @@ function extractTransactionIDsFromSearchResults(searchResultsData: Partial<Searc
 function extractReportActionIDsFromSearchResults(searchResultsData: Partial<SearchResults['data']>): string[] {
     return Object.keys(searchResultsData ?? {})
         .filter(isReportActionEntry)
-        .map((key) => Object.keys(searchResultsData[key] ?? {}))
-        .flat();
+        .flatMap((key) => Object.keys(searchResultsData[key] ?? {}));
 }
 
 function getIDsWrittenSince(writeIDs: Record<string, number> | undefined, handledWriteID: number): string[] {
