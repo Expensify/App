@@ -265,6 +265,50 @@ describe('MoneyRequestReportNavigation', () => {
             expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: `${CONST.SEARCH.RESULTS_PAGE_SIZE * 2 - 1}`}), undefined, undefined);
         });
 
+        it('keeps Next disabled on the last result when a first page refetch makes the snapshot report more results again', () => {
+            // Given all 105 reports are loaded, the search has no more results, and the last report is open
+            const loadedReportIDs = getReportIDs(CONST.SEARCH.RESULTS_PAGE_SIZE * 2 + 5);
+            const {rerenderWithReports} = renderNavigationWithReports(`${loadedReportIDs.length}`, loadedReportIDs);
+
+            // When Submit loads the first page again, so the snapshot holds reports 1-50 and says there are more results
+            rerenderWithReports(loadedReportIDs.slice(0, CONST.SEARCH.RESULTS_PAGE_SIZE), {offset: 0, hasMoreResults: true});
+
+            // Then Next stays disabled, because the pages it could request are the ones already paged through and no report would open
+            expect(mockIsNextButtonDisabled).toBe(true);
+
+            // When the user presses Next anyway
+            jest.mocked(search).mockClear();
+            pressNext();
+
+            // Then no page is requested
+            expect(search).not.toHaveBeenCalled();
+        });
+
+        it('keeps Next disabled on the last result when the results ended on a page that brought no report', () => {
+            // Given two full pages of reports are loaded, the search still says there are more results, and the last loaded report is open
+            const loadedReportIDs = getReportIDs(CONST.SEARCH.RESULTS_PAGE_SIZE * 2);
+            const {rerenderWithReports} = renderNavigationWithReports(`${loadedReportIDs.length}`, loadedReportIDs, {offset: CONST.SEARCH.RESULTS_PAGE_SIZE, hasMoreResults: true});
+
+            // When the next page comes back empty, which ends the results without changing the list, and Submit then loads the first page again
+            rerenderWithReports(loadedReportIDs, {offset: CONST.SEARCH.RESULTS_PAGE_SIZE * 2, hasMoreResults: false});
+            rerenderWithReports(loadedReportIDs.slice(0, CONST.SEARCH.RESULTS_PAGE_SIZE), {offset: 0, hasMoreResults: true});
+
+            // Then Next stays disabled, because report 100 was the last result even though the list never changed when the results ended
+            expect(mockIsNextButtonDisabled).toBe(true);
+        });
+
+        it('keeps Next enabled on the last loaded report after a first page refetch when the search had more results', () => {
+            // Given two pages of reports are loaded, the search has more results, and the last loaded report is open
+            const loadedReportIDs = getReportIDs(CONST.SEARCH.RESULTS_PAGE_SIZE * 2);
+            const {rerenderWithReports} = renderNavigationWithReports(`${loadedReportIDs.length}`, loadedReportIDs, {offset: CONST.SEARCH.RESULTS_PAGE_SIZE, hasMoreResults: true});
+
+            // When Submit loads the first page again, which replaces the results with reports 1-50
+            rerenderWithReports(loadedReportIDs.slice(0, CONST.SEARCH.RESULTS_PAGE_SIZE), {offset: 0, hasMoreResults: true});
+
+            // Then Next stays enabled, because report 101 and the ones after it were never loaded and Next is the only way to reach them
+            expect(mockIsNextButtonDisabled).toBe(false);
+        });
+
         it('keeps the open report in place when the report after it also left the results', () => {
             // Given report 2 of four loaded reports is open
             const {rerenderWithReports} = renderNavigationWithReports('2', ['1', '2', '3', '4']);
@@ -624,6 +668,31 @@ describe('MoneyRequestReportNavigation', () => {
         });
     });
 
+    describe('last result after a remount', () => {
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        it('keeps Next disabled on the last result when Next opened it after a first page refetch', () => {
+            // Given all 105 reports are loaded, the search has no more results, and report 104 is open
+            const loadedReportIDs = getReportIDs(CONST.SEARCH.RESULTS_PAGE_SIZE * 2 + 5);
+            const {followNavigation, setSnapshot} = renderNavigationInReportPage(
+                `${loadedReportIDs.length - 1}`,
+                {offset: CONST.SEARCH.RESULTS_PAGE_SIZE * 2, hasMoreResults: false},
+                loadedReportIDs,
+            );
+
+            // When Submit loads the first page again and Next opens report 105, which remounts the navigation
+            setSnapshot({offset: 0, hasMoreResults: true}, loadedReportIDs.slice(0, CONST.SEARCH.RESULTS_PAGE_SIZE));
+            pressNext();
+            followNavigation();
+
+            // Then Next is disabled on report 105, because the remounted navigation still knows the list it paged through held every result
+            expect(Navigation.setParams).toHaveBeenLastCalledWith(expect.objectContaining({reportID: `${loadedReportIDs.length}`}), undefined, undefined);
+            expect(mockIsNextButtonDisabled).toBe(true);
+        });
+    });
+
     describe('Next on the last loaded report', () => {
         beforeEach(() => {
             mockIsOffline = false;
@@ -909,11 +978,11 @@ function renderNavigationInReportPage(
 }
 
 /** Renders the navigation for `reportID` over `reportIDs`. `rerenderWithReports` replaces the context list and the snapshot's search state and re-renders. */
-function renderNavigationWithReports(reportID: string, reportIDs: string[]) {
+function renderNavigationWithReports(reportID: string, reportIDs: string[], snapshotSearch: SnapshotSearch = {offset: 0, hasMoreResults: false}) {
     const lastSearchQuery = {queryJSON: {type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, hash: 1}};
     const snapshot = {
         data: Object.fromEntries(reportIDs.map((id) => [`${ONYXKEYS.COLLECTION.REPORT}${id}`, {reportID: id}])),
-        search: {offset: 0, hasMoreResults: false} as SnapshotSearch,
+        search: snapshotSearch,
     };
     mockSortedReportIDs = reportIDs;
     mockUseOnyx.mockImplementation((key: string, options?: {selector?: (value: unknown) => unknown}) => {

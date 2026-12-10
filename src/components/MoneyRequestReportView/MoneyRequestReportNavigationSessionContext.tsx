@@ -15,6 +15,9 @@ type MoneyRequestReportNavigationSession = {
     /** The reports the arrows paged through, saved on each press so the remounted navigation still holds the report it opened */
     reports: Array<string | undefined>;
 
+    /** Whether the search had no more results when `reports` was loaded. After a first page refetch the snapshot reports more results again, so only this tells that the last of them was the last result. */
+    didReportsEndResults: boolean;
+
     /** Offset of the last page a to-do search answered. It only moves forward, because a refresh rewinds the snapshot offset while the loaded rows stay in Onyx. */
     answeredLiveOffset: number;
 

@@ -268,16 +268,27 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
     // The cache is compared by content, because useSearchSections rebuilds allReports on every render and a
     // reference check would set state on every render and loop.
     const [lastValidReports, setLastValidReports] = useState<Array<string | undefined> | null>(session?.reports ?? null);
+    const [didLastValidReportsEndResults, setDidLastValidReportsEndResults] = useState(session?.didReportsEndResults ?? false);
     if (liveCurrentIndex !== -1 && !isSameReportList(allReports, lastValidReports)) {
         setLastValidReports(allReports);
+        setDidLastValidReportsEndResults(!paging.hasMoreResults);
+    }
+    // The last page can bring no report, so the results end while the list stays the same. Only that direction is followed,
+    // because a first page refetch reports more results a render before it cuts the list back.
+    if (liveCurrentIndex !== -1 && !paging.hasMoreResults && !didLastValidReportsEndResults) {
+        setDidLastValidReportsEndResults(true);
     }
     const effectiveAllReports = liveCurrentIndex === -1 && lastValidReports ? keepReportInPlace(allReports, lastValidReports, reportID) : allReports;
     const currentIndex = effectiveAllReports.indexOf(reportID);
     const nextReportID = effectiveAllReports.at(currentIndex + 1);
 
+    // A first page refetch, like the one after Submit, cuts the snapshot back to page 1, so it reports more results again
+    // even when the open report was the last result. The pages it would request are the ones the kept list already holds,
+    // so Next would light up and open nothing. A to-do search keeps its loaded rows and is left as it was.
+    const isOpenReportPastLastResult = !shouldUseLiveData && liveCurrentIndex === -1 && didLastValidReportsEndResults && lastValidReports?.at(-1) === reportID;
     // A first page response that lands after the next page would replace the snapshot and drop that page, and offline the
     // request could only fail
-    const canRequestNextPage = paging.hasMoreResults && !isNextPageRequestPending && !isFirstPageRefreshing && !isOffline;
+    const canRequestNextPage = paging.hasMoreResults && !isNextPageRequestPending && !isFirstPageRefreshing && !isOffline && !isOpenReportPastLastResult;
     const hideNextButton = !canRequestNextPage && currentIndex === effectiveAllReports.length - 1;
     const hidePrevButton = currentIndex === 0;
     const shouldDisplayNavigationArrows = effectiveAllReports.length > 1 && currentIndex !== -1 && !!lastSearchQuery?.queryJSON;
@@ -310,7 +321,7 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
             return;
         }
         if (queryHash !== undefined) {
-            saveSession({queryHash, reports: effectiveAllReports, answeredLiveOffset, settledSnapshotOffset});
+            saveSession({queryHash, reports: effectiveAllReports, didReportsEndResults: didLastValidReportsEndResults, answeredLiveOffset, settledSnapshotOffset});
         }
         openReportInPlace(reportId);
     };
