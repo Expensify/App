@@ -2226,6 +2226,8 @@ const translations: TranslationDeepObject<typeof en> = {
         successABAFile: '您的 ABA 文件已生成！如果没有自动下载，请使用下方按钮。',
         reportsWithNothingToPayViaABA: '一个或多个报销单没有可支付的金额，因此未包含在 ABA 文件中。',
         reportsLeftOutOfABAFile: '一个或多个报表未包含在 ABA 文件中。请稍后重试。',
+        payViaABADifferentWorkspaces: '您只能支付同一工作区中的报表。',
+        nothingToPayViaABA: '所选报表没有需要支付的金额，因此未创建 ABA 文件。',
     },
     transactionMerge: {
         listPage: {
