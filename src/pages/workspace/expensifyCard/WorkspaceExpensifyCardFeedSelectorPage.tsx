@@ -28,9 +28,10 @@ import usePrimaryContactMethod from '@hooks/usePrimaryContactMethod';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearIssueNewCardFlow, clearIssueNewCardFormData, updateSelectedExpensifyCardFeed} from '@libs/actions/Card';
-import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
+import {getErrorMessage, getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import type {ExpensifyCardFeedEntry} from '@libs/ExpensifyCardFeedSelectorUtils';
 import {getExpensifyCardFeedDescription} from '@libs/ExpensifyCardFeedSelectorUtils';
+import Log from '@libs/Log';
 import {isEmailPublicDomain} from '@libs/LoginUtils';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
@@ -242,7 +243,8 @@ function WorkspaceExpensifyCardFeedSelectorPage({route, navigation}: WorkspaceEx
                     await linkOtherWorkspaceFeed(currentSelectedFundID);
                 }
             }
-        } catch {
+        } catch (error) {
+            Log.hmmm('Unable to share the Expensify card feed', {error: getErrorMessage(error)});
             setFeedWithError({
                 fundID: currentSelectedFundID,
                 error: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
