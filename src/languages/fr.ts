@@ -401,6 +401,8 @@ const translations: TranslationDeepObject<typeof en> = {
         value: 'Valeur',
         downloadFailedTitle: 'Échec du téléchargement',
         downloadFailedDescription: 'Votre téléchargement n’a pas pu être terminé. Veuillez réessayer plus tard.',
+        downloadFailedMixedGroupSelectionDescription:
+            'Cette exportation ne peut pas combiner un groupe dont certaines dépenses sont décochées avec des dépenses d’autres groupes. Veuillez les exporter séparément.',
         filterLogs: 'Filtrer les journaux',
         network: 'Réseau',
         reportID: 'ID de note de frais',

@@ -402,6 +402,8 @@ const translations: TranslationDeepObject<typeof en> = {
         value: 'Wert',
         downloadFailedTitle: 'Download fehlgeschlagen',
         downloadFailedDescription: 'Ihr Download konnte nicht abgeschlossen werden. Bitte versuchen Sie es später noch einmal.',
+        downloadFailedMixedGroupSelectionDescription:
+            'Dieser Export kann keine Gruppe, in der einige Ausgaben abgewählt sind, mit Ausgaben aus anderen Gruppen kombinieren. Bitte exportieren Sie sie separat.',
         filterLogs: 'Protokolle filtern',
         network: 'Netzwerk',
         reportID: 'Berichts-ID',

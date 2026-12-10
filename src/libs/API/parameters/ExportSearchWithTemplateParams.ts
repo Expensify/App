@@ -6,6 +6,9 @@ type ExportSearchWithTemplateParams = {
     jsonQuery: SearchQueryString;
     reportIDList: string[];
     transactionIDList: string[];
+
+    /** Expenses the query matches that are left out of the export, such as rows unchecked inside a group checked through its header */
+    excludedTransactionIDList?: string[];
     policyID: string | undefined;
     exportName: string;
 };

@@ -9,7 +9,7 @@ import type {SearchData, SearchSelectionActionsValue, SearchSelectionContextValu
 
 import {useSearchQueryContext, useSearchSelectionActions, useSearchSelectionContext} from './SearchContext';
 import {SearchSelectionActionsContext, SearchSelectionClearGenerationContext, SearchSelectionContext} from './SearchContextDefinitions';
-import {deriveSelectedReports, getClaimedGroupKeys, isRowChecked, releaseGroupChecks} from './selectionBuilders';
+import {deriveSelectedReports, getClaimedGroupKeys, getExclusionsOfStandingGroupClaims, getGroupClaimCount, getGroupClaims, isRowChecked, releaseGroupChecks} from './selectionBuilders';
 
 type SearchSelectionProviderProps = {
     children: React.ReactNode;
@@ -182,7 +182,10 @@ function createSelectionActions(setSelectionState: React.Dispatch<React.SetState
                     }
                 }
             } else if (!areAllMatchingItemsSelected) {
-                excludedTransactions = {};
+                // Select all's exclusions go with it. Without it, a row is excluded only from a header check that still stands for the rows not loaded yet.
+                const excludedFromGroupClaims = options?.excludedFromGroupClaims;
+                const candidateExclusions = excludedFromGroupClaims ? {...excludedTransactions, ...excludedFromGroupClaims} : excludedTransactions;
+                excludedTransactions = prevState.areAllMatchingItemsSelected ? {} : getExclusionsOfStandingGroupClaims(candidateExclusions, selectedTransactions);
             }
 
             return {
@@ -304,8 +307,22 @@ function createSelectionActions(setSelectionState: React.Dispatch<React.SetState
             }
             if (hasExcludedTransactions) {
                 const newExcludedTransactions = {...prevState.excludedTransactions};
-                delete newExcludedTransactions[transactionID];
-                newState.excludedTransactions = newExcludedTransactions;
+                const exclusion = newExcludedTransactions[transactionID];
+                const leftAtGroupCount =
+                    !prevState.areAllMatchingItemsSelected && isDeleted && exclusion?.groupKey
+                        ? getGroupClaimCount(prevState.selectedTransactions, exclusion.groupKey, getGroupClaims(prevState.selectedTransactions))
+                        : undefined;
+                // Without Select all, an excluded row that stays in its group stays out of the header check, or dropping its exclusion would select it.
+                // A deleted row stays out too while the group's count still holds it, and the exclusion goes once that count falls.
+                if (exclusion && leftAtGroupCount !== undefined) {
+                    newExcludedTransactions[transactionID] = {...exclusion, leftAtGroupCount};
+                } else if (prevState.areAllMatchingItemsSelected || isDeleted) {
+                    delete newExcludedTransactions[transactionID];
+                }
+                // A header check the removal ended takes the rows excluded from it along, the same as any other commit does without Select all
+                newState.excludedTransactions = prevState.areAllMatchingItemsSelected
+                    ? newExcludedTransactions
+                    : getExclusionsOfStandingGroupClaims(newExcludedTransactions, newState.selectedTransactions);
             }
             if (hasSelectedIDs) {
                 newState.selectedTransactionIDs = prevState.selectedTransactionIDs.filter((ID) => transactionID !== ID);

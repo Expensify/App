@@ -10,9 +10,11 @@ import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionAction
 import {
     addSelectedGroupsFilter,
     getFullyDeletedGroupKeysByTransactionID,
+    getGroupExportScope,
     getRowsCheckedInExcludedGroups,
     getTemplateGroupExportQuery,
     getUngroupedTemplateExportQuery,
+    isGroupSelection,
     mergeRowsIntoPartlyLoadedGroups,
     TEMPLATE_EXPORTABLE_GROUP_BYS,
 } from '@components/Search/selectionBuilders';
@@ -254,29 +256,6 @@ function getRestrictedPolicyID(
                     currentUserAccountID,
                 ),
         );
-}
-
-function isGroupSelection(key: string, transaction: SelectedTransactions[string]): boolean {
-    // Where groups share expenses, a row can be checked through another group's header while stored under a group it was checked in on its own
-    return key.startsWith(CONST.SEARCH.GROUP_PREFIX) || (!!transaction.isSelectedViaGroup && !!transaction.groupKey) || !!transaction.otherGroupChecks;
-}
-
-/**
- * How a selection on a grouped search has to be exported.
- *
- * Selecting a group stores its loaded children with isSelectedViaGroup. The group key is only stored when no children are loaded.
- * Use isGroupSelection rather than the key prefix so exports include every item matching the group filter.
- *
- * `transactionIDList` drops the rows covered by that filter and keeps the rows the user ticked individually
- * alongside them.
- */
-function getGroupExportScope(queryJSON: SearchQueryJSON | undefined, selectedTransactions: SelectedTransactions): {isGroupExport: boolean; transactionIDList: string[]} {
-    const selectedTransactionsKeys = Object.keys(selectedTransactions);
-    const isGroupExport = !!queryJSON?.groupBy && Object.entries(selectedTransactions).some(([key, transaction]) => isGroupSelection(key, transaction));
-    return {
-        isGroupExport,
-        transactionIDList: isGroupExport ? selectedTransactionsKeys.filter((key) => !isGroupSelection(key, selectedTransactions[key])) : selectedTransactionsKeys,
-    };
 }
 
 /**
@@ -1019,7 +998,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     true,
                 );
             } else {
-                const {isGroupExport, transactionIDList} = getGroupExportScope(queryJSON, selectedTransactions);
+                const {isGroupExport, transactionIDList, excludedTransactionIDList} = getGroupExportScope(queryJSON, selectedTransactions, excludedTransactions);
                 const groupExportQueryJSON = isGroupExport && queryJSON ? getTemplateGroupExportQuery(queryJSON, selectedTransactions, currentSearchResults?.data) : undefined;
                 if (isGroupExport && !groupExportQueryJSON) {
                     showDownloadErrorModal();
@@ -1034,6 +1013,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         jsonQuery: groupExportQueryJSON ? serializeQueryJSONForBackend({...groupExportQueryJSON, searchKey: currentSearchKey}) : '{}',
                         reportIDList: isGroupExport ? [] : selectedTransactionReportIDs,
                         transactionIDList,
+                        excludedTransactionIDList,
                         policyID,
                         exportName,
                     },
@@ -1049,6 +1029,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             hasOnlyEmptyReports,
             emptyReports.length,
             selectedTransactions,
+            excludedTransactions,
             isOffline,
             showOfflineModal,
             showDownloadErrorModal,
@@ -1198,7 +1179,16 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 return;
             }
 
-            const {isGroupExport, transactionIDList} = getGroupExportScope(queryJSON, selectedTransactions);
+            const {isGroupExport, transactionIDList, excludedTransactionIDList} = getGroupExportScope(queryJSON, selectedTransactions, excludedTransactions);
+            // The server refuses exclusions with the group flag, and without that flag the expenses checked on their own would replace the group's query
+            if (excludedTransactionIDList.length > 0 && transactionIDList.length > 0) {
+                showDecisionModal({
+                    title: translate('common.downloadFailedTitle'),
+                    prompt: translate('common.downloadFailedMixedGroupSelectionDescription'),
+                    secondOptionText: translate('common.buttonConfirm'),
+                });
+                return;
+            }
             let didFail = false;
             const reportIDList = selectedReports.length > 0 ? selectedReportIDs : selectedTransactionReportIDs;
             const queryJSONToExport = isGroupExport && queryJSON ? addSelectedGroupsFilter(queryJSON, selectedTransactions, currentSearchResults?.data) : queryJSON;
@@ -1213,10 +1203,11 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     jsonQuery: exportParameters.jsonQuery,
                     reportIDList: isGroupExport ? [] : reportIDList,
                     transactionIDList,
+                    excludedTransactionIDList,
                     isBasicExport: exportParameters.isBasicExport,
                     exportColumnLabels: exportParameters.exportColumnLabels,
                     exportName,
-                    isGroupExport,
+                    isGroupExport: isGroupExport && excludedTransactionIDList.length === 0,
                     isGroupsOnly,
                     searchViolationNameList,
                 },
@@ -1238,6 +1229,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             showOfflineModal,
             showDownloadErrorModal,
             showEmptyReportsDownloadErrorModal,
+            showDecisionModal,
             areAllMatchingItemsSelected,
             queryJSON,
             selectedReports,

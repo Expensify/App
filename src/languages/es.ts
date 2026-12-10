@@ -396,6 +396,8 @@ const translations: TranslationDeepObject<typeof en> = {
         value: 'Valor',
         downloadFailedTitle: 'Error en la descarga',
         downloadFailedDescription: 'No se pudo completar la descarga. Por favor, inténtalo más tarde.',
+        downloadFailedMixedGroupSelectionDescription:
+            'Esta exportación no puede combinar un grupo con algunos de sus gastos desmarcados y gastos de otros grupos. Por favor, expórtalos por separado.',
         filterLogs: 'Registros de filtrado',
         network: 'La red',
         reportID: 'ID del informe',

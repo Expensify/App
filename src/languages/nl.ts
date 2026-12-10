@@ -401,6 +401,8 @@ const translations: TranslationDeepObject<typeof en> = {
         value: 'Waarde',
         downloadFailedTitle: 'Download mislukt',
         downloadFailedDescription: 'Je download kon niet worden voltooid. Probeer het later opnieuw.',
+        downloadFailedMixedGroupSelectionDescription:
+            'Deze export kan geen groep waarin sommige declaraties niet zijn aangevinkt combineren met declaraties uit andere groepen. Exporteer ze afzonderlijk.',
         filterLogs: 'Logboeken filteren',
         network: 'Netwerk',
         reportID: 'Rapport-ID',
