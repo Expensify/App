@@ -19,6 +19,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getBase62ReportID from '@libs/getBase62ReportID';
+import {isReportFieldColumn} from '@libs/SearchColumnsUtils';
 import {COPYABLE_TEXT_DATA_SET} from '@libs/SelectionScraper';
 import {getShiftKeyFromEvent} from '@libs/shiftRangeSelection';
 
@@ -384,6 +385,16 @@ function ExpenseReportListItemRowWide({
                     />
                 )}
                 {columns.map((column) => {
+                    if (isReportFieldColumn(column)) {
+                        return (
+                            <View
+                                key={column}
+                                style={[getSearchColumnStyles(column)]}
+                            >
+                                <TextCell text={item.reportFieldValues?.[column] ?? ''} />
+                            </View>
+                        );
+                    }
                     const CellComponent = columnComponents[column as keyof typeof columnComponents];
                     return <Fragment key={column}>{CellComponent}</Fragment>;
                 })}

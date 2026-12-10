@@ -1,12 +1,17 @@
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLocalize from '@hooks/useLocalize';
+import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {isCreatedDateType} from '@libs/SearchUIUtils';
+import {isReportFieldColumn} from '@libs/SearchColumnsUtils';
+import {getSearchColumnLabel, isCreatedDateType} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
+import ONYXKEYS from '@src/ONYXKEYS';
+import {reportFieldColumnNamesSelector} from '@src/selectors/Policy';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 import type IconAsset from '@src/types/utils/IconAsset';
 
@@ -785,6 +790,8 @@ function SearchTableHeader({
     const {isSmallScreenWidth, isMediumScreenWidth} = useResponsiveLayout();
     const displayNarrowVersion = isMediumScreenWidth || isSmallScreenWidth;
     const shouldReturnTripRooms = useShouldReturnTripRooms(type);
+    const {translate} = useLocalize();
+    const [reportFieldColumnNames] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: reportFieldColumnNamesSelector});
 
     // Receipt heads the expense columns; the avatar icons only load for EXPENSE_REPORT type or grouped transactions
     const icons = useMemoizedLazyExpensifyIcons(
@@ -795,7 +802,19 @@ function SearchTableHeader({
         return columns.includes(columnName);
     };
 
-    const columnConfig = getSearchColumns(type, icons, groupBy, isExpenseReportView, shouldReturnTripRooms);
+    const searchColumnConfig = getSearchColumns(type, icons, groupBy, isExpenseReportView, shouldReturnTripRooms);
+
+    // Report field columns depend on the user's workspaces, so they're built from the columns shown rather than listed with the fixed ones.
+    const reportFieldColumnConfig: SearchColumnConfig[] =
+        type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT
+            ? columns.filter(isReportFieldColumn).map((column) => ({
+                  columnName: column,
+                  translationKey: undefined,
+                  label: getSearchColumnLabel(column, translate, reportFieldColumnNames),
+                  isColumnSortable: true,
+              }))
+            : [];
+    const columnConfig = searchColumnConfig ? [...searchColumnConfig, ...reportFieldColumnConfig] : null;
 
     let orderedColumnConfig;
     if (!columnConfig) {
