@@ -158,7 +158,7 @@ function KYCWall({
     }, [getAnchorPosition]);
 
     const selectPaymentMethod = useCallback(
-        (paymentMethod?: PaymentMethod, policy?: Policy, personalBankAccountOnSuccessFallbackRoute?: Route) => {
+        async (paymentMethod?: PaymentMethod, policy?: Policy, personalBankAccountOnSuccessFallbackRoute?: Route) => {
             const canLinkExistingBusinessBankAccount = getEligibleExistingBusinessBankAccounts(bankAccountList, policy?.outputCurrency, true).length > 0;
 
             if (paymentMethod) {
@@ -179,63 +179,63 @@ function KYCWall({
                     const adminPolicy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policy?.id}`];
                     if (adminPolicy) {
                         // The workspace is only known once it's chosen, so its categories and tags are read here for the expense violations.
-                        Onyx.multiGet([`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${adminPolicy.id}`, `${ONYXKEYS.COLLECTION.POLICY_TAGS}${adminPolicy.id}`]).then(
-                            ([policyCategories, policyTagList]) => {
-                                const expenseData = {
-                                    policyCategories,
-                                    policyTagList,
-                                    transactionViolations: reportTransactionViolations,
-                                    reportActions: iouReportActions,
-                                    getCurrencySymbol,
-                                    getCurrencyDecimals,
-                                    isVendorMatchingBetaEnabled,
-                                };
-                                const inviteResult = moveIOUReportToPolicyAndInviteSubmitter(
-                                    iouReport,
-                                    adminPolicy,
-                                    submitterWorkspaceChatActions,
-                                    reportPreviewAction,
-                                    currentUserAccountID,
-                                    employeeLogin,
-                                    doesSubmitterPersonalDetailExist ?? false,
-                                    rules,
-                                    expenseData,
-                                    reportTransactions,
-                                );
-                                if (inviteResult?.policyExpenseChatReportID) {
-                                    setNavigationActionToMicrotaskQueue(() => {
-                                        Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(inviteResult.policyExpenseChatReportID));
-                                        if (adminPolicy?.achAccount?.bankAccountID) {
-                                            return;
-                                        }
-                                        Navigation.navigate(ROUTES.BANK_ACCOUNT_WITH_STEP_TO_OPEN.getRoute({policyID: adminPolicy.id}));
-                                    });
+                        const [policyCategories, policyTagList] = await Onyx.multiGet([
+                            `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${adminPolicy.id}`,
+                            `${ONYXKEYS.COLLECTION.POLICY_TAGS}${adminPolicy.id}`,
+                        ]);
+                        const expenseData = {
+                            policyCategories,
+                            policyTagList,
+                            transactionViolations: reportTransactionViolations,
+                            reportActions: iouReportActions,
+                            getCurrencySymbol,
+                            getCurrencyDecimals,
+                            isVendorMatchingBetaEnabled,
+                        };
+                        const inviteResult = moveIOUReportToPolicyAndInviteSubmitter(
+                            iouReport,
+                            adminPolicy,
+                            submitterWorkspaceChatActions,
+                            reportPreviewAction,
+                            currentUserAccountID,
+                            employeeLogin,
+                            doesSubmitterPersonalDetailExist ?? false,
+                            rules,
+                            expenseData,
+                            reportTransactions,
+                        );
+                        if (inviteResult?.policyExpenseChatReportID) {
+                            setNavigationActionToMicrotaskQueue(() => {
+                                Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(inviteResult.policyExpenseChatReportID));
+                                if (adminPolicy?.achAccount?.bankAccountID) {
                                     return;
                                 }
-                                const moveResult = moveIOUReportToPolicy(
-                                    iouReport,
-                                    adminPolicy,
-                                    reportPreviewAction,
-                                    currentUserAccountID,
-                                    employeeLogin,
-                                    rules,
-                                    expenseData,
-                                    true,
-                                    reportTransactions,
-                                );
-                                savePreferredPaymentMethod(iouReport.policyID, adminPolicy.id, CONST.LAST_PAYMENT_METHOD.IOU, lastPaymentMethod?.[adminPolicy.id]);
-
-                                if (moveResult?.policyExpenseChatReportID && !moveResult.useTemporaryOptimisticExpenseChatReportID) {
-                                    setNavigationActionToMicrotaskQueue(() => {
-                                        Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(moveResult.policyExpenseChatReportID));
-                                        if (adminPolicy?.achAccount?.bankAccountID) {
-                                            return;
-                                        }
-                                        Navigation.navigate(ROUTES.BANK_ACCOUNT_WITH_STEP_TO_OPEN.getRoute({policyID: adminPolicy.id}));
-                                    });
-                                }
-                            },
+                                Navigation.navigate(ROUTES.BANK_ACCOUNT_WITH_STEP_TO_OPEN.getRoute({policyID: adminPolicy.id}));
+                            });
+                            return;
+                        }
+                        const moveResult = moveIOUReportToPolicy(
+                            iouReport,
+                            adminPolicy,
+                            reportPreviewAction,
+                            currentUserAccountID,
+                            employeeLogin,
+                            rules,
+                            expenseData,
+                            true,
+                            reportTransactions,
                         );
+                        savePreferredPaymentMethod(iouReport.policyID, adminPolicy.id, CONST.LAST_PAYMENT_METHOD.IOU, lastPaymentMethod?.[adminPolicy.id]);
+
+                        if (moveResult?.policyExpenseChatReportID && !moveResult.useTemporaryOptimisticExpenseChatReportID) {
+                            setNavigationActionToMicrotaskQueue(() => {
+                                Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(moveResult.policyExpenseChatReportID));
+                                if (adminPolicy?.achAccount?.bankAccountID) {
+                                    return;
+                                }
+                                Navigation.navigate(ROUTES.BANK_ACCOUNT_WITH_STEP_TO_OPEN.getRoute({policyID: adminPolicy.id}));
+                            });
+                        }
                         return;
                     }
 
