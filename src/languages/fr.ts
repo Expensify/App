@@ -43,6 +43,7 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceSubmitted: ({receiver}) => `a envoyé cette facture à ${receiver}`,
     },
     common: {
+        discard: 'Ignorer',
         durationDays: ({count}: {count: number}) => ({
             one: `${count} jour`,
             other: `${count} jours`,
@@ -13548,6 +13549,12 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         markAllAsRead: '<tooltip>Faites un clic droit pour <strong>tout marquer comme lu</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Faites un appui long pour <strong>tout marquer comme lu</strong>.</tooltip>',
         connectionsMoved: 'Toutes vos connexions au même endroit',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `1 dépense mise à jour`,
+            other: `${count} dépenses mises à jour`,
+        }),
     },
     discardChangesConfirmation: {
         title: 'Ignorer les modifications ?',

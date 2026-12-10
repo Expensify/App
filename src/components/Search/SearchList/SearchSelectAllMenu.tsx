@@ -3,6 +3,7 @@ import PopoverMenu from '@components/PopoverMenu';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import {PressableWithFeedback} from '@components/Pressable';
 import {useSearchResultsContext, useSearchSelectionActions} from '@components/Search/SearchContext';
+import {useTableEditMode} from '@components/TableEdit';
 import Text from '@components/Text';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -29,6 +30,7 @@ type SearchSelectAllMenuProps = {
 function SearchSelectAllMenu({isSelectAllChecked, isIndeterminate, selectedItemsLength, totalItems, shouldShowTextButton, onAllCheckboxPress}: SearchSelectAllMenuProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const {isActive: isTableEditActive} = useTableEditMode();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Checkmark', 'CheckSquare']);
     const {currentSearchResults} = useSearchResultsContext();
     const {selectAllMatchingItems} = useSearchSelectionActions();
@@ -110,7 +112,7 @@ function SearchSelectAllMenu({isSelectAllChecked, isIndeterminate, selectedItems
                 isChecked={isSelectAllChecked}
                 isIndeterminate={isIndeterminate}
                 onPress={handleSelectAllPress}
-                disabled={totalItems === 0}
+                disabled={totalItems === 0 || isTableEditActive}
                 containerStyle={styles.m0}
                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.SELECT_ALL_CHECKBOX}
             />
@@ -118,6 +120,7 @@ function SearchSelectAllMenu({isSelectAllChecked, isIndeterminate, selectedItems
                 <PressableWithFeedback
                     style={[styles.userSelectNone, styles.alignItemsCenter]}
                     onPress={handleSelectAllPress}
+                    disabled={isTableEditActive}
                     accessibilityLabel={translate('accessibilityHints.selectAllItems')}
                     role="button"
                     accessibilityState={{checked: isSelectAllChecked}}

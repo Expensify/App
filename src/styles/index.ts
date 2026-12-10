@@ -1579,6 +1579,12 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.appBG,
         },
 
+        /** An editor that table edit mode keeps open in every row, before it takes focus */
+        editableCellOpen: {
+            borderColor: theme.border,
+            backgroundColor: theme.appBG,
+        },
+
         /** Suppresses all visual styling on TextInput when rendered inside EditableCell */
         editableCellInputStyle: {
             padding: 0,

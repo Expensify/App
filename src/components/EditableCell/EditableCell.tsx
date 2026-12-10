@@ -4,9 +4,8 @@ import Hoverable from '@components/Hoverable';
 import Icon from '@components/Icon';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 
+import useIsInlineEditLayout from '@hooks/useIsInlineEditLayout';
 import useLocalize from '@hooks/useLocalize';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
-import {useIsDisplayedInWideRHP} from '@hooks/useResponsiveLayoutOnWideRHP';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -90,11 +89,8 @@ function EditableCell({
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate} = useLocalize();
-    const responsiveLayout = useResponsiveLayout();
-    const {isLargeScreenWidth, shouldUseNarrowLayout} = responsiveLayout;
-    const isDisplayedInWideRHP = useIsDisplayedInWideRHP(responsiveLayout);
     const [isEditIconFocused, setIsEditIconFocused] = useState(false);
-    const isEditable = isLargeScreenWidth && (!shouldUseNarrowLayout || isDisplayedInWideRHP);
+    const isEditable = useIsInlineEditLayout();
     const cellId = useId();
     const {setIsEditingCell, setFocusedCellId, getShouldPreserveEditorFocus} = useEditingCellActions();
     const isInteractive = useDeferredValue(true, false);

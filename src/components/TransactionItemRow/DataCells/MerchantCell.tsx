@@ -1,4 +1,4 @@
-import {EditableCell, useInlineEditState} from '@components/EditableCell';
+import {DraftEditableCell, EditableCell, useInlineEditState} from '@components/EditableCell';
 import {useEditingCellActions} from '@components/EditableCell/EditingCellContext';
 import type {EditableProps} from '@components/EditableCell/types';
 import TextInput from '@components/TextInput';
@@ -15,6 +15,7 @@ import isValidMoneyRequestDescription from '@libs/isValidMoneyRequestDescription
 import Parser from '@libs/Parser';
 import showInlineEditError from '@libs/showInlineEditError';
 import StringUtils from '@libs/StringUtils';
+import {getDescriptionDraftOnBlur, getMerchantDraftOnBlur} from '@libs/TableEditExpenseDrafts';
 
 import variables from '@styles/variables';
 
@@ -23,7 +24,7 @@ import CONST from '@src/CONST';
 import type {ComponentRef} from 'react';
 import type {TextInput as RNTextInput} from 'react-native';
 
-import React, {useEffect, useRef} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 
 type MerchantOrDescriptionCellProps = {
     merchantOrDescription: string;
@@ -32,7 +33,7 @@ type MerchantOrDescriptionCellProps = {
     isDescription?: boolean;
 } & EditableProps<string>;
 
-function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, shouldUseNarrowLayout, isDescription, canEdit, onSave}: MerchantOrDescriptionCellProps) {
+function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, shouldUseNarrowLayout, isDescription, canEdit, onSave, draftField}: MerchantOrDescriptionCellProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const inputRef = useRef<ComponentRef<typeof RNTextInput> | null>(null);
@@ -46,7 +47,7 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
     // Match the save action's cleanup so whitespace-only edits do not send updates.
     const getNormalizedValue = (value: string) => (isDescription ? StringUtils.removeInvisibleCharacters(value) : value.trim());
 
-    const {isEditing, isAwaitingConfirm, localValue, setLocalValue, startEditing, save, cancelEditing} = useInlineEditState(
+    const {isEditing, isDrafting, isAwaitingConfirm, localValue, setLocalValue, startEditing, save, cancelEditing} = useInlineEditState(
         canEdit,
         editableValue,
         onSave
@@ -59,19 +60,27 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
               }
             : undefined,
         (value, originalValue) => getNormalizedValue(value) === getNormalizedValue(originalValue),
+        undefined,
+        draftField,
+        (draftValue, originalValue) => {
+            const {value, error} = isDescription ? getDescriptionDraftOnBlur(translate, draftValue, originalValue) : getMerchantDraftOnBlur(translate, draftValue, originalValue);
+            showInlineEditError(error);
+            return value;
+        },
     );
+    const [isEditorFocused, setIsEditorFocused] = useState(false);
 
     const isMultilineInput = isDescription;
 
     // Description replaces its single-line preview with a taller editor, so blurring it early can move a sibling pencil before mouse-up.
     // Release preservation when a save starts, so its eventual completion cannot clear the next editor's flag.
     useEffect(() => {
-        if (!isDescription || !isEditing || isAwaitingConfirm) {
+        if (!isDescription || !isEditing || isAwaitingConfirm || isDrafting) {
             return;
         }
         setShouldPreserveEditorFocus(true);
         return () => setShouldPreserveEditorFocus(false);
-    }, [isDescription, isEditing, isAwaitingConfirm, setShouldPreserveEditorFocus]);
+    }, [isDescription, isEditing, isAwaitingConfirm, isDrafting, setShouldPreserveEditorFocus]);
 
     const handleChangeText = (value: string) => {
         // Sanitize line breaks on change for single line inputs.
@@ -113,7 +122,51 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
         inputRef.current?.blur();
     };
 
-    useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ESCAPE, handleEscape, {captureOnInputs: true, isActive: isEditing});
+    useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ESCAPE, handleEscape, {captureOnInputs: true, isActive: isEditing && !isDrafting});
+
+    const editContent = (
+        <TextInput
+            ref={handleRef}
+            accessibilityLabel={translate(isDescription ? 'common.description' : 'common.merchant')}
+            sentryLabel={CONST.SENTRY_LABEL.TABLE.EDITABLE_CELL}
+            value={localValue}
+            type={isDescription ? 'markdown' : 'default'}
+            multiline={isDescription}
+            autoGrowHeight={isDescription}
+            maxAutoGrowHeight={isDescription ? variables.textInputAutoGrowMaxHeight : undefined}
+            onChangeText={handleChangeText}
+            onBlur={() => {
+                setIsEditorFocused(false);
+                save();
+            }}
+            // Submitting also blurs, and blur already cleans up a draft, so a second cleanup would repeat its error toast.
+            onSubmitEditing={isDrafting ? undefined : save}
+            onFocus={() => {
+                setIsEditorFocused(true);
+                initializeSelection();
+            }}
+            autoFocus={!isDrafting}
+            submitBehavior="blurAndSubmit"
+            // EditableCell is responsible for the cell's hover and focus styles (border, background).
+            // Suppress TextInput's own border and background to avoid visual conflicts.
+            textInputContainerStyles={[styles.editableCellInputStyle, isDescription && styles.editableCellMultilineInputStyle]}
+            // Cancel TextInput's multiline bottom inset; EditableCell already owns the cell padding.
+            touchableInputWrapperStyle={[styles.editableCellInputStyle, isDescription && [styles.editableCellMultilineInputStyle, styles.mbn1]]}
+            hideFocusedState
+            shouldApplyPaddingToContainer={false}
+        />
+    );
+
+    if (isDrafting) {
+        return (
+            <DraftEditableCell
+                editContentContainerStyle={isDescription && styles.mv2}
+                isFocused={isEditorFocused}
+            >
+                {editContent}
+            </DraftEditableCell>
+        );
+    }
 
     return (
         <EditableCell
@@ -121,31 +174,7 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
             isEditing={isEditing}
             onStartEditing={openEditor}
             editContentContainerStyle={isDescription && styles.mv2}
-            editContent={
-                <TextInput
-                    ref={handleRef}
-                    accessibilityLabel={translate(isDescription ? 'common.description' : 'common.merchant')}
-                    sentryLabel={CONST.SENTRY_LABEL.TABLE.EDITABLE_CELL}
-                    value={localValue}
-                    type={isDescription ? 'markdown' : 'default'}
-                    multiline={isDescription}
-                    autoGrowHeight={isDescription}
-                    maxAutoGrowHeight={isDescription ? variables.textInputAutoGrowMaxHeight : undefined}
-                    onChangeText={handleChangeText}
-                    onBlur={save}
-                    onSubmitEditing={save}
-                    onFocus={initializeSelection}
-                    autoFocus
-                    submitBehavior="blurAndSubmit"
-                    // EditableCell is responsible for the cell's hover and focus styles (border, background).
-                    // Suppress TextInput's own border and background to avoid visual conflicts.
-                    textInputContainerStyles={[styles.editableCellInputStyle, isDescription && styles.editableCellMultilineInputStyle]}
-                    // Cancel TextInput's multiline bottom inset; EditableCell already owns the cell padding.
-                    touchableInputWrapperStyle={[styles.editableCellInputStyle, isDescription && [styles.editableCellMultilineInputStyle, styles.mbn1]]}
-                    hideFocusedState
-                    shouldApplyPaddingToContainer={false}
-                />
-            }
+            editContent={editContent}
         >
             <TextWithTooltip
                 shouldShowTooltip={shouldShowTooltip}

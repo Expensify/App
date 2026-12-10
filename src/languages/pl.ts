@@ -43,6 +43,7 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceSubmitted: ({receiver}) => `wysłano tę fakturę do ${receiver}`,
     },
     common: {
+        discard: 'Odrzuć',
         durationDays: ({count}: {count: number}) => ({
             one: `1 dzień`,
             other: `${count} dni`,
@@ -13522,6 +13523,14 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         markAllAsRead: '<tooltip>Kliknij prawym przyciskiem myszy, aby <strong>oznaczyć wszystko jako przeczytane</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Przytrzymaj, aby <strong>oznaczyć wszystko jako przeczytane</strong>.</tooltip>',
         connectionsMoved: 'Wszystkie twoje połączenia w jednym miejscu',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `Zaktualizowano 1 wydatek`,
+            few: `Zaktualizowano ${count} wydatki`,
+            many: `Zaktualizowano ${count} wydatków`,
+            other: `Zaktualizowano ${count} wydatku`,
+        }),
     },
     discardChangesConfirmation: {
         title: 'Odrzucić zmiany?',

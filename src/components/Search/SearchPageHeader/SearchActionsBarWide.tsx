@@ -1,4 +1,5 @@
 import type {SearchQueryJSON} from '@components/Search/types';
+import {TableEditToolbar, useTableEditMode} from '@components/TableEdit';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -23,6 +24,7 @@ type SearchActionsBarWideProps = {
 
 function SearchActionsBarWide({queryJSON, searchResults, onSort}: SearchActionsBarWideProps) {
     const styles = useThemeStyles();
+    const {isActive: isTableEditActive} = useTableEditMode();
 
     return (
         <View style={[styles.searchActionsBarContainer]}>
@@ -31,13 +33,20 @@ function SearchActionsBarWide({queryJSON, searchResults, onSort}: SearchActionsB
                 <SearchFiltersBarWide queryJSON={queryJSON} />
             </View>
             <View style={styles.filtersBar}>
-                <SearchAdvancedFiltersButton queryJSON={queryJSON} />
-                <SearchDisplayDropdownButton
-                    queryJSON={queryJSON}
-                    searchResults={searchResults}
-                    onSort={onSort}
-                />
-                <SearchActionsBarCreateButton />
+                {isTableEditActive ? (
+                    <TableEditToolbar.DiscardSave />
+                ) : (
+                    <>
+                        <SearchAdvancedFiltersButton queryJSON={queryJSON} />
+                        <SearchDisplayDropdownButton
+                            queryJSON={queryJSON}
+                            searchResults={searchResults}
+                            onSort={onSort}
+                        />
+                        <TableEditToolbar.EditButton />
+                        <SearchActionsBarCreateButton />
+                    </>
+                )}
             </View>
         </View>
     );

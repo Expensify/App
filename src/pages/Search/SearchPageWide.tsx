@@ -5,6 +5,7 @@ import {useSearchSidebarContentOffsetStyle} from '@components/Navigation/SearchS
 import ReceiptScanDropZone from '@components/ReceiptScanDropZone';
 import ScreenWrapper from '@components/ScreenWrapper';
 import {ScrollOffsetContext} from '@components/ScrollOffsetContextProvider';
+import ExpenseTableEditProvider from '@components/Search/ExpenseTableEditProvider';
 import SearchBulkActionsBarWide from '@components/Search/SearchBulkActionsBarWide';
 import {useSearchQueryContext, useSearchSelectionContext} from '@components/Search/SearchContext';
 import SearchLoadingSkeleton from '@components/Search/SearchLoadingSkeleton';
@@ -134,7 +135,10 @@ function SearchPageWide({
                         shouldShowLink={false}
                     >
                         {!!queryJSON && !!contentQueryJSON && (
-                            <>
+                            <ExpenseTableEditProvider
+                                hash={queryJSON.hash}
+                                isSupported={queryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE && !queryJSON.groupBy}
+                            >
                                 <SearchPageHeaderWide queryJSON={queryJSON} />
                                 <SearchActionsBarWide
                                     queryJSON={queryJSON}
@@ -174,7 +178,7 @@ function SearchPageWide({
                                     <SearchBulkActionsBarWide queryJSON={queryJSON} />
                                 </ChartTooltipPortalHost>
                                 <SearchSelectionFooter searchResults={searchResults} />
-                            </>
+                            </ExpenseTableEditProvider>
                         )}
                     </FullPageNotFoundView>
                 </ScreenWrapper>

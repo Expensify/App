@@ -1686,6 +1686,7 @@ const CONST = {
         MERGE_DOMAIN_ACCOUNTS: 'mergeDomainAccounts',
         RECEIPT_SYNC: 'receiptSync',
         SMS_CARD_ALERTS: 'smsCardAlerts',
+        TABLE_EDIT_MODE: 'tableEditMode',
     },
     OAUTH_CONNECTIONS: {
         PROVIDER: {

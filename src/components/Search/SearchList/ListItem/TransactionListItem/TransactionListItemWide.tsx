@@ -5,6 +5,7 @@ import {PinnedGroupBackgroundContext} from '@components/Search/PinnedColumnsCont
 import type {TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
 import {useRowSelection} from '@components/Search/SearchSelectionProvider';
 import type {ListItem} from '@components/SelectionList/types';
+import {useTableEditMode} from '@components/TableEdit';
 import TransactionItemRow from '@components/TransactionItemRow';
 
 import useCopyableTextRowPress, {isPressStartOnCopyableText} from '@hooks/useCopyableTextRowPress';
@@ -69,6 +70,7 @@ function TransactionListItemWide<TItem extends ListItem>({
     const {isSelected} = useRowSelection(item.keyForList, transactionItem.selectionGroupKey);
 
     const {isEditingCell, wasRecentlyEditingCell} = useEditingCellState();
+    const {isActive: isTableEditActive} = useTableEditMode();
     const [shouldDisableHoverStyle, setShouldDisableHoverStyle] = useState(false);
 
     // When a popover is opened during inline editing, onHoverOut never fires after editing ends, leaving the hover style stuck.
@@ -113,7 +115,8 @@ function TransactionListItemWide<TItem extends ListItem>({
             return;
         }
         // react-native-web fires onPress on Space for role="button" elements; suppress it while a cell is being edited.
-        if (isEditingCell) {
+        // In table edit mode every row is a form, so a row press never opens the expense.
+        if (isEditingCell || isTableEditActive) {
             return;
         }
         // A deleted transaction has no report to open, so a row press toggles its selection instead of dead-ending in navigation.
@@ -131,7 +134,8 @@ function TransactionListItemWide<TItem extends ListItem>({
         const isCopyableTarget = markMouseDownOnCopyableText(e?.target);
 
         // Skip preventDefault when editing so the browser naturally blurs the input (triggering save/cancel).
-        if (!isEditingCell && !isCopyableTarget) {
+        // In table edit mode the press may land on an editor, which needs the mousedown to take focus.
+        if (!isEditingCell && !isTableEditActive && !isCopyableTarget) {
             e?.preventDefault();
         }
     };
