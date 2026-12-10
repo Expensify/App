@@ -604,6 +604,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 expiresAt: 'string',
                 tax: 'number',
                 isFloatingRate: 'boolean',
+                notices: 'array',
             });
         case 'wiseQuoteRequest':
             return validateObject<ObjectElement<Report, 'wiseQuoteRequest'>>(value, {
