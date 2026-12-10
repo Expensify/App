@@ -75,6 +75,9 @@ type SearchTypeMenuItem = {
         title: TranslationPaths;
         subtitle: TranslationPaths;
         shouldShowResetFilters?: boolean;
+
+        /** The copy names the default filter values, so it shows only while they are unchanged */
+        shouldMatchFilterValues?: boolean;
         buttons?: Array<{
             buttonText: TranslationPaths;
             sentryLabel: SentryLabel;
