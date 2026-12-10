@@ -109,8 +109,8 @@ function useFilteredOptions(config: UseFilteredOptionsConfig): UseFilteredOption
     const {preferredLocale, dateFnsLocale, formatPhoneNumber} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
 
-    // Sorted report actions from the RAM_ONLY_SORTED_REPORT_ACTIONS derived value; a new reference on
-    // every recompute, so it doubles as the report-actions invalidation signal for the option-list cache.
+    // The sorted report actions keep their reference until a report's result changes, so they double as the
+    // report-actions invalidation signal for the option-list cache.
     const sortedReportActionsData = useSortedReportActionsData();
     const sortedActions = sortedReportActionsData?.sortedActions;
     const transactionThreadIDs = sortedReportActionsData?.transactionThreadIDs;

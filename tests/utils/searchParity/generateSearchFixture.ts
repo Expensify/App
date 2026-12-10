@@ -4,11 +4,12 @@ import type {PrivateIsArchivedMap} from '@hooks/usePrivateIsArchivedMap';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Logins, PersonalDetails, PersonalDetailsList, Policy, Report, ReportActions} from '@src/types/onyx';
-import type {ReportAttributes, SortedReportActionsDerivedValue, VisibleReportActionsDerivedValue} from '@src/types/onyx/DerivedValues';
+import type {Logins, PersonalDetails, PersonalDetailsList, Policy, Report, ReportActions, SortedReportActionsData} from '@src/types/onyx';
+import type {ReportAttributes, VisibleReportActionsDerivedValue} from '@src/types/onyx/DerivedValues';
 
 import type {OnyxCollection, OnyxMultiSetInput} from 'react-native-onyx';
 
+import {getSortedReportActionsData} from '@selectors/SortedReportActions';
 import Onyx from 'react-native-onyx';
 
 import getOnyxValue from '../getOnyxValue';
@@ -62,7 +63,7 @@ const REPORT_ID_TIMESTAMP_ORIGIN = 1000;
 type SearchFixtureDerivedData = {
     reportAttributes: Record<string, ReportAttributes>;
     visibleReportActions: VisibleReportActionsDerivedValue;
-    sortedReportActions: SortedReportActionsDerivedValue;
+    sortedReportActions: SortedReportActionsData;
 };
 
 type SearchFixture = {
@@ -739,11 +740,13 @@ function getOnyxEntries(fixture: SearchFixture): OnyxMultiSetInput {
 async function writeOnyxEntries(entries: OnyxMultiSetInput): Promise<SearchFixtureDerivedData> {
     await Onyx.multiSet(entries);
     await waitForBatchedUpdates();
-    const [reportAttributes, visibleReportActions, sortedReportActions] = await Promise.all([
+    const [reportAttributes, visibleReportActions, allReportActions, allReports] = await Promise.all([
         getOnyxValue(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES),
         getOnyxValue(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS),
-        getOnyxValue(ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS),
+        getOnyxValue(ONYXKEYS.COLLECTION.REPORT_ACTIONS),
+        getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
     ]);
+    const sortedReportActions = getSortedReportActionsData(allReportActions, allReports, false);
 
     // Without derived values every report would silently fall back to defaults the app never computed
     if (!reportAttributes?.reports || !visibleReportActions || !sortedReportActions) {
