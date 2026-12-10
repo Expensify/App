@@ -58,6 +58,7 @@ import {policyIDsWithEmptyReportsSelector} from '@selectors/Report';
 import {accountIDSelector} from '@selectors/Session';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type WorkspaceListItem = {
     text: string;
@@ -152,7 +153,9 @@ function DynamicNewReportWorkspaceSelectionPage({route}: NewReportWorkspaceSelec
             // Do not send all-matching query params offline because reconnecting reevaluates the query and can include newly matching expenses.
             // Move the explicit transaction list instead
             const allMatchingQueryParams = isOffline ? {} : getAllMatchingQueryParams(areAllMatchingItemsSelected, excludedTransactions, currentSearchQueryJSON);
-            setNavigationActionToMicrotaskQueue(() => {
+            setNavigationActionToMicrotaskQueue(async () => {
+                // The optimistic report has no expenses yet, so only the self DM report's transactions are needed
+                const allReportsTransactionsAndViolations = await Onyx.get(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS);
                 changeTransactionsReport({
                     isVendorMatchingBetaEnabled,
                     transactionIDs,
@@ -166,6 +169,7 @@ function DynamicNewReportWorkspaceSelectionPage({route}: NewReportWorkspaceSelec
                     policyCategories: undefined,
                     policyTagList,
                     transactions,
+                    allReportsTransactionsAndViolations,
                     allTransactionViolation: transactionViolations,
                     reports: reportsForCall,
                     rules,

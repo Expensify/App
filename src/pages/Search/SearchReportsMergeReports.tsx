@@ -43,6 +43,7 @@ import {isTrackIntentUserSelector} from '@src/selectors/Onboarding';
 import type {Transaction} from '@src/types/onyx';
 
 import React, {useState} from 'react';
+import Onyx from 'react-native-onyx';
 
 function SearchMergeReports() {
     const {clearSelectedTransactions} = useSearchSelectionActions();
@@ -188,10 +189,12 @@ function SearchMergeReports() {
         return isReportExportedOrPending(liveReportActions, liveReport ?? report) || isReportExportedOrPending(snapshotReportActions, snapshotReport);
     });
 
-    const mergeSelectedReports = () => {
+    const mergeSelectedReports = async () => {
         if (!destinationReportID || !destinationReport || !isValidForMerge) {
             return;
         }
+
+        const allReportsTransactionsAndViolations = await Onyx.get(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS);
 
         const policyID = destinationReport.policyID;
         mergeReports({
@@ -209,6 +212,7 @@ function SearchMergeReports() {
             allReports,
             allReportActions,
             allReportsTransactions,
+            allReportsTransactionsAndViolations,
             bankAccountList,
             rules,
             cardList,

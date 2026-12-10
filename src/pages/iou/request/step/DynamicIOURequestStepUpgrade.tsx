@@ -140,12 +140,13 @@ function DynamicIOURequestStepUpgrade({
 
         // Bulk move expenses
         if (upgradePath === CONST.UPGRADE_PATHS.REPORTS && policyID && selectedTransactionsKeys.includes(transactionID)) {
-            const [allPolicyCategories, allPolicyTags, rules, cardList, introSelected] = await Onyx.multiGet([
+            const [allPolicyCategories, allPolicyTags, rules, cardList, introSelected, allReportsTransactionsAndViolations] = await Onyx.multiGet([
                 ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
                 ONYXKEYS.COLLECTION.POLICY_TAGS,
                 ONYXKEYS.COLLECTION.RULE,
                 ONYXKEYS.CARD_LIST,
                 ONYXKEYS.NVP_INTRO_SELECTED,
+                ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS,
             ]);
             const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
             const newPolicy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`];
@@ -185,6 +186,7 @@ function DynamicIOURequestStepUpgrade({
                 policyCategories: allPolicyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`],
                 policyTagList,
                 transactions,
+                allReportsTransactionsAndViolations,
                 allTransactionViolation: transactionViolations,
                 reports: reportsForCall,
                 rules,

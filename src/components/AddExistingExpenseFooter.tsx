@@ -28,6 +28,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 import Button from './Button';
 import FormHelpMessage from './FormHelpMessage';
@@ -109,30 +110,33 @@ function AddExistingExpenseFooter({selectedIds, report, reportToConfirm, policy,
                         accountIDToName,
                     });
                 } else {
-                    changeTransactionsReport({
-                        isVendorMatchingBetaEnabled,
-                        transactionIDs: selectedIds,
-                        isASAPSubmitBetaEnabled,
-                        accountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
-                        email: session?.email ?? '',
-                        currentUserPersonalDetails,
-                        newReport: reportToConfirm,
-                        policy,
-                        policies,
-                        policyCategories,
-                        policyTagList,
-                        transactions,
-                        allTransactionViolation: transactionViolations,
-                        reports,
-                        rules,
-                        cardList,
-                        isTrackIntentUser,
-                        personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
-                        selfDMReportActions,
-                        delegateAccountID,
-                        getCurrencyDecimals,
-                        getCurrencySymbol,
-                        personalDetailsByLogins: getPersonalDetailsByLogin(),
+                    Onyx.get(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS).then((allReportsTransactionsAndViolations) => {
+                        changeTransactionsReport({
+                            isVendorMatchingBetaEnabled,
+                            transactionIDs: selectedIds,
+                            isASAPSubmitBetaEnabled,
+                            accountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
+                            email: session?.email ?? '',
+                            currentUserPersonalDetails,
+                            newReport: reportToConfirm,
+                            policy,
+                            policies,
+                            policyCategories,
+                            policyTagList,
+                            transactions,
+                            allReportsTransactionsAndViolations,
+                            allTransactionViolation: transactionViolations,
+                            reports,
+                            rules,
+                            cardList,
+                            isTrackIntentUser,
+                            personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
+                            selfDMReportActions,
+                            delegateAccountID,
+                            getCurrencyDecimals,
+                            getCurrencySymbol,
+                            personalDetailsByLogins: getPersonalDetailsByLogin(),
+                        });
                     });
                 }
             },
