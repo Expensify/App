@@ -3,6 +3,7 @@ import useOnyx from '@hooks/useOnyx';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import formSpacingStyles from '@styles/formSpacing';
 import variables from '@styles/variables';
 
 import {callIfAuthenticated} from '@userActions/Session';
@@ -213,12 +214,18 @@ function DropdownFieldRow({
 
     const messages = (
         <>
-            {!!errorText && <FormHelpMessage message={errorText} />}
+            {!!errorText && (
+                <FormHelpMessage
+                    message={errorText}
+                    style={formSpacingStyles.fieldHelpMessage}
+                />
+            )}
             {!!hintText && (
                 <FormHelpMessage
                     isError={false}
                     shouldShowRedDotIndicator={false}
                     message={hintText}
+                    style={formSpacingStyles.fieldHelpMessage}
                 />
             )}
         </>

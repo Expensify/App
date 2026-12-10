@@ -30,6 +30,7 @@ import getLandscapeTextInputRefProxy from '@libs/getLandscapeTextInputRefProxy';
 import isInputAutoFilled from '@libs/isInputAutoFilled';
 import {recordTyping} from '@libs/telemetry/frameDrops/frameDropTimeline';
 
+import formSpacingStyles from '@styles/formSpacing';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
@@ -544,6 +545,7 @@ function BaseTextInput({
                         isError={!!errorText}
                         message={inputHelpText}
                         shouldRenderMessageAsHTML={!errorText && shouldRenderHintAsHTML}
+                        style={formSpacingStyles.fieldHelpMessage}
                     />
                 )}
             </View>

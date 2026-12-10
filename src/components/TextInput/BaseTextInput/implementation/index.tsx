@@ -30,6 +30,7 @@ import getSecretInputFSClass from '@libs/Fullstory/getSecretInputFSClass';
 import {scrollToRight} from '@libs/InputUtils';
 import isInputAutoFilled from '@libs/isInputAutoFilled';
 
+import formSpacingStyles from '@styles/formSpacing';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
@@ -665,6 +666,7 @@ function BaseTextInput({
                         isError={!!errorText}
                         message={inputHelpText}
                         shouldRenderMessageAsHTML={!errorText && shouldRenderHintAsHTML}
+                        style={formSpacingStyles.fieldHelpMessage}
                     />
                 )}
             </View>
