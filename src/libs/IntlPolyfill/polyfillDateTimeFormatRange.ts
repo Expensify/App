@@ -18,6 +18,24 @@ const RANGE_SEPARATOR = ' – ';
  */
 const UTC_TIME_ZONES = new Set(['UTC', 'Etc/UTC', 'GMT', 'Etc/GMT']);
 
+/**
+ * Loads formatjs data for a language the first time one of its ranges is formatted, rather than at launch. Keyed by
+ * the base language, since formatjs data is keyed by the base CLDR tag (pt covers pt-BR, zh covers zh-hans).
+ */
+const LOCALE_DATA_LOADERS: Record<string, () => unknown> = {
+    de: () => require('@formatjs/intl-datetimeformat/locale-data/de'),
+    el: () => require('@formatjs/intl-datetimeformat/locale-data/el'),
+    en: () => require('@formatjs/intl-datetimeformat/locale-data/en'),
+    es: () => require('@formatjs/intl-datetimeformat/locale-data/es'),
+    fr: () => require('@formatjs/intl-datetimeformat/locale-data/fr'),
+    it: () => require('@formatjs/intl-datetimeformat/locale-data/it'),
+    ja: () => require('@formatjs/intl-datetimeformat/locale-data/ja'),
+    nl: () => require('@formatjs/intl-datetimeformat/locale-data/nl'),
+    pl: () => require('@formatjs/intl-datetimeformat/locale-data/pl'),
+    pt: () => require('@formatjs/intl-datetimeformat/locale-data/pt'),
+    zh: () => require('@formatjs/intl-datetimeformat/locale-data/zh'),
+};
+
 /** One formatjs formatter per engine formatter, since building one costs far more than formatting with it. */
 const formatjsFormatters = new WeakMap<Intl.DateTimeFormat, FormatjsFormatter | null>();
 
@@ -32,8 +50,12 @@ function getFormatjsFormatter(dateTimeFormat: Intl.DateTimeFormat): FormatjsForm
     // calendar and numbering system are left to the locale's defaults.
     const {locale, calendar, numberingSystem, ...options} = dateTimeFormat.resolvedOptions();
 
-    // Until the language's data loads (see IntlStore), formatjs would fall back to English, so the range is joined
-    // from the engine's own dates instead. The formatter isn't cached then, so it picks formatjs up once the data loads.
+    if (FormatjsDateTimeFormat.supportedLocalesOf([locale]).length === 0) {
+        LOCALE_DATA_LOADERS[locale.split('-').at(0) ?? '']?.();
+    }
+
+    // formatjs would fall back to English for a language it has no data for, so the range is joined from the engine's
+    // own dates instead. The formatter isn't cached then, so it picks formatjs up if the data loads later.
     if (FormatjsDateTimeFormat.supportedLocalesOf([locale]).length === 0) {
         return null;
     }
@@ -50,7 +72,7 @@ export default function polyfillDateTimeFormatRange() {
     }
 
     // formatjs locale data registers itself on the global `Intl.DateTimeFormat`, which stays the engine's own here, so
-    // the data is forwarded to the formatjs class. Its presence also tells shouldPolyfill that this polyfill is installed.
+    // the data is forwarded to the formatjs class.
     Object.defineProperty(Intl.DateTimeFormat, '__addLocaleData', {
         // eslint-disable-next-line no-underscore-dangle -- `__addLocaleData` is the name formatjs's locale data files call
         value: (...data: Parameters<typeof FormatjsDateTimeFormat.__addLocaleData>) => FormatjsDateTimeFormat.__addLocaleData(...data),
