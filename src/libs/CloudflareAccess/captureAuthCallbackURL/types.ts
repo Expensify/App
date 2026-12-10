@@ -1,4 +1,7 @@
-import type {AuthorizationCodeExchange} from '@libs/CloudflareAccess/OAuthClient';
+type AuthorizationCodeExchange = {
+    code: string;
+    codeVerifier: string;
+};
 
 type CloudflareSignInOutcome =
     /** Every normal boot, every native boot, and every boot without QA auth configured */
@@ -19,4 +22,4 @@ type CaptureCloudflareAuthCallbackURL = () => void;
 
 type GetCapturedCloudflareAuthCallback = () => CapturedAuthCallback;
 
-export type {CapturedAuthCallback, CaptureCloudflareAuthCallbackURL, CloudflareSignInOutcome, GetCapturedCloudflareAuthCallback};
+export type {AuthorizationCodeExchange, CapturedAuthCallback, CaptureCloudflareAuthCallbackURL, CloudflareSignInOutcome, GetCapturedCloudflareAuthCallback};

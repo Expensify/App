@@ -1,4 +1,4 @@
-import isEditableElement from '@libs/isEditableElement';
+import isEditableElement from '@libs/isEditableElement.web';
 
 describe('isEditableElement', () => {
     it('returns true for text inputs and text areas', () => {

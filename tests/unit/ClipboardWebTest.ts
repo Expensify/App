@@ -1,7 +1,7 @@
 /** Verifies browser clipboard failures stay observable without leaking rejected promises. */
 import type ClipboardModule from '../../src/libs/Clipboard';
 
-const Clipboard = jest.requireActual<{default: typeof ClipboardModule}>('../../src/libs/Clipboard/index.ts').default;
+const Clipboard = jest.requireActual<{default: typeof ClipboardModule}>('../../src/libs/Clipboard/index.web.ts').default;
 
 describe('web clipboard writes', () => {
     const writeText = jest.fn<Promise<void>, [string]>();

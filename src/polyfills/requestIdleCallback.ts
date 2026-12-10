@@ -16,13 +16,13 @@ const g = globalThis as GlobalWithIdleCallback;
 
 if (typeof g.requestIdleCallback !== 'function') {
     Object.defineProperty(g, 'requestIdleCallback', {
-        value(callback: IdleRequestCallback): number {
+        value(callback: IdleRequestCallback): ReturnType<typeof setTimeout> {
             return setTimeout(() => {
                 callback({
                     didTimeout: false,
                     timeRemaining: () => 0,
                 });
-            }, 1) as unknown as number;
+            }, 1);
         },
         configurable: true,
         writable: true,
@@ -31,8 +31,8 @@ if (typeof g.requestIdleCallback !== 'function') {
 
 if (typeof g.cancelIdleCallback !== 'function') {
     Object.defineProperty(g, 'cancelIdleCallback', {
-        value(handle: number) {
-            clearTimeout(handle as unknown as ReturnType<typeof setTimeout>);
+        value(handle: ReturnType<typeof setTimeout>) {
+            clearTimeout(handle);
         },
         configurable: true,
         writable: true,

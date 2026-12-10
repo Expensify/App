@@ -1,0 +1,26 @@
+diff --git a/node_modules/expo-audio/build/AudioModule.web.d.ts b/node_modules/expo-audio/build/AudioModule.web.d.ts
+index 70ccda8..a447146 100644
+--- a/node_modules/expo-audio/build/AudioModule.web.d.ts
++++ b/node_modules/expo-audio/build/AudioModule.web.d.ts
+@@ -4,7 +4,7 @@ export { AudioPlayerWeb } from './AudioPlayer.web';
+ export { AudioPlaylistWeb } from './AudioPlaylist.web';
+ export { AudioRecorderWeb } from './AudioRecorder.web';
+ export declare let isAudioActive: boolean;
+-export declare function setAudioModeAsync(mode: AudioMode): Promise<void>;
++export declare function setAudioModeAsync(mode: Partial<AudioMode>): Promise<void>;
+ export declare function setIsAudioActiveAsync(active: boolean): Promise<void>;
+ export declare function preloadAsync(source: AudioSource): Promise<void>;
+ export declare function preload(source: AudioSource): void;
+diff --git a/node_modules/expo-audio/build/ExpoAudio.web.d.ts b/node_modules/expo-audio/build/ExpoAudio.web.d.ts
+index d798683..498d67d 100644
+--- a/node_modules/expo-audio/build/ExpoAudio.web.d.ts
++++ b/node_modules/expo-audio/build/ExpoAudio.web.d.ts
+@@ -9,7 +9,7 @@ export declare function useAudioSampleListener(player: AudioModule.AudioPlayerWe
+ export declare function useAudioRecorder(options: RecordingOptions, statusListener?: (status: RecordingStatus) => void): AudioModule.AudioRecorderWeb;
+ export { useAudioRecorderState } from './utils/useAudioRecorderState';
+ export declare function setIsAudioActiveAsync(active: boolean): Promise<void>;
+-export declare function setAudioModeAsync(mode: AudioMode): Promise<void>;
++export declare function setAudioModeAsync(mode: Partial<AudioMode>): Promise<void>;
+ export declare function requestRecordingPermissionsAsync(): Promise<PermissionResponse>;
+ export declare function getRecordingPermissionsAsync(): Promise<PermissionResponse>;
+ export declare function useAudioPlaylist(options?: AudioPlaylistOptions): AudioModule.AudioPlaylistWeb;

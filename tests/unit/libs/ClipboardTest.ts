@@ -11,7 +11,7 @@ jest.mock('@libs/Browser', () => ({
     getBrowser: () => mockGetBrowser(),
 }));
 
-const {default: WebClipboard} = jest.requireActual<typeof ClipboardWebModule>('@libs/Clipboard/index.ts');
+const {default: WebClipboard} = jest.requireActual<typeof ClipboardWebModule>('@libs/Clipboard/index.web.ts');
 
 describe('Clipboard.setHtml', () => {
     const originalClipboard = navigator.clipboard;

@@ -6,14 +6,14 @@ import type {ReactNode} from 'react';
 
 import React, {useId} from 'react';
 
-import type TextInputAccessibilityResult from './type';
+import type UseTextInputAccessibility from './type';
 
 /**
  * Android implementation: omits accessibilityValue (Android's EditText natively exposes its text to TalkBack)
  * and instead uses a hidden Text element with accessibilityLabelledBy so TalkBack always announces the label,
- * even when the input already contains a value.
+ * even when the input already contains a value. `shouldHideValue` has nothing to hide here, because no value is set.
  */
-function useTextInputAccessibility(value: string | undefined, accessibilityLabel: string): TextInputAccessibilityResult {
+const useTextInputAccessibility: UseTextInputAccessibility = (_value, accessibilityLabel) => {
     const styles = useThemeStyles();
     const labelId = useId();
     const labelNativeID = accessibilityLabel ? `label-${labelId}` : undefined;
@@ -36,6 +36,6 @@ function useTextInputAccessibility(value: string | undefined, accessibilityLabel
         accessibilityLabelledBy: labelNativeID,
         hiddenLabel,
     };
-}
+};
 
 export default useTextInputAccessibility;

@@ -53,7 +53,7 @@ describe('TextInputLabel', () => {
 
 describe('TextInputLabel (web)', () => {
     // Jest resolves the native label by default, but truncation is only measured on web
-    const WebTextInputLabel = jest.requireActual<{default: typeof TextInputLabel}>('../../../src/components/TextInput/TextInputLabel/index.tsx').default;
+    const WebTextInputLabel = jest.requireActual<{default: typeof TextInputLabel}>('../../../src/components/TextInput/TextInputLabel/index.web.tsx').default;
 
     const labelTranslateY = makeMutable(0);
     const labelScale = makeMutable(1);

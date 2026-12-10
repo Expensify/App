@@ -38,7 +38,7 @@ jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 jest.mock('@libs/Accessibility/blurActiveElement', () => jest.fn());
 
 // Jest resolves `.native` files, where Wide RHPs never show, so load the web hook.
-jest.mock('@hooks/useResponsiveLayoutOnWideRHP', () => jest.requireActual<Record<string, unknown>>('@hooks/useResponsiveLayoutOnWideRHP/index.ts'));
+jest.mock('@hooks/useResponsiveLayoutOnWideRHP', () => jest.requireActual<Record<string, unknown>>('@hooks/useResponsiveLayoutOnWideRHP/index.web.ts'));
 
 // The native provider doesn't export its state context, and the web one hits an import cycle with the styles in Jest.
 jest.mock('@components/WideRHPContextProvider', () => {
