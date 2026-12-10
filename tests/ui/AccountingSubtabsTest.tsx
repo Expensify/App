@@ -173,6 +173,19 @@ describe('Accounting subtabs', () => {
             expect(getTabNames()).toEqual(ALL_ACCOUNTING_KEYS.map(label));
         });
 
+        it('should title the Missing receipt page Exceptions, with Missing receipt as its only tab', async () => {
+            // Given a user on Missing receipt who also sees the Month end close searches
+            mockVisibleSearches([...ALL_ACCOUNTING_KEYS, SEARCH_KEYS.MISSING_RECEIPT]);
+            mockCurrentSearch(SEARCH_KEYS.MISSING_RECEIPT);
+
+            // When the wide header renders
+            await renderWithProviders(<AccountingSubtabPageHeaderWide queryJSONType={CONST.SEARCH.DATA_TYPES.EXPENSE} />);
+
+            // Then the page is titled Exceptions and lists only its own search as a tab
+            expect(screen.getByText(`title:${FLAT_NAV.ACCOUNTING_SUBTAB.EXCEPTIONS}`)).toBeOnTheScreen();
+            expect(getTabNames()).toEqual([label(SEARCH_KEYS.MISSING_RECEIPT)]);
+        });
+
         it('should open the pressed tab through the shared navigation', async () => {
             // Given a user on Awaiting export
             mockVisibleSearches(ALL_ACCOUNTING_KEYS);
@@ -233,6 +246,22 @@ describe('Accounting subtabs', () => {
                 expect.objectContaining({type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS, payload: {params: expect.objectContaining({searchKey: SEARCH_KEYS.EXPORT})}}),
             );
             expect(navigateToFlatNavItem).not.toHaveBeenCalled();
+        });
+
+        it('should open Missing receipt when Exceptions is picked in the sheet', async () => {
+            // Given a user on Card statements who also sees Missing receipt, with the sheet open
+            mockVisibleSearches([...ALL_ACCOUNTING_KEYS, SEARCH_KEYS.MISSING_RECEIPT]);
+            mockCurrentSearch(SEARCH_KEYS.STATEMENTS);
+            await renderWithProviders(<AccountingSubtabSwitcher fallbackTitle="Spend" />);
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: MONTH_END_CLOSE()}));
+
+            // When Exceptions, listed below Month end close, is picked
+            fireEvent.press(screen.getByText(translateLocal('search.tabs.exceptions')));
+
+            // Then its first search, Missing receipt, opens on the mounted Search page
+            expect(mockNavigationDispatch).toHaveBeenCalledWith(
+                expect.objectContaining({type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS, payload: {params: expect.objectContaining({searchKey: SEARCH_KEYS.MISSING_RECEIPT})}}),
+            );
         });
 
         it('should show the plain title for a search the user cannot see', async () => {

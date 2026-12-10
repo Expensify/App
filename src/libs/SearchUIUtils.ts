@@ -971,6 +971,8 @@ function getSuggestedSearchesVisibility(
             [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH]: shouldShowUnapprovedCashSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: shouldShowUnapprovedCardSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: shouldShowExpensifyCardSuggestion || shouldShowReimbursementsSuggestion,
+            // The Accounting section decides, because it is shown with the section's other searches and adds no rule of its own
+            [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: true,
             [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: shouldShowTopSpendersSuggestion && !isTrackIntentWithWorkflowsDisabled,
             [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: shouldShowTopCategoriesSuggestion,
             // Home builds this chart from the dashboard's saved level, not a canned Search suggestion.
@@ -5430,6 +5432,7 @@ const SEARCH_TYPE_MENU_TAB_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearchK
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.UNAPPROVED_CASH,
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.UNAPPROVED_CARD,
     [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.RECONCILIATION,
+    [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.MISSING_RECEIPT,
     [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_SPENDERS,
     [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_CATEGORIES,
     [CONST.SEARCH.SEARCH_KEYS.TOP_MERCHANTS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_MERCHANTS,
@@ -5461,6 +5464,7 @@ const SEARCH_TYPE_MENU_ITEM_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearch
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.UNAPPROVED_CASH,
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.UNAPPROVED_CARD,
     [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.RECONCILIATION,
+    [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.MISSING_RECEIPT,
     [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_SPENDERS,
     [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_CATEGORIES,
     [CONST.SEARCH.SEARCH_KEYS.TOP_MERCHANTS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_MERCHANTS,
@@ -5620,6 +5624,8 @@ const insightsPageMenuKeys = new Set<SearchKey>([...SPEND_INSIGHT_KEYS, CONST.SE
 const travelApprovalMenuKeys = new Set<SearchKey>([CONST.SEARCH.SEARCH_KEYS.TRIPS]);
 
 const flatNavOnlyMenuKeys = new Set<SearchKey>([CONST.SEARCH.SEARCH_KEYS.INVOICES]);
+
+const accountingWorkflowsMenuKeys = new Set<SearchKey>([CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]);
 
 type TypeMenuSectionsParams = {
     currentUserEmail: string | undefined;
@@ -5830,6 +5836,16 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
                 },
             });
         }
+        // Shown to everyone who sees another Accounting search, so it grants no access the section doesn't
+        if (accountingSection.menuItems.length > 0 && suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]) {
+            accountingSection.menuItems.push({
+                ...suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT],
+                emptyState: {
+                    title: 'search.searchResults.emptyMissingReceiptResults.title',
+                    subtitle: 'search.searchResults.emptyMissingReceiptResults.subtitle',
+                },
+            });
+        }
 
         if (accountingSection.menuItems.length > 0) {
             typeMenuSections.push(accountingSection);
@@ -5905,6 +5921,16 @@ function omitFlatNavOnlyMenuItems(sections: SearchTypeMenuSection[]): SearchType
 /** Whether the search exists only for the flatNav beta */
 function isFlatNavOnlySearchKey(searchKey: SearchKey): boolean {
     return flatNavOnlyMenuKeys.has(searchKey);
+}
+
+/** Removes the items that need both the flatNav and accountingWorkflows betas */
+function omitAccountingWorkflowsMenuItems(sections: SearchTypeMenuSection[]): SearchTypeMenuSection[] {
+    return omitMenuItems(sections, accountingWorkflowsMenuKeys);
+}
+
+/** Whether the search needs both the flatNav and accountingWorkflows betas */
+function isAccountingWorkflowsSearchKey(searchKey: SearchKey): boolean {
+    return accountingWorkflowsMenuKeys.has(searchKey);
 }
 
 /**
@@ -8994,6 +9020,8 @@ export {
     omitTravelApprovalMenuItems,
     omitFlatNavOnlyMenuItems,
     isFlatNavOnlySearchKey,
+    omitAccountingWorkflowsMenuItems,
+    isAccountingWorkflowsSearchKey,
     formatBadgeText,
     getSectionBadgeText,
     getItemBadgeText,

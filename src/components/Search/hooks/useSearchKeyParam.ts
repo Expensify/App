@@ -12,7 +12,7 @@ import type {SearchKey} from '@libs/SearchKeyUtils';
 import {getSearchKeyForDataType, isExistingSearchKey, savedSearchIDToSearchKey, searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
 import {buildSearchQueryJSON, doesQueryMatchSearchContext, normalizeDatePresetsInQuery} from '@libs/SearchQueryUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchUIUtils';
-import {getLastSearchQuery, isFlatNavOnlySearchKey} from '@libs/SearchUIUtils';
+import {getLastSearchQuery, isAccountingWorkflowsSearchKey, isFlatNavOnlySearchKey} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -62,11 +62,16 @@ function useSearchKeyParam(currentSearchQueryJSON: SearchQueryJSON | undefined, 
     const {isBetaEnabled} = usePermissions();
     const canSendInvoices = useCanSendInvoice();
     const isFlatNavEnabled = isBetaEnabled(CONST.BETAS.FLAT_NAV);
+    const isAccountingWorkflowsEnabled = isBetaEnabled(CONST.BETAS.ACCOUNTING_WORKFLOWS);
 
-    // Some searches, like Invoices, exist only for the flatNav beta, and Invoices only for users who see its section. Without
-    // them such a search stays keyless, as it was before, so its last query and column widths are not stored under a search
-    // the user doesn't have, and the tab bar doesn't highlight More for a section the More menu doesn't list.
+    // Some searches, like Invoices, exist only for the flatNav beta, and Invoices only for users who see its section. Missing
+    // receipt also needs the accountingWorkflows beta. Without them such a search stays keyless, as it was before, so its
+    // last query and column widths are not stored under a search the user doesn't have, and the tab bar doesn't highlight
+    // More for a section the More menu doesn't list.
     const suggestedSearchKeys = ObjectUtils.typedKeys(suggestedSearches).filter((searchKey) => {
+        if (isAccountingWorkflowsSearchKey(searchKey)) {
+            return isFlatNavEnabled && isAccountingWorkflowsEnabled;
+        }
         if (!isFlatNavOnlySearchKey(searchKey)) {
             return true;
         }
