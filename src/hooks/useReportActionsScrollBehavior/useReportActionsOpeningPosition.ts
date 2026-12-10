@@ -2,28 +2,31 @@
  * Decides where the report-actions list opens (a linked message, the unread marker, the top of an aligned-to-top
  * report, or the newest message) and how the list holds its position while content loads around it.
  */
+import useIsFinancialReportOrExpenseThread from '@hooks/useIsFinancialReportOrExpenseThread';
 import useIsMobileWebLandscape from '@hooks/useIsMobileWebLandscape';
+import useOnyx from '@hooks/useOnyx';
 import usePrevious from '@hooks/usePrevious';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import Navigation from '@libs/Navigation/Navigation';
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
-import {shouldReportAlignToTop} from '@libs/ReportUtils';
+import {getIsOffline} from '@libs/NetworkState';
 
 import type {ReportsSplitNavigatorParamList} from '@navigation/types';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
-import type * as OnyxTypes from '@src/types/onyx';
+import {hasOnceLoadedReportActionsSelector} from '@src/selectors/ReportMetaData';
 
-import {useEffect, useState} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 
 import type {UseReportActionsScrollBehaviorParams, UseReportActionsScrollBehaviorResult} from './types';
 
 type UseReportActionsOpeningPositionParams = Pick<
     UseReportActionsScrollBehaviorParams,
-    | 'report'
-    | 'parentReportAction'
+    | 'reportID'
+    | 'sortedVisibleReportActions'
     | 'renderedVisibleReportActions'
     | 'reportActionIDToDisplayIndex'
     | 'keyExtractor'
@@ -33,26 +36,19 @@ type UseReportActionsOpeningPositionParams = Pick<
 > &
     Pick<ReportsSplitNavigatorParamList[typeof SCREENS.REPORT], 'shouldScrollToLatest'> & {
         linkedReportActionID: string | undefined;
-
-        /** Visible actions keyed by reportActionID */
-        sortedVisibleReportActionsObjects: OnyxTypes.ReportActions;
-
-        hasOnceLoadedReportActions: boolean | undefined;
-
-        isOffline: boolean;
     };
 
 type UseReportActionsOpeningPositionResult = Pick<
     UseReportActionsScrollBehaviorResult,
-    'shouldBeAlignedToTop' | 'shouldFocusToTopOnMount' | 'initialScrollKey' | 'maintainVisibleContentPosition' | 'initialScrollIndex' | 'initialScrollIndexParams'
+    'shouldFocusToTopOnMount' | 'initialScrollKey' | 'maintainVisibleContentPosition' | 'initialScrollIndex' | 'initialScrollIndexParams'
 > & {
     /** Turns off the autoscroll-to-top once the list has rendered its data; call it from the list's onLoad */
     releaseAutoscrollToTop: () => void;
 };
 
 function useReportActionsOpeningPosition({
-    report,
-    parentReportAction,
+    reportID,
+    sortedVisibleReportActions,
     renderedVisibleReportActions,
     reportActionIDToDisplayIndex,
     keyExtractor,
@@ -61,14 +57,11 @@ function useReportActionsOpeningPosition({
     hasNewerActions,
     shouldScrollToLatest,
     linkedReportActionID,
-    sortedVisibleReportActionsObjects,
-    hasOnceLoadedReportActions,
-    isOffline,
 }: UseReportActionsOpeningPositionParams): UseReportActionsOpeningPositionResult {
     const {windowHeight} = useWindowDimensions();
     const isMobileWebLandscape = useIsMobileWebLandscape();
-
-    const shouldBeAlignedToTop = shouldReportAlignToTop(report, parentReportAction);
+    const shouldOpenAtOldestUnread = !useIsFinancialReportOrExpenseThread(reportID);
+    const [hasOnceLoadedReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {selector: hasOnceLoadedReportActionsSelector});
 
     // A report opened from the "X Replies" link should land on the latest message, which is the opposite of the
     // align-to-top mount that money-request and invoice reports normally get. Multi-expense reports get this from
@@ -77,24 +70,28 @@ function useReportActionsOpeningPosition({
     // back to the top while the user is reading.
     const [shouldScrollToLatestOnOpen] = useState(() => shouldScrollToLatest === 'true');
 
-    // When the report is aligned to the top, only the linked action should drive the initial scroll position and the unread marker must be ignored.
-    // Otherwise, prefer the linked action and fall back to the unread marker.
+    // A direct link takes priority. Only reports that normally open in the conversation fall back to the unread marker.
     let initialScrollKey = linkedReportActionID;
-    if (!shouldBeAlignedToTop && linkedReportActionID === undefined && unreadMarkerReportActionID) {
+    if (shouldOpenAtOldestUnread && linkedReportActionID === undefined && unreadMarkerReportActionID) {
         initialScrollKey = unreadMarkerReportActionID;
     }
 
-    // The CREATED action is the top anchor of an aligned-to-top report; scrolling to it is handled by shouldFocusToTopOnMount instead.
-    if (shouldBeAlignedToTop && initialScrollKey && sortedVisibleReportActionsObjects[initialScrollKey]?.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED) {
+    // Use the usual start-of-report positioning for a link to the CREATED row.
+    if (
+        !shouldOpenAtOldestUnread &&
+        initialScrollKey &&
+        sortedVisibleReportActions.findLast((action) => action.reportActionID === initialScrollKey)?.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED
+    ) {
         initialScrollKey = undefined;
     }
 
-    const shouldFocusToTopOnMount = shouldBeAlignedToTop && !initialScrollKey && !shouldScrollToLatestOnOpen;
+    const shouldFocusToTopOnMount = !shouldOpenAtOldestUnread && !initialScrollKey && !shouldScrollToLatestOnOpen;
     // While newer messages are still on the server, the bottom isn't the live tail, so keep the view in place and let each newer page load below it.
     // The last page arrives in the same update that turns hasNewerActions off, so the previous value keeps the position for that page too.
     const hadNewerActions = usePrevious(hasNewerActions);
     const shouldMaintainVisibleContentPosition = hasScrolledOverThreshold || shouldFocusToTopOnMount || hasNewerActions || hadNewerActions;
     const [shouldAutoscrollToBottom, setShouldAutoscrollToBottom] = useState(shouldFocusToTopOnMount);
+    const releaseFrameRef = useRef<number | undefined>(undefined);
 
     const maintainVisibleContentPosition = {
         disabled: !shouldMaintainVisibleContentPosition,
@@ -114,15 +111,38 @@ function useReportActionsOpeningPosition({
         Navigation.setParams({[REPORT_LINK_ROUTE_PARAMS.SHOULD_SCROLL_TO_LATEST]: undefined});
     }, [shouldScrollToLatestOnOpen]);
 
+    const scheduleAutoscrollRelease = () => {
+        if (releaseFrameRef.current !== undefined) {
+            return;
+        }
+        // Wait one frame so initial positioning can settle.
+        releaseFrameRef.current = requestAnimationFrame(() => {
+            releaseFrameRef.current = undefined;
+            setShouldAutoscrollToBottom(false);
+        });
+    };
+
+    // Both release triggers share the frame, which stays pending through unrelated rerenders.
+    useLayoutEffect(
+        () => () => {
+            const frame = releaseFrameRef.current;
+            if (frame === undefined) {
+                return;
+            }
+            cancelAnimationFrame(frame);
+            releaseFrameRef.current = undefined;
+        },
+        [reportID, shouldFocusToTopOnMount],
+    );
+
     const releaseAutoscrollToTop = () => {
-        if (!shouldFocusToTopOnMount) {
+        if (!shouldFocusToTopOnMount || !shouldAutoscrollToBottom) {
             return;
         }
-        if (!hasOnceLoadedReportActions && !isOffline) {
+        if (!hasOnceLoadedReportActions && !getIsOffline()) {
             return;
         }
-        // Wait one frame so the initial autoscroll-to-top can settle, then disable it.
-        requestAnimationFrame(() => setShouldAutoscrollToBottom(false));
+        scheduleAutoscrollRelease();
     };
     const prevHasOnceLoadedReportActions = usePrevious(hasOnceLoadedReportActions);
 
@@ -135,8 +155,8 @@ function useReportActionsOpeningPosition({
         if (prevHasOnceLoadedReportActions || !hasOnceLoadedReportActions) {
             return;
         }
-        requestAnimationFrame(() => setShouldAutoscrollToBottom(false));
-    }, [shouldFocusToTopOnMount, shouldAutoscrollToBottom, prevHasOnceLoadedReportActions, hasOnceLoadedReportActions]);
+        scheduleAutoscrollRelease();
+    }, [shouldFocusToTopOnMount, shouldAutoscrollToBottom, prevHasOnceLoadedReportActions, hasOnceLoadedReportActions, scheduleAutoscrollRelease]);
 
     // Decide where the list should be positioned on mount.
     // 1. If we're opening a linked message (initialScrollKey), find that action in the list and scroll it to the top
@@ -157,7 +177,6 @@ function useReportActionsOpeningPosition({
     }
 
     return {
-        shouldBeAlignedToTop,
         shouldFocusToTopOnMount,
         initialScrollKey,
         maintainVisibleContentPosition,

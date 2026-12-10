@@ -2,13 +2,10 @@
  * Scroll behavior of the main chat list: where it opens, when it follows new messages, the unread and action badge
  * pills, and what those pills do when pressed. Composes the focused hooks in this folder.
  */
-import useNetworkWithOfflineStatus from '@hooks/useNetworkWithOfflineStatus';
 import useOnyx from '@hooks/useOnyx';
 import usePrevious from '@hooks/usePrevious';
 import useReportScrollManager from '@hooks/useReportScrollManager';
 
-import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import durationHighlightItem from '@libs/Navigation/helpers/getDurationHighlightItem';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
 import {isReportPreviewAction} from '@libs/ReportActionsUtils';
@@ -23,7 +20,6 @@ import useReportUnreadMessageScrollTracking from '@pages/inbox/report/useReportU
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 import {reportLastVisibleActionCreatedSelector} from '@src/selectors/Report';
-import type * as OnyxTypes from '@src/types/onyx';
 
 import type {NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
 
@@ -38,9 +34,7 @@ import useReportActionsOpeningPosition from './useReportActionsOpeningPosition';
 
 function useReportActionsScrollBehavior({
     reportID,
-    report,
     transactionThreadReport,
-    parentReportAction,
     sortedVisibleReportActions,
     renderedVisibleReportActions,
     reportActionIDToDisplayIndex,
@@ -62,26 +56,18 @@ function useReportActionsScrollBehavior({
     const route = useRoute<PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const linkedReportActionID = route?.params?.reportActionID;
     const backTo = route?.params?.backTo;
-    const {isOffline} = useNetworkWithOfflineStatus();
-    const [reportLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`);
-    const [reportActionPages] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${getNonEmptyStringOnyxID(reportID)}`);
     const [isComposerFullSize = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_IS_COMPOSER_FULL_SIZE}${reportID}`);
     // The list holds the stable report, which leaves out the last action time
     const [reportLastVisibleAction] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: reportLastVisibleActionCreatedSelector});
-    const prevIsLoadingInitialReportActions = usePrevious(reportLoadingState?.isLoadingInitialReportActions);
 
-    const [actionIdToHighlight, setActionIdToHighlight] = useState('');
-
-    const lastAction = sortedVisibleReportActions.at(0);
+    const newestAction = sortedVisibleReportActions.at(0);
     const lastVisibleActionCreated = getReportLastVisibleActionCreated(reportLastVisibleAction, transactionThreadReport);
-    const hasNewestReportAction = lastAction?.created === lastVisibleActionCreated || isReportPreviewAction(lastAction);
+    const hasNewestReportAction = newestAction?.created === lastVisibleActionCreated || isReportPreviewAction(newestAction);
 
-    const sortedVisibleReportActionsObjects: OnyxTypes.ReportActions = Object.fromEntries(sortedVisibleReportActions.map((action) => [action.reportActionID, action]));
-
-    const {shouldBeAlignedToTop, shouldFocusToTopOnMount, initialScrollKey, maintainVisibleContentPosition, initialScrollIndex, initialScrollIndexParams, releaseAutoscrollToTop} =
-        useReportActionsOpeningPosition({
-            report,
-            parentReportAction,
+    const {shouldFocusToTopOnMount, initialScrollKey, maintainVisibleContentPosition, initialScrollIndex, initialScrollIndexParams, releaseAutoscrollToTop} = useReportActionsOpeningPosition(
+        {
+            reportID,
+            sortedVisibleReportActions,
             renderedVisibleReportActions,
             reportActionIDToDisplayIndex,
             keyExtractor,
@@ -90,10 +76,8 @@ function useReportActionsScrollBehavior({
             hasNewerActions,
             shouldScrollToLatest: route?.params?.[REPORT_LINK_ROUTE_PARAMS.SHOULD_SCROLL_TO_LATEST],
             linkedReportActionID,
-            sortedVisibleReportActionsObjects,
-            hasOnceLoadedReportActions: reportLoadingState?.hasOnceLoadedReportActions,
-            isOffline,
-        });
+        },
+    );
 
     const [shouldDisablePillTracking, setShouldDisablePillTracking] = useState(!!initialScrollKey);
 
@@ -137,7 +121,6 @@ function useReportActionsScrollBehavior({
             // An empty viewport comes back as {-1, -2}, which would read as "target above", so fall back to the reported items
             return range && range.startIndex >= 0 ? range : undefined;
         },
-        shouldBeAlignedToTop,
     });
 
     const prevIsComposerFullSize = usePrevious(isComposerFullSize);
@@ -152,37 +135,22 @@ function useReportActionsScrollBehavior({
         syncPillAfterComposerCollapse();
     }, [isComposerFullSize]);
 
-    const {isScrollToBottomEnabled, setIsScrollToBottomEnabled, completeLiveTailPruneAfterScrollToBottom, openReportAtLiveTail} = useReportActionsNewActionLiveTail({
+    const {flushPendingScrollToBottom, openReportAtLiveTail} = useReportActionsNewActionLiveTail({
         reportID,
-        policyID: report?.policyID,
-        isOffline,
         reportScrollManager,
+        resetScrollOffset: () => {
+            scrollOffsetRef.current = 0;
+        },
         setIsFloatingMessageCounterVisible,
-        setActionIdToHighlight,
         unreadMarkerReportActionID,
         hasNewerActions,
         linkedReportActionID,
         hasNewestReportAction,
         sortedVisibleReportActions,
         sortedAllReportActionsForPagination,
-        reportActionPages,
         setTreatAsNoPaginationAnchor,
         treatAsNoPaginationAnchor,
-        prevIsLoadingInitialReportActions,
-        reportLoadingState,
     });
-
-    // Clear the highlighted report action after scrolling and highlighting
-    useEffect(() => {
-        if (actionIdToHighlight === '') {
-            return;
-        }
-        // Time highlight is the same as SearchPage
-        const timer = setTimeout(() => {
-            setActionIdToHighlight('');
-        }, durationHighlightItem);
-        return () => clearTimeout(timer);
-    }, [actionIdToHighlight]);
 
     useReportActionsAutoScroll({
         reportID,
@@ -193,9 +161,8 @@ function useReportActionsScrollBehavior({
         linkedReportActionID,
         reportScrollManager,
         scrollOffsetRef,
-        lastAction,
+        newestAction,
         hasNewestReportAction,
-        sortedVisibleReportActionsObjects,
         setIsFloatingMessageCounterVisible,
     });
 
@@ -213,19 +180,6 @@ function useReportActionsScrollBehavior({
         setIsActionBadgeAboveViewport,
         setIsActionBadgeBelowViewport,
     });
-
-    const flushPendingScrollToBottom = () => {
-        if (!isScrollToBottomEnabled) {
-            return;
-        }
-        reportScrollManager.scrollToBottom();
-        // A list remounted for the live tail already sits at the bottom, so no scroll event corrects the offset left
-        // by the linked message. Sync it here, or the next content size change shows the Latest messages pill again.
-        scrollOffsetRef.current = 0;
-        setIsFloatingMessageCounterVisible(false);
-        setIsScrollToBottomEnabled(false);
-        completeLiveTailPruneAfterScrollToBottom();
-    };
 
     // Data is ready at the moment FlashList finishes its first render.
     const onLoad = () => {
@@ -248,7 +202,6 @@ function useReportActionsScrollBehavior({
         scrollToBottomAndMarkReportAsRead,
         scrollToActionBadgeTarget,
         flushPendingScrollToBottom,
-        shouldBeAlignedToTop,
         shouldFocusToTopOnMount,
         initialScrollKey,
         maintainVisibleContentPosition,

@@ -9,13 +9,8 @@ type UseReportActionsScrollBehaviorParams = {
     /** The ID of the report currently being looked at */
     reportID: string;
 
-    /** The report currently being looked at */
-    report: OnyxEntry<OnyxTypes.Report>;
-
     /** The transaction thread report associated with the current report, if any */
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
-
-    parentReportAction: OnyxEntry<OnyxTypes.ReportAction>;
 
     /** Sorted actions that should be visible to the user */
     sortedVisibleReportActions: OnyxTypes.ReportAction[];
@@ -85,9 +80,6 @@ type UseReportActionsScrollBehaviorResult = {
 
     /** Completes a live-tail scroll-to-bottom once the list has laid out; call on every list layout and content size change */
     flushPendingScrollToBottom: () => void;
-
-    /** Whether the list should be pinned to the visual top (transaction thread / money request) */
-    shouldBeAlignedToTop: boolean;
 
     /** Whether the list should focus to the visual top on mount */
     shouldFocusToTopOnMount: boolean;

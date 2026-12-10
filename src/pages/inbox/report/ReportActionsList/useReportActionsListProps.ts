@@ -50,8 +50,7 @@ function useReportActionsListProps({
     onLayout,
 }: UseReportActionsListPropsParams) {
     const {windowHeight} = useWindowDimensions();
-    const {report, hasOnceLoadedReportActions, hasNewerActions, sortedAllReportActions, oldestUnreadReportAction, transactionThreadReport, parentReportAction, treatAsNoPaginationAnchor} =
-        useReportActionsListState();
+    const {hasOnceLoadedReportActions, hasNewerActions, sortedAllReportActions, oldestUnreadReportAction, transactionThreadReport, treatAsNoPaginationAnchor} = useReportActionsListState();
     const {setTreatAsNoPaginationAnchor, loadOlderChats, loadNewerChats} = useReportActionsListActions();
 
     // Remount the list when the deep-linked message or unread anchor changes (scroll positioning), or when the report changes.
@@ -74,7 +73,6 @@ function useReportActionsListProps({
         scrollToBottomAndMarkReportAsRead,
         scrollToActionBadgeTarget,
         flushPendingScrollToBottom,
-        shouldBeAlignedToTop,
         shouldFocusToTopOnMount,
         initialScrollIndex,
         initialScrollIndexParams,
@@ -82,9 +80,7 @@ function useReportActionsListProps({
         onLoad,
     } = useReportActionsScrollBehavior({
         reportID,
-        report,
         transactionThreadReport,
-        parentReportAction,
         sortedVisibleReportActions,
         renderedVisibleReportActions: listData,
         reportActionIDToDisplayIndex,
@@ -125,7 +121,6 @@ function useReportActionsListProps({
 
     return {
         listID,
-        shouldBeAlignedToTop,
         isFloatingMessageCounterVisible,
         isActionBadgeAboveViewport,
         isActionBadgeBelowViewport,

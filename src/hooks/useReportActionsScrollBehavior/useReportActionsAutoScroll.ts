@@ -29,13 +29,10 @@ type UseReportActionsAutoScrollParams = Pick<UseReportActionsScrollBehaviorParam
         scrollOffsetRef: RefObject<number>;
 
         /** The newest visible action */
-        lastAction: OnyxTypes.ReportAction | undefined;
+        newestAction: OnyxTypes.ReportAction | undefined;
 
         /** Whether the loaded actions reach the newest action of the report */
         hasNewestReportAction: boolean;
-
-        /** Visible actions keyed by reportActionID */
-        sortedVisibleReportActionsObjects: OnyxTypes.ReportActions;
 
         setIsFloatingMessageCounterVisible: (isVisible: boolean) => void;
     };
@@ -49,17 +46,16 @@ function useReportActionsAutoScroll({
     linkedReportActionID,
     reportScrollManager,
     scrollOffsetRef,
-    lastAction,
+    newestAction,
     hasNewestReportAction,
-    sortedVisibleReportActionsObjects,
     setIsFloatingMessageCounterVisible,
 }: UseReportActionsAutoScrollParams) {
-    const prevSortedVisibleReportActionsObjects = usePrevious(sortedVisibleReportActionsObjects);
+    const previousVisibleReportActions = usePrevious(sortedVisibleReportActions);
 
     useScrollToEndOnNewMessageReceived({
         sizeChangeType: 'changed',
         scrollOffsetRef,
-        lastActionID: lastAction?.reportActionID,
+        lastActionID: newestAction?.reportActionID,
         visibleActionsLength: sortedVisibleReportActions.length,
         hasNewestReportAction,
         setIsFloatingMessageCounterVisible,
@@ -70,7 +66,7 @@ function useReportActionsAutoScroll({
 
     const previousDraftAutoScrollKey = usePrevious(draftAutoScrollKey);
 
-    useEffect(() => {
+    const scheduleDraftScroll = useEffectEvent(() => {
         if (!draftAutoScrollKey || previousDraftAutoScrollKey === draftAutoScrollKey) {
             return;
         }
@@ -80,10 +76,14 @@ function useReportActionsAutoScroll({
         }
 
         setIsFloatingMessageCounterVisible(false);
-        requestAnimationFrame(() => {
+        const frame = requestAnimationFrame(() => {
             reportScrollManager.scrollToBottom();
         });
-    }, [draftAutoScrollKey, hasNewestReportAction, previousDraftAutoScrollKey, reportScrollManager, scrollOffsetRef, setIsFloatingMessageCounterVisible]);
+        return () => cancelAnimationFrame(frame);
+    });
+
+    // Keep the pending scroll through unrelated renders, but cancel it if the draft or newest-page availability changes.
+    useEffect(() => scheduleDraftScroll(), [draftAutoScrollKey, hasNewestReportAction]);
 
     const scheduleInitialScrollToBottom = useEffectEvent(() => {
         if (initialScrollKey) {
@@ -110,28 +110,32 @@ function useReportActionsAutoScroll({
 
     // Fixes Safari-specific issue where the whisper option is not highlighted correctly on hover after adding new transaction.
     // https://github.com/Expensify/App/issues/54520
-    useEffect(() => {
-        if (!isSafari()) {
+    const scheduleSafariWhisperScroll = useEffectEvent(() => {
+        if (!isSafari() || newestAction?.actionName !== CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_TRACK_EXPENSE_WHISPER) {
             return;
         }
-        const prevSorted = lastAction?.reportActionID ? prevSortedVisibleReportActionsObjects[lastAction?.reportActionID] : null;
-        if (lastAction?.actionName !== CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_TRACK_EXPENSE_WHISPER || prevSorted) {
+        if (newestAction.reportActionID && previousVisibleReportActions.some((action) => action.reportActionID === newestAction.reportActionID)) {
             return;
         }
-        const handle = TransitionTracker.runAfterTransitions({
+        return TransitionTracker.runAfterTransitions({
             callback: () => {
                 reportScrollManager.scrollToBottom();
             },
         });
-        return () => handle.cancel();
-    }, [lastAction?.reportActionID, lastAction?.actionName, prevSortedVisibleReportActionsObjects, reportScrollManager]);
+    });
+
+    // Loading older history must not cancel a pending scroll to the newest whisper.
+    useEffect(() => {
+        const handle = scheduleSafariWhisperScroll();
+        return () => handle?.cancel();
+    }, [newestAction?.reportActionID, newestAction?.actionName]);
 
     // Only errors the user can actually see should pull the list down to them.
     const lastIOUActionWithError = sortedVisibleReportActions.find((action) => !isEmptyValueObject(getVisibleReportActionErrors(action)));
     const prevLastIOUActionWithError = usePrevious(lastIOUActionWithError);
 
     // Scroll to the bottom when a new errored action appears, so the user sees the failed money request. Re-checked
-    // only when a new action arrives (keyed on lastAction), so loading older history never yanks a user who has
+    // only when the newest action changes, so loading older history never yanks a user who has
     // scrolled up. The !lastIOUActionWithError guard keeps a cleared error (retry succeeded / dismissed) from scrolling.
     const scheduleScrollToNewError = useEffectEvent(() => {
         if (!lastIOUActionWithError || lastIOUActionWithError.reportActionID === prevLastIOUActionWithError?.reportActionID) {
@@ -142,7 +146,7 @@ function useReportActionsAutoScroll({
     useEffect(() => {
         const handle = scheduleScrollToNewError();
         return () => handle?.cancel();
-    }, [lastAction]);
+    }, [newestAction]);
 }
 
 export default useReportActionsAutoScroll;
