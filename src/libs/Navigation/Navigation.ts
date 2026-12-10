@@ -1231,16 +1231,13 @@ function dismissToSuperWideRHP(options: {afterTransition?: () => void} = {}) {
 }
 
 /**
- * Swaps the fullscreen route under the open RHP and leaves the RHP up.
+ * Swaps the fullscreen route under the open RHP and leaves the RHP open.
  *
- * It is synchronous so a beforeRemove listener can change what an in-flight back reveals. When a listener changes the
- * navigation state without preventing the removal, @react-navigation/core handles the same action again on the new
- * state (the `getState() !== state` branch in useOnAction), so the back closes the RHP onto this route. Only a code
- * comment inside the library describes that, not its docs, so DynamicSuccessPageTest fails if an upgrade changes it.
+ * It is synchronous so it can run inside a beforeRemove listener. If the listener doesn't cancel the removal,
+ * React Navigation runs the same action again on the new state (see `getState() !== state` in useOnAction),
+ * so the back lands on this route.
  *
- * This swap is the destination, not a pre-insert, so nothing is marked for cancel cleanup. For a tab target the router
- * still saves the original tab route for that cleanup, so it is cleared here. Left set, useIsTabFocused would keep
- * reporting the old tab under the next RHP, and the next pre-insert or its cancel would read it as their own.
+ * This is not a pre-insert, so the saved original tab route is cleared. Otherwise the next pre-insert would use it.
  */
 function replaceFullscreenUnderRHP(route: Route) {
     if (!canNavigate('replaceFullscreenUnderRHP', {route}) || !navigationRef.current) {

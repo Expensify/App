@@ -14,6 +14,7 @@ import DynamicSuccessPage from '@pages/settings/Security/TwoFactorAuth/DynamicSu
 import {clearTwoFactorAuthData, quitAndNavigateBack} from '@userActions/TwoFactorAuthActions';
 import {resumeOnboardingAfterRequired2FASetup} from '@userActions/Welcome/OnboardingFlow';
 
+import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
@@ -53,7 +54,14 @@ jest.mock('@userActions/Welcome/OnboardingFlow', () => ({
 const mockedUseDynamicBackPath = jest.mocked(useDynamicBackPath);
 
 const Stack = createPlatformStackNavigator<TwoFactorAuthNavigatorParamList>();
-const RootStack = createPlatformStackNavigator<{Security: undefined; Home: undefined; Modal: undefined}>();
+type ForcedSetupTestRootParamList = {
+    [SCREENS.SETTINGS.SECURITY]: undefined;
+    Home: undefined;
+    Modal: undefined;
+    [NAVIGATORS.TAB_NAVIGATOR]: undefined;
+};
+
+const RootStack = createPlatformStackNavigator<ForcedSetupTestRootParamList>();
 
 function EmptyScreen() {
     return null;
@@ -81,15 +89,19 @@ async function renderPageUnderModal(initialParams?: TwoFactorAuthNavigatorParamL
         <OnyxListItemProvider>
             <NavigationContainer
                 ref={navigationRef}
-                initialState={{index: 1, routes: [{name: 'Security'}, {name: 'Modal'}]}}
+                initialState={{index: 1, routes: [{name: SCREENS.SETTINGS.SECURITY}, {name: 'Modal'}]}}
             >
                 <RootStack.Navigator>
                     <RootStack.Screen
-                        name="Security"
+                        name={SCREENS.SETTINGS.SECURITY}
                         component={EmptyScreen}
                     />
                     <RootStack.Screen
                         name="Home"
+                        component={EmptyScreen}
+                    />
+                    <RootStack.Screen
+                        name={NAVIGATORS.TAB_NAVIGATOR}
                         component={EmptyScreen}
                     />
                     <RootStack.Screen name="Modal">
@@ -143,7 +155,7 @@ function mockCloseOntoHome() {
 function restoreSecurityEntry() {
     act(() => {
         const rootState = navigationRef.getRootState();
-        navigationRef.dispatch({...CommonActions.reset({index: 0, routes: [{name: 'Security'}]}), target: rootState.key});
+        navigationRef.dispatch({...CommonActions.reset({index: 0, routes: [{name: SCREENS.SETTINGS.SECURITY}]}), target: rootState.key});
     });
 }
 
@@ -295,7 +307,7 @@ describe('DynamicSuccessPage', () => {
 
         // Then the forced Home swap does not run and the panel closes onto Security
         expect(Navigation.replaceFullscreenUnderRHP).not.toHaveBeenCalled();
-        expect(getRootRouteNames()).toEqual(['Security']);
+        expect(getRootRouteNames()).toEqual([SCREENS.SETTINGS.SECURITY]);
         expect(Navigation.revealRouteBeforeDismissingModal).not.toHaveBeenCalled();
         expect(resumeOnboardingAfterRequired2FASetup).not.toHaveBeenCalled();
     });
@@ -345,6 +357,26 @@ describe('DynamicSuccessPage', () => {
         expect(Navigation.resetToHome).not.toHaveBeenCalled();
     });
 
+    it('lets a sign-out reset leave a forced success screen', async () => {
+        // Given a completed forced setup is open, and sign-out resets the root to the tab navigator
+        mockedUseDynamicBackPath.mockReturnValue(ROUTES.SETTINGS_SECURITY.getRoute(true));
+        await Onyx.merge(ONYXKEYS.ACCOUNT, {requiresTwoFactorAuth: true});
+        await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
+        await renderPageUnderModal({forceSetup: 'true'});
+
+        // When that reset runs
+        act(() => {
+            const rootState = navigationRef.getRootState();
+            navigationRef.dispatch({...CommonActions.reset({index: 0, routes: [{name: NAVIGATORS.TAB_NAVIGATOR}]}), target: rootState.key});
+        });
+
+        // Then the forced Home swap does not run, and the reset is not cancelled
+        expect(Navigation.replaceFullscreenUnderRHP).not.toHaveBeenCalled();
+        expect(Navigation.dismissModal).not.toHaveBeenCalled();
+        expect(getRootRouteNames()).toEqual([NAVIGATORS.TAB_NAVIGATOR]);
+        expect(clearTwoFactorAuthData).not.toHaveBeenCalled();
+    });
+
     it('restores Security when browser back removes a voluntary success screen', async () => {
         // Given 2FA was opened from Settings > Security with onboarding already complete
         mockedUseDynamicBackPath.mockReturnValue(ROUTES.SETTINGS_SECURITY.getRoute());
@@ -358,7 +390,7 @@ describe('DynamicSuccessPage', () => {
         // Then the forced exit does not run and the saved entry is restored
         expect(Navigation.resetToHome).not.toHaveBeenCalled();
         expect(Navigation.replaceFullscreenUnderRHP).not.toHaveBeenCalled();
-        expect(getRootRouteNames()).toEqual(['Security']);
+        expect(getRootRouteNames()).toEqual([SCREENS.SETTINGS.SECURITY]);
         expect(resumeOnboardingAfterRequired2FASetup).not.toHaveBeenCalled();
     });
 });

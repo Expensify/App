@@ -33,6 +33,19 @@ import React, {useRef} from 'react';
 
 import SuccessPageBase from './SuccessPageBase';
 
+function isFocusedRouteState(payload: unknown): payload is Parameters<typeof findFocusedRoute>[0] {
+    return !!payload && typeof payload === 'object' && 'routes' in payload && Array.isArray(payload.routes);
+}
+
+function doesResetLandOnSecurity(action: {type: string; payload?: unknown}): boolean {
+    if (action.type !== CONST.NAVIGATION.ACTION_TYPE.RESET || !isFocusedRouteState(action.payload)) {
+        return false;
+    }
+
+    // A reset to Home can still contain Security in the tab history. The focused route is the screen the reset would show.
+    return findFocusedRoute(action.payload)?.name === SCREENS.SETTINGS.SECURITY;
+}
+
 type DynamicSuccessPageProps = PlatformStackScreenProps<TwoFactorAuthNavigatorParamList, typeof SCREENS.TWO_FACTOR_AUTH.DYNAMIC_SUCCESS>;
 
 function DynamicSuccessPage({route}: DynamicSuccessPageProps) {
@@ -103,15 +116,19 @@ function DynamicSuccessPage({route}: DynamicSuccessPageProps) {
     // A back, an outside press, or a restored browser entry would reveal Security, which is still under the panel.
     // Cancel that removal and close the panel onto Home in this call. The state has to change before the call
     // returns, or the browser rolls the URL back. A tab press or deep link is not cancelled, so it still reaches
-    // its own screen. For a user who hasn't finished onboarding, this handoff is where openApp runs.
+    // its own screen. A reset that does not focus Security, such as sign-out, is not cancelled either, or it would
+    // be replaced with Home. For a user who hasn't finished onboarding, this handoff is where openApp runs.
     useBeforeRemove((event) => {
         if (isLeavingForcedFlowRef.current || !(isForcedSetupFlow || shouldReturnToOnboardingAfter2FA)) {
             return;
         }
 
-        const actionType = event.data.action.type;
-        const wouldRevealSecurity =
-            actionType === CONST.NAVIGATION.ACTION_TYPE.GO_BACK || actionType === CONST.NAVIGATION.ACTION_TYPE.POP || actionType === CONST.NAVIGATION.ACTION_TYPE.RESET;
+        const action = event.data.action;
+        const actionType = action.type;
+        const wouldRevealSecurity = actionType === CONST.NAVIGATION.ACTION_TYPE.GO_BACK || actionType === CONST.NAVIGATION.ACTION_TYPE.POP || doesResetLandOnSecurity(action);
+        if (actionType === CONST.NAVIGATION.ACTION_TYPE.RESET && !wouldRevealSecurity) {
+            return;
+        }
         if (wouldRevealSecurity) {
             event.preventDefault();
         }
