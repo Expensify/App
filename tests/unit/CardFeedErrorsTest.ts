@@ -1,5 +1,7 @@
 import getShouldShowBrokenConnectionError from '@components/Tables/WorkspaceCompanyCardsTable/getShouldShowBrokenConnectionError';
 
+import {computeCardFeedErrors, getCardFeedErrors} from '@hooks/useCardFeedErrors';
+
 import {getCardFeedWithDomainID, hasCardConnectionIssue} from '@libs/CardUtils';
 
 import CONST from '@src/CONST';
@@ -8,8 +10,6 @@ import type {Card, CardFeeds, CardList, WorkspaceCardsList} from '@src/types/ony
 import type {CardFeedWithDomainID, CardFeedWithNumber} from '@src/types/onyx/CardFeeds';
 
 import type {OnyxCollection} from 'react-native-onyx';
-
-import {computeCardFeedErrors, getCardFeedErrors} from '@selectors/CardFeedErrors';
 
 const CARD_FEEDS = {
     [CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE]: {

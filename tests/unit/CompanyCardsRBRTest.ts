@@ -1,3 +1,5 @@
+import {computeCardFeedErrors} from '@hooks/useCardFeedErrors';
+
 import {getCardFeedWithDomainID} from '@libs/CardUtils';
 
 import CONST from '@src/CONST';
@@ -5,8 +7,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Card, CardFeeds, CardList, WorkspaceCardsList} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
-
-import {computeCardFeedErrors} from '@selectors/CardFeedErrors';
 
 const WORKSPACE_ACCOUNT_ID = 99999999;
 
