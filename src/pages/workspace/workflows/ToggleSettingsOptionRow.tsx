@@ -34,7 +34,9 @@ type ToggleSettingOptionRowProps = {
     rowIcon?: IconAsset;
 
     title?: string;
-    customTitle?: React.ReactNode;
+
+    /** Replaces the default title and inline subtitle. A subtitle placed below the switch still renders. */
+    children?: ReactNode;
     subtitle?: string | ReactNode;
     switchAccessibilityLabel: string;
 
@@ -114,7 +116,7 @@ function ToggleSettingOptionRow({
     icon,
     rowIcon,
     title,
-    customTitle,
+    children,
     subtitle,
     subtitleStyle,
     parsedSubtitleContainerStyle,
@@ -212,7 +214,7 @@ function ToggleSettingOptionRow({
                     additionalStyles={[styles.mr3]}
                 />
             )}
-            {customTitle ?? (
+            {children ?? (
                 <View style={[styles.flexColumn, styles.flex1, styles.mr6]}>
                     <Text
                         style={[styles.textNormal, styles.lh20, styles.textAlignVerticalCenter, titleStyle]}
