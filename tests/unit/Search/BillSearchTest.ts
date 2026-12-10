@@ -129,9 +129,9 @@ describe('Bill Search', () => {
         // When a type:bill search builds its rows
         const rows = getBillRows(data);
 
-        // Then From shows the vendor's email, To shows the approver's email, and the hidden invoice gets no row
+        // Then From shows the vendor's email and avatar, To shows the approver's email, and the hidden invoice gets no row
         expect(rows).toHaveLength(1);
-        expect(rows.at(0)).toMatchObject({reportID: bill.reportID, formattedFrom: vendorEmail, formattedTo: 'approver@receiver.com'});
+        expect(rows.at(0)).toMatchObject({reportID: bill.reportID, formattedFrom: vendorEmail, formattedTo: 'approver@receiver.com', from: {accountID: vendorAccountID}});
     });
 
     it('shows Bill as the applied Type filter', () => {

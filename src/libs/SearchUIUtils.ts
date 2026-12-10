@@ -3413,7 +3413,10 @@ function getReportSections({
                 const reportSection = reportIDToTransactions[reportKey];
                 const hadTransactions = reportSection.transactions.length > 0;
                 reportSection.transactions.push(transaction);
-                reportSection.from = data?.personalDetailsList?.[data?.[reportKey]?.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID] ?? emptyPersonalDetails;
+                // A bill comes from its vendor, not from the policy that owns it, so From keeps the bill sender.
+                const sectionReport = data?.[reportKey];
+                const fromAccountID = sectionReport?.billSenderAccountID ?? sectionReport?.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID;
+                reportSection.from = data?.personalDetailsList?.[fromAccountID] ?? emptyPersonalDetails;
                 reportSection.isAllScanning = hadTransactions ? !!reportSection.isAllScanning && isScanning(transaction) : isScanning(transaction);
             }
         }
