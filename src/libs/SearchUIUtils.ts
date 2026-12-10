@@ -2361,8 +2361,8 @@ function getSearchReportAvatarProps(
  * keys hold reports/transactions/policies). Narrowing to violation keys via `isViolationEntry` yields a
  * collection `getActions` can consume without an `unknown` cast.
  */
-function getViolationsFromSearchData(data: OnyxTypes.SearchResults['data']): OnyxCollection<OnyxTypes.TransactionViolation[]> {
-    const violations: OnyxCollection<OnyxTypes.TransactionViolation[]> = {};
+function getViolationsFromSearchData(data: OnyxTypes.SearchResults['data']): Record<string, OnyxTypes.TransactionViolation[] | undefined> {
+    const violations: Record<string, OnyxTypes.TransactionViolation[] | undefined> = {};
     for (const key of Object.keys(data)) {
         if (!isViolationEntry(key)) {
             continue;

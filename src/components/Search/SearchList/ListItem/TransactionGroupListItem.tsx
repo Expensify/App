@@ -49,7 +49,7 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {TransactionViolation} from '@src/types/onyx';
+import type {TransactionViolation, TransactionViolations} from '@src/types/onyx';
 
 import type {ComponentRef} from 'react';
 
@@ -476,10 +476,9 @@ function TransactionGroupListItemImpl({
     useSyncFocus(pressableRef, !!isFocused, shouldSyncFocus);
 
     const snapshotData = transactionsSnapshot?.data;
-    const groupViolations = snapshotData ? getViolationsFromSearchData(snapshotData) : undefined;
-
     const filteredViolations: Record<string, TransactionViolation[]> = {};
     if (snapshotData) {
+        const groupViolations: Record<string, TransactionViolations | undefined> = getViolationsFromSearchData(snapshotData);
         for (const key of Object.keys(snapshotData)) {
             if (!isTransactionEntry(key)) {
                 continue;
@@ -493,7 +492,7 @@ function TransactionGroupListItemImpl({
             const policy = snapshotData[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`];
 
             if (report && policy) {
-                const transactionViolations = groupViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${snapshotTransaction.transactionID}`];
+                const transactionViolations = groupViolations[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${snapshotTransaction.transactionID}`];
                 if (transactionViolations) {
                     const merged = getVisibleTransactionViolations(
                         snapshotTransaction,
