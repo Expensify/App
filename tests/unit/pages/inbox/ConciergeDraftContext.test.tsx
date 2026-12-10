@@ -764,19 +764,11 @@ describe('ConciergeDraftContext', () => {
                 result.current.actions.revealDraftFromReportAction(createReportAction(finalRenderedHTML));
             });
 
-            expect(getFirstMessageText(result.current.state.draftReportAction)).not.toBe(finalText);
-
-            act(() => {
-                jest.advanceTimersByTime(2_000);
-            });
-
-            // Then the complete literal text replaces the prefix in the same action
-            await waitFor(() => {
-                expect(getFirstMessageText(result.current.state.draftReportAction)).toBe(finalText);
-                expect(getReportActionHtml(result.current.state.draftReportAction)).toBe(finalRenderedHTML);
-                expect(result.current.state.draftReportAction?.reportActionID).toBe(REPORT_ACTION_ID);
-                expect(result.current.state.isDraftPendingCompletion).toBe(false);
-            });
+            // Then the complete literal text replaces the Markdown prefix at once in the same action
+            expect(getFirstMessageText(result.current.state.draftReportAction)).toBe(finalText);
+            expect(getReportActionHtml(result.current.state.draftReportAction)).toBe(finalRenderedHTML);
+            expect(result.current.state.draftReportAction?.reportActionID).toBe(REPORT_ACTION_ID);
+            expect(result.current.state.isDraftPendingCompletion).toBe(false);
         } finally {
             unmount();
             jest.useRealTimers();
