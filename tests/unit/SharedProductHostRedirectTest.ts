@@ -142,17 +142,6 @@ describe('SharedProductHostRedirect', () => {
             expect(shouldRedirect).toBe(false);
         });
 
-        it('stays while the router brake cookie is set', () => {
-            // Given the router asked this browser to stay off the shared host
-            arrangeCookies('experience=new; hybridWebClassicHost=www');
-
-            // When startup asks whether to redirect
-            const shouldRedirect = shouldRedirectToSharedProductHost();
-
-            // Then it stays, so the router and the App don't send the browser back and forth
-            expect(shouldRedirect).toBe(false);
-        });
-
         it('stays while the browser is offline', () => {
             // Given a browser that reports it has no network
             arrangeBrowserOffline();
@@ -665,7 +654,6 @@ describe('SharedProductHostRedirect', () => {
 
         it.each([
             ['without the experience cookie', () => arrangeCookies('other=1')],
-            ['while the brake cookie is set', () => arrangeCookies('experience=new; hybridWebClassicHost=www')],
             ['on the shared host', () => arrangeLocation(`${SHARED_ORIGIN}/r/123`)],
         ])('does nothing %s', async (_, arrange) => {
             // Given a page that shouldn't redirect

@@ -104,11 +104,4 @@ const readExperienceCookie: ReadExperienceCookie = () => {
     return isExperienceCookieValue(value) ? value : undefined;
 };
 
-/**
- * Whether the router has asked this browser to stay off the shared host for now.
- */
-function hasSharedProductHostBrake(): boolean {
-    return !!readCookie(CONST.EXPERIENCE_COOKIE.BRAKE_NAME);
-}
-
-export {writeExperienceCookie, clearExperienceCookie, readExperienceCookie, isSharedProductHost, hasSharedProductHostBrake, getSharedProductOrigin};
+export {writeExperienceCookie, clearExperienceCookie, readExperienceCookie, isSharedProductHost, getSharedProductOrigin};

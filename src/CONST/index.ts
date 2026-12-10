@@ -8721,7 +8721,7 @@ const CONST = {
     EXPERIENCE_COOKIE,
 
     SHARED_PRODUCT_HOST_REDIRECT: {
-        // A tab that left for the shared host, or failed to get a token for it, is not moved again within this time. It matches the router's brake cookie lifetime.
+        // A tab that left for the shared host, or failed to get a token for it, is not moved again within this time.
         TAB_GUARD_DURATION_MS: 10 * 60 * 1000,
 
         // Startup waits at most this long for the request queue and the short-lived token before staying on this host

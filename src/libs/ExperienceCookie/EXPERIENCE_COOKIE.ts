@@ -9,9 +9,6 @@ const EXPERIENCE_COOKIE = {
         CLASSIC: 'classic',
     },
     MAX_AGE_SECONDS: 365 * 24 * 60 * 60,
-
-    // The router sets this cookie for a few minutes when it sends a browser with the experience cookie to an older host, so the App must not send it back
-    BRAKE_NAME: 'hybridWebClassicHost',
 } as const;
 
 export default EXPERIENCE_COOKIE;

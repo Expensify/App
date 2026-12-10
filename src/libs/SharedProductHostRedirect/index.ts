@@ -3,7 +3,7 @@
  * this moves the page to the same path on the shared host and carries the session over with a short-lived token.
  */
 import {getCachedEnvironmentURL} from '@libs/Environment/Environment';
-import {getSharedProductOrigin, hasSharedProductHostBrake, readExperienceCookie} from '@libs/ExperienceCookie';
+import {getSharedProductOrigin, readExperienceCookie} from '@libs/ExperienceCookie';
 import getPlaidOAuthReceivedRedirectURI from '@libs/getPlaidOAuthReceivedRedirectURI';
 import Log from '@libs/Log';
 import {getAccountID, getAuthToken, getAuthTokenType, getCredentials, hasReadRequiredDataFromStorage} from '@libs/Network/NetworkStore';
@@ -175,10 +175,6 @@ const shouldRedirectToSharedProductHost: ShouldRedirectToSharedProductHost = () 
     // Offline, the cached app on this host still opens, while the shared host may not.
     if (navigator.onLine === false) {
         Log.info('[SharedProductHostRedirect] Staying on this host while the browser is offline');
-        return false;
-    }
-    if (hasSharedProductHostBrake()) {
-        Log.info('[SharedProductHostRedirect] Staying on this host because the router asked this browser to stay off the shared host');
         return false;
     }
     if (hasRedirectedInThisTab()) {
