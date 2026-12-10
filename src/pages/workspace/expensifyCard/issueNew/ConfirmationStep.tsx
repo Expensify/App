@@ -60,12 +60,13 @@ function ConfirmationStep({policyID, stepNames, startStepIndex}: ConfirmationSte
 
     const data = issueNewCard?.data;
     const shippingAddress = data?.shippingAddress;
+    const isShippingAddressStepShown = shouldShowShippingAddressStep(data);
     const cardholderDisplayName = usePersonalDetailByLogin(data?.assigneeEmail, (personalDetail) => {
         return formatPhoneNumber(personalDetail?.displayName || data?.assigneeEmail || '');
     });
 
     // The card ships under the legal name the admin entered
-    const cardholder = shippingAddress ? `${shippingAddress.legalFirstName} ${shippingAddress.legalLastName}` : cardholderDisplayName;
+    const cardholder = shippingAddress && isShippingAddressStepShown ? `${shippingAddress.legalFirstName} ${shippingAddress.legalLastName}` : cardholderDisplayName;
     const isSuccessful = issueNewCard?.isSuccessful;
     const hasApprovalError = !!policy?.errorFields?.approvalMode;
     const isSpendRuleApplied = !!issueNewCard?.data.spendRuleEnabled;
@@ -130,7 +131,6 @@ function ConfirmationStep({policyID, stepNames, startStepIndex}: ConfirmationSte
         setIssueNewCardStepAndData({step, isEditing: true, policyID});
     };
 
-    const isShippingAddressStepShown = shouldShowShippingAddressStep(data);
     const isPhoneNumberStepShown = shouldShowPhoneNumberStep(issueNewCard);
     const isPhoneNumberMissing = isPhoneNumberStepShown && !data?.shippingAddress?.phoneNumber;
 
