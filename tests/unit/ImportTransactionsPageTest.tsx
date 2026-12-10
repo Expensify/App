@@ -18,7 +18,6 @@ import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
-let mockBeforeRemove: (() => void) | undefined;
 const PERSONAL_CARD_ID = 1;
 const BANK_CARD_ID = 2;
 const COMPANY_CARD_ID = 3;
@@ -27,12 +26,7 @@ const mockNavigation = {
     navigate: jest.fn(),
     goBack: jest.fn(),
     isFocused: () => true,
-    addListener: (event: string, callback: () => void) => {
-        if (event === 'beforeRemove') {
-            mockBeforeRemove = callback;
-        }
-        return jest.fn();
-    },
+    addListener: () => jest.fn(),
 };
 
 jest.mock('@react-navigation/native', () => ({
@@ -70,7 +64,6 @@ describe('ImportTransactionsPage default names', () => {
     beforeEach(async () => {
         await Onyx.clear();
         jest.clearAllMocks();
-        mockBeforeRemove = undefined;
     });
 
     it('persists the default name for the editor and upload step', async () => {
@@ -162,7 +155,7 @@ describe('ImportTransactionsPage default names', () => {
         }
     });
 
-    it('clears the draft on whole-flow removal and generates a fresh name on re-entry', async () => {
+    it('clears the draft once the whole flow unmounts and generates a fresh name on re-entry', async () => {
         // Given an edited draft in an open import flow
         const page = renderPage();
         await waitForBatchedUpdatesWithAct();
@@ -170,10 +163,7 @@ describe('ImportTransactionsPage default names', () => {
             await Onyx.merge(ONYXKEYS.IMPORTED_SPREADSHEET, {importTransactionSettings: {cardDisplayName: 'Abandoned draft'}});
         });
 
-        // When the root screen is removed, rather than merely blurred by a child screen
-        await act(async () => {
-            mockBeforeRemove?.();
-        });
+        // When the root screen unmounts, rather than merely being covered by a child screen
         page.unmount();
         await waitForBatchedUpdatesWithAct();
 

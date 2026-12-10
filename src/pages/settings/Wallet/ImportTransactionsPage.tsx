@@ -24,7 +24,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
-import {useNavigation} from '@react-navigation/native';
 import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
@@ -38,7 +37,6 @@ function ImportTransactionsPage() {
     const [customNames] = useOnyx(ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES);
     const [savedLayouts] = useOnyx(ONYXKEYS.NVP_SAVED_CSV_COLUMN_LAYOUT_LIST);
     const hasInitializedName = useRef(false);
-    const navigation = useNavigation();
 
     useEffect(() => {
         if (hasInitializedName.current) {
@@ -66,11 +64,12 @@ function ImportTransactionsPage() {
     }, [importedSpreadsheet?.importTransactionSettings?.cardDisplayName, cards, customNames, savedLayouts]);
 
     useEffect(() => {
-        // The root stays in the stack while editing settings or uploading; only leaving the entire flow resets its draft.
-        return navigation.addListener('beforeRemove', () => {
+        // The root stays mounted while editing settings or uploading; reset the draft only once the whole flow has unmounted,
+        // so pages still animating out keep their data.
+        return () => {
             closeImportPage();
-        });
-    }, [navigation]);
+        };
+    }, []);
 
     const cardDisplayName = importedSpreadsheet?.importTransactionSettings?.cardDisplayName ?? '';
     const currency = importedSpreadsheet?.importTransactionSettings?.currency ?? 'USD';
