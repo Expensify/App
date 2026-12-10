@@ -118,6 +118,58 @@ describe('OnboardingFlow', () => {
             expect(path).toBe('/onboarding/employees');
         });
 
+        it('should resume a later team step for VSB once a company size is picked', () => {
+            // Given a VSB signup who reached Interested Features and picked a company size, then reopened the app
+            const params: GetOnboardingInitialPathParamsType = {
+                isUserFromPublicDomain: false,
+                hasAccessiblePolicies: false,
+                onboardingValuesParam: {
+                    hasCompletedGuidedSetupFlow: false,
+                    shouldRedirectToClassicAfterMerge: false,
+                    shouldValidate: false,
+                    isMergingAccountBlocked: false,
+                    isMergeAccountStepCompleted: false,
+                    signupQualifier: CONST.ONBOARDING_SIGNUP_QUALIFIERS.VSB,
+                },
+                currentOnboardingPurposeSelected: CONST.ONBOARDING_CHOICES.MANAGE_TEAM,
+                currentOnboardingCompanySize: CONST.ONBOARDING_COMPANY_SIZE.SMALL,
+                onboardingInitialPath: `/${ROUTES.ONBOARDING_INTERESTED_FEATURES.route}`,
+                onboardingValues: undefined,
+            };
+
+            // When the onboarding flow picks where to resume
+            const path = getOnboardingInitialPath(params);
+
+            // Then the saved step is kept, because the reopened app no longer restores the onboarding screen itself
+            expect(path).toBe(`/${ROUTES.ONBOARDING_INTERESTED_FEATURES.route}`);
+        });
+
+        it('should send VSB back to Employees when a later step is saved without a company size', () => {
+            // Given a VSB signup whose saved step is Accounting but who has no company size yet
+            const params: GetOnboardingInitialPathParamsType = {
+                isUserFromPublicDomain: false,
+                hasAccessiblePolicies: false,
+                onboardingValuesParam: {
+                    hasCompletedGuidedSetupFlow: false,
+                    shouldRedirectToClassicAfterMerge: false,
+                    shouldValidate: false,
+                    isMergingAccountBlocked: false,
+                    isMergeAccountStepCompleted: false,
+                    signupQualifier: CONST.ONBOARDING_SIGNUP_QUALIFIERS.VSB,
+                },
+                currentOnboardingPurposeSelected: CONST.ONBOARDING_CHOICES.MANAGE_TEAM,
+                currentOnboardingCompanySize: undefined,
+                onboardingInitialPath: `/${ROUTES.ONBOARDING_ACCOUNTING.route}`,
+                onboardingValues: undefined,
+            };
+
+            // When the onboarding flow picks where to resume
+            const path = getOnboardingInitialPath(params);
+
+            // Then the user starts at Employees, because the later steps depend on the company size picked there
+            expect(path).toBe(`/${ROUTES.ONBOARDING_EMPLOYEES.route}`);
+        });
+
         it('should return the correct path for SMB and is not from public domain', () => {
             const params: GetOnboardingInitialPathParamsType = {
                 isUserFromPublicDomain: false,
@@ -292,6 +344,54 @@ describe('OnboardingFlow', () => {
 
             // Then unrelated routes do not count as saved onboarding progress
             expect(path).toBe('/onboarding/work-email');
+        });
+
+        it.each([
+            {shouldValidate: true, signupQualifier: CONST.ONBOARDING_SIGNUP_QUALIFIERS.INDIVIDUAL, expectedPath: '/onboarding/work-email-validation'},
+            {shouldValidate: true, signupQualifier: CONST.ONBOARDING_SIGNUP_QUALIFIERS.SMB, expectedPath: '/onboarding/work-email-validation'},
+            {shouldValidate: undefined, signupQualifier: CONST.ONBOARDING_SIGNUP_QUALIFIERS.INDIVIDUAL, expectedPath: '/onboarding/work-email'},
+        ])('resumes the saved work email code step at $expectedPath with shouldValidate=$shouldValidate for $signupQualifier', ({shouldValidate, signupQualifier, expectedPath}) => {
+            // Given an unvalidated public-domain user who closed the app on the code step
+            const params: GetOnboardingInitialPathParamsType = {
+                isUserFromPublicDomain: true,
+                isAccountValidated: false,
+                hasAccessiblePolicies: false,
+                onboardingValuesParam: {hasCompletedGuidedSetupFlow: false, signupQualifier, shouldValidate},
+                onboardingValues: undefined,
+                currentOnboardingPurposeSelected: CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE,
+                currentOnboardingCompanySize: undefined,
+                onboardingInitialPath: `/${ROUTES.ONBOARDING_WORK_EMAIL_VALIDATION.route}`,
+            };
+
+            // When the app is reopened
+            const path = getOnboardingInitialPath(params);
+
+            // Then the code step comes back while a code is expected, because Join a workspace would otherwise ask for the same email again.
+            // Pressing Back clears shouldValidate, and then the user belongs on the work email form.
+            expect(path).toBe(expectedPath);
+        });
+
+        it.each([
+            {state: 'the account is already validated', isAccountValidated: true, isMergeAccountStepCompleted: undefined},
+            {state: 'the merge step is already completed', isAccountValidated: false, isMergeAccountStepCompleted: true},
+        ])('sends a VSB user to Employees instead of the code step with a stale shouldValidate when $state', ({isAccountValidated, isMergeAccountStepCompleted}) => {
+            // Given a public-domain VSB user whose saved path is the code step, with shouldValidate still true from before the code was entered
+            const params: GetOnboardingInitialPathParamsType = {
+                isUserFromPublicDomain: true,
+                isAccountValidated,
+                hasAccessiblePolicies: false,
+                onboardingValuesParam: {hasCompletedGuidedSetupFlow: false, signupQualifier: CONST.ONBOARDING_SIGNUP_QUALIFIERS.VSB, shouldValidate: true, isMergeAccountStepCompleted},
+                onboardingValues: undefined,
+                currentOnboardingPurposeSelected: CONST.ONBOARDING_CHOICES.MANAGE_TEAM,
+                currentOnboardingCompanySize: undefined,
+                onboardingInitialPath: `/${ROUTES.ONBOARDING_WORK_EMAIL_VALIDATION.route}`,
+            };
+
+            // When the app is reopened
+            const path = getOnboardingInitialPath(params);
+
+            // Then the user goes to Employees, the next team step, because there is no code left to enter once the account is validated or merged
+            expect(path).toBe(`/${ROUTES.ONBOARDING_EMPLOYEES.route}`);
         });
 
         it('should not redirect away from a work-email-validation URL for a public-domain user', () => {

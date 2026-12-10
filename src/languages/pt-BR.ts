@@ -1963,6 +1963,7 @@ const translations: TranslationDeepObject<typeof en> = {
             genericCreateFailureMessage: 'Erro inesperado ao enviar esta despesa. Tente novamente mais tarde.',
             genericCreateInvoiceFailureMessage: 'Erro inesperado ao enviar esta fatura. Tente novamente mais tarde.',
             genericHoldExpenseFailureMessage: 'Erro inesperado ao reter esta despesa. Tente novamente mais tarde.',
+            genericMergeDuplicatesFailureMessage: 'Erro inesperado ao mesclar estas despesas. Tente novamente mais tarde.',
             genericUnholdExpenseFailureMessage: 'Erro inesperado ao tirar esta despesa da espera. Tente novamente mais tarde.',
             receiptDeleteFailureError: 'Erro inesperado ao excluir este recibo. Tente novamente mais tarde.',
             receiptFailureMessage: '<rbr>Ocorreu um erro ao enviar seu recibo. Por favor, <a href="download">salve o recibo</a> e <a href="retry">tente novamente</a> mais tarde.</rbr>',
@@ -2046,6 +2047,8 @@ const translations: TranslationDeepObject<typeof en> = {
         expenseDuplicate: 'Esta despesa tem detalhes semelhantes a outra. Revise as duplicadas para continuar.',
         someDuplicatesArePaid: 'Alguns desses duplicados já foram aprovados ou pagos.',
         someDuplicatesAreUnavailable: 'Alguns desses duplicados não puderam ser carregados, então você só pode manter todos.',
+        cardDuplicatesCannotBeMerged: 'Despesas de cartão não podem ser mescladas entre si, então você só pode manter todas.',
+        keepCardDuplicate: 'Despesas de cartão não podem ser removidas, então mantenha a despesa de cartão.',
         reviewDuplicates: 'Revisar duplicados',
         keepAll: 'Manter tudo',
         keepSelected: 'Manter selecionados',
@@ -2329,6 +2332,7 @@ const translations: TranslationDeepObject<typeof en> = {
             header: 'Confirmar detalhes',
             pageTitle: 'Confirme os dados que você vai manter. Os dados que você não mantiver serão excluídos.',
             confirmButton: 'Mesclar despesas',
+            sourceExpenseDeleted: 'Uma dessas despesas foi excluída, então elas não podem ser mescladas.',
         },
     },
     share: {
@@ -12079,6 +12083,13 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                 integrationSyncFailed: (label: string, errorMessage: string, workspaceAccountingLink?: string) =>
                     `houve um problema ao sincronizar com ${label}${errorMessage ? ` ("${errorMessage}")` : ''}. Corrija o problema em <a href="${workspaceAccountingLink}">configurações do workspace</a>.`,
                 integrationSyncFailedRecurrence: ({count}: {count: number}) => `(Repetido ${count} vezes.)`,
+                exportFailed: ({count, workspaceAccountingLink}: {count: number; workspaceAccountingLink: string}) => ({
+                    one: `${count} relatório não pôde ser exportado. Corrija o problema em <a href="${workspaceAccountingLink}">configurações do workspace</a>.`,
+                    other: `${count} relatórios não puderam ser exportados. Corrija o problema em <a href="${workspaceAccountingLink}">configurações do workspace</a>.`,
+                }),
+                reExportFailedReports: 'Reexportar relatórios com falha',
+                reExportQueued: 'Nova tentativa na fila',
+                reportsAlreadyExporting: 'A exportação desses relatórios já estava em andamento.',
                 companyCardConnectionBroken: ({feedName, workspaceCompanyCardRoute}: {feedName: string; workspaceCompanyCardRoute: string}) =>
                     `A conexão de ${feedName} está interrompida. Para restaurar as importações do cartão, <a href='${workspaceCompanyCardRoute}'>faça login no seu banco</a>.`,
                 companyCardConnectionBroken30Days: ({
@@ -12761,6 +12772,8 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         customUnitRateOutOfDateRangeStartOnly: ({startDate}: {startDate: string}) => `A tarifa só é válida a partir de ${startDate}`,
         customUnitRateOutOfDateRangeEndOnly: ({endDate}: {endDate: string}) => `A tarifa só é válida até ${endDate}`,
         cannotMergeDuplicates: 'Você só pode mesclar despesas em relatórios rascunho ou pendentes. Retraia o relatório e tente novamente.',
+        cannotMergeCardDuplicates: 'Despesas de cartão não podem ser mescladas entre si. Volte e escolha Manter tudo.',
+        cannotRemoveCardDuplicate: 'Despesas de cartão não podem ser removidas. Volte e mantenha a despesa de cartão.',
         overCategoryLimitPerNight: (formattedLimit: string) => `Tarifa por noite acima do limite de categoria de ${formattedLimit}/pessoa`,
         shortName: {
             allTagLevelsRequired: 'Todas as tags obrigatórias',
@@ -13405,14 +13418,11 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         },
     },
     productMarketingWindow: {
-        member: {
-            heading: 'Quilometragem no piloto automático',
-            body: 'Vá direto para suas viagens frequentes e corrija o local de uma parada sem começar do zero.',
+        insights: {
+            heading: 'Insights: Seus gastos, explicados.',
+            body: 'Veja para onde vai o seu dinheiro, o que está atrasando o seu fechamento e os números por trás de tudo isso em um clique.',
         },
-        admin: {
-            heading: 'Quilometragem gerenciada automaticamente',
-            body: 'Taxas de quilometragem que se mantêm atualizadas sozinhas, além de controle total sobre como as viagens são registradas.',
-        },
+        tryItOut: 'Experimente',
     },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>Comece <strong>aqui!</strong></tooltip>',
@@ -13507,6 +13517,7 @@ Aqui está um *comprovante de teste* para mostrar como funciona:`,
     },
     domain: {
         notVerified: 'Não verificado',
+        accountMergeRequests: 'Solicitações de mesclagem de conta',
         retry: 'Tentar novamente',
         requestSent: 'Solicitação enviada',
         requestAccessError: 'Não foi possível enviar sua solicitação. Tente novamente.',
@@ -13663,6 +13674,7 @@ Aqui está um *comprovante de teste* para mostrar como funciona:`,
             reportSuspiciousActivityConfirmationPrompt: 'Vamos revisar a conta para verificar se é seguro desbloqueá-la e entraremos em contato via Concierge caso haja dúvidas.',
             emptyMembers: {title: 'Nenhum membro neste grupo', subtitle: 'Adicione um membro ou tente mudar o filtro acima.'},
             moveToGroup: 'Mover para grupo',
+            noBulkActionsAvailable: 'Nenhuma opção disponível para as linhas selecionadas.',
             chooseWhereToMove: ({count}: {count: number}) => ({
                 one: `Escolha para onde mover ${count} membro.`,
                 other: `Escolha para onde mover ${count} membros.`,

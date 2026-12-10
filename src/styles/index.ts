@@ -134,9 +134,7 @@ type CustomPickerStyle = PickerStyle & {icon?: ViewStyle};
 // on a union of the two is a type error, because their signatures differ.
 type OverlayStylesParams = Pick<Animated.Value, 'interpolate'>;
 
-// React Native 0.88 drops the <T> from AnimatedAddition and AnimatedSubtraction, so no direct
-// spelling compiles on both 0.86 and 0.88. The return types of Animated.add/subtract do.
-type OverlayPositionValue = number | Animated.Value | ReturnType<typeof Animated.add> | ReturnType<typeof Animated.subtract>;
+type OverlayPositionValue = number | Animated.Value | Animated.AnimatedAddition | Animated.AnimatedSubtraction;
 
 /** A strip along the container's top or bottom edge, `height` px tall */
 type OverlayEdgeBand = {edge: 'top' | 'bottom'; height: number};

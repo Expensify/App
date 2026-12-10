@@ -1,26 +1,32 @@
-import {isProductMarketingAnnouncementDismissed, isProductMarketingAnnouncementEligibleByAccountAge} from '@libs/ProductMarketingWindowUtils';
+import {getActiveProductMarketingAnnouncement, isProductMarketingAnnouncementDismissed, isProductMarketingAnnouncementEligibleByAccountAge} from '@libs/ProductMarketingWindowUtils';
 import type {ProductMarketingAnnouncement} from '@libs/ProductMarketingWindowUtils';
 
-const activeAnnouncement: ProductMarketingAnnouncement = {
-    updateKey: 'productUpdateOctober2026',
-    visual: {type: 'illustration', name: 'Rules'},
-    heading: 'productMarketingWindow.member.heading',
-    body: 'productMarketingWindow.member.body',
-    ctaLabel: 'common.learnMore',
-    ctaUrl: 'https://help.expensify.com',
-    releasedAt: '2026-10-01 00:00:00',
-};
+const activeAnnouncement = getActiveProductMarketingAnnouncement(true);
+if (!activeAnnouncement) {
+    throw new Error('These tests require an active admin announcement.');
+}
 
 // Format a Date as the `yyyy-MM-dd HH:mm:ss` UTC string the backend sends for first-sign-in and release times.
 function toUTCMarker(date: Date): string {
     return date.toISOString().slice(0, 19).replace('T', ' ');
 }
 
-const OLDER_UPDATE_KEY = 'productUpdateSeptember2026';
+const OLDER_UPDATE_KEY = 'productUpdateOctober2026';
 // A key a future release will add that this client has never heard of, which marks the client as stale.
-const UNKNOWN_UPDATE_KEY = 'productUpdateNovember2026';
+const UNKNOWN_UPDATE_KEY = 'productUpdateJanuary2027';
 
 describe('ProductMarketingWindowUtils', () => {
+    it('excludes non-admins from the active campaign', () => {
+        // Given a user without an active admin workspace
+        const isAdmin = false;
+
+        // When resolving their marketing announcement
+        const announcement = getActiveProductMarketingAnnouncement(isAdmin);
+
+        // Then no older member announcement is used as a fallback
+        expect(announcement).toBeNull();
+    });
+
     describe('isProductMarketingAnnouncementDismissed', () => {
         it('returns false when there is no announcement', () => {
             expect(isProductMarketingAnnouncementDismissed(null, activeAnnouncement.updateKey)).toBe(false);
@@ -64,7 +70,7 @@ describe('ProductMarketingWindowUtils', () => {
             // Given a first sign-in that happened after the announcement was released
             // When eligibility by account age is evaluated
             // Then it must hide, because the announcement predates the account and isn't relevant to it
-            expect(isProductMarketingAnnouncementEligibleByAccountAge(activeAnnouncement, '2026-11-01 00:00:00')).toBe(false);
+            expect(isProductMarketingAnnouncementEligibleByAccountAge(activeAnnouncement, '2026-12-02 00:00:00')).toBe(false);
         });
 
         it('hides the announcement during the first seven days after sign-in', () => {

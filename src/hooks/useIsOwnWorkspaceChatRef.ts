@@ -13,7 +13,7 @@ import {useRef} from 'react';
  * the last known value through that wipe window so navigation guards and re-fetch effects
  * can still make the correct decision. See issue #84248.
  */
-function useIsOwnWorkspaceChatRef(report: OnyxEntry<OnyxTypes.Report> | undefined, reportIDFromRoute: string | undefined) {
+function useIsOwnWorkspaceChatRef(report: OnyxEntry<Pick<OnyxTypes.Report, 'reportID' | 'isOwnPolicyExpenseChat'>> | undefined, reportIDFromRoute: string | undefined) {
     const isOwnWorkspaceChatRef = useRef(false);
 
     if (report?.reportID && report.reportID === reportIDFromRoute) {

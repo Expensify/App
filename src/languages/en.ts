@@ -2144,6 +2144,7 @@ const translations = {
             genericCreateFailureMessage: 'Unexpected error submitting this expense. Please try again later.',
             genericCreateInvoiceFailureMessage: 'Unexpected error sending this invoice. Please try again later.',
             genericHoldExpenseFailureMessage: 'Unexpected error holding this expense. Please try again later.',
+            genericMergeDuplicatesFailureMessage: 'Unexpected error merging these expenses. Please try again later.',
             genericUnholdExpenseFailureMessage: 'Unexpected error taking this expense off hold. Please try again later.',
             receiptDeleteFailureError: 'Unexpected error deleting this receipt. Please try again later.',
             receiptFailureMessage: '<rbr>There was an error uploading your receipt. Please <a href="download">save the receipt</a> and <a href="retry">try again</a> later.</rbr>',
@@ -2215,6 +2216,8 @@ const translations = {
         expenseDuplicate: 'This expense has similar details to another one. Please review the duplicates to continue.',
         someDuplicatesArePaid: 'Some of these duplicates have been approved or paid already.',
         someDuplicatesAreUnavailable: "Some of these duplicates couldn't be loaded, so you can only keep all of them.",
+        cardDuplicatesCannotBeMerged: "Card expenses can't be merged with each other, so you can only keep all of them.",
+        keepCardDuplicate: "Card expenses can't be removed, so keep the card expense.",
         reviewDuplicates: 'Review duplicates',
         keepAll: 'Keep all',
         keepSelected: 'Keep selected',
@@ -2481,6 +2484,7 @@ const translations = {
             header: 'Confirm details',
             pageTitle: "Confirm the details you're keeping. The details you don't keep will be deleted.",
             confirmButton: 'Merge expenses',
+            sourceExpenseDeleted: "One of these expenses was deleted, so they can't be merged.",
         },
     },
     share: {
@@ -12628,6 +12632,13 @@ const translations = {
                 integrationSyncFailed: (label: string, errorMessage: string, workspaceAccountingLink?: string) =>
                     `there was a problem syncing with ${label}${errorMessage ? ` ("${errorMessage}")` : ''}. Please fix the issue in <a href="${workspaceAccountingLink}">workspace settings</a>.`,
                 integrationSyncFailedRecurrence: ({count}: {count: number}) => `(Repeated ${count} times.)`,
+                exportFailed: ({count, workspaceAccountingLink}: {count: number; workspaceAccountingLink: string}) => ({
+                    one: `1 report failed to export. Please fix the issue in <a href="${workspaceAccountingLink}">workspace settings</a>.`,
+                    other: `${count} reports failed to export. Please fix the issue in <a href="${workspaceAccountingLink}">workspace settings</a>.`,
+                }),
+                reExportFailedReports: 'Re-export failed reports',
+                reExportQueued: 'Retry queued',
+                reportsAlreadyExporting: 'These reports were already being exported.',
                 companyCardConnectionBroken: ({feedName, workspaceCompanyCardRoute}: {feedName: string; workspaceCompanyCardRoute: string}) =>
                     `The ${feedName} connection is broken. To restore card imports, <a href='${workspaceCompanyCardRoute}'>log into your bank</a>.`,
                 companyCardConnectionBroken30Days: ({
@@ -13323,6 +13334,8 @@ const translations = {
         confirmDuplicatesInfo: `The duplicates you don't keep will be held for the submitter to delete.`,
         confirmDuplicatesRemovedInfo: `The duplicates you don't keep will be removed.`,
         cannotMergeDuplicates: 'You can only merge expenses on draft or outstanding reports. Retract it and try again.',
+        cannotMergeCardDuplicates: "Card expenses can't be merged with each other. Go back and choose Keep all.",
+        cannotRemoveCardDuplicate: "Card expenses can't be removed. Go back and keep the card expense.",
         hold: 'This expense was put on hold',
         resolvedDuplicates: 'resolved the duplicate',
         companyCardRequired: 'Company card purchases required',
@@ -13941,14 +13954,11 @@ const translations = {
         },
     },
     productMarketingWindow: {
-        member: {
-            heading: 'Mileage on cruise control',
-            body: "Jump straight to your frequent trips and fix a trip's stop location without starting over.",
+        insights: {
+            heading: 'Insights: Your spend, explained.',
+            body: 'See where your money goes, what’s slowing your close, and the numbers behind it all in one click.',
         },
-        admin: {
-            heading: 'Mileage handled automatically',
-            body: 'Mileage rates that keep themselves current, plus total control over how trips get logged.',
-        },
+        tryItOut: 'Try it out',
     },
     productTrainingTooltip: {
         // TODO: CONCIERGE_LHN_GBR tooltip will be replaced by a tooltip in the #admins room
@@ -14167,6 +14177,7 @@ const translations = {
     },
     domain: {
         notVerified: 'Not verified',
+        accountMergeRequests: 'Account merge requests',
         retry: 'Retry',
         requestSent: 'Request sent',
         requestAccessError: "We couldn't send your request. Please try again.",
@@ -14316,6 +14327,7 @@ const translations = {
                 other: 'Close accounts',
             }),
             moveToGroup: 'Move to group',
+            noBulkActionsAvailable: 'No options available for the selected rows.',
             domainGroup: 'Domain group',
             chooseWhereToMove: ({count}: {count: number}) => ({
                 one: 'Choose where to move 1 member.',

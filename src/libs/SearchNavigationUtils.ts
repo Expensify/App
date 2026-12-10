@@ -119,5 +119,14 @@ function navigateToFlatNavSection(section: FlatNavSection, searchFilters: OnyxEn
 }
 
 export default navigateToCannedSpendSearch;
-export {getCannedSpendSearchRoute, getFlatNavSectionRoute, navigateToFlatNavItem, navigateToFlatNavSection, navigateToSearch, navigateToSpendTab, showSpendTabSearchOnMountedSearchPage};
+export {
+    getCannedSpendSearchRoute,
+    getFlatNavItemRoute,
+    getFlatNavSectionRoute,
+    navigateToFlatNavItem,
+    navigateToFlatNavSection,
+    navigateToSearch,
+    navigateToSpendTab,
+    showSpendTabSearchOnMountedSearchPage,
+};
 export type {SpendTabSearchKey};

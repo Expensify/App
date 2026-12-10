@@ -431,7 +431,7 @@ function isPolicyIDInScope(policyID: string, policyIDs: string[]): boolean {
 
 /** Returns the workspaces the filter leaves in scope */
 function getPoliciesInScope(policies: OnyxCollection<Policy>, policyIDs: string[]): Policy[] {
-    return Object.values(policies ?? {}).filter((policy): policy is Policy => !!policy && isPolicyIDInScope(policy.id, policyIDs));
+    return Object.values(policies ?? {}).filter((policy): policy is Policy => !!policy?.id && isPolicyIDInScope(policy.id, policyIDs));
 }
 
 /** Returns the workspaces in scope the dashboard counts, archived ones included. */

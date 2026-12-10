@@ -1896,6 +1896,7 @@ const translations: TranslationDeepObject<typeof en> = {
             genericCreateFailureMessage: '提交此报销时发生意外错误。请稍后重试。',
             genericCreateInvoiceFailureMessage: '发送此发票时发生未知错误。请稍后重试。',
             genericHoldExpenseFailureMessage: '暂时无法搁置此报销。请稍后再试。',
+            genericMergeDuplicatesFailureMessage: '合并这些报销时发生意外错误。请稍后再试。',
             genericUnholdExpenseFailureMessage: '将此报销从挂起状态移除时发生意外错误。请稍后重试。',
             receiptDeleteFailureError: '删除此收据时发生意外错误。请稍后再试。',
             receiptFailureMessage: '<rbr>上传您的收据时出错。请<a href="download">保存收据</a>并在稍后<a href="retry">重试</a>。</rbr>',
@@ -1977,6 +1978,8 @@ const translations: TranslationDeepObject<typeof en> = {
         expenseDuplicate: '此报销与另一笔报销的明细相似。请查看可能重复的报销后再继续。',
         someDuplicatesArePaid: '其中一些重复项已被批准或支付。',
         someDuplicatesAreUnavailable: '部分重复项无法加载，因此只能全部保留。',
+        cardDuplicatesCannotBeMerged: '卡片报销之间无法合并，因此只能全部保留。',
+        keepCardDuplicate: '卡片报销无法删除，因此请保留卡片报销。',
         reviewDuplicates: '审核重复项',
         keepAll: '全部保留',
         keepSelected: '保留所选项',
@@ -2249,6 +2252,7 @@ const translations: TranslationDeepObject<typeof en> = {
             header: '确认详情',
             pageTitle: '确认要保留的详细信息。未保留的详细信息将被删除。',
             confirmButton: '合并费用',
+            sourceExpenseDeleted: '其中一笔报销已被删除，因此无法合并。',
         },
     },
     share: {
@@ -11599,6 +11603,13 @@ ${reportName}`,
                 integrationSyncFailed: (label: string, errorMessage: string, workspaceAccountingLink?: string) =>
                     `与 ${label}${errorMessage ? ` ("${errorMessage}")` : ''} 同步时出现问题。请在<a href="${workspaceAccountingLink}">工作区设置</a>中修复此问题。`,
                 integrationSyncFailedRecurrence: ({count}: {count: number}) => `（重复 ${count} 次。）`,
+                exportFailed: ({count, workspaceAccountingLink}: {count: number; workspaceAccountingLink: string}) => {
+                    const message = `${count} 份报告导出失败。请在<a href="${workspaceAccountingLink}">工作区设置</a>中修复此问题。`;
+                    return {one: message, other: message};
+                },
+                reExportFailedReports: '重新导出失败的报告',
+                reExportQueued: '重试已排队',
+                reportsAlreadyExporting: '这些报告已在导出中。',
                 companyCardConnectionBroken: ({feedName, workspaceCompanyCardRoute}: {feedName: string; workspaceCompanyCardRoute: string}) =>
                     `${feedName} 连接已中断。要恢复银行卡导入，请<a href='${workspaceCompanyCardRoute}'>登录您的银行账户</a>。`,
                 companyCardConnectionBroken30Days: ({
@@ -12266,6 +12277,8 @@ ${reportName}`,
         customUnitRateOutOfDateRangeStartOnly: ({startDate}: {startDate: string}) => `费率仅自 ${startDate} 起有效`,
         customUnitRateOutOfDateRangeEndOnly: ({endDate}: {endDate: string}) => `该费率仅在 ${endDate} 之前有效`,
         cannotMergeDuplicates: '您只能在草稿或未结报销单中合并报销。请先撤回后重试。',
+        cannotMergeCardDuplicates: '卡片报销之间无法合并。请返回并选择“全部保留”。',
+        cannotRemoveCardDuplicate: '卡片报销无法删除。请返回并保留卡片报销。',
         overCategoryLimitPerNight: (formattedLimit: string) => `每晚房价超过每人类别限额 ${formattedLimit}`,
         shortName: {
             allTagLevelsRequired: '所有标签为必填项',
@@ -12898,14 +12911,8 @@ ${reportName}`,
         },
     },
     productMarketingWindow: {
-        member: {
-            heading: '里程记录，轻松自动',
-            body: '直接跳转到常用行程，无需重新开始即可修正行程的停靠地点。',
-        },
-        admin: {
-            heading: '里程自动处理',
-            body: '里程费率自动保持最新，并可全面控制行程的记录方式。',
-        },
+        insights: {heading: '洞察：帮你看懂支出。', body: '一键查看资金流向、结账延误原因及其背后的所有数据。'},
+        tryItOut: '试用一下',
     },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>从<strong>这里</strong>开始！</tooltip>',
@@ -12999,6 +13006,7 @@ ${reportName}`,
     },
     domain: {
         notVerified: '未验证',
+        accountMergeRequests: '账户合并请求',
         retry: '重试',
         requestSent: '请求已发送',
         requestAccessError: '我们无法发送你的请求。请重试。',
@@ -13153,6 +13161,7 @@ ${reportName}`,
             reportSuspiciousActivityConfirmationPrompt: '我们会审核账户以确认解锁是否安全，如有任何问题将通过 Concierge 与您联系。',
             emptyMembers: {title: '此群组中没有成员', subtitle: '添加成员或尝试更改上方的筛选条件。'},
             moveToGroup: '移至群组',
+            noBulkActionsAvailable: '所选行没有可用选项。',
             chooseWhereToMove: ({count}: {count: number}) => ({
                 one: `选择将 ${count} 位成员移动到哪里。`,
                 other: `选择将 ${count} 位成员移动到哪里。`,
