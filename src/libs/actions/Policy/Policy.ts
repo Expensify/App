@@ -448,6 +448,7 @@ type DeleteWorkspaceActionParams = {
     /** Translation key of the blocker error to surface when the delete is already known to be rejected while offline */
     deleteWorkspaceBlockedErrorKey?: DeleteWorkspaceBlockedErrorKey;
     currentUserAccountID: number;
+    currentUserLogin: string | undefined;
     accountIDToLogin: Record<number, string>;
 };
 
@@ -472,6 +473,7 @@ function deleteWorkspace(params: DeleteWorkspaceActionParams) {
         personalPolicyID,
         deleteWorkspaceBlockedErrorKey,
         currentUserAccountID,
+        currentUserLogin,
         accountIDToLogin,
     } = params;
 
@@ -601,19 +603,13 @@ function deleteWorkspace(params: DeleteWorkspaceActionParams) {
     ];
 
     if (policyID === activePolicyID) {
-        const mostRecentlyCreatedGroupPolicy = Object.values(policies ?? {})
-            .filter(
-                (p) =>
-                    p &&
-                    p.id !== activePolicyID &&
-                    p.type !== CONST.POLICY.TYPE.PERSONAL &&
-                    p.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&
-                    PolicyUtils.canCreateExpensesOnPolicy(p),
-            )
+        // The new default has to pass the same rule every create flow uses to pick a destination, or those flows would ignore it
+        const mostRecentlyCreatedEligiblePolicy = Object.values(policies ?? {})
+            .filter((p) => p?.id !== activePolicyID && PolicyUtils.canCreateReportOnPolicy(p, currentUserLogin))
             .sort((policyA, policyB) => localeCompare(policyB?.created ?? '', policyA?.created ?? ''))
             .at(0);
 
-        const newActivePolicyID = mostRecentlyCreatedGroupPolicy?.id ?? personalPolicyID;
+        const newActivePolicyID = mostRecentlyCreatedEligiblePolicy?.id ?? personalPolicyID;
 
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
@@ -5659,60 +5655,7 @@ function enablePolicyTaxes(
     const currentTaxRates = policy?.taxRates;
     const governmentRateData = buildGovernmentRatesOnTaxEnable(policy, policy ? {...policy, tax: {...policy.tax, trackingEnabled: enabled}} : undefined, governmentMileageRates);
     const defaultTaxRates: TaxRatesWithDefault = CONST.DEFAULT_TAX;
-    const taxRatesData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY> = {
-        optimisticData: [
-            {
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
-                value: {
-                    taxRates: {
-                        ...defaultTaxRates,
-                        taxes: {
-                            ...Object.keys(defaultTaxRates.taxes).reduce(
-                                (acc, taxKey) => {
-                                    acc[taxKey] = {
-                                        ...defaultTaxRates.taxes[taxKey],
-                                        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
-                                    };
-                                    return acc;
-                                },
-                                {} as Record<string, TaxRate & {pendingAction: typeof CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}>,
-                            ),
-                        },
-                    },
-                },
-            },
-        ],
-        successData: [
-            {
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
-                value: {
-                    taxRates: {
-                        taxes: {
-                            ...Object.keys(defaultTaxRates.taxes).reduce(
-                                (acc, taxKey) => {
-                                    acc[taxKey] = {pendingAction: null};
-                                    return acc;
-                                },
-                                {} as Record<string, {pendingAction: null}>,
-                            ),
-                        },
-                    },
-                },
-            },
-        ],
-        failureData: [
-            {
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
-                value: {
-                    taxRates: null,
-                },
-            },
-        ],
-    };
-    const shouldAddDefaultTaxRatesData = (!currentTaxRates || isEmptyObject(currentTaxRates)) && enabled;
+    const shouldAddDefaultTaxRatesData = enabled && (!currentTaxRates || isEmptyObject(currentTaxRates));
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
         {
@@ -5728,8 +5671,6 @@ function enablePolicyTaxes(
             },
         },
     ];
-    optimisticData.push(...(shouldAddDefaultTaxRatesData ? (taxRatesData.optimisticData ?? []) : []));
-    optimisticData.push(...(governmentRateData?.onyxData.optimisticData ?? []));
 
     const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
         {
@@ -5742,8 +5683,6 @@ function enablePolicyTaxes(
             },
         },
     ];
-    successData.push(...(shouldAddDefaultTaxRatesData ? (taxRatesData.successData ?? []) : []));
-    successData.push(...(governmentRateData?.onyxData.successData ?? []));
 
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
         {
@@ -5759,7 +5698,48 @@ function enablePolicyTaxes(
             },
         },
     ];
-    failureData.push(...(shouldAddDefaultTaxRatesData ? (taxRatesData.failureData ?? []) : []));
+
+    if (shouldAddDefaultTaxRatesData) {
+        const optimisticTaxes: Record<string, TaxRate & {pendingAction: typeof CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}> = {};
+        const successTaxes: Record<string, {pendingAction: null}> = {};
+        for (const [taxKey, taxRate] of Object.entries(defaultTaxRates.taxes)) {
+            optimisticTaxes[taxKey] = {
+                ...taxRate,
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+            };
+            successTaxes[taxKey] = {pendingAction: null};
+        }
+
+        optimisticData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {
+                taxRates: {
+                    ...defaultTaxRates,
+                    taxes: optimisticTaxes,
+                },
+            },
+        });
+        successData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {
+                taxRates: {
+                    taxes: successTaxes,
+                },
+            },
+        });
+        failureData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {
+                taxRates: null,
+            },
+        });
+    }
+
+    optimisticData.push(...(governmentRateData?.onyxData.optimisticData ?? []));
+    successData.push(...(governmentRateData?.onyxData.successData ?? []));
     failureData.push(...(governmentRateData?.onyxData.failureData ?? []));
 
     const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY> = {
@@ -6059,6 +6039,7 @@ function enableDistanceRequestTax(
     attributes: Attributes,
     currentAttributes: Attributes | undefined,
     governmentMileageRates: GovernmentMileageRate[] | undefined,
+    reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
 ) {
     const policyID = policy.id;
     const customUnit = policy.customUnits?.[customUnitID];
@@ -6140,8 +6121,9 @@ function enableDistanceRequestTax(
             attributes,
         }),
         ...(governmentRateData && Object.keys(governmentRateData.optimisticRateIDs).length > 0 ? {optimisticRateIDs: JSON.stringify(governmentRateData.optimisticRateIDs)} : {}),
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
-    API.write(WRITE_COMMANDS.ENABLE_DISTANCE_REQUEST_TAX, params, onyxData);
+    API.write(WRITE_COMMANDS.ENABLE_DISTANCE_REQUEST_TAX, params, withReviewWorkspaceSettingsTaskData(onyxData, reviewWorkspaceSettingsTaskData));
 }
 
 function enablePolicyInvoicing(policyID: string, enabled: boolean) {

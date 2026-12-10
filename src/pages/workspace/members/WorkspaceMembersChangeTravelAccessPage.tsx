@@ -22,6 +22,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {canChangeMemberTravelAccess, canMemberWrite, isWorkspaceProvisionedForTravel} from '@libs/PolicyUtils';
+import {isAccountIDGeneratedFromLogin} from '@libs/WorkArrangementUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import withPolicyAndFullscreenLoading from '@pages/workspace/withPolicyAndFullscreenLoading';
@@ -67,10 +68,11 @@ function WorkspaceMembersChangeTravelAccessPage({policy, route}: WorkspaceMember
         isTravelMemberAccessBetaEnabled && canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.TRAVEL) && isWorkspaceProvisionedForTravel(policy?.travelSettings);
 
     // Anyone whose travel access this member can't change is left out, including members still being added, whose optimistic
-    // accountID the server doesn't know yet. Members without a loaded accountID never reach the selection.
+    // accountID the server doesn't know yet. A member needs a login from personal details and an accountID the app didn't
+    // generate from that login, so the server can match them, the same as on the member's own travel access page.
     const selectedMembers: TravelMemberAccessTarget[] = (selectedAccountIDs ?? []).flatMap((accountID) => {
         const email = personalDetails?.[accountID]?.login;
-        if (!email || !canChangeMemberTravelAccess(policy, policy?.employeeList?.[email], isTravelMemberAccessBetaEnabled)) {
+        if (!email || isAccountIDGeneratedFromLogin(accountID, email) || !canChangeMemberTravelAccess(policy, policy?.employeeList?.[email], isTravelMemberAccessBetaEnabled)) {
             return [];
         }
         return [{email, accountID}];

@@ -131,6 +131,7 @@ function getConnectionExporters(policy: OnyxInputOrEntry<Policy>): Array<string 
         policy?.connections?.financialforce?.config?.export?.exporter,
         policy?.connections?.businessCentral?.config?.export?.exporter,
         policy?.connections?.zohoBooks?.config?.export?.exporter,
+        policy?.connections?.odoo?.config?.export?.exporter,
     ];
 }
 
