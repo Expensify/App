@@ -8,12 +8,15 @@ import React from 'react';
 
 import type TextWithTooltipProps from './types';
 
-function TextWithTooltip({testID, text, style, variant, numberOfLines = 1, forwardedFSClass, children}: TextWithTooltipProps) {
+function TextWithTooltip({testID, text, style, variant, numberOfLines = 1, forwardedFSClass, accessibilityRole, accessibilityLabel, children}: TextWithTooltipProps) {
     const styles = useThemeStyles();
     const processedTextArray = splitTextWithEmojis(text);
 
     return (
         <Text
+            accessibilityRole={accessibilityRole}
+            // Omit an absent label to preserve Text's Android TalkBack fallback.
+            {...(accessibilityLabel === undefined ? {} : {accessibilityLabel})}
             testID={testID}
             style={style}
             variant={variant}

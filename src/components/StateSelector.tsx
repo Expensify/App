@@ -118,5 +118,3 @@ function StateSelector({errorText, onBlur, value: stateCode, label, onInputChang
 }
 
 export default StateSelector;
-
-export type {State};
