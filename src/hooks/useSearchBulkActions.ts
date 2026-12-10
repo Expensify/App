@@ -584,7 +584,8 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
 
-    const isExpenseReportType = queryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
+    // Bill rows are report rows like expense report rows, so a bill selection and its exclusions hold reports, not expenses.
+    const isExpenseReportType = queryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || queryJSON?.type === CONST.SEARCH.DATA_TYPES.BILL;
     const expensifyIcons = useMemoizedLazyExpensifyIcons([
         'Download',
         'Export',

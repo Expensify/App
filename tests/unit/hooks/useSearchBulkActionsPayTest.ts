@@ -479,6 +479,35 @@ describe('useSearchBulkActions - Pay option', () => {
         expect(serializedQuery).toContain('-reportID:excluded-report');
     });
 
+    it('excludes deselected bills from an all-matching bulk payment', async () => {
+        // Given every matching bill is selected and then one bill is unchecked
+        mockAreAllMatchingItemsSelected = true;
+        mockExcludedTransactions = {tx2: makeSelectedTransaction({reportID: 'excluded-bill'})};
+        mockBulkPayButtonOptions = [{text: 'Mark as paid', key: CONST.IOU.PAYMENT_TYPE.ELSEWHERE}];
+        const billQueryJSON: SearchQueryJSON = {
+            ...expenseReportQueryJSON,
+            inputQuery: 'type:bill status:all',
+            type: CONST.SEARCH.DATA_TYPES.BILL,
+            filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.AND, left: 'type', right: 'bill'},
+        };
+
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: billQueryJSON}), {wrapper: OnyxListItemProvider});
+
+        await waitFor(() => {
+            expect(getPayOptionFromResult(result.current.headerButtonsOptions)).toBeDefined();
+        });
+
+        // When the user pays the selection
+        const payOption = getPayOptionFromResult(result.current.headerButtonsOptions);
+        await act(async () => {
+            await payOption?.onSelected?.();
+        });
+
+        // Then the queued payment leaves out the unchecked bill, because bill rows are reports like expense report rows
+        const serializedQuery = jest.mocked(queueBulkPayReports).mock.calls.at(0)?.at(0);
+        expect(serializedQuery).toContain('-reportID:excluded-bill');
+    });
+
     it('pays every matching report under Select all in an expense search with nothing unchecked', async () => {
         // Given every matching expense selected on the Expenses search, none of them unchecked
         mockAreAllMatchingItemsSelected = true;
