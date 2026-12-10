@@ -57,4 +57,4 @@
 
 - Upstream PR/issue: https://github.com/react-native-netinfo/react-native-netinfo/pull/822
 - E/App issue: https://github.com/Expensify/App/issues/96908
-- PR introducing patch: TODO
+- PR introducing patch: https://github.com/Expensify/App/pull/109581
