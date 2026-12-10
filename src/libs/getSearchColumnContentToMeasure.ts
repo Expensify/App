@@ -29,7 +29,6 @@ import {getTagGLCode, getVendorDisplayName} from './PolicyUtils';
 import {getReportName} from './ReportNameUtils';
 import {getPolicyName, getReportStatusTranslation} from './ReportUtils';
 import {
-    getSearchColumnTranslationKey,
     getTransactionPolicyID,
     isTransactionCategoryGroupListItemType,
     isTransactionDayGroupListItemType,
@@ -185,7 +184,7 @@ const SEARCH_COLUMN_HEADER_TRANSLATION_KEYS: Partial<Record<SearchColumnType, Tr
     [CONST.SEARCH.TABLE_COLUMNS.TAX_RATE]: 'iou.taxRate',
     [CONST.SEARCH.TABLE_COLUMNS.EXCHANGE_RATE]: 'common.exchangeRate',
     [CONST.SEARCH.TABLE_COLUMNS.CARD]: 'common.card',
-    [CONST.SEARCH.TABLE_COLUMNS.FEED]: getSearchColumnTranslationKey(CONST.SEARCH.TABLE_COLUMNS.FEED),
+    [CONST.SEARCH.TABLE_COLUMNS.FEED]: CONST.SEARCH.FEED_COLUMN_TRANSLATION_KEY,
     [CONST.SEARCH.TABLE_COLUMNS.CATEGORY_GL_CODE]: 'common.categoryGLCode',
     [CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE]: 'common.tagGLCode',
     [CONST.SEARCH.TABLE_COLUMNS.TRIP_NAME]: 'search.trip.tripName',

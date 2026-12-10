@@ -3,7 +3,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getSearchColumnTranslationKey, isCreatedDateType} from '@libs/SearchUIUtils';
+import {isCreatedDateType} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
@@ -110,7 +110,7 @@ const getExpenseHeaders = (icons: SearchHeaderIcons, groupBy?: SearchGroupBy): S
     },
     {
         columnName: CONST.SEARCH.TABLE_COLUMNS.FEED,
-        translationKey: getSearchColumnTranslationKey(CONST.SEARCH.TABLE_COLUMNS.FEED),
+        translationKey: CONST.SEARCH.FEED_COLUMN_TRANSLATION_KEY,
         isColumnSortable: false,
     },
     {
@@ -554,7 +554,7 @@ const getTransactionGroupHeaders = (groupBy: SearchGroupBy, icons: SearchHeaderI
                 },
                 {
                     columnName: CONST.SEARCH.TABLE_COLUMNS.GROUP_FEED,
-                    translationKey: 'search.filters.feed',
+                    translationKey: CONST.SEARCH.FEED_COLUMN_TRANSLATION_KEY,
                     isColumnSortable: true,
                 },
                 ...commonGroupHeaders,
