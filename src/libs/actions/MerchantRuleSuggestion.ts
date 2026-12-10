@@ -53,11 +53,12 @@ function trackMerchantRuleSuggestion({transactionID, field, reportID, policy, po
         return;
     }
 
-    // A tracked expense sits in the self DM, and only its owner can offer a personal rule for it, so none of the
-    // workspace checks below apply.
+    // A tracked expense belongs to no workspace yet, so only a personal rule can come from it and the workspace checks
+    // below don't apply.
     if (!isSelfDM(parentReport)) {
         // The policy handed in is the one whose fields the editor offered, which is not always the one that owns the
-        // expense. Invoices are excluded outright, since rules govern expenses.
+        // expense, and an edit recorded against the wrong workspace would offer a rule there. Invoices are excluded
+        // outright, since rules govern expenses.
         if (parentReport?.policyID !== policy?.id || isInvoiceReport(parentReport)) {
             return;
         }
