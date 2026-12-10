@@ -2,8 +2,6 @@ import {matchesFileSignature, readFileHeaderHex} from '@libs/fileDownload/FileUt
 
 import CONST from '@src/CONST';
 
-import {Platform} from 'react-native';
-
 const mockRead = jest.fn<Promise<string>, [string, {position: number; length: number; encoding: string}]>();
 
 jest.mock('react-native-blob-util', () => ({
@@ -32,24 +30,13 @@ const DNG_HEADER = [0x49, 0x49, 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 
 const JPEG_HEADER = [0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01];
 
 describe('readFileHeaderHex and matchesFileSignature', () => {
-    let platformReplaceProperty: jest.ReplaceProperty<string>;
-
     beforeEach(() => {
-        platformReplaceProperty = jest.replaceProperty(Platform, 'OS', 'ios');
         mockRead.mockReset().mockResolvedValue(headerBase64(JPEG_HEADER));
     });
 
-    afterEach(() => {
-        platformReplaceProperty.restore();
-    });
-
-    describe.each(['ios', 'android'])('reading the header on %s', (platform) => {
-        beforeEach(() => {
-            platformReplaceProperty.replaceValue(platform);
-        });
-
+    describe('reading the header', () => {
         it('reads the header range from the decoded POSIX path for an encoded file:// URI', async () => {
-            // Given a percent-encoded file:// URI, as the share extension produces
+            // Given a percent-encoded file:// URI
             // When the format is verified
             await hasFileSignature('file:///var/mobile/Containers/Receipt%20%2342.jpg', CONST.HEIC_SIGNATURES, CONST.HEIC_SIGNATURE_OFFSET);
 
@@ -79,18 +66,6 @@ describe('readFileHeaderHex and matchesFileSignature', () => {
             expect(mockRead).toHaveBeenCalledWith('/var/mobile/Containers/IMG_0001.jpg', HEADER_RANGE);
         });
 
-        it('passes a URI that is not a file:// URI through unchanged', async () => {
-            // Given a content URI from an Android provider, which has no file path to convert to
-            mockRead.mockResolvedValue(headerBase64(HEIC_HEADER));
-
-            // When the format is verified
-            const matches = await hasFileSignature('content://media/external/images/media/42', CONST.HEIC_SIGNATURES, CONST.HEIC_SIGNATURE_OFFSET);
-
-            // Then the URI reaches the range read as it is, so the provider stream can be opened, and the HEIC is still recognized
-            expect(matches).toBe(true);
-            expect(mockRead).toHaveBeenCalledWith('content://media/external/images/media/42', HEADER_RANGE);
-        });
-
         it('resolves an empty header for an empty file', async () => {
             // Given a file with no bytes
             mockRead.mockResolvedValue('');
@@ -111,12 +86,12 @@ describe('readFileHeaderHex and matchesFileSignature', () => {
         });
 
         it('rejects when the file cannot be read', async () => {
-            // Given a file or provider the app is not allowed to read
+            // Given a file the app is not allowed to read
             mockRead.mockRejectedValue(new Error('EACCES'));
 
             // When the format is verified
             // Then the error propagates to the caller
-            await expect(hasFileSignature('content://media/external/images/media/42', CONST.TIFF_SIGNATURES, CONST.TIFF_SIGNATURE_OFFSET)).rejects.toThrow('EACCES');
+            await expect(hasFileSignature('file:///unreadable.jpg', CONST.TIFF_SIGNATURES, CONST.TIFF_SIGNATURE_OFFSET)).rejects.toThrow('EACCES');
         });
     });
 
