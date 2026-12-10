@@ -16,9 +16,10 @@ import Clipboard from '@libs/Clipboard';
 import formatClipboardContent from '@libs/Clipboard/formatClipboardContent';
 import EmailUtils from '@libs/EmailUtils';
 import {getEnvironmentURL} from '@libs/Environment/Environment';
-import fileDownload from '@libs/fileDownload';
+import downloadAttachmentFile from '@libs/fileDownload/downloadAttachmentFile';
 import {getDownloadFileName} from '@libs/fileDownload/FileUtils';
 import getAttachmentDetails from '@libs/fileDownload/getAttachmentDetails';
+import getPlatform from '@libs/getPlatform';
 import {getForReportAction} from '@libs/ModifiedExpenseMessage';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -1547,9 +1548,8 @@ const ContextMenuActions: ContextMenuAction[] = [
                     setClipboardText(translate('iou.retracted'));
                 } else if (isOldDotReportAction(reportAction)) {
                     setClipboardMessage(getMessageOfOldDotReportAction(translate, reportAction));
-                } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.DISMISSED_VIOLATION) {
-                    const originalMessage = getOriginalMessage(reportAction) as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.DISMISSED_VIOLATION>['originalMessage'];
-                    setClipboardText(getDismissedViolationMessageText(translate, originalMessage));
+                } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.DISMISSED_VIOLATION)) {
+                    setClipboardText(getDismissedViolationMessageText(translate, getOriginalMessage(reportAction)));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.RESOLVED_DUPLICATES) {
                     setClipboardText(translate('violations.resolvedDuplicates'));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION)) {
@@ -1868,12 +1868,25 @@ const ContextMenuActions: ContextMenuAction[] = [
             setDownload(sourceID, true);
             const anchorRegex = CONST.REGEX_LINK_IN_ANCHOR;
             const isAnchorTag = anchorRegex.test(html);
-            fileDownload(translate, sourceURLWithAuth, getDownloadFileName(originalFileName ?? '', sourceURL ?? ''), '', isAnchorTag && isMobileSafari()).then(() =>
-                setDownload(sourceID, false),
-            );
-            if (closePopover) {
-                hideContextMenu(true, ReportActionComposeFocusManager.focus);
+            const startDownload = () =>
+                downloadAttachmentFile(translate, sourceURLWithAuth, getDownloadFileName(originalFileName ?? '', sourceURL ?? ''), undefined, isAnchorTag && isMobileSafari()).then(() =>
+                    setDownload(sourceID, false),
+                );
+            // The mini menu (web) has no popover to close
+            if (!closePopover) {
+                startDownload();
+                return;
             }
+            // The iOS share sheet can't be presented while the context menu is still closing, so the download starts once it is hidden
+            if (getPlatform() === CONST.PLATFORM.IOS) {
+                hideContextMenu(false, () => {
+                    startDownload();
+                    ReportActionComposeFocusManager.focus();
+                });
+                return;
+            }
+            startDownload();
+            hideContextMenu(true, ReportActionComposeFocusManager.focus);
         },
         getDescription: () => {},
         shouldDisable: (download) => download?.isDownloading ?? false,
@@ -2016,6 +2029,8 @@ const ContextMenuActions: ContextMenuAction[] = [
         icon: 'ThreeDots',
         shouldShow: ({isMini}) => isMini,
         onPress: (closePopover, {openOverflowMenu, event, openContextMenu, anchorRef}) => {
+            // Keyboard presses reach this action too. openOverflowMenu's type leaves them out, but the popover handles them: it finds no pointer position and anchors to the menu button.
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
             openOverflowMenu(event as GestureResponderEvent | MouseEvent, anchorRef ?? {current: null});
             openContextMenu();
         },

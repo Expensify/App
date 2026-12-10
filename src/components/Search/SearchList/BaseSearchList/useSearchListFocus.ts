@@ -125,14 +125,14 @@ function useSearchListFocus({data, onSelectRow, ref, scrollToIndex, flattenedIte
         onSelectRow(focusedItem);
     };
 
-    // A checkbox can have focus while focusedIndex still points to an expense row.
-    // Disable row activation so Enter on the checkbox cannot open that remembered expense.
+    // A checkbox or a column's resize handle can have focus while focusedIndex still points to a row, so Enter must not open that row.
+    // Rows are buttons themselves, so a list of every role that handles Enter would also turn this off on a focused row.
     useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ENTER, selectFocusedOption, {
         // Enter in a text field like the search box belongs to that field, not to the row the list has focused
         captureOnInputs: false,
         shouldBubble: false,
         shouldPreventDefault: false,
-        isActive: isFocused && focusedIndex >= 0 && !isModalVisible && activeElementRole !== CONST.ROLE.CHECKBOX,
+        isActive: isFocused && focusedIndex >= 0 && !isModalVisible && activeElementRole !== CONST.ROLE.CHECKBOX && activeElementRole !== CONST.ROLE.SLIDER,
         // Propagation is controlled manually in selectFocusedOption based on editing state
         shouldStopPropagation: false,
     });

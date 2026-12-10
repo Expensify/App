@@ -277,16 +277,20 @@ beforeEach(() => {
 afterEach(() => Onyx.clear());
 
 describe('ExpenseFlatSearchView', () => {
-    it.each([0, 1])('does not open remembered row %i while a checkbox is focused, and restores Enter after leaving it', async (rowIndex) => {
-        // Given a previously focused expense, Enter must not activate that retained row from a checkbox.
+    it.each([
+        {rowIndex: 0, control: 'checkbox', role: CONST.ROLE.CHECKBOX},
+        {rowIndex: 1, control: 'checkbox', role: CONST.ROLE.CHECKBOX},
+        {rowIndex: 0, control: "column's resize handle", role: CONST.ROLE.SLIDER},
+    ])('does not open remembered row $rowIndex while a $control is focused, and restores Enter after leaving it', async ({rowIndex, role}) => {
+        // Given a previously focused expense, Enter must not activate that retained row from a control that handles Enter itself.
         const data = createMockData(2);
         const onSelectRow = jest.fn();
         const {setActiveRole} = renderView({data, onSelectRow});
         await waitForBatchedUpdates();
         fireEvent(screen.getByTestId(`row-transaction-${rowIndex}`), 'focus', {nativeEvent: {}});
 
-        // When focus moves to the select-all checkbox, the list must leave Enter to that control.
-        setActiveRole(CONST.ROLE.CHECKBOX);
+        // When focus moves to such a control, the list must leave Enter to it.
+        setActiveRole(role);
         pressEnter();
 
         // Then no expense opens, but moving focus back to a row restores normal Enter navigation.
@@ -307,6 +311,23 @@ describe('ExpenseFlatSearchView', () => {
 
         // Then Enter in a text field stays with that field
         expect(getEnterShortcut()?.[2]).toEqual(expect.objectContaining({isActive: true, captureOnInputs: false}));
+    });
+
+    it('opens the focused row on Enter while the row itself has DOM focus', async () => {
+        // Given a focused expense row, which is itself a button
+        const data = createMockData(2);
+        const onSelectRow = jest.fn();
+        const {setActiveRole} = renderView({data, onSelectRow});
+        await waitForBatchedUpdates();
+        fireEvent(screen.getByTestId('row-transaction-1'), 'focus', {nativeEvent: {}});
+        setActiveRole(CONST.ROLE.BUTTON);
+
+        // When Enter is pressed
+        pressEnter();
+
+        // Then the list opens that row itself, as it does for a row reached with the arrow keys
+        expect(onSelectRow).toHaveBeenCalledTimes(1);
+        expect(onSelectRow).toHaveBeenCalledWith(data.at(1));
     });
 
     it('does not exceed the max render count on initial mount with stable props', async () => {

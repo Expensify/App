@@ -2,6 +2,7 @@ import {renderHook} from '@testing-library/react-native';
 
 import useOnboardingFlowRouter from '@hooks/useOnboardingFlow';
 
+import {resetAppDataSync, trustCachedAppData} from '@userActions/Welcome/AppDataSync';
 import {setAccountMergeHandlingOnboardingExit} from '@userActions/Welcome/OnboardingFlow';
 
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -111,6 +112,9 @@ describe('useOnboardingFlowRouter', () => {
         mockActiveRoute = '';
         mockFocusedRootRouteName = NAVIGATORS.REPORTS_SPLIT_NAVIGATOR;
         mockWasCompletedByThisClient = false;
+        // These tests are about fresh app data, so the separate wait for an invite-revealing OpenApp is already settled
+        resetAppDataSync();
+        trustCachedAppData();
         // The merge flag is real module state, so reset it here in case a test fails before clearing it.
         setAccountMergeHandlingOnboardingExit(false);
     });

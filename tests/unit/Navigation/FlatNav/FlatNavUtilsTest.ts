@@ -14,6 +14,7 @@ import {
     getFlatNavSectionIDForSearchKey,
     getFlatNavSubnavContent,
     getFlatNavSubnavMarkerTop,
+    hasFlatNavSectionTodoSearch,
     shouldShowFlatNavSectionSubnav,
 } from '@libs/Navigation/FlatNav/FlatNavUtils';
 import type {FlatNavSavedSearchItem, FlatNavSection} from '@libs/Navigation/FlatNav/types';
@@ -149,6 +150,7 @@ describe('FlatNavUtils', () => {
     describe('getFlatNavSectionIDForSearchKey', () => {
         it.each([
             [SEARCH_KEYS.EXPENSES, FLAT_NAV.SECTION.EXPENSES],
+            [SEARCH_KEYS.MY_EXPENSES, FLAT_NAV.SECTION.EXPENSES],
             [SEARCH_KEYS.REPORTS, FLAT_NAV.SECTION.REPORTS],
             [SEARCH_KEYS.SUBMIT, FLAT_NAV.SECTION.REPORTS],
             [SEARCH_KEYS.APPROVE, FLAT_NAV.SECTION.REPORTS],
@@ -390,6 +392,35 @@ describe('FlatNavUtils', () => {
             expect(translationPathByKey[SEARCH_KEYS.APPROVE]).toBe(suggestedSearches[SEARCH_KEYS.APPROVE].translationPath);
         });
 
+        it('should list "My expenses" after "All expenses" under Expenses when the Spend menu has it', () => {
+            // Given the Spend menu of a user who both submits and approves
+            const typeMenuSections = createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.MY_EXPENSES, SEARCH_KEYS.REPORTS]);
+
+            // When we build the sections
+            const sections = buildFlatNavSections({typeMenuSections, savedSearchItems: [], todoCounts: createTodoCounts()});
+
+            // Then Expenses holds both searches, and the first reads "All expenses" because the section's own label would repeat itself
+            const expensesItems = getRequiredSection(sections, FLAT_NAV.SECTION.EXPENSES).items;
+            expect(expensesItems.map((item) => item.key)).toEqual([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.MY_EXPENSES]);
+            expect(expensesItems.map((item) => (item.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH ? item.translationPath : undefined))).toEqual([
+                'search.tabs.allExpenses',
+                'search.tabs.myExpenses',
+            ]);
+        });
+
+        it('should keep only the Expenses item for a user the Spend menu has no "My expenses" for', () => {
+            // Given the Spend menu of a user without the dual role
+            const typeMenuSections = createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS]);
+
+            // When we build the sections
+            const sections = buildFlatNavSections({typeMenuSections, savedSearchItems: [], todoCounts: createTodoCounts()});
+
+            // Then Expenses lists a single search, so it has no subnav of its own to show
+            const expenses = getRequiredSection(sections, FLAT_NAV.SECTION.EXPENSES);
+            expect(expenses.items.map((item) => item.key)).toEqual([SEARCH_KEYS.EXPENSES]);
+            expect(shouldShowFlatNavSectionSubnav(expenses)).toBe(false);
+        });
+
         it('should carry the default query and icon of each search', () => {
             // Given the Spend menu with the expenses search
             const typeMenuSections = createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS]);
@@ -539,6 +570,62 @@ describe('FlatNavUtils', () => {
             expect(getSection(sections, FLAT_NAV.SECTION.REPORTS)?.badgeText).toBe('1');
         });
 
+        it('should count reports to approve that the rows do not list', () => {
+            // Given a Spend menu built while approvals are not watched, which leaves out Needs approval
+            const menuWithoutApprove = createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS, SEARCH_KEYS.SUBMIT]);
+            const sections = buildFlatNavSections({typeMenuSections: menuWithoutApprove, savedSearchItems: []});
+            const reportsSection = getSection(sections, FLAT_NAV.SECTION.REPORTS);
+            if (!reportsSection) {
+                throw new Error('No Reports section');
+            }
+
+            // When a bar row sums its to-dos while the user has reports to approve
+            const badgeText = getFlatNavSectionBadgeText(reportsSection, createTodoCounts({[SEARCH_KEYS.SUBMIT]: 2, [SEARCH_KEYS.APPROVE]: 1}), true);
+
+            // Then the reports to approve count, since having them is what lists Needs approval on Search
+            expect(badgeText).toBe('3');
+        });
+
+        it('should not count reports to approve in Accounting', () => {
+            // Given an Accounting section and reports to approve and export
+            const sections = buildFlatNavSections({typeMenuSections, savedSearchItems: []});
+            const accountingSection = getSection(sections, FLAT_NAV.SECTION.ACCOUNTING);
+            if (!accountingSection) {
+                throw new Error('No Accounting section');
+            }
+
+            // When a bar row sums its to-dos
+            const badgeText = getFlatNavSectionBadgeText(accountingSection, createTodoCounts({[SEARCH_KEYS.APPROVE]: 4, [SEARCH_KEYS.EXPORT]: 1}), true);
+
+            // Then only the reports to export count, since Needs approval belongs to Reports
+            expect(badgeText).toBe('1');
+        });
+
+        it('should cap the section badge at the todo badge limit', () => {
+            // Given a Reports section and more to-dos than a badge shows
+            const sections = buildFlatNavSections({typeMenuSections, savedSearchItems: []});
+            const reportsSection = getSection(sections, FLAT_NAV.SECTION.REPORTS);
+            if (!reportsSection) {
+                throw new Error('No Reports section');
+            }
+
+            // When we sum its to-dos
+            const badgeText = getFlatNavSectionBadgeText(reportsSection, createTodoCounts({[SEARCH_KEYS.SUBMIT]: CONST.SEARCH.TODO_BADGE_MAX_COUNT, [SEARCH_KEYS.PAY]: 1}));
+
+            // Then the badge shows the limit, as the item badges do
+            expect(badgeText).toBe(`${CONST.SEARCH.TODO_BADGE_MAX_COUNT}+`);
+        });
+
+        it('should tell which sections hold a todo search', () => {
+            // Given every section the bar can list
+            // When we ask which can carry a to-do badge
+            // Then only Reports and Accounting can, since only they hold submit, approve, pay or export
+            expect(FLAT_NAV_SECTION_DEFINITIONS.filter((definition) => hasFlatNavSectionTodoSearch(definition.id)).map((definition) => definition.id)).toEqual([
+                FLAT_NAV.SECTION.REPORTS,
+                FLAT_NAV.SECTION.ACCOUNTING,
+            ]);
+        });
+
         it('should return undefined from getFlatNavSectionBadgeText for items without a todo search', () => {
             // Given the items of the Expenses section
             const sections = buildFlatNavSections({
@@ -546,11 +633,14 @@ describe('FlatNavUtils', () => {
                 savedSearchItems: [],
                 todoCounts: createTodoCounts({[SEARCH_KEYS.SUBMIT]: 3}),
             });
-            const items = getSection(sections, FLAT_NAV.SECTION.EXPENSES)?.items ?? [];
+            const expensesSection = getSection(sections, FLAT_NAV.SECTION.EXPENSES);
+            if (!expensesSection) {
+                throw new Error('No Expenses section');
+            }
 
             // When we compute their badge
             // Then there is none, since Expenses contains no todo searches like approve or submit
-            expect(getFlatNavSectionBadgeText(items, createTodoCounts({[SEARCH_KEYS.SUBMIT]: 3}))).toBeUndefined();
+            expect(getFlatNavSectionBadgeText(expensesSection, createTodoCounts({[SEARCH_KEYS.SUBMIT]: 3, [SEARCH_KEYS.APPROVE]: 2}))).toBeUndefined();
         });
     });
 
@@ -570,6 +660,22 @@ describe('FlatNavUtils', () => {
             expect(getActiveFlatNavItem(sections, SEARCH_KEYS.SUBMIT)).toEqual({
                 sectionID: FLAT_NAV.SECTION.REPORTS,
                 itemKey: SEARCH_KEYS.SUBMIT,
+            });
+        });
+
+        it('should find the Expenses item of "My expenses" when the user has it', () => {
+            // Given the sections of a user who has "My expenses"
+            const sectionsWithMyExpenses = buildFlatNavSections({
+                typeMenuSections: createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.MY_EXPENSES, SEARCH_KEYS.REPORTS]),
+                savedSearchItems: [],
+                todoCounts: createTodoCounts(),
+            });
+
+            // When we resolve the active item of its key
+            // Then its own item is active in the Expenses section, not the item of all expenses
+            expect(getActiveFlatNavItem(sectionsWithMyExpenses, SEARCH_KEYS.MY_EXPENSES)).toEqual({
+                sectionID: FLAT_NAV.SECTION.EXPENSES,
+                itemKey: SEARCH_KEYS.MY_EXPENSES,
             });
         });
 
@@ -635,6 +741,21 @@ describe('FlatNavUtils', () => {
 
             // Then it is the first item
             expect(defaultItem?.key).toBe(SEARCH_KEYS.REPORTS);
+        });
+
+        it('should open all expenses from the Expenses section even when "My expenses" is listed', () => {
+            // Given the Expenses section of a user who has "My expenses"
+            const sections = buildFlatNavSections({
+                typeMenuSections: createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.MY_EXPENSES, SEARCH_KEYS.REPORTS]),
+                savedSearchItems: [],
+                todoCounts: createTodoCounts(),
+            });
+
+            // When we resolve what the section opens
+            const defaultItem = getFlatNavSectionDefaultItem(getRequiredSection(sections, FLAT_NAV.SECTION.EXPENSES));
+
+            // Then it is all expenses, as before "My expenses" existed
+            expect(defaultItem?.key).toBe(SEARCH_KEYS.EXPENSES);
         });
 
         it('should skip a saved search that is pending delete', () => {

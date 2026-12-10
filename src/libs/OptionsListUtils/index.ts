@@ -869,6 +869,19 @@ function getPolicyExpenseReportOption(
     return option;
 }
 
+/** Checks if the given login is the current user's email or one of their logins. Used when only a login is known, such as a typed search value. */
+function isLoginOfCurrentUser(login: string | undefined, loginList: OnyxEntry<Login>, currentUserEmail: string): boolean {
+    // If user login is a mobile number, append sms domain if not appended already.
+    const normalizedLogin = addSMSDomainIfPhoneNumber(login ?? '');
+
+    if (currentUserEmail.toLowerCase() === normalizedLogin.toLowerCase()) {
+        return true;
+    }
+
+    // Check if the login exists in loginList
+    return Object.keys(loginList ?? {}).some((existingLogin) => existingLogin.toLowerCase() === normalizedLogin.toLowerCase());
+}
+
 /**
  * Checks if the given userDetails is currentUser or not.
  * Note: We can't migrate this off of using logins because this is used to check if you're trying to start a chat with
@@ -879,15 +892,7 @@ function isCurrentUser(userDetails: PersonalDetails, loginList: OnyxEntry<Login>
         return false;
     }
 
-    // If user login is a mobile number, append sms domain if not appended already.
-    const userDetailsLogin = addSMSDomainIfPhoneNumber(userDetails.login ?? '');
-
-    if (currentUserEmail.toLowerCase() === userDetailsLogin.toLowerCase()) {
-        return true;
-    }
-
-    // Check if userDetails login exists in loginList
-    return Object.keys(loginList ?? {}).some((login) => login.toLowerCase() === userDetailsLogin.toLowerCase());
+    return isLoginOfCurrentUser(userDetails.login, loginList, currentUserEmail);
 }
 
 function isDisablingOrDeletingLastEnabledCategory(
@@ -1048,7 +1053,8 @@ function processReport(
     }
 
     // Determine if this report should be mapped to a personal detail
-    const reportMapEntry = accountIDs.length <= 1 && isOneOnOneChat ? ([accountIDs.at(0), report] as [number, Report]) : undefined;
+    const firstAccountID = accountIDs.at(0);
+    const reportMapEntry: [number, Report] | undefined = accountIDs.length <= 1 && isOneOnOneChat && firstAccountID !== undefined ? [firstAccountID, report] : undefined;
 
     return {
         reportMapEntry,
@@ -1932,7 +1938,7 @@ function getUserToInviteOption({
     }
 
     const parsedPhoneNumber = parsePhoneNumber(appendCountryCode(Str.removeSMSDomain(searchValue), countryCode));
-    const isCurrentUserLogin = isCurrentUser({login: searchValue} as PersonalDetails, loginList, currentUserEmail);
+    const isCurrentUserLogin = isLoginOfCurrentUser(searchValue, loginList, currentUserEmail);
     const isInSelectedOption = selectedOptions.some((option) => 'login' in option && option.login === searchValue);
     const isValidEmail = Str.isValidEmail(searchValue) && !Str.isDomainEmail(searchValue) && !Str.endsWith(searchValue, CONST.SMS.DOMAIN);
     const isValidPhoneNumber = parsedPhoneNumber.possible && Str.isValidE164Phone(getPhoneNumberWithoutSpecialChars(parsedPhoneNumber.number?.input ?? ''));
@@ -2702,6 +2708,7 @@ function getValidOptions(
             recentReportOptions = recentReportOptions.filter((report) => !report.reportID || !reportIDsToExclude.has(report.reportID));
         }
     } else if (recentAttendees && recentAttendees?.length > 0) {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- recent attendees are attendee options, not report options, but Options has one list type for both; splitting it changes every consumer of Options
         recentReportOptions = filterReports(recentAttendees as SearchOptionData[], searchTerms, translate) as Array<SearchOption<Report>>;
 
         // Only cap the recent attendees when there's no active search. During a search we surface every match, since
