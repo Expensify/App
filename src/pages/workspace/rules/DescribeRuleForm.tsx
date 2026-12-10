@@ -16,6 +16,7 @@ import useScrollOnKeyboardReopen from '@hooks/useScrollOnKeyboardReopen';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getGeneratedRuleDraft} from '@libs/GeneratedRuleUtils';
+import getPlatform from '@libs/getPlatform';
 import Log from '@libs/Log';
 
 import {
@@ -290,7 +291,8 @@ function DescribeRuleForm({
     // Typing sends no new focus, so the first change after a scroll brings back a box that fits but is partly hidden
     const scrollToInputAfterScroll = () => {
         const scrollPosition = scrollPositionRef.current;
-        if (!scrollPosition) {
+        // Browsers already scroll the caret into view on typing, so a second scroll would make the page jump
+        if (!scrollPosition || getPlatform() === CONST.PLATFORM.WEB) {
             return;
         }
         scrollPositionRef.current = undefined;

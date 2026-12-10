@@ -7,6 +7,7 @@ import {getPolicyCategories} from '@libs/actions/Policy/Category';
 import * as API from '@libs/API';
 import type {GenerateRuleParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
+import getPlatform from '@libs/getPlatform';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -58,6 +59,10 @@ jest.mock('@hooks/useLocalize', () =>
     })),
 );
 jest.mock('@hooks/usePolicy', () => jest.fn());
+jest.mock('@libs/getPlatform', () => ({
+    __esModule: true,
+    default: jest.fn(() => 'ios'),
+}));
 jest.mock('@hooks/useScrollOnKeyboardReopen', () => jest.fn(() => jest.fn()));
 jest.mock('@hooks/useTheme', () => jest.fn(() => ({icon: '#000'})));
 jest.mock('@components/Icon', () => () => null);
@@ -231,6 +236,7 @@ describe('New rule describe section', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
+        jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.IOS);
         mockPrompt = '';
         writeSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
         await setAdminPolicy();
@@ -323,6 +329,23 @@ describe('New rule describe section', () => {
 
         // Then the box top goes to the keyboard-driven scroll, and the drag since the focus doesn't cancel it
         expect(mockScrollWithKeyboard).toHaveBeenCalledWith(420, {shouldIgnoreEarlierDrag: true});
+    });
+
+    it('does not scroll on typing on web, where the browser already scrolls to the caret', async () => {
+        // Given mobile web, and the admin drags the form so the focused describe box leaves the screen
+        jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.WEB);
+        await renderRulesNewPage();
+        const input = screen.getByLabelText('workspace.rules.newRule.describeRuleInputLabel');
+        fireEvent(input, 'layout', {nativeEvent: {layout: {x: 0, y: 420, width: 300, height: 96}}});
+        fireEvent(input, 'focus');
+        scrollDescribeRuleForm(600, 300);
+        mockScrollWithKeyboard.mockClear();
+
+        // When the admin types
+        fireEvent.changeText(input, 'T');
+
+        // Then nothing scrolls, because a second scroll after the browser's own one makes the page jump
+        expect(mockScrollWithKeyboard).not.toHaveBeenCalled();
     });
 
     it('scrolls back only once while the admin keeps typing', async () => {
