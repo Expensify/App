@@ -260,6 +260,7 @@ function shouldDisplayReportInLHN({
         currentUserAccountID,
         conciergeReportID,
         hasGuidesEmails,
+        isOffline,
     });
 
     return {shouldDisplay};
@@ -977,7 +978,7 @@ function getOptionData({
 
     const isExpense = isExpenseOrBillReport(report);
     const hasMultipleParticipants = participantPersonalDetailList.length > 1 || result.isChatRoom || result.isPolicyExpenseChat || isExpense;
-    const subtitle = getChatRoomSubtitle(report, policy, conciergeReportID, translate, rules, false, isReportArchived);
+    const subtitle = getChatRoomSubtitle(report, policy, conciergeReportID, translate, undefined, isReportArchived);
 
     const status = personalDetail?.status ?? '';
 
@@ -1111,7 +1112,8 @@ function getOptionData({
 function getIsUnreadReportForInboxTab(report: Report, oneTransactionThreadReport: OnyxEntry<Report>, isReportArchived: boolean, derivedIsEmptyReport: boolean | undefined): boolean {
     // isUnread() gates on isEmptyReport, so a chat whose only visible message was deleted never reaches this tab.
     // Comments on a single-expense report land on its hidden transaction thread, so the thread decides if the report is unread too.
-    return isUnread(report, oneTransactionThreadReport, isReportArchived, derivedIsEmptyReport) && getReportNotificationPreference(report) !== CONST.REPORT.NOTIFICATION_PREFERENCE.MUTE;
+    // The muted check comes first because it only reads the report, while isUnread can read the report's actions.
+    return getReportNotificationPreference(report) !== CONST.REPORT.NOTIFICATION_PREFERENCE.MUTE && isUnread(report, oneTransactionThreadReport, isReportArchived, derivedIsEmptyReport);
 }
 
 /** Gets the transaction thread of a single-expense report, which the LHN hides in favor of the report itself. */

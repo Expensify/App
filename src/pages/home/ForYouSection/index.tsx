@@ -26,6 +26,7 @@ import React, {useEffect} from 'react';
 import ConciergePromptBox from './ConciergePromptBox';
 import ForYouBody from './ForYouBody';
 import shouldHideForYouSection from './shouldHideForYouSection';
+import useApproveAccountMergeRequests from './useApproveAccountMergeRequests';
 import useClearHomeTodoReviewOnFocus from './useClearHomeTodoReviewOnFocus';
 import useReviewDomainAdminRequests from './useReviewDomainAdminRequests';
 import useReviewFlaggedExpenses from './useReviewFlaggedExpenses';
@@ -44,13 +45,14 @@ function ForYouSection({isInitialLoad, isConciergeMenuVisible, setIsConciergeMen
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const isFocused = useIsFocused();
-    const {counts: reportCounts, reportIDs: todoReportIDs} = useTodoCounts(isFocused);
+    const {counts: reportCounts, reportIDs: todoReportIDs} = useTodoCounts(isFocused, true);
     const [firstDayFreeTrial] = useOnyx(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL);
     const [onboarding] = useOnyx(ONYXKEYS.NVP_ONBOARDING);
     const isOnboardingCompleted = hasCompletedGuidedSetupFlowSelector(onboarding);
     const [hasSeenForYouTodo = false] = useOnyx(ONYXKEYS.NVP_HAS_SEEN_FOR_YOU_TODO);
     const {count: flaggedExpensesCount, reviewExpenses} = useReviewFlaggedExpenses();
     const {count: domainAdminRequestsCount, reviewDomainAdminRequests} = useReviewDomainAdminRequests();
+    const {count: accountMergeRequestsCount, approveAccountMergeRequests} = useApproveAccountMergeRequests();
     const timeSensitiveItems = useTimeSensitiveItems();
     useClearHomeTodoReviewOnFocus();
 
@@ -128,6 +130,15 @@ function ForYouSection({isInitialLoad, isConciergeMenuVisible, setIsConciergeMen
             icon: icons.UserShield,
             translationKey: 'homePage.forYouSection.reviewDomainAdminRequests' as const,
             handler: reviewDomainAdminRequests,
+        },
+        {
+            key: 'approveAccountMergeRequests',
+            sentryLabel: CONST.SENTRY_LABEL.HOME_PAGE.FOR_YOU_ITEM.APPROVE_ACCOUNT_MERGE_REQUESTS,
+            buttonSentryLabel: CONST.SENTRY_LABEL.HOME_PAGE.FOR_YOU_ITEM_BUTTON.APPROVE_ACCOUNT_MERGE_REQUESTS,
+            count: accountMergeRequestsCount,
+            icon: icons.UserShield,
+            translationKey: 'homePage.forYouSection.approveAccountMergeRequests' as const,
+            handler: approveAccountMergeRequests,
         },
     ].filter((item) => item.count > 0);
 

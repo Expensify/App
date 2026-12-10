@@ -73,6 +73,7 @@ function useAccountingConnectionListings(policy: OnyxEntry<Policy>): ConnectionL
         'ZohoBooksSquare',
         'OdooSquare',
         'SageAccountingSquare',
+        'CountSquare',
     ]);
 
     if (!policyID) {

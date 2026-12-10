@@ -142,7 +142,9 @@ type UnofferedOnboardingAccountingConnection =
     // Still behind the ODOO beta.
     | typeof CONST.POLICY.CONNECTIONS.NAME.ODOO
     // Still behind the SAGE_ACCOUNTING beta.
-    | typeof CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING;
+    | typeof CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING
+    // Still behind the COUNT beta.
+    | typeof CONST.POLICY.CONNECTIONS.NAME.COUNT;
 
 type UnhandledAccountingConnection = Exclude<TupleToUnion<typeof CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES>, OnboardingAccountingOption | UnofferedOnboardingAccountingConnection>;
 
@@ -707,6 +709,9 @@ const CONST = {
             EXPENSE_DEFAULTS: 'expenseDefaults',
             CATEGORY_TAX_RATE: 'categoryTaxRate',
         },
+        DRAFT_ERROR: {
+            CATEGORY_HAS_RULE: 'categoryHasRule',
+        },
     },
 
     EXPORT_DOWNLOAD: {
@@ -745,6 +750,8 @@ const CONST = {
 
     EXPORT_LABELS: {
         NETSUITE: 'NetSuite',
+        NETSUITE_QUICKSTART: 'NetSuite QuickStart',
+        SAGE_ACCOUNTING: 'Sage Accounting',
         INTUIT_ENTERPRISE_SUITE: 'Intuit Enterprise Suite',
         QBO: 'QuickBooks Online',
         QBD: 'QuickBooks Desktop',
@@ -761,6 +768,7 @@ const CONST = {
         ZOHO_BOOKS: 'Zoho Books',
         BUSINESS_CENTRAL: 'Dynamics 365 Business Central',
         ODOO: 'Odoo',
+        COUNT: 'COUNT',
     },
 
     REVERSED_TRANSACTION_ATTRIBUTE: 'is-reversed-transaction',
@@ -870,12 +878,9 @@ const CONST = {
         // heading, needs the nominative `styczeń` instead. Both uses of this constant are a month standing alone.
         MONTH_FORMAT: 'LLLL',
         WEEKDAY_TIME_FORMAT: 'eeee',
-        MONTH_DAY_ABBR_FORMAT: 'MMM d',
-        SHORT_DATE_FORMAT: 'MM-dd',
         // `PP` is date-fns' medium localized date. It matches `MMM d, yyyy` in en-US, so English output is unchanged,
         // while other languages stop being forced into the US component order.
         MONTH_DAY_YEAR_ABBR_FORMAT: 'PP',
-        MONTH_DAY_YEAR_FORMAT: 'MMMM d, yyyy',
         FNS_TIMEZONE_FORMAT_STRING: "yyyy-MM-dd'T'HH:mm:ssXXX",
         FNS_DB_FORMAT_STRING: 'yyyy-MM-dd HH:mm:ss.SSS',
         ORDINAL_DAY_OF_MONTH: 'do',
@@ -903,6 +908,7 @@ const CONST = {
         PRODUCT_UPDATE_AUGUST_2026: 'productUpdateAugust2026',
         PRODUCT_UPDATE_SEPTEMBER_2026: 'productUpdateSeptember2026',
         PRODUCT_UPDATE_OCTOBER_2026: 'productUpdateOctober2026',
+        PRODUCT_UPDATE_DECEMBER_2026_INSIGHTS: 'productUpdateDecember2026Insights',
     },
     BANK_ACCOUNT: {
         PLAID_WRONG_ACCOUNT_ERROR_FIELD: 'plaidWrongAccount',
@@ -1106,6 +1112,9 @@ const CONST = {
         ELECTRONIC_COMMUNICATIONS_POLICY_URL: 'https://wise.com/electronic-communications-policy',
         PRIVACY_URL: 'https://wise.com/gb/legal/global-privacy-policy-en',
 
+        /** Brazil's Central Bank requires payments to or from this currency to show the VET, the exchange rate after all fees and taxes */
+        VET_CURRENCY: 'BRL',
+
         /** The query param Wise adds to the redirect URL when its hosted KYC form ends, saying how it ended */
         KYC_REVIEW_REDIRECT_STATUS_PARAM: 'status',
 
@@ -1151,6 +1160,15 @@ const CONST = {
             'YE',
             'ZW',
         ] as string[],
+
+        /** Why Wise refused to price a payment, sent by GetWiseQuote in `wiseQuoteError.code` */
+        QUOTE_ERROR_CODE: {
+            MAX_AMOUNT: 'maxAmount',
+            MIN_AMOUNT: 'minAmount',
+            UNAVAILABLE: 'unavailable',
+            RECIPIENT_MAX_AMOUNT: 'recipientMaxAmount',
+            REPORT_LIMIT: 'reportLimit',
+        },
 
         /** Server-derived state of the Wise onboarding */
         ONBOARDING_STATUS: {
@@ -1629,6 +1647,7 @@ const CONST = {
     BETAS: {
         ALL: 'all',
         ASAP_SUBMIT: 'asapSubmit',
+        SINGLE_EXPENSE_TABLE_VIEW: 'singleExpenseTableView',
         DEFAULT_ROOMS: 'defaultRooms',
         PREVENT_SPOTNANA_TRAVEL: 'preventSpotnanaTravel',
         REPORT_FIELDS_FEATURE: 'reportFieldsFeature',
@@ -1646,6 +1665,7 @@ const CONST = {
         BUSINESS_CENTRAL: 'businessCentral',
         EXACT_ONLINE: 'exactOnline2026',
         ODOO: 'odoo2026',
+        COUNT: 'count',
         SAGE_ACCOUNTING: 'sageAccounting',
         COMMUTER_EXCLUSIONS: 'commuterExclusions',
         COMMUTER_EXCLUSIONS_ARRANGEMENTS: 'commuterExclusionsArrangements',
@@ -1657,19 +1677,21 @@ const CONST = {
         MERGE_ATS: 'mergeATSConnections',
         NL_FILTERS: 'nlFilters',
         SUPPORT_TICKET: 'supportTicket',
-        RESIZABLE_TABLE_COLUMNS: 'resizableTableColumns',
         PINNABLE_TABLE_COLUMNS: 'pinnableTableColumns',
         TRAVEL_APPROVAL: 'travelApproval',
         FLAT_NAV: 'flatNav',
+        ACCOUNTING_WORKFLOWS: 'accountingWorkflows',
         RECEIPT_TRANSLATION: 'receiptTranslation',
         RECEIPT_ENHANCEMENT: 'receiptEnhancement',
-        SCAN_FLASH_TORCH: 'scanFlashTorch',
+        MULTI_PAGE_RECEIPTS: 'multiPageReceipts',
         NEW_DOT_BILL_PAY: 'newDotBillPay',
         HYBRID_WEB: 'hybridWeb',
         MILEAGE_UI: 'mileageUI',
         MERGE_DOMAIN_ACCOUNTS: 'mergeDomainAccounts',
-        EXPENSE_DEFAULT_CONDITIONS: 'expenseDefaultConditions',
         RECEIPT_SYNC: 'receiptSync',
+        US_GOOGLE_WALLET_UPP: 'usGoogleWalletUPP',
+        UK_GOOGLE_WALLET_UPP: 'ukGoogleWalletUPP',
+        SMS_CARD_ALERTS: 'smsCardAlerts',
     },
     OAUTH_CONNECTIONS: {
         PROVIDER: {
@@ -2170,6 +2192,15 @@ const CONST = {
         // PDF page numbers are 1-indexed. This is the page a receipt opens on, and the page the static badge always shows.
         FIRST_PDF_PAGE: 1,
 
+        // A receipt built from camera photos is sent as one PDF, so it stops taking pages here.
+        MAX_PAGES: 10,
+
+        // The in-app camera mode a receipt was taken in. A receipt picked from files has none, so it can't get more pages.
+        CAMERA_MODE: {
+            MANUAL: 'manual',
+            ENHANCEMENT: 'enhancement',
+        },
+
         // Elements with this data attribute pause the hover zoom while the pointer is over them
         HOVER_ZOOM_EXCLUDED_ELEMENT: 'receipt-hover-zoom-excluded',
 
@@ -2220,6 +2251,7 @@ const CONST = {
         // "Auto report" destination: the backend picks each expense's report (its owner's latest draft, or a new one).
         AUTOMATIC_REPORT_ID: '-3',
         SECONDARY_ACTIONS: {
+            TOGGLE_SINGLE_EXPENSE_VIEW: 'toggleSingleExpenseView',
             SUBMIT: 'submit',
             APPROVE: 'approve',
             RECEIVED_PAYMENT: 'receivedPayment',
@@ -2376,6 +2408,7 @@ const CONST = {
                 DONATION: 'DONATION', // Deprecated OldDot Action
                 DYNAMIC_EXTERNAL_WORKFLOW_ROUTED: 'DYNAMICEXTERNALWORKFLOWROUTED',
                 EXPENSIFY_CARD_SYSTEM_MESSAGE: 'EXPENSIFYCARDSYSTEMMESSAGE',
+                EXPORT_FAILED: 'EXPORTFAILED',
                 EXPORTED_TO_CSV: 'EXPORTCSV', // OldDot Action
                 EXPORTED_TO_INTEGRATION: 'EXPORTINTEGRATION', // OldDot Action
                 EXPORTED_TO_QUICK_BOOKS: 'EXPORTED', // Deprecated OldDot Action
@@ -2649,6 +2682,7 @@ const CONST = {
         CANCEL_PAYMENT_REASONS: {
             ADMIN: 'CANCEL_REASON_ADMIN',
             USER: 'CANCEL_REASON_USER',
+            PAYMENT_FAILED: 'CANCEL_REASON_PAYMENT_FAILED',
         },
         ACTIONABLE_MENTION_WHISPER_RESOLUTION: {
             INVITE: 'invited',
@@ -2849,6 +2883,10 @@ const CONST = {
         },
     },
     REPORT_LAYOUT: {
+        SINGLE_EXPENSE_VIEW: {
+            EXPENSE: 'expense',
+            TABLE: 'table',
+        },
         GROUP_BY: {
             CATEGORY: 'mcc',
             TAG: 'tag',
@@ -2940,6 +2978,8 @@ const CONST = {
     },
     TIMING: {
         SHOW_LOADING_SPINNER_DEBOUNCE_TIME: 250,
+        TODO_COUNTS_SETTLE_WAIT: 150,
+        TODO_COUNTS_SETTLE_MAX_WAIT: 1000,
         STALE_PENDING_CREATION_ROUTE_TIMEOUT: 15000,
         TEST_TOOLS_MODAL_THROTTLE_TIME: 800,
         TOOLTIP_SENSE: 1000,
@@ -2973,11 +3013,93 @@ const CONST = {
         CONTEXT_MEMORY: 'Memory',
         CONTEXT_POLICIES: 'Policies',
         CONTEXT_NEWDOT_SCREEN: 'NewDot Screen',
+        FRAME_DROPS: {
+            // How often the recorded context timeline is matched against the native frame delay store. Both native stores keep
+            // delayed frames for 5+ minutes (Android: 5 min / 3600 frames, iOS: 500 s), so this must stay well below that.
+            FLUSH_INTERVAL_MS: 30_000,
+            // A flush waits for the JS thread to be idle, but not longer than this.
+            IDLE_FLUSH_TIMEOUT_MS: 5_000,
+            // Share of app launches that measure frame drops. Sentry metrics are billed by volume, and a ranking of
+            // interactions needs thousands of sessions, not all of them. Starts low and goes up once the real volume is known.
+            SESSION_SAMPLE_RATE: 0.05,
+            // Frame metrics reach the native store asynchronously, so the newest part of the timeline is left for the next flush.
+            SETTLE_MS: 1_000,
+            // Aggregates are sent this often, and whenever the app goes to the background.
+            REPORT_INTERVAL_MS: 5 * 60_000,
+            // How long after a press its frames are attributed to it (the same idle window Sentry uses for ui.action spans).
+            PRESS_WINDOW_MS: 1_000,
+            // Text changes less than this far apart count as one typing interaction, which ends this long after the last change.
+            TYPING_WINDOW_MS: 1_000,
+            // A list counts as scrolling until it sends no scroll event for this long (the same delay useScrollEventEmitter uses).
+            SCROLL_END_DELAY_MS: 250,
+            // Upper bound of native queries per flush. On iOS each one runs on the UI thread (a sub-millisecond lookup), so a
+            // very busy window must not turn into a long burst of them. Delay that can't be split within the budget is
+            // reported as unattributed. 20 resolved every press and scroll of a dense post-launch window on a simulator.
+            MAX_QUERIES_PER_FLUSH: 20,
+            // A native query that doesn't answer within this time counts as unmeasured, so a stuck query can't stall the monitor.
+            QUERY_TIMEOUT_MS: 2_000,
+            // Flushes wait while the user scrolls or presses, but not longer than this.
+            MAX_FLUSH_DEFER_MS: 90_000,
+            // After this many flushes in a row without native frame data, frame tracking isn't running and the monitor stops.
+            MAX_UNMEASURED_FLUSHES: 3,
+            // Upper bound of timeline events kept between flushes, so a runaway caller can't grow memory.
+            MAX_EVENTS: 500,
+            // Upper bound of distinct contexts per report. The rest is reported as "overflow".
+            MAX_AGGREGATES: 100,
+            // Delay left over after splitting below this is floating point error from deriving halves by subtraction,
+            // not delay that went unresolved, so it doesn't create an "unattributed" entry.
+            MIN_UNATTRIBUTED_DELAY_SECONDS: 0.001,
+            // An interval that was never closed (a lost scroll end, a request that never settled) stops owning frames after this long.
+            MAX_OPEN_INTERVAL_MS: 60_000,
+            // A screen change is backdated to the navigation action that caused it, if the action was at most this long ago.
+            MAX_NAVIGATION_START_AGE_MS: 2_000,
+            MAX_LABEL_LENGTH: 64,
+            // Operations listed in the concurrent_operations attribute, the rest are only counted as "+N".
+            MAX_CONCURRENT_OPERATIONS: 5,
+            // Requests that only carry telemetry, so they'd only hide the operation that is actually running.
+            IGNORED_COMMANDS: ['Log'],
+            NONE: 'none',
+            UNATTRIBUTED: 'unattributed',
+            OVERFLOW: 'overflow',
+            MODAL: 'modal',
+            STARTUP: 'startup',
+            INTERACTION_SCROLL: 'scroll',
+            INTERACTION_UNLABELED_PRESS: 'press',
+            INTERACTION_TYPING: 'typing',
+            OPERATION_API_PREFIX: 'api.',
+            OPERATION_PUSHER: 'pusher',
+            // Queued responses are applied together once the request queue is empty, so they aren't split by command.
+            OPERATION_QUEUED_UPDATES: 'api.queued_updates',
+            METRIC_ACTIVE_TIME: 'ui.frame_drops.active_time',
+            METRIC_FRAME_DELAY: 'ui.frame_drops.frame_delay',
+            METRIC_LONG_TASK_TIME: 'ui.frame_drops.long_task_time',
+            METRIC_LONG_TASK_COUNT: 'ui.frame_drops.long_task_count',
+            METRIC_INTERACTION_DELAY: 'ui.frame_drops.interaction_delay',
+            ATTRIBUTE_SCREEN: 'screen',
+            ATTRIBUTE_INTERACTION: 'interaction',
+            ATTRIBUTE_OPERATION: 'operation',
+            ATTRIBUTE_ACTIVE_SPAN: 'active_span',
+            ATTRIBUTE_CONCURRENT_OPERATIONS: 'concurrent_operations',
+            ATTRIBUTE_PLATFORM: 'platform',
+            ATTRIBUTE_DEVICE_TIER: 'device_tier',
+            // Total RAM thresholds of the device tier (see getDeviceTier). The OS reports less than the nominal size, so a 4 GB phone is
+            // medium and a 6 GB phone is high.
+            DEVICE_TIER_MEDIUM_MIN_MEMORY_BYTES: 3.5 * 1024 ** 3,
+            DEVICE_TIER_HIGH_MIN_MEMORY_BYTES: 5.5 * 1024 ** 3,
+            DEVICE_TIER: {
+                LOW: 'low',
+                MEDIUM: 'medium',
+                HIGH: 'high',
+                UNKNOWN: 'unknown',
+            },
+        },
         // Breadcrumb names
         BREADCRUMB_CATEGORY_MEMORY: 'system.memory',
         BREADCRUMB_CATEGORY_MFA: 'mfa',
         BREADCRUMB_CATEGORY_3DS_NAVIGATION: '3ds.navigation',
         BREADCRUMB_CATEGORY_3DS_AUTHORIZE: '3ds.authorize',
+        BREADCRUMB_CATEGORY_FRAUD_REVIEW_NAVIGATION: 'fraudReview.navigation',
+        BREADCRUMB_CATEGORY_FRAUD_REVIEW_SCREEN: 'fraudReview.screen',
         BREADCRUMB_CATEGORY_SAML_AUTH_SESSION: 'saml.auth_session',
         BREADCRUMB_CATEGORY_BOOTSPLASH_FLOW: 'bootsplash.flow',
         BREADCRUMB_CATEGORY_MODULE_INIT: 'module.init',
@@ -3059,6 +3181,10 @@ const CONST = {
         SPAN_NAVIGATE_TO_REPORTS_FIRST_PAINT: 'ManualNavigateToReportsFirstPaint',
         SPAN_NAVIGATE_TO_REPORTS_CONTENT_LOAD: 'ManualNavigateToReportsContentLoad',
         SPAN_NAVIGATE_TO_INBOX_TAB: 'ManualNavigateToInboxTab',
+        /** From a tap on the Insights tab until the dashboard shows its charts or a confirmed empty state. */
+        SPAN_NAVIGATE_TO_INSIGHTS_TAB: 'ManualNavigateToInsightsTab',
+        /** From a dashboard or filter selection until the dashboard shows its charts or a confirmed empty state. */
+        SPAN_INSIGHTS_DASHBOARD_CONTENT_LOAD: 'Insights.DashboardContentLoad',
         /** From the idle Spend tab preload until its first content is on screen, the background cost the preload adds. */
         SPAN_PRELOAD_SEARCH_TAB: 'ManualPreloadSearchTab',
         SPAN_OD_ND_TRANSITION: 'ManualOdNdTransition',
@@ -3192,6 +3318,10 @@ const CONST = {
         // report list, so durations that include the openApp wait can be excluded from render measurements.
         ATTRIBUTE_SKELETON_SHOWN: 'skeleton_shown',
         ATTRIBUTE_IS_PRELOADED: 'is_preloaded',
+        // A preloaded Spend tab only saves work when the tap opens the search it was built with. This stays apart from
+        // is_preloaded so that attribute keeps meaning a built tab, and a tap that opens another search is not grouped with taps on a
+        // tab that was never preloaded.
+        ATTRIBUTE_OPENS_PRELOADED_SEARCH: 'opens_preloaded_search',
         // Leaving a tab is paid inside the navigate-to-inbox-tab span, so the same tap costs more from some tabs.
         ATTRIBUTE_SOURCE_TAB: 'source_tab',
         ATTRIBUTE_MS_SINCE_PRELOAD: 'ms_since_preload',
@@ -3201,8 +3331,12 @@ const CONST = {
         ATTRIBUTE_WAITED_ON_OPEN_REPORT: 'waited_on_open_report',
         ATTRIBUTE_WAS_LIST_EMPTY: 'was_list_empty',
         ATTRIBUTE_SCENARIO: 'scenario',
-        // Start type stamped on the navigate-to-reports spans: cold, warm_first, or warm_subsequent.
+        // Start type stamped on the navigate-to-reports and navigate-to-insights-tab spans: cold, warm_first, or warm_subsequent.
         ATTRIBUTE_START_TYPE: 'start_type',
+        // The Insights dashboard the span measured, so each dashboard keeps its own percentiles.
+        ATTRIBUTE_DASHBOARD: 'dashboard',
+        // Whether an Insights dashboard load rendered from data already in Onyx, since those loads are much faster than the ones that wait for the response.
+        ATTRIBUTE_CACHE_STATE: 'cache_state',
         // Search query fields parsed from the route, stamped on the navigate-to-reports spans.
         ATTRIBUTE_SEARCH_TYPE: 'search_type',
         ATTRIBUTE_SEARCH_VIEW: 'search_view',
@@ -3237,6 +3371,10 @@ const CONST = {
         ATTRIBUTE_ENHANCE_OUTCOME: 'enhance_outcome',
         ATTRIBUTE_DETECT_DURATION_MS: 'detect_duration_ms',
         ATTRIBUTE_WARP_DURATION_MS: 'warp_duration_ms',
+        ATTRIBUTE_LIGHTING_DURATION_MS: 'lighting_duration_ms',
+        ATTRIBUTE_LIGHTING_OUTCOME: 'lighting_outcome',
+        ATTRIBUTE_TONES_DURATION_MS: 'tones_duration_ms',
+        ATTRIBUTE_TONES_OUTCOME: 'tones_outcome',
         ATTRIBUTE_CAPTURED_RECEIPT_PREVIEW_MS: 'captured_receipt_preview_ms',
         ATTRIBUTE_PHOTO_WIDTH: 'photo_width',
         ATTRIBUTE_PHOTO_HEIGHT: 'photo_height',
@@ -3267,6 +3405,12 @@ const CONST = {
         ENHANCE_OUTCOME: {
             CROPPED: 'cropped',
             NO_DOCUMENT: 'no_document',
+            SKIPPED: 'skipped',
+            FAILED: 'failed',
+            TIMED_OUT: 'timed_out',
+        },
+        ENHANCE_STEP_OUTCOME: {
+            APPLIED: 'applied',
             SKIPPED: 'skipped',
             FAILED: 'failed',
             TIMED_OUT: 'timed_out',
@@ -3374,6 +3518,10 @@ const CONST = {
             WARM_FIRST: 'warm_first',
             WARM_SUBSEQUENT: 'warm_subsequent',
             UNKNOWN: 'unknown',
+        },
+        INSIGHTS_CACHE_STATE: {
+            COLD: 'cold',
+            WARM: 'warm',
         },
         CONFIG: {
             MEMORY_TRACKING_INTERVAL: 2 * 60 * 1000,
@@ -3497,6 +3645,8 @@ const CONST = {
     HTTP_STATUS: {
         // Cloudflare Access rejects an expired bearer token at the HTTP layer, before any jsonCode body
         UNAUTHORIZED: 401,
+        // When Cloudflare answers with a challenge page instead of the API
+        FORBIDDEN: 403,
         // When Cloudflare throttles
         TOO_MANY_REQUESTS: 429,
         INTERNAL_SERVER_ERROR: 500,
@@ -3567,6 +3717,7 @@ const CONST = {
         HYBRID_APP_TRANSITION: 'hybridAppTransition',
         ACCOUNT_DELETED: 'accountDeleted',
         LOGIN_AS_NEW_USER: 'loginAsNewUser',
+        SERVER_SWITCH: 'serverSwitch',
     },
     NETWORK: {
         METHOD: {
@@ -3944,7 +4095,6 @@ const CONST = {
     },
 
     CONCIERGE_DISPLAY_NAME: 'Concierge',
-    CONCIERGE_GREETING_ACTION_ID: 'concierge-greeting',
 
     INTEGRATION_ENTITY_MAP_TYPES: {
         DEFAULT: 'DEFAULT',
@@ -4668,6 +4818,7 @@ const CONST = {
         DEFAULT_VENDORID: 'defaultVendorID',
         TRAVEL_BILLING_PAYABLE_ACCOUNT_ID: 'travelInvoicingPayableAccountID',
         ACCOUNTING_METHOD: 'accountingMethod',
+        AUTO_CREATE_VENDOR: 'autoCreateVendor',
         AUTO_SYNC: 'autoSync',
         SYNC_REIMBURSED_REPORTS: 'syncReimbursedReports',
         BILL_PAYMENT_ACCOUNT_ID: 'billPaymentAccountID',
@@ -4678,6 +4829,22 @@ const CONST = {
         TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID: 'travelInvoicingSettlementsBankAccountID',
         FIELD_MAPPING_PREFIX: 'fieldMapping_',
         CARD_PROGRAM_ACCOUNT_PREFIX: 'cardProgramAccount_',
+        SETTLEMENT_STREAM_PREFIX: 'settlementStream_',
+    },
+
+    /**
+     * The UK/EU Expensify Card program settles in GBP or EUR. The backend keeps the settings of each
+     * currency under a key made of the card program and the currency.
+     */
+    DUALENTRY_SETTLEMENT_STREAM: {
+        GBP: 'GB:GBP',
+        EUR: 'GB:EUR',
+    },
+
+    DUALENTRY_SETTLEMENT_STREAM_SETTING: {
+        ENABLED: 'enabled',
+        BANK_ACCOUNT_ID: 'bankAccountID',
+        CARD_ACCOUNT_ID: 'cardAccountID',
     },
 
     DUALENTRY_MAPPING_VALUE: {
@@ -4725,6 +4892,7 @@ const CONST = {
         DEFAULT_VENDORID: 'defaultVendorID',
         TRAVEL_BILLING_PAYABLE_ACCOUNT_ID: 'travelInvoicingPayableAccountID',
         ACCOUNTING_METHOD: 'accountingMethod',
+        AUTO_CREATE_VENDOR: 'autoCreateVendor',
         AUTO_SYNC: 'autoSync',
         SYNC_REIMBURSED_REPORTS: 'syncReimbursedReports',
         BILL_PAYMENT_ACCOUNT_ID: 'billPaymentAccountID',
@@ -4834,9 +5002,46 @@ const CONST = {
         ENABLE_NEW_CATEGORIES: 'enableNewCategories',
         SYNC_TAX_RATES: 'syncTaxRates',
         FIELD_MAPPING_PREFIX: 'fieldMapping_',
+        EXPORTER: 'exporter',
+        EXPORT_DATE: 'exportDate',
+        REIMBURSABLE: 'reimbursable',
+        NON_REIMBURSABLE: 'nonReimbursable',
+        CREDIT_CARD_ACCOUNT_ID: 'creditCardAccountID',
+        DEFAULT_VENDOR_ID: 'defaultVendorID',
     },
 
     ODOO_MAPPING_VALUE: {
+        NONE: 'NONE',
+        TAG: 'TAG',
+    },
+
+    ODOO_EXPORT_REIMBURSABLE: {
+        VENDOR_BILL: 'VENDOR_BILL',
+    },
+
+    ODOO_EXPORT_NON_REIMBURSABLE: {
+        JOURNAL_ENTRY: 'JOURNAL_ENTRY',
+    },
+
+    ODOO_EXPORT_DATE: {
+        LAST_EXPENSE: 'LAST_EXPENSE',
+        REPORT_EXPORTED: 'REPORT_EXPORTED',
+        REPORT_SUBMITTED: 'REPORT_SUBMITTED',
+    },
+
+    /** Odoo's own account type values, as the sync stores them on each account */
+    ODOO_ACCOUNT_TYPE: {
+        BANK_AND_CASH: 'asset_cash',
+        CREDIT_CARD: 'liability_credit_card',
+        CURRENT_LIABILITIES: 'liability_current',
+    },
+
+    COUNT_CONFIG: {
+        ENABLE_NEW_CATEGORIES: 'enableNewCategories',
+        FIELD_MAPPING_PREFIX: 'fieldMapping_',
+    },
+
+    COUNT_MAPPING_VALUE: {
         NONE: 'NONE',
         TAG: 'TAG',
     },
@@ -5178,6 +5383,21 @@ const CONST = {
         // Claimed as an iOS Universal Link in .well-known/apple-app-site-association. Web keeps its own
         // /oauth/callback so a browser-started sign-in is never handed to the app. No screen lives here.
         NATIVE_OAUTH_CALLBACK_PATH: '/oauth/native-callback',
+    },
+
+    CLOUDFLARE_CHALLENGE: {
+        // Cloudflare attaches this header when a WAF rule answers the request with a challenge page instead of our API
+        MITIGATED_HEADER: 'cf-mitigated',
+        MITIGATED: {
+            CHALLENGE: 'challenge',
+        },
+        TURNSTILE: {
+            // Public sitekey of the widget with pre-clearance enabled. Passing the check makes Cloudflare set a cf_clearance
+            // cookie that satisfies the managed-challenge rules on further requests
+            // cspell:disable-next-line
+            SITEKEY: '0x4AAAAAAFnSe7JVSGF7kNTA',
+            SCRIPT_URL: 'https://challenges.cloudflare.com/turnstile/v0/api.js',
+        },
     },
 
     ONFIDO: {
@@ -5547,7 +5767,6 @@ const CONST = {
             COMPLETE: 'complete',
             FAILED: 'failed',
         },
-        AUTO_REIMBURSEMENT_MAX_LIMIT_CENTS: 2000000,
 
         // Auto-reimbursement and auto-approval defaults are 0, but when enabled will use the suggested limit
         AUTO_REIMBURSEMENT_LIMIT_DEFAULT_CENTS: 0,
@@ -5785,6 +6004,7 @@ const CONST = {
             AUTOREPORTING: 'autoReporting',
             AUTOREPORTING_FREQUENCY: 'autoReportingFrequency',
             AUTOREPORTING_OFFSET: 'autoReportingOffset',
+            AUTOREPORTING_OFFSET_SECOND_SEMI_MONTHLY: 'autoReportingOffsetSecondSemiMonthly',
             GLOBAL_REIMBURSEMENT_FX_PREFER_COMPANY: 'globalReimbursementFXPreferCompany',
             IS_COLLECT_DEPOSIT_ACCOUNTS_ENABLED: 'isCollectDepositAccountsEnabled',
             REIMBURSEMENT_COUNTRIES: 'reimbursementCountries',
@@ -5862,6 +6082,7 @@ const CONST = {
                 BUSINESS_CENTRAL: 'businessCentral',
                 EXACT_ONLINE: 'exactOnline',
                 ODOO: 'odoo',
+                COUNT: 'count',
                 SAGE_ACCOUNTING: 'sageAccounting',
                 ACUMATICA: 'acumatica',
                 GUSTO: 'gusto',
@@ -5888,6 +6109,7 @@ const CONST = {
                 BUSINESS_CENTRAL: 'business-central',
                 ODOO: 'odoo',
                 SAGE_ACCOUNTING: 'sage-accounting',
+                COUNT: 'count',
                 GUSTO: 'gusto',
                 ZENEFITS: 'zenefits',
                 MERGE_HR: 'merge-hr',
@@ -5908,6 +6130,7 @@ const CONST = {
                 businessCentral: 'Dynamics 365 Business Central',
                 exactOnline: 'Exact Online',
                 odoo: 'Odoo',
+                count: 'COUNT',
                 sageAccounting: 'Sage Accounting',
                 acumatica: 'Acumatica',
                 gusto: 'Gusto',
@@ -5940,6 +6163,7 @@ const CONST = {
                     this.NAME.CAMPFIRE,
                     this.NAME.ZOHO_BOOKS,
                     this.NAME.BUSINESS_CENTRAL,
+                    this.NAME.COUNT,
                 ] as const;
             },
             // Integrations that aren't available yet, so the Connections page offers their waitlist instead of connecting.
@@ -5971,6 +6195,8 @@ const CONST = {
                     [this.NAME.ODOO]: 'odoo',
                     // Sage Accounting doesn't import report fields, so nothing is stamped with this origin yet
                     [this.NAME.SAGE_ACCOUNTING]: 'sageAccounting',
+                    // COUNT doesn't import report fields either
+                    [this.NAME.COUNT]: 'count',
                 } as const;
             },
             get HR_CONNECTION_NAMES() {
@@ -5992,6 +6218,7 @@ const CONST = {
                 businessCentral: 'https://help.expensify.com/new-expensify/hubs/connections/',
                 digits: 'https://help.expensify.com/new-expensify/hubs/connections/',
                 odoo: 'https://help.expensify.com/new-expensify/hubs/connections/',
+                count: 'https://help.expensify.com/new-expensify/hubs/connections/',
             },
             SYNC_STAGE_NAME: {
                 STARTING_IMPORT_QBO: 'startingImportQBO',
@@ -6113,6 +6340,10 @@ const CONST = {
                 SAGE_ACCOUNTING_SYNC_TITLE: 'sageAccountingSyncTitle',
                 SAGE_ACCOUNTING_SYNC_CONNECTION: 'sageAccountingSyncConnection',
                 SAGE_ACCOUNTING_SYNC_IMPORT_DATA: 'sageAccountingSyncImportData',
+                COUNT_SYNC_TITLE: 'countSyncTitle',
+                COUNT_SYNC_CONNECTION: 'countSyncConnection',
+                COUNT_SYNC_IMPORT_DATA: 'countSyncImportData',
+                COUNT_SYNC_PAYMENTS: 'countSyncPayments',
             },
             SYNC_STAGE_TIMEOUT_MINUTES: 20,
             /** How many days before a QuickBooks Online refresh token expires the workspace starts warning admins to reconnect */
@@ -6174,6 +6405,7 @@ const CONST = {
         Certinia: 'https://help.expensify.com/articles/expensify-classic/connections/certinia/Connect-To-Certinia',
         MERGE_EXPENSES: 'https://help.expensify.com/articles/new-expensify/reports-and-expenses/Merging-expenses',
         WORKSPACE_ROLES_AND_PERMISSIONS: 'https://help.expensify.com/articles/new-expensify/workspaces/Understand-Workspace-Roles-and-Permissions',
+        ALERT_CONTACT_METHOD: 'https://help.expensify.com/articles/new-expensify/settings/Choose-Where-Alerts-Are-Sent',
     },
 
     CUSTOM_UNITS: {
@@ -6181,7 +6413,9 @@ const CONST = {
         NAME_PER_DIEM_INTERNATIONAL: 'Per Diem International',
         DISTANCE_UNIT_MILES: 'mi',
         DISTANCE_UNIT_KILOMETERS: 'km',
-        MILEAGE_IRS_RATE: 0.7,
+        // The optimistic default rate of a new workspace. The server gives every new workspace Web-Expensify's MILEAGE_IRS_RATE in the
+        // workspace's currency, so keep this equal to it, or the rate jumps when the server responds. Update both when the IRS rate changes.
+        MILEAGE_IRS_RATE: 0.76,
         // The first created rate is called "Default rate", others are called "New Rate `i`"
         DEFAULT_RATE: 'Default Rate',
         NEW_RATE: 'New Rate',
@@ -6201,6 +6435,10 @@ const CONST = {
         },
         // The country that publishes fuel-band rates, which replace its standard rate on workspaces tracking distance tax
         GOVERNMENT_RATE_FUEL_BAND_COUNTRY: 'GB',
+        // The VAT rate on fuel, which the fuel-band rates and UK custom rates reclaim tax at
+        UK_FUEL_VAT_PERCENTAGE: 20,
+        // Named the same as the tax rate the backend adds for fuel-band rates, so both flows leave the workspace with one
+        UK_FUEL_VAT_TAX_RATE_NAME: 'Standard VAT (20%)',
         // EUR is shared by several supported countries, so an EUR workspace picks the country itself
         GOVERNMENT_RATE_SUPPORTED_EUR_COUNTRIES: ['AT', 'BE', 'FI', 'DE', 'NL', 'PT', 'ES'] as const,
         // Every country that uses the euro, offered when an EUR workspace picks the country a new distance rate is for
@@ -6368,6 +6606,7 @@ const CONST = {
             ANDROID_PAY: 'ANDROID_PAY',
         },
         APPROVE_DIGITAL_WALLET_VALIDATE_CODE_REASON: 'approve_digital_wallet',
+        ACTIVATE_CARD_VALIDATE_CODE_REASON: 'activate_card',
         VERIFICATION_STATE: {
             LOADING: 'loading',
             VERIFIED: 'verified',
@@ -6397,9 +6636,15 @@ const CONST = {
             CARD_TYPE: 'CardType',
             LIMIT_TYPE: 'LimitType',
             CARD_NAME: 'CardName',
+            SHIPPING_ADDRESS: 'ShippingAddress',
+            PHONE_NUMBER: 'PhoneNumber',
             CONFIRMATION: 'Confirmation',
             INVITE_NEW_MEMBER: 'InviteNewMember',
             SPEND_RULES: 'SpendRules',
+        },
+        SHIPPING_ADDRESS_OPTION: {
+            PROMPT_CARDHOLDER: 'promptCardholder',
+            ENTER_ADDRESS: 'enterAddress',
         },
         CARD_TYPE: {
             PHYSICAL: 'physical',
@@ -6675,6 +6920,11 @@ const CONST = {
             NVP_CAMPFIRE_EXPORT_ACCOUNT: 'campfire_export_account',
 
             /**
+             * Name of Card NVP for Digits custom export accounts
+             */
+            NVP_DIGITS_EXPORT_ACCOUNT: 'digits_export_account',
+
+            /**
              * Name of Card NVP for Zoho Books custom export accounts
              */
             NVP_ZOHO_BOOKS_EXPORT_ACCOUNT: 'zohobooks_export_account',
@@ -6750,6 +7000,11 @@ const CONST = {
              * Name of Card NVP for Campfire custom export accounts
              */
             NVP_CAMPFIRE_EXPORT_ACCOUNT_POLICY_ID: 'campfire_export_account_policy_id',
+
+            /**
+             * Name of Card NVP for Digits custom export accounts
+             */
+            NVP_DIGITS_EXPORT_ACCOUNT_POLICY_ID: 'digits_export_account_policy_id',
 
             /**
              * Name of Card NVP for Zoho Books custom export accounts
@@ -7147,6 +7402,8 @@ const CONST = {
     // Number of approval workflow cards rendered before the "Load more" affordance on Workspace → Workflows.
     WORKFLOW_APPROVALS_INITIAL_BATCH: 5,
     LOGIN_CHARACTER_LIMIT: 254,
+    // Lives in our own CONST until the reason is added to expensify-common's VALIDATE_CODE_REASONS
+    CHANGE_ALERT_LOGIN_VALIDATE_CODE_REASON: 'change_alert_login',
     CATEGORY_NAME_LIMIT: 256,
     WORKSPACE_REPORT_FIELD_POLICY_MAX_LENGTH: 256,
     REPORT_NAME_LIMIT: 100,
@@ -8493,6 +8750,9 @@ const CONST = {
         WIDTH: 130,
     },
 
+    /** The least height a scrolling prompt keeps in a Confirmation Modal on a window too short for the title and the buttons */
+    CONFIRM_CONTENT_MIN_PROMPT_HEIGHT: 120,
+
     // We need to store this server side error in order to not show the blocking screen when the error is for invalid code
     MERGE_ACCOUNT_INVALID_CODE_ERROR: '401 Not authorized - Invalid validateCode',
     MERGE_ACCOUNT_2FA_ERROR: 'is a login for an Expensify account with Two-Factor Authentication (2FA) enabled',
@@ -8574,6 +8834,8 @@ const CONST = {
         UPDATE_REQUIRED_RELOADED_VERSION: 'UPDATE_REQUIRED_RELOADED_VERSION',
         LAST_REFRESH_TIMESTAMP: 'LAST_REFRESH_TIMESTAMP',
         CLASSIC_SIGN_IN_OPENED_AT: 'CLASSIC_SIGN_IN_OPENED_AT',
+        HOME_TODO_REVIEW: 'HOME_TODO_REVIEW',
+        HOME_REVIEW_FLAGGED_TRANSACTION_IDS: 'HOME_REVIEW_FLAGGED_TRANSACTION_IDS',
         LAST_VISITED_PATH: {
             WORKSPACES_TAB: 'LAST_VISITED_PATH_WORKSPACES_TAB',
             SETTINGS_TAB: 'LAST_VISITED_PATH_SETTINGS_TAB',
@@ -8652,6 +8914,10 @@ const CONST = {
 
     SEARCH: {
         RESULTS_PAGE_SIZE: 50,
+        /** How many snapshots of ordinary searches stay cached. Saved and suggested searches don't count toward it */
+        MAX_CACHED_SNAPSHOTS: 25,
+        /** How many snapshots of saved and suggested searches stay cached, so pins of edited or deleted saved searches age out */
+        MAX_CACHED_PINNED_SNAPSHOTS: 25,
         // Keep in sync with FilterUtils::MAX_KEYWORD_TOKENS in Auth.
         MAX_KEYWORD_TOKENS: 50,
         QUERY_ERROR_UUID: {
@@ -8719,6 +8985,7 @@ const CONST = {
             DOWNLOAD_RECEIPTS: 'downloadReceipts',
             DOWNLOAD_STATEMENT_PDF: 'downloadStatementPDF',
             APPROVE: 'approve',
+            UNAPPROVE: 'unapprove',
             CHANGE_APPROVER: 'changeApprover',
             PAY: 'pay',
             SUBMIT: 'submit',
@@ -8747,6 +9014,27 @@ const CONST = {
             ERECEIPT: 'ereceipt',
             ITEMIZED: 'itemized',
             HOTEL: 'hotel',
+        },
+        // The bookingType stored on travel expenses, in the order the filter lists them
+        TRAVEL_TYPE: {
+            FLIGHT: RESERVATION_TYPE.FLIGHT,
+            HOTEL: RESERVATION_TYPE.HOTEL,
+            CAR: RESERVATION_TYPE.CAR,
+            TRAIN: RESERVATION_TYPE.TRAIN,
+            HOTEL_BLOCK: 'hotelBlock',
+        },
+        TRAVEL_PLATFORM: {
+            EXPENSIFY_TRAVEL: 'expensifyTravel',
+            AMEX_GBT: 'amexGBT',
+            CONCUR: 'concur',
+            NAVAN: 'navan',
+            FCM: 'fcm',
+            FLIGHT_CENTRE: 'flightCentre',
+            SERKO: 'serko',
+            CTM: 'ctm',
+            BCD_TRAVEL: 'bcdTravel',
+            PERK: 'perk',
+            OTHER: 'other',
         },
         TRANSACTION_STATUS: {
             PENDING: 'pending',
@@ -9312,6 +9600,11 @@ const CONST = {
             LEFT: 'left',
             RIGHT: 'right',
         },
+        /** Fixed-width children of a Search table row that aren't data columns, listed beside them so the table can be sized. */
+        TABLE_ROW_SLOTS: {
+            SELECTION: 'rowSelection',
+            ARROW: 'rowArrow',
+        },
         TABLE_COLUMNS: {
             RECEIPT: 'receipt',
             DATE: 'date',
@@ -9401,6 +9694,21 @@ const CONST = {
             TRIP_NAME: 'tripName',
             TRAVELER: 'traveler',
         },
+        EXPORT_CURRENCY_COLUMNS: {
+            CURRENCY: 'currency',
+            PURCHASE_CURRENCY: 'originalCurrency',
+            CONVERTED_CURRENCY: 'convertedCurrency',
+            TAX_CURRENCY: 'taxCurrency',
+            TOTAL_PER_ATTENDEE_CURRENCY: 'totalPerAttendeeCurrency',
+            REPORT_CURRENCY: 'reportCurrency',
+            REIMBURSABLE_CURRENCY: 'reimbursableCurrency',
+            NON_REIMBURSABLE_CURRENCY: 'nonReimbursableCurrency',
+            DEBITED_CURRENCY: 'debitedCurrency',
+            REIMBURSED_CURRENCY: 'reimbursedCurrency',
+            GROUP_CURRENCY: 'groupCurrency',
+            GROUP_DEBITED_CURRENCY: 'groupDebitedCurrency',
+            GROUP_REIMBURSED_CURRENCY: 'groupReimbursedCurrency',
+        },
         SYNTAX_OPERATORS: {
             AND: 'and',
             OR: 'or',
@@ -9469,6 +9777,8 @@ const CONST = {
             AMOUNT: 'amount',
             EXPENSE_TYPE: 'expenseType',
             RECEIPT_TYPE: 'receiptType',
+            TRAVEL_TYPE: 'travelType',
+            TRAVEL_PLATFORM: 'travelPlatform',
             VIOLATION: 'violationName',
             TRANSACTION_STATUS: 'transactionStatus',
             CURRENCY: 'currency',
@@ -9512,6 +9822,7 @@ const CONST = {
             REIMBURSABLE: 'reimbursable',
             BILLABLE: 'billable',
             DECLINED: 'declined',
+            DECLINED_UNRESOLVED: 'declinedUnresolved',
             HELD: 'held',
             POLICY_ID: 'policyID',
             ACTION: 'action',
@@ -9524,6 +9835,7 @@ const CONST = {
             IS: 'is',
             REPORT_FIELD: 'reportField',
             EXPORTED_TO: 'exportedTo',
+            EXPORTED_TO_TEMPLATE: 'exportedToTemplate',
             SUBMITTER_USER_ID: 'submitterUserID',
             SUBMITTER_PAYROLL_ID: 'submitterPayrollID',
             ORDER_DEAL_NUMBERS: 'orderDealNumbers',
@@ -9575,6 +9887,8 @@ const CONST = {
             AMOUNT_REIMBURSED: 'amount-reimbursed',
             EXPENSE_TYPE: 'expense-type',
             RECEIPT_TYPE: 'receipt-type',
+            TRAVEL_TYPE: 'travel-type',
+            TRAVEL_PLATFORM: 'travel-platform',
             VIOLATION: 'violation',
             TRANSACTION_STATUS: 'transaction-status',
             CURRENCY: 'currency',
@@ -9624,6 +9938,7 @@ const CONST = {
             IS: 'is',
             REPORT_FIELD: 'report-field',
             EXPORTED_TO: 'exported-to',
+            EXPORTED_TO_TEMPLATE: 'exported-to-template',
             SUBMITTER_USER_ID: 'submitter-user-id',
             SUBMITTER_PAYROLL_ID: 'submitter-payroll-id',
             ORDER_DEAL_NUMBERS: 'order-deal-numbers',
@@ -9765,10 +10080,13 @@ const CONST = {
         SNAPSHOT_ONYX_KEYS: CONST_RUNTIME.SEARCH_SNAPSHOT_ONYX_KEYS,
         SEARCH_KEYS: {
             EXPENSES: 'expenses',
+            MY_EXPENSES: 'myExpenses',
             REPORTS: 'reports',
             SUBMIT: 'submit',
             APPROVE: 'approve',
             PAY: 'pay',
+            REJECTED: 'rejected',
+            HELD: 'held',
             EXPORT: 'export',
             STATEMENTS: 'statements',
             UNAPPROVED_CASH: 'unapprovedCash',
@@ -9781,6 +10099,7 @@ const CONST = {
             SPEND_OVER_TIME: 'spendOverTime',
             VIOLATIONS_BY_SUBMITTER: 'violationsBySubmitter',
             TRIPS: 'trips',
+            INVOICES: 'invoices',
         },
         SAVED_SEARCH_PREFIX: 'savedSearch_',
         GROUP_PREFIX: 'group_',
@@ -10440,6 +10759,7 @@ const CONST = {
         HAS_WALLET_TERMS_ERRORS: 'hasWalletTermsErrors',
         HAS_LOGIN_LIST_INFO: 'hasLoginListInfo',
         HAS_HOME_ADDRESS_INFO: 'hasHomeAddressInfo',
+        HAS_MISSING_DISPLAY_NAME_INFO: 'hasMissingDisplayNameInfo',
         HAS_SUBSCRIPTION_INFO: 'hasSubscriptionInfo',
         HAS_PHONE_NUMBER_ERROR: 'hasPhoneNumberError',
         HAS_PENDING_CARD_INFO: 'hasPendingCardInfo',
@@ -10576,6 +10896,12 @@ const CONST = {
                 CONFIRMATION: 5,
                 SUCCESS: 6,
             },
+        },
+    },
+
+    ABA_DEPOSIT_ACCOUNT: {
+        SUB_PAGE_NAMES: {
+            SUCCESS: 'success',
         },
     },
 
@@ -10820,6 +11146,12 @@ const CONST = {
         /** Width of the line drawn on a dragged edge, and of the grip shown while a table heading is hovered. */
         INDICATOR_WIDTH: 2,
 
+        /** How long, in ms, the pointer rests on a handle before its line or grip fades in, so sweeping past an edge doesn't flash it. */
+        HOVER_REVEAL_DELAY: 200,
+
+        /** How long, in ms, a hovered pane's line takes to fade in after the delay. */
+        HOVER_REVEAL_DURATION: 150,
+
         /** Pointer travel, in px, under which pressing a handle counts as a click rather than a drag. */
         DRAG_SLOP: 3,
 
@@ -10907,6 +11239,9 @@ const CONST = {
             DOMAIN_MEMBERS: 'domainMembers',
             PERSONAL_EXPENSE_RULES: 'personalExpenseRules',
 
+            /** Every report's expense table, since which columns it shows is also saved account-wide rather than per report. */
+            REPORT_TRANSACTIONS: 'reportTransactions',
+
             /** Prefix of the Search table IDs, one per search. See `getSearchColumnResizingID`. */
             SEARCH_PREFIX: 'search',
         },
@@ -10970,6 +11305,8 @@ const CONST = {
         PRIVATE_VACATION_DELEGATE_PREFIX: 'private_vacationDelegate_',
         /** Onyx prefix for lock account IDs */
         PRIVATE_LOCKED_ACCOUNT_PREFIX: 'private_lockAccountDetails_',
+        /** Local-only marker, cleared on sign-out, for members with a submitted unlock request */
+        PRIVATE_UNLOCK_REQUESTED_PREFIX: 'private_unlockRequested_',
 
         MEMBERS: {
             SECONDARY_ACTIONS: {
@@ -10979,6 +11316,15 @@ const CONST = {
             BULK_ACTION_TYPES: {
                 CLOSE_ACCOUNT: 'closeAccount',
                 MOVE_TO_GROUP: 'moveToGroup',
+            },
+            ROW_TYPE: {
+                GROUP_HEADER: 'groupHeader',
+                MERGE_REQUEST: 'mergeRequest',
+                MEMBER: 'member',
+            },
+            GROUP_ORDER: {
+                MERGE_REQUESTS: 0,
+                MEMBERS: 1,
             },
         },
 
@@ -11065,11 +11411,30 @@ const CONST = {
             SUBMITTED: 'submitted',
             APPROVED: 'approved',
         },
+
+        /** Prefix of the saved filter keys that hold the items a user excluded from one graph, followed by the graph key */
+        EXCLUSIONS_SEARCH_KEY_PREFIX: 'insightsExclusions_',
+
+        /** What a ranking graph that offers Exclude ranks, naming its items in the Exclude panel and the Excluding line */
+        RANKED_ITEMS: {
+            SPENDERS: 'spenders',
+            MERCHANTS: 'merchants',
+            CATEGORIES: 'categories',
+            TAGS: 'tags',
+            SUBMITTERS: 'submitters',
+            APPROVERS: 'approvers',
+            PAYERS: 'payers',
+        },
+
         DETAILS_SECTION: {
             SUMMARY: 'summary',
             RECENT_HISTORY: 'recentHistory',
+            BIGGEST_CHANGES: 'biggestChanges',
             TOP_EXPENSES: 'topExpenses',
         },
+        BIGGEST_CHANGES_LIMIT: 5,
+        /** Changes from an average this large or larger are too big to read as a percentage, matching the AI insight cards */
+        MAX_SHOWN_CHANGE_PERCENT: 1000,
     },
 
     SECTION_LIST_ITEM_TYPE: {

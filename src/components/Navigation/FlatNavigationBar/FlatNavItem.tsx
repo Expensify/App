@@ -34,15 +34,18 @@ type FlatNavItemProps = {
     /** Draws what goes in place of the icon, e.g. the account avatar. Gets the row's current background, undefined when the row shows the bar's own. */
     renderLeftElement?: (rowState: {backgroundColor: ColorValue | undefined}) => React.ReactNode;
 
-    /** Drawn after the label, at the row's end */
-    rightElement?: React.ReactNode;
+    /** Drawn after the label, at the row's end, such as a badge */
+    children?: React.ReactNode;
 
     isSelected: boolean;
 
     /** Role of the row, a tab unless it does something else, like opening a popover */
     role?: Role;
 
-    /** Whether the popover the row opens is showing. Leave it out for a row that does not open one. */
+    /**
+     * Whether the popover the row opens is showing, or for a tab, whether its subnav is listed under it. Leave it out for a row that
+     * has neither, so screen readers do not announce it as collapsed.
+     */
     isExpanded?: boolean;
 
     /** Whether the row keeps only its icon, so the bar can narrow to an icon rail */
@@ -59,7 +62,7 @@ type FlatNavItemProps = {
 
     sentryLabel: SentryLabel;
 
-    onPress: () => void;
+    onPress: () => void | Promise<void>;
 
     /** Route of the destination, so the row can be opened in a new browser tab */
     linkRoute?: Route;
@@ -77,7 +80,7 @@ function FlatNavItem({
     label,
     icon,
     renderLeftElement,
-    rightElement,
+    children,
     isSelected,
     role = CONST.ROLE.TAB,
     isExpanded,
@@ -105,6 +108,10 @@ function FlatNavItem({
     // The label stays mounted and fades, rather than disappearing the moment the bar starts narrowing.
     const collapseFadeStyle = getCollapseFadeStyle(isCollapsed);
 
+    // A tab expands into its subnav in place and stays a tab, so it keeps its selected state and opens no popup. Any other row
+    // that expands opens a popover.
+    const isPopoverTrigger = role !== CONST.ROLE.TAB && isExpanded !== undefined;
+
     return (
         <PressableWithFeedback
             ref={ref}
@@ -112,8 +119,8 @@ function FlatNavItem({
             linkRoute={linkRoute}
             role={role}
             accessibilityLabel={accessibilityLabel ?? label}
-            accessibilityHasPopup={isExpanded === undefined ? undefined : 'dialog'}
-            accessibilityState={isExpanded === undefined ? {selected: isSelected} : {expanded: isExpanded}}
+            accessibilityHasPopup={isPopoverTrigger ? 'dialog' : undefined}
+            accessibilityState={isPopoverTrigger ? {expanded: isExpanded} : {selected: isSelected, expanded: isExpanded}}
             sentryLabel={sentryLabel}
             onHoverIn={onHoverIn}
             onHoverOut={onHoverOut}
@@ -154,7 +161,7 @@ function FlatNavItem({
                                 {label}
                             </Text>
                         </Animated.View>
-                        {rightElement}
+                        {children}
                     </>
                 );
             }}
@@ -163,3 +170,4 @@ function FlatNavItem({
 }
 
 export default FlatNavItem;
+export type {FlatNavItemProps};
