@@ -5,7 +5,11 @@ import type {NativeBottomTabIcon, NativeBottomTabNavigationOptions} from '@react
 import type {SkCanvas, SkParagraph, SkPath} from 'react-native-skia';
 
 import {PixelRatio} from 'react-native';
-import {BlendMode, FillType, FontWeight, ImageFormat, PaintStyle, Skia, StrokeJoin, TextAlign} from 'react-native-skia';
+// The package root also loads Skia's renderer, views and animation code, which the icons don't use, so its native
+// setup, the Skia object and the enums below come from their own files instead.
+import 'react-native-skia/lib/module/skia/NativeSetup';
+import {Skia} from 'react-native-skia/lib/module/skia/Skia';
+import {BlendMode, FillType, FontWeight, ImageFormat, PaintStyle, StrokeJoin, TextAlign} from 'react-native-skia/lib/module/skia/types';
 
 import type {NativeTabGlyph, NativeTabGlyphName} from './NATIVE_TAB_GLYPHS';
 

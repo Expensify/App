@@ -361,7 +361,12 @@ jest.mock('react-native-skia', () => ({
     listFontFamilies: jest.fn(() => []),
 }));
 
-// The native tab bar icons are drawn with Skia's imperative API, which the mock above leaves out, so the tabs get no icons.
+// The tab bar icons import Skia's own files rather than the package root (see tabIconRasterizer), and Jest has no
+// native Skia module to install.
+jest.mock('react-native-skia/lib/module/skia/NativeSetup', () => ({}));
+jest.mock('react-native-skia/lib/module/skia/Skia', () => ({Skia: {}}));
+
+// The native tab bar icons are drawn with Skia's imperative API, which the mocks above leave out, so the tabs get no icons.
 jest.mock('@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer', () => jest.fn(() => undefined));
 
 jest.mock('@sbaiahmed1/react-native-biometrics', () => ({
