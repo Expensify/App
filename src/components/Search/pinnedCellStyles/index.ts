@@ -24,12 +24,18 @@ function getPinnedGroupEdgeStyle(edgeInset: number): ViewStyle {
 }
 
 /**
- * Sticks the error line after the row padding and ends it at the group's edge.
+ * Sticks the error line after the row padding and ends it at the group's edge. It keeps the group's trailing gap inside, so a cut
+ * line's ellipsis stays as far from the border as the last pinned column's content does.
  *
  * @param rowPaddingHorizontal Row padding, included in the group width.
  */
 function getPinnedLineStyle(rowPaddingHorizontal: number): ViewStyle {
-    return toViewStyle({position: 'sticky', left: rowPaddingHorizontal, width: `calc(var(${PINNED_LINE_WIDTH_VARIABLE}) - ${rowPaddingHorizontal}px)`});
+    return toViewStyle({
+        position: 'sticky',
+        left: rowPaddingHorizontal,
+        width: `calc(var(${PINNED_LINE_WIDTH_VARIABLE}) - ${rowPaddingHorizontal}px)`,
+        paddingRight: PINNED_GROUP_TRAILING_INSET,
+    });
 }
 
 /**

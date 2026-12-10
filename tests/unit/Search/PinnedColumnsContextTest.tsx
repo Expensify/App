@@ -111,8 +111,14 @@ describe('pinned columns', () => {
         // When a row asks for its error line style
         const lineStyle = renderWithLeftPins([DATE], () => usePinnedLineStyle(ROW_PADDING));
 
-        // Then the line starts after the padding and ends at the group's border
-        expect(lineStyle).toMatchObject({position: 'sticky', left: ROW_PADDING, width: `calc(var(${PINNED_LINE_WIDTH_VARIABLE}) - ${ROW_PADDING}px)`, borderRightWidth: 1});
+        // Then the line starts after the padding and ends at the group's border, keeping the group's trailing gap before it so a cut line's ellipsis doesn't touch the border
+        expect(lineStyle).toMatchObject({
+            position: 'sticky',
+            left: ROW_PADDING,
+            width: `calc(var(${PINNED_LINE_WIDTH_VARIABLE}) - ${ROW_PADDING}px)`,
+            paddingRight: PINNED_GROUP_TRAILING_INSET,
+            borderRightWidth: 1,
+        });
     });
 
     it("keeps the error line's border visible on a selected row", () => {
