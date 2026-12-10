@@ -1290,14 +1290,9 @@ function getCorrectStepForPlaidSelectedBank(selectedBank: BankName) {
     return CONST.COMPANY_CARDS.STEP.BANK_CONNECTION;
 }
 
-function getCombinedCardFeedKeys(cardFeeds: CombinedCardFeeds): CompanyCardFeedWithDomainID[] {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the keys also hold Plaid feeds (plaid.ins_123#1) and, when it has assigned cards, the Expensify Card feed, which this type omits; typing them truthfully reaches 103 uses in 35 files
-    return Object.keys(cardFeeds) as CompanyCardFeedWithDomainID[];
-}
-
 function getSelectedFeed(lastSelectedFeed: OnyxEntry<CompanyCardFeedWithDomainID>, cardFeeds: OnyxEntry<CombinedCardFeeds>): CompanyCardFeedWithDomainID | undefined {
     const availableFeeds = getCompanyFeeds(cardFeeds, true);
-    const defaultFeed = getCombinedCardFeedKeys(availableFeeds).at(0);
+    const defaultFeed = Object.keys(availableFeeds).at(0) as CompanyCardFeedWithDomainID | undefined;
     const isValidLastFeed = !!lastSelectedFeed && lastSelectedFeed.includes(CONST.COMPANY_CARD.FEED_KEY_SEPARATOR) && availableFeeds[lastSelectedFeed];
 
     return isValidLastFeed ? lastSelectedFeed : defaultFeed;
@@ -1340,7 +1335,7 @@ function splitCardFeedWithDomainID(feedName: CardFeedWithNumber | CardFeedWithDo
         return;
     }
 
-    return {feedName: toCompanyCardFeedWithNumber(feedNamePart), domainID};
+    return {feedName: feedNamePart as CompanyCardFeedWithNumber, domainID};
 }
 
 function isSelectedFeedExpired(cardFeed: CombinedCardFeed | undefined): boolean {
@@ -1615,7 +1610,7 @@ function getCardAssignmentStartDate(isEditing: boolean | undefined, existingStar
 
 function checkIfNewFeedConnected(prevFeedsData: CombinedCardFeeds, currentFeedsData: CombinedCardFeeds, plaidBank?: string) {
     const prevFeeds = Object.keys(prevFeedsData);
-    const currentFeeds = getCombinedCardFeedKeys(currentFeedsData);
+    const currentFeeds = Object.keys(currentFeedsData) as CompanyCardFeedWithDomainID[];
     const newFeed = currentFeeds.find((feed) => !prevFeeds.includes(feed));
 
     const plaidBankFound = plaidBank
@@ -2318,14 +2313,13 @@ function getCardFeedWithoutDomainID(feedWithDomainID: string): string {
     return feed;
 }
 
-function toCompanyCardFeedWithNumber(feedName: string): CompanyCardFeedWithNumber {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- feed names split from feed keys also include '' for no feed, the Expensify Card feed and Plaid feeds (plaid.ins_123), which this type omits; typing them truthfully reaches 19 getCompanyCardFeed callers in 19 files
-    return feedName as CompanyCardFeedWithNumber;
-}
-
 /** Extract feed from feed with domainID */
 function getCompanyCardFeed(feedWithDomainID: CardFeedWithNumber | CardFeedWithDomainID | undefined): CompanyCardFeedWithNumber {
-    return toCompanyCardFeedWithNumber(feedWithDomainID ? getCardFeedWithoutDomainID(feedWithDomainID) : '');
+    if (!feedWithDomainID) {
+        return '' as CompanyCardFeedWithNumber;
+    }
+
+    return getCardFeedWithoutDomainID(feedWithDomainID) as CompanyCardFeedWithNumber;
 }
 
 /**
