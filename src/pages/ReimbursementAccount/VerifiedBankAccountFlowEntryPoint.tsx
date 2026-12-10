@@ -15,6 +15,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import useResetBankAccountModal from '@hooks/useResetBankAccountModal';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -100,6 +101,7 @@ function VerifiedBankAccountFlowEntryPoint({
     const theme = useTheme();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const {isBetaEnabled} = usePermissions();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Bank', 'Connect', 'Lightbulb', 'Lock', 'RotateLeft']);
 
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
@@ -120,12 +122,13 @@ function VerifiedBankAccountFlowEntryPoint({
     const isComingFromWorkflowsPayments = !!policyID && backTo === ROUTES.WORKSPACE_WORKFLOWS.getRoute(policyID);
     const shouldShowChangeBankAccount = shouldShowContinueSetupButton === true && isComingFromWorkflowsPayments;
     const [policyCurrency] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: policyOutputCurrencySelector});
-    const handleChangeBankAccount = useChangeBankAccount(policyID, policyCurrency, reimbursementAccount?.achData?.bankAccountID);
+    const bankAccountCurrency = isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY) ? policyCurrency : reimbursementAccount?.achData?.currency;
+    const handleChangeBankAccount = useChangeBankAccount(policyID, bankAccountCurrency, reimbursementAccount?.achData?.bankAccountID);
 
     const removeExistingBankAccountDetails = () => {
         // In a "change bank account" flow, start a completely fresh setup so the new account's steps aren't prefilled.
-        if (isChangingBankAccount && policyCurrency) {
-            prepareNewBankAccountSetup(policyCurrency, reimbursementAccount);
+        if (isChangingBankAccount && bankAccountCurrency) {
+            prepareNewBankAccountSetup(bankAccountCurrency, reimbursementAccount);
             return;
         }
         const bankAccountData: Partial<ReimbursementAccountForm> = {

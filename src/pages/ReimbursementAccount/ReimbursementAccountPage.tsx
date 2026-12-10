@@ -184,7 +184,7 @@ function ReimbursementAccountPage({route, policy, isLoadingPolicy}: Reimbursemen
     };
     const currentStep = getInitialCurrentStep();
     const [isNonUSDSetup, setIsNonUSDSetup] = useState(policy ? isNonUSDWorkspace : achData?.currency !== CONST.CURRENCY.USD || reimbursementAccountDraft?.currency !== CONST.CURRENCY.USD);
-    const isExistingAccountNonUSD = isNonUSDBankAccountData(achData, isNonUSDSetup);
+    const isExistingAccountNonUSD = isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY) ? isNonUSDBankAccountData(achData, isNonUSDSetup) : isNonUSDSetup;
     const isConnectedVerifiedBankAccountData = isExistingAccountNonUSD ? achData?.state === CONST.BANK_ACCOUNT.STATE.OPEN : achData?.currentStep === CONST.BANK_ACCOUNT.STEP.ENABLE;
 
     useEffect(() => {

@@ -2,11 +2,14 @@ import {render} from '@testing-library/react-native';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
+import usePermissions from '@hooks/usePermissions';
 import useResetBankAccountModal from '@hooks/useResetBankAccountModal';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import VerifiedBankAccountFlowEntryPoint from '@pages/ReimbursementAccount/VerifiedBankAccountFlowEntryPoint';
+
+import type {ThemeStyles} from '@styles/index';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -29,7 +32,7 @@ const mockUseOnyx = jest.fn<unknown[], [string]>();
 jest.mock('@components/HeaderWithBackButton', () => ({__esModule: true, default: () => null}));
 jest.mock('@components/Icon', () => ({__esModule: true, default: () => null}));
 jest.mock('@components/LottieAnimations', () => ({__esModule: true, default: {}}));
-jest.mock('@components/MenuItem/presets/MenuItemNavigation', () => ({__esModule: true, default: (props: unknown) => mockMenuItemNavigation(props)}));
+jest.mock('@components/MenuItem/presets/MenuItemNavigation', () => ({__esModule: true, default: (props: {title: string; onPress?: () => void}) => mockMenuItemNavigation(props)}));
 jest.mock('@components/OfflineWithFeedback', () => ({__esModule: true, default: () => null}));
 jest.mock('@components/Pressable/PressableWithoutFeedback', () => ({__esModule: true, default: () => null}));
 jest.mock('@components/ScreenWrapper', () => ({__esModule: true, default: ({children}: {children: ReactNode}) => children}));
@@ -40,6 +43,7 @@ jest.mock('@components/TextLink', () => ({__esModule: true, default: () => null}
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@hooks/useLocalize', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@hooks/useOnyx', () => ({__esModule: true, default: (key: string) => mockUseOnyx(key)}));
+jest.mock('@hooks/usePermissions', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@hooks/useResetBankAccountModal', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@hooks/useTheme', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@hooks/useThemeStyles', () => ({__esModule: true, default: jest.fn()}));
@@ -62,9 +66,9 @@ describe('VerifiedBankAccountFlowEntryPoint', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         jest.mocked(useCurrentUserPersonalDetails).mockReturnValue(createMock<ReturnType<typeof useCurrentUserPersonalDetails>>({login: 'admin@example.com'}));
-        jest.mocked(useLocalize).mockReturnValue(createMock<ReturnType<typeof useLocalize>>({translate: (key) => key}));
+        jest.mocked(useLocalize).mockReturnValue(createMock<ReturnType<typeof useLocalize>>({translate: (path: string) => path}));
         jest.mocked(useTheme).mockReturnValue(createMock<ReturnType<typeof useTheme>>({fallbackIconColor: 'white', icon: 'black'}));
-        jest.mocked(useThemeStyles).mockReturnValue(new Proxy({}, {get: () => ({})}));
+        jest.mocked(useThemeStyles).mockReturnValue(createMock<ThemeStyles>(new Proxy({}, {get: () => ({})})));
         jest.mocked(useResetBankAccountModal).mockReturnValue(undefined);
         mockMenuItems.length = 0;
         mockUseOnyx.mockImplementation((key: string) => {
@@ -78,8 +82,7 @@ describe('VerifiedBankAccountFlowEntryPoint', () => {
         });
     });
 
-    it('starts replacement setup with the workspace currency when the linked account uses another currency', () => {
-        // Given a GBP workspace linked to an EUR account
+    function renderChangingBankAccount() {
         render(
             <VerifiedBankAccountFlowEntryPoint
                 reimbursementAccount={createMock<ReimbursementAccount>({achData: {currency: CONST.CURRENCY.EUR}})}
@@ -90,12 +93,34 @@ describe('VerifiedBankAccountFlowEntryPoint', () => {
                 isChangingBankAccount
             />,
         );
+        mockMenuItems.find((props) => props.title === 'bankAccount.connectManually')?.onPress?.();
+    }
+
+    function mockBeta(isEnabled: boolean) {
+        jest.mocked(usePermissions).mockReturnValue(
+            createMock<ReturnType<typeof usePermissions>>({isBetaEnabled: (beta) => isEnabled && beta === CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY}),
+        );
+    }
+
+    it('starts replacement setup with the workspace currency when the beta is on', () => {
+        // Given a GBP workspace linked to an EUR account and the beta on
+        mockBeta(true);
 
         // When the admin starts a manual replacement setup
-        const manualOption = mockMenuItems.find((props) => props.title === 'bankAccount.connectManually');
-        manualOption?.onPress?.();
+        renderChangingBankAccount();
 
         // Then the setup draft uses the workspace currency
         expect(mockPrepareNewBankAccountSetup).toHaveBeenCalledWith(CONST.CURRENCY.GBP, expect.anything());
+    });
+
+    it('starts replacement setup with the account currency when the beta is off', () => {
+        // Given a GBP workspace linked to an EUR account and the beta off
+        mockBeta(false);
+
+        // When the admin starts a manual replacement setup
+        renderChangingBankAccount();
+
+        // Then the setup draft keeps the account currency, as on main
+        expect(mockPrepareNewBankAccountSetup).toHaveBeenCalledWith(CONST.CURRENCY.EUR, expect.anything());
     });
 });

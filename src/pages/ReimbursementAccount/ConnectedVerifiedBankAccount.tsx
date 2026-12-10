@@ -16,6 +16,7 @@ import useChangeBankAccount from '@hooks/useChangeBankAccount';
 import {useMemoizedLazyAsset, useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import useResetBankAccountModal from '@hooks/useResetBankAccountModal';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -52,6 +53,7 @@ function ConnectedVerifiedBankAccount({reimbursementAccount, onBackButtonPress, 
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
+    const {isBetaEnabled} = usePermissions();
 
     const {icon, iconSize, iconStyles} = getBankIcon({bankName: reimbursementAccount?.achData?.bankName, styles});
 
@@ -67,7 +69,11 @@ function ConnectedVerifiedBankAccount({reimbursementAccount, onBackButtonPress, 
     const currency = reimbursementAccount?.achData?.currency;
     const shouldShowChangeBankAccount = !!policyID && !!currency;
     const [policyCurrency] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: policyOutputCurrencySelector});
-    const handleChangeBankAccount = useChangeBankAccount(policyID, policyCurrency, reimbursementAccount?.achData?.bankAccountID);
+    const handleChangeBankAccount = useChangeBankAccount(
+        policyID,
+        isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY) ? policyCurrency : currency,
+        reimbursementAccount?.achData?.bankAccountID,
+    );
 
     useResetBankAccountModal({
         reimbursementAccount,

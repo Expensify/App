@@ -5,6 +5,7 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import useChangeBankAccount from '@hooks/useChangeBankAccount';
+import usePermissions from '@hooks/usePermissions';
 
 import ConnectedVerifiedBankAccount from '@pages/ReimbursementAccount/ConnectedVerifiedBankAccount';
 
@@ -41,6 +42,8 @@ jest.mock('@hooks/useResetBankAccountModal', () => ({
     default: jest.fn(),
 }));
 
+jest.mock('@hooks/usePermissions', () => ({__esModule: true, default: jest.fn()}));
+
 jest.mock('@hooks/useChangeBankAccount', () => ({
     __esModule: true,
     default: jest.fn(() => jest.fn()),
@@ -59,15 +62,15 @@ describe('ConnectedVerifiedBankAccount', () => {
         jest.mocked(useChangeBankAccount).mockClear();
     });
 
-    it('passes the workspace currency, not the linked account currency, to the change bank account hook', async () => {
-        // Given a NOK workspace linked to an EUR account
+    async function renderWithBeta(isEnabled: boolean) {
+        jest.mocked(usePermissions).mockReturnValue(
+            createMock<ReturnType<typeof usePermissions>>({isBetaEnabled: (beta) => isEnabled && beta === CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY}),
+        );
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, createMock<Policy>({id: POLICY_ID, outputCurrency: 'NOK'}));
         const reimbursementAccount = createMock<ReimbursementAccount>({
             achData: {policyID: POLICY_ID, currency: CONST.CURRENCY.EUR, bankAccountID: BANK_ACCOUNT_ID, state: CONST.BANK_ACCOUNT.STATE.OPEN},
         });
         await waitForBatchedUpdatesWithAct();
-
-        // When the connected account view renders
         render(
             <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
                 <ConnectedVerifiedBankAccount
@@ -78,8 +81,23 @@ describe('ConnectedVerifiedBankAccount', () => {
             </ComposeProviders>,
         );
         await waitForBatchedUpdatesWithAct();
+    }
+
+    it('passes the workspace currency, not the linked account currency, to the change bank account hook when the beta is on', async () => {
+        // Given a NOK workspace linked to an EUR account and the beta on
+        // When the connected account view renders
+        await renderWithBeta(true);
 
         // Then the hook filters replacement accounts by the workspace currency, as the picker does
         expect(useChangeBankAccount).toHaveBeenLastCalledWith(POLICY_ID, 'NOK', BANK_ACCOUNT_ID);
+    });
+
+    it('passes the linked account currency to the change bank account hook when the beta is off', async () => {
+        // Given a NOK workspace linked to an EUR account and the beta off
+        // When the connected account view renders
+        await renderWithBeta(false);
+
+        // Then the hook receives the account currency, as on main
+        expect(useChangeBankAccount).toHaveBeenLastCalledWith(POLICY_ID, CONST.CURRENCY.EUR, BANK_ACCOUNT_ID);
     });
 });
