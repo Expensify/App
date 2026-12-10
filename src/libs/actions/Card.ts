@@ -11,6 +11,7 @@ import type {
     FreezeCardParams,
     OpenCardDetailsPageParams,
     OpenIssueNewCardShippingAddressStepParams,
+    QueueExpensifyCardForBillingParams,
     QueueExpensifyCardPartialSettlementParams,
     ReportVirtualExpensifyCardFraudParams,
     RequestReplacementExpensifyCardParams,
@@ -1824,16 +1825,10 @@ function updateSelectedExpensifyCardFeed(feed: number, policyID: string | undefi
     ]);
 }
 
-/** Queues the full balance, or the previewed partial settlement when one is given, for the next billing run. */
-function queueExpensifyCardForBilling(
-    domainAccountID: number,
-    feedCountry?: CardProgramKey,
-    partialSettlement?: Pick<QueueExpensifyCardPartialSettlementParams, 'amount' | 'roundedAmount'>,
-) {
+/** Shows the settlement as queued right away, and brings the Settle balance button back with an error if the backend refuses it */
+function buildQueuedSettlementOnyxData(domainAccountID: number, queuedValue: ExpensifyCardManualBilling) {
     const manualBillingKey = `${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_MANUAL_BILLING}${domainAccountID}` as const;
     const cardSettingsKey = `${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${domainAccountID}` as const;
-
-    const queuedValue: ExpensifyCardManualBilling = partialSettlement ? {type: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL, amount: partialSettlement.roundedAmount} : 'true';
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_MANUAL_BILLING | typeof ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS>> = [
         {
@@ -1861,10 +1856,33 @@ function queueExpensifyCardForBilling(
         },
     ];
 
-    const command = partialSettlement ? WRITE_COMMANDS.QUEUE_EXPENSIFY_CARD_PARTIAL_SETTLEMENT : WRITE_COMMANDS.QUEUE_EXPENSIFY_CARD_FOR_BILLING;
-    const parameters = {feedCountry, domainAccountID, ...partialSettlement};
+    return {optimisticData, failureData};
+}
 
-    API.write(command, parameters, {optimisticData, failureData});
+function queueExpensifyCardForBilling(domainAccountID: number, feedCountry?: CardProgramKey) {
+    const parameters: QueueExpensifyCardForBillingParams = {
+        feedCountry,
+        domainAccountID,
+    };
+
+    API.write(WRITE_COMMANDS.QUEUE_EXPENSIFY_CARD_FOR_BILLING, parameters, buildQueuedSettlementOnyxData(domainAccountID, 'true'));
+}
+
+/** Queues the previewed partial settlement for the next billing run */
+function queueExpensifyCardPartialSettlement(
+    domainAccountID: number,
+    feedCountry: CardProgramKey | undefined,
+    partialSettlement: Pick<QueueExpensifyCardPartialSettlementParams, 'amount' | 'roundedAmount'>,
+) {
+    const parameters: QueueExpensifyCardPartialSettlementParams = {
+        feedCountry,
+        domainAccountID,
+        amount: partialSettlement.amount,
+        roundedAmount: partialSettlement.roundedAmount,
+    };
+
+    const queuedValue: ExpensifyCardManualBilling = {type: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL, amount: partialSettlement.roundedAmount};
+    API.write(WRITE_COMMANDS.QUEUE_EXPENSIFY_CARD_PARTIAL_SETTLEMENT, parameters, buildQueuedSettlementOnyxData(domainAccountID, queuedValue));
 }
 
 function setExpensifyCardSettlementPreviewForFullBalance(domainAccountID: number, feedCountry: CardProgramKey | undefined) {
@@ -2248,6 +2266,7 @@ export {
     deletePersonalCard,
     getCardDefaultName,
     queueExpensifyCardForBilling,
+    queueExpensifyCardPartialSettlement,
     setExpensifyCardSettlementPreviewForFullBalance,
     clearExpensifyCardSettlementPreview,
     previewExpensifyCardPartialSettlement,

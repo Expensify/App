@@ -12,7 +12,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {clearExpensifyCardSettlementPreview, queueExpensifyCardForBilling} from '@libs/actions/Card';
+import {clearExpensifyCardSettlementPreview, queueExpensifyCardForBilling, queueExpensifyCardPartialSettlement} from '@libs/actions/Card';
 import {getCardProgramKey} from '@libs/CardUtils';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 
@@ -69,7 +69,11 @@ function WorkspaceSettleBalanceConfirmationPage({route}: WorkspaceSettleBalanceC
     }, [hasPreview, isFocused, amountPageRoute]);
 
     const settleBalance = () => {
-        queueExpensifyCardForBilling(defaultFundID, programKey, isPartial ? {amount: requestedAmount, roundedAmount} : undefined);
+        if (isPartial) {
+            queueExpensifyCardPartialSettlement(defaultFundID, programKey, {amount: requestedAmount, roundedAmount});
+        } else {
+            queueExpensifyCardForBilling(defaultFundID, programKey);
+        }
         Navigation.dismissModal();
         clearExpensifyCardSettlementPreview();
     };

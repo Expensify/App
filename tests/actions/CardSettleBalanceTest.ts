@@ -1,6 +1,6 @@
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
-import {previewExpensifyCardPartialSettlement, queueExpensifyCardForBilling} from '@src/libs/actions/Card';
+import {previewExpensifyCardPartialSettlement, queueExpensifyCardForBilling, queueExpensifyCardPartialSettlement} from '@src/libs/actions/Card';
 import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
 import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@src/libs/API/types';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -31,11 +31,11 @@ describe('actions/Card', () => {
         return Onyx.clear().then(waitForBatchedUpdates);
     });
 
-    describe('queueExpensifyCardForBilling', () => {
+    describe('queueExpensifyCardPartialSettlement', () => {
         it('sends both amounts of a partial settlement and shows it as queued right away', async () => {
             // Given a workspace where the admin previewed 350 and was shown 400 as the rounded amount
             // When the partial settlement is confirmed
-            queueExpensifyCardForBilling(domainAccountID, CONST.COUNTRY.US, {amount: 350, roundedAmount: 400});
+            queueExpensifyCardPartialSettlement(domainAccountID, CONST.COUNTRY.US, {amount: 350, roundedAmount: 400});
             await waitForBatchedUpdates();
 
             // Then the label switches to the queued partial amount before the request lands, which hides the button
@@ -54,6 +54,24 @@ describe('actions/Card', () => {
             TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.QUEUE_EXPENSIFY_CARD_FOR_BILLING, 0);
         });
 
+        it('brings the button back and shows an error when the backend refuses the settlement', async () => {
+            // Given a backend that rejects the request, for example because the transactions changed since the preview
+            mockFetch.fail?.();
+
+            // When a partial settlement is confirmed
+            queueExpensifyCardPartialSettlement(domainAccountID, CONST.COUNTRY.US, {amount: 350, roundedAmount: 400});
+            await waitForBatchedUpdates();
+            await mockFetch.resume?.();
+            await waitForBatchedUpdates();
+
+            // Then nothing is shown as queued anymore and the card settings carry the error the label displays
+            await expect(getOnyxValue(manualBillingKey)).resolves.toBeFalsy();
+            const cardSettings = await getOnyxValue(cardSettingsKey);
+            expect(Object.values(cardSettings?.errorFields?.settleBalance ?? {}).at(0)).toBe('We couldn’t queue the settlement. Please try again.');
+        });
+    });
+
+    describe('queueExpensifyCardForBilling', () => {
         it('shows a full settlement as queued and sends it without amounts', async () => {
             // Given an admin settling the full balance
             // When it is confirmed
@@ -69,22 +87,6 @@ describe('actions/Card', () => {
             // Then it goes through the full settlement command, which settles everything outstanding
             TestHelper.expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.QUEUE_EXPENSIFY_CARD_FOR_BILLING, 0, {feedCountry: CONST.COUNTRY.US, domainAccountID});
             TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.QUEUE_EXPENSIFY_CARD_PARTIAL_SETTLEMENT, 0);
-        });
-
-        it('brings the button back and shows an error when the backend refuses the settlement', async () => {
-            // Given a backend that rejects the request, for example because the transactions changed since the preview
-            mockFetch.fail?.();
-
-            // When a partial settlement is confirmed
-            queueExpensifyCardForBilling(domainAccountID, CONST.COUNTRY.US, {amount: 350, roundedAmount: 400});
-            await waitForBatchedUpdates();
-            await mockFetch.resume?.();
-            await waitForBatchedUpdates();
-
-            // Then nothing is shown as queued anymore and the card settings carry the error the label displays
-            await expect(getOnyxValue(manualBillingKey)).resolves.toBeFalsy();
-            const cardSettings = await getOnyxValue(cardSettingsKey);
-            expect(Object.values(cardSettings?.errorFields?.settleBalance ?? {}).at(0)).toBe('We couldn’t queue the settlement. Please try again.');
         });
     });
 
