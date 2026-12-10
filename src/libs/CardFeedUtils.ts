@@ -510,10 +510,7 @@ function getVisibleCompanyCardFeedsForSelector(
  * @param cardFeedsByPolicy - Card feeds per policy from getCardFeedsForDisplayPerPolicy
  * @returns The matching CardFeedForDisplay or undefined
  */
-function getFeedInfo(
-    feedId: string,
-    cardFeedsByPolicy?: Record<string, Array<CardFeedForDisplay<CompanyCardFeedWithNumber>>>,
-): CardFeedForDisplay<CompanyCardFeedWithNumber> | undefined {
+function getFeedInfo(feedId: string, cardFeedsByPolicy?: Record<string, Array<CardFeedForDisplay<CompanyCardFeedWithNumber>>>): CardFeedForDisplay<CompanyCardFeedWithNumber> | undefined {
     if (!feedId || !cardFeedsByPolicy) {
         return undefined;
     }
