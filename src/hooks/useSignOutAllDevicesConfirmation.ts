@@ -4,8 +4,6 @@
  */
 import CONST from '@src/CONST';
 
-import {useRef} from 'react';
-
 import useConfirmModal from './useConfirmModal';
 import useLocalize from './useLocalize';
 import useNetwork from './useNetwork';
@@ -21,42 +19,40 @@ type SignOutAllDevicesConfirmationOptions = {
     signOut: () => Promise<boolean>;
 };
 
+// The modal system updates an open modal with the same ID instead of stacking another, so a fast double press can't
+// open two confirmations for the same destructive action. This works on web too, where useSingleExecution doesn't guard.
+const SIGN_OUT_ALL_DEVICES_MODAL_ID = 'sign-out-all-devices';
+
 function useSignOutAllDevicesConfirmation() {
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const {showConfirmModal} = useConfirmModal();
 
-    // A fast double press would otherwise stack two confirmations for the same destructive action.
-    const isConfirmationOpenRef = useRef(false);
-
     const confirmSignOutAllDevices = ({prompt, errorMessage, signOut}: SignOutAllDevicesConfirmationOptions) => {
-        if (isConfirmationOpenRef.current) {
+        if (isOffline) {
+            showConfirmModal({
+                id: SIGN_OUT_ALL_DEVICES_MODAL_ID,
+                title: translate('common.youAppearToBeOffline'),
+                prompt: translate('common.offlinePrompt'),
+                confirmText: translate('common.buttonConfirm'),
+                shouldShowCancelButton: false,
+            });
             return;
         }
-        isConfirmationOpenRef.current = true;
-        const confirmation = isOffline
-            ? showConfirmModal({
-                  title: translate('common.youAppearToBeOffline'),
-                  prompt: translate('common.offlinePrompt'),
-                  confirmText: translate('common.buttonConfirm'),
-                  shouldShowCancelButton: false,
-              })
-            : showConfirmModal({
-                  title: translate('deviceManagementPage.signOutAllDevices'),
-                  prompt,
-                  confirmText: translate('deviceManagementPage.signOutAllDevices'),
-                  cancelText: translate('common.cancel'),
-                  buttonVariant: CONST.BUTTON_VARIANT.DANGER,
-                  shouldDisableConfirmButtonWhenOffline: true,
-                  onConfirm: async () => {
-                      const didSignOut = await signOut();
-                      if (!didSignOut) {
-                          return errorMessage;
-                      }
-                  },
-              });
-        confirmation.finally(() => {
-            isConfirmationOpenRef.current = false;
+        showConfirmModal({
+            id: SIGN_OUT_ALL_DEVICES_MODAL_ID,
+            title: translate('deviceManagementPage.signOutAllDevices'),
+            prompt,
+            confirmText: translate('deviceManagementPage.signOutAllDevices'),
+            cancelText: translate('common.cancel'),
+            buttonVariant: CONST.BUTTON_VARIANT.DANGER,
+            shouldDisableConfirmButtonWhenOffline: true,
+            onConfirm: async () => {
+                const didSignOut = await signOut();
+                if (!didSignOut) {
+                    return errorMessage;
+                }
+            },
         });
     };
 

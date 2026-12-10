@@ -199,6 +199,28 @@ describe('Domain member sign out on all devices', () => {
         expect(mockAPI.makeRequestWithSideEffects).not.toHaveBeenCalled();
     });
 
+    it('opens one confirmation when the action is pressed twice in quick succession', async () => {
+        // Given an admin on a member's details
+        await setUpDomain();
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When they press the action twice before the confirmation renders
+        const action = screen.getByRole(CONST.ROLE.BUTTON, {name: SIGN_OUT_TEXT});
+        // eslint-disable-next-line testing-library/no-unnecessary-act -- Both presses must share a React batch so the second arrives before the first confirmation renders.
+        act(() => {
+            fireEvent.press(action, {nativeEvent: {}});
+            fireEvent.press(action, {nativeEvent: {}});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only one confirmation is stacked, so one cancel dismisses it
+        expect(screen.getAllByTestId('confirmation')).toHaveLength(1);
+        fireEvent.press(within(screen.getByTestId('confirmation')).getByRole(CONST.ROLE.BUTTON, {name: 'Cancel'}));
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.queryByTestId('confirmation')).not.toBeOnTheScreen();
+    });
+
     it('explains the effect on the member and cancels without submitting', async () => {
         // Given an admin on a member's details
         await setUpDomain();
