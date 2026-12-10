@@ -15746,6 +15746,28 @@ describe('SearchUIUtils', () => {
         });
     });
 
+    describe('Test getExportCurrencyColumn', () => {
+        it('returns the currency column of each amount column', () => {
+            // Given amount columns from expense, report, and group rows
+            // When getting the export currency column of each one
+            // Then each returns its currency column key and header
+            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT)).toEqual({key: 'currency', translationKey: 'common.currency'});
+            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.ORIGINAL_AMOUNT)).toEqual({key: 'originalCurrency', translationKey: 'search.filters.purchaseCurrency'});
+            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.CONVERTED_AMOUNT)).toEqual({key: 'convertedCurrency', translationKey: 'export.convertedCurrency'});
+            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.TOTAL)).toEqual({key: 'reportCurrency', translationKey: 'export.reportCurrency'});
+            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL)).toEqual({key: 'groupCurrency', translationKey: 'common.groupCurrency'});
+            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.GROUP_AMOUNT_DEBITED)).toEqual({key: 'groupDebitedCurrency', translationKey: 'export.debitedCurrency'});
+        });
+
+        it('returns undefined for columns that are not amounts', () => {
+            // Given columns that hold text or dates
+            // When asking for their currency column
+            // Then there is none, so the export adds no column after them
+            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.MERCHANT)).toBeUndefined();
+            expect(SearchUIUtils.getExportCurrencyColumn(CONST.SEARCH.TABLE_COLUMNS.GROUP_WITHDRAWN)).toBeUndefined();
+        });
+    });
+
     describe('createAndOpenSearchTransactionThread', () => {
         const threadReportID = 'thread-report-123';
         const threadReport = {reportID: threadReportID};
