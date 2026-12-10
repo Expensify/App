@@ -2986,6 +2986,7 @@ const SENTRY_LABEL = {
             SUGGESTED_AGENT_RULE: 'WorkspaceRules-SuggestedAgentRule',
             SUGGESTED_AGENT_RULE_CATEGORY: 'WorkspaceRules-SuggestedAgentRuleCategory',
             AGENT_RULE_DELETE: 'WorkspaceRules-AgentRuleDelete',
+            AGENT_RULE_APPLY_TO_EXISTING_SWITCH: 'WorkspaceRules-AgentRuleApplyToExistingSwitch',
             NEW_RULE_MENU_ITEM_RESTRICT_CARD_SPEND: 'WorkspaceRules-NewRuleMenuItem-RestrictCardSpend',
             NEW_RULE_MENU_ITEM_FLAG_FOR_REVIEW: 'WorkspaceRules-NewRuleMenuItem-FlagForReview',
             NEW_RULE_MENU_ITEM_REQUIRE_FIELDS: 'WorkspaceRules-NewRuleMenuItem-RequireFields',

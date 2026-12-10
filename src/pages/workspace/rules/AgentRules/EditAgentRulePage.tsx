@@ -34,8 +34,10 @@ import type {TextInputKeyPressEvent} from 'react-native';
 import React, {useRef} from 'react';
 import {View} from 'react-native';
 
+import ApplyToExistingExpensesSwitch from './ApplyToExistingExpensesSwitch';
 import useAgentPromptInputStyles from './useAgentPromptInputStyles';
 import useAgentRulePromptCheck from './useAgentRulePromptCheck';
+import useApplyToExistingExpenses from './useApplyToExistingExpenses';
 import useShouldUseExpandedRevampFormLayout from './useShouldUseExpandedRevampFormLayout';
 
 type EditAgentRulePageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.RULES_AGENT_EDIT>;
@@ -53,6 +55,7 @@ function EditAgentRulePage({
     const agentRule = policy?.rules?.agentRules?.[ruleID];
     const formRef = useRef<FormRef>(null);
     const describeRuleLabel = translate('workspace.rules.agentRules.describeRuleForConcierge');
+    const {canApplyToExistingExpenses, isSwitchOn, setIsSwitchOn, shouldApplyToExistingExpenses, openAdminsRoomIfApplying} = useApplyToExistingExpenses(policyID);
 
     const submitFormOnModEnter = (event: TextInputKeyPressEvent | KeyboardEvent) => {
         if (!('key' in event)) {
@@ -75,10 +78,12 @@ function EditAgentRulePage({
 
     const saveRule = (newPrompt: string): void => {
         const previousPrompt = agentRule?.prompt ?? '';
-        if (newPrompt !== previousPrompt) {
-            updatePolicyAgentRule(policyID, ruleID, newPrompt, previousPrompt, agentRule?.title);
+        // The admin can ask RuleBot again to apply a rule whose prompt is unchanged
+        if (newPrompt !== previousPrompt || shouldApplyToExistingExpenses) {
+            updatePolicyAgentRule(policyID, ruleID, newPrompt, previousPrompt, agentRule?.title, shouldApplyToExistingExpenses);
         }
         Navigation.goBack();
+        openAdminsRoomIfApplying();
     };
 
     const {refusal, isChecking, checkThenSavePrompt, trySuggestedPrompt, resetCheck} = useAgentRulePromptCheck({
@@ -168,6 +173,12 @@ function EditAgentRulePage({
                             />
                         </View>
                         {!!refusal && <ImpossibleRuleNotice refusal={refusal} />}
+                        {canApplyToExistingExpenses && (
+                            <ApplyToExistingExpensesSwitch
+                                isOn={isSwitchOn}
+                                onToggle={setIsSwitchOn}
+                            />
+                        )}
                         <Text style={[styles.textMicroSupporting, styles.textAlignCenter, styles.mt2]}>
                             {translate(isChecking ? 'workspace.rules.agentRules.checkingRule' : 'workspace.rules.agentRules.disclaimer')}
                         </Text>

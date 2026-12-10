@@ -25,6 +25,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/AddAgentRuleForm';
 
+import type {ReactNode} from 'react';
 import type {TextInputKeyPressEvent} from 'react-native';
 
 import React, {useRef} from 'react';
@@ -46,9 +47,12 @@ type AddAgentRuleWriteTabProps = {
 
     /** Called with the form values when the user saves the rule */
     onSave: (values: FormOnyxValues<AddAgentRuleFormID>) => void;
+
+    /** Options that save with the rule, shown below the prompt */
+    children?: ReactNode;
 };
 
-function AddAgentRuleWriteTab({policyID, checkedPrompt, isTabActive, onSave}: AddAgentRuleWriteTabProps) {
+function AddAgentRuleWriteTab({policyID, checkedPrompt, isTabActive, onSave, children}: AddAgentRuleWriteTabProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const formRef = useRef<FormRef>(null);
@@ -158,6 +162,7 @@ function AddAgentRuleWriteTab({policyID, checkedPrompt, isTabActive, onSave}: Ad
                         quote={standardRule.summary ? translate('workspace.rules.newRule.quotedText', standardRule.summary) : undefined}
                     />
                 )}
+                {children}
                 <Text style={[styles.textMicroSupporting, styles.textAlignCenter, styles.mt2]}>
                     {translate(isChecking ? 'workspace.rules.agentRules.checkingRule' : 'workspace.rules.agentRules.disclaimer')}
                 </Text>

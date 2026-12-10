@@ -167,6 +167,40 @@ describe('actions/PolicyRules', () => {
             expect(policy?.rules?.agentRules).toBeFalsy();
         });
 
+        it('asks RuleBot to apply the new rule to existing expenses with a comment ID from the client', async () => {
+            // Given an admin who turned on the option to apply a new agent rule to existing expenses
+            const fakePolicy = createRandomPolicy(0);
+            const agentRuleID = 'agentRuleApplyToExisting';
+            const prompt = 'Categorize every Uber expense as Travel';
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+
+            // When the rule saves
+            addPolicyAgentRule(fakePolicy.id, agentRuleID, prompt, undefined, true);
+            await waitForBatchedUpdates();
+
+            // Then the request asks the server to post the admin's request to RuleBot in #admins, with a comment ID
+            // that the queued request keeps, so that a retried request posts the comment only once
+            TestHelper.expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.ADD_POLICY_AGENT_RULE, 0, {policyID: fakePolicy.id, agentRuleID, prompt, applyToExistingData: true});
+            const body = TestHelper.getFetchMockCalls(WRITE_COMMANDS.ADD_POLICY_AGENT_RULE).at(0)?.[1]?.body;
+            expect(body instanceof FormData ? body.get('applyToExistingDataReportActionID') : undefined).toMatch(/^\d+$/);
+        });
+
+        it('does not ask RuleBot to apply the new rule when the admin leaves the option off', async () => {
+            // Given an admin who left the option to apply a new agent rule to existing expenses off
+            const fakePolicy = createRandomPolicy(0);
+            const agentRuleID = 'agentRuleNewExpensesOnly';
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+
+            // When the rule saves
+            addPolicyAgentRule(fakePolicy.id, agentRuleID, 'Categorize every Uber expense as Travel');
+            await waitForBatchedUpdates();
+
+            // Then the request leaves the existing expenses alone, so the rule only applies to new activity
+            const body = TestHelper.getFetchMockCalls(WRITE_COMMANDS.ADD_POLICY_AGENT_RULE).at(0)?.[1]?.body;
+            expect(body).toBeInstanceOf(FormData);
+            expect(body instanceof FormData && (body.has('applyToExistingData') || body.has('applyToExistingDataReportActionID'))).toBe(false);
+        });
+
         // Regression coverage for https://github.com/Expensify/App/issues/96588.
         //
         // A rule created while offline is sent once when the queue flushes. If the user hits "Clear cache and
@@ -332,6 +366,42 @@ describe('actions/PolicyRules', () => {
             expect(rule?.title).toBe(previousTitle);
             expect(rule?.pendingAction).toBeFalsy();
             expect(Object.keys(rule?.errors ?? {}).length).toBeGreaterThan(0);
+        });
+
+        it('keeps the title and asks RuleBot to apply the rule again when the prompt is unchanged', async () => {
+            // Given an agent rule whose title the server generated from its prompt
+            const fakePolicy = createRandomPolicy(0);
+            const agentRuleID = 'agentRule1';
+            const prompt = 'Categorize every Uber expense as Travel';
+            const seededRule: AgentRule = {
+                ruleID: agentRuleID,
+                prompt,
+                title: 'Uber is Travel',
+                created: '2026-06-08T00:00:00.000Z',
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, {
+                ...fakePolicy,
+                rules: {agentRules: {[agentRuleID]: seededRule}},
+            });
+
+            // When the admin saves the same prompt with the option to apply it to existing expenses
+            mockFetch?.pause?.();
+            updatePolicyAgentRule(fakePolicy.id, agentRuleID, prompt, prompt, seededRule.title, true);
+            await waitForBatchedUpdates();
+
+            // Then the title stays, because the server keeps the title of an unchanged prompt and sends no new one
+            let rule = (await getPolicy(fakePolicy.id))?.rules?.agentRules?.[agentRuleID];
+            expect(rule?.title).toBe(seededRule.title);
+            expect(rule?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+
+            // And the request still goes out, so that the server asks RuleBot to apply the rule again
+            TestHelper.expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.UPDATE_POLICY_AGENT_RULE, 0, {policyID: fakePolicy.id, agentRuleID, prompt, applyToExistingData: true});
+            rule = (await getPolicy(fakePolicy.id))?.rules?.agentRules?.[agentRuleID];
+            expect(rule?.title).toBe(seededRule.title);
+            expect(rule?.pendingAction).toBeFalsy();
         });
 
         it('is a no-op when required params are missing', async () => {
