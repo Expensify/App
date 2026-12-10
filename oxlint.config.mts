@@ -115,6 +115,14 @@ const restrictedHeaderImportPatterns = [
     {group: ['**/HeaderWithBackButton/**'], message: 'HeaderWithBackButton is being migrated to the composed Header. Please use `@components/Header` instead for new usages.'},
 ];
 
+// The nitro-utils entry creates Nitro hybrid objects when it loads, and those only exist on iOS and Android. The web
+// typecheck can't catch a runtime import of it from shared code, because react-native-nitro-modules declares the same types for every platform.
+const nitroUtilsRestrictedImportPath = {
+    name: '@expensify/nitro-utils',
+    message: 'Nitro modules only exist on iOS and Android. Import @expensify/nitro-utils from a .native, .ios or .android file. Type-only imports are still allowed.',
+    allowTypeImports: true,
+};
+
 // castToSentryLabel tells TypeScript a label is defined, so outside the few wrappers that need it, it would hide a missing
 // label. Those wrappers attach their own handlers or get the label from context, so TypeScript can't narrow it there.
 const CAST_TO_SENTRY_LABEL_FILES = [
@@ -506,8 +514,26 @@ export default await buildOxlintConfig({
             },
         },
         {
+            files: ['src/**/*.{ts,tsx}'],
+            excludeFiles: ['src/**/*.native.{ts,tsx}', 'src/**/*.ios.{ts,tsx}', 'src/**/*.android.{ts,tsx}'],
+            rules: {
+                'no-restricted-imports': [
+                    'error',
+                    {
+                        paths: [...restrictedImportPaths, nitroUtilsRestrictedImportPath],
+                        patterns: [...typescriptRestrictedImportPatterns, ...restrictedHeaderImportPatterns, ...castToSentryLabelImportPatterns],
+                    },
+                ],
+            },
+        },
+        {
             files: CAST_TO_SENTRY_LABEL_FILES,
-            rules: {'no-restricted-imports': ['error', {paths: restrictedImportPaths, patterns: [...typescriptRestrictedImportPatterns, ...restrictedHeaderImportPatterns]}]},
+            rules: {
+                'no-restricted-imports': [
+                    'error',
+                    {paths: [...restrictedImportPaths, nitroUtilsRestrictedImportPath], patterns: [...typescriptRestrictedImportPatterns, ...restrictedHeaderImportPatterns]},
+                ],
+            },
         },
         {files: ['src/**/*'], rules: {'max-lines': ['error', 4000]}},
         {
@@ -549,7 +575,7 @@ export default await buildOxlintConfig({
         // reportAttributes.ts computes report names, so the TypeScript-only bans do not apply.
         {
             files: ['src/libs/actions/OnyxDerived/configs/reportAttributes.ts'],
-            rules: {'no-restricted-imports': ['error', {paths: restrictedImportPaths, patterns: restrictedImportPatterns}]},
+            rules: {'no-restricted-imports': ['error', {paths: [...restrictedImportPaths, nitroUtilsRestrictedImportPath], patterns: restrictedImportPatterns}]},
         },
         {
             files: ['src/languages/**', 'src/CONST/index.ts', 'src/CONST/SENTRY_LABEL.ts', 'src/NAICS.ts'],
