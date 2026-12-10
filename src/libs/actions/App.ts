@@ -5,6 +5,7 @@ import clearWorkboxRecoveryCaches from '@libs/clearWorkboxRecoveryCaches';
 import {getLastFullReconnectTimeToRecord} from '@libs/FullReconnectUtils';
 import Log from '@libs/Log';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
+import {getIsOffline, subscribe as subscribeToNetworkState} from '@libs/NetworkState';
 import {rand64} from '@libs/NumberUtils';
 import {isPublicRoom, isValidReport} from '@libs/ReportUtils';
 import {sanitizeUrlForLogging} from '@libs/sanitizeLogParams';
@@ -32,7 +33,8 @@ import Onyx from 'react-native-onyx';
 
 import clearOnyxAndSeedFullReconnect from './clearOnyxAndSeedFullReconnect';
 import {setShouldForceOffline} from './Network';
-import {getAll, rollbackOngoingRequest, save} from './PersistedRequests';
+import {getAll, getAllIncludingOngoing, rollbackOngoingRequest, save} from './PersistedRequests';
+import {isWaitingForRequiredOpenApp} from './Welcome/AppDataSync';
 
 type PolicyParamsForOpenOrReconnect = {
     policyIDList: string[];
@@ -340,6 +342,7 @@ function getOnyxDataForOpenOrReconnect(
     allReportsWithDraftComments?: Record<string, string | undefined>,
     shouldClearAppLoading = false,
     appDataRefreshID = rand64(),
+    shouldShowAppLoading = isOpenApp,
 ): OnyxData<OnyxDataForOpenOrReconnectKeys> {
     let commandName: string;
     if (isOpenApp) {
@@ -376,7 +379,7 @@ function getOnyxDataForOpenOrReconnect(
         ],
     };
 
-    if (isOpenApp) {
+    if (shouldShowAppLoading) {
         result.optimisticData?.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.IS_LOADING_APP,
@@ -457,6 +460,7 @@ function getOnyxDataForOpenOrReconnect(
  * @param forceRun - Force run even when using imported state (used when exiting imported state mode)
  * @param shouldDedupeWithInFlight - Pass false when the response has to reflect state an in-flight OpenApp could not have seen.
  * @param appDataRefreshID - The refresh ID this request writes when it succeeds
+ * @param shouldShowAppLoading - Pass false when the cached data stays usable while OpenApp is in flight.
  */
 function openApp(
     shouldKeepPublicRooms = false,
@@ -464,6 +468,7 @@ function openApp(
     forceRun = false,
     shouldDedupeWithInFlight = true,
     appDataRefreshID = rand64(),
+    shouldShowAppLoading = true,
 ) {
     // Don't make API calls when using imported state to avoid infinite loading
     // The imported state already contains all the data, so we just need to mark the app as loaded
@@ -472,6 +477,8 @@ function openApp(
         Onyx.multiSet({
             [ONYXKEYS.IS_LOADING_APP]: false,
             [ONYXKEYS.HAS_LOADED_APP]: true,
+            // The imported state stands in for the OpenApp response, so onboarding can be decided from it
+            [ONYXKEYS.LAST_OPEN_APP_SUCCESS_ID]: rand64(),
             [ONYXKEYS.APP_DATA_REFRESH_ID]: appDataRefreshID,
         });
         return Promise.resolve();
@@ -490,11 +497,21 @@ function openApp(
 
     // Preservation adds successData an in-flight OpenApp knows nothing about, so this call cannot be dropped.
     const hasPreservationData = shouldKeepPublicRooms || !!allReportsWithDraftComments;
-    const openAppPromise = API.writeWithNoDuplicatesOpenAppConflictAction(
-        params,
-        getOnyxDataForOpenOrReconnect(true, undefined, shouldKeepPublicRooms, allReportsWithDraftComments, false, appDataRefreshID),
-        shouldDedupeWithInFlight && !hasPreservationData,
-    ).finally(() => {
+    const onyxData: OnyxData<OnyxDataForOpenOrReconnectKeys | typeof ONYXKEYS.LAST_OPEN_APP_SUCCESS_ID> = getOnyxDataForOpenOrReconnect(
+        true,
+        undefined,
+        shouldKeepPublicRooms,
+        allReportsWithDraftComments,
+        false,
+        appDataRefreshID,
+        shouldShowAppLoading,
+    );
+    // Onboarding waits for this when OpenApp tells it whether the user was invited. A rejected OpenApp must not count, so it's in successData.
+    // It's merged because Onyx applies the merges of one update in order, while a set would land before merged response data, and another
+    // tab could decide onboarding without it.
+    onyxData.successData?.push({onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.LAST_OPEN_APP_SUCCESS_ID, value: rand64()});
+    onyxData.shouldOfferRetryOnFailure = isWaitingForRequiredOpenApp();
+    const openAppPromise = API.writeWithNoDuplicatesOpenAppConflictAction(params, onyxData, shouldDedupeWithInFlight && !hasPreservationData).finally(() => {
         if (!bootsplashSpan) {
             return;
         }
@@ -513,6 +530,43 @@ function openApp(
 function openAppWithRefreshID() {
     const appDataRefreshID = rand64();
     return {appDataRefreshID, request: openApp(false, undefined, false, false, appDataRefreshID)};
+}
+
+/**
+ * Sends the OpenApp that onboarding waits for. It replaces a ReconnectApp, so it must not cover a loaded app's cached data with loading states either.
+ */
+function sendRequiredOpenApp(shouldKeepPublicRooms = false) {
+    openApp(shouldKeepPublicRooms, undefined, false, true, undefined, !hasLoadedApp);
+}
+
+let unsubscribeFromNetworkState: (() => void) | undefined;
+
+/**
+ * Sends the OpenApp that onboarding waits for, now or as soon as the app is online. It isn't queued while offline, because pages that
+ * watch the queue would show loading spinners over usable cached data until the network is back.
+ */
+function openAppOnceOnline() {
+    unsubscribeFromNetworkState?.();
+    unsubscribeFromNetworkState = undefined;
+
+    if (!getIsOffline()) {
+        sendRequiredOpenApp();
+        return;
+    }
+
+    // reconnectApp isn't enough here, because the app can come back online without a reachability event that calls it.
+    unsubscribeFromNetworkState = subscribeToNetworkState(() => {
+        if (getIsOffline()) {
+            return;
+        }
+        unsubscribeFromNetworkState?.();
+        unsubscribeFromNetworkState = undefined;
+
+        // A sign-out or another tab's OpenApp can end the wait while the app is offline.
+        if (isWaitingForRequiredOpenApp()) {
+            sendRequiredOpenApp(isSidebarLoaded);
+        }
+    });
 }
 
 function loadPersonalDetails() {
@@ -547,6 +601,16 @@ function reconnectApp(updateIDFrom: OnyxEntry<number> = 0) {
 
         // Don't make API calls when using imported state to avoid infinite loading
         if (isUsingImportedState) {
+            return;
+        }
+
+        // Onboarding needs data that only OpenApp returns, so send it again if it failed. While it is still queued it covers this reconnect.
+        if (isWaitingForRequiredOpenApp() && !getAllIncludingOngoing().some((request) => request.command === WRITE_COMMANDS.OPEN_APP)) {
+            Log.info('[App] Sending OpenApp instead of ReconnectApp because the required OpenApp has not succeeded yet');
+            if (bootsplashSpan) {
+                endSpan(CONST.TELEMETRY.SPAN_NAVIGATION.APP_OPEN);
+            }
+            sendRequiredOpenApp(isSidebarLoaded);
             return;
         }
 
@@ -784,6 +848,7 @@ export {
     saveCurrentPathBeforeBackground,
     openApp,
     openAppWithRefreshID,
+    openAppOnceOnline,
     reconnectApp,
     loadPostDataForOpenOrReconnect,
     triggerFullReconnect,
