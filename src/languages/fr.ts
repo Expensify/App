@@ -13552,7 +13552,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
     },
     tableEditMode: {
         expensesUpdated: ({count}: {count: number}) => ({
-            one: `1 dépense mise à jour`,
+            one: `${count} dépense mise à jour`,
             other: `${count} dépenses mises à jour`,
         }),
     },

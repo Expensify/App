@@ -1,6 +1,6 @@
 import type {SearchQueryJSON} from '@components/Search/types';
-import {TableEditToolbar, useTableEditMode} from '@components/TableEdit';
 
+import useExpenseTableEditMode from '@hooks/useExpenseTableEditMode';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {SearchResults} from '@src/types/onyx';
@@ -10,6 +10,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 import React from 'react';
 import {View} from 'react-native';
 
+import ExpenseTableEditToolbar from './ExpenseTableEditToolbar';
 import SearchActionsBarCreateButton from './SearchActionsBarCreateButton';
 import SearchAdvancedFiltersButton from './SearchAdvancedFiltersButton';
 import SearchDisplayDropdownButton from './SearchDisplayDropdownButton';
@@ -24,7 +25,7 @@ type SearchActionsBarWideProps = {
 
 function SearchActionsBarWide({queryJSON, searchResults, onSort}: SearchActionsBarWideProps) {
     const styles = useThemeStyles();
-    const {isActive: isTableEditActive} = useTableEditMode();
+    const {isActive: isTableEditActive} = useExpenseTableEditMode();
 
     return (
         <View style={[styles.searchActionsBarContainer]}>
@@ -34,7 +35,7 @@ function SearchActionsBarWide({queryJSON, searchResults, onSort}: SearchActionsB
             </View>
             <View style={styles.filtersBar}>
                 {isTableEditActive ? (
-                    <TableEditToolbar.DiscardSave />
+                    <ExpenseTableEditToolbar.DiscardSave />
                 ) : (
                     <>
                         <SearchAdvancedFiltersButton queryJSON={queryJSON} />
@@ -43,7 +44,7 @@ function SearchActionsBarWide({queryJSON, searchResults, onSort}: SearchActionsB
                             searchResults={searchResults}
                             onSort={onSort}
                         />
-                        <TableEditToolbar.EditButton />
+                        <ExpenseTableEditToolbar.EditButton />
                         <SearchActionsBarCreateButton />
                     </>
                 )}

@@ -5,10 +5,10 @@ import {PinnedGroupBackgroundContext} from '@components/Search/PinnedColumnsCont
 import type {TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
 import {useRowSelection} from '@components/Search/SearchSelectionProvider';
 import type {ListItem} from '@components/SelectionList/types';
-import {useTableEditMode} from '@components/TableEdit';
 import TransactionItemRow from '@components/TransactionItemRow';
 
 import useCopyableTextRowPress, {isPressStartOnCopyableText} from '@hooks/useCopyableTextRowPress';
+import useExpenseTableEditMode from '@hooks/useExpenseTableEditMode';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useSyncFocus from '@hooks/useSyncFocus';
@@ -70,7 +70,7 @@ function TransactionListItemWide<TItem extends ListItem>({
     const {isSelected} = useRowSelection(item.keyForList, transactionItem.selectionGroupKey);
 
     const {isEditingCell, wasRecentlyEditingCell} = useEditingCellState();
-    const {isActive: isTableEditActive} = useTableEditMode();
+    const {isActive: isTableEditActive} = useExpenseTableEditMode();
     const [shouldDisableHoverStyle, setShouldDisableHoverStyle] = useState(false);
 
     // When a popover is opened during inline editing, onHoverOut never fires after editing ends, leaving the hover style stuck.
@@ -262,6 +262,7 @@ function TransactionListItemWide<TItem extends ListItem>({
                             canEditCategory={canEditCategory}
                             canEditAmount={canEditAmount}
                             canEditTag={canEditTag}
+                            isTableEditActive={isTableEditActive}
                         />
                     </PinnedGroupBackgroundContext.Provider>
                 )}

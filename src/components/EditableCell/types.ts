@@ -20,9 +20,6 @@ type EditableProps<T> = {
 
     /** Called with the new value when the user commits an edit. */
     onSave?: (value: T) => InlineEditSaveResult;
-
-    /** Field name under which the cell joins table edit mode. Cells in the same row with the same name share one draft. */
-    draftField?: string;
 };
 
 export type {EditableProps, InlineEditSaveResult};

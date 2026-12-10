@@ -3,9 +3,9 @@ import PopoverMenu from '@components/PopoverMenu';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import {PressableWithFeedback} from '@components/Pressable';
 import {useSearchResultsContext, useSearchSelectionActions} from '@components/Search/SearchContext';
-import {useTableEditMode} from '@components/TableEdit';
 import Text from '@components/Text';
 
+import useExpenseTableEditMode from '@hooks/useExpenseTableEditMode';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import usePopoverPosition from '@hooks/usePopoverPosition';
@@ -30,7 +30,7 @@ type SearchSelectAllMenuProps = {
 function SearchSelectAllMenu({isSelectAllChecked, isIndeterminate, selectedItemsLength, totalItems, shouldShowTextButton, onAllCheckboxPress}: SearchSelectAllMenuProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const {isActive: isTableEditActive} = useTableEditMode();
+    const {isActive: isTableEditActive} = useExpenseTableEditMode();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Checkmark', 'CheckSquare']);
     const {currentSearchResults} = useSearchResultsContext();
     const {selectAllMatchingItems} = useSearchSelectionActions();

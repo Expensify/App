@@ -115,6 +115,7 @@ import type {
 import type EarlyRenewalOfferEligibility from './EarlyRenewalOfferEligibility';
 import type EnableGlobalReimbursementsModal from './EnableGlobalReimbursementsModal';
 import type ExpenseRule from './ExpenseRule';
+import type ExpenseTableEdit from './ExpenseTableEdit';
 import type ExpensifyCardBankAccountMetadata from './ExpensifyCardBankAccountMetadata';
 import type ExpensifyCardLoadingState from './ExpensifyCardLoadingState';
 import type ExpensifyCardSettings from './ExpensifyCardSettings';
@@ -483,6 +484,7 @@ export type {
     WorkspaceTravelSettings,
     WorkspaceMembersSelectedForBulkEdit,
     WorkspaceCategoriesSelectedForBulkEdit,
+    ExpenseTableEdit,
     UserLocation,
     UserMetadata,
     UserWallet,

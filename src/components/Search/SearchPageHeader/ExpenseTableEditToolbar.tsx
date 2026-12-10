@@ -1,31 +1,41 @@
 /**
- * Toolbar buttons of table edit mode: Edit starts it, Discard and Save replace the toolbar while it is active.
+ * Toolbar buttons of the expense table's edit mode: Edit starts it, Discard and Save replace the toolbar while it is active.
  */
 import Button from '@components/Button';
+import {useSearchSelectionActions} from '@components/Search/SearchContext';
 
+import useExpenseTableEditMode from '@hooks/useExpenseTableEditMode';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useSaveExpenseTableEdit from '@hooks/useSaveExpenseTableEdit';
+
+import {exitExpenseTableEdit, startExpenseTableEdit} from '@libs/actions/ExpenseTableEdit';
 
 import CONST from '@src/CONST';
 
-import React, {useContext} from 'react';
-
-import {TableEditActionsContext, TableEditContext} from './TableEditContext';
+import React from 'react';
 
 function EditButton() {
     const {translate} = useLocalize();
-    const session = useContext(TableEditContext);
-    const actions = useContext(TableEditActionsContext);
+    const {isAvailable, isActive} = useExpenseTableEditMode();
+    const {clearSelectedTransactions} = useSearchSelectionActions();
     const icons = useMemoizedLazyExpensifyIcons(['Pencil']);
 
-    if (!session?.isAvailable || session.isActive || !actions) {
+    if (!isAvailable || isActive) {
         return null;
     }
+
+    const start = () => {
+        // Edit mode disables selection. It lives in both the ID store and the map store, so clear both, as bulk edit does.
+        clearSelectedTransactions(true);
+        clearSelectedTransactions();
+        startExpenseTableEdit();
+    };
 
     return (
         <Button
             size={CONST.BUTTON_SIZE.SMALL}
-            onPress={actions.start}
+            onPress={start}
             sentryLabel={CONST.SENTRY_LABEL.TABLE.EDIT_MODE_START}
         >
             <Button.Icon src={icons.Pencil} />
@@ -36,19 +46,14 @@ function EditButton() {
 
 function DiscardSave() {
     const {translate} = useLocalize();
-    const session = useContext(TableEditContext);
-    const actions = useContext(TableEditActionsContext);
+    const save = useSaveExpenseTableEdit();
     const icons = useMemoizedLazyExpensifyIcons(['Close', 'Checkmark']);
-
-    if (!session?.isActive || !actions) {
-        return null;
-    }
 
     return (
         <>
             <Button
                 size={CONST.BUTTON_SIZE.SMALL}
-                onPress={actions.discard}
+                onPress={exitExpenseTableEdit}
                 sentryLabel={CONST.SENTRY_LABEL.TABLE.EDIT_MODE_DISCARD}
             >
                 <Button.Icon src={icons.Close} />
@@ -57,7 +62,7 @@ function DiscardSave() {
             <Button
                 size={CONST.BUTTON_SIZE.SMALL}
                 variant={CONST.BUTTON_VARIANT.SUCCESS}
-                onPress={actions.save}
+                onPress={save}
                 sentryLabel={CONST.SENTRY_LABEL.TABLE.EDIT_MODE_SAVE}
             >
                 <Button.Icon src={icons.Checkmark} />
@@ -67,6 +72,6 @@ function DiscardSave() {
     );
 }
 
-const TableEditToolbar = {EditButton, DiscardSave};
+const ExpenseTableEditToolbar = {EditButton, DiscardSave};
 
-export default TableEditToolbar;
+export default ExpenseTableEditToolbar;

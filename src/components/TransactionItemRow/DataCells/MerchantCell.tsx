@@ -6,6 +6,7 @@ import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 import TextWithTooltip from '@components/TextWithTooltip';
 
 import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
+import useExpenseTableEditCellDraft from '@hooks/useExpenseTableEditCellDraft';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -15,7 +16,7 @@ import isValidMoneyRequestDescription from '@libs/isValidMoneyRequestDescription
 import Parser from '@libs/Parser';
 import showInlineEditError from '@libs/showInlineEditError';
 import StringUtils from '@libs/StringUtils';
-import {getDescriptionDraftOnBlur, getMerchantDraftOnBlur} from '@libs/TableEditExpenseDrafts';
+import {EXPENSE_DRAFT_FIELD, getDescriptionDraftOnBlur, getMerchantDraftOnBlur} from '@libs/TableEditExpenseDrafts';
 
 import variables from '@styles/variables';
 
@@ -31,9 +32,12 @@ type MerchantOrDescriptionCellProps = {
     shouldUseNarrowLayout?: boolean;
     shouldShowTooltip: boolean;
     isDescription?: boolean;
+
+    /** Set while the table is in edit mode, so the cell drafts its edit under this expense instead of saving it */
+    draftTransactionID?: string;
 } & EditableProps<string>;
 
-function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, shouldUseNarrowLayout, isDescription, canEdit, onSave, draftField}: MerchantOrDescriptionCellProps) {
+function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, shouldUseNarrowLayout, isDescription, canEdit, onSave, draftTransactionID}: MerchantOrDescriptionCellProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const inputRef = useRef<ComponentRef<typeof RNTextInput> | null>(null);
@@ -46,6 +50,13 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
 
     // Match the save action's cleanup so whitespace-only edits do not send updates.
     const getNormalizedValue = (value: string) => (isDescription ? StringUtils.removeInvisibleCharacters(value) : value.trim());
+    const isNormalizedEqual = (value: string, originalValue: string) => getNormalizedValue(value) === getNormalizedValue(originalValue);
+    const draft = useExpenseTableEditCellDraft(
+        canEdit && onSave ? draftTransactionID : undefined,
+        isDescription ? EXPENSE_DRAFT_FIELD.COMMENT : EXPENSE_DRAFT_FIELD.MERCHANT,
+        editableValue,
+        isNormalizedEqual,
+    );
 
     const {isEditing, isDrafting, isAwaitingConfirm, localValue, setLocalValue, startEditing, save, cancelEditing} = useInlineEditState(
         canEdit,
@@ -59,9 +70,9 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
                   return onSave(getNormalizedValue(value));
               }
             : undefined,
-        (value, originalValue) => getNormalizedValue(value) === getNormalizedValue(originalValue),
+        isNormalizedEqual,
         undefined,
-        draftField,
+        draft,
         (draftValue, originalValue) => {
             const {value, error} = isDescription ? getDescriptionDraftOnBlur(translate, draftValue, originalValue) : getMerchantDraftOnBlur(translate, draftValue, originalValue);
             showInlineEditError(error);

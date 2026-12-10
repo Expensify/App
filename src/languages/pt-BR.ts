@@ -13429,7 +13429,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
     },
     tableEditMode: {
         expensesUpdated: ({count}: {count: number}) => ({
-            one: `1 despesa atualizada`,
+            one: `${count} despesa atualizada`,
             other: `${count} despesas atualizadas`,
         }),
     },

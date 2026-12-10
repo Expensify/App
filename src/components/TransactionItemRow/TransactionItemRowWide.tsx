@@ -17,7 +17,6 @@ import UserInfoCell from '@components/Search/SearchList/ListItem/UserInfoCell';
 import WorkspaceCell from '@components/Search/SearchList/ListItem/WorkspaceCell';
 import YesNoCell from '@components/Search/SearchList/ListItem/YesNoCell';
 import type {SearchColumnType} from '@components/Search/types';
-import {TableEditRowScope, useTableEditMode} from '@components/TableEdit';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -34,7 +33,6 @@ import {getReimbursableTotal, isCurrentUserSubmitter, isExpenseOrBillReport} fro
 import {getViolationsForTransaction} from '@libs/SearchUIUtils';
 import {COPYABLE_TEXT_DATA_SET} from '@libs/SelectionScraper';
 import {getShiftKeyFromEvent} from '@libs/shiftRangeSelection';
-import {EXPENSE_DRAFT_FIELD} from '@libs/TableEditExpenseDrafts';
 import {
     getCurrency,
     getMCCForDisplay,
@@ -148,6 +146,7 @@ function TransactionItemRowWide({
     canEditCategory,
     canEditAmount,
     canEditTag,
+    isTableEditActive = false,
     bgActiveStyles,
     merchant,
     description,
@@ -173,8 +172,8 @@ function TransactionItemRowWide({
     const [hasFilterValues] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM, {selector: searchHasFilterSelector});
     const expensicons = useMemoizedLazyExpensifyIcons(['ArrowRight']);
     const isDeletedTransaction = isDeletedTransactionUtil(transactionItem);
-    // Edit mode drafts only Merchant and Description, so the other editable cells turn read-only instead of writing behind the drafts.
-    const {isActive: isTableEditActive} = useTableEditMode();
+    // In edit mode Merchant and Description draft their edits, and the other editable cells turn read-only instead of writing behind the drafts.
+    const draftTransactionID = isTableEditActive ? transactionItem.transactionID : undefined;
     const {policyForMovingExpensesID} = usePolicyForMovingExpenses();
     const reportPolicyID = [report?.policyID, transactionItem.report?.policyID, transactionItem.policy?.id].find((policyID): policyID is string => !!policyID);
     const effectivePolicyID = reportPolicyID ?? (isExpenseUnreported(transactionItem) ? policyForMovingExpensesID : undefined);
@@ -471,7 +470,7 @@ function TransactionItemRowWide({
                             shouldUseNarrowLayout={false}
                             canEdit={canEditMerchant}
                             onSave={onEditMerchant}
-                            draftField={EXPENSE_DRAFT_FIELD.MERCHANT}
+                            draftTransactionID={draftTransactionID}
                         />
                     </View>
                 );
@@ -497,7 +496,7 @@ function TransactionItemRowWide({
                             isDescription
                             canEdit={canEditDescription}
                             onSave={onEditDescription}
-                            draftField={EXPENSE_DRAFT_FIELD.COMMENT}
+                            draftTransactionID={draftTransactionID}
                         />
                     </View>
                 );
@@ -812,7 +811,7 @@ function TransactionItemRowWide({
     const otherCells = otherColumns.map(renderColumn);
 
     return (
-        <TableEditRowScope rowKey={transactionItem.transactionID}>
+        <>
             <View
                 style={[
                     styles.expenseWidgetRadius,
@@ -900,7 +899,7 @@ function TransactionItemRowWide({
                     </View>
                 </View>
             )}
-        </TableEditRowScope>
+        </>
     );
 }
 

@@ -587,6 +587,8 @@ const onyxKeysToMaskFragileData = new Set<string>([
     ONYXKEYS.RAM_ONLY_DOMAIN_MEMBERS_SELECTED_FOR_MOVE,
     // Holds report names, which often include the submitter's name
     ONYXKEYS.RAM_ONLY_ENABLE_GLOBAL_REIMBURSEMENTS_MODAL,
+    // Holds the merchants and descriptions the user typed
+    ONYXKEYS.RAM_ONLY_EXPENSE_TABLE_EDIT,
     ONYXKEYS.RAM_ONLY_HAS_DISMISSED_CONCIERGE_NOTIFICATION_BANNER,
     ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA,
     ONYXKEYS.RAM_ONLY_HAS_FRESH_WALLET_DATA,

@@ -1,15 +1,17 @@
 /**
- * Builds the Save of an expense table in edit mode: one UpdateMoneyRequest per expense, carrying every field the row
+ * Save of the Spend expense table's edit mode: one UpdateMoneyRequest per expense, carrying every field the row
  * changed. Separate inline writes per field would each build their optimistic data from the same stale expense.
  */
-import {useSearchResultsContext} from '@components/Search/SearchContext';
-import type {CommitRows} from '@components/TableEdit';
+import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
 
+import blurActiveElement from '@libs/Accessibility/blurActiveElement';
+import {exitExpenseTableEdit, waitForExpenseTableEditDrafts} from '@libs/actions/ExpenseTableEdit';
 import {updateMultipleMoneyRequests} from '@libs/actions/IOU/BulkEdit';
 import {markInFlightSearchRequestsStale} from '@libs/actions/Search';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import Growl from '@libs/Growl';
+import Log from '@libs/Log';
 import {getAllPersonalDetails} from '@libs/PersonalDetailsStore';
-import {getExpenseDraftChanges} from '@libs/TableEditExpenseDrafts';
 
 import {withSnapshotReportActions, withSnapshotReports, withSnapshotTransactions} from '@pages/Search/SearchEditMultiple/SearchEditMultipleUtils';
 
@@ -17,6 +19,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {TransactionChanges} from '@src/types/onyx/Transaction';
 
+import {useRef} from 'react';
 import Onyx from 'react-native-onyx';
 
 import {useCurrencyListActions} from './useCurrencyList';
@@ -25,18 +28,20 @@ import useLocalize from './useLocalize';
 import usePermissions from './usePermissions';
 import usePersonalPolicy from './usePersonalPolicy';
 
-/** Takes the Search snapshot hash, so the snapshot rows update optimistically too. */
-function useExpenseDraftCommitter(hash: number): CommitRows {
+function useSaveExpenseTableEdit() {
     const {translate} = useLocalize();
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
     const delegateAccountID = useDelegateAccountID();
     const personalPolicy = usePersonalPolicy();
     const {isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
+    // The snapshot rows of the shown results update optimistically too.
+    const {currentSearchHash: hash} = useSearchQueryContext();
     const {currentSearchResults} = useSearchResultsContext();
     const snapshotData = currentSearchResults?.data;
+    const isSavingRef = useRef(false);
 
-    return async (drafts) => {
+    const commit = async (changesByTransactionID: Record<string, TransactionChanges>) => {
         const [
             allTransactions,
             allReports,
@@ -50,7 +55,7 @@ function useExpenseDraftCommitter(hash: number): CommitRows {
             rules,
             session,
             activePolicyID,
-            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the live collections are wanted here, as in SearchEditMultiplePage: the Search snapshot is layered on top explicitly with withSnapshot* below
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- deliberately live: updateMultipleMoneyRequests builds its optimistic data against the live keys, and the Search snapshot rows are layered on top with withSnapshot* below
         ] = await Onyx.multiGet([
             ONYXKEYS.COLLECTION.TRANSACTION,
             ONYXKEYS.COLLECTION.REPORT,
@@ -65,11 +70,6 @@ function useExpenseDraftCommitter(hash: number): CommitRows {
             ONYXKEYS.SESSION,
             ONYXKEYS.NVP_ACTIVE_POLICY_ID,
         ]);
-
-        const changesByTransactionID: Record<string, TransactionChanges> = {};
-        for (const [transactionID, fields] of drafts) {
-            changesByTransactionID[transactionID] = getExpenseDraftChanges(fields);
-        }
 
         // Same as inline edits: a search response already in flight would otherwise overwrite the optimistic rows.
         markInFlightSearchRequestsStale(hash);
@@ -99,6 +99,34 @@ function useExpenseDraftCommitter(hash: number): CommitRows {
             isVendorMatchingBetaEnabled,
         });
     };
+
+    return async () => {
+        if (isSavingRef.current) {
+            return;
+        }
+        isSavingRef.current = true;
+        // Blurring runs the focused editor's blur cleanup, which can revert an invalid value, so wait for that write before reading the drafts.
+        blurActiveElement();
+        try {
+            await waitForExpenseTableEditDrafts();
+            const tableEdit = await Onyx.get(ONYXKEYS.RAM_ONLY_EXPENSE_TABLE_EDIT);
+            // A cell changed back to its original leaves an empty row behind.
+            const changesByTransactionID = Object.fromEntries(Object.entries(tableEdit?.drafts ?? {}).filter(([, changes]) => Object.keys(changes).length > 0));
+            const expenseCount = Object.keys(changesByTransactionID).length;
+            if (expenseCount > 0) {
+                await commit(changesByTransactionID);
+                Growl.success({bodyText: translate('tableEditMode.expensesUpdated', {count: expenseCount}), position: CONST.GROWL.POSITION.BOTTOM_RIGHT});
+            }
+        } catch (error) {
+            Log.warn('[useSaveExpenseTableEdit] Save failed', {message: String(error)});
+            // The drafts stay, so the user can retry.
+            Growl.error({bodyText: translate('common.genericErrorMessage'), position: CONST.GROWL.POSITION.BOTTOM_RIGHT});
+            return;
+        } finally {
+            isSavingRef.current = false;
+        }
+        exitExpenseTableEdit();
+    };
 }
 
-export default useExpenseDraftCommitter;
+export default useSaveExpenseTableEdit;

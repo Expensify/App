@@ -4,10 +4,10 @@
  */
 import {useEditingCellState} from '@components/EditableCell';
 import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/types';
-import {useTableEditMode} from '@components/TableEdit';
 
 import useActiveElementRole from '@hooks/useActiveElementRole';
 import useArrowKeyFocusManager from '@hooks/useArrowKeyFocusManager';
+import useExpenseTableEditMode from '@hooks/useExpenseTableEditMode';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import useOnyx from '@hooks/useOnyx';
 import useStableIndexedHandler from '@hooks/useStableIndexedHandler';
@@ -41,7 +41,7 @@ function useSearchListFocus({data, onSelectRow, ref, scrollToIndex, flattenedIte
     const isFocused = useIsFocused();
     const activeElementRole = useActiveElementRole();
     const {focusedCellId, isEditingCell} = useEditingCellState();
-    const {isActive: isTableEditActive} = useTableEditMode();
+    const {isActive: isTableEditActive} = useExpenseTableEditMode();
 
     const [isModalVisible] = useOnyx(ONYXKEYS.MODAL, {selector: isModalActiveSelector});
 

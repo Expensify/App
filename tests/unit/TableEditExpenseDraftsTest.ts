@@ -1,4 +1,4 @@
-import {getDescriptionDraftOnBlur, getExpenseDraftChanges, getMerchantDraftOnBlur} from '@libs/TableEditExpenseDrafts';
+import {getDescriptionDraftOnBlur, getMerchantDraftOnBlur} from '@libs/TableEditExpenseDrafts';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -58,21 +58,5 @@ describe('TableEditExpenseDrafts blur rules', () => {
 
         // Then the draft keeps only the visible text, which is what Save sends
         expect(result).toEqual({value: 'Team lunch'});
-    });
-});
-
-describe('getExpenseDraftChanges', () => {
-    it('turns a row of drafts into the changes for one expense update', () => {
-        // Given a row whose merchant was edited and whose description was emptied
-        const drafts = new Map<string, unknown>([
-            ['merchant', 'Bakery'],
-            ['comment', ''],
-        ]);
-
-        // When the table saves the row
-        const changes = getExpenseDraftChanges(drafts);
-
-        // Then both fields go into one update, and the empty description is sent so the update clears it
-        expect(changes).toEqual({merchant: 'Bakery', comment: ''});
     });
 });
