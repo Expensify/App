@@ -47,7 +47,7 @@ async function startNativeSAMLAttempt(email: string) {
     const body = new FormData();
     body.append('email', email);
     body.append('code_challenge', codeChallenge);
-    body.append('nativeSAMLState', state);
+    body.append('state', state);
     const response = await postSAMLLogin(body);
     if (!response?.url) {
         throw new Error('SAML sign-in did not return an identity provider URL');

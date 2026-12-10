@@ -43,7 +43,7 @@ it('starts native SAML with a challenge and keeps the verifier out of the browse
     expect(url).toBe(`${CONFIG.EXPENSIFY.SAML_URL}/login`);
     expect(parameters?.method).toBe('post');
     expect(body instanceof FormData && body.get('email')).toBe(email);
-    expect(body instanceof FormData && body.get('nativeSAMLState')).toBe(attemptState);
+    expect(body instanceof FormData && body.get('state')).toBe(attemptState);
     expect(attemptState).toHaveLength(22);
     expect(body instanceof FormData && body.get('code_challenge')).toBe(createHash('sha256').update(codeVerifier).digest('base64url'));
     expect(body instanceof FormData && body.get('code_verifier')).toBeNull();
