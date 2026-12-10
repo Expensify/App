@@ -186,7 +186,14 @@
 - E/App issue: https://github.com/Expensify/App/issues/101427
 - PR introducing patch: https://github.com/Expensify/App/pull/108858
 
-### [react-native-screens+4.28.0+017+tab-bar-follows-stack-transition.patch](react-native-screens+4.28.0+017+tab-bar-follows-stack-transition.patch)
+### [react-native-screens+4.28.0+017+header-subviews-loop-survives-sync-mount.patch](react-native-screens+4.28.0+017+header-subviews-loop-survives-sync-mount.patch)
+
+- Reason: Fixes an iOS crash, NSGenericException "Collection was mutated while being enumerated", in `-[RNSScreenStackHeaderConfig updateHeaderStateInShadowTreeInContextOfNavigationBar:]`. On every layout of the navigation controller, the header config goes over its React subviews and has each one update its shadow state. With synchronous shadow state updates on, a subview whose frame changed commits and mounts right away, and that mount includes any React commit that is still waiting, which can add or remove header subviews from the array being enumerated. On a folded iPhone Duo the App takes the scan button out of the vertical bar items while a keyboard is open, and when that removal is still waiting as UIKit moves the bar items for the keyboard, it mounts mid-loop and crashes. The patch goes over a copy of the subviews. A subview that is unmounted during the loop still sends its update, for a node that is no longer in the shadow tree, and React drops it. The same change is upstream in 4.31.0, so the patch can go when the App moves to that version.
+- Upstream PR/issue: https://github.com/software-mansion/react-native-screens/pull/4851 (fixes https://github.com/software-mansion/react-native-screens/issues/4811)
+- E/App issue: https://github.com/Expensify/App/issues/109383
+- PR introducing patch: https://github.com/Expensify/App/pull/109402
+
+### [react-native-screens+4.28.0+018+tab-bar-follows-stack-transition.patch](react-native-screens+4.28.0+018+tab-bar-follows-stack-transition.patch)
 
 - Reason: Posts an `RNSScreenStackWillShowViewController` notification from the stack's `willShowViewController` delegate method. The tab bar host (patch 002) listens to it to join a push or pop of the selected tab's stack with `animateAlongsideTransition:` before the transition starts. UIKit does not run the animations of a block registered after the transition has started, and the host only learns that the bar hides from a prop that arrives before the stack's push, so it cannot find the transition on its own early enough. RNScreens has no hook for code outside the stack to follow its transitions.
 - Applies after `002+fix-push-same-view-controller-twice`, whose `_pendingPushController` check in the same method is the hunk's context.
