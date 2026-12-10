@@ -1,6 +1,5 @@
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import ThreeDotsMenu from '@components/ThreeDotsMenu';
-import ThreeDotsMenuBlurListener from '@components/ThreeDotsMenu/ThreeDotsMenuBlurListener';
 import type {ThreeDotsMenuHandle} from '@components/ThreeDotsMenu/types';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -30,8 +29,9 @@ import {createOwnedPaidPoliciesCountsSelector} from '@src/selectors/Policy';
 import type {RefObject} from 'react';
 import type {ValueOf} from 'type-fest';
 
+import {NavigationContext} from '@react-navigation/core';
 import {authTokenTypeSelector} from '@selectors/Session';
-import React, {useEffect, useState} from 'react';
+import React, {use, useEffect, useState} from 'react';
 
 import type {WorkspaceRowData} from '.';
 
@@ -86,8 +86,16 @@ function WorkspaceRowThreeDotsMenu({item, onDeleteWorkspace, onArchiveWorkspace,
 
     const [activeAction, setActiveAction] = useState<ActiveAction>();
 
-    // Set while the menu is open, so only an open menu listens for the screen losing focus
-    const [isMenuOpen, setIsMenuOpen] = useState(false);
+    // Read from the context rather than useNavigation, so the row also renders outside a navigator
+    const navigation = use(NavigationContext);
+
+    // Close the menu when its screen loses focus. A listener, unlike useIsFocused, doesn't re-render the row on every focus change.
+    useEffect(() => {
+        if (!navigation) {
+            return undefined;
+        }
+        return navigation.addListener('blur', () => threeDotsMenuRef.current?.hidePopoverMenu());
+    }, [navigation, threeDotsMenuRef]);
 
     useEffect(() => {
         if (isLoadingBill) {
@@ -217,14 +225,19 @@ function WorkspaceRowThreeDotsMenu({item, onDeleteWorkspace, onArchiveWorkspace,
                 shouldSelfPosition
                 disabled={item.disabled}
                 threeDotsMenuRef={threeDotsMenuRef}
-                onIconPress={() => setIsMenuOpen(true)}
-                onModalHide={() => setIsMenuOpen(false)}
+                onModalShow={() => {
+                    // The menu opens asynchronously, after the keyboard closes and the anchor is measured, so it can finish
+                    // opening after its screen lost focus. The blur listener has already run by then, so close it here.
+                    if (!navigation || navigation.isFocused()) {
+                        return;
+                    }
+                    threeDotsMenuRef.current?.hidePopoverMenu();
+                }}
                 menuItems={menuItems}
                 iconStyles={styles.h7}
                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.LIST.THREE_DOT_MENU}
                 anchorAlignment={{horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT, vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP}}
             />
-            {isMenuOpen && <ThreeDotsMenuBlurListener onBlur={() => threeDotsMenuRef.current?.hidePopoverMenu()} />}
             {activeAction === CONST.POLICY.THREE_DOT_MENU_ACTION.LEAVE && (
                 <LeaveWorkspaceFlow
                     policyID={item.policyID}
