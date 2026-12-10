@@ -1699,6 +1699,12 @@ function openAppAndWaitForWrites() {
     return openApp().then(() => API.waitForWrites(WRITE_COMMANDS.OPEN_APP));
 }
 
+/** Resolves with the refresh ID that the OpenApp it sends writes only when it succeeds. */
+function openAppAndWaitForRefreshID() {
+    const {appDataRefreshID, request} = openAppWithRefreshID();
+    return request.then(() => API.waitForWrites(WRITE_COMMANDS.OPEN_APP)).then(() => appDataRefreshID);
+}
+
 function updateAuthTokenAndOpenApp(authToken?: string, encryptedAuthToken?: string) {
     updateAuthToken(authToken, encryptedAuthToken);
     return openAppAndWaitForWrites();
@@ -2091,17 +2097,14 @@ function MergeIntoAccountAndLogin(
         // Switch to the work account's token before letting the queue finish.
         // For more information see the slack discussion: https://expensify.slack.com/archives/C08CZDJFJ77/p1742838796040369
         updateAuthToken(response.authToken, response.encryptedAuthToken);
-        return SequentialQueue.waitForIdle().then(() => {
-            // Callers wait for this ID before using the work account's data, because a failed OpenApp doesn't write it.
-            const {appDataRefreshID, request} = openAppWithRefreshID();
-            return request
-                .then(() => API.waitForWrites(WRITE_COMMANDS.OPEN_APP))
-                .then(async () => {
-                    // Do not let the source account advance onboarding while destination initialization is in flight.
-                    await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {isMergeAccountStepCompleted: true});
-                    return {didMerge: true, shouldRedirectToClassicAfterMerge, conciergeReportID, destinationAccountID, appDataRefreshID};
-                });
-        });
+        // Callers wait for the returned refresh ID before using the work account's data, because a failed OpenApp doesn't write it.
+        return SequentialQueue.waitForIdle()
+            .then(openAppAndWaitForRefreshID)
+            .then(async (appDataRefreshID) => {
+                // Do not let the source account advance onboarding while destination initialization is in flight.
+                await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {isMergeAccountStepCompleted: true});
+                return {didMerge: true, shouldRedirectToClassicAfterMerge, conciergeReportID, destinationAccountID, appDataRefreshID};
+            });
     });
 }
 

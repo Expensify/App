@@ -2,8 +2,8 @@
  * Builds the Account and General menu section data shown on the Initial Settings page.
  */
 import useCardFeedErrors from '@hooks/useCardFeedErrors';
-import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useHasOwnedPaidPolicy from '@hooks/useHasOwnedPaidPolicy';
 import useHasPaymentMethodError from '@hooks/useHasPaymentMethodError';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
