@@ -365,7 +365,8 @@ function updateMultipleMoneyRequests({
         }
         if (changes.taxCode && supportsExpenseFields && !isSplitChild && canEditField(CONST.EDIT_REQUEST_FIELD.TAX_RATE)) {
             const taxValue = getTaxValue(transactionPolicy, transaction, changes.taxCode);
-            const decimals = getCurrencyDecimals(getCurrency(transaction));
+            // The tax amount is sent together with a currency change, so round it to the new currency's decimals.
+            const decimals = getCurrencyDecimals(transactionChanges.currency ?? getCurrency(transaction));
             // Use the editable amount for tax even if it matched the current value and was omitted from the update.
             const effectiveAmount = Math.abs(editableAmount ?? getAmount(transaction));
             const taxAmount = convertToBackendAmount(calculateTaxAmount(taxValue, effectiveAmount, decimals));

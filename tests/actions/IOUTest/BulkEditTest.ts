@@ -2170,6 +2170,65 @@ describe('actions/IOU/BulkEdit', () => {
             expect(updates.taxValue).toBe(shouldSendTaxRate ? '0%' : undefined);
         });
 
+        it('rounds the tax amount to the new currency when a rate is picked with a currency change', () => {
+            // Given a $1,000.00 expense at 5% tax, where USD keeps two decimals and JPY keeps none
+            const transactionID = 'transaction-tax-new-currency-decimals';
+            const iouReportID = 'iou-tax-new-currency-decimals';
+            const taxCode = 'id_TAX_RATE_1';
+            const policy: Policy = {
+                ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+                taxRates: CONST.DEFAULT_TAX,
+            };
+            const iouReport: Report = {
+                ...createRandomReport(2, undefined),
+                reportID: iouReportID,
+                policyID: policy.id,
+                type: CONST.REPORT.TYPE.EXPENSE,
+            };
+            const transaction: Transaction = {
+                ...createRandomTransaction(1),
+                transactionID,
+                reportID: iouReportID,
+                amount: -100000,
+                currency: CONST.CURRENCY.USD,
+                taxCode,
+                taxValue: '5%',
+                taxAmount: 4762,
+            };
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to assert exactly one command and its incremental payload.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When the expense is bulk edited to JPY with the rate it already has
+            updateMultipleMoneyRequests({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsList: undefined,
+                transactionIDs: [transactionID],
+                changes: {currency: 'JPY', taxCode},
+                policy,
+                reports: {[`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`]: iouReport},
+                transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transaction},
+                reportActions: {},
+                policyCategories: undefined,
+                policyTags: {},
+                violations: undefined,
+                hash: undefined,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                rules: undefined,
+            });
+
+            // Then the tax amount is rounded to whole yen, because it is saved in the new currency
+            const updates = getBulkEditUpdates(writeSpy);
+            writeSpy.mockRestore();
+            canEditFieldSpy.mockRestore();
+            expect(updates.currency).toBe('JPY');
+            expect(updates.taxAmount).toBe(4800);
+        });
+
         it('recalculates taxAmount when bulk-editing only amount on a taxed expense', () => {
             const transactionID = 'transaction-tax-amount-only';
             const iouReportID = 'iou-tax-amount-only';
