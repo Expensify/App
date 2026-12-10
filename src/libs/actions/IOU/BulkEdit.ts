@@ -517,10 +517,11 @@ function updateMultipleMoneyRequests({
         const {attendees: updatedAttendees, ...genericChanges} = transactionChanges;
         const hasAttendeesUpdate = !!serializedAttendees;
         const isOptimisticThread = didCreateThreadInThisIteration || transactionThread?.ownerAccountID === CONST.POLICY.OWNER_ACCOUNT_ID_FAKE;
-        // UpdateMoneyRequestAttendees does not create threads, so a new thread keeps one combined action.
+
+        // UpdateMoneyRequestAttendees does not create threads, so a new thread maintains a single combined action.
         const shouldSplitAttendeesAction = hasAttendeesUpdate && hasGenericUpdates && !!transactionThreadReportID && !didCreateThreadInThisIteration;
-        const attendeesReportActionID = shouldSplitAttendeesAction ? NumberUtils.rand64() : undefined;
-        let attendeesRequestActionID = attendeesReportActionID;
+        const splitAttendeesActionID = shouldSplitAttendeesAction ? NumberUtils.rand64() : undefined;
+        let attendeesRequestActionID = splitAttendeesActionID;
         if (!hasGenericUpdates && !didCreateThreadInThisIteration) {
             // An attendees-only edit has no UpdateMoneyRequest, so the shared action belongs to this command.
             attendeesRequestActionID = modifiedExpenseReportActionID;
@@ -757,7 +758,7 @@ function updateMultipleMoneyRequests({
         // The attendees command's own message, so the change still shows up right away (and offline).
         // Both actions are built in the same instant, so a tie would fall back to the random reportActionID:
         // sort this one after the generic one, the order the server saves them in.
-        const optimisticAttendeesReportAction = attendeesReportActionID
+        const optimisticAttendeesReportAction = splitAttendeesActionID
             ? {
                   ...buildOptimisticModifiedExpenseReportAction(
                       transactionThread,
@@ -857,27 +858,27 @@ function updateMultipleMoneyRequests({
                     },
                 },
             });
-            if (attendeesReportActionID && optimisticAttendeesReportAction) {
+            if (splitAttendeesActionID && optimisticAttendeesReportAction) {
                 attendeesOptimisticData.push({
                     onyxMethod: Onyx.METHOD.MERGE,
                     key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`,
                     value: {
-                        [attendeesReportActionID]: {
+                        [splitAttendeesActionID]: {
                             ...optimisticAttendeesReportAction,
-                            reportActionID: attendeesReportActionID,
+                            reportActionID: splitAttendeesActionID,
                         },
                     },
                 });
                 attendeesSuccessData.push({
                     onyxMethod: Onyx.METHOD.MERGE,
                     key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`,
-                    value: {[attendeesReportActionID]: {pendingAction: null}},
+                    value: {[splitAttendeesActionID]: {pendingAction: null}},
                 });
                 attendeesFailureData.push({
                     onyxMethod: Onyx.METHOD.MERGE,
                     key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`,
                     value: {
-                        [attendeesReportActionID]: {
+                        [splitAttendeesActionID]: {
                             pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
                             errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericEditFailureMessage'),
                         },
@@ -974,10 +975,10 @@ function updateMultipleMoneyRequests({
             failureData: attendeesFailureData,
             // The attendees command's own action is reconciled like the generic one, so a thread seeded by an
             // earlier offline edit does not keep that action after the server answers with its own thread.
-            ...(attendeesReportActionID &&
+            ...(splitAttendeesActionID &&
                 transactionThreadReportID && {
                     bulkEditActionContext: {
-                        actionID: attendeesReportActionID,
+                        actionID: splitAttendeesActionID,
                         threadReportID: transactionThreadReportID,
                         parentReportID: iouReport?.reportID,
                         parentActionID: reportAction?.reportActionID,
