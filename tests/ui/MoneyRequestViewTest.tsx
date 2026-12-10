@@ -226,6 +226,25 @@ describe('MoneyRequestView edit fields', () => {
         expect(pendingFeedback).toHaveLength(hasParentPendingAction ? 0 : 2);
     });
 
+    it('limits offline report move feedback to the Report field', async () => {
+        // Given an expense with only an offline report move pending
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {pendingFields: {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}});
+        });
+
+        // When the details render without an expense-wide pending action
+        const view = renderMoneyRequestView(threadReport);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the Report field receives pending feedback, not the rest of the expense
+        const pendingFeedback = view.UNSAFE_getAllByType(OfflineWithFeedback).filter((feedback) => !!feedback.props.pendingAction);
+        expect(pendingFeedback).toHaveLength(1);
+        expect(pendingFeedback.some((feedback) => feedback.findAll((node) => node.props.accessibilityLabel === 'common.report').length > 0)).toBe(true);
+    });
+
     it('shows additional fields from the default report table', async () => {
         // Given an expense whose MCC appears in the default report table.
         const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};

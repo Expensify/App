@@ -343,7 +343,7 @@ function MoneyRequestReceiptView({
             return undefined;
         }
         if (isDisplayedInWideRHP) {
-            return transaction?.pendingFields?.[fieldPath] ?? pendingAction ?? transaction?.pendingFields?.reportID;
+            return transaction?.pendingFields?.[fieldPath] ?? pendingAction;
         }
 
         return pendingAction ? undefined : transaction?.pendingFields?.[fieldPath];

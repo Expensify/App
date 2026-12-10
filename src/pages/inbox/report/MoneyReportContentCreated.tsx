@@ -54,7 +54,7 @@ function MoneyReportContentCreated({report, policy, transaction, transactionThre
     const isPendingSingleExpenseThread = isSingleTransactionReport(report, reportTransactions) && !transactionThreadReport?.reportID;
 
     const hasThread = !!transactionThreadReport?.reportID;
-    const expensePendingAction = action?.pendingAction ?? (hasThread ? transaction?.pendingFields?.reportID : undefined);
+    const expensePendingAction = action?.pendingAction;
     const hasReportPendingAction = !!(report?.pendingFields?.createReport ?? report?.pendingFields?.reportName);
 
     return (

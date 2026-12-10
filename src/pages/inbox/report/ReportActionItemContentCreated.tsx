@@ -118,10 +118,14 @@ function ReportActionItemContentCreated({parentReportAction, transactionID, draf
             );
         }
 
-        const expensePendingAction = action?.pendingAction ?? transaction?.pendingFields?.reportID;
+        const expensePendingAction = action?.pendingAction;
+        const hasReportPendingAction = !!(report?.pendingFields?.createReport ?? report?.pendingFields?.reportName);
 
         return (
-            <OfflineWithFeedback pendingAction={expensePendingAction}>
+            <OfflineWithFeedback
+                pendingAction={expensePendingAction}
+                shouldDisableOpacity={hasReportPendingAction}
+            >
                 <ShowContextMenuStateContext.Provider value={disabledStateValue}>
                     <ShowContextMenuActionsContext.Provider value={contextMenuActionsValue}>
                         <View>
@@ -130,7 +134,7 @@ function ReportActionItemContentCreated({parentReportAction, transactionID, draf
                                 transactionThreadReport={report}
                                 parentReportID={report?.parentReportID}
                                 expensePolicy={policy}
-                                hasParentPendingAction={!!expensePendingAction}
+                                hasParentPendingAction={hasReportPendingAction || !!expensePendingAction}
                             />
                             {expenseThreadDivider}
                         </View>

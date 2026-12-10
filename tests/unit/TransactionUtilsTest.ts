@@ -2859,6 +2859,17 @@ describe('TransactionUtils', () => {
         });
     });
     describe('getTransactionPendingAction', () => {
+        it.each([null, CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE])('keeps whole-row move feedback with pendingAction=%s', (pendingAction) => {
+            // Given a moved transaction with no pending action or a pending deletion
+            const transaction = generateTransaction({pendingFields: {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}, pendingAction});
+
+            // When a multi-transaction row derives its pending action
+            const result = TransactionUtils.getTransactionPendingAction(transaction);
+
+            // Then the move dims the row without overriding an explicit pending action
+            expect(result).toBe(pendingAction ?? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+        });
+
         it.each([
             ['when pendingAction is null', null, null],
             ['when pendingAction is delete', CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE],
