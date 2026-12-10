@@ -371,31 +371,30 @@ function CopilotPage() {
                     modalClose(() => showLockedAccountModal());
                     return;
                 }
-                modalClose(() => {
+                modalClose(async () => {
                     setShouldShowDelegatePopoverMenu(false);
                     setSelectedEmail(undefined);
-                    showRemoveCopilotModal().then(async (result) => {
-                        if (result.action === ModalActions.CLOSE) {
-                            setSelectedDelegate(undefined);
-                        } else {
-                            if (selectedDelegate?.email !== account?.delegatedAccess?.delegate && isActingAsDelegate) {
-                                showDelegateNoAccessModal();
-                                return;
-                            }
-                            if (selectedDelegate?.email === account?.delegatedAccess?.delegate && isActingAsDelegate) {
-                                const [stashedCredentials = CONST.EMPTY_OBJECT, stashedSession] = await Onyx.multiGet([ONYXKEYS.STASHED_CREDENTIALS, ONYXKEYS.STASHED_SESSION]);
-                                removeSelfAsDelegate({
-                                    delegatorEmail: sessionEmail ?? '',
-                                    delegateEmail: selectedDelegate?.email ?? '',
-                                    stashedCredentials,
-                                    stashedSession,
-                                });
-                            } else {
-                                removeDelegate({email: selectedDelegate?.email ?? '', delegatedAccess: account?.delegatedAccess});
-                            }
-                            setSelectedDelegate(undefined);
+                    const result = await showRemoveCopilotModal();
+                    if (result.action === ModalActions.CLOSE) {
+                        setSelectedDelegate(undefined);
+                    } else {
+                        if (selectedDelegate?.email !== account?.delegatedAccess?.delegate && isActingAsDelegate) {
+                            showDelegateNoAccessModal();
+                            return;
                         }
-                    });
+                        if (selectedDelegate?.email === account?.delegatedAccess?.delegate && isActingAsDelegate) {
+                            const [stashedCredentials = CONST.EMPTY_OBJECT, stashedSession] = await Onyx.multiGet([ONYXKEYS.STASHED_CREDENTIALS, ONYXKEYS.STASHED_SESSION]);
+                            removeSelfAsDelegate({
+                                delegatorEmail: sessionEmail ?? '',
+                                delegateEmail: selectedDelegate?.email ?? '',
+                                stashedCredentials,
+                                stashedSession,
+                            });
+                        } else {
+                            removeDelegate({email: selectedDelegate?.email ?? '', delegatedAccess: account?.delegatedAccess});
+                        }
+                        setSelectedDelegate(undefined);
+                    }
                 });
             },
         },
