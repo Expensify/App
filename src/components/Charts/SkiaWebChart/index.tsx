@@ -21,6 +21,9 @@ import * as Sentry from '@sentry/react-native';
 import React, {lazy, Suspense, useState} from 'react';
 import {ErrorBoundary} from 'react-error-boundary';
 import {View} from 'react-native';
+// Imported from its own module, not the package root, because the root sets up the Skia API and needs CanvasKit,
+// which is not loaded yet when this file runs. The renderer imports the class from the same file on web.
+import {SkiaSurfaceUnavailableError} from 'react-native-skia/lib/module/skia/types/Errors';
 import {LoadSkiaWeb} from 'react-native-skia/lib/module/web';
 
 import getSkiaWebUnsupportedReason from './getSkiaWebUnsupportedReason';
@@ -107,18 +110,17 @@ function ChartSkiaLoading() {
 }
 
 /**
- * Matches the errors react-native-skia throws when the browser cannot give its renderer a drawing surface: no
- * WebGL context (hardware acceleration disabled, GPU blocked by the browser), no graphics context on it, or no
- * 2D context for the canvas. The capability probe cannot rule these out, because the context is created only
- * after the CanvasKit WASM module has loaded and WebGL can become unavailable in between.
+ * react-native-skia throws a SkiaSurfaceUnavailableError when the browser cannot give its renderer a drawing
+ * surface: no WebGL context (hardware acceleration disabled, GPU blocked by the browser), no graphics context on
+ * it, or no 2D context for the canvas. The capability probe cannot rule these out, because the context is created
+ * only after the CanvasKit WASM module has loaded and WebGL can become unavailable in between. We check the class
+ * rather than the message because react-native-skia does not treat its error messages as a stable API.
  *
- * They are thrown while the renderer is created, in a layout effect, where the boundary catches them. A surface
+ * These errors are thrown while the renderer is created, in a layout effect, where the boundary catches them. A surface
  * that cannot be created for a later draw does not throw: the view skips that frame.
  */
-const SURFACE_UNAVAILABLE_ERROR_PATTERN = /^Could not create a (?:WebGL|graphics|2D) context$/;
-
-function isSurfaceUnavailableError(error: unknown): boolean {
-    return error instanceof Error && SURFACE_UNAVAILABLE_ERROR_PATTERN.test(error.message);
+function isSurfaceUnavailableError(error: unknown): error is SkiaSurfaceUnavailableError {
+    return error instanceof SkiaSurfaceUnavailableError;
 }
 
 /** A refused drawing surface means WebGL is unavailable, so telling the user the chart failed to load would be misleading. */
