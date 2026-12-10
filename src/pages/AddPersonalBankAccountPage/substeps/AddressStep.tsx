@@ -7,8 +7,9 @@ import useOnyx from '@hooks/useOnyx';
 import type {SubPageProps} from '@hooks/useSubPage/types';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {getAddressPartChange} from '@libs/AddressUtils';
 import {getCountryCode, normalizeCountryCode} from '@libs/CountryUtils';
-import {getAddressPartChange, getCurrentAddress} from '@libs/PersonalDetailsUtils';
+import {getCurrentAddress} from '@libs/PersonalDetailsUtils';
 
 import {setDraftValues} from '@userActions/FormActions';
 

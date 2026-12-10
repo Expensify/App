@@ -11,9 +11,8 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import type {ObjectType, OnyxDataType} from '@libs/DebugUtils';
+import type {ObjectType} from '@libs/DebugUtils';
 import DebugUtils from '@libs/DebugUtils';
-import {isRecord} from '@libs/ObjectUtils';
 
 import Debug from '@userActions/Debug';
 
@@ -31,9 +30,6 @@ import {View} from 'react-native';
 import {DETAILS_CONSTANT_FIELDS, DETAILS_DATETIME_FIELDS, DETAILS_DISABLED_KEYS} from './const';
 import ConstantSelector from './ConstantSelector';
 import DateTimeSelector from './DateTimeSelector';
-
-/** The types stringToOnyxData converts to; Onyx data never holds the other `typeof` results */
-const ONYX_DATA_TYPES: OnyxDataType[] = ['number', 'object', 'string', 'boolean', 'undefined'];
 
 type DebugDetailsProps = {
     /** Type of debug form - required to access constant field options for a specific form */
@@ -98,19 +94,7 @@ function DebugDetails({formType, data, policyHasEnabledTags, policyID, children,
             try {
                 validate(key, DebugUtils.onyxDataToString(value));
             } catch (e) {
-                if (!(e instanceof Error)) {
-                    newErrors[key] = String(e);
-                    continue;
-                }
-
-                const {message, cause} = e;
-                if (message === 'debug.missingValue') {
-                    newErrors[key] = translate('debug.missingValue');
-                } else if (message === 'debug.invalidValue' && isRecord(cause) && typeof cause.expectedValues === 'string') {
-                    newErrors[key] = translate('debug.invalidValue', {expectedValues: cause.expectedValues});
-                } else {
-                    newErrors[key] = message;
-                }
+                newErrors[key] = DebugUtils.getValidationErrorMessage(e, translate);
             }
         }
         return newErrors;
@@ -126,10 +110,7 @@ function DebugDetails({formType, data, policyHasEnabledTags, policyID, children,
                 acc[key] = value;
             } else {
                 const valueType = typeof dataByKey?.[key];
-                acc[key] = DebugUtils.stringToOnyxData(
-                    value,
-                    ONYX_DATA_TYPES.find((type) => type === valueType),
-                );
+                acc[key] = DebugUtils.stringToOnyxData(value, DebugUtils.isOnyxDataType(valueType) ? valueType : undefined);
             }
             return acc;
         }, {});

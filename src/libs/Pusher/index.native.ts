@@ -195,7 +195,10 @@ function bindEventToChannel<EventName extends PusherEventName>(
         // packet.
         if (chunkedEvent.receivedFinal && chunkedEvent.chunks.length === Object.keys(chunkedEvent.chunks).length) {
             try {
-                eventCallback(toEventData(JSON.parse(chunkedEvent.chunks.join(''))));
+                const fullEventData = toEventData<EventName>(JSON.parse(chunkedEvent.chunks.join('')));
+                if (fullEventData) {
+                    eventCallback(fullEventData);
+                }
             } catch (err) {
                 Log.alert('[Pusher] Unable to parse chunked JSON response from Pusher', {
                     error: err,
