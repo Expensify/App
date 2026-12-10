@@ -34,8 +34,8 @@ type FlatNavItemProps = {
     /** Draws what goes in place of the icon, e.g. the account avatar. Gets the row's current background, undefined when the row shows the bar's own. */
     renderLeftElement?: (rowState: {backgroundColor: ColorValue | undefined}) => React.ReactNode;
 
-    /** Drawn after the label, at the row's end */
-    rightElement?: React.ReactNode;
+    /** Drawn after the label, at the row's end, such as a badge */
+    children?: React.ReactNode;
 
     isSelected: boolean;
 
@@ -80,7 +80,7 @@ function FlatNavItem({
     label,
     icon,
     renderLeftElement,
-    rightElement,
+    children,
     isSelected,
     role = CONST.ROLE.TAB,
     isExpanded,
@@ -161,7 +161,7 @@ function FlatNavItem({
                                 {label}
                             </Text>
                         </Animated.View>
-                        {rightElement}
+                        {children}
                     </>
                 );
             }}

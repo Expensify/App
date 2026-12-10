@@ -31,7 +31,7 @@ import FlatNavCannedSectionSubnav from './FlatNavCannedSectionSubnav';
 import FlatNavItem from './FlatNavItem';
 import FlatNavSavedSectionSubnav from './FlatNavSavedSectionSubnav';
 import FlatNavSectionTodoItem from './FlatNavSectionTodoItem';
-import FlatNavTodoCountsProvider from './FlatNavTodoCountsContext';
+import FlatNavTodoCountsProvider from './FlatNavTodoCountsProvider';
 import useFlatNavSectionPress from './useFlatNavSectionPress';
 
 type FlatNavSpendSectionsProps = {

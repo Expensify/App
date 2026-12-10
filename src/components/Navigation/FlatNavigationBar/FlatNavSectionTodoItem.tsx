@@ -18,9 +18,9 @@ import type {FlatNavItemProps} from './FlatNavItem';
 
 import FlatNavItem from './FlatNavItem';
 import FlatNavSubnavItem from './FlatNavSubnavItem';
-import {useFlatNavTodoCounts} from './FlatNavTodoCountsContext';
+import {useFlatNavTodoCounts} from './FlatNavTodoCountsProvider';
 
-type FlatNavSectionTodoItemProps = Omit<FlatNavItemProps, 'rightElement' | 'statusIndicatorColor' | 'accessibilityLabel'> & {
+type FlatNavSectionTodoItemProps = Omit<FlatNavItemProps, 'children' | 'statusIndicatorColor' | 'accessibilityLabel'> & {
     section: FlatNavSection;
 
     /** Whether the section's subnav is on screen, where each item shows its own badge */
@@ -46,15 +46,14 @@ function FlatNavSectionTodoItem({section, isSubnavListed, isCollapsed = false, l
             isCollapsed={isCollapsed}
             statusIndicatorColor={hasHiddenTodos && isCollapsed ? theme.iconSuccessFill : undefined}
             accessibilityLabel={getTabAccessibilityLabel(label, hasHiddenTodos, translate)}
-            rightElement={
-                hasHiddenTodos ? (
-                    // The badge fades with the label, so it never overflows the rail while the bar narrows.
-                    <Animated.View style={getCollapseFadeStyle(isCollapsed)}>
-                        <FlatNavSubnavItem.Badge text={badgeText} />
-                    </Animated.View>
-                ) : undefined
-            }
-        />
+        >
+            {hasHiddenTodos && (
+                // The badge fades with the label, so it never overflows the rail while the bar narrows.
+                <Animated.View style={getCollapseFadeStyle(isCollapsed)}>
+                    <FlatNavSubnavItem.Badge text={badgeText} />
+                </Animated.View>
+            )}
+        </FlatNavItem>
     );
 }
 
