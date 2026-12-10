@@ -10,6 +10,7 @@ import IntlStore from '@src/languages/IntlStore';
 import type * as CardArtworkColorsModule from '@src/libs/CardArtworkColors';
 import {
     canResolveTransactionCard,
+    canSettleExpensifyCardBalance,
     checkIfNewFeedConnected,
     doesCardFeedExist,
     feedHasCards,
@@ -6029,5 +6030,30 @@ describe('getQueuedExpensifyCardSettlement', () => {
         // When it is read
         // Then it is queued, partial, and carries the amount that will be billed
         expect(getQueuedExpensifyCardSettlement({type: 'partial', amount: 400})).toEqual({isQueued: true, partialAmount: 400});
+    });
+});
+
+describe('canSettleExpensifyCardBalance', () => {
+    it('allows settling a monthly balance when nothing is queued', () => {
+        // Given a workspace that settles on the 10th of each month with nothing queued for the next billing run
+        // When the Settle balance button and page check whether a settlement can be queued
+        // Then they allow it, because the balance would otherwise wait for the monthly run
+        expect(canSettleExpensifyCardBalance({monthlySettlementDate: 10}, undefined)).toBe(true);
+    });
+
+    it('does not allow settling a daily balance', () => {
+        // Given a workspace on daily settlement, which has no monthly settlement date
+        // When the button and page check whether a settlement can be queued
+        // Then they refuse it, because the balance is already settled every business day
+        expect(canSettleExpensifyCardBalance({monthlySettlementDate: 0}, undefined)).toBe(false);
+        expect(canSettleExpensifyCardBalance(undefined, undefined)).toBe(false);
+    });
+
+    it('does not allow a second settlement while one is queued', () => {
+        // Given a monthly workspace with a full or a partial settlement already queued for the next billing run
+        // When the button and page check whether a settlement can be queued
+        // Then they refuse it, because the backend holds one queued settlement at a time
+        expect(canSettleExpensifyCardBalance({monthlySettlementDate: 10}, 'true')).toBe(false);
+        expect(canSettleExpensifyCardBalance({monthlySettlementDate: 10}, {type: 'partial', amount: 400})).toBe(false);
     });
 });

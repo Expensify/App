@@ -17,7 +17,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearExpensifyCardSettlementPreview, previewExpensifyCardPartialSettlement, setExpensifyCardSettlementPreviewForFullBalance} from '@libs/actions/Card';
 import {clearErrorFields, setErrorFields, setIsLoading} from '@libs/actions/FormActions';
-import {getCardProgramKey, getCardSettings, getQueuedExpensifyCardSettlement} from '@libs/CardUtils';
+import {canSettleExpensifyCardBalance, getCardProgramKey, getCardSettings} from '@libs/CardUtils';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
 import {getMicroSecondOnyxErrorWithMessage} from '@libs/ErrorUtils';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -55,9 +55,8 @@ function WorkspaceSettleBalancePage({route}: WorkspaceSettleBalancePageProps) {
     const [cardManualBilling] = useOnyx(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_MANUAL_BILLING}${defaultFundID}`);
     const programKey = getCardProgramKey(cardSettings);
     const settings = getCardSettings(cardSettings, programKey);
+    const canSettleBalance = canSettleExpensifyCardBalance(settings, cardManualBilling);
     const currentBalance = settings?.currentBalance ?? 0;
-    const isOnMonthlySettlement = !!settings?.monthlySettlementDate;
-    const isSettlementQueued = getQueuedExpensifyCardSettlement(cardManualBilling).isQueued;
 
     const [settlementType, setSettlementType] = useState<SettlementType>(CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.FULL);
     const isPartial = settlementType === CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL;
@@ -125,7 +124,7 @@ function WorkspaceSettleBalancePage({route}: WorkspaceSettleBalancePageProps) {
         <AccessOrNotFoundWrapper
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.PAID]}
             policyID={policyID}
-            shouldBeBlocked={!isOnMonthlySettlement || isSettlementQueued}
+            shouldBeBlocked={!canSettleBalance}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_EXPENSIFY_CARDS_ENABLED}
             policyFeature={CONST.POLICY.POLICY_FEATURE.EXPENSIFY_CARD}
             policyFeatureAccess={CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE}
