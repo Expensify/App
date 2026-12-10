@@ -1407,7 +1407,6 @@ describe('Session', () => {
         const CLOUDFLARE_SESSION_KEY = CONST.LOCAL_STORAGE_KEYS.QA_AUTH_SESSION;
 
         beforeEach(() => {
-            jest.restoreAllMocks();
             window.localStorage.setItem(CLOUDFLARE_SESSION_KEY, JSON.stringify({accessToken: 'oauth:token', refreshToken: 'oauth:refresh', expiresAt: 1_700_000_000_000}));
         });
 

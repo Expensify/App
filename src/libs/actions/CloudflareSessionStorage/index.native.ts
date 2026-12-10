@@ -1,6 +1,6 @@
 /**
  * Keeps the Cloudflare session in Onyx on iOS and Android, with an in-memory copy so it can be read synchronously.
- * Native runs a single JS context, so that copy never goes out of date.
+ * Native runs a single JS context, so that copy never goes stale, but it is null until Onyx loads the key at startup.
  */
 import {isQAAuthConfigured} from '@libs/CloudflareAccess/Config';
 import {getErrorMessage} from '@libs/ErrorUtils';

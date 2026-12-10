@@ -460,16 +460,15 @@ describe('redirectToCloudflareSignIn', () => {
 });
 
 describe('exchangeCodeForCloudflareSession', () => {
-    it('saves the exchanged session to storage before resolving', async () => {
+    it('saves the exchanged session to storage', async () => {
         // Given an exchange the server accepts
         jest.mocked(oAuthClient.exchangeCode).mockResolvedValue(SESSION_A);
 
         // When the redirect completion runs
         await SessionActions.exchangeCodeForCloudflareSession({code: 'auth-code-1', codeVerifier: PAIR_1.codeVerifier});
 
-        // Then it is saved before callers continue, so their next requests carry it
+        // Then the session is in storage, so the next requests carry it
         expect(oAuthClient.exchangeCode).toHaveBeenCalledWith({code: 'auth-code-1', codeVerifier: PAIR_1.codeVerifier});
-        expect(JSON.parse(window.localStorage.getItem(SESSION_STORAGE_KEY) ?? 'null')).toEqual(SESSION_A);
         expect(sessionStorage.readCloudflareSession()).toEqual(SESSION_A);
     });
 

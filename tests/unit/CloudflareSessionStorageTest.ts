@@ -189,14 +189,17 @@ describe('CloudflareSessionStorage on native', () => {
         setSpy.mockRestore();
     });
 
-    it('removes the session', () => {
+    it('removes the session', async () => {
         // Given a saved session
         nativeStorage.saveCloudflareSession(SESSION);
+        await waitForBatchedUpdates();
 
         // When it is removed
         nativeStorage.removeCloudflareSession();
 
-        // Then nothing is left to read
+        // Then nothing is left to read, and Onyx no longer has it, so it doesn't come back on the next app start
         expect(nativeStorage.readCloudflareSession()).toBeNull();
+        await waitForBatchedUpdates();
+        await expect(getOnyxValue(ONYXKEYS.CLOUDFLARE_SESSION)).resolves.toBeUndefined();
     });
 });

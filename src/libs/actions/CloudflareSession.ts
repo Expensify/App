@@ -158,9 +158,8 @@ function refreshCloudflareSession(staleAccessToken: string): Promise<CloudflareR
 }
 
 /**
- * Ends the Cloudflare session in every tab, and stops a renewal or exchange still in flight in this tab from saving it back.
- * The session lives outside Onyx, so `Onyx.clear` never removes it: every sign-out calls this next to its clear. The resets
- * that keep the user signed in (Clear cache, Copilot switch, state import) must not.
+ * Ends the Cloudflare session in every tab and stops an in-flight renewal or exchange in this tab from saving it back.
+ * `Onyx.clear` never reaches it, so every flow that ends the signed-in account calls this next to its clear.
  */
 function clearCloudflareSession() {
     resetSessionState();
