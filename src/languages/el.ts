@@ -2365,6 +2365,11 @@ const translations: TranslationDeepObject<typeof en> = {
         successABAFile: 'Το αρχείο ABA σας δημιουργήθηκε! Αν δεν έγινε αυτόματη λήψη, χρησιμοποιήστε το παρακάτω κουμπί.',
         reportsWithNothingToPayViaABA: 'Μία ή περισσότερες αναφορές δεν έχουν κάτι προς πληρωμή, επομένως δεν συμπεριλήφθηκαν στο αρχείο ABA.',
         reportsLeftOutOfABAFile: 'Ένα ή περισσότερα αναλυτικά δελτία δεν συμπεριλήφθηκαν στο αρχείο ABA. Παρακαλούμε δοκιμάστε ξανά αργότερα.',
+        editMultipleDescription: 'Οι αλλαγές θα εφαρμοστούν σε όλες τις δαπάνες και θα αντικαταστήσουν τυχόν προηγουμένως ορισμένες τιμές.',
+        updatedExpenses: () => ({
+            one: 'Ενημερώθηκε 1 δαπάνη',
+            other: (count: number) => `Ενημερώθηκαν ${count} δαπάνες`,
+        }),
     },
     transactionMerge: {
         listPage: {

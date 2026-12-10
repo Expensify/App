@@ -2226,6 +2226,11 @@ const translations: TranslationDeepObject<typeof en> = {
         successABAFile: '您的 ABA 文件已生成！如果没有自动下载，请使用下方按钮。',
         reportsWithNothingToPayViaABA: '一个或多个报销单没有可支付的金额，因此未包含在 ABA 文件中。',
         reportsLeftOutOfABAFile: '一个或多个报表未包含在 ABA 文件中。请稍后重试。',
+        editMultipleDescription: '更改将应用于所有报销，并覆盖任何先前设置的值。',
+        updatedExpenses: () => ({
+            one: '已更新 1 笔报销',
+            other: (count: number) => `已更新 ${count} 笔报销费用`,
+        }),
     },
     transactionMerge: {
         listPage: {
