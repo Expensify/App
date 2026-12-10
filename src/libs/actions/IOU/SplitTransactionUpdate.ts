@@ -1090,6 +1090,7 @@ function updateSplitTransactions({
             personalDetailsByLogins,
             parentChatReportActions: allReportActionsList?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentChatReport?.reportID}`],
             participantChatReportActions: allReportActionsList?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${participantChatReportID}`],
+            currentUserPersonalDetails,
         });
         if (!isSelfDMSplit) {
             savedSplitCountByReportID.set(moneyRequestIOUReport.reportID, (savedSplitCountByReportID.get(moneyRequestIOUReport.reportID) ?? 0) + 1);
