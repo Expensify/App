@@ -140,24 +140,6 @@ function ForYouSection({isInitialLoad, isConciergeMenuVisible, setIsConciergeMen
             handler: createBeginReportTodoHandler(CONST.SEARCH.SEARCH_KEYS.EXPORT),
         },
         {
-            key: 'billsApprove',
-            sentryLabel: CONST.SENTRY_LABEL.HOME_PAGE.FOR_YOU_ITEM.APPROVE_BILLS,
-            buttonSentryLabel: CONST.SENTRY_LABEL.HOME_PAGE.FOR_YOU_ITEM_BUTTON.APPROVE_BILLS,
-            count: billApproveCount,
-            icon: icons.ThumbsUp,
-            translationKey: 'billPay.approveBills' as const,
-            handler: createBillSearchHandler(CONST.SEARCH.ACTION_FILTERS.APPROVE, {to: [`${accountID}`]}, CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE),
-        },
-        {
-            key: 'billsPay',
-            sentryLabel: CONST.SENTRY_LABEL.HOME_PAGE.FOR_YOU_ITEM.PAY_BILLS,
-            buttonSentryLabel: CONST.SENTRY_LABEL.HOME_PAGE.FOR_YOU_ITEM_BUTTON.PAY_BILLS,
-            count: billPayCount,
-            icon: icons.MoneyBag,
-            translationKey: 'billPay.payBills' as const,
-            handler: createBillSearchHandler(CONST.SEARCH.ACTION_FILTERS.PAY, {payer: accountID?.toString()}, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY),
-        },
-        {
             key: 'reviewDomainAdminRequests',
             sentryLabel: CONST.SENTRY_LABEL.HOME_PAGE.FOR_YOU_ITEM.REVIEW_DOMAIN_ADMIN_REQUESTS,
             buttonSentryLabel: CONST.SENTRY_LABEL.HOME_PAGE.FOR_YOU_ITEM_BUTTON.REVIEW_DOMAIN_ADMIN_REQUESTS,
@@ -177,8 +159,6 @@ function ForYouSection({isInitialLoad, isConciergeMenuVisible, setIsConciergeMen
         },
     ].filter((item) => item.count > 0);
 
-    const hasAnyTodos = todoItems.length > 0;
-
     const forYouRows: React.ReactNode[] = todoItems.map(({key, count, icon, translationKey, handler, buttonVariant, sentryLabel, buttonSentryLabel}) => (
         <BaseWidgetItem
             key={key}
@@ -191,6 +171,38 @@ function ForYouSection({isInitialLoad, isConciergeMenuVisible, setIsConciergeMen
             buttonVariant={buttonVariant ?? CONST.BUTTON_VARIANT.SUCCESS}
         />
     ));
+
+    if (billApproveCount > 0) {
+        forYouRows.push(
+            <BaseWidgetItem
+                key="billsApprove"
+                sentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.FOR_YOU_ITEM.APPROVE_BILLS}
+                buttonSentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.FOR_YOU_ITEM_BUTTON.APPROVE_BILLS}
+                icon={icons.ThumbsUp}
+                title={translate('billPay.approveBills', {count: billApproveCount})}
+                ctaText={translate('homePage.forYouSection.begin')}
+                onCtaPress={createBillSearchHandler(CONST.SEARCH.ACTION_FILTERS.APPROVE, {to: [`${accountID}`]}, CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE)}
+                buttonVariant={CONST.BUTTON_VARIANT.SUCCESS}
+            />,
+        );
+    }
+
+    if (billPayCount > 0) {
+        forYouRows.push(
+            <BaseWidgetItem
+                key="billsPay"
+                sentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.FOR_YOU_ITEM.PAY_BILLS}
+                buttonSentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.FOR_YOU_ITEM_BUTTON.PAY_BILLS}
+                icon={icons.MoneyBag}
+                title={translate('billPay.payBills', {count: billPayCount})}
+                ctaText={translate('homePage.forYouSection.begin')}
+                onCtaPress={createBillSearchHandler(CONST.SEARCH.ACTION_FILTERS.PAY, {payer: accountID?.toString()}, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY)}
+                buttonVariant={CONST.BUTTON_VARIANT.SUCCESS}
+            />,
+        );
+    }
+
+    const hasAnyTodos = forYouRows.length > 0;
 
     // Persist a one-time flag the first time a to-do appears so the section stays visible even when later empty.
     useEffect(() => {
