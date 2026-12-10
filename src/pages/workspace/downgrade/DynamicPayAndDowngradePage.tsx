@@ -23,7 +23,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import React, {useEffect} from 'react';
+import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
 type BillingItem = {
@@ -35,8 +35,9 @@ type BillingItem = {
 function DynamicPayAndDowngradePage() {
     const styles = useThemeStyles();
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.WORKSPACE_PAY_AND_DOWNGRADE.path);
-    // Closing the account opens this page to pay the final bill first, so it continues to the validate code step after paying instead of closing the page
-    const isClosingAccount = backPath === ROUTES.SETTINGS_CLOSE;
+    // Closing the account opens this page to pay the final bill first, so it continues to the validate code step after paying instead of closing the page.
+    // The back path follows the focused URL and stops pointing at close account once the validate code page opens, so this is captured on mount.
+    const [isClosingAccount] = useState(backPath === ROUTES.SETTINGS_CLOSE);
 
     const {translate} = useLocalize();
     const title = translate(isClosingAccount ? 'workspace.payAndDowngrade.payAndCloseAccount' : 'workspace.payAndDowngrade.title');
@@ -70,7 +71,7 @@ function DynamicPayAndDowngradePage() {
             return;
         }
         if (isClosingAccount) {
-            Navigation.navigate(ROUTES.SETTINGS_CLOSE_ACCOUNT_CONFIRM_VALIDATE_CODE);
+            Navigation.navigate(ROUTES.SETTINGS_CLOSE_ACCOUNT_CONFIRM_VALIDATE_CODE, {forceReplace: true});
             return;
         }
         Navigation.dismissModal();
