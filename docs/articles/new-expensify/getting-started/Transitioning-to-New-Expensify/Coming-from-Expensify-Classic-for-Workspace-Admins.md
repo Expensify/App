@@ -19,7 +19,7 @@ If you'd like a guided walkthrough of common Workspace workflows in New Expensif
 - [Launch the New Expensify interactive tour for web](https://expensify.storylane.io/share/rbncowjn0nav)
 - [Launch the New Expensify interactive tour for mobile](https://expensify.storylane.io/share/em54uaq7wbgk)
 
-You can find additional training resources in [How to Access Expensify Training](/articles/new-expensify/getting-started/How-to-Access-Expensify-Training).
+You can find additional training resources in [How to Access Expensify Training](/articles/new-expensify/getting-started/learn-how-expensify-works/How-to-Access-Expensify-Training).
 
 ---
 

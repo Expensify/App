@@ -49,6 +49,85 @@ function getOptimisticReportNamesFromWriteSpy(writeSpy: jest.SpiedFunction<typeo
 
 describe('actions/IOU/BulkEdit', () => {
     describe('updateMultipleMoneyRequests', () => {
+        const attendee = {avatarUrl: '', displayName: 'Alice', email: 'alice@example.com'};
+
+        it.each([
+            {
+                name: 'sends zero when confirming a failed-scan placeholder',
+                transactionOverrides: {
+                    amount: 0,
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
+                    receipt: {source: 'failed.jpg', state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED},
+                    isAmountSet: false,
+                },
+                changes: {amount: 0},
+                expectedUpdates: {amount: 0},
+            },
+            {
+                name: 'sends only the merchant when the attendees have equal contents',
+                transactionOverrides: {comment: {attendees: [attendee]}},
+                changes: {merchant: 'New merchant', attendees: [{...attendee}]},
+                expectedUpdates: {merchant: 'New merchant'},
+            },
+            {
+                name: 'recalculates tax when the tax code changes and the amount stays the same',
+                transactionOverrides: {taxCode: 'id_TAX_EXEMPT', taxValue: '0%', taxAmount: 0},
+                changes: {taxCode: 'id_TAX_RATE_1', amount: 1000},
+                // Extracting 5% inclusive tax from $10.00 gives $0.48 after rounding.
+                expectedUpdates: {taxCode: 'id_TAX_RATE_1', taxValue: '5%', taxAmount: 48},
+            },
+        ])('$name', ({transactionOverrides, changes, expectedUpdates}) => {
+            // Given an editable expense whose current values determine which proposed edits need to be sent
+            const policy: Policy = {
+                ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
+                isAttendeeTrackingEnabled: true,
+                taxRates: CONST.DEFAULT_TAX,
+            };
+            const report: Report = {...createRandomReport(2, undefined), type: CONST.REPORT.TYPE.EXPENSE, policyID: policy.id};
+            const transaction: Transaction = {
+                ...createRandomTransaction(1),
+                reportID: report.reportID,
+                amount: -1000,
+                currency: CONST.CURRENCY.USD,
+                modifiedMerchant: '',
+                merchant: 'Original merchant',
+                ...transactionOverrides,
+            };
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to assert exactly one command and its incremental payload.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When a bulk edit includes a value that could be mistaken for an ordinary no-op or a changed field
+            updateMultipleMoneyRequests({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsList: undefined,
+                transactionIDs: [transaction.transactionID],
+                changes,
+                policy,
+                reports: {[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]: report},
+                transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`]: transaction},
+                reportActions: {},
+                policyCategories: undefined,
+                policyTags: {},
+                violations: undefined,
+                hash: undefined,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                rules: undefined,
+            });
+
+            // Then unchanged fields cannot trigger extra writes, while failed-scan confirmations and recalculated tax still reach the server
+            expect(writeSpy).toHaveBeenCalledTimes(1);
+            expect(writeSpy.mock.calls.at(0)?.[0]).toBe(WRITE_COMMANDS.UPDATE_MONEY_REQUEST);
+            expect(getBulkEditUpdates(writeSpy)).toEqual(expectedUpdates);
+
+            writeSpy.mockRestore();
+            canEditFieldSpy.mockRestore();
+        });
+
         it('applies expense report sign to amount updates', () => {
             // Given a caller translator that must reach the optimistic transaction helper
             const translate = jest.fn(() => 'Bulk translation');
@@ -91,6 +170,7 @@ describe('actions/IOU/BulkEdit', () => {
             const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
             const buildOptimisticSpy = jest.spyOn(require('@libs/ReportUtils'), 'buildOptimisticModifiedExpenseReportAction');
 
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to inspect the request without sending it.
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             updateMultipleMoneyRequests({
@@ -2005,6 +2085,148 @@ describe('actions/IOU/BulkEdit', () => {
             writeSpy.mockRestore();
             buildOptimisticSpy.mockRestore();
             canEditFieldSpy.mockRestore();
+        });
+
+        it.each([
+            {
+                scenario: 'sends the picked rate with a new currency, even when the expense already has it',
+                currency: CONST.CURRENCY.EUR,
+                isTaxRatePicked: true,
+                canEditTaxRate: true,
+                shouldSendTaxRate: true,
+            },
+            {scenario: 'leaves out an unchanged rate when the currency stays the same', currency: CONST.CURRENCY.USD, isTaxRatePicked: true, canEditTaxRate: true, shouldSendTaxRate: false},
+            {scenario: 'sends no rate with a new currency when no rate was picked', currency: CONST.CURRENCY.EUR, isTaxRatePicked: false, canEditTaxRate: true, shouldSendTaxRate: false},
+            {
+                scenario: 'sends no rate with a new currency when the rate cannot be edited',
+                currency: CONST.CURRENCY.EUR,
+                isTaxRatePicked: true,
+                canEditTaxRate: false,
+                shouldSendTaxRate: false,
+            },
+        ])('$scenario', ({currency, isTaxRatePicked, canEditTaxRate, shouldSendTaxRate}) => {
+            // Given a USD expense that is already tax exempt, in a workspace whose new-currency default rate is another rate,
+            // so the server would replace the exemption if a currency change reached it without a rate
+            const transactionID = 'transaction-tax-with-currency';
+            const iouReportID = 'iou-tax-with-currency';
+            const taxCode = 'id_TAX_EXEMPT';
+            const policy: Policy = {
+                ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+                taxRates: {...CONST.DEFAULT_TAX, foreignTaxDefault: 'id_TAX_RATE_1'},
+            };
+            const iouReport: Report = {
+                ...createRandomReport(2, undefined),
+                reportID: iouReportID,
+                policyID: policy.id,
+                type: CONST.REPORT.TYPE.EXPENSE,
+            };
+            const transaction: Transaction = {
+                ...createRandomTransaction(1),
+                transactionID,
+                reportID: iouReportID,
+                amount: -1000,
+                currency: CONST.CURRENCY.USD,
+                taxCode,
+                taxValue: '0%',
+                taxAmount: 0,
+            };
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockImplementation((...args: unknown[]) => {
+                const [options] = args;
+                return canEditTaxRate || !isObject(options) || options.fieldToEdit !== CONST.EDIT_REQUEST_FIELD.TAX_RATE;
+            });
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to assert exactly one command and its incremental payload.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When the expense is bulk edited with a currency and, in some cases, the exempt rate it already has
+            updateMultipleMoneyRequests({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsList: undefined,
+                transactionIDs: [transactionID],
+                changes: {merchant: 'Updated merchant', currency, ...(isTaxRatePicked ? {taxCode} : {})},
+                policy,
+                reports: {[`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`]: iouReport},
+                transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transaction},
+                reportActions: {},
+                policyCategories: undefined,
+                policyTags: {},
+                violations: undefined,
+                hash: undefined,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                rules: undefined,
+            });
+
+            // Then the whole picked rate, zero amount included, goes with the currency only when the currency changes and
+            // the rate was picked and can be edited, so the server keeps it instead of applying its default
+            const updates = getBulkEditUpdates(writeSpy);
+            writeSpy.mockRestore();
+            canEditFieldSpy.mockRestore();
+            expect(updates.currency).toBe(currency === CONST.CURRENCY.USD ? undefined : currency);
+            expect(updates.taxCode).toBe(shouldSendTaxRate ? taxCode : undefined);
+            expect(updates.taxAmount).toBe(shouldSendTaxRate ? 0 : undefined);
+            expect(updates.taxValue).toBe(shouldSendTaxRate ? '0%' : undefined);
+        });
+
+        it('rounds the tax amount to the new currency when a rate is picked with a currency change', () => {
+            // Given a $1,000.00 expense at 5% tax, where USD keeps two decimals and JPY keeps none
+            const transactionID = 'transaction-tax-new-currency-decimals';
+            const iouReportID = 'iou-tax-new-currency-decimals';
+            const taxCode = 'id_TAX_RATE_1';
+            const policy: Policy = {
+                ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+                taxRates: CONST.DEFAULT_TAX,
+            };
+            const iouReport: Report = {
+                ...createRandomReport(2, undefined),
+                reportID: iouReportID,
+                policyID: policy.id,
+                type: CONST.REPORT.TYPE.EXPENSE,
+            };
+            const transaction: Transaction = {
+                ...createRandomTransaction(1),
+                transactionID,
+                reportID: iouReportID,
+                amount: -100000,
+                currency: CONST.CURRENCY.USD,
+                taxCode,
+                taxValue: '5%',
+                taxAmount: 4762,
+            };
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to assert exactly one command and its incremental payload.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When the expense is bulk edited to JPY with the rate it already has
+            updateMultipleMoneyRequests({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsList: undefined,
+                transactionIDs: [transactionID],
+                changes: {currency: 'JPY', taxCode},
+                policy,
+                reports: {[`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`]: iouReport},
+                transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transaction},
+                reportActions: {},
+                policyCategories: undefined,
+                policyTags: {},
+                violations: undefined,
+                hash: undefined,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                rules: undefined,
+            });
+
+            // Then the tax amount is rounded to whole yen, because it is saved in the new currency
+            const updates = getBulkEditUpdates(writeSpy);
+            writeSpy.mockRestore();
+            canEditFieldSpy.mockRestore();
+            expect(updates.currency).toBe('JPY');
+            expect(updates.taxAmount).toBe(4800);
         });
 
         it('recalculates taxAmount when bulk-editing only amount on a taxed expense', () => {
