@@ -205,6 +205,9 @@ const SENTRY_LABEL = {
         PREVIOUS: 'WiseQuoteCarousel-Previous',
         NEXT: 'WiseQuoteCarousel-Next',
     },
+    WISE_PAYMENT_SUMMARY: {
+        NOTICE_LINK: 'WisePaymentSummary-NoticeLink',
+    },
     WISE_PAYMENT_DETAILS: {
         GOT_IT: 'WisePaymentDetails-GotIt',
         DOWNLOAD_RECEIPT: 'WisePaymentDetails-DownloadReceipt',
@@ -2261,6 +2264,7 @@ const SENTRY_LABEL = {
             JOIN_WAITLIST: {
                 EXACT_ONLINE: 'WorkspaceAccounting-JoinWaitlist-ExactOnline',
                 ODOO: 'WorkspaceAccounting-JoinWaitlist-Odoo',
+                GREENHOUSE: 'WorkspaceAccounting-JoinWaitlist-Greenhouse',
             },
             JOIN_WAITLIST_BUTTON: 'WorkspaceAccounting-JoinWaitlist',
             CARD_RECONCILIATION_ACCOUNT: 'WorkspaceAccounting-CardReconciliationAccount',

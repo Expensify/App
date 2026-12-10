@@ -3353,6 +3353,10 @@ const CONST = {
         ATTRIBUTE_ENHANCE_OUTCOME: 'enhance_outcome',
         ATTRIBUTE_DETECT_DURATION_MS: 'detect_duration_ms',
         ATTRIBUTE_WARP_DURATION_MS: 'warp_duration_ms',
+        ATTRIBUTE_LIGHTING_DURATION_MS: 'lighting_duration_ms',
+        ATTRIBUTE_LIGHTING_OUTCOME: 'lighting_outcome',
+        ATTRIBUTE_TONES_DURATION_MS: 'tones_duration_ms',
+        ATTRIBUTE_TONES_OUTCOME: 'tones_outcome',
         ATTRIBUTE_CAPTURED_RECEIPT_PREVIEW_MS: 'captured_receipt_preview_ms',
         ATTRIBUTE_PHOTO_WIDTH: 'photo_width',
         ATTRIBUTE_PHOTO_HEIGHT: 'photo_height',
@@ -3383,6 +3387,12 @@ const CONST = {
         ENHANCE_OUTCOME: {
             CROPPED: 'cropped',
             NO_DOCUMENT: 'no_document',
+            SKIPPED: 'skipped',
+            FAILED: 'failed',
+            TIMED_OUT: 'timed_out',
+        },
+        ENHANCE_STEP_OUTCOME: {
+            APPLIED: 'applied',
             SKIPPED: 'skipped',
             FAILED: 'failed',
             TIMED_OUT: 'timed_out',
@@ -5734,7 +5744,6 @@ const CONST = {
             COMPLETE: 'complete',
             FAILED: 'failed',
         },
-        AUTO_REIMBURSEMENT_MAX_LIMIT_CENTS: 2000000,
 
         // Auto-reimbursement and auto-approval defaults are 0, but when enabled will use the suggested limit
         AUTO_REIMBURSEMENT_LIMIT_DEFAULT_CENTS: 0,
@@ -8708,6 +8717,9 @@ const CONST = {
         WIDTH: 130,
     },
 
+    /** The least height a scrolling prompt keeps in a Confirmation Modal on a window too short for the title and the buttons */
+    CONFIRM_CONTENT_MIN_PROMPT_HEIGHT: 120,
+
     // We need to store this server side error in order to not show the blocking screen when the error is for invalid code
     MERGE_ACCOUNT_INVALID_CODE_ERROR: '401 Not authorized - Invalid validateCode',
     MERGE_ACCOUNT_2FA_ERROR: 'is a login for an Expensify account with Two-Factor Authentication (2FA) enabled',
@@ -11359,7 +11371,8 @@ const CONST = {
             TOP_EXPENSES: 'topExpenses',
         },
         BIGGEST_CHANGES_LIMIT: 5,
-        BIGGEST_CHANGE_MAX_SHOWN_PERCENT: 1000,
+        /** Changes from an average this large or larger are too big to read as a percentage, matching the AI insight cards */
+        MAX_SHOWN_CHANGE_PERCENT: 1000,
     },
 
     SECTION_LIST_ITEM_TYPE: {

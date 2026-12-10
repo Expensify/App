@@ -10374,6 +10374,19 @@ describe('ReportActionsUtils', () => {
             expect(actionIDs).toEqual(['200']);
         });
 
+        it('returns the same empty list for every report without a comment to rate', () => {
+            // Given two renders of a chat where only a person wrote, so no comment can carry the prompt
+            const sorted = [conciergeComment('100', '2026-09-01 00:00:00.000', {actorAccountID: 12345})];
+
+            // When the comments that show the prompt are picked on each render
+            const firstActionIDs = ReportActionsUtils.getFeedbackPromptActionIDs(sorted, persisted(sorted), []);
+            const secondActionIDs = ReportActionsUtils.getFeedbackPromptActionIDs(sorted, persisted(sorted), []);
+
+            // Then both renders get the same empty list, because a new list on each render makes the report list re-render every row
+            expect(firstActionIDs).toHaveLength(0);
+            expect(secondActionIDs).toBe(firstActionIDs);
+        });
+
         it('picks the newest comment of the given author out of a report actions collection', () => {
             // Given a parent report where an agent wrote twice after Concierge
             const agentAccountID = 1001;
@@ -10765,6 +10778,24 @@ describe('ReportActionsUtils', () => {
             // When the trip room message is built
             // Then it still reads as a booking instead of falling through to the generic "was updated" copy
             expect(ReportActionsUtils.getTravelUpdateMessage(translateLocal, action, formatDate)).toBe('Your flight reservation has been booked.');
+        });
+    });
+
+    describe('getDismissedViolationMessageText', () => {
+        it('returns the key path without translating a dismissal pair that has no text', () => {
+            // Given a dismissal reason that no language has text for, and a translator that counts its calls
+            let translateCalls = 0;
+            const countingTranslate: LocalizedTranslate = (path, ...parameters) => {
+                translateCalls += 1;
+                return translateLocal(path, ...parameters);
+            };
+
+            // When the message is built for that pair
+            const message = ReportActionsUtils.getDismissedViolationMessageText(countingTranslate, {violationName: CONST.VIOLATIONS.RTER, reason: 'unknownReason'});
+
+            // Then it shows the same key path production showed before, without asking for a translation that does not exist
+            expect(message).toBe('violationDismissal.rter.unknownReason');
+            expect(translateCalls).toBe(0);
         });
     });
 });
