@@ -244,13 +244,21 @@ function BaseOnboardingAccounting({shouldUseNativeStyles}: BaseOnboardingAccount
                                 width={variables.onboardingAccountingIllustrationWidth}
                                 height={variables.onboardingAccountingIllustrationHeight}
                             />
-                            <Text style={[styles.textHeadlineH2, styles.textAlignCenter, styles.mt5]}>{unsupportedTitle}</Text>
+                            <Text style={[styles.textHeadlineH2, styles.textAlignCenter, styles.mt5, styles.breakWord]}>{unsupportedTitle}</Text>
                             <Text style={[styles.textSupporting, styles.textAlignCenter, styles.mt2, styles.mb5]}>{unsupportedSubtitle}</Text>
                             <Button
                                 onPress={() => selectIntegration({name: trimmedQuery, integration: 'other', iconName: 'Building'})}
                                 sentryLabel={CONST.SENTRY_LABEL.ONBOARDING.ACCOUNTING_CONFIRM_SOFTWARE}
+                                style={styles.mw100}
+                                innerStyles={styles.pv2}
                             >
-                                <Button.Text>{confirmSoftwareLabel}</Button.Text>
+                                {/* Custom names can be long, so wrap them at word boundaries instead of truncating to one line. */}
+                                <Button.Text
+                                    numberOfLines={0}
+                                    style={styles.breakWord}
+                                >
+                                    {confirmSoftwareLabel}
+                                </Button.Text>
                             </Button>
                         </View>
                     )}

@@ -54,7 +54,7 @@ function AccountingOptionRow({option, isSelected, onSelect}: AccountingOptionRow
                     additionalStyles={iconBorderStyle}
                 />
             )}
-            <Text style={[styles.textStrong, styles.flex1, styles.mh3]}>{option.name}</Text>
+            <Text style={[styles.textStrong, styles.flex1, styles.mh3, styles.breakWord]}>{option.name}</Text>
             {!!option.isComingSoon && (
                 <Badge
                     text={translate('onboarding.accounting.soon')}

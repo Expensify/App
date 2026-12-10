@@ -368,6 +368,25 @@ describe('Onboarding interested features and accounting pages', () => {
         expect(mockCompleteOnboardingFlow).not.toHaveBeenCalled();
     });
 
+    it('shows a long custom name in full on the confirm button and the selected row', async () => {
+        // Given a custom software name too long to fit on one line
+        const longName = 'Superlongaccountingsoftwarenamethatkeepsgoingwithoutanyspaces Enterprise Edition';
+        renderAccountingPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When it is searched and confirmed
+        searchFor(longName);
+        const confirmLabel = screen.getByText(TestHelper.translateLocal('onboarding.accounting.confirmSoftware', longName));
+        // Then the confirm button label is not limited to one line
+        expect(confirmLabel).toHaveProp('numberOfLines', 0);
+        fireEvent.press(confirmLabel);
+        await waitForBatchedUpdatesWithAct();
+
+        // And the selected row shows the full name without a line limit
+        expect(screen.getByRole(CONST.ROLE.RADIO, {name: longName})).toBeChecked();
+        expect(screen.getByText(longName)).not.toHaveProp('numberOfLines');
+    });
+
     it('does not leak a custom name after replacing it with a supported integration', async () => {
         // Given a custom answer
         await act(async () => Onyx.set(ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT, {integration: 'other', name: 'Acme Books'}));
