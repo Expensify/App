@@ -5645,8 +5645,8 @@ ${amount} voor ${merchant} - ${date}`,
         },
         memberAccessDisabledModal: {
             title: 'Reizen is voor jou uitgeschakeld',
-            message: 'Je werkruimbeheerder heeft Expensify Travel voor jou uitgeschakeld. Neem contact op met je beheerder om toegang te krijgen.',
-            adminMessage: 'Expensify Travel is voor jou uitgeschakeld in deze workspace. Je kunt het inschakelen via Leden > Toegang tot Travel.',
+            message: 'Je workspacebeheerder heeft Expensify Travel voor jou uitgeschakeld. Neem contact op met je beheerder om weer toegang te krijgen.',
+            adminMessage: 'Expensify Travel is voor jou uitgeschakeld in deze werkruimte. Je kunt het inschakelen via Leden > Toegang tot Travel.',
         },
         defaultWorkspaceTravelDisabled: {
             title: 'Je kunt nog geen reizen boeken',

@@ -5690,7 +5690,7 @@ ${amount} pour ${merchant} - ${date}`,
         memberAccessDisabledModal: {
             title: 'Voyages est désactivé pour vous',
             message: 'L’administrateur de votre espace de travail a désactivé Expensify Travel pour vous. Contactez votre administrateur pour obtenir l’accès.',
-            adminMessage: 'Expensify Travel est désactivé pour vous dans cet espace de travail. Vous pouvez l’activer dans Membres > Accès Travel.',
+            adminMessage: 'Expensify Travel est désactivé pour vous dans cet espace de travail. Vous pouvez l’activer dans Membres > Accès à Travel.',
         },
         defaultWorkspaceTravelDisabled: {
             title: 'Vous ne pouvez pas encore réserver de voyage',
