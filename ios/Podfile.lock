@@ -3321,7 +3321,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - RNSentry (8.32.0):
+  - RNSentry (8.38.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -4324,7 +4324,7 @@ SPEC CHECKSUMS:
   RNReactNativeHapticFeedback: 8304814aeaf457ff618b68e4a1af509e3a14dd92
   RNReanimated: 231c1b7ed69598f621cdb02e869c9a00bcf23179
   RNScreens: 79f648b45411882349444a9dd7453ca23c62356e
-  RNSentry: 0af7f5dcc58718822d0d23f4deffb9d5e4ebc9a9
+  RNSentry: 57f38a5370ed03cbaed730c4f4d68323093c26c4
   RNShare: fc6745e17f0e69f98f8fbd6d1f8951a5a740b914
   RNSVG: 1120cfc2a27e5561fed703e5daaec7484d6021e5
   RNWorklets: 663695ae0dae2677f11c213a80dc75c6e47d2f74

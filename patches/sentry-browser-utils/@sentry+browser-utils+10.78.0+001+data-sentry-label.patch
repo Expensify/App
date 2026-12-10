@@ -1,8 +1,8 @@
 diff --git a/node_modules/@sentry/browser-utils/build/cjs/htmlTreeAsString.js b/node_modules/@sentry/browser-utils/build/cjs/htmlTreeAsString.js
-index e230278..e0435a4 100644
+index d3a0079..bcf3660 100644
 --- a/node_modules/@sentry/browser-utils/build/cjs/htmlTreeAsString.js
 +++ b/node_modules/@sentry/browser-utils/build/cjs/htmlTreeAsString.js
-@@ -54,7 +54,43 @@ function htmlTreeAsString(elem, options = {}) {
+@@ -55,7 +55,43 @@ function htmlTreeAsString(elem, options = {}) {
        len += nextStr.length;
        currentElem = _safeRead(currentElem, "parentNode");
      }
@@ -47,7 +47,7 @@ index e230278..e0435a4 100644
    } catch {
      return "<unknown>";
    }
-@@ -69,6 +105,9 @@ function _htmlElementAsString(el, keyAttrs) {
+@@ -70,6 +106,9 @@ function _htmlElementAsString(el, keyAttrs, maskAttributeFn) {
      if (el instanceof HTMLElement) {
        const dataset = _safeRead(el, "dataset");
        if (dataset) {
@@ -55,13 +55,13 @@ index e230278..e0435a4 100644
 +          return `[data-sentry-label="${dataset["sentryLabel"]}"]`;
 +        }
          if (dataset["sentryComponent"]) {
-           return dataset["sentryComponent"];
+           return maskAttributeFn ? maskAttributeFn("data-sentry-component", dataset["sentryComponent"], el) : dataset["sentryComponent"];
          }
 diff --git a/node_modules/@sentry/browser-utils/build/esm/htmlTreeAsString.js b/node_modules/@sentry/browser-utils/build/esm/htmlTreeAsString.js
-index 6f8e53a..0757b51 100644
+index 54ed2fa..352032b 100644
 --- a/node_modules/@sentry/browser-utils/build/esm/htmlTreeAsString.js
 +++ b/node_modules/@sentry/browser-utils/build/esm/htmlTreeAsString.js
-@@ -52,7 +52,43 @@ function htmlTreeAsString(elem, options = {}) {
+@@ -53,7 +53,43 @@ function htmlTreeAsString(elem, options = {}) {
        len += nextStr.length;
        currentElem = _safeRead(currentElem, "parentNode");
      }
@@ -106,7 +106,7 @@ index 6f8e53a..0757b51 100644
    } catch {
      return "<unknown>";
    }
-@@ -67,6 +103,9 @@ function _htmlElementAsString(el, keyAttrs) {
+@@ -68,6 +104,9 @@ function _htmlElementAsString(el, keyAttrs, maskAttributeFn) {
      if (el instanceof HTMLElement) {
        const dataset = _safeRead(el, "dataset");
        if (dataset) {
@@ -114,5 +114,5 @@ index 6f8e53a..0757b51 100644
 +          return `[data-sentry-label="${dataset["sentryLabel"]}"]`;
 +        }
          if (dataset["sentryComponent"]) {
-           return dataset["sentryComponent"];
+           return maskAttributeFn ? maskAttributeFn("data-sentry-component", dataset["sentryComponent"], el) : dataset["sentryComponent"];
          }
