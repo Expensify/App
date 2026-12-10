@@ -1,5 +1,6 @@
 import Text from '@components/Text';
 
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -31,6 +32,8 @@ type SubtitleProps = {
 function Subtitle({optionItem, viewMode, previewNativeID}: SubtitleProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
+    // On the web a masked row is described by its preview, so the preview gets an inner text with an ID
+    const isPreviewMasked = useIsFSLabelMasked(FS.getChatFSClass(optionItem));
 
     const alternateText = optionItem.alternateText;
     if (!alternateText) {
@@ -61,7 +64,7 @@ function Subtitle({optionItem, viewMode, previewNativeID}: SubtitleProps) {
             accessibilityLabel={translate('accessibilityHints.lastChatMessagePreview')}
             fsClass={alternateTextFSClass}
         >
-            {alternateTextFSClass === CONST.FULLSTORY.CLASS.MASK ? (
+            {isPreviewMasked ? (
                 // A masked row is described by its preview, and the outer text carries a generic label, so the preview goes in an inner
                 // text with only the text styles (a nested text keeps its own margins on the web) and no label of its own, which
                 // Text would otherwise set from the preview on Android

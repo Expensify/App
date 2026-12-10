@@ -30,6 +30,9 @@ import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 import wrapOnyxWithWaitForBatchedUpdates from '../utils/wrapOnyxWithWaitForBatchedUpdates';
 
+// The tests check the web, where FullStory records accessibility labels; Jest resolves the native file otherwise
+let mockCanRecordAccessibilityLabels = true;
+jest.mock('@libs/Fullstory/canRecordAccessibilityLabels', () => () => mockCanRecordAccessibilityLabels);
 jest.mock('@react-navigation/native');
 jest.mock('@libs/actions/Link', () => ({
     openLink: jest.fn(),
@@ -109,6 +112,7 @@ describe('ReportActionItem FullStory masking', () => {
     });
 
     afterEach(async () => {
+        mockCanRecordAccessibilityLabels = true;
         await act(async () => {
             await Onyx.clear();
         });
@@ -151,5 +155,18 @@ describe('ReportActionItem FullStory masking', () => {
         expect(describedBy).toEqual(expect.any(String));
         const summary = screen.root.find((node) => typeof node.type === 'string' && node.props.nativeID === describedBy);
         expect(summary.props.children).toContain(ACTOR_NAME);
+    });
+    it('keeps the sender, time and text in the label of a grouped masked message on native', async () => {
+        // Given a grouped message in a masked chat on native, where FullStory doesn't record accessibility labels
+        mockCanRecordAccessibilityLabels = false;
+
+        // When it renders
+        renderMessage({isMasked: true, displayAsGroup: true});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then screen readers get the sender and the text from the label, so nothing is lost on native
+        expect(getMessage().props.accessibilityLabel).toContain(ACTOR_NAME);
+        expect(getMessage().props.accessibilityLabel).toContain(MESSAGE);
+        expect(getMessage().props['aria-describedby']).toBeUndefined();
     });
 });

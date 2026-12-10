@@ -1,7 +1,7 @@
 import ImageView from '@components/ImageView';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 
-import useIsFSMasked from '@hooks/useIsFSMasked';
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -21,8 +21,8 @@ type AttachmentViewImageProps = Pick<AttachmentViewProps, 'attachmentID' | 'isAu
 };
 
 function AttachmentViewImage({attachmentID, url, file, isAuthTokenRequired, loadComplete, onPress, onError, isImage}: AttachmentViewImageProps) {
-    // File names from a masked chat stay out of the label, which FullStory would record
-    const isFileNameMasked = useIsFSMasked();
+    // On the web, file names from a masked chat stay out of the label, which FullStory would record
+    const isFileNameMasked = useIsFSLabelMasked();
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const children = (

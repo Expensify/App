@@ -16,7 +16,7 @@ import UnreadActionIndicator from '@components/UnreadActionIndicator';
 import useConfirmModal from '@hooks/useConfirmModal';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
-import useIsFSMasked from '@hooks/useIsFSMasked';
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -260,7 +260,7 @@ function ReportActionItem({
     const theme = useTheme();
     const styles = useThemeStyles();
     // The message label holds the whole message, so in a masked chat the message is named from its content instead
-    const isMessageMasked = useIsFSMasked();
+    const isMessageMasked = useIsFSLabelMasked();
     const senderSummaryID = useId();
     const isInSidePanel = useIsInSidePanel();
     const StyleUtils = useStyleUtils();

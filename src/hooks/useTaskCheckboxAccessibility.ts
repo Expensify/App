@@ -4,13 +4,13 @@ import shouldBreakAccessibilityGrouping from '@libs/shouldBreakAccessibilityGrou
 import {useState} from 'react';
 
 import useAccessibilityAnnouncement from './useAccessibilityAnnouncement';
-import useIsFSMasked from './useIsFSMasked';
+import useIsFSLabelMasked from './useIsFSLabelMasked';
 import useLocalize from './useLocalize';
 
 function useTaskCheckboxAccessibility(isCompletedFromOnyx: boolean, taskTitlePlainText: string) {
     const {translate} = useLocalize();
-    // In a masked chat the title stays out of the labels and hints, which FullStory records as they are
-    const isTitleMasked = useIsFSMasked();
+    // In a masked chat on the web the title stays out of the labels and hints, which FullStory records as they are
+    const isTitleMasked = useIsFSLabelMasked();
     const recordableTitle = isTitleMasked ? '' : taskTitlePlainText;
     const isScreenReaderActive = Accessibility.useScreenReaderStatus();
     const shouldBreakGrouping = shouldBreakAccessibilityGrouping();

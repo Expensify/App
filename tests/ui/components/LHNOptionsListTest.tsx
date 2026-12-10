@@ -26,6 +26,8 @@ import createMock from '../../utils/createMock';
 import {getFakeReport} from '../../utils/LHNTestUtils';
 
 // Mock dynamic imports that break without --experimental-vm-modules
+// The tests check the web, where FullStory records accessibility labels; Jest resolves the native file otherwise
+jest.mock('@libs/Fullstory/canRecordAccessibilityLabels', () => () => true);
 jest.mock('@src/languages/IntlStore', () => {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access
     const en: Record<string, unknown> = require('@src/languages/en').default;

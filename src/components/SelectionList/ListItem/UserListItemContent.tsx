@@ -3,7 +3,7 @@ import {useListItemContext} from '@components/SelectionList/ListItemContext';
 import getAccessibilityLabel from '@components/SelectionList/utils/getAccessibilityLabel';
 import TextWithTooltip from '@components/TextWithTooltip';
 
-import useIsFSMasked from '@hooks/useIsFSMasked';
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -42,7 +42,7 @@ function UserListItemContent<TItem extends ListItem>({item, forwardedFSClass, su
     const styles = useThemeStyles();
     const {translate, formatPhoneNumber} = useLocalize();
     const {shouldShowTooltip, shouldDisableAccessibleGrouping} = useListItemContext();
-    const isSubtitleMasked = useIsFSMasked(forwardedFSClass);
+    const isSubtitleMasked = useIsFSLabelMasked(forwardedFSClass);
 
     // some utils that are used to get reportID return empty string "", which would make subscription to the whole collection with nullish coalescing operator, example of this could be found in NewChatPage.tsx where some hooks return reportID as empty strings
     const [isReportInOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${item.reportID || undefined}`, {

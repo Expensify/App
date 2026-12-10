@@ -11,7 +11,7 @@ import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeed
 import useClickZoomPan from '@hooks/useClickZoomPan';
 import useImageLoadStall from '@hooks/useImageLoadStall';
 import type {ImageLoadStallReason} from '@hooks/useImageLoadStall';
-import useIsFSMasked from '@hooks/useIsFSMasked';
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -42,8 +42,8 @@ function calculateZoomScale(containerSize: Dimensions, imageSize: Dimensions) {
 const LOADING_CONTEXT = {context: 'ImageView'};
 
 function ImageView({isAuthTokenRequired = false, url, fileName, onError}: ImageViewProps) {
-    // File names from a masked chat stay out of the label, which FullStory would record. The image has no text inside, so it keeps a generic name
-    const isFileNameMasked = useIsFSMasked();
+    // On the web, file names from a masked chat stay out of the label, which FullStory would record. The image has no text inside, so it keeps a generic name
+    const isFileNameMasked = useIsFSLabelMasked();
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();

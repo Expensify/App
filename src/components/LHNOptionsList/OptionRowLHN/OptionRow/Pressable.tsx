@@ -5,6 +5,7 @@ import getActionBadgeText from '@components/utils/getActionBadgeText';
 import getContextMenuAccessibilityHint from '@components/utils/getContextMenuAccessibilityHint';
 import getContextMenuAccessibilityProps from '@components/utils/getContextMenuAccessibilityProps';
 
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -96,9 +97,9 @@ function Pressable({
         accessibilityLabelForBadge = translate('common.pinned');
     }
 
-    // The preview is masked in FullStory for masked chats, but the row's label isn't, so the preview stays out of it there. On the
-    // web the row points at the (masked) preview instead, so screen readers still read it as the row's description
-    const isPreviewMasked = FS.getChatFSClass(optionItem) === CONST.FULLSTORY.CLASS.MASK;
+    // The preview is masked in FullStory for masked chats, but the row's label isn't, so on the web the preview stays out of it and
+    // the row points at the (masked) preview instead, so screen readers still read it as the row's description
+    const isPreviewMasked = useIsFSLabelMasked(FS.getChatFSClass(optionItem));
     const accessibilityLabel = [optionItem.text, optionItem.isUnread ? translate('common.unread') : '', isPreviewMasked ? '' : (optionItem.alternateText ?? ''), accessibilityLabelForBadge]
         .filter(Boolean)
         .join('. ');

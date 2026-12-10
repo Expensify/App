@@ -5,7 +5,7 @@ import {showContextMenuForReport, useShowContextMenuActions, useShowContextMenuS
 
 import useEnvironment from '@hooks/useEnvironment';
 import useHover from '@hooks/useHover';
-import useIsFSMasked from '@hooks/useIsFSMasked';
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useTheme from '@hooks/useTheme';
@@ -47,7 +47,7 @@ function getRowCellsText(rowTnode: TNode): string {
 
 function TableRowRenderer({tnode}: CustomRendererProps<TBlock>) {
     // The row's cells are message content, so in a masked chat the row is named from its (masked) cells instead of a label
-    const isRowMasked = useIsFSMasked();
+    const isRowMasked = useIsFSLabelMasked();
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate} = useLocalize();

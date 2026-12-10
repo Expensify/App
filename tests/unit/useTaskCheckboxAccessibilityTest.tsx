@@ -10,6 +10,8 @@ import type {ReactNode} from 'react';
 
 import React from 'react';
 
+// The tests check the web, where FullStory records accessibility labels; Jest resolves the native file otherwise
+jest.mock('@libs/Fullstory/canRecordAccessibilityLabels', () => () => true);
 jest.mock('@hooks/useLocalize', () => () => ({translate: jest.fn((path: string) => path)}));
 jest.mock('@hooks/useAccessibilityAnnouncement', () => jest.fn());
 

@@ -1,7 +1,7 @@
 import ListItemComposed from '@components/SelectionList/ListItemComposed';
 import shouldShowRBRIndicator from '@components/SelectionList/utils/shouldShowRBRIndicator';
 
-import useIsFSMasked from '@hooks/useIsFSMasked';
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 
 import React, {useId} from 'react';
 
@@ -35,9 +35,9 @@ function BareUserListItem<TItem extends ListItem>({
 }: BareUserListItemProps<TItem>) {
     // Disable accessible grouping when a right-side button is visible, so VoiceOver can focus it independently.
     const shouldDisableAccessibleGrouping = !!item.actionElement;
-    // A masked row's subtitle can be a chat preview, which mustn't end up in the row's label. On the web the row points at the
-    // (masked) subtitle instead, so screen readers still read it as the row's description
-    const isRowMasked = useIsFSMasked(forwardedFSClass);
+    // A masked row's subtitle can be a chat preview, which mustn't end up in the row's label on the web. There the row points at
+    // the (masked) subtitle instead, so screen readers still read it as the row's description
+    const isRowMasked = useIsFSLabelMasked(forwardedFSClass);
     const subtitleID = useId();
     const shouldDescribeWithSubtitle = isRowMasked && !!item.alternateText && !shouldDisableAccessibleGrouping;
 

@@ -21,6 +21,8 @@ const IMAGE_URL = 'https://example.com/receipt.jpg';
 
 let mockIsOffline = false;
 
+// The tests check the web, where FullStory records accessibility labels; Jest resolves the native file otherwise
+jest.mock('@libs/Fullstory/canRecordAccessibilityLabels', () => () => true);
 jest.mock('@hooks/useNetwork', () => () => ({isOffline: mockIsOffline}));
 
 jest.mock('@libs/DeviceCapabilities', () => ({canUseTouchScreen: () => false}));
