@@ -245,15 +245,18 @@ function useKeyboardResize<Target>({
     const getKeyboardInputProps: KeyboardResizeController<Target>['getKeyboardInputProps'] = (target, size) => {
         const {min, max} = getInputBounds(target);
 
+        // Widened to take in a size already past a bound, which the arrow keys leave alone, since the browser would otherwise
+        // move the value inside the bounds. On a left edge the largest size has the lowest value.
+        const lowestSize = Math.min(min, size);
+        const highestSize = Math.max(max, size);
+
         return {
             type: 'range',
             // A range input is a slider without it, but the Enter shortcut of a page's primary button only stands down for a focused
             // element whose role attribute is set. Without it, Enter on the handle would reset the size and submit the page.
             role: CONST.ROLE.SLIDER,
-            // Widened to take in a size already past a bound, which the arrow keys leave alone, since the browser would otherwise
-            // move the value inside the bounds. On a left edge the largest size has the lowest value.
-            min: mirrorOnLeftEdge(target, isLeftEdge ? Math.max(max, size) : Math.min(min, size)),
-            max: mirrorOnLeftEdge(target, isLeftEdge ? Math.min(min, size) : Math.max(max, size)),
+            min: isLeftEdge ? mirrorOnLeftEdge(target, highestSize) : lowestSize,
+            max: isLeftEdge ? mirrorOnLeftEdge(target, lowestSize) : highestSize,
             // The browser rounds a range input's value onto its step, so every whole width has to be a valid value.
             step: 1,
             value: mirrorOnLeftEdge(target, size),
