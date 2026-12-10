@@ -140,7 +140,7 @@ describe('Session', () => {
         const destinationOpenApp = new Promise<void>((resolve) => {
             resolveOpenApp = resolve;
         });
-        const openDestination = jest.spyOn(AppActions, 'openApp').mockReturnValueOnce(destinationOpenApp);
+        const openDestination = jest.spyOn(AppActions, 'openAppWithRefreshID').mockReturnValueOnce({appDataRefreshID: 'destination-app-data', request: destinationOpenApp});
 
         // When the merge response arrives but destination OpenApp has not finished.
         const merge = SessionUtil.MergeIntoAccountAndLogin('work@example.com', '123456', 1);
@@ -150,8 +150,9 @@ describe('Session', () => {
         resolveOpenApp();
         const result = await merge;
 
-        // Then the caller can evaluate final destination eligibility only after initialization.
-        expect(result).toEqual(expect.objectContaining({didMerge: true, destinationAccountID: 2}));
+        // Then the caller can evaluate final destination eligibility only after initialization, and knows which refresh ID
+        // the destination's own OpenApp writes, so a refresh of the source account can't pass for it.
+        expect(result).toEqual(expect.objectContaining({didMerge: true, destinationAccountID: 2, appDataRefreshID: 'destination-app-data'}));
         expect((await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.isMergeAccountStepCompleted).toBe(true);
         mergeRequest.mockRestore();
         openDestination.mockRestore();
