@@ -1,5 +1,5 @@
 /** Works out which setup rows the Handled by table offers a workspace admin: creating the stage's rule, and adding an AI agent. */
-import {isAutoApproveCompliantReportsEnabled, isPolicyAdmin} from '@libs/PolicyUtils';
+import {getCorrectedAutoReportingFrequency, isAutoApproveCompliantReportsEnabled, isPolicyAdmin} from '@libs/PolicyUtils';
 import {isAgentEmail} from '@libs/SessionUtils';
 
 import type {InsightsHandledByStage} from '@pages/Insights/dashboardSpecs';
@@ -30,7 +30,9 @@ type GetHandledBySetupRowsParams = {
 
 /** Whether the stage's rule is on: auto-approval for the approve stage, scheduled submissions for the submit stage */
 function isStageRuleEnabled(policy: Policy, stage: InsightsHandledByStage): boolean {
-    return stage === CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE ? isAutoApproveCompliantReportsEnabled(policy) : !!policy.autoReporting;
+    // Picking Manually in Workflows keeps `autoReporting` on, so the resolved frequency says whether there's a schedule
+    const hasSubmissionSchedule = !!policy.autoReporting && getCorrectedAutoReportingFrequency(policy) !== CONST.POLICY.AUTO_REPORTING_FREQUENCIES.MANUAL;
+    return stage === CONST.INSIGHTS.HANDLED_BY_STAGE.APPROVE ? isAutoApproveCompliantReportsEnabled(policy) : hasSubmissionSchedule;
 }
 
 /**
