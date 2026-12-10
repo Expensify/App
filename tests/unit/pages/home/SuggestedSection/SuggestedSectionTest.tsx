@@ -106,7 +106,7 @@ describe('SuggestedSection', () => {
         expect(screen.queryByLabelText('common.next')).not.toBeOnTheScreen();
     });
 
-    describe('when a suggestion is completed', () => {
+    describe('when the suggestions change', () => {
         /** Feeds the section from a store that re-renders it when the list changes, like Onyx does */
         function renderWithLiveItems(initialKeys: Array<SuggestedItem['key']>) {
             let currentItems = initialKeys.map((key) => buildItem(key));
@@ -128,20 +128,32 @@ describe('SuggestedSection', () => {
 
         it('moves to the next suggestion when the one shown is completed', () => {
             // Given the user is on the second of three suggestions
-            const setItems = renderWithLiveItems(['downloadApp', 'addDisplayName', 'connectCard']);
+            const setItems = renderWithLiveItems(['downloadApp', 'addDisplayName', 'addCard']);
             fireEvent.press(screen.getByLabelText('common.next'));
 
             // When that suggestion is completed
-            setItems(['downloadApp', 'connectCard']);
+            setItems(['downloadApp', 'addCard']);
 
             // Then the one after it shows
-            expect(screen.getByText('connectCard title')).toBeOnTheScreen();
+            expect(screen.getByText('addCard title')).toBeOnTheScreen();
+            expect(screen.getByText('common.currentOfTotal:2/2')).toBeOnTheScreen();
+        });
+
+        it('keeps the suggestion shown when one with a higher priority becomes eligible', () => {
+            // Given a suggestion the user hasn't paged from
+            const setItems = renderWithLiveItems(['addDisplayName']);
+
+            // When a suggestion that goes before it becomes eligible
+            setItems(['addCard', 'addDisplayName']);
+
+            // Then the first suggestion still shows, now second
+            expect(screen.getByText('addDisplayName title')).toBeOnTheScreen();
             expect(screen.getByText('common.currentOfTotal:2/2')).toBeOnTheScreen();
         });
 
         it('moves back one when the last suggestion is completed', () => {
             // Given the user is on the last of three suggestions
-            const setItems = renderWithLiveItems(['downloadApp', 'addDisplayName', 'connectCard']);
+            const setItems = renderWithLiveItems(['downloadApp', 'addDisplayName', 'addCard']);
             fireEvent.press(screen.getByLabelText('common.next'));
             fireEvent.press(screen.getByLabelText('common.next'));
 
@@ -155,16 +167,34 @@ describe('SuggestedSection', () => {
 
         it('stays on the suggestion shown when an earlier one is completed', () => {
             // Given the user is on the second of three suggestions
-            const setItems = renderWithLiveItems(['downloadApp', 'addDisplayName', 'connectCard']);
+            const setItems = renderWithLiveItems(['downloadApp', 'addDisplayName', 'addCard']);
             fireEvent.press(screen.getByLabelText('common.next'));
 
             // When the first suggestion is completed elsewhere
-            setItems(['addDisplayName', 'connectCard']);
+            setItems(['addDisplayName', 'addCard']);
 
             // Then the same suggestion still shows, now first
             expect(screen.getByText('addDisplayName title')).toBeOnTheScreen();
             expect(screen.getByText('common.currentOfTotal:1/2')).toBeOnTheScreen();
         });
+    });
+
+    it('dismisses the suggestion shown and moves to the next one', () => {
+        // Given two suggestions
+        renderSection(false);
+
+        // When the user dismisses the first
+        fireEvent.press(screen.getByLabelText('common.dismiss'));
+
+        // Then the second shows
+        expect(screen.queryByText('downloadApp title')).not.toBeOnTheScreen();
+        expect(screen.getByText('addDisplayName title')).toBeOnTheScreen();
+
+        // When the user dismisses that one too
+        fireEvent.press(screen.getByLabelText('common.dismiss'));
+
+        // Then the slot hides
+        expect(screen.queryByTestId('suggested-section')).not.toBeOnTheScreen();
     });
 
     it('runs the suggestion action from its button', () => {

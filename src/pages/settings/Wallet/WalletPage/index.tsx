@@ -122,7 +122,7 @@ function WalletPage() {
     const {login: currentUserLogin, email, accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const {translate, localeCompare} = useLocalize();
     useDocumentTitle(translate('common.wallet'));
-    const onAddPersonalCardPress = useNavigateToAddPersonalCard();
+    const {navigateToAddPersonalCard: onAddPersonalCardPress} = useNavigateToAddPersonalCard();
 
     const activeAdminPolicies = sortPoliciesByName(getActiveAdminWorkspaces(allPolicies, currentUserLogin), localeCompare);
     const hasSinglePolicy = activeAdminPolicies.length === 1;

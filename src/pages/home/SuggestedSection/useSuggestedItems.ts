@@ -1,8 +1,11 @@
 import useIsCardInWallet from '@components/AddToWalletButton/useIsCardInWallet';
 
+import useCardFeedsForActivePolicies from '@hooks/useCardFeedsForActivePolicies';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useFeedKeysWithAssignedCards from '@hooks/useFeedKeysWithAssignedCards';
 import useHasLoggedIntoMobileApp from '@hooks/useHasLoggedIntoMobileApp';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLoadSearchCardData from '@hooks/useLoadSearchCardData';
 import useLocalize from '@hooks/useLocalize';
 import useNavigateToAddPersonalCard from '@hooks/useNavigateToAddPersonalCard';
 import useOnyx from '@hooks/useOnyx';
@@ -10,34 +13,36 @@ import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
 import useShouldSuppressPromotionalUI from '@hooks/useShouldSuppressPromotionalUI';
 
+import {clearAddNewCardFlow} from '@libs/actions/CompanyCards';
 import {getExpensifyCardPageCards, hasDisplayableAssignedCards, isActiveExpensifyCard} from '@libs/CardUtils';
 import getPlatform from '@libs/getPlatform';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
-import {isGroupPolicy, isPendingDeletePolicy, isPolicyAdmin, isPolicyApprover, isPolicyOwner} from '@libs/PolicyUtils';
-import {getReimbursable, getTransactionType, hasEReceipt, hasReceipt, isDeletedTransaction, isTransactionPendingDelete} from '@libs/TransactionUtils';
+import {canPolicyAccessFeature, isPendingDeletePolicy, isPolicyAdmin, isPolicyApprover, isPolicyOwner} from '@libs/PolicyUtils';
+import {hasEReceipt, hasReceipt} from '@libs/TransactionUtils';
 
 import {buildRecentlyAddedQueryJSON} from '@pages/home/RecentlyAddedSection/useRecentlyAddedData';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
-import type {Card, CardList, Policy, SearchResults, Transaction} from '@src/types/onyx';
+import type {Card, CardList, Policy, SearchResults} from '@src/types/onyx';
 import type IconAsset from '@src/types/utils/IconAsset';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
+import {isUserValidatedSelector} from '@selectors/Account';
 import {filterOutPersonalCards} from '@selectors/Card';
+import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {emailSelector} from '@selectors/Session';
 
-/** The receipt based suggestions show once a user has more matching expenses than this, as their copy says "over 5" */
-const SUGGESTION_EXPENSE_THRESHOLD = 5;
+import {APP_SUGGESTION_RECEIPT_THRESHOLD, CARD_SUGGESTION_EXPENSE_THRESHOLD, countExpenses} from './expenseCounts';
+import useHasManyNonReimbursableExpenses from './useHasManyNonReimbursableExpenses';
 
-/** Each platform is a separate bundle, so this never changes at runtime */
 const PLATFORM = getPlatform();
 const IS_MOBILE_APP = PLATFORM === CONST.PLATFORM.IOS || PLATFORM === CONST.PLATFORM.ANDROID;
 
-type SuggestedItemKey = 'addToWallet' | 'downloadApp' | 'addDisplayName' | 'connectCard';
+type SuggestedItemKey = 'addToWallet' | 'downloadApp' | 'addDisplayName' | 'addCard' | 'addCompanyCards';
 
 type SuggestedItem = {
     key: SuggestedItemKey;
@@ -48,44 +53,13 @@ type SuggestedItem = {
     onPress: () => void;
 };
 
-type SuggestionExpenseCounts = {
-    /** Expenses with a receipt the user attached, so eReceipts from card feeds don't count */
-    addedReceiptCount: number;
-    nonReimbursableCashCount: number;
-};
-
-/** Counts from the Recently added snapshot: the local transactions collection only has what this device loaded. */
-function suggestionExpenseCountsSelector(snapshot: OnyxEntry<SearchResults>): SuggestionExpenseCounts | undefined {
-    const data = snapshot?.data;
-    if (!data) {
-        return undefined;
-    }
-    let addedReceiptCount = 0;
-    let nonReimbursableCashCount = 0;
-    for (const [key, value] of Object.entries(data)) {
-        if (!key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION)) {
-            continue;
-        }
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-        const transaction = value as Transaction;
-        if (isDeletedTransaction(transaction) || isTransactionPendingDelete(transaction)) {
-            continue;
-        }
-        if (hasReceipt(transaction) && !hasEReceipt(transaction)) {
-            addedReceiptCount++;
-        }
-        if (getTransactionType(transaction) === CONST.SEARCH.TRANSACTION_TYPE.CASH && !getReimbursable(transaction)) {
-            nonReimbursableCashCount++;
-        }
-    }
-    return {addedReceiptCount, nonReimbursableCashCount};
+function addedReceiptCountSelector(snapshot: OnyxEntry<SearchResults>): number {
+    return countExpenses(snapshot, (transaction) => hasReceipt(transaction) && !hasEReceipt(transaction));
 }
 
 type WalletSuggestion = {
-    /** The Expensify Card page the suggestion opens */
     pageCardID: number;
 
-    /** The card that page offers to add to Wallet */
     card: Card;
 };
 
@@ -108,7 +82,6 @@ function walletSuggestionSelector(cardList: OnyxEntry<CardList>): WalletSuggesti
     return undefined;
 }
 
-/** Whether the user is only a member, not an owner, approver or other role. */
 function useIsMemberOnly(): boolean {
     const {accountID} = useCurrentUserPersonalDetails();
     const [email] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
@@ -125,7 +98,6 @@ function useIsMemberOnly(): boolean {
     return !hasOtherRole;
 }
 
-/** Suggestions for features the user would benefit from, in the order the Suggested slot pages through them. */
 function useSuggestedItems(): SuggestedItem[] {
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Wallet', 'Phone', 'User', 'CreditCard']);
@@ -138,22 +110,68 @@ function useSuggestedItems(): SuggestedItem[] {
     const {hasLoggedIntoMobileApp} = useHasLoggedIntoMobileApp();
     const isMemberOnly = useIsMemberOnly();
     const recentlyAddedHash = buildRecentlyAddedQueryJSON(accountID)?.hash;
-    const [expenseCounts] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${recentlyAddedHash}`, {selector: suggestionExpenseCountsSelector});
+    const [addedReceiptCount = 0] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${recentlyAddedHash}`, {selector: addedReceiptCountSelector});
 
     // Undefined until personal details load, so the suggestion doesn't flash for a user who has a name
     const [hasFirstName] = usePersonalDetail(accountID, (personalDetail) => (personalDetail ? !!personalDetail.firstName?.trim() : undefined));
 
-    // The cards Account settings > Wallet lists, so placeholder, expired and zero-limit cards don't hide the suggestion
     const [hasActiveAssignedCard = true] = useOnyx(ONYXKEYS.CARD_LIST, {selector: hasDisplayableAssignedCards});
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
     const activePolicy = usePolicy(activePolicyID);
-    const navigateToAddPersonalCard = useNavigateToAddPersonalCard();
+    const {navigateToAddPersonalCard, isUpgradeRequired: isUpgradeRequiredForPersonalCard} = useNavigateToAddPersonalCard();
+
+    const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
+    const [isUserValidated] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isUserValidatedSelector});
+
+    // Company cards need a paid plan, and suggestions must never lead to an upgrade
+    const companyCardsPolicyID = isPolicyAdmin(activePolicy) && canPolicyAccessFeature(activePolicy, CONST.POLICY.MORE_FEATURES.ARE_COMPANY_CARDS_ENABLED) ? activePolicyID : undefined;
+    const hasManyNonReimbursableExpenses = useHasManyNonReimbursableExpenses(shouldSuppressPromotionalUI ? undefined : companyCardsPolicyID);
+    const {areCardsLoaded} = useLoadSearchCardData(hasManyNonReimbursableExpenses);
+    const {cardFeedsByPolicy} = useCardFeedsForActivePolicies();
+    const feedKeysWithCards = useFeedKeysWithAssignedCards();
+    const hasWorkspaceCards = !!companyCardsPolicyID && !!cardFeedsByPolicy[companyCardsPolicyID]?.some((feed) => feedKeysWithCards?.[feed.id]);
+
+    const isTrackUser = isTrackIntentUserSelector(introSelected);
+    const isTrackBusinessUser = introSelected?.choice === CONST.ONBOARDING_CHOICES.TRACK_BUSINESS;
+    const canAddCard = isTrackBusinessUser ? !!companyCardsPolicyID : !isUpgradeRequiredForPersonalCard;
+
+    const navigateToAddCompanyCards = (policyID: string) => {
+        const companyCardsRoute = ROUTES.WORKSPACE_COMPANY_CARDS.getRoute(policyID);
+        // The Company cards page verifies the account first, and sends the admin to More features when the feature is off
+        if (!isUserValidated || !activePolicy?.areCompanyCardsEnabled) {
+            Navigation.navigate(companyCardsRoute);
+            return;
+        }
+        clearAddNewCardFlow();
+        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARDS_ADD_NEW.path, companyCardsRoute));
+    };
 
     if (shouldSuppressPromotionalUI) {
         return [];
     }
 
     const items: SuggestedItem[] = [];
+
+    // Workspace suggestions come first and profile ones last
+    if (isTrackUser && canAddCard && !hasActiveAssignedCard && addedReceiptCount > CARD_SUGGESTION_EXPENSE_THRESHOLD) {
+        items.push({
+            key: 'addCard',
+            icon: icons.CreditCard,
+            title: translate('homePage.suggestedSection.addCard.title'),
+            subtitle: translate('homePage.suggestedSection.addCard.subtitle'),
+            ctaText: translate('homePage.suggestedSection.addCard.cta'),
+            onPress: () => (isTrackBusinessUser && companyCardsPolicyID ? navigateToAddCompanyCards(companyCardsPolicyID) : navigateToAddPersonalCard()),
+        });
+    } else if (companyCardsPolicyID && hasManyNonReimbursableExpenses && areCardsLoaded && !hasWorkspaceCards) {
+        items.push({
+            key: 'addCompanyCards',
+            icon: icons.CreditCard,
+            title: translate('homePage.suggestedSection.addCompanyCards.title'),
+            subtitle: translate('homePage.suggestedSection.addCompanyCards.subtitle'),
+            ctaText: translate('homePage.suggestedSection.addCompanyCards.cta'),
+            onPress: () => navigateToAddCompanyCards(companyCardsPolicyID),
+        });
+    }
 
     if (walletSuggestion && isWalletAvailable && isCardAvailable && isInWallet === false) {
         items.push({
@@ -166,7 +184,7 @@ function useSuggestedItems(): SuggestedItem[] {
         });
     }
 
-    if (!IS_MOBILE_APP && !hasLoggedIntoMobileApp && (expenseCounts?.addedReceiptCount ?? 0) > SUGGESTION_EXPENSE_THRESHOLD) {
+    if (!IS_MOBILE_APP && !hasLoggedIntoMobileApp && addedReceiptCount > APP_SUGGESTION_RECEIPT_THRESHOLD) {
         items.push({
             key: 'downloadApp',
             icon: icons.Phone,
@@ -188,28 +206,8 @@ function useSuggestedItems(): SuggestedItem[] {
         });
     }
 
-    if (!hasActiveAssignedCard && (expenseCounts?.nonReimbursableCashCount ?? 0) > SUGGESTION_EXPENSE_THRESHOLD) {
-        // Admins go to Company cards, which handles validation and sends them to More features when the feature is off.
-        const canAddCompanyCards = !!activePolicyID && isPolicyAdmin(activePolicy) && isGroupPolicy(activePolicy);
-        items.push({
-            key: 'connectCard',
-            icon: icons.CreditCard,
-            title: translate('homePage.suggestedSection.connectCard.title'),
-            subtitle: translate('homePage.suggestedSection.connectCard.subtitle'),
-            ctaText: translate('homePage.suggestedSection.connectCard.cta'),
-            onPress: () => {
-                if (canAddCompanyCards) {
-                    Navigation.navigate(ROUTES.WORKSPACE_COMPANY_CARDS.getRoute(activePolicyID));
-                    return;
-                }
-                navigateToAddPersonalCard();
-            },
-        });
-    }
-
     return items;
 }
 
 export default useSuggestedItems;
-export {SUGGESTION_EXPENSE_THRESHOLD, suggestionExpenseCountsSelector};
 export type {SuggestedItem, SuggestedItemKey};

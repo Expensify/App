@@ -16,6 +16,7 @@ const ACCOUNT_ID = 12345;
 const CARD_ID = 1;
 
 // The platform is read once when the hook's module loads, so Android needs its own file
+jest.mock('@hooks/useTabFocusedRefresh', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@libs/getPlatform', () => ({
     __esModule: true,
     default: jest.fn(() => 'android'),

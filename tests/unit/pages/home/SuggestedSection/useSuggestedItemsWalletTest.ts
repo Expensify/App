@@ -18,6 +18,7 @@ const ACCOUNT_ID = 12345;
 const PHYSICAL_CARD_ID = 1;
 const VIRTUAL_CARD_ID = 2;
 
+jest.mock('@hooks/useTabFocusedRefresh', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@libs/getPlatform', () => ({
     __esModule: true,
     default: jest.fn(() => 'ios'),

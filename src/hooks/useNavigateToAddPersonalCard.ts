@@ -16,9 +16,10 @@ function useNavigateToAddPersonalCard() {
     const personalCardList = useBankLinkedPersonalCards();
     const {cardFeedsByPolicy} = useCardFeedsForActivePolicies();
 
-    return () => {
-        const hasPaidGroupPolicy = Object.values(allPolicies ?? {}).some(isPaidGroupPolicy);
-        if (!hasPaidGroupPolicy && Object.keys(personalCardList).length >= 2) {
+    const isUpgradeRequired = Object.keys(personalCardList).length >= 2 && !Object.values(allPolicies ?? {}).some(isPaidGroupPolicy);
+
+    const navigateToAddPersonalCard = () => {
+        if (isUpgradeRequired) {
             Navigation.navigate(ROUTES.SETTINGS_WALLET_PERSONAL_CARD_UPGRADE);
             return;
         }
@@ -29,6 +30,8 @@ function useNavigateToAddPersonalCard() {
         }
         Navigation.navigate(ROUTES.SETTINGS_WALLET_PERSONAL_CARD_ADD_NEW);
     };
+
+    return {navigateToAddPersonalCard, isUpgradeRequired};
 }
 
 export default useNavigateToAddPersonalCard;

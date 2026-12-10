@@ -6,20 +6,26 @@ import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {canUseTouchScreen} from '@libs/DeviceCapabilities';
+
 import React, {useState} from 'react';
 import {View} from 'react-native';
+import {GestureDetector, usePanGesture} from 'react-native-gesture-handler';
 
 import type {SuggestedItemKey} from './useSuggestedItems';
 
 import SuggestedRow from './SuggestedRow';
 import useSuggestedItems from './useSuggestedItems';
 
+const SWIPE_ACTIVATION_OFFSET = 15;
+
+const SWIPE_THRESHOLD = 50;
+
 type SuggestedSectionProps = {
     /** Suggested only shows once Getting started is known to be hidden, so the two never show together */
     isGettingStartedVisible: boolean | undefined;
 };
 
-/** Optional suggestions for features that would help the user, shown one at a time with paging. */
 function SuggestedSection({isGettingStartedVisible}: SuggestedSectionProps) {
     // Skip the suggestions' reads while Getting started shows
     if (isGettingStartedVisible !== false) {
@@ -33,18 +39,38 @@ function SuggestedSectionContent() {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const items = useSuggestedItems();
+    // TODO: save dismissals on the server so they sync between devices, https://github.com/Expensify/App/issues/106895
+    const [dismissedKeys, setDismissedKeys] = useState<SuggestedItemKey[]>([]);
+    const items = useSuggestedItems().filter(({key}) => !dismissedKeys.includes(key));
     const [selection, setSelection] = useState<{key?: SuggestedItemKey; index: number}>({index: 0});
 
-    if (items.length === 0) {
-        return null;
-    }
-
-    // Stay on the current suggestion; if it goes away, show the next one (or previous if it was last).
     const selectedKeyIndex = items.findIndex((suggestion) => suggestion.key === selection.key);
     const index = selectedKeyIndex === -1 ? Math.min(selection.index, items.length - 1) : selectedKeyIndex;
     const item = items.at(index);
     const selectIndex = (newIndex: number) => setSelection({key: items.at(newIndex)?.key, index: newIndex});
+
+    // Remember the suggestion shown, so one that becomes eligible later doesn't take its place
+    if (item && (item.key !== selection.key || index !== selection.index)) {
+        setSelection({key: item.key, index});
+    }
+
+    const swipeGesture = usePanGesture({
+        enabled: items.length > 1 && canUseTouchScreen(),
+        activeOffsetX: [-SWIPE_ACTIVATION_OFFSET, SWIPE_ACTIVATION_OFFSET],
+        failOffsetY: [-SWIPE_ACTIVATION_OFFSET, SWIPE_ACTIVATION_OFFSET],
+        runOnJS: true,
+        onDeactivate: ({translationX, canceled}) => {
+            if (canceled || Math.abs(translationX) < SWIPE_THRESHOLD) {
+                return;
+            }
+            const newIndex = translationX < 0 ? index + 1 : index - 1;
+            if (newIndex < 0 || newIndex >= items.length) {
+                return;
+            }
+            selectIndex(newIndex);
+        },
+    });
+
     if (!item) {
         return null;
     }
@@ -69,10 +95,19 @@ function SuggestedSectionContent() {
                 titleRightContent={pagination}
                 containerStyles={styles.getWidgetContainerBottomPaddingStyle(shouldUseNarrowLayout)}
             >
-                <SuggestedRow
-                    key={item.key}
-                    item={item}
-                />
+                <GestureDetector
+                    gesture={swipeGesture}
+                    // Lets touches that start here still scroll the page on mobile web
+                    touchAction="pan-y"
+                >
+                    <View collapsable={false}>
+                        <SuggestedRow
+                            key={item.key}
+                            item={item}
+                            onDismiss={() => setDismissedKeys((keys) => [...keys, item.key])}
+                        />
+                    </View>
+                </GestureDetector>
             </WidgetContainer>
         </View>
     );
