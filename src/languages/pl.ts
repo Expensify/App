@@ -9623,7 +9623,6 @@ Wymagaj szczegółów wydatków, takich jak paragony i opisy, ustawiaj limity i 
                 randomReportAuditDescription: 'Wymagaj ręcznego zatwierdzania niektórych raportów, nawet jeśli kwalifikują się do automatycznego zatwierdzenia.',
                 autoPayApprovedReportsTitle: 'Automatycznie opłacaj zatwierdzone raporty',
                 autoPayApprovedReportsSubtitle: 'Skonfiguruj, które raporty wydatków kwalifikują się do automatycznej płatności.',
-                autoPayApprovedReportsLimitError: (currency?: string) => `Wprowadź kwotę mniejszą niż ${currency ?? ''}20 000`,
                 autoPayApprovedReportsLockedSubtitle: 'Przejdź do „Więcej funkcji” i włącz Workflows, a następnie dodaj płatności, aby odblokować tę funkcję.',
                 autoPayApprovedReportsControlPlanSubtitle: (upgradeLink: string) =>
                     `Automatyczna płatność jest dostępna tylko w planie Control. [Uaktualnij](${upgradeLink}), aby odblokować tę funkcję.`,
@@ -13503,14 +13502,11 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         },
     },
     productMarketingWindow: {
-        member: {
-            heading: 'Kilometrówka na autopilocie',
-            body: 'Przejdź od razu do częstych tras i popraw lokalizację przystanku bez zaczynania od nowa.',
+        insights: {
+            heading: 'Wgląd: Twoje wydatki, wyjaśnione.',
+            body: 'Zobacz, dokąd trafiają twoje pieniądze, co spowalnia zamknięcie miesiąca i jakie liczby za tym stoją — wszystko jednym kliknięciem.',
         },
-        admin: {
-            heading: 'Kilometrówka obsługiwana automatycznie',
-            body: 'Stawki za kilometr, które same się aktualizują, oraz pełna kontrola nad tym, jak rejestrowane są przejazdy.',
-        },
+        tryItOut: 'Wypróbuj to',
     },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>Rozpocznij <strong>tutaj!</strong></tooltip>',
@@ -13605,6 +13601,7 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
     },
     domain: {
         notVerified: 'Niezweryfikowane',
+        accountMergeRequests: 'Prośby o połączenie kont',
         retry: 'Ponów próbę',
         requestSent: 'Wysłano prośbę',
         requestAccessError: 'Nie udało się wysłać Twojej prośby. Spróbuj ponownie.',
@@ -13761,6 +13758,7 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
             reportSuspiciousActivityConfirmationPrompt: 'Przejrzymy konto, aby potwierdzić, że bezpiecznie je odblokować, i skontaktujemy się przez Concierge w razie pytań.',
             emptyMembers: {title: 'Brak członków w tej grupie', subtitle: 'Dodaj członka lub spróbuj zmienić filtr powyżej.'},
             moveToGroup: 'Przenieś do grupy',
+            noBulkActionsAvailable: 'Brak dostępnych opcji dla zaznaczonych wierszy.',
             chooseWhereToMove: ({count}: {count: number}) => ({
                 one: 'Wybierz, dokąd przenieść 1 członka.',
                 few: `Wybierz, dokąd przenieść ${count} członków.`,

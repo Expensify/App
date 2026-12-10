@@ -906,6 +906,7 @@ const CONST = {
         PRODUCT_UPDATE_AUGUST_2026: 'productUpdateAugust2026',
         PRODUCT_UPDATE_SEPTEMBER_2026: 'productUpdateSeptember2026',
         PRODUCT_UPDATE_OCTOBER_2026: 'productUpdateOctober2026',
+        PRODUCT_UPDATE_DECEMBER_2026_INSIGHTS: 'productUpdateDecember2026Insights',
     },
     BANK_ACCOUNT: {
         PLAID_WRONG_ACCOUNT_ERROR_FIELD: 'plaidWrongAccount',
@@ -5744,7 +5745,6 @@ const CONST = {
             COMPLETE: 'complete',
             FAILED: 'failed',
         },
-        AUTO_REIMBURSEMENT_MAX_LIMIT_CENTS: 2000000,
 
         // Auto-reimbursement and auto-approval defaults are 0, but when enabled will use the suggested limit
         AUTO_REIMBURSEMENT_LIMIT_DEFAULT_CENTS: 0,
@@ -10708,6 +10708,7 @@ const CONST = {
         HAS_WALLET_TERMS_ERRORS: 'hasWalletTermsErrors',
         HAS_LOGIN_LIST_INFO: 'hasLoginListInfo',
         HAS_HOME_ADDRESS_INFO: 'hasHomeAddressInfo',
+        HAS_MISSING_DISPLAY_NAME_INFO: 'hasMissingDisplayNameInfo',
         HAS_SUBSCRIPTION_INFO: 'hasSubscriptionInfo',
         HAS_PHONE_NUMBER_ERROR: 'hasPhoneNumberError',
         HAS_PENDING_CARD_INFO: 'hasPendingCardInfo',
@@ -11264,6 +11265,15 @@ const CONST = {
             BULK_ACTION_TYPES: {
                 CLOSE_ACCOUNT: 'closeAccount',
                 MOVE_TO_GROUP: 'moveToGroup',
+            },
+            ROW_TYPE: {
+                GROUP_HEADER: 'groupHeader',
+                MERGE_REQUEST: 'mergeRequest',
+                MEMBER: 'member',
+            },
+            GROUP_ORDER: {
+                MERGE_REQUESTS: 0,
+                MEMBERS: 1,
             },
         },
 

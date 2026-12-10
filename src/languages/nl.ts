@@ -9535,7 +9535,6 @@ Vereis onkostendetails zoals bonnen en beschrijvingen, stel limieten en standaar
                 randomReportAuditDescription: 'Vereisen dat sommige rapporten handmatig worden goedgekeurd, zelfs als ze in aanmerking komen voor automatische goedkeuring.',
                 autoPayApprovedReportsTitle: 'Automatisch betalen van goedgekeurde rapporten',
                 autoPayApprovedReportsSubtitle: 'Configureren welke onkostendeclaraties in aanmerking komen voor automatische betaling.',
-                autoPayApprovedReportsLimitError: (currency?: string) => `Voer een bedrag in dat lager is dan ${currency ?? ''}20.000`,
                 autoPayApprovedReportsLockedSubtitle: 'Ga naar Meer functies en schakel Workflows in, voeg vervolgens Betalingen toe om deze functie te ontgrendelen.',
                 autoPayApprovedReportsControlPlanSubtitle: (upgradeLink: string) =>
                     `Automatisch betalen is alleen beschikbaar met het Control-abonnement. [Upgrade](${upgradeLink}) om deze functie te ontgrendelen.`,
@@ -13406,14 +13405,8 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         },
     },
     productMarketingWindow: {
-        member: {
-            heading: 'Kilometers op de automatische piloot',
-            body: 'Ga direct naar je veelgebruikte ritten en corrigeer de locatie van een stop zonder opnieuw te beginnen.',
-        },
-        admin: {
-            heading: 'Kilometers automatisch geregeld',
-            body: 'Kilometertarieven die zichzelf actueel houden, plus volledige controle over hoe ritten worden vastgelegd.',
-        },
+        insights: {heading: 'Inzichten: je uitgaven, uitgelegd.', body: 'Zie in één klik waar je geld naartoe gaat, wat je afsluiting vertraagt en de cijfers achter dit alles.'},
+        tryItOut: 'Probeer het uit',
     },
     productTrainingTooltip: {
         conciergeLHNGBR: '<tooltip>Begin <strong>hier!</strong></tooltip>',
@@ -13508,6 +13501,7 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
     },
     domain: {
         notVerified: 'Niet geverifieerd',
+        accountMergeRequests: 'Verzoeken om accounts samen te voegen',
         retry: 'Opnieuw proberen',
         requestSent: 'Aanvraag verzonden',
         requestAccessError: 'We konden je aanvraag niet verzenden. Probeer het opnieuw.',
@@ -13666,6 +13660,7 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
                 'We beoordelen de account om te verifiëren dat het veilig is om deze te ontgrendelen en nemen via Concierge contact op als we vragen hebben.',
             emptyMembers: {title: 'Geen leden in deze groep', subtitle: 'Voeg een lid toe of probeer het filter hierboven te wijzigen.'},
             moveToGroup: 'Verplaatsen naar groep',
+            noBulkActionsAvailable: 'Geen opties beschikbaar voor de geselecteerde rijen.',
             chooseWhereToMove: ({count}: {count: number}) => ({
                 one: 'Kies waar je 1 lid naartoe wilt verplaatsen.',
                 other: `Kies waar je ${count} leden naartoe wilt verplaatsen.`,
