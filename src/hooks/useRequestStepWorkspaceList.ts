@@ -57,7 +57,7 @@ function useRequestStepWorkspaceList({transaction, getPolicies, onSelectWorkspac
     const initiallyFocusedKey = availableWorkspaces.find((policy) => policy.id === draftPolicyID)?.id;
     // The picker stays mounted under the form, where the "To" row can move the draft to another workspace. A row marked
     // before that would otherwise still show as selected on the way back, so the mark only counts for the draft it was made on.
-    const markedPolicyID = markedWorkspace?.draftPolicyID === initiallyFocusedKey ? markedWorkspace.policyID : undefined;
+    const markedPolicyID = markedWorkspace && markedWorkspace.draftPolicyID === initiallyFocusedKey ? markedWorkspace.policyID : undefined;
     const candidatePolicyID = markedPolicyID ?? initiallyFocusedKey;
     const selectedPolicyID = availableWorkspaces.find((policy) => policy.id === candidatePolicyID)?.id;
 
