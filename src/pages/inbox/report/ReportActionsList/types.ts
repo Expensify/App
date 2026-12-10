@@ -1,5 +1,7 @@
 import type useReportActionsScrollBehavior from '@hooks/useReportActionsScrollBehavior';
 
+import type {useActionListRef} from '@pages/inbox/ActionListContext';
+import type {useReportActionsListActions, useReportActionsListState} from '@pages/inbox/report/ReportActionsListContext';
 import type useReportActionsPresentation from '@pages/inbox/report/useReportActionsPresentation';
 
 import type * as OnyxTypes from '@src/types/onyx';
@@ -41,6 +43,16 @@ type UseReportActionsListPropsParams = Pick<
         onScrolledOverThresholdChange: (isOverThreshold: boolean) => void;
     };
 
+type UseReportActionsListPagingParams = Pick<UseReportActionsListPropsParams, 'reportID'> &
+    Pick<ReturnType<typeof useReportActionsListState>, 'hasNewerActions'> &
+    Pick<ReturnType<typeof useReportActionsListActions>, 'loadOlderChats' | 'loadNewerChats'> & {
+        listRef: ReturnType<typeof useActionListRef>;
+    };
+
+type UseScrollReportActionIntoViewParams = Pick<UseReportActionsListPropsParams, 'renderedVisibleReportActions' | 'reportActionIDToDisplayIndex' | 'focusRequestedReportActionID'> & {
+    listRef: ReturnType<typeof useActionListRef>;
+};
+
 type UseReportActionsListRenderItemParams = Pick<
     ReturnType<typeof useReportActionsListData>,
     | 'renderedVisibleReportActions'
@@ -65,4 +77,12 @@ type UseReportActionsListRenderItemParams = Pick<
 
 type UseReportActionsListTelemetryParams = Pick<ReportActionsListProps, 'reportID' | 'onLayout'>;
 
-export type {ReportActionsListProps, UseReportActionsListDataParams, UseReportActionsListPropsParams, UseReportActionsListRenderItemParams, UseReportActionsListTelemetryParams};
+export type {
+    ReportActionsListProps,
+    UseReportActionsListDataParams,
+    UseReportActionsListPropsParams,
+    UseReportActionsListPagingParams,
+    UseScrollReportActionIntoViewParams,
+    UseReportActionsListRenderItemParams,
+    UseReportActionsListTelemetryParams,
+};
