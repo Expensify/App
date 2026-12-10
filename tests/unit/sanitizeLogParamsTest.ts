@@ -34,10 +34,15 @@ describe('sanitizeLogParams', () => {
         const command = 'GetInsightsExplanation';
         const data = {jsonQuery: JSON.stringify({evidence: {total: 4623}}), hash: 123};
 
-        // When the API logger sanitizes the flat request record and the network logger the nested one, then the evidence is redacted without changing the request.
-        expect(sanitizeLogRecord({command, ...data})).toEqual({command, jsonQuery: '<redacted>', hash: 123});
-        expect(sanitizeLogParams({command, data})).toEqual({command, data: {jsonQuery: '<redacted>', hash: 123}});
-        expect(sanitizeLogParams({command: 'GetInsights', data})).toEqual({command: 'GetInsights', data});
+        // When the API logger sanitizes the flat request record and the network logger the nested one, and another command logs the same data
+        const apiLog = sanitizeLogRecord({command, ...data});
+        const networkLog = sanitizeLogParams({command, data});
+        const otherCommandLog = sanitizeLogParams({command: 'GetInsights', data});
+
+        // Then only the explanation command's evidence is redacted, and the request itself is unchanged
+        expect(apiLog).toEqual({command, jsonQuery: '<redacted>', hash: 123});
+        expect(networkLog).toEqual({command, data: {jsonQuery: '<redacted>', hash: 123}});
+        expect(otherCommandLog).toEqual({command: 'GetInsights', data});
         expect(data.jsonQuery).toContain('4623');
     });
 
