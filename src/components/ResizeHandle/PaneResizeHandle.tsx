@@ -109,9 +109,9 @@ function PaneResizeHandle({onyxKey, width, bounds: {min, max}, defaultWidth, liv
     };
 
     /** Stores a width painted by a drag or the arrow keys. Shared, so both save the same way. */
-    const settleWidth = (paintedWidth: number | undefined) => {
+    const settleWidth = (paintedWidth: number | undefined, unchangedWidth = width) => {
         // Nothing gets saved, so no render follows to clear the live width.
-        if (paintedWidth === undefined || paintedWidth === width) {
+        if (paintedWidth === undefined || paintedWidth === unchangedWidth) {
             liveWidth.clear();
             return;
         }
@@ -128,11 +128,13 @@ function PaneResizeHandle({onyxKey, width, bounds: {min, max}, defaultWidth, liv
     const {getKeyboardInputProps} = useKeyboardResize<null>({
         keyboardResizeRef,
         isDragging: () => !!dragRef.current,
-        readSize: () => width,
+        // A painted width the saved one hasn't caught up with yet, e.g. right after a screen reader change, so the next step builds on it.
+        readSize: () => liveWidth.read() ?? width,
         isLeftEdge: true,
         getBounds: () => ({min, max}),
         paintSize: (_, size) => liveWidth.write(size),
-        settleSize: ({size}) => settleWidth(size),
+        // The keys can start from a saved width that hasn't rendered yet, so going back to the rendered one still has to be saved.
+        settleSize: ({size, startSize}) => settleWidth(size, startSize),
         onActivate: reset,
         onShowFocus: () => {
             lastResizingHandleByLiveWidth.set(liveWidth, {dragRef, keyboardResizeRef});

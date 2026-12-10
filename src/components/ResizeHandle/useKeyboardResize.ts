@@ -225,12 +225,12 @@ function useKeyboardResize<Target>({
             return;
         }
 
-        const pendingResize = keyboardResizeRef.current?.target === target ? keyboardResizeRef.current : null;
+        const paintedSize = readSize(target) ?? renderedSize;
 
-        // The value moved 1px from what the input showed: the rendered size, or a held arrow's size not rendered yet,
-        // whichever is closer.
+        // The value moved 1px from what the input showed: the rendered size, or a size painted but not rendered yet, e.g. by
+        // a held arrow or the previous change, whichever is closer.
         const requestedSize = mirrorOnLeftEdge(target, Number(event.currentTarget.value));
-        const shownSize = pendingResize && Math.abs(requestedSize - pendingResize.size) < Math.abs(requestedSize - renderedSize) ? pendingResize.size : renderedSize;
+        const shownSize = Math.abs(requestedSize - paintedSize) < Math.abs(requestedSize - renderedSize) ? paintedSize : renderedSize;
         const direction = Math.sign(requestedSize - shownSize);
 
         if (!direction) {

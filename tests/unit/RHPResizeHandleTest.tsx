@@ -497,6 +497,40 @@ describe('RHPResizeHandle', () => {
         expect(jest.mocked(setPaneWidth)).toHaveBeenLastCalledWith(ONYXKEYS.SINGLE_RHP_WIDTH, 400);
     });
 
+    it('steps from the painted width when screen reader changes come before the saved width renders', () => {
+        // Given a single RHP saved at 400px
+        const {fireValueChange, inputElement, readLiveWidth} = renderHandle();
+
+        // When a screen reader lowers the value twice from the one the input shows, before the saved width renders
+        fireValueChange(Number(inputElement.value) - 1);
+        fireValueChange(Number(inputElement.value) - 1);
+
+        // Then the RHP widens by two steps, rather than stepping from the 400px still rendered both times
+        const twiceWidenedWidth = 400 + 2 * CONST.RESIZE_HANDLE.KEYBOARD_STEP;
+        expect(readLiveWidth()).toBe(`${twiceWidenedWidth}px`);
+        expect(jest.mocked(setPaneWidth).mock.calls).toEqual([
+            [ONYXKEYS.SINGLE_RHP_WIDTH, 400 + CONST.RESIZE_HANDLE.KEYBOARD_STEP],
+            [ONYXKEYS.SINGLE_RHP_WIDTH, twiceWidenedWidth],
+        ]);
+    });
+
+    it('turns back when a screen reader change reverses before the saved width renders', () => {
+        // Given a single RHP saved at 400px that a screen reader just widened a step, before the saved width renders
+        const {fireValueChange, inputElement, readLiveWidth} = renderHandle();
+        fireValueChange(Number(inputElement.value) - 1);
+
+        // When the screen reader raises the value from the one the input shows
+        fireValueChange(Number(inputElement.value) + 1);
+
+        // Then the RHP narrows back to 400px, rather than reading the raise against the 400px still rendered and widening again,
+        // and saves it, since the 408px saved a moment ago would otherwise render over it
+        expect(readLiveWidth()).toBe('400px');
+        expect(jest.mocked(setPaneWidth).mock.calls).toEqual([
+            [ONYXKEYS.SINGLE_RHP_WIDTH, 400 + CONST.RESIZE_HANDLE.KEYBOARD_STEP],
+            [ONYXKEYS.SINGLE_RHP_WIDTH, 400],
+        ]);
+    });
+
     it('takes a screen reader change during a held arrow from the value the input shows', () => {
         // Given an RHP saved at 400px whose held left arrow painted 408px, and a render that put the input back on 400px
         const {fireKey, fireValueChange, readLiveWidth, rerenderHandle} = renderHandle();
