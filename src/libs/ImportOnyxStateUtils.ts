@@ -65,10 +65,8 @@ function cleanAndTransformState(state: string): OnyxState {
         }
     }
 
-    const transformedState: OnyxState = {};
-    for (const [key, value] of Object.entries(parsedState)) {
-        transformedState[key] = transformNumericKeysToArray(value);
-    }
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the transform runs on the whole parsed file, so its result is only known to be an Onyx state at runtime
+    const transformedState = transformNumericKeysToArray(parsedState) as OnyxState;
     return transformedState;
 }
 
