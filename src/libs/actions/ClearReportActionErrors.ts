@@ -19,13 +19,7 @@ type IgnoreDirection = 'parent' | 'child';
 /** The subset of report data needed to walk the parent hierarchy when clearing related errors */
 type ReportHierarchyInfo = Pick<OnyxTypes.Report, 'parentReportID' | 'parentReportActionID'>;
 
-let allReportActions: OnyxCollection<OnyxTypes.ReportActions>;
-Onyx.connectWithoutView({
-    key: ONYXKEYS.COLLECTION.REPORT_ACTIONS,
-    callback: (value) => (allReportActions = value),
-});
-
-function clearReportActionErrors(reportAction: ReportAction, originalReportID: string | undefined, keys?: string[], reportActions?: OnyxCollection<OnyxTypes.ReportActions>) {
+function clearReportActionErrors(reportAction: ReportAction, originalReportID: string | undefined, keys: string[] | undefined, reportActions: OnyxCollection<OnyxTypes.ReportActions>) {
     if (!reportAction?.reportActionID) {
         return;
     }
@@ -44,7 +38,7 @@ function clearReportActionErrors(reportAction: ReportAction, originalReportID: s
         // Also clean up any orphaned optimistic reject actions (REJECTED/REJECTED_TO_SUBMITTER)
         // from the same report. When a rejection fails, the comment action gets the error but the
         // corresponding reject action remains with pendingAction ADD and no errors.
-        const siblingActions = (reportActions ?? allReportActions)?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${originalReportID}`];
+        const siblingActions = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${originalReportID}`];
         if (siblingActions) {
             for (const [actionID, siblingAction] of Object.entries(siblingActions)) {
                 if (
@@ -118,7 +112,8 @@ type ClearAllRelatedReportActionErrorsParams = {
     keys?: string[];
     /** Parent links of the report and its ancestors (see `useReportsParentHierarchy`), used to walk up the chain */
     reports: OnyxCollection<ReportHierarchyInfo>;
-    reportActions?: OnyxCollection<OnyxTypes.ReportActions>;
+    /** Actions of every report the walk visits (see `useRelatedReportActions`), used to find siblings, parent and child actions */
+    reportActions: OnyxCollection<OnyxTypes.ReportActions>;
 };
 
 function clearAllRelatedReportActionErrors({reportID, reportAction, originalReportID, isOffline, ignore, keys, reports, reportActions}: ClearAllRelatedReportActionErrorsParams) {
@@ -133,7 +128,7 @@ function clearAllRelatedReportActionErrors({reportID, reportAction, originalRepo
 
     const report = reports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
     if (report?.parentReportID && report?.parentReportActionID && ignore !== 'parent') {
-        const parentReportActions = (reportActions ?? allReportActions)?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.parentReportID}`] ?? {};
+        const parentReportActions = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.parentReportID}`] ?? {};
         const parentReportAction = parentReportActions[report.parentReportActionID];
         const parentErrorKeys = Object.keys(parentReportAction?.errors ?? {}).filter((err) => errorKeys.includes(err));
         const parentOriginalReportID = getOriginalReportID(report.parentReportID, parentReportAction, parentReportActions, isOffline);
@@ -151,7 +146,7 @@ function clearAllRelatedReportActionErrors({reportID, reportAction, originalRepo
     }
 
     if (reportAction.childReportID && ignore !== 'child') {
-        const childActions = (reportActions ?? allReportActions)?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportAction.childReportID}`] ?? {};
+        const childActions = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportAction.childReportID}`] ?? {};
         for (const action of Object.values(childActions)) {
             const childErrorKeys = Object.keys(action.errors ?? {}).filter((err) => errorKeys.includes(err));
             const childOriginalReportID = getOriginalReportID(reportAction.childReportID, action, childActions, isOffline);

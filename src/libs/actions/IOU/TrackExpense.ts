@@ -100,7 +100,7 @@ import ROUTES from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {Attendee, Participant} from '@src/types/onyx/IOU';
 import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
-import type {CreatableWorkspaceType, Unit} from '@src/types/onyx/Policy';
+import type {Unit} from '@src/types/onyx/Policy';
 import type {QuickActionName} from '@src/types/onyx/QuickAction';
 import type ReportAction from '@src/types/onyx/ReportAction';
 import type {OnyxData} from '@src/types/onyx/Request';
@@ -220,8 +220,6 @@ type GetTrackExpenseInformationParams = {
     optimisticChatReportID?: string;
     currentUserLocalCurrency: string | undefined;
     delegateAccountID: number | undefined;
-    /** Policy type for the workspace created from a draft report (e.g. submit2026 for the "Submit to my employer" flow). Defaults to a team workspace. */
-    policyType?: CreatableWorkspaceType;
     isDraftChatReport: boolean;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     rules: OnyxCollection<OnyxTypes.Rule>;
@@ -231,6 +229,7 @@ type DeleteTrackExpenseParams = {
     chatReportID: string | undefined;
     chatReport: OnyxEntry<OnyxTypes.Report> | undefined;
     chatReportActions: OnyxEntry<OnyxTypes.ReportActions>;
+    transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     transactionThreadReportActions: OnyxEntry<OnyxTypes.ReportActions>;
     transactionID: string | undefined;
     reportAction: OnyxTypes.ReportAction;
@@ -384,9 +383,7 @@ function buildOnyxDataForTrackExpense({
                     ...iouReport,
                     lastMessageText: getReportActionText(iouAction),
                     lastMessageHtml: getReportActionHtml(iouAction),
-                    pendingFields: {
-                        ...(shouldCreateNewMoneyRequestReport ? {createChat: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD} : {preview: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}),
-                    },
+                    pendingFields: shouldCreateNewMoneyRequestReport ? {createChat: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD} : {preview: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
                 },
             },
             shouldCreateNewMoneyRequestReport
@@ -583,30 +580,26 @@ function buildOnyxDataForTrackExpense({
                 value: {
                     ...previousIOUReportState,
                     pendingFields: null,
-                    errorFields: {
-                        ...(shouldCreateNewMoneyRequestReport ? {createChat: getMicroSecondOnyxErrorWithTranslationKey('report.genericCreateReportFailureMessage')} : {}),
-                    },
+                    errorFields: shouldCreateNewMoneyRequestReport ? {createChat: getMicroSecondOnyxErrorWithTranslationKey('report.genericCreateReportFailureMessage')} : {},
                 },
             },
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReport.reportID}`,
-                value: {
-                    ...(shouldCreateNewMoneyRequestReport
-                        ? {
-                              [iouCreatedAction.reportActionID]: {
-                                  errors: getReceiptError(transaction.receipt, transaction.receipt?.filename, isScanRequest, undefined, CONST.IOU.ACTION_PARAMS.TRACK_EXPENSE),
-                              },
-                              [iouAction.reportActionID]: {
-                                  errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericCreateFailureMessage'),
-                              },
-                          }
-                        : {
-                              [iouAction.reportActionID]: {
-                                  errors: getReceiptError(transaction.receipt, transaction.receipt?.filename, isScanRequest, undefined, CONST.IOU.ACTION_PARAMS.TRACK_EXPENSE),
-                              },
-                          }),
-                },
+                value: shouldCreateNewMoneyRequestReport
+                    ? {
+                          [iouCreatedAction.reportActionID]: {
+                              errors: getReceiptError(transaction.receipt, transaction.receipt?.filename, isScanRequest, undefined, CONST.IOU.ACTION_PARAMS.TRACK_EXPENSE),
+                          },
+                          [iouAction.reportActionID]: {
+                              errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericCreateFailureMessage'),
+                          },
+                      }
+                    : {
+                          [iouAction.reportActionID]: {
+                              errors: getReceiptError(transaction.receipt, transaction.receipt?.filename, isScanRequest, undefined, CONST.IOU.ACTION_PARAMS.TRACK_EXPENSE),
+                          },
+                      },
             },
         );
     } else {
@@ -941,7 +934,6 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
         delegateAccountID,
         isDraftChatReport,
         currentUserLocalCurrency,
-        policyType,
         getCurrencyDecimals,
         rules,
     } = params;
@@ -1080,10 +1072,7 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
             policyName: policy?.name ?? defaultWorkspaceName ?? '',
             policyID: policy?.id,
             expenseReportId: chatReport?.reportID,
-            // Submit workspaces need the EMPLOYER choice so the backend applies ADVANCED approval (shows "Submit", not "Mark as done").
-            engagementChoice: policyType === CONST.POLICY.TYPE.SUBMIT ? CONST.ONBOARDING_CHOICES.EMPLOYER : CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE,
-            // "Submit to my employer" with no existing workspace creates a Submit (submit2026) workspace; categorize/share default to a team workspace.
-            type: policyType,
+            engagementChoice: CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE,
             currency: currentUserLocalCurrency,
             currentUserAccountIDParam,
             currentUserEmailParam,
@@ -1208,7 +1197,8 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
             taxAmount: taxAmount ? -taxAmount : undefined,
             taxValue,
             billable,
-            pendingFields: isDistanceRequest && !isManualDistanceRequest ? {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD} : undefined,
+            // Odometer distance is computed locally, so there is no route for the server to fetch.
+            pendingFields: isDistanceRequest && !isManualDistanceRequest && !isOdometerDistanceRequest ? {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD} : undefined,
             reimbursable,
             filename: existingTransactionData?.receipt?.filename,
             attendees,
@@ -1557,12 +1547,32 @@ type ConvertTrackedExpenseToRequestParams = {
     workspaceParams?: ConvertTrackedWorkspaceParams;
     currentUserAccountID: number;
     shouldDeferAutoSubmit?: boolean;
+};
 
-    /** What the write waits on before applying its optimistic data. Fires immediately when omitted. */
-    writeBarrier?: WriteReadyBarrier;
+/** A request built ahead of sending it, so an expense can be planned before anything is written. */
+type MoneyRequestWrite<TCommand extends WriteCommand> = {
+    command: TCommand;
+    parameters: ApiRequestCommandParameters[TCommand];
+    onyxData: OnyxData<BuildOnyxDataForMoneyRequestKeys>;
+};
 
-    /** Runs once the write's optimistic data is in Onyx. */
-    onWriteStarted?: () => void;
+/** A tracked expense moved to a workspace sends AddTrackedExpenseToPolicy, and one moved to a person sends ConvertTrackedExpenseToRequest. */
+type ConvertTrackedExpenseToRequestWrite =
+    | MoneyRequestWrite<typeof WRITE_COMMANDS.ADD_TRACKED_EXPENSE_TO_POLICY>
+    | MoneyRequestWrite<typeof WRITE_COMMANDS.CONVERT_TRACKED_EXPENSE_TO_REQUEST>;
+
+/** An expense for another person that planRequestMoney built and commitRequestMoney writes. */
+type RequestMoneyPlan = {
+    iouReport: OnyxTypes.Report;
+    reportPreviewAction: OnyxTypes.ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW>;
+    transactionID: string;
+    write: MoneyRequestWrite<typeof WRITE_COMMANDS.REQUEST_MONEY> | ConvertTrackedExpenseToRequestWrite;
+
+    /** Set when the expense lands in a chat, whose report list is told about the new preview once the write starts. */
+    newActionNotification: {reportID: string; reportAction: OnyxTypes.ReportAction; isFromCurrentUser: boolean} | undefined;
+    isRetry: boolean;
+    shouldPlaySound: boolean;
+    shouldSignalExpenseAdded: boolean;
 };
 
 /**
@@ -1587,13 +1597,9 @@ function hasManualDistanceOverride(transaction: OnyxEntry<OnyxTypes.Transaction>
     return Math.abs(quantity - routeQuantity) > 0.01;
 }
 
-function convertTrackedExpenseToRequest(convertTrackedExpenseParams: ConvertTrackedExpenseToRequestParams) {
-    const {payerParams, transactionParams, chatParams, iouParams, onyxData, workspaceParams, currentUserAccountID, shouldDeferAutoSubmit, writeBarrier, onWriteStarted} =
-        convertTrackedExpenseParams;
+function buildConvertTrackedExpenseToRequestWrite(convertTrackedExpenseParams: ConvertTrackedExpenseToRequestParams): ConvertTrackedExpenseToRequestWrite {
+    const {payerParams, transactionParams, chatParams, iouParams, onyxData, workspaceParams, currentUserAccountID, shouldDeferAutoSubmit} = convertTrackedExpenseParams;
     const {accountID: payerAccountID, email: payerEmail} = payerParams;
-    const dispatchWrite = <TCommand extends WriteCommand>(command: TCommand, params: ApiRequestCommandParameters[TCommand], writeOnyxData: OnyxData<BuildOnyxDataForMoneyRequestKeys>) => {
-        API.writeWhenReady(command, params, writeOnyxData, writeBarrier ?? IMMEDIATE, {onWriteStarted});
-    };
     const {
         transactionID,
         actionableWhisperReportActionID,
@@ -1706,8 +1712,7 @@ function convertTrackedExpenseToRequest(convertTrackedExpenseParams: ConvertTrac
             ...workspaceParamsForAPI,
         };
 
-        dispatchWrite(WRITE_COMMANDS.ADD_TRACKED_EXPENSE_TO_POLICY, params, {optimisticData, successData, failureData});
-        return;
+        return {command: WRITE_COMMANDS.ADD_TRACKED_EXPENSE_TO_POLICY, parameters: params, onyxData: {optimisticData, successData, failureData}};
     }
 
     const parameters = {
@@ -1734,17 +1739,20 @@ function convertTrackedExpenseToRequest(convertTrackedExpenseParams: ConvertTrac
         customUnitRateID,
         waypoints: hasManualDistanceOverrideForRequest ? undefined : waypoints,
     };
-    dispatchWrite(WRITE_COMMANDS.CONVERT_TRACKED_EXPENSE_TO_REQUEST, parameters, {optimisticData, successData, failureData});
+    return {command: WRITE_COMMANDS.CONVERT_TRACKED_EXPENSE_TO_REQUEST, parameters, onyxData: {optimisticData, successData, failureData}};
+}
+
+function convertTrackedExpenseToRequest(convertTrackedExpenseParams: ConvertTrackedExpenseToRequestParams) {
+    const {command, parameters, onyxData} = buildConvertTrackedExpenseToRequestWrite(convertTrackedExpenseParams);
+    API.writeWhenReady(command, parameters, onyxData, IMMEDIATE);
 }
 
 /**
- * Submit expense to another user
+ * Builds an expense for another person without writing anything, or returns undefined when a SUBMIT has no tracked expense to move.
+ * The plan captures report state as it is now, so pass it to commitRequestMoney straight away.
+ * The one exception to writing nothing is a test drive: building its onboarding data adds the assigned guide's personal details when they are not loaded yet.
  */
-function requestMoney(requestMoneyInformation: RequestMoneyInformation): {
-    iouReport?: OnyxTypes.Report;
-    reportPreviewAction?: OnyxTypes.ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW>;
-    transactionID?: string;
-} {
+function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): RequestMoneyPlan | undefined {
     const {
         report,
         existingIOUReport,
@@ -1781,14 +1789,14 @@ function requestMoney(requestMoneyInformation: RequestMoneyInformation): {
         isTrackIntentUser,
         formatPhoneNumber,
         getCurrencyDecimals,
-        writeBarrier,
         rules,
         personalDetailsByLogins,
         isVendorMatchingBetaEnabled,
+        currentUserPersonalDetails,
     } = requestMoneyInformation;
     const {payeeAccountID} = participantParams;
     const parsedComment = getParsedComment(transactionParams.comment ?? '');
-    transactionParams.comment = parsedComment;
+    const parsedTransactionParams = {...transactionParams, comment: parsedComment};
     const {
         amount,
         distance,
@@ -1817,7 +1825,7 @@ function requestMoney(requestMoneyInformation: RequestMoneyInformation): {
         rate,
         unit,
         isFromGlobalCreate = false,
-    } = transactionParams;
+    } = parsedTransactionParams;
 
     const testDriveCommentReportActionID = isTestDrive ? NumberUtils.rand64() : undefined;
 
@@ -1843,7 +1851,7 @@ function requestMoney(requestMoneyInformation: RequestMoneyInformation): {
             participant: (({icons, ...rest}) => rest)(requestMoneyInformation.participantParams.participant),
         },
         transactionParams: {
-            ...requestMoneyInformation.transactionParams,
+            ...parsedTransactionParams,
             receipt: undefined,
         },
         existingTransaction: explicitExistingTransaction
@@ -1880,7 +1888,7 @@ function requestMoney(requestMoneyInformation: RequestMoneyInformation): {
         existingReportPreviewAction,
         participantParams,
         policyParams,
-        transactionParams,
+        transactionParams: parsedTransactionParams,
         newReportTotal,
         newReimbursableTotal,
         newNonReimbursableTotal,
@@ -1918,35 +1926,15 @@ function requestMoney(requestMoneyInformation: RequestMoneyInformation): {
         parentChatReportActions: undefined,
         participantChatReportActions: undefined,
         shouldDeferAutoSubmit,
+        currentUserPersonalDetails,
     });
     const activeReportID = isMoneyRequestReport ? report?.reportID : chatReport.reportID;
 
-    if (shouldPlaySound) {
-        playSound(SOUNDS.DONE);
-    }
-
-    // Wrapped in a closure because the branches below build the write from different params, and the
-    // caller decides when it goes out: `resolveWriteBarrier` picks the readiness signal (a transition
-    // barrier from the dismissing view, or Search's content layout) so the optimistic Onyx updates do
-    // not block the JS thread while something is still animating.
-    let deferredAPIWrite: (() => void) | undefined;
-
-    // Tells the report list about the new action. Runs once the write's optimistic data exists, otherwise
-    // the list has nothing to scroll to. The delay gives the destination report time to mount its subscriber.
-    const notifyRequestAction =
-        activeReportID && !isMoneyRequestReport
-            ? () =>
-                  Navigation.setNavigationActionToMicrotaskQueue(() =>
-                      setTimeout(() => {
-                          notifyNewAction(activeReportID, reportPreviewAction, payeeAccountID === currentUserAccountIDParam);
-                      }, CONST.TIMING.NOTIFY_NEW_ACTION_DELAY),
-                  )
-            : undefined;
-
+    let write: RequestMoneyPlan['write'];
     switch (action) {
         case CONST.IOU.ACTION.SUBMIT: {
             if (!linkedTrackedExpenseReportAction || !linkedTrackedExpenseReportID) {
-                return {};
+                return undefined;
             }
             const customUnitParams = isDistanceRequestTransactionUtils(transaction)
                 ? {
@@ -1973,54 +1961,44 @@ function requestMoney(requestMoneyInformation: RequestMoneyInformation): {
                       }
                     : undefined;
             const isDistanceRequest = isDistanceRequestTransactionUtils(transaction);
-            deferredAPIWrite = () => {
-                convertTrackedExpenseToRequest({
-                    payerParams: {
-                        accountID: payerAccountID,
-                        email: payerEmail,
-                    },
-                    transactionParams: {
-                        amount,
-                        distance,
-                        currency,
-                        comment,
-                        merchant,
-                        created,
-                        attendees,
-                        transactionID: transaction.transactionID,
-                        actionableWhisperReportActionID,
-                        linkedTrackedExpenseReportAction,
-                        linkedTrackedExpenseReportID,
-                        transactionThreadReportID: transactionThreadReportID ?? iouAction?.childReportID,
-                        isLinkedTrackedExpenseReportArchived,
-                        isDistance: isDistanceRequest,
-                        customUnitRateID: isDistanceRequest ? customUnitRateID : undefined,
-                        waypoints: isDistanceRequest ? sanitizedWaypoints : undefined,
-                    },
-                    chatParams: {
-                        reportID: chatReport.reportID,
-                        createdReportActionID: createdChatReportActionID,
-                        reportPreviewReportActionID: reportPreviewAction.reportActionID,
-                    },
-                    iouParams: {
-                        reportID: iouReport.reportID,
-                        createdReportActionID: createdIOUReportActionID,
-                        reportActionID: iouAction.reportActionID,
-                    },
-                    onyxData,
-                    workspaceParams,
-                    currentUserAccountID: currentUserAccountIDParam,
-                    shouldDeferAutoSubmit,
-                    // Resolved inside the closure so the Search signal is sampled when the write is
-                    // actually issued, the same moment as the sibling branch below.
-                    writeBarrier: resolveWriteBarrier({
-                        writeBarrier,
-                        isRetry: requestMoneyInformation.isRetry,
-                        optimisticWatchKey: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-                    }),
-                    onWriteStarted: notifyRequestAction,
-                });
-            };
+            write = buildConvertTrackedExpenseToRequestWrite({
+                payerParams: {
+                    accountID: payerAccountID,
+                    email: payerEmail,
+                },
+                transactionParams: {
+                    amount,
+                    distance,
+                    currency,
+                    comment,
+                    merchant,
+                    created,
+                    attendees,
+                    transactionID: transaction.transactionID,
+                    actionableWhisperReportActionID,
+                    linkedTrackedExpenseReportAction,
+                    linkedTrackedExpenseReportID,
+                    transactionThreadReportID: transactionThreadReportID ?? iouAction?.childReportID,
+                    isLinkedTrackedExpenseReportArchived,
+                    isDistance: isDistanceRequest,
+                    customUnitRateID: isDistanceRequest ? customUnitRateID : undefined,
+                    waypoints: isDistanceRequest ? sanitizedWaypoints : undefined,
+                },
+                chatParams: {
+                    reportID: chatReport.reportID,
+                    createdReportActionID: createdChatReportActionID,
+                    reportPreviewReportActionID: reportPreviewAction.reportActionID,
+                },
+                iouParams: {
+                    reportID: iouReport.reportID,
+                    createdReportActionID: createdIOUReportActionID,
+                    reportActionID: iouAction.reportActionID,
+                },
+                onyxData,
+                workspaceParams,
+                currentUserAccountID: currentUserAccountIDParam,
+                shouldDeferAutoSubmit,
+            });
             break;
         }
         default: {
@@ -2083,25 +2061,70 @@ function requestMoney(requestMoneyInformation: RequestMoneyInformation): {
                 shouldDeferAutoSubmit,
             };
 
-            deferredAPIWrite = () => {
-                API.writeWhenReady(
-                    WRITE_COMMANDS.REQUEST_MONEY,
-                    parameters,
-                    onyxData,
-                    resolveWriteBarrier({writeBarrier, isRetry: requestMoneyInformation.isRetry, optimisticWatchKey: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`}),
-                    {onWriteStarted: notifyRequestAction},
-                );
-            };
+            write = {command: WRITE_COMMANDS.REQUEST_MONEY, parameters, onyxData};
         }
     }
 
-    deferredAPIWrite?.();
+    return {
+        iouReport,
+        reportPreviewAction,
+        transactionID: transaction.transactionID,
+        write,
+        newActionNotification:
+            activeReportID && !isMoneyRequestReport
+                ? {reportID: activeReportID, reportAction: reportPreviewAction, isFromCurrentUser: payeeAccountID === currentUserAccountIDParam}
+                : undefined,
+        isRetry: !!requestMoneyInformation.isRetry,
+        shouldPlaySound,
+        shouldSignalExpenseAdded: !requestMoneyInformation.isRetry && isFromGlobalCreate,
+    };
+}
 
-    if (!requestMoneyInformation.isRetry && isFromGlobalCreate) {
-        signalExpenseAddedGrowl(transaction.transactionID, CONST.SEARCH.DATA_TYPES.EXPENSE);
+/**
+ * Runs what planRequestMoney leaves out, in this order: the sound, the request, then the Expense added message.
+ *
+ * @param writeBarrier - Readiness barrier the API write waits on, handed down by whoever triggered the navigation.
+ * Without one, the request is sent right away unless Search has a write pending, in which case it waits for Search. A retry never waits for Search.
+ */
+function commitRequestMoney(plan: RequestMoneyPlan, writeBarrier?: WriteReadyBarrier) {
+    if (plan.shouldPlaySound) {
+        playSound(SOUNDS.DONE);
     }
 
-    return {iouReport, reportPreviewAction, transactionID: transaction.transactionID};
+    const {newActionNotification} = plan;
+    API.writeWhenReady(
+        plan.write.command,
+        plan.write.parameters,
+        plan.write.onyxData,
+        resolveWriteBarrier({writeBarrier, isRetry: plan.isRetry, optimisticWatchKey: `${ONYXKEYS.COLLECTION.TRANSACTION}${plan.transactionID}`}),
+        {
+            // The report list is told only once the write's optimistic data exists, otherwise it has nothing to scroll to.
+            // The delay gives the destination report time to mount its subscriber.
+            onWriteStarted: newActionNotification
+                ? () =>
+                      Navigation.setNavigationActionToMicrotaskQueue(() =>
+                          setTimeout(() => {
+                              notifyNewAction(newActionNotification.reportID, newActionNotification.reportAction, newActionNotification.isFromCurrentUser);
+                          }, CONST.TIMING.NOTIFY_NEW_ACTION_DELAY),
+                      )
+                : undefined,
+        },
+    );
+
+    if (plan.shouldSignalExpenseAdded) {
+        signalExpenseAddedGrowl(plan.transactionID, CONST.SEARCH.DATA_TYPES.EXPENSE);
+    }
+}
+
+/**
+ * Submit expense to another user
+ */
+function requestMoney(requestMoneyInformation: RequestMoneyInformation) {
+    const plan = planRequestMoney(requestMoneyInformation);
+    if (!plan) {
+        return;
+    }
+    commitRequestMoney(plan);
 }
 
 /**
@@ -2127,6 +2150,8 @@ function convertBulkTrackedExpensesToIOU({
     rules,
     isVendorMatchingBetaEnabled,
     chatReportActions,
+    accountIDToName,
+    currentUserPersonalDetails,
 }: {
     isVendorMatchingBetaEnabled: boolean | undefined;
     transactions: OnyxTypes.Transaction[];
@@ -2147,6 +2172,9 @@ function convertBulkTrackedExpensesToIOU({
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     rules: OnyxCollection<OnyxTypes.Rule>;
     chatReportActions: OnyxEntry<OnyxTypes.ReportActions>;
+    accountIDToName?: Record<string, string>;
+    /** The current user, shown as the sender of the moved expenses in search results */
+    currentUserPersonalDetails: CurrentUserPersonalDetails;
 }) {
     const iouReportID = iouReport?.reportID;
 
@@ -2199,7 +2227,7 @@ function convertBulkTrackedExpensesToIOU({
         const actionableWhisperReportActionID = getTrackExpenseActionableWhisper(transactionID, selfDMReportID, selfDMReportActions)?.reportActionID;
 
         const commentText = typeof transaction.comment === 'string' ? transaction.comment : (transaction.comment?.comment ?? '');
-        const parsedComment = getParsedComment(Parser.htmlToMarkdown(commentText));
+        const parsedComment = getParsedComment(Parser.htmlToMarkdown(commentText, {accountIDToName}));
 
         const attendees = transaction.comment?.attendees;
 
@@ -2277,6 +2305,7 @@ function convertBulkTrackedExpensesToIOU({
             // The IOU report is already known here and its report preview action can only live in its own chat report,
             // so a chat found by participants would never contain it.
             participantChatReportActions: undefined,
+            currentUserPersonalDetails,
         });
 
         const isDistanceRequest = isDistanceRequestTransactionUtils(transaction);
@@ -2324,23 +2353,7 @@ function convertBulkTrackedExpensesToIOU({
     }
 }
 
-type MoveTrackedExpenseToPolicyConfig = {
-    /** Tracked-expense action this move represents; drives getConvertTrackedExpenseInformation. */
-    action: typeof CONST.IOU.ACTION.CATEGORIZE | typeof CONST.IOU.ACTION.SUBMIT;
-
-    /** API command to write: CategorizeTrackedExpense or its AddTrackedExpenseToPolicy alias. */
-    command: typeof WRITE_COMMANDS.CATEGORIZE_TRACKED_EXPENSE | typeof WRITE_COMMANDS.ADD_TRACKED_EXPENSE_TO_POLICY;
-
-    /** Command-specific params merged over the shared ones (e.g. policyName/type for AddTrackedExpenseToPolicy, distance custom unit). */
-    extraParams?: Partial<AddTrackedExpenseToPolicyParams>;
-};
-
-/**
- * Shared implementation for moving a tracked expense into a policy. categorizeTrackedExpense (CategorizeTrackedExpense)
- * and submitTrackedExpenseToPolicy (AddTrackedExpenseToPolicy, a backend alias) only differ by the action passed to
- * getConvertTrackedExpenseInformation, the write command, and a few command-specific params, so they share this body.
- */
-function moveTrackedExpenseToPolicy(trackedExpenseParams: TrackedExpenseParams, {action, command, extraParams}: MoveTrackedExpenseToPolicyConfig) {
+function categorizeTrackedExpense(trackedExpenseParams: TrackedExpenseParams) {
     const {onyxData, reportInformation, transactionParams, policyParams, createdWorkspaceParams, currentUser, shouldDeferAutoSubmit} = trackedExpenseParams;
     const {accountID: currentUserAccountID} = currentUser;
     const {optimisticData, successData, failureData} = onyxData ?? {};
@@ -2370,7 +2383,7 @@ function moveTrackedExpenseToPolicy(trackedExpenseParams: TrackedExpenseParams, 
         linkedTrackedExpenseReportAction,
         linkedTrackedExpenseReportID,
         transactionThreadReportID,
-        action,
+        CONST.IOU.ACTION.CATEGORIZE,
         isLinkedTrackedExpenseReportArchived,
         currentUserAccountID,
     );
@@ -2379,11 +2392,9 @@ function moveTrackedExpenseToPolicy(trackedExpenseParams: TrackedExpenseParams, 
     successData?.push(...moveTransactionSuccessData);
     failureData?.push(...moveTransactionFailureData);
 
-    const parameters: AddTrackedExpenseToPolicyParams = {
-        ...{
-            ...reportInformation,
-            linkedTrackedExpenseReportAction: undefined,
-        },
+    const parameters: AddTrackedExpenseToPolicyParams & {linkedTrackedExpenseReportAction: undefined} = {
+        ...reportInformation,
+        linkedTrackedExpenseReportAction: undefined,
         ...policyApiParams,
         ...transactionParams,
         modifiedExpenseReportActionID,
@@ -2396,53 +2407,17 @@ function moveTrackedExpenseToPolicy(trackedExpenseParams: TrackedExpenseParams, 
         description: transactionParams.comment,
         attendees: transactionParams.attendees ? JSON.stringify(transactionParams.attendees) : undefined,
         shouldDeferAutoSubmit,
-        ...extraParams,
+        customUnitID: createdWorkspaceParams?.customUnitID,
+        customUnitRateID: createdWorkspaceParams?.customUnitRateID ?? transactionParams.customUnitRateID,
     };
 
-    API.write(command, parameters, {optimisticData, successData, failureData});
+    API.write(WRITE_COMMANDS.CATEGORIZE_TRACKED_EXPENSE, parameters, {optimisticData, successData, failureData});
 
     // If a draft policy was used, the command will create a real one, so track that conversion here.
     if (isDraftPolicy) {
         const workspaceCreatedEvent = getWorkspaceCreatedAnalyticsEvent(createdWorkspaceParams?.engagementChoice, createdWorkspaceParams?.companySize, currentUser.email ?? '');
         GoogleTagManager.publishEvent(workspaceCreatedEvent, currentUserAccountID, currentUser.email ?? '');
     }
-}
-
-function categorizeTrackedExpense(trackedExpenseParams: TrackedExpenseParams) {
-    const {transactionParams, createdWorkspaceParams} = trackedExpenseParams;
-    moveTrackedExpenseToPolicy(trackedExpenseParams, {
-        action: CONST.IOU.ACTION.CATEGORIZE,
-        command: WRITE_COMMANDS.CATEGORIZE_TRACKED_EXPENSE,
-        extraParams: {
-            customUnitID: createdWorkspaceParams?.customUnitID,
-            customUnitRateID: createdWorkspaceParams?.customUnitRateID ?? transactionParams.customUnitRateID,
-        },
-    });
-}
-
-/**
- * Submit a tracked expense ("Submit to my employer") into a workspace. Uses AddTrackedExpenseToPolicy, which is a
- * backend alias of CategorizeTrackedExpense, so it can both create a Submit (submit2026) workspace from a draft and
- * move the tracked expense into it in a single request.
- */
-function submitTrackedExpenseToPolicy(trackedExpenseParams: TrackedExpenseParams) {
-    const {transactionParams, createdWorkspaceParams, isDistanceRequest} = trackedExpenseParams;
-    moveTrackedExpenseToPolicy(trackedExpenseParams, {
-        action: CONST.IOU.ACTION.SUBMIT,
-        command: WRITE_COMMANDS.ADD_TRACKED_EXPENSE_TO_POLICY,
-        extraParams: {
-            // Forward the optimistic workspace name so the backend-created workspace matches what the user sees offline
-            // (e.g. "Test's Workspace") instead of falling back to a backend-generated default.
-            policyName: createdWorkspaceParams?.policyName,
-            // Only forward the (new) workspace's distance custom unit for actual distance expenses. For a manual/scan expense,
-            // sending them would tell the backend to treat the moved expense as a 0-mile distance request and wipe the amount.
-            customUnitID: isDistanceRequest ? createdWorkspaceParams?.customUnitID : undefined,
-            customUnitRateID: isDistanceRequest ? (createdWorkspaceParams?.customUnitRateID ?? transactionParams.customUnitRateID) : undefined,
-            // Reached only for the submit2026 draft flow (gated in IOURequestStepConfirmation and getTrackExpenseInformation), so a
-            // workspace created here must be a Submit (submit2026) workspace.
-            type: createdWorkspaceParams ? CONST.POLICY.TYPE.SUBMIT : undefined,
-        },
-    });
 }
 
 function shareTrackedExpense(trackedExpenseParams: TrackedExpenseParams) {
@@ -2811,8 +2786,6 @@ function trackExpense(
         delegateAccountID,
         isDraftChatReport,
         currentUserLocalCurrency,
-        // Only "Submit to my employer" creates a Submit (submit2026) workspace from a draft; everything else keeps the default (team) type.
-        policyType: action === CONST.IOU.ACTION.SUBMIT && policy?.type === CONST.POLICY.TYPE.SUBMIT ? CONST.POLICY.TYPE.SUBMIT : undefined,
         getCurrencyDecimals,
         rules,
     }) ?? {};
@@ -2972,62 +2945,6 @@ function trackExpense(
             shareTrackedExpense(trackedExpenseParams);
             break;
         }
-        case CONST.IOU.ACTION.SUBMIT: {
-            if (!linkedTrackedExpenseReportAction || !linkedTrackedExpenseReportID) {
-                return;
-            }
-            const transactionParams: TrackedExpenseTransactionParams = {
-                transactionID: transaction?.transactionID,
-                amount,
-                currency,
-                comment,
-                distance,
-                merchant,
-                created,
-                taxCode,
-                taxAmount,
-                category,
-                tag,
-                billable,
-                reimbursable,
-                receipt: isFileUploadable(trackedReceipt) && !hasUploadedReceipt(sourceTransaction) ? trackedReceipt : undefined,
-                waypoints: sanitizedWaypoints,
-                customUnitRateID: mileageRate,
-                attendees,
-                selectedRouteDistance,
-            };
-            const policyParams: TrackedExpensePolicyParams = {
-                policyID: chatReport?.policyID,
-                policy,
-                isDraftPolicy,
-            };
-            const reportInformation: TrackedExpenseReportInformation = {
-                moneyRequestPreviewReportActionID: iouAction?.reportActionID,
-                moneyRequestReportID: iouReport?.reportID,
-                moneyRequestCreatedReportActionID: createdIOUReportActionID,
-                actionableWhisperReportActionID,
-                linkedTrackedExpenseReportAction,
-                linkedTrackedExpenseReportID,
-                transactionThreadReportID,
-                reportPreviewReportActionID: reportPreviewAction?.reportActionID,
-                chatReportID: chatReport?.reportID,
-                isLinkedTrackedExpenseReportArchived: transactionData.isLinkedTrackedExpenseReportArchived,
-            };
-            const trackedExpenseParams: TrackedExpenseParams = {
-                onyxData,
-                reportInformation,
-                transactionParams,
-                policyParams,
-                createdWorkspaceParams,
-                isDistanceRequest,
-                currentUser: {accountID: currentUserAccountIDParam, email: currentUserEmailParam},
-                reportActionsList,
-                shouldDeferAutoSubmit,
-            };
-
-            submitTrackedExpenseToPolicy(trackedExpenseParams);
-            break;
-        }
         default: {
             if (isGPSDistanceRequest) {
                 onyxData?.optimisticData?.push({
@@ -3145,6 +3062,7 @@ type GetNavigationUrlAfterTrackExpenseDeleteParams = {
     chatReport: OnyxEntry<OnyxTypes.Report> | undefined;
     transactionID: string | undefined;
     reportAction: OnyxTypes.ReportAction;
+    transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     iouReport: OnyxEntry<OnyxTypes.Report>;
     iouReportTransactions: OnyxTypes.Transaction[];
     chatIOUReport: OnyxEntry<OnyxTypes.Report>;
@@ -3163,6 +3081,7 @@ function getNavigationUrlAfterTrackExpenseDelete({
     chatReport,
     transactionID,
     reportAction,
+    transactionThreadReport,
     iouReport,
     iouReportTransactions,
     chatIOUReport,
@@ -3177,8 +3096,6 @@ function getNavigationUrlAfterTrackExpenseDelete({
 
     // If not a self DM, handle it as a regular money request
     if (!isSelfDM(chatReport)) {
-        const allReports = getAllReports();
-        const transactionThreadReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportAction.childReportID}`];
         return getNavigationUrlOnMoneyRequestDelete({
             transactionID,
             reportAction,
@@ -3206,6 +3123,7 @@ function deleteTrackExpense({
     chatReportID,
     chatReport,
     chatReportActions,
+    transactionThreadReport,
     transactionThreadReportActions,
     transactionID,
     reportAction,
@@ -3233,6 +3151,7 @@ function deleteTrackExpense({
         chatReport,
         transactionID,
         reportAction,
+        transactionThreadReport,
         iouReport,
         iouReportTransactions,
         chatIOUReport,
@@ -3241,9 +3160,6 @@ function deleteTrackExpense({
         isSingleTransactionView,
         currentUserAccountID,
     });
-
-    const allReports = getAllReports();
-    const transactionThreadReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportAction.childReportID}`];
 
     // STEP 1: Get all collections we're updating
     if (!isSelfDM(chatReport)) {
@@ -3301,6 +3217,8 @@ export {
     hasManualDistanceOverride,
     trackExpense,
     requestMoney,
+    planRequestMoney,
+    commitRequestMoney,
 };
 
 export type {CreateTrackExpenseParams};
