@@ -97,7 +97,8 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
         shouldShowTopExpenses ? CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES : undefined,
     ].filter((section) => section !== undefined);
     const sectionStates = getInsightsDetailsSectionStates({details, isOffline, biggestChangesGroupBy, topExpensesState: topExpenses.state, shownSections});
-    const hasDetailsFailed = !!detailsQuery && !isOffline && sectionStates.hasErrors;
+    // When Search loads the Top expenses, they stay on screen and the other sections show the error
+    const hasDetailsFailed = !!detailsQuery?.isTopExpensesRequested && !isOffline && sectionStates.hasErrors;
 
     // View all opens the section's expenses in Spend. On Top spenders, they're kept to the workspaces the response covered
     const topExpensesViewAllQueryJSON = isTopSpenders ? scopeInsightsDrillDownQuery(topExpensesQueryJSON, details?.eligiblePolicyIDs) : topExpensesQueryJSON;
@@ -141,10 +142,11 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                             {shouldShowSummary && (
                                 <InsightsSummary
                                     query={detailsQuery}
-                                    graphKey={chartSpec.graphKey}
+                                    isCompliance={isCompliance}
                                     currency={filters.groupCurrency}
                                     summary={details?.summary}
                                     state={sectionStates.summary}
+                                    onRetry={requestDetails}
                                 />
                             )}
                             {shouldShowRecentHistory && (

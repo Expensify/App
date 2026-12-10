@@ -33,7 +33,7 @@ function buildDetailsQuery(hash: number, topExpensesSnapshotHash: number, isTopE
         isTopExpensesRequested,
         period: {start: '2026-01-01', end: '2026-03-31'},
         periodGroupBy: CONST.SEARCH.GROUP_BY.QUARTER,
-        isPeriodItem: false,
+        isTimeGrouped: false,
         isPeriodInProgress: false,
     };
 }

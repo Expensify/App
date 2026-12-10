@@ -32,8 +32,6 @@ type InsightsDetailsItemData = {
     filters: InsightsFilters;
     item: InsightsDetailsItem | undefined;
     itemColor: string;
-
-    /** Whether a Compliance graph counts violations at submission or approval */
     violationStage: InsightsViolationStage | undefined;
 };
 

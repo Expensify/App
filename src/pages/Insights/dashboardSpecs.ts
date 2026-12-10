@@ -139,7 +139,6 @@ const RANKING_DETAILS_SECTIONS: InsightsDetailsSection[] = [
     CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES,
 ];
 
-/** Sections of a Compliance chart's points */
 const COMPLIANCE_DETAILS_SECTIONS: InsightsDetailsSection[] = [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY];
 
 /** Violations kept at submission or approval */

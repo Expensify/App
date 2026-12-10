@@ -1,4 +1,5 @@
 /** Summary section of the Details panel: the summarized period's spend, its share, and the item's average. */
+import ChartErrorState from '@components/Search/ChartErrorState';
 import ChartOfflineState from '@components/Search/ChartOfflineState';
 import Text from '@components/Text';
 
@@ -14,7 +15,7 @@ import type {InsightsTimeGroupBy} from '@pages/Insights/insightsGroupByUtils';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
-import type {InsightsDetailsSummary, InsightsGraphKey} from '@src/types/onyx';
+import type {InsightsDetailsSummary} from '@src/types/onyx';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -43,19 +44,13 @@ const AVERAGE_PERIOD_KEYS = {
     [CONST.SEARCH.GROUP_BY.QUARTER]: 'insightsPage.summary.averageQuarter',
 } as const satisfies Record<Exclude<InsightsTimeGroupBy, typeof CONST.SEARCH.GROUP_BY.YEAR>, TranslationPaths>;
 
-const COMPLIANCE_GRAPH_KEYS = new Set<InsightsGraphKey>([
-    CONST.INSIGHTS.GRAPH.VIOLATIONS_OVER_TIME,
-    CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS,
-    CONST.INSIGHTS.GRAPH.VIOLATIONS_BY_SUBMITTER,
-    CONST.INSIGHTS.GRAPH.VIOLATIONS_BY_APPROVER,
-]);
-
 type InsightsSummaryProps = {
     query: InsightsDetailsQuery;
-    graphKey: InsightsGraphKey;
+    isCompliance: boolean;
     currency: string;
     summary: InsightsDetailsSummary | undefined;
     state: InsightsDetailsSectionState;
+    onRetry: () => void;
 };
 
 type SummaryAverageComparisonProps = {
@@ -125,13 +120,12 @@ function SummaryAverageComparison({comparison}: SummaryAverageComparisonProps) {
     );
 }
 
-function InsightsSummary({query, graphKey, currency, summary, state}: InsightsSummaryProps) {
+function InsightsSummary({query, isCompliance, currency, summary, state, onRetry}: InsightsSummaryProps) {
     const styles = useThemeStyles();
     const {translate, preferredLocale, dateFnsLocale} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
-    const {period, periodGroupBy, isPeriodItem, isPeriodInProgress} = query;
-    const shouldShowPeriod = !isPeriodItem;
-    const isCompliance = COMPLIANCE_GRAPH_KEYS.has(graphKey);
+    const {period, periodGroupBy, isTimeGrouped, isPeriodInProgress} = query;
+    const shouldShowPeriod = !isTimeGrouped;
     const comparison = summary ? getInsightsAverageComparison(summary) : undefined;
     // The average covers the 12 months before the period, which never hold enough complete years to compare
     const averagePeriodGroupBy = periodGroupBy === CONST.SEARCH.GROUP_BY.YEAR ? undefined : periodGroupBy;
@@ -144,16 +138,16 @@ function InsightsSummary({query, graphKey, currency, summary, state}: InsightsSu
         return isCompliance ? translate('insightsPage.summary.flaggedExpenseCount', {count, formattedCount}) : translate('iou.expenseCount', {count, formattedCount});
     };
 
-    const getLineUnderTotal = (totalSummary: InsightsDetailsSummary) => {
+    const getTotalCaption = (totalSummary: InsightsDetailsSummary) => {
         if (!isCompliance) {
             const share = formatPercentOfTotal(totalSummary.shareOfTotal ?? 0, totalSummary.total, preferredLocale);
-            return shouldShowPeriod ? translate(SHARE_OF_PERIOD_KEYS[periodGroupBy], share) : getExpenseCount(totalSummary.count);
+            return isTimeGrouped ? getExpenseCount(totalSummary.count) : translate(SHARE_OF_PERIOD_KEYS[periodGroupBy], share);
         }
         const violationRate =
             totalSummary.shareOfTotal === undefined
                 ? undefined
                 : translate('insightsPage.summary.violationRate', formatPercentOfTotal(totalSummary.shareOfTotal, totalSummary.total, preferredLocale));
-        if (shouldShowPeriod) {
+        if (!isTimeGrouped) {
             return violationRate;
         }
         return violationRate ? `${getExpenseCount(totalSummary.count)} ${CONST.DOT_SEPARATOR} ${violationRate}` : getExpenseCount(totalSummary.count);
@@ -163,15 +157,23 @@ function InsightsSummary({query, graphKey, currency, summary, state}: InsightsSu
         if (!isCompliance) {
             return convertToDisplayString(average, currency);
         }
-        // An average can be a fractional number of violations
-        return translate('insightsPage.headline.violationCount', {count: average, formattedCount: formatNumber(preferredLocale, average, {maximumFractionDigits: 1})});
+        const roundedAverage = Math.round(average * 10) / 10;
+        return translate('insightsPage.headline.violationCount', {count: roundedAverage, formattedCount: formatNumber(preferredLocale, roundedAverage)});
     };
 
-    const lineUnderTotal = summary ? getLineUnderTotal(summary) : undefined;
+    const totalCaption = summary ? getTotalCaption(summary) : undefined;
 
     return (
         <View style={[styles.highlightBG, styles.borderRadiusComponentLarge, styles.overflowHidden]}>
             {state === INSIGHTS_DETAILS_SECTION_STATE.OFFLINE && <ChartOfflineState />}
+            {(state === INSIGHTS_DETAILS_SECTION_STATE.STALE || state === INSIGHTS_DETAILS_SECTION_STATE.ERROR) && (
+                <View style={styles.pv5}>
+                    <ChartErrorState
+                        isStale={state === INSIGHTS_DETAILS_SECTION_STATE.STALE}
+                        onRetry={onRetry}
+                    />
+                </View>
+            )}
             {state === INSIGHTS_DETAILS_SECTION_STATE.LOADING && <InsightsSummarySkeleton shouldShowPeriod={shouldShowPeriod} />}
             {state === INSIGHTS_DETAILS_SECTION_STATE.READY && !!summary && (
                 <View style={[styles.p4, styles.gap5]}>
@@ -188,12 +190,12 @@ function InsightsSummary({query, graphKey, currency, summary, state}: InsightsSu
                             {translate(isCompliance ? 'common.violations' : 'common.spend')}
                         </Text>
                         <Text variant="h1">{isCompliance ? formatNumber(preferredLocale, summary.total) : convertToDisplayString(summary.total, currency)}</Text>
-                        {!!lineUnderTotal && (
+                        {!!totalCaption && (
                             <Text
                                 variant="label"
                                 style={styles.textSupporting}
                             >
-                                {lineUnderTotal}
+                                {totalCaption}
                             </Text>
                         )}
                     </View>

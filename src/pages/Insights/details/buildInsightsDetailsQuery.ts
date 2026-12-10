@@ -35,8 +35,8 @@ type InsightsDetailsQuery = {
     /** Whether the summarized period is a day, week, month, quarter or year */
     periodGroupBy: InsightsTimeGroupBy;
 
-    /** Whether the clicked point is a period on a graph over time, rather than an item on a ranking graph */
-    isPeriodItem: boolean;
+    /** Whether the clicked chart is grouped by time, so the clicked point is a period rather than an item */
+    isTimeGrouped: boolean;
 
     /** Whether the period hasn't ended yet, so its spend may still grow */
     isPeriodInProgress: boolean;
@@ -147,7 +147,7 @@ function buildInsightsDetailsQuery({
         isTopExpensesRequested: sections.includes(CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES),
         period,
         periodGroupBy: summarizedPeriodGroupBy,
-        isPeriodItem: !itemGroupBy,
+        isTimeGrouped: !itemGroupBy,
         isPeriodInProgress: period.end >= lastDay,
     };
 }
