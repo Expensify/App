@@ -82,7 +82,7 @@ type InsightsRankingTableProps = {
     /** Leaves space under the last row, which a table whose last row ends the card doesn't want */
     shouldPadBottom?: boolean;
 
-    /** Rows listed under the groups, rendered given the position the first of them takes and the table's column positions. The table renders even with no groups when there are some. */
+    /** Rows listed under the groups, rendered given the position the first of them takes and the table's column positions */
     extraRows?: {count: number; render: (firstRowIndex: number, columnIndexes: RankingTableColumnIndexes) => React.ReactNode};
 };
 
@@ -140,7 +140,7 @@ function InsightsRankingTable({
 
     const {rows, average, averageWidthPercent} = buildRankingTableRows({data, comparison, isComparingPreviousPeriod});
     const extraRowCount = extraRows?.count ?? 0;
-    if (rows.length === 0 && extraRowCount === 0) {
+    if (rows.length === 0) {
         return null;
     }
 

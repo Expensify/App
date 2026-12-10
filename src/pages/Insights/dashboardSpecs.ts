@@ -324,6 +324,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 metric: CONST.SEARCH.CHART_METRIC.COUNT,
                 sortBy: CONST.SEARCH.TABLE_COLUMNS.GROUP_EXPENSES,
                 sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+                limit: CONST.INSIGHTS.HANDLED_BY_ROW_LIMIT,
             },
             {
                 graphKey: CONST.INSIGHTS.GRAPH.AVERAGE_PROCESSING_TIME,

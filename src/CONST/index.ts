@@ -11320,6 +11320,9 @@ const CONST = {
             RULES: 'rules',
         },
 
+        /** The most sources the Handled by table lists */
+        HANDLED_BY_ROW_LIMIT: 10,
+
         /** Prefix of the saved filter keys that hold the items a user excluded from one graph, followed by the graph key */
         EXCLUSIONS_SEARCH_KEY_PREFIX: 'insightsExclusions_',
 

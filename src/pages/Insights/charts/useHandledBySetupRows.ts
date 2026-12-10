@@ -1,4 +1,4 @@
-/** Reads the workspace the Handled by setup rows change and works out which of them to offer, so the chart widget and the table agree on them. */
+/** Reads the workspace the Handled by setup rows change and works out which of them to offer. */
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import usePolicy from '@hooks/usePolicy';
 
@@ -15,13 +15,12 @@ type HandledBySetupRows = {
     setupPolicyID: string | undefined;
 };
 
-/** Returns the setup rows for the given stage, none for a chart without one */
-function useHandledBySetupRows(policyIDs: string[], stage: InsightsHandledByStage | undefined): HandledBySetupRows {
+function useHandledBySetupRows(policyIDs: string[], stage: InsightsHandledByStage): HandledBySetupRows {
     const {login} = useCurrentUserPersonalDetails();
     // Setup rows change one workspace, so only the workspace picked alone is read
-    const setupPolicyID = stage && policyIDs.length === 1 ? policyIDs.at(0) : undefined;
+    const setupPolicyID = policyIDs.length === 1 ? policyIDs.at(0) : undefined;
     const setupPolicy = usePolicy(setupPolicyID);
-    const setupRows = stage ? getHandledBySetupRows({policyIDs, policy: setupPolicy, login, stage}) : [];
+    const setupRows = getHandledBySetupRows({policyIDs, policy: setupPolicy, login, stage});
     return {setupRows, setupPolicyID};
 }
 

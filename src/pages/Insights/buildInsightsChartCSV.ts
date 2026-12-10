@@ -58,7 +58,6 @@ function formatDays(durationInSeconds: number): string {
 /** Writes the Handled by sources as the table lists them, leaving out sources with no reports and the setup rows, which hold no data */
 function buildHandledByCSV(data: GroupedItem[], translate: LocalizedTranslate): string {
     const sources = data.flatMap((item) => (item.groupedBy === CONST.SEARCH.GROUP_BY.HANDLED_BY && item.count > 0 ? [item] : []));
-    const reportCount = sources.reduce((sum, item) => sum + item.count, 0);
     const header = [
         translate('insightsPage.handledBy.sourceColumn'),
         translate('insightsPage.share'),
@@ -68,7 +67,7 @@ function buildHandledByCSV(data: GroupedItem[], translate: LocalizedTranslate): 
     const rows = sources.map((item) =>
         [
             escapeCsvField(item.formattedHandledBy),
-            ((item.count / reportCount) * 100).toFixed(SHARE_FRACTION_DIGITS),
+            (item.percentOfTotal ?? 0).toFixed(SHARE_FRACTION_DIGITS),
             String(item.count),
             // A source with no finished report has no average, so its cell is left empty rather than read as 0 hours
             item.averageDuration === null ? '' : (item.averageDuration / CONST.DATE.SECONDS_PER_HOUR).toFixed(AVERAGE_HOURS_FRACTION_DIGITS),

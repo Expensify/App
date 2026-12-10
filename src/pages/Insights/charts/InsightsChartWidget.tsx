@@ -66,7 +66,6 @@ import InsightsHandledByTable from './InsightsHandledByTable';
 import {getEfficiencyHeadlineAverage, getEfficiencyHeadlineStages} from './insightsHeadlineValues';
 import InsightsRankingTable from './InsightsRankingTable';
 import InsightsTrackedFromNote from './InsightsTrackedFromNote';
-import useHandledBySetupRows from './useHandledBySetupRows';
 
 type InsightsChartWidgetProps = {
     dashboardID: InsightsDashboardID;
@@ -187,7 +186,6 @@ function InsightsChartWidget({
     const {cardPaddingHorizontal, cardPaddingBottom} = useLayoutSpacing();
     const icons = useMemoizedLazyExpensifyIcons(['Expand', 'Table', 'EyeDisabled']);
     const {getCurrencyDecimals} = useCurrencyListActions();
-    const {setupRows: handledBySetupRows} = useHandledBySetupRows(filters.policyIDs, handledByStage);
     const controls: React.ReactNode[] = [];
     const notes: React.ReactNode[] = [];
     for (const child of React.Children.toArray(children)) {
@@ -326,9 +324,7 @@ function InsightsChartWidget({
     }
 
     const canUseMenuActions = !!queryJSON && (state === INSIGHTS_CHART_STATE.READY || (isLoading && canOpenOnSpend));
-    // An empty stage still lists its setup rows, which are what a workspace without automation needs
-    const shouldShowHandledByTable =
-        !!handledByStage && (state === INSIGHTS_CHART_STATE.LOADING || state === INSIGHTS_CHART_STATE.READY || (state === INSIGHTS_CHART_STATE.EMPTY && handledBySetupRows.length > 0));
+    const shouldShowHandledByTable = !!handledByStage && (state === INSIGHTS_CHART_STATE.LOADING || state === INSIGHTS_CHART_STATE.READY);
     const shownMenuActions = canUseMenuActions ? [...menuActions] : [];
     // Exclude stays reachable while the chart has exclusions, even when they leave nothing to show, so they can be removed
     if (rankedItems && (state === INSIGHTS_CHART_STATE.READY || excludedItemKeys.length > 0)) {
@@ -416,7 +412,7 @@ function InsightsChartWidget({
                         onEditExclusions={openExcludePanel}
                     />
                 )}
-                {state === INSIGHTS_CHART_STATE.EMPTY && !isEveryItemExcluded && !shouldShowHandledByTable && (
+                {state === INSIGHTS_CHART_STATE.EMPTY && !isEveryItemExcluded && (
                     <ChartEmptyState
                         testID={`insightsChartEmptyState-${chart.graphKey}`}
                         title={translate(chart.emptyTitleKey)}
