@@ -12,28 +12,30 @@ import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import React, {useState} from 'react';
 
-type FilterSearchInputProps = ForwardedFSClassProps & {
-    /** Used as the placeholder and the accessibility label. */
-    label: string;
+type FilterSearchInputProps = ForwardedFSClassProps &
+    WithRequiredSentryLabel & {
+        /** Used as the placeholder and the accessibility label. */
+        label: string;
 
-    value: string;
+        value: string;
 
-    onChangeText: (text: string) => void;
+        onChangeText: (text: string) => void;
 
-    /** Whether to use the taller size that fills the row, for narrow layouts. */
-    shouldUseNarrowSize: boolean;
+        /** Whether to use the taller size that fills the row, for narrow layouts. */
+        shouldUseNarrowSize: boolean;
 
-    editable?: boolean;
+        editable?: boolean;
 
-    onFocus?: () => void;
+        onFocus?: () => void;
 
-    ref?: React.Ref<BaseTextInputRef>;
-};
+        ref?: React.Ref<BaseTextInputRef>;
+    };
 
-function FilterSearchInput({ref, label, value, onChangeText, shouldUseNarrowSize, editable, onFocus, forwardedFSClass}: FilterSearchInputProps) {
+function FilterSearchInput({ref, label, value, onChangeText, shouldUseNarrowSize, editable, onFocus, forwardedFSClass, sentryLabel}: FilterSearchInputProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const [isFocused, setIsFocused] = useState(false);
@@ -57,6 +59,7 @@ function FilterSearchInput({ref, label, value, onChangeText, shouldUseNarrowSize
             touchableInputWrapperStyle={[styles.mnw200, shouldUseNarrowSize ? styles.h11 : styles.h8]}
             accessibilityLabel={label}
             forwardedFSClass={forwardedFSClass}
+            sentryLabel={sentryLabel}
             shouldHideClearButton={false}
             clearButtonStyle={shouldUseNarrowSize ? undefined : styles.mr0}
             clearButtonIconSize={shouldUseNarrowSize ? undefined : variables.iconSizeSmall}

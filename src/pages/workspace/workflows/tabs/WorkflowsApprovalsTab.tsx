@@ -470,6 +470,7 @@ function WorkflowsApprovalsTab({policyID}: WorkflowsApprovalsTabProps) {
                                         value={workflowSearchInput}
                                         onChangeText={setWorkflowSearchInput}
                                         shouldUseNarrowSize={shouldUseNarrowLayout}
+                                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.SEARCH_INPUT}
                                     />
                                 </View>
                             )}

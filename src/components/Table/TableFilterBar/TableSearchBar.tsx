@@ -8,6 +8,8 @@ import usePrevious from '@hooks/usePrevious';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import {getShouldSuppressBackgroundInputFocus, subscribeToShouldSuppressBackgroundInputFocus} from '@libs/ModalFocusManager';
 
+import CONST from '@src/CONST';
+
 import React, {useEffect, useLayoutEffect, useRef, useSyncExternalStore} from 'react';
 
 /**
@@ -91,6 +93,7 @@ function TableSearchBar({label, forwardedFSClass}: TableSearchBarProps) {
             shouldUseNarrowSize={shouldUseNarrowTableLayout}
             editable={!shouldSuppressPopoverFocus}
             forwardedFSClass={forwardedFSClass}
+            sentryLabel={CONST.SENTRY_LABEL.TABLE.SEARCH_INPUT}
             // Keep the input visible above the keyboard when it is focused inside the scrolling table list.
             onFocus={() => scrollInputIntoView(inputRef.current)}
         />

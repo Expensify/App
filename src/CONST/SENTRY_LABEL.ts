@@ -1014,6 +1014,7 @@ const SENTRY_LABEL = {
         SELECT_ALL_CHECKBOX: 'Table-SelectAllCheckbox',
         ROW_CHECKBOX: 'Table-RowCheckbox',
         ACTIVE_FILTER_CHIP: 'Table-ActiveFilterChip',
+        SEARCH_INPUT: 'Table-SearchInput',
         SORT_ORDER_FIELD: 'Table-SortOrderField',
     },
     DROPDOWN_BUTTON: {
@@ -2239,6 +2240,7 @@ const SENTRY_LABEL = {
             ADD_APPROVAL: 'WorkspaceWorkflows-AddApproval',
             MORE_DROPDOWN: 'WorkspaceWorkflows-MoreDropdown',
             LOAD_MORE_APPROVALS: 'WorkspaceWorkflows-LoadMoreApprovals',
+            SEARCH_INPUT: 'WorkspaceWorkflows-SearchInput',
             BANK_ACCOUNT: 'WorkspaceWorkflows-BankAccount',
             ADD_BANK_ACCOUNT: 'WorkspaceWorkflows-AddBankAccount',
             BANK_ACCOUNT_CONNECTION_ACTION: 'WorkspaceWorkflows-BankAccountConnectionAction',
