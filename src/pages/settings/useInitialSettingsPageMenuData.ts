@@ -2,6 +2,7 @@
  * Builds the Account and General menu section data shown on the Initial Settings page.
  */
 import useCardFeedErrors from '@hooks/useCardFeedErrors';
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useHasOwnedPaidPolicy from '@hooks/useHasOwnedPaidPolicy';
 import useHasPaymentMethodError from '@hooks/useHasPaymentMethodError';
@@ -65,6 +66,7 @@ function useInitialSettingsPageMenuData(): {accountMenuItemsData: MenuSection; g
         selector: hasIntegrationServerLoginError,
     });
     const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
+    const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const [vacationDelegate] = useOnyx(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE);
     const allCards = useNonPersonalCardList();
     const hasOwnedPaidPolicy = useHasOwnedPaidPolicy();

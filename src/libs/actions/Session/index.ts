@@ -61,7 +61,7 @@ import Timers from '@libs/Timers';
 
 import {hideContextMenu} from '@pages/inbox/report/ContextMenu/ReportActionContextMenu';
 
-import {KEYS_TO_PRESERVE, openApp} from '@userActions/App';
+import {KEYS_TO_PRESERVE, openApp, openAppWithRefreshID} from '@userActions/App';
 import {clearCachedAttachments} from '@userActions/Attachment';
 import clearOnyxAndSeedFullReconnect from '@userActions/clearOnyxAndSeedFullReconnect';
 import {clearOnyxForDelegateTransition} from '@userActions/Delegate';
@@ -2094,13 +2094,17 @@ function MergeIntoAccountAndLogin(
         // Switch to the work account's token before letting the queue finish.
         // For more information see the slack discussion: https://expensify.slack.com/archives/C08CZDJFJ77/p1742838796040369
         updateAuthToken(response.authToken, response.encryptedAuthToken);
-        return SequentialQueue.waitForIdle()
-            .then(openAppAndWaitForWrites)
-            .then(async () => {
-                // Do not let the source account advance onboarding while destination initialization is in flight.
-                await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {isMergeAccountStepCompleted: true});
-                return {didMerge: true, shouldRedirectToClassicAfterMerge, conciergeReportID, destinationAccountID};
-            });
+        return SequentialQueue.waitForIdle().then(() => {
+            // Callers wait for this ID before using the work account's data, because a failed OpenApp doesn't write it.
+            const {appDataRefreshID, request} = openAppWithRefreshID();
+            return request
+                .then(() => API.waitForWrites(WRITE_COMMANDS.OPEN_APP))
+                .then(async () => {
+                    // Do not let the source account advance onboarding while destination initialization is in flight.
+                    await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {isMergeAccountStepCompleted: true});
+                    return {didMerge: true, shouldRedirectToClassicAfterMerge, conciergeReportID, destinationAccountID, appDataRefreshID};
+                });
+        });
     });
 }
 
