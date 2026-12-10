@@ -5,12 +5,12 @@ import type CONST from '@src/CONST';
 
 import type {TupleToUnion} from 'type-fest';
 
-import type {WaitlistIntegration} from './IntegrationWaitlistUtils';
+import type {ConnectionWaitlistIntegration} from './IntegrationWaitlistUtils';
 
 type AccountingIntegrationName =
     | TupleToUnion<typeof CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES>
     | TupleToUnion<typeof CONST.POLICY.CONNECTIONS.WAITLIST_CONNECTION_NAMES>
-    | WaitlistIntegration
+    | ConnectionWaitlistIntegration
     | typeof CONST.POLICY.CONNECTIONS.ACCOUNTING_INTEGRATION_ALIASES.INTUIT_ENTERPRISE_SUITE;
 
 const accountingIntegrationIconNames = {

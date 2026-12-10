@@ -162,15 +162,19 @@ describe('createAgent', () => {
         });
     });
 
-    it('optimistic prompt entry uses the same account ID as the personal detail entry', () => {
+    it('uses the optimistic account ID for the prompt entry and records the personal owner', () => {
+        // Given a personal agent whose ownership is known before the server responds.
+        // When the owner creates the agent.
         createAgent('Bot', 'My prompt', OWNER_ACCOUNT_ID, OWNER_LOGIN);
 
         const {optimisticData} = getWriteOptions();
         const accountID = getOptimisticAccountID();
         const promptUpdate = findUpdate(optimisticData, `${ONYXKEYS.COLLECTION.AGENT}${accountID}`);
 
+        // Then the optimistic row joins to the personal detail and the owner can see it immediately.
         expect(promptUpdate?.value).toEqual({
             prompt: 'My prompt',
+            ownerAccountID: OWNER_ACCOUNT_ID,
             pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
             fallbackDisplayName: 'Bot',
         });
@@ -253,6 +257,19 @@ describe('createAgent', () => {
             expect.objectContaining({firstName: 'Bot', prompt: 'My prompt', policyID: 'POLICY_42'}),
             expect.any(Object),
         );
+    });
+
+    it('does not assign the creator as owner while a company agent is pending', () => {
+        // Given a workspace whose owner account has not loaded.
+        const policy = {...createRandomPolicy(0), policyAccountID: undefined};
+
+        // When the current user creates a company agent from that workspace.
+        const {optimisticAccountID} = createCompanyAgent(OWNER_ACCOUNT_ID, OWNER_LOGIN, 'My prompt', policy, CONST.POLICY.ROLE.ADMIN, 'Bot');
+
+        // Then the pending company agent does not qualify as a personal agent.
+        const {optimisticData} = getWriteOptions();
+        const update = getUpdateRecord(optimisticData, `${ONYXKEYS.COLLECTION.AGENT}${optimisticAccountID}`);
+        expect(update.ownerAccountID).toBeUndefined();
     });
 
     it('returns the optimistic accountID and avatarURI so callers can chain follow-up navigation', () => {

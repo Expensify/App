@@ -56,11 +56,6 @@ describe('accountingIntegrationIconNames', () => {
         const expectedIcon = icons[accountingIntegrationIconNames[name]];
         // When building integration data for Connections or its setup flow
         const data = getAccountingIntegrationData(name, 'policy123', translateLocal, EXISTING_CONNECTIONS, {expensifyIcons: icons});
-        // Count has catalog metadata on main, but its accounting setup flow is not implemented yet.
-        if (name === CONST.POLICY.CONNECTIONS.NAME.COUNT) {
-            expect(data).toBeUndefined();
-            return;
-        }
         // Then the connector uses its shared identity rather than its own icon-name literal
         expect(data?.icon).toBe(expectedIcon);
     });

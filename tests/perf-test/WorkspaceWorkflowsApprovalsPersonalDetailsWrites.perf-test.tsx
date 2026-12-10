@@ -38,7 +38,7 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 jest.mock('@src/components/ConfirmedRoute.tsx');
 jest.mock('@src/libs/Log');
 
-jest.mock('react-native-render-html', () => {
+jest.mock('@native-html/render', () => {
     const {View: MockView} = jest.requireActual<typeof ReactNative>('react-native');
     return {
         RenderHTMLConfigProvider: ({children}: {children: React.ReactNode}) => children,
@@ -190,6 +190,9 @@ test('[Workflows] should not re-render the approvals tab when a user outside the
         // Given the approvals tab of a workspace with 50 approval workflows has rendered
         await waitForBatchedUpdatesWithAct();
         await screen.findByLabelText(TestHelper.translateLocal('workflowsPage.findWorkflow'));
+
+        // And the list has finished its follow-up commits, so they don't count as caused by the writes
+        await waitForBatchedUpdatesWithAct();
 
         // When a user who is not in the workspace is renamed 10 times
         const pageCommitCountBeforeWrites = pageCommitCount;

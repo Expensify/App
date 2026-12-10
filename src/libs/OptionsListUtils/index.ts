@@ -1,13 +1,14 @@
 import FallbackAvatar from '@assets/images/avatars/fallback-avatar.svg';
 
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
+import {getPersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
+import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import type {PrivateIsArchivedMap} from '@hooks/usePrivateIsArchivedMap';
 
 import {getEnabledCategoriesCount} from '@libs/CategoryUtils';
 import getCollator from '@libs/CollatorUtils';
-import {convertToDisplayStringWithoutCurrencyForLocale, getCurrencyDecimals} from '@libs/CurrencyUtils';
 import filterArrayByMatch from '@libs/filterArrayByMatch';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {formatPhoneNumber as formatPhoneNumberPhoneUtils} from '@libs/LocalePhoneNumber';
@@ -233,7 +234,8 @@ type GetAlternateTextConfig = {
     isTrackIntentUser?: boolean;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
     currentUserAccountID: number;
-    convertToDisplayStringWithoutCurrency?: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'];
+    // Only the chat preview line reads this, so builders that never render that line pass undefined.
+    convertToDisplayStringWithoutCurrency: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'] | undefined;
     currentUserLogin?: string;
     localeCompare?: LocaleContextProps['localeCompare'];
     formatPhoneNumber?: LocaleContextProps['formatPhoneNumber'];
@@ -247,14 +249,6 @@ type GetAlternateTextConfig = {
  */
 function fallbackLocaleCompare(a: string, b: string): number {
     return getCollator(IntlStore.getCurrentLocale()).compare(a, b);
-}
-
-/**
- * Fallback for the non-React option builders that cannot provide the hook-bound convertToDisplayStringWithoutCurrency. Those builders never
- * render a chat preview. Every preview caller threads the context implementation from useCurrencyListActions().
- */
-function fallbackConvertToDisplayStringWithoutCurrency(amountInCents: number, currencyCode: string = CONST.CURRENCY.USD): string {
-    return convertToDisplayStringWithoutCurrencyForLocale(IntlStore.getCurrentLocale(), amountInCents, currencyCode, getCurrencyDecimals);
 }
 
 /**
@@ -297,7 +291,9 @@ function getAlternateText(
 
     const forcePolicyName = forcePolicyNamePreview && ((option.isPolicyExpenseChat ?? false) || isAdminRoom || isAnnounceRoom);
     if (showChatPreviewLine && !forcePolicyName) {
-        if (report) {
+        // Every caller that renders a report's chat preview passes convertToDisplayStringWithoutCurrency. Only the option builders that
+        // have no report or turn the preview off pass undefined, so this check never hides a preview the user should see.
+        if (report && convertToDisplayStringWithoutCurrency) {
             const oneTransactionThreadReportID = transactionThreadIDs?.[report.reportID];
             const {lastAction, lastActionReport, movedFromReport, movedToReport} = resolveLastActionContext(
                 report,
@@ -336,7 +332,7 @@ function getAlternateText(
                 formatPhoneNumber: formatPhoneNumber ?? formatPhoneNumberPhoneUtils,
                 dateFnsLocale,
                 convertToDisplayString,
-                convertToDisplayStringWithoutCurrency: convertToDisplayStringWithoutCurrency ?? fallbackConvertToDisplayStringWithoutCurrency,
+                convertToDisplayStringWithoutCurrency,
                 rules,
                 bankAccountList,
                 lastActionTransaction: splitOrTrackTransactionID ? splitAndTrackTransactions?.find((transaction) => transaction.transactionID === splitOrTrackTransactionID) : undefined,
@@ -403,7 +399,8 @@ type CreateOptionParams = {
     visibleReportActionsData?: VisibleReportActionsDerivedValue;
     translate?: LocalizedTranslate;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
-    convertToDisplayStringWithoutCurrency?: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'];
+    // Only the chat preview line reads this, so builders that never render that line pass undefined.
+    convertToDisplayStringWithoutCurrency: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'] | undefined;
     isTrackIntentUser?: boolean;
     conciergeReportID: string | undefined;
     // TODO: Remove optional (?) once all callers pass sortedActions. Refactor issue: https://github.com/Expensify/App/issues/66381
@@ -415,6 +412,7 @@ type CreateOptionParams = {
     pendingDeleteMemberAccountIDs?: string[];
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
     currentUserLogin?: string;
+    personalDetailsByLogin: PersonalDetailsByLogin | undefined;
 };
 
 /** Shared by createOption and shells so filtering uses the final display text. */
@@ -463,6 +461,7 @@ function createOption({
     pendingDeleteMemberAccountIDs,
     formatPhoneNumber,
     currentUserLogin,
+    personalDetailsByLogin,
 }: CreateOptionParams): SearchOptionData {
     const {showChatPreviewLine = false, forcePolicyNamePreview = false, showPersonalDetails = false, selected, isSelected, isDisabled} = config ?? {};
     const translateFn = translate ?? translateLocal;
@@ -535,7 +534,8 @@ function createOption({
         result.brickRoadIndicator = !isEmptyObject(result.allReportErrors) ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : (reportAttribute?.brickRoadStatus ?? '');
 
         hasMultipleParticipants = personalDetailList.length > 1 || result.isChatRoom || result.isPolicyExpenseChat || reportUtilsIsGroupChat(report);
-        subtitle = getChatRoomSubtitle(report, policy, conciergeReportID, translateFn, rules, true, result.private_isArchived);
+        const approverLookup = personalDetailsByLogin ? {personalDetailsByLogin, rules} : undefined;
+        subtitle = getChatRoomSubtitle(report, policy, conciergeReportID, translateFn, approverLookup, result.private_isArchived);
 
         result.alternateText =
             showPersonalDetails && personalDetail?.login
@@ -661,6 +661,8 @@ function getReportOption({
     const option = createOption({
         dateFnsLocale,
         convertToDisplayString,
+        // Passing convertToDisplayStringWithoutCurrency as undefined is intentional, these options are static (`showChatPreviewLine: false`), so the chat preview that reads it is never built.
+        convertToDisplayStringWithoutCurrency: undefined,
         accountIDs: visibleParticipantAccountIDs,
         personalDetails: personalDetails ?? {},
         report: !isEmptyObject(report) ? report : undefined,
@@ -686,6 +688,8 @@ function getReportOption({
         currentUserAccountID,
         formatPhoneNumber,
         pendingDeleteMemberAccountIDs,
+        // Passing personalDetailsByLogin as undefined is intentional, the confirmation list rows compute the workspace chat subtitle themselves (see useWorkspaceChatSubtitle).
+        personalDetailsByLogin: undefined,
     });
 
     // Update text because createOption returns workspace name only if report is owned by the user
@@ -746,6 +750,8 @@ function getReportDisplayOption({
     const option = createOption({
         dateFnsLocale,
         convertToDisplayString,
+        // Passing convertToDisplayStringWithoutCurrency as undefined is intentional, these options are static (`showChatPreviewLine: false`), so the chat preview that reads it is never built.
+        convertToDisplayStringWithoutCurrency: undefined,
         accountIDs: visibleParticipantAccountIDs,
         personalDetails: personalDetails ?? {},
         report: !isEmptyObject(report) ? report : undefined,
@@ -771,6 +777,8 @@ function getReportDisplayOption({
         currentUserAccountID,
         formatPhoneNumber,
         pendingDeleteMemberAccountIDs,
+        // Passing personalDetailsByLogin as undefined is intentional, the alternateText of a workspace chat is replaced with "Workspace" below.
+        personalDetailsByLogin: undefined,
     });
 
     // Update text & alternateText because createOption returns workspace name only if report is owned by the user
@@ -824,6 +832,8 @@ function getPolicyExpenseReportOption(
     const option = createOption({
         dateFnsLocale,
         convertToDisplayString,
+        // Passing convertToDisplayStringWithoutCurrency as undefined is intentional, a policy expense chat option never builds the chat preview line that reads it.
+        convertToDisplayStringWithoutCurrency: undefined,
         accountIDs: visibleParticipantAccountIDs,
         personalDetails: personalDetails ?? {},
         report: !isEmptyObject(expenseReport) ? expenseReport : null,
@@ -847,6 +857,8 @@ function getPolicyExpenseReportOption(
         visibleReportActionsData,
         currentUserAccountID,
         formatPhoneNumber,
+        // Passing personalDetailsByLogin as undefined is intentional, the alternateText is replaced with "Workspace" below and the picker rows compute their own (see useWorkspaceChatSubtitle).
+        personalDetailsByLogin: undefined,
     });
 
     // Update text & alternateText because createOption returns workspace name only if report is owned by the user
@@ -855,6 +867,19 @@ function getPolicyExpenseReportOption(
     option.isSelected = participant.selected;
     option.selected = participant.selected; // Keep for backwards compatibility
     return option;
+}
+
+/** Checks if the given login is the current user's email or one of their logins. Used when only a login is known, such as a typed search value. */
+function isLoginOfCurrentUser(login: string | undefined, loginList: OnyxEntry<Login>, currentUserEmail: string): boolean {
+    // If user login is a mobile number, append sms domain if not appended already.
+    const normalizedLogin = addSMSDomainIfPhoneNumber(login ?? '');
+
+    if (currentUserEmail.toLowerCase() === normalizedLogin.toLowerCase()) {
+        return true;
+    }
+
+    // Check if the login exists in loginList
+    return Object.keys(loginList ?? {}).some((existingLogin) => existingLogin.toLowerCase() === normalizedLogin.toLowerCase());
 }
 
 /**
@@ -867,15 +892,7 @@ function isCurrentUser(userDetails: PersonalDetails, loginList: OnyxEntry<Login>
         return false;
     }
 
-    // If user login is a mobile number, append sms domain if not appended already.
-    const userDetailsLogin = addSMSDomainIfPhoneNumber(userDetails.login ?? '');
-
-    if (currentUserEmail.toLowerCase() === userDetailsLogin.toLowerCase()) {
-        return true;
-    }
-
-    // Check if userDetails login exists in loginList
-    return Object.keys(loginList ?? {}).some((login) => login.toLowerCase() === userDetailsLogin.toLowerCase());
+    return isLoginOfCurrentUser(userDetails.login, loginList, currentUserEmail);
 }
 
 function isDisablingOrDeletingLastEnabledCategory(
@@ -1001,6 +1018,7 @@ function processReport(
         pendingDeleteMemberAccountIDs,
         currentUserLogin,
         convertToDisplayString,
+        personalDetailsByLogin,
     }: {
         currentUserAccountID: number;
         pendingDeleteMemberAccountIDs?: string[];
@@ -1014,6 +1032,7 @@ function processReport(
         transactionThreadIDs?: Record<string, string | undefined>;
         lastActions: Record<string, ReportAction> | undefined;
         currentUserLogin?: string;
+        personalDetailsByLogin: PersonalDetailsByLogin | undefined;
     },
     rules: OnyxCollection<Rule>,
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
@@ -1034,7 +1053,8 @@ function processReport(
     }
 
     // Determine if this report should be mapped to a personal detail
-    const reportMapEntry = accountIDs.length <= 1 && isOneOnOneChat ? ([accountIDs.at(0), report] as [number, Report]) : undefined;
+    const firstAccountID = accountIDs.at(0);
+    const reportMapEntry: [number, Report] | undefined = accountIDs.length <= 1 && isOneOnOneChat && firstAccountID !== undefined ? [firstAccountID, report] : undefined;
 
     return {
         reportMapEntry,
@@ -1043,6 +1063,8 @@ function processReport(
             ...createOption({
                 dateFnsLocale,
                 convertToDisplayString,
+                // Passing convertToDisplayStringWithoutCurrency as undefined is intentional, the base option list is built without the chat preview line. prepareReportOptionsForDisplay rebuilds the alternate text with the caller's implementation.
+                convertToDisplayStringWithoutCurrency: undefined,
                 accountIDs,
                 personalDetails,
                 report,
@@ -1061,6 +1083,7 @@ function processReport(
                 pendingDeleteMemberAccountIDs,
                 formatPhoneNumber,
                 currentUserLogin,
+                personalDetailsByLogin,
             }),
         },
     };
@@ -1167,6 +1190,8 @@ function buildFullOption(
         ...createOption({
             dateFnsLocale,
             convertToDisplayString,
+            // Passing convertToDisplayStringWithoutCurrency as undefined is intentional, personal detail options show the login instead of a chat preview line.
+            convertToDisplayStringWithoutCurrency: undefined,
             accountIDs: [accountID],
             personalDetails,
             report,
@@ -1187,6 +1212,8 @@ function buildFullOption(
             // Passing transactionThreadIDs as undefined is intentional, contact options show personal details and never build the chat preview line that reads it.
             transactionThreadIDs: undefined,
             formatPhoneNumber,
+            // Passing personalDetailsByLogin as undefined is intentional, `report` here is always a 1:1 DM, never a workspace chat.
+            personalDetailsByLogin: undefined,
         }),
         isHydrated: true,
     };
@@ -1354,6 +1381,10 @@ function createFilteredOptionList(
         return cloneOptionList(cachedEntry.result);
     }
 
+    // Derived from personalDetails, which is already a cache input, so the map always matches the list the options are built
+    // from. A login map handed in separately could arrive a render later and rebuild the whole option list a second time.
+    const personalDetailsByLogin = getPersonalDetailsByLogin(personalDetails);
+
     const reportMapForAccountIDs: Record<number, Report> = {};
 
     // Step 1: Pre-filter reports to avoid processing thousands
@@ -1419,6 +1450,7 @@ function createFilteredOptionList(
                 currentUserAccountID,
                 pendingDeleteMemberAccountIDs: pendingDeleteMemberAccountIDsByReportID?.[report.reportID],
                 currentUserLogin,
+                personalDetailsByLogin,
             },
             rules,
             formatPhoneNumber,
@@ -1511,9 +1543,10 @@ type CreateOptionFromReportParams = {
     visibleReportActionsData?: VisibleReportActionsDerivedValue;
     isTrackIntentUser?: boolean;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
-    convertToDisplayStringWithoutCurrency?: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'];
+    convertToDisplayStringWithoutCurrency: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'];
     pendingDeleteMemberAccountIDs: string[] | undefined;
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
+    personalDetailsByLogin: PersonalDetailsByLogin | undefined;
 };
 
 function createOptionFromReport({
@@ -1538,6 +1571,7 @@ function createOptionFromReport({
     convertToDisplayStringWithoutCurrency,
     pendingDeleteMemberAccountIDs,
     formatPhoneNumber,
+    personalDetailsByLogin,
 }: CreateOptionFromReportParams) {
     const accountIDs = getParticipantsAccountIDsForDisplay(report, undefined);
 
@@ -1566,6 +1600,7 @@ function createOptionFromReport({
             isTrackIntentUser,
             pendingDeleteMemberAccountIDs,
             formatPhoneNumber,
+            personalDetailsByLogin,
         }),
     };
 }
@@ -1903,7 +1938,7 @@ function getUserToInviteOption({
     }
 
     const parsedPhoneNumber = parsePhoneNumber(appendCountryCode(Str.removeSMSDomain(searchValue), countryCode));
-    const isCurrentUserLogin = isCurrentUser({login: searchValue} as PersonalDetails, loginList, currentUserEmail);
+    const isCurrentUserLogin = isLoginOfCurrentUser(searchValue, loginList, currentUserEmail);
     const isInSelectedOption = selectedOptions.some((option) => 'login' in option && option.login === searchValue);
     const isValidEmail = Str.isValidEmail(searchValue) && !Str.isDomainEmail(searchValue) && !Str.endsWith(searchValue, CONST.SMS.DOMAIN);
     const isValidPhoneNumber = parsedPhoneNumber.possible && Str.isValidE164Phone(getPhoneNumberWithoutSpecialChars(parsedPhoneNumber.number?.input ?? ''));
@@ -1932,6 +1967,8 @@ function getUserToInviteOption({
     const userToInvite = createOption({
         dateFnsLocale,
         convertToDisplayString,
+        // Passing convertToDisplayStringWithoutCurrency as undefined is intentional, the invite option has no report, so there is no chat preview to build.
+        convertToDisplayStringWithoutCurrency: undefined,
         accountIDs: [optimisticAccountID],
         personalDetails: personalDetailsExtended,
         report: null,
@@ -1949,6 +1986,8 @@ function getUserToInviteOption({
         visibleReportActionsData,
         currentUserAccountID,
         formatPhoneNumber,
+        // Passing personalDetailsByLogin as undefined is intentional, the invite option has no report, so it has no subtitle.
+        personalDetailsByLogin: undefined,
     });
     userToInvite.isOptimisticAccount = true;
     userToInvite.login = searchValue;
@@ -2010,6 +2049,7 @@ function isValidReport(
         shouldAlwaysIncludeDM,
         isTimeRequest = false,
         conciergeReportID,
+        isOffline,
     } = config;
     const topmostReportId = Navigation.getTopmostReportId();
     const doesReportHaveViolations = !!getViolatingReportIDForRBRInLHN(option.item, transactionViolations, policy);
@@ -2038,6 +2078,7 @@ function isValidReport(
         // real metadata, so every caller has to pass `reportAttributesDerived` for that check to hold here. The metadata
         // below is only read before reportAttributes has computed this report.
         pendingExpenseActionMetadata: undefined,
+        isOffline,
     });
 
     if (!shouldBeInOptionList) {
@@ -2216,7 +2257,7 @@ function prepareReportOptionsForDisplay(
     config: GetValidReportsConfig & {
         translate: LocalizedTranslate;
         convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
-        convertToDisplayStringWithoutCurrency?: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'];
+        convertToDisplayStringWithoutCurrency: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'];
         dateFnsLocale: DateFnsLocale | undefined;
         currentUserAccountID: number;
         currentUserLogin?: string;
@@ -2543,6 +2584,7 @@ function getValidOptions(
                     currentUserAccountID,
                     currentUserLogin: currentUserEmail,
                     conciergeReportID,
+                    isOffline: isOfflineNetworkState,
                 },
                 draftComment,
                 chatReport,
@@ -2666,6 +2708,7 @@ function getValidOptions(
             recentReportOptions = recentReportOptions.filter((report) => !report.reportID || !reportIDsToExclude.has(report.reportID));
         }
     } else if (recentAttendees && recentAttendees?.length > 0) {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- recent attendees are attendee options, not report options, but Options has one list type for both; splitting it changes every consumer of Options
         recentReportOptions = filterReports(recentAttendees as SearchOptionData[], searchTerms, translate) as Array<SearchOption<Report>>;
 
         // Only cap the recent attendees when there's no active search. During a search we surface every match, since
@@ -2802,7 +2845,7 @@ function getValidOptions(
 type SearchOptionsConfig = {
     dateFnsLocale: DateFnsLocale | undefined;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
-    convertToDisplayStringWithoutCurrency?: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'];
+    convertToDisplayStringWithoutCurrency: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'];
     options: OptionList;
     draftComments: OnyxCollection<string>;
     isDefaultRoomsBetaEnabled?: boolean;

@@ -10,11 +10,13 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import accountingIntegrationIconNames from '@libs/accountingIntegrationIconNames';
 import getPlatform from '@libs/getPlatform';
+import {isATSWaitlistIntegration} from '@libs/IntegrationWaitlistUtils';
 import type {WaitlistIntegration} from '@libs/IntegrationWaitlistUtils';
 
 import {clearIntegrationWaitlistError} from '@userActions/User';
 
 import CONST from '@src/CONST';
+import MERGE_ATS_PROVIDERS from '@src/CONST/MERGE_ATS_PROVIDERS';
 import type {Policy} from '@src/types/onyx';
 
 import type {StyleProp, ViewStyle} from 'react-native';
@@ -37,10 +39,13 @@ type IntegrationWaitlistRowProps = {
 function IntegrationWaitlistRow({integration, policy, style, titleWrapperStyle, isBadgeCondensed}: IntegrationWaitlistRowProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const iconName = accountingIntegrationIconNames[integration];
-    const icons = useMemoizedLazyExpensifyIcons([iconName]);
+    // ATS providers show the logo and name from their Merge entry, so only the other integrations need a bundled icon
+    const isATSProvider = isATSWaitlistIntegration(integration);
+    const iconName = isATSProvider ? undefined : accountingIntegrationIconNames[integration];
+    const icons = useMemoizedLazyExpensifyIcons(iconName ? [iconName] : []);
     const {signupTimestamp, pendingAction, errors} = useIntegrationWaitlist(integration);
-    const title = CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[integration];
+    const title = isATSProvider ? MERGE_ATS_PROVIDERS[integration].displayName : CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[integration];
+    const iconSource = isATSProvider ? MERGE_ATS_PROVIDERS[integration].iconUrl : icons[accountingIntegrationIconNames[integration]];
     const comingSoon = translate('workspace.accounting.integrationWaitlist.comingSoon');
     const isOnWaitlist = !!signupTimestamp && !pendingAction;
     const accessibilityLabel = [title, comingSoon, isOnWaitlist && translate('workspace.accounting.integrationWaitlist.onWaitlist')].filter(Boolean).join(', ');
@@ -61,7 +66,7 @@ function IntegrationWaitlistRow({integration, policy, style, titleWrapperStyle, 
                 <MenuItem.Row>
                     <MenuItem.Leading>
                         <UserAvatar
-                            source={icons[iconName]}
+                            source={iconSource}
                             accountID={CONST.DEFAULT_NUMBER_ID}
                         />
                     </MenuItem.Leading>

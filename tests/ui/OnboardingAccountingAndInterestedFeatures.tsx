@@ -50,7 +50,7 @@ import type {Policy} from '@src/types/onyx';
 import type Beta from '@src/types/onyx/Beta';
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
 
-import type {ScrollViewProps, ViewProps} from 'react-native';
+import type {ScrollViewProps, ViewProps, ViewStyle} from 'react-native';
 
 import {NavigationContainer} from '@react-navigation/native';
 import {createStackNavigator} from '@react-navigation/stack';
@@ -292,9 +292,9 @@ describe('Onboarding interested features and accounting pages', () => {
             }
             return cardView;
         };
-        const getCardStyle = () => {
+        const getCardStyle = (): ViewStyle => {
             const {style}: Pick<ViewProps, 'style'> = getCardView().props;
-            return StyleSheet.flatten(style);
+            return StyleSheet.flatten(style) ?? {};
         };
 
         // When hovering the unselected card and then selecting it
