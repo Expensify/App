@@ -132,8 +132,10 @@ Build member keys from IDs you already have instead of reading a collection root
 
 Derived values are special Onyx keys (`ONYXKEYS.DERIVED.*`) whose values are computed from other Onyx keys and stored like any other Onyx value. They are being replaced by `useOnyxState` ([#107492](https://github.com/Expensify/App/issues/107492)).
 
-### - New derived values MUST NOT be added
-A value built from several keys belongs in a `useOnyxState` selector. See [Choosing between `useOnyx` and `useOnyxState`](#choosing-between-useonyx-and-useonyxstate). When the value must be the same on every screen, as a derived value is, pass `shouldUseLiveData: true`. Don't add a new key to `ONYXKEYS.DERIVED`, and don't extend an existing derived value to serve a new caller.
+### - New derived values SHOULD NOT be added
+In a component, a value built from several keys belongs in a `useOnyxState` selector. See [Choosing between `useOnyx` and `useOnyxState`](#choosing-between-useonyx-and-useonyxstate). When the value must be the same on every screen, as a derived value is, pass `shouldUseLiveData: true`. Don't extend an existing derived value to serve a new caller either.
+
+Two cases don't fit `useOnyxState`: a value needed outside React, where the hook can't run, and an expensive computation used by many mounted components, since `useOnyxState` runs its selector once per mounted component while a derived value is computed once. Raise those in [#107492](https://github.com/Expensify/App/issues/107492) before adding a derived value.
 
 The rules below apply to the derived values that still exist, until they are migrated.
 
