@@ -132,7 +132,7 @@ import {getReportActionsFromSearchSnapshot, setOptimisticDataForTransactionThrea
 import {convertAttendeesToArray} from './AttendeeUtils';
 import {isBillReport} from './BillUtils';
 import {getCardFeedsForDisplay} from './CardFeedUtils';
-import {getCardDescriptionForSearchTable, getFeedNameForDisplay, isPersonalCard} from './CardUtils';
+import {getCardDescriptionForSearchTable, getFeedNameForDisplay, isPersonalCard, isTravelCardTransaction} from './CardUtils';
 import {getCategoryGLCode, getDecodedCategoryName} from './CategoryUtils';
 import getCollator from './CollatorUtils';
 import {convertToBackendAmount} from './CurrencyUtils';
@@ -3819,7 +3819,16 @@ function getCardSections(
             const personalDetails = data.personalDetailsList?.[cardGroup.accountID] ?? emptyPersonalDetails;
             const transactionsQueryJSON = getGroupTransactionsQueryJSON(queryJSON, CONST.SEARCH.GROUP_BY.CARD, cardGroup);
 
-            let formattedCardName = customCardNames?.[cardGroup.cardID];
+            const card = cardList?.[cardGroup.cardID];
+            // Show the name an admin gave the Expensify Card, as its card details page does. Search opens with only some cards,
+            // so a card that isn't loaded uses the group's card name, which Search sets to the bank when the card has no title.
+            // Travel cards are left out because their expenses show the travel billing name rather than a card title.
+            let expensifyCardTitle: string | undefined;
+            if (cardGroup.bank === CONST.EXPENSIFY_CARD.BANK && !isTravelCardTransaction(cardGroup.feedCountry, card)) {
+                const searchCardTitle = cardGroup.cardName && cardGroup.cardName !== CONST.EXPENSIFY_CARD.BANK ? cardGroup.cardName : undefined;
+                expensifyCardTitle = card?.nameValuePairs?.cardTitle ?? searchCardTitle;
+            }
+            let formattedCardName = customCardNames?.[cardGroup.cardID] ?? expensifyCardTitle;
             if (formattedCardName === undefined) {
                 const cached = cardDescriptionByCardID.get(cardGroup.cardID);
                 if (cached !== undefined) {
@@ -3840,7 +3849,6 @@ function getCardSections(
                 formattedCardName = formattedCardNameWithDotAndLastFour(formattedCardName, cardGroup.lastFourPAN);
             }
 
-            const card = cardList?.[cardGroup.cardID];
             // Read by the group's raw bank, which can be a Plaid feed (plaid.ins_123) outside the typed nickname keys
             const companyCardNicknames: Readonly<Record<string, string | undefined>> | undefined = card?.fundID
                 ? cardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${card.fundID}`]?.settings?.companyCardNicknames
