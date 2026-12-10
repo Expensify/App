@@ -116,7 +116,7 @@ function PayActionButton({isSecondary = false}: PayActionButtonProps) {
 
         if (type === CONST.IOU.PAYMENT_TYPE.VBBA && methodID) {
             const bankAccountList = await Onyx.get(ONYXKEYS.BANK_ACCOUNT_LIST);
-            if (selectPartiallySetupBankAccount({state: bankAccountList?.[methodID]?.accountData?.state, methodID, policyID: policy?.id})) {
+            if (selectPartiallySetupBankAccount({accountData: bankAccountList?.[methodID]?.accountData, methodID, policy})) {
                 return;
             }
         }

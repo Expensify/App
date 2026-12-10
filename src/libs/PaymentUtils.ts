@@ -233,20 +233,35 @@ function getBusinessBankAccountOptions(formattedPaymentMethods: PaymentMethod[],
 /**
  * Select a partially-setup BBA toggles either BBA setup flow to continue setup or fixing instructions when validation failed.
  *
+ * @param policy - the workspace the report is paid from
  * @returns true when it navigated, meaning the caller must abandon its payment flow.
  */
-function selectPartiallySetupBankAccount({state, methodID, policyID}: {state: string | undefined; methodID: number | undefined; policyID: string | undefined}): boolean {
+function selectPartiallySetupBankAccount({
+    accountData,
+    methodID,
+    policy,
+}: {
+    accountData: Pick<AccountData, 'state' | 'policyIDs'> | undefined;
+    methodID: number | undefined;
+    policy: OnyxEntry<Pick<Policy, 'id' | 'achAccount'>>;
+}): boolean {
     if (!methodID) {
         return false;
     }
 
-    if (state === CONST.BANK_ACCOUNT.STATE.VALIDATION_FAILED) {
+    if (accountData?.state === CONST.BANK_ACCOUNT.STATE.VALIDATION_FAILED) {
         Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.FIX_BANK_ACCOUNT.getRoute(methodID.toString())));
         return true;
     }
 
-    if (isBankAccountPartiallySetup(state)) {
-        navigateToBankAccountRoute({policyID, bankAccountID: methodID});
+    if (isBankAccountPartiallySetup(accountData?.state)) {
+        // Finishing setup with a policyID connects the account to that workspace, so setup resumes in the workspace the account
+        // already belongs to: the paying workspace when it is that workspace's account, otherwise the one in `policyIDs`. The backend
+        // only lists workspaces the user owns there, so an admin's standalone account resumes by its ID alone and can't replace the
+        // paying workspace's bank account.
+        const resumePolicyID = methodID === policy?.achAccount?.bankAccountID ? policy?.id : accountData?.policyIDs?.at(0);
+        const backTo = Navigation.getActiveRoute();
+        navigateToBankAccountRoute(resumePolicyID ? {policyID: resumePolicyID, backTo} : {bankAccountID: methodID, backTo});
         return true;
     }
 

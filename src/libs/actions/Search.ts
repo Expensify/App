@@ -3194,7 +3194,7 @@ function handleBulkPayItemSelected(params: {
 
     if (
         item.key === CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT &&
-        selectPartiallySetupBankAccount({state: selectedBankAccountData?.state, methodID: selectedBankAccountID, policyID: policyFromPaymentMethod?.id ?? policyFromContext?.id})
+        selectPartiallySetupBankAccount({accountData: selectedBankAccountData, methodID: selectedBankAccountID, policy: policyFromPaymentMethod ?? policyFromContext})
     ) {
         return;
     }
