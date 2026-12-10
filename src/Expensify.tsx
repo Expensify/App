@@ -74,11 +74,6 @@ function Expensify() {
     useSaveMarketingAttribution();
 
     useEffect(() => {
-        // A share extension that the system killed never opens the share page, so its logs are collected on the next app start.
-        forwardShareExtensionLogs();
-    }, []);
-
-    useEffect(() => {
         initializeTelemetryTrackers();
         return () => {
             cleanupTelemetryTrackers();
@@ -118,6 +113,16 @@ function Expensify() {
     }, []);
 
     const isAuthenticated = useIsAuthenticated();
+
+    useEffect(() => {
+        // Log stamps each line with the email of the session at that moment, and the server files lines under that email.
+        // Forwarding before the session loads would leave the lines without the user's account.
+        if (!isAuthenticated) {
+            return;
+        }
+        // A share extension that the system killed never opens the share page, so its logs are collected on the next app start.
+        forwardShareExtensionLogs();
+    }, [isAuthenticated]);
 
     useEffect(() => {
         if (isCheckingPublicRoom) {

@@ -50,6 +50,7 @@ function setPendingNativeShare() {
         return;
     }
     nativeShareStatus = 'waitingForOnboardingCheck';
+    Log.info('[Share] Parked a native share until it is known whether onboarding comes first');
 }
 
 function clearPendingNativeShare() {
@@ -63,6 +64,7 @@ function deferPendingNativeShareUntilOnboardingExit() {
         return;
     }
     nativeShareStatus = 'waitingForOnboardingExit';
+    Log.info('[Share] Deferred a parked native share until onboarding exits');
 }
 
 function hasRootRoute(state: NavigationState, name: string): boolean {
@@ -162,6 +164,7 @@ function openPendingNativeShare({afterOnboarding = false}: {afterOnboarding?: bo
     if (!shouldOpenShare) {
         return false;
     }
+    Log.info('[Share] Opening a parked native share', false, {afterOnboarding, isNavigationReady: navigationRef.isReady()});
 
     // Before the container is ready there is no state to watch; Navigation.navigate replays the push once it is.
     if (!navigationRef.isReady()) {

@@ -37,6 +37,8 @@ const forwardShareExtensionLogs: ForwardShareExtensionLogs = () => {
                     for (const line of lines) {
                         Log.info(line);
                     }
+                    // Sent now rather than with the next batch: the file is deleted next, so a crash before the next flush would lose the lines.
+                    Log.info('[ShareExtension] Forwarded the share extension logs', true, {lineCount: lines.length});
                     return ReactNativeBlobUtil.fs.unlink(logFilePath);
                 });
             });

@@ -150,10 +150,12 @@ function ShareRootPage() {
                     shareReadID,
                     isOutdatedRead: isOutdatedRead(),
                     count: sharedFiles.length,
+                    // Copied files keep their original names, so the extension is whatever the user typed. Only whether there is one is
+                    // logged, because a file needs one to be scannable. The MIME type comes from a fixed list, so it is safe to log.
                     files: sharedFiles.map((sharedFile) => ({
                         mimeType: sharedFile.mimeType,
                         aspectRatio: sharedFile.aspectRatio,
-                        fileExtension: sharedFile.mimeType === CONST.SHARE_FILE_MIMETYPE.TXT ? undefined : splitExtensionFromFileName(sharedFile.content).fileExtension,
+                        hasFileExtension: sharedFile.mimeType === CONST.SHARE_FILE_MIMETYPE.TXT ? undefined : !!splitExtensionFromFileName(sharedFile.content).fileExtension,
                     })),
                 });
                 if (errorTitle || isOutdatedRead()) {
@@ -194,7 +196,7 @@ function ShareRootPage() {
                 }
                 Log.info('[ShareRootPage] The shared file is ready', false, {
                     mimeType: tempFile.mimeType,
-                    fileExtension,
+                    hasFileExtension: !!fileExtension,
                     isScannable: receiptFileFormats.includes(tempFile.mimeType) && !!fileExtension,
                     shouldValidateFile: shouldValidateFile(tempFile),
                 });
