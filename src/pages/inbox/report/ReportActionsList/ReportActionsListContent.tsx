@@ -43,7 +43,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {LegendList} from '@legendapp/list/react-native';
 import {useRoute} from '@react-navigation/native';
 import React, {useEffect, useState} from 'react';
-import {Platform, View} from 'react-native';
+import {Platform, StyleSheet, View} from 'react-native';
 
 import type {ReportActionsListProps} from './types';
 
@@ -321,7 +321,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                 {shouldShowInitialViewportSkeleton && (
                     <View
                         pointerEvents="none"
-                        style={[styles.pAbsolute, styles.t0, styles.r0, styles.b0, styles.l0, styles.zIndex10]}
+                        style={[StyleSheet.absoluteFill, styles.zIndex10]}
                     >
                         <ReportActionsAnimatedSkeletonCover />
                     </View>
