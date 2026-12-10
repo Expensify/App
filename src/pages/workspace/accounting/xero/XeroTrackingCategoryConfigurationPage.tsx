@@ -23,7 +23,7 @@ import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOpt
 import {clearXeroErrorField} from '@userActions/Policy/Policy';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
+import IntlStore from '@src/languages/IntlStore';
 import ROUTES from '@src/ROUTES';
 import type {XeroTrackingCategory} from '@src/types/onyx/Policy';
 
@@ -47,13 +47,13 @@ function XeroTrackingCategoryConfigurationPage({policy}: WithPolicyProps) {
             },
         ) => {
             const decodedCategoryName = getDecodedCategoryName(category.name);
+            // The option comes from the saved mapping, so it may have no text; show the path then, as translate() does in production
+            const optionPath = `workspace.xero.trackingCategoriesOptions.${!StringUtils.isEmptyString(category.value) ? category.value.toUpperCase() : CONST.XERO_CONFIG.TRACKING_CATEGORY_OPTIONS.DEFAULT}`;
             return {
                 id: category.id,
-                description: translate('workspace.xero.mapTrackingCategoryTo', decodedCategoryName) as TranslationPaths,
+                description: translate('workspace.xero.mapTrackingCategoryTo', decodedCategoryName),
                 onPress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_XERO_TRACKING_CATEGORIES_MAP.getRoute(policyID, category.id, category.name)),
-                title: translate(
-                    `workspace.xero.trackingCategoriesOptions.${!StringUtils.isEmptyString(category.value) ? category.value.toUpperCase() : CONST.XERO_CONFIG.TRACKING_CATEGORY_OPTIONS.DEFAULT}` as TranslationPaths,
-                ),
+                title: IntlStore.hasTranslation(optionPath) ? translate(optionPath) : optionPath,
             };
         },
     );
