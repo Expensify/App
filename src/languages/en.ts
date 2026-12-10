@@ -1472,27 +1472,29 @@ const translations = {
         flaggedExpenses: 'Flagged expenses',
         noFlaggedExpensesInRange: 'No flagged expenses in this range',
         summary: {
-            title: 'Summary',
-            over: (percentage: string) => `${percentage} over`,
-            under: (percentage: string) => `${percentage} under`,
-            versusMerchantAverage: (amount: string) => `${amount} vs this merchant's average`,
-            versusSpenderAverage: (amount: string) => `${amount} vs this spender's average`,
-            versusCategoryAverage: (amount: string) => `${amount} vs this category's average`,
-            versusAverageDay: (amount: string) => `${amount} vs average day`,
-            versusAverageWeek: (amount: string) => `${amount} vs average week`,
-            versusAverageMonth: (amount: string) => `${amount} vs average month`,
-            versusAverageQuarter: (amount: string) => `${amount} vs average quarter`,
-            moreHistoryNeeded: 'More history needed:',
-            daysOfHistoryNeeded: (count: number) => `Average comparison will show after ${count} complete days of history`,
-            weeksOfHistoryNeeded: (count: number) => `Average comparison will show after ${count} complete weeks of history`,
-            monthsOfHistoryNeeded: (count: number) => `Average comparison will show after ${count} complete months of history`,
-            quartersOfHistoryNeeded: (count: number) => `Average comparison will show after ${count} complete quarters of history`,
-            periodSpend: (period: string) => `${period} spend`,
-            dayAverage: (count: number) => `${count} day average`,
-            weekAverage: (count: number) => `${count} week average`,
-            monthAverage: (count: number) => `${count} month average`,
-            quarterAverage: (count: number) => `${count} quarter average`,
-            shareOfTotal: 'Share of total',
+            shareOfDay: (percentage: string) => `${percentage} of the day's spend`,
+            shareOfWeek: (percentage: string) => `${percentage} of the week's spend`,
+            shareOfMonth: (percentage: string) => `${percentage} of the month's spend`,
+            shareOfQuarter: (percentage: string) => `${percentage} of the quarter's spend`,
+            shareOfYear: (percentage: string) => `${percentage} of the year's spend`,
+            averageDay: 'Average day',
+            averageWeek: 'Average week',
+            averageMonth: 'Average month',
+            averageQuarter: 'Average quarter',
+            // @context Gray chip shown when spend is within a few percent of its average, followed by "with average".
+            inLine: 'In line',
+            // @context Text after the gray "In line" chip, completing "In line with average".
+            withAverage: 'with average',
+            // @context Text after a red chip with a percentage, e.g. "↑ 30.7% above average".
+            aboveAverage: 'above average',
+            // @context Text after a green chip with a percentage, e.g. "↓ 12.4% below average".
+            belowAverage: 'below average',
+            // @context Chip shown when spend is 1,000% or more above its average, followed by "average".
+            farAbove: 'Far above',
+            // @context Chip shown when spend is 1,000% or more below its average, followed by "average".
+            farBelow: 'Far below',
+            // @context Text after the "Far above" or "Far below" chip, completing "Far above average". A noun, not an adjective.
+            average: 'average',
         },
         recentHistory: {
             title: 'Recent history',
@@ -4378,6 +4380,11 @@ const translations = {
         enterRecoveryCode: 'Please enter your recovery code',
         requiredWhen2FAEnabled: 'Required when 2FA is enabled',
         requestNewCode: ({timeRemaining}: {timeRemaining: string}) => `Request a new code in <a>${timeRemaining}</a>`,
+        // @context Screen reader label for the countdown shown before a new magic code can be requested. Read instead of the visible "Request a new code in 00:26" text.
+        requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
+            one: 'Request a new code in 1 second',
+            other: `Request a new code in ${count} seconds`,
+        }),
         requestNewCodeAfterErrorOccurred: 'Request a new code',
         timeRemainingAnnouncement: ({count}: {count: number}) => ({
             one: 'Time remaining: 1 second',
@@ -5022,6 +5029,7 @@ const translations = {
         thisBankAccount: 'This bank account will be used for business payments on your workspace',
         accountNumber: 'Account number',
         routingNumber: 'Routing number',
+        bsbNumber: 'BSB',
         chooseAnAccountBelow: 'Choose an account below',
         addBankAccount: 'Add bank account',
         chooseAnAccount: 'Choose an account',
@@ -5073,6 +5081,7 @@ const translations = {
             restrictedBusiness: "Please confirm the business isn't on the list of restricted businesses",
             routingNumber: 'Please enter a valid routing number',
             accountNumber: 'Please enter a valid account number',
+            bsbNumber: 'Please enter a valid BSB, like 123-456',
             routingAndAccountNumberCannotBeSame: "Routing and account numbers can't match",
             companyType: 'Please select a valid company type',
             tooManyAttempts: 'Due to a high number of login attempts, this option has been disabled for 24 hours. Please try again later or enter details manually instead.',
@@ -5148,6 +5157,8 @@ const translations = {
         currencyHeader: "What's your bank account's currency?",
         confirmationStepHeader: 'Check your info.',
         confirmationStepSubHeader: 'Double check the details below, and check the terms box to confirm.',
+        nameCheckMismatch: (nameOnAccount: string) => `This doesn't match the name on the account: ${nameOnAccount}. Fix it, or confirm again to use these details anyway.`,
+        nameCheckUnmatched: "We couldn't match this to the account. Check it, or confirm again to use these details anyway.",
         toGetStarted: 'Add a personal bank account to receive reimbursements, pay invoices, or enable the Expensify Wallet.',
         updatePersonalInfo: 'Update bank account',
         updatePersonalInfoFailure: 'Unable to update bank account information. Please try again later.',
@@ -5585,12 +5596,10 @@ const translations = {
     },
     abaWithdrawalDetailsStep: {
         title: 'What are your account details?',
-        bsbNumber: 'BSB',
         bankUserIdentificationNumber: 'Bank user identification number',
         companyName: 'Company name',
         includeSelfBalancingTransaction: 'Include self-balancing transaction in the ABA file',
         error: {
-            bsbNumber: 'Please enter a valid BSB, like 123-456',
             bankUserIdentificationNumber: 'Please enter a valid bank user identification number of up to 6 digits',
         },
     },
@@ -7721,6 +7730,51 @@ const translations = {
             enableNewAccountsTitle: 'Enable newly imported accounts',
             enableNewAccountsDescription: 'New Odoo accounts will be available as categories.',
             analyticPlansImport: 'Odoo analytic plans you turn on import as tags',
+            exportDescription: 'Configure how Expensify data exports to Odoo.',
+            exportReimbursable: {
+                label: 'Export reimbursable expenses as',
+                values: {
+                    VENDOR_BILL: {
+                        label: 'Vendor bills',
+                    },
+                },
+            },
+            exportDate: {
+                label: 'Vendor bill date',
+                description: 'Use this date when exporting reports to Odoo.',
+                values: {
+                    LAST_EXPENSE: {
+                        label: 'Date of last expense',
+                        description: 'Date of the most recent expense on the report.',
+                    },
+                    REPORT_EXPORTED: {
+                        label: 'Export date',
+                        description: 'Date the report was exported to Odoo.',
+                    },
+                    REPORT_SUBMITTED: {
+                        label: 'Submitted date',
+                        description: 'Date the report was submitted for approval.',
+                    },
+                },
+            },
+            exportNonReimbursable: {
+                label: 'Export company card expenses as',
+                values: {
+                    JOURNAL_ENTRY: {
+                        label: 'Journal entries',
+                    },
+                },
+            },
+            companyCardAccount: {
+                label: 'Company card account',
+                description: 'Choose where to export company card transactions.',
+            },
+            noVendorsFoundDescription: 'Please add vendors in Odoo and sync the connection again',
+            noAccountsFound: 'No accounts found',
+            noAccountsFoundDescription: 'Please add accounts in Odoo and sync the connection again',
+            defaultCompanyCardVendor: {
+                label: 'Default company card vendor',
+            },
         },
         zohoBooks: {
             organization: 'Zoho Books organization',
@@ -10579,7 +10633,6 @@ const translations = {
                 randomReportAuditDescription: 'Require that some reports be manually approved, even if eligible for auto-approval.',
                 autoPayApprovedReportsTitle: 'Auto-pay approved reports',
                 autoPayApprovedReportsSubtitle: 'Configure which expense reports are eligible for auto-pay.',
-                autoPayApprovedReportsLimitError: (currency?: string) => `Please enter an amount less than ${currency ?? ''}20,000`,
                 autoPayApprovedReportsLockedSubtitle: 'Go to more features and enable workflows, then add payments to unlock this feature.',
                 autoPayApprovedReportsControlPlanSubtitle: (upgradeLink: string) => `Auto-pay is only available on the Control plan. [Upgrade](${upgradeLink}) to unlock this feature.`,
                 autoPayReportsUnderTitle: 'Auto-pay reports less than',
@@ -11972,6 +12025,7 @@ const translations = {
             violationsBySubmitter: 'Violations by submitter',
             travel: 'Travel',
             trips: 'Trips',
+            invoices: 'Invoices',
         },
         resultsAreLimited: 'Search results are limited.',
         viewResults: 'View results',

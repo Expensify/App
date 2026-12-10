@@ -1,9 +1,10 @@
 import {renderHook, waitFor} from '@testing-library/react-native';
 
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import {getTemplateGroupExportQuery} from '@components/Search/selectionBuilders';
 import type {SearchQueryJSON, SelectedReports, SelectedTransactions} from '@components/Search/types';
 
-import useSearchBulkActions, {getTemplateGroupExportQuery} from '@hooks/useSearchBulkActions';
+import useSearchBulkActions from '@hooks/useSearchBulkActions';
 
 import {markAsManuallyExported} from '@libs/actions/Report';
 import {
