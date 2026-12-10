@@ -249,8 +249,8 @@ describe('FlatNavSpendSections', () => {
             // When the rows render
             await renderSections({isSearchSelected: false});
 
-            // Then each section has its own row, in the order the Spend menu groups them
-            expect(getRowLabels()).toEqual([EXPENSES(), REPORTS(), ACCOUNTING(), TRAVEL(), SAVED()]);
+            // Then each section has its own row, with Accounting last so it sits directly above Insights
+            expect(getRowLabels()).toEqual([EXPENSES(), REPORTS(), TRAVEL(), SAVED(), ACCOUNTING()]);
         });
 
         it('should select Travel while a trips search is open', async () => {

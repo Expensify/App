@@ -134,9 +134,7 @@ type CustomPickerStyle = PickerStyle & {icon?: ViewStyle};
 // on a union of the two is a type error, because their signatures differ.
 type OverlayStylesParams = Pick<Animated.Value, 'interpolate'>;
 
-// React Native 0.88 drops the <T> from AnimatedAddition and AnimatedSubtraction, so no direct
-// spelling compiles on both 0.86 and 0.88. The return types of Animated.add/subtract do.
-type OverlayPositionValue = number | Animated.Value | ReturnType<typeof Animated.add> | ReturnType<typeof Animated.subtract>;
+type OverlayPositionValue = number | Animated.Value | Animated.AnimatedAddition | Animated.AnimatedSubtraction;
 
 /** A strip along the container's top or bottom edge, `height` px tall */
 type OverlayEdgeBand = {edge: 'top' | 'bottom'; height: number};
@@ -2185,6 +2183,14 @@ const staticStyles = (theme: ThemeColors) =>
             height: variables.iosVerticalBarItemSize - 2 * variables.iosVerticalBarItemViewPadding,
         },
 
+        // A modal's bar: full height along the vertical bar's edge, over the content.
+        modalVerticalBar: {
+            position: 'absolute',
+            top: 0,
+            bottom: 0,
+            zIndex: variables.modalVerticalBarZIndex,
+        },
+
         // A floating button is larger than the items UIKit draws in the vertical bar, so there it takes their size. Its icon keeps its own.
         verticalBarItemButton: {
             width: variables.iosVerticalBarItemSize,
@@ -3291,11 +3297,6 @@ const staticStyles = (theme: ThemeColors) =>
             zIndex: 2,
             opacity: 1,
             backgroundColor: 'transparent',
-        },
-
-        confirmModalPromptScrollable: {
-            maxHeight: 300,
-            paddingRight: 8,
         },
 
         modalBackdrop: {

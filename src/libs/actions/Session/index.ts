@@ -77,7 +77,7 @@ import CONST, {FRAUD_PROTECTION_EVENT} from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {DynamicRouteSuffix, Route} from '@src/ROUTES';
+import type {Route} from '@src/ROUTES';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Report, TryNewDot} from '@src/types/onyx';
 import type Credentials from '@src/types/onyx/Credentials';
@@ -87,8 +87,8 @@ import type {OnyxData} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
 import type Session from '@src/types/onyx/Session';
 import type {AutoAuthState} from '@src/types/onyx/Session';
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 
-import type {ChannelAuthorizationData} from 'pusher-js/types/src/core/auth/options';
 import type {ChannelAuthorizationCallback} from 'pusher-js/with-encryption';
 import type {OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
@@ -1019,7 +1019,7 @@ function setupNewDotAfterTransitionFromOldDot(
                 });
             }
 
-            for (const [key, value] of Object.entries(newDotOnyxValues)) {
+            for (const [key, value] of ObjectUtils.typedEntries(newDotOnyxValues)) {
                 if (value === undefined) {
                     continue;
                 }
@@ -1028,7 +1028,7 @@ function setupNewDotAfterTransitionFromOldDot(
                     onyxMethod: Onyx.METHOD.MERGE,
                     key,
                     value,
-                } as OnyxUpdate<keyof typeof newDotOnyxValues>);
+                });
             }
 
             // Batch all merges together so they're processed atomically by Onyx
@@ -1510,7 +1510,7 @@ function authenticatePusher(socketID: string, channelName: string, callback?: Ch
 
             Log.info('[PusherAuthorizer] Pusher authenticated successfully', false, {channelName});
             if (callback) {
-                callback(null, response as ChannelAuthorizationData);
+                callback(null, {...response, auth: response.auth ?? ''});
             } else {
                 return {
                     auth: response.auth,
@@ -1889,7 +1889,7 @@ function signInWithValidateCodeAndNavigate(accountID: number, validateCode: stri
     }
 }
 
-const ANONYMOUS_ACCESSIBLE_DYNAMIC_SUFFIXES = new Set<DynamicRouteSuffix>([DYNAMIC_ROUTES.REPORT_DETAILS.path, DYNAMIC_ROUTES.REPORT_DETAILS_SHARE_CODE.path]);
+const ANONYMOUS_ACCESSIBLE_DYNAMIC_SUFFIXES = new Set<string>([DYNAMIC_ROUTES.REPORT_DETAILS.path, DYNAMIC_ROUTES.REPORT_DETAILS_SHARE_CODE.path]);
 
 /**
  * check if the route can be accessed by anonymous user
@@ -1913,7 +1913,7 @@ const canAnonymousUserAccessRoute = (route: string) => {
     }
 
     const suffixMatch = findMatchingDynamicSuffix(normalizedRoute);
-    if (suffixMatch && ANONYMOUS_ACCESSIBLE_DYNAMIC_SUFFIXES.has(suffixMatch.pattern as DynamicRouteSuffix)) {
+    if (suffixMatch && ANONYMOUS_ACCESSIBLE_DYNAMIC_SUFFIXES.has(suffixMatch.pattern)) {
         return CONST.REGEX.REPORT_ID_FROM_PATH.test(`/${normalizedRoute}`);
     }
 
