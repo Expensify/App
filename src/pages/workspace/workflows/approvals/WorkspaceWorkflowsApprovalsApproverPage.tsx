@@ -75,9 +75,9 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
     const [rulesCollection] = useOnyx(ONYXKEYS.COLLECTION.RULE, {
         selector: (rules: OnyxCollection<Rule>) => (isMemberFirstApprover ? filterRulesForPolicy(rules, policy?.id) : undefined),
     });
-    const chooserApproverEmail = route.name === SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER ? route.params.chooserApproverEmail : undefined;
-    const reopenedChooserApprover =
-        isMemberFirstApprover && approvalWorkflow.memberWorkflow?.chooserApprover?.email === chooserApproverEmail ? approvalWorkflow.memberWorkflow.chooserApprover : undefined;
+    const chooserApproverEmail = route.name === SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER && 'chooserApproverEmail' in route.params ? route.params.chooserApproverEmail : undefined;
+    const storedChooserApprover = approvalWorkflow?.memberWorkflow?.chooserApprover;
+    const reopenedChooserApprover = isMemberFirstApprover && storedChooserApprover?.email === chooserApproverEmail ? storedChooserApprover : undefined;
     const [selectedEmail, setSelectedEmail] = useState<string | undefined>(reopenedChooserApprover?.email);
     const [choosingApprover, setChoosingApprover] = useState<Approver | undefined>(reopenedChooserApprover);
     const rhpRoutes = useNavigationState((state) => state.routes);
