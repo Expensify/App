@@ -129,7 +129,7 @@ function ChooseMemberApprovalWorkflow({matches, currency = CONST.CURRENCY.USD, a
                     />
                 ))}
                 <View
-                    style={[styles.mh5, styles.mt3, styles.borderTop]}
+                    style={[styles.mh5, styles.mv3, styles.borderTop]}
                     testID="member-workflow-divider"
                 />
                 <MenuItem.Root
