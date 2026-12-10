@@ -10541,6 +10541,13 @@ ${reportName}`,
             projectsAndCustomersCannotBeEnabledDescription: 'プロジェクトと顧客は、エクスポートオプションが「仕入請求書」の場合にのみ有効化できます',
             enableNewCategoriesDescription: '新しい Dynamics 365 Business Central アカウントは、カテゴリとして利用できるようになります。',
         },
+        count: {
+            importDescription: 'COUNT からインポートするコーディング設定を選択してください。',
+            accountTypesDescription: '有効な COUNT 経費勘定は、カテゴリとしてインポートされます。',
+            enableNewAccountsTitle: '新しくインポートされた口座を有効にする',
+            enableNewAccountsDescription: '新しい COUNT アカウントがカテゴリとして利用できるようになります。',
+            tagGroupsImport: 'オンにした COUNT のタググループはタグとしてインポートされます',
+        },
     },
     getAssistancePage: {
         title: 'サポートを受ける',
