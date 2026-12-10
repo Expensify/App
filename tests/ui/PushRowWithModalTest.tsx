@@ -1,10 +1,12 @@
 import {act, render} from '@testing-library/react-native';
 
+import FSClassView from '@components/FSClassView';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 
 import PushRowWithModal from '@src/components/PushRowWithModal';
 import PushRowModal from '@src/components/PushRowWithModal/PushRowModal';
+import CONST from '@src/CONST';
 
 import type {GestureResponderEvent} from 'react-native';
 
@@ -178,5 +180,50 @@ describe('PushRowWithModal', () => {
         expect(getModal()?.canSelectMultiple).toBe(false);
         expect(onInputChange).toHaveBeenNthCalledWith(1, 'CA');
         expect(onInputChange).toHaveBeenNthCalledWith(2, '', 'state');
+    });
+
+    it('masks the answer and its modal when given a FullStory class', () => {
+        // Given a masked row, like a beneficial owner's nationality
+        render(
+            <PushRowWithModal
+                value="US"
+                optionsList={{US: 'United States', CA: 'Canada'}}
+                description="Country"
+                modalHeaderTitle="Country"
+                searchInputTitle="Country"
+                forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+            />,
+        );
+
+        // When the row and its modal are composed
+        const field = mockedFieldRow.mock.lastCall?.[0];
+
+        // Then both get the class: the row masks the answer, and the modal, which opens a screen of its own, masks the
+        // search and the highlighted answer instead of resetting to unmasked
+        expect(field?.forwardedFSClass).toBe(CONST.FULLSTORY.CLASS.MASK);
+        expect(getModal()?.forwardedFSClass).toBe(CONST.FULLSTORY.CLASS.MASK);
+    });
+
+    it('takes the class of its container when not given one', () => {
+        // Given a row with no class of its own, inside a masked view, like a picker in a masked form
+        render(
+            <FSClassView forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
+                <PushRowWithModal
+                    value="US"
+                    optionsList={{US: 'United States', CA: 'Canada'}}
+                    description="Country"
+                    modalHeaderTitle="Country"
+                    searchInputTitle="Country"
+                />
+            </FSClassView>,
+        );
+
+        // When the row and its modal are composed
+        const field = mockedFieldRow.mock.lastCall?.[0];
+
+        // Then the modal is masked too, since it opens a screen of its own that would otherwise record the search unmasked,
+        // while the row sets no class and follows the view around it
+        expect(getModal()?.forwardedFSClass).toBe(CONST.FULLSTORY.CLASS.MASK);
+        expect(field?.forwardedFSClass).toBeUndefined();
     });
 });

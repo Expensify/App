@@ -4,6 +4,7 @@ import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
+import {startInsightsDashboardContentLoadSpan} from '@libs/telemetry/insightsDashboardSpans';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
@@ -39,7 +40,10 @@ function InsightsTabSelector({activeDashboardID, dashboardIDs}: InsightsTabSelec
             tabs={tabs}
             activeTabKey={activeDashboardID}
             itemGroupAccessibilityLabel={translate('common.insights')}
-            onTabPress={(dashboardID) => Navigation.navigate(ROUTES.INSIGHTS.getRoute(dashboardID))}
+            onTabPress={(dashboardID) => {
+                startInsightsDashboardContentLoadSpan();
+                Navigation.navigate(ROUTES.INSIGHTS.getRoute(dashboardID));
+            }}
         />
     );
 }
