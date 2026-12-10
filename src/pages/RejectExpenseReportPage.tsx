@@ -164,12 +164,16 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
                 rules,
             );
 
-        // Rejecting a bill back to the start deletes it, so leave the bill before it is removed and open Concierge, like
-        // ReportNavigateAwayHandler does for a deleted report. The handler can't do it here, because the report screen
-        // mounts again when the report disappears, so the handler never sees the removal.
+        // Rejecting a bill back to the start deletes it, so leave the bill before it is removed. The report handler
+        // can't navigate here because the report screen mounts again when the bill disappears.
         if (isBill && targetAccountID === submitterAccountID) {
             Navigation.dismissModal({
                 afterTransition: () => {
+                    if (Navigation.getTopmostSearchReportID() === report.reportID) {
+                        Navigation.goBack(undefined, {afterTransition: reject});
+                        return;
+                    }
+
                     if (Navigation.getTopmostReportId() === report.reportID) {
                         Navigation.popToSidebar();
                     }

@@ -30,8 +30,12 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     default: {
         dismissModal: jest.fn(({afterTransition}: {afterTransition?: () => void} = {}) => afterTransition?.()),
         getTopmostReportId: jest.fn(() => '3646885945156113'),
+        getTopmostSearchReportID: jest.fn(() => undefined),
         popToSidebar: jest.fn(() => mockCallOrder.push('popToSidebar')),
-        goBack: jest.fn(() => mockCallOrder.push('goBack')),
+        goBack: jest.fn((_route?: string, options?: {afterTransition?: () => void}) => {
+            mockCallOrder.push('goBack');
+            options?.afterTransition?.();
+        }),
     },
 }));
 
@@ -149,6 +153,32 @@ describe('RejectExpenseReportPage', () => {
 
         // Then the report is rejected and the modal closes, without opening Concierge
         expect(mockCallOrder).toEqual(['rejectExpenseReport', 'goBack']);
+        expect(navigateToConciergeChat).not.toHaveBeenCalled();
+    });
+
+    it('returns to Search before rejecting a bill opened from Search', async () => {
+        // Given a submitted bill open in Search, so rejecting it must preserve the search results context
+        const bill = {
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.BILL,
+            ownerAccountID: OWNER_ACCOUNT_ID,
+            managerID: CURRENT_USER_ACCOUNT_ID,
+            policyID: 'A',
+            stateNum: 1,
+            statusNum: 1,
+        } as Report;
+        jest.mocked(Navigation.getTopmostSearchReportID).mockReturnValue(REPORT_ID);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, bill);
+        await waitForBatchedUpdates();
+        renderPage();
+        await waitForBatchedUpdates();
+
+        // When the approver submits the rejection to the vendor
+        fireEvent.press(screen.getByTestId('submit'));
+
+        // Then the app returns to Search before deleting the bill, without opening Concierge
+        expect(mockCallOrder).toEqual(['goBack', 'rejectExpenseReport']);
+        expect(Navigation.popToSidebar).not.toHaveBeenCalled();
         expect(navigateToConciergeChat).not.toHaveBeenCalled();
     });
 });
