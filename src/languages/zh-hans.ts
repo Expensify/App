@@ -10283,6 +10283,13 @@ ${reportName}`,
             projectsAndCustomersCannotBeEnabledDescription: '仅当导出选项为“采购发票”时，才能启用项目和客户',
             enableNewCategoriesDescription: '新的 Dynamics 365 Business Central 科目将可作为类别使用。',
         },
+        count: {
+            importDescription: '选择要从 COUNT 导入的编码配置。',
+            accountTypesDescription: '您在 COUNT 中的有效费用账户将作为类别导入。',
+            enableNewAccountsTitle: '启用新导入的账户',
+            enableNewAccountsDescription: '新的 COUNT 账户将可用作类别。',
+            tagGroupsImport: '启用的 COUNT 标签组将作为标签导入',
+        },
     },
     getAssistancePage: {
         title: '获取帮助',

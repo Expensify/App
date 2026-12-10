@@ -10716,6 +10716,13 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             projectsAndCustomersCannotBeEnabledDescription: 'Projetos e clientes só podem ser habilitados se a opção de exportação for “Fatura de compra”',
             enableNewCategoriesDescription: 'Novas contas do Dynamics 365 Business Central estarão disponíveis como categorias.',
         },
+        count: {
+            importDescription: 'Escolha quais configurações de codificação importar do COUNT.',
+            accountTypesDescription: 'Suas contas de despesa ativas do COUNT serão importadas como categorias.',
+            enableNewAccountsTitle: 'Ativar novas contas importadas',
+            enableNewAccountsDescription: 'Novas contas do COUNT estarão disponíveis como categorias.',
+            tagGroupsImport: 'Grupos de tags COUNT que você ativar serão importados como tags',
+        },
     },
     getAssistancePage: {
         title: 'Obter ajuda',

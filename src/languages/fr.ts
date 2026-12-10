@@ -10815,6 +10815,13 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             projectsAndCustomersCannotBeEnabledDescription: 'Les projets et les clients peuvent uniquement être activés si l’option d’exportation est « Facture d’achat ».',
             enableNewCategoriesDescription: 'Les nouveaux comptes Dynamics 365 Business Central seront disponibles en tant que catégories.',
         },
+        count: {
+            importDescription: 'Choisissez quelles configurations de codage importer depuis COUNT.',
+            accountTypesDescription: 'Vos comptes de dépenses COUNT actifs seront importés en tant que catégories.',
+            enableNewAccountsTitle: 'Activer les comptes nouvellement importés',
+            enableNewAccountsDescription: 'Les nouveaux comptes COUNT seront disponibles en tant que catégories.',
+            tagGroupsImport: 'Les groupes de tags COUNT que vous activez sont importés en tant que tags',
+        },
     },
     getAssistancePage: {
         title: 'Obtenir de l’aide',

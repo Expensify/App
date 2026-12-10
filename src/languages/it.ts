@@ -10720,6 +10720,13 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             projectsAndCustomersCannotBeEnabledDescription: 'Progetti e clienti possono essere abilitati solo se l’opzione di esportazione è “Fattura di acquisto”',
             enableNewCategoriesDescription: 'I nuovi account Dynamics 365 Business Central saranno disponibili come categorie.',
         },
+        count: {
+            importDescription: 'Scegli quali configurazioni di codifica importare da COUNT.',
+            accountTypesDescription: 'I tuoi conti spese COUNT attivi verranno importati come categorie.',
+            enableNewAccountsTitle: 'Attiva i conti appena importati',
+            enableNewAccountsDescription: 'I nuovi conti COUNT saranno disponibili come categorie.',
+            tagGroupsImport: 'I gruppi di tag COUNT che attivi vengono importati come tag',
+        },
     },
     getAssistancePage: {
         title: 'Ottieni assistenza',

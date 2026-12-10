@@ -10671,6 +10671,13 @@ ${reportName}`,
             projectsAndCustomersCannotBeEnabledDescription: 'Los proyectos y los clientes solo se pueden habilitar si la opción de exportación es «Factura de compra».',
             enableNewCategoriesDescription: 'Las nuevas cuentas de Dynamics 365 Business Central estarán disponibles como categorías.',
         },
+        count: {
+            importDescription: 'Elige qué configuraciones de codificación quieres importar desde COUNT.',
+            accountTypesDescription: 'Tus cuentas de gastos activas de COUNT se importarán como categorías.',
+            enableNewAccountsTitle: 'Habilitar cuentas recién importadas',
+            enableNewAccountsDescription: 'Las nuevas cuentas de COUNT estarán disponibles como categorías.',
+            tagGroupsImport: 'Los grupos de etiquetas de COUNT que actives se importan como etiquetas',
+        },
     },
     getAssistancePage: {
         title: 'Obtener ayuda',

@@ -482,12 +482,11 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
             connectionMessage = translate('workspace.accounting.lastSync', datetimeToRelative);
         }
 
-        // The Odoo Advanced page is added in a later release, so its row stays hidden until then.
-        const shouldShowAdvancedOptions = connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.ODOO;
-        // COUNT's Import, Export and Advanced pages are all added in later releases, so it shows none of these rows yet.
-        const hasConfigurationPages = connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.COUNT;
+        // The Odoo and COUNT Advanced pages and the COUNT Export page are added in later releases, so their rows stay hidden until then.
+        const shouldShowAdvancedOptions = connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.ODOO && connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.COUNT;
+        const shouldShowExportOptions = connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.COUNT;
         const configurationRows: AccountingConfigurationRow[] =
-            canWriteAccounting && hasAccountingConnection && isConnectionVerified && hasConfigurationPages
+            canWriteAccounting && hasAccountingConnection && isConnectionVerified
                 ? [
                       {
                           icon: icons.Pencil,
@@ -499,21 +498,25 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
                               : undefined,
                           pendingAction: settingsPendingAction(integrationData?.subscribedImportSettings, integrationData?.pendingFields),
                       },
-                      {
-                          icon: icons.Send,
-                          title: translate('workspace.accounting.export'),
-                          sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.EXPORT,
-                          onPress: integrationData?.onExportPagePress,
-                          brickRoadIndicator:
-                              areSettingsInErrorFields(integrationData?.subscribedExportSettings, integrationData?.errorFields) ||
-                              shouldShowReimbursableExportDestinationAccountError(policy) ||
-                              integrationData?.externalSubscribedExportSettingsHasErrorFields
-                                  ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
-                                  : undefined,
-                          pendingAction:
-                              settingsPendingAction(integrationData?.subscribedExportSettings, integrationData?.pendingFields) ??
-                              integrationData?.externalSubscribedExportSettingsPendingAction,
-                      },
+                      ...(shouldShowExportOptions
+                          ? [
+                                {
+                                    icon: icons.Send,
+                                    title: translate('workspace.accounting.export'),
+                                    sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.EXPORT,
+                                    onPress: integrationData?.onExportPagePress,
+                                    brickRoadIndicator:
+                                        areSettingsInErrorFields(integrationData?.subscribedExportSettings, integrationData?.errorFields) ||
+                                        shouldShowReimbursableExportDestinationAccountError(policy) ||
+                                        integrationData?.externalSubscribedExportSettingsHasErrorFields
+                                            ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
+                                            : undefined,
+                                    pendingAction:
+                                        settingsPendingAction(integrationData?.subscribedExportSettings, integrationData?.pendingFields) ??
+                                        integrationData?.externalSubscribedExportSettingsPendingAction,
+                                },
+                            ]
+                          : []),
                       ...(shouldShowCardReconciliationOption && integrationData?.onCardReconciliationPagePress
                           ? [
                                 {

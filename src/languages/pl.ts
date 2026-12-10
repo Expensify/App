@@ -10786,6 +10786,13 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             projectsAndCustomersCannotBeEnabledDescription: 'Projekty i klienci mogą być włączone tylko wtedy, gdy opcja eksportu to „Faktura zakupu”',
             enableNewCategoriesDescription: 'Nowe konta Dynamics 365 Business Central będą dostępne jako kategorie.',
         },
+        count: {
+            importDescription: 'Wybierz, które konfiguracje kodowania zaimportować z COUNT.',
+            accountTypesDescription: 'Twoje aktywne konta wydatków COUNT zostaną zaimportowane jako kategorie.',
+            enableNewAccountsTitle: 'Włącz nowo zaimportowane konta',
+            enableNewAccountsDescription: 'Nowe konta COUNT będą dostępne jako kategorie.',
+            tagGroupsImport: 'Grupy tagów COUNT, które włączysz, są importowane jako tagi',
+        },
     },
     getAssistancePage: {
         title: 'Uzyskaj pomoc',

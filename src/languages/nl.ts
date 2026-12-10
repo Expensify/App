@@ -10702,6 +10702,13 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             projectsAndCustomersCannotBeEnabledDescription: 'Projecten en klanten kunnen alleen worden ingeschakeld als de exportoptie is ingesteld op “Inkoopfactuur”',
             enableNewCategoriesDescription: 'Nieuwe Dynamics 365 Business Central-accounts zijn beschikbaar als categorieën.',
         },
+        count: {
+            importDescription: 'Kies welke coderingsconfiguraties je wilt importeren uit COUNT.',
+            accountTypesDescription: 'Je actieve COUNT-uitgavenrekeningen worden geïmporteerd als categorieën.',
+            enableNewAccountsTitle: 'Nieuw geïmporteerde rekeningen inschakelen',
+            enableNewAccountsDescription: 'Nieuwe COUNT-rekeningen zijn beschikbaar als categorieën.',
+            tagGroupsImport: 'COUNT-taggroepen die je inschakelt, worden als tags geïmporteerd',
+        },
     },
     getAssistancePage: {
         title: 'Hulp krijgen',
