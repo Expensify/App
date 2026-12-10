@@ -11,6 +11,7 @@ import {defaultExpensifyCardSelector} from '@selectors/Card';
 import {validTransactionDraftIDsSelector} from '@selectors/TransactionDraft';
 import {useEffect, useState} from 'react';
 
+import {useHasBills} from './useBillPayCounts';
 import useCardFeedsForDisplay from './useCardFeedsForDisplay';
 import useCreateEmptyReportConfirmation from './useCreateEmptyReportConfirmation';
 import useHasReportAwaitingApproval from './useHasReportAwaitingApproval';
@@ -92,6 +93,7 @@ const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUn
     // are not part of the policy's approval workflow (e.g. an approver chosen manually on a single report).
     const hasReportAwaitingApproval = useHasReportAwaitingApproval(isScreenFocused, shouldStayIdleWhileUnfocused);
     const {shouldShowRejectedSuggestion, shouldShowHeldSuggestion} = useRejectedAndHeldSearchVisibility(isScreenFocused);
+    const hasBills = useHasBills();
     const [pendingReportCreation, setPendingReportCreation] = useState<{policyID: string; policyName?: string; onConfirm: (shouldDismissEmptyReportsConfirmation: boolean) => void} | null>(
         null,
     );
@@ -134,6 +136,7 @@ const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUn
         hasReportAwaitingApproval,
         shouldShowRejectedSuggestion,
         shouldShowHeldSuggestion,
+        hasBills,
         policyCategories: allPolicyCategories,
         session: currentUserLoginAndAccountID,
     });
