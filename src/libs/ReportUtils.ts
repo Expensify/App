@@ -16235,7 +16235,7 @@ function buildOptimisticMarkedAsResolvedReportAction(created = DateUtils.getDBTi
  * Canceling or bouncing a payment on a policy with optional approval leaves the report Submitted and Closed. Like
  * Approved and Closed, the report is closed without an approval step and can still be paid.
  */
-function isClosedReportStatus(stateNum: number, statusNum: number): boolean {
+function isClosedReportStatus(stateNum: number | undefined, statusNum: number | undefined): boolean {
     return (stateNum === CONST.REPORT.STATE_NUM.APPROVED || stateNum === CONST.REPORT.STATE_NUM.SUBMITTED) && statusNum === CONST.REPORT.STATUS_NUM.CLOSED;
 }
 
@@ -16958,6 +16958,7 @@ export {
     isTripRoom,
     isChatThread,
     isClosedExpenseReportWithNoExpenses,
+    isClosedReportStatus,
     isCompletedTaskReport,
     isConciergeChatReport,
     isCurrentUserSubmitter,

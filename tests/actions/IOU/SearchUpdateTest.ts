@@ -156,6 +156,21 @@ describe('actions/IOU', () => {
             expect(shouldUpdate).toBe(expected);
         });
 
+        it('inserts an expense on a Submitted and Closed report into the Done search', () => {
+            // Given a report that a canceled payment on a policy with optional approval left Submitted and Closed
+            const queryJSON = buildSearchQueryJSON('type:expense status:done');
+            if (!queryJSON) {
+                throw new Error('Expected a valid status query');
+            }
+            const iouReport = {...createRandomReport(1, undefined), stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED};
+
+            // When deciding whether to insert an expense on that report without waiting for the server
+            const shouldUpdate = shouldOptimisticallyUpdateSearch(queryJSON, iouReport, false, RORY_ACCOUNT_ID);
+
+            // Then it is inserted, because the server returns Submitted and Closed reports for status:done
+            expect(shouldUpdate).toBe(true);
+        });
+
         it('matches the edited merchant and requires a transaction to evaluate merchant filters', () => {
             // Given a transaction whose merchant was edited to match the active filter
             const queryJSON = buildSearchQueryJSON('type:expense merchant:Unique');
