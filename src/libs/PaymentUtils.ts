@@ -321,15 +321,13 @@ const selectPaymentType = (params: SelectPaymentTypeParams) => {
 type ApproveActionType = Extract<ValueOf<typeof CONST.IOU.REPORT_ACTION_TYPE>, 'approve'>;
 type PaymentOption = PopoverMenuItem & DropdownOption<ValueOf<typeof CONST.IOU.PAYMENT_TYPE>>;
 type PaymentOrApproveOption = Merge<PaymentOption, {value?: PaymentOption['value'] | ApproveActionType | typeof CONST.PAYMENT_METHODS.ABA}>;
-type SecondaryActionOption = DropdownOption<ValueOf<typeof CONST.REPORT.SECONDARY_ACTIONS>>;
 type WorkspacePolicyPaymentOption = PopoverMenuItem & {workspacePolicy: Policy};
 
 const isSecondaryActionAPaymentOption = (item: PopoverMenuItem): item is PaymentOption => {
     if (!('value' in item)) {
         return false;
     }
-    const payment = item.value as SecondaryActionOption['value'] | PaymentOrApproveOption['value'];
-    const isPaymentInArray = Object.values(CONST.IOU.PAYMENT_TYPE).filter((type) => type === payment);
+    const isPaymentInArray = Object.values(CONST.IOU.PAYMENT_TYPE).filter((type) => type === item.value);
     return isPaymentInArray.length > 0;
 };
 
@@ -345,7 +343,7 @@ function getActivePaymentType(
     businessBankAccountOptions: BankAccountMenuItem[] | undefined,
     policyID?: string | undefined,
 ) {
-    const isPaymentMethod = Object.values(CONST.PAYMENT_METHODS).includes(paymentMethod as ValueOf<typeof CONST.PAYMENT_METHODS>);
+    const isPaymentMethod = Object.values(CONST.PAYMENT_METHODS).some((method) => method === paymentMethod);
 
     let paymentType;
     switch (paymentMethod) {

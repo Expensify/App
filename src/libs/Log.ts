@@ -12,6 +12,7 @@ import {getLogTab} from './ActiveClientManager';
 import {getCurrentUserEmail} from './CurrentUserStore';
 import getPlatform from './getPlatform';
 import MainQueueStore from './Network/MainQueueStore';
+import {isRecord} from './ObjectUtils';
 import requireParameters from './requireParameters';
 import forwardLogsToSentry from './telemetry/forwardLogsToSentry';
 
@@ -28,7 +29,8 @@ function LogCommand(parameters: LogCommandParameters): Promise<{requestID: strin
 
     // Note: We are forcing Log to run since it requires no authToken and should only be queued when we are offline.
     // Non-cancellable request: during logout, when requests are cancelled, we don't want to cancel any remaining logs
-    return MainQueueStore.enqueue(commandName, {...parameters, forceNetworkRequest: true, canCancel: false}) as Promise<{requestID: string}>;
+    // The Logger treats a missing requestID and an empty one the same way.
+    return MainQueueStore.enqueue(commandName, {...parameters, forceNetworkRequest: true, canCancel: false}).then((response) => ({requestID: response.requestID ?? ''}));
 }
 
 // eslint-disable-next-line
@@ -37,8 +39,6 @@ type RequestParams = Merge<
     ServerLoggingCallbackOptions,
     {shouldProcessImmediately: boolean; shouldRetry: boolean; expensifyCashAppVersion: string; parameters?: string; email?: string | null}
 >;
-
-type LogLine = {email?: string | null; [key: string]: unknown};
 
 /**
  * Network interface for logger.
@@ -54,10 +54,11 @@ function serverLoggingCallback(logger: Logger, params: ServerLoggingCallbackOpti
 
     // Parse log lines and group by email to handle multi-user scenarios
     // (e.g., user signs out and another signs in before logs flush)
-    const logLines = JSON.parse(params.logPacket) as LogLine[];
-    const logsByEmail = new Map<string | null, LogLine[]>();
+    const parsedLogPacket: unknown = JSON.parse(params.logPacket);
+    const logLines = Array.isArray(parsedLogPacket) ? parsedLogPacket.filter(isRecord) : [];
+    const logsByEmail = new Map<string | null, Array<Record<string, unknown>>>();
     for (const line of logLines) {
-        const email = line.email ?? null;
+        const email = typeof line.email === 'string' ? line.email : null;
         const existing = logsByEmail.get(email) ?? [];
         existing.push(line);
         logsByEmail.set(email, existing);

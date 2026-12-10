@@ -48,15 +48,7 @@ const SENSITIVE_KEYS = new Set([
 
 const REDACTED = '<redacted>';
 
-function sanitizeLogParams<T>(params: T, depth = 0, parentCommand?: string): T {
-    if (depth > 5 || params == null || typeof params !== 'object') {
-        return params;
-    }
-
-    if (Array.isArray(params)) {
-        return (params as unknown[]).map((item) => sanitizeLogParams(item, depth + 1, parentCommand)) as unknown as T;
-    }
-
+function sanitizeLogRecord(params: object, depth = 0, parentCommand?: string): Record<string, unknown> {
     const command = 'command' in params && typeof params.command === 'string' ? params.command : parentCommand;
     const sanitized: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(params)) {
@@ -70,7 +62,19 @@ function sanitizeLogParams<T>(params: T, depth = 0, parentCommand?: string): T {
         }
     }
 
-    return sanitized as T;
+    return sanitized;
+}
+
+function sanitizeLogParams(params: unknown, depth = 0, parentCommand?: string): unknown {
+    if (depth > 5 || params == null || typeof params !== 'object') {
+        return params;
+    }
+
+    if (Array.isArray(params)) {
+        return params.map((item) => sanitizeLogParams(item, depth + 1, parentCommand));
+    }
+
+    return sanitizeLogRecord(params, depth, parentCommand);
 }
 
 /**
@@ -89,4 +93,4 @@ function sanitizeUrlForLogging(url: string): string {
 }
 
 export default sanitizeLogParams;
-export {sanitizeUrlForLogging};
+export {sanitizeLogRecord, sanitizeUrlForLogging};

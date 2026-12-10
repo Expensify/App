@@ -63,6 +63,7 @@ import {CARD_FEED_COLORS, GENERIC_CARD_COLORS} from './CardArtworkColors';
 import containsHtmlTag from './containsHtmlTag';
 import DateUtils from './DateUtils';
 import {getLatestError} from './ErrorUtils';
+import {getObjectKeys} from './ObjectUtils';
 import {areAddressAndPersonalDetailsMissing, arePersonalDetailsMissing, temporaryGetDisplayNameOrDefault} from './PersonalDetailsUtils';
 import {hasInProgressVBBA} from './ReimbursementAccountUtils';
 import StringUtils from './StringUtils';
@@ -172,7 +173,7 @@ const feedNamesMapping = {
 } satisfies Partial<Record<CardFeed, BankName | NonConnectableBankName | CardTypeName>>;
 
 // Longest prefix first so e.g. AMEX_1205 matches before AMEX
-const feedNamesMappingKeysByLength = (Object.keys(feedNamesMapping) as Array<keyof typeof feedNamesMapping>).sort((a, b) => b.length - a.length);
+const feedNamesMappingKeysByLength = getObjectKeys(feedNamesMapping).sort((a, b) => b.length - a.length);
 
 const GET_BANK_NAME_CACHE_MAX_SIZE = 200;
 const getBankNameCache = new Map<string, string>();
@@ -976,7 +977,8 @@ function feedHasCards(feedName: string, domainID: number, feedKeysWithCards: Fee
  * - Gray zone feeds (everything else): shown only if they have assigned cards
  */
 function getOriginalCompanyFeeds(cardFeeds: OnyxEntry<CardFeeds>, feedKeysWithCards?: FeedKeysWithAssignedCards, domainID?: number): CompanyFeeds {
-    const oAuthAccountDetails = cardFeeds?.settings?.oAuthAccountDetails;
+    // Looked up below with the plain string keys of companyCards
+    const oAuthAccountDetails: Record<string, unknown> | undefined = cardFeeds?.settings?.oAuthAccountDetails;
     const resolvedDomainID = domainID ?? CONST.DEFAULT_NUMBER_ID;
     return Object.fromEntries(
         Object.entries(cardFeeds?.settings?.companyCards ?? {}).filter(([key, value]) => {
@@ -993,7 +995,7 @@ function getOriginalCompanyFeeds(cardFeeds: OnyxEntry<CardFeeds>, feedKeysWithCa
             }
 
             // A direct feed is stale if it has no oAuthAccountDetails AND no assigned cards.
-            if (isDirectFeed(key) && !oAuthAccountDetails?.[key as CompanyCardFeed] && !feedHasCards(key, resolvedDomainID, feedKeysWithCards)) {
+            if (isDirectFeed(key) && !oAuthAccountDetails?.[key] && !feedHasCards(key, resolvedDomainID, feedKeysWithCards)) {
                 return false;
             }
 
@@ -1288,9 +1290,14 @@ function getCorrectStepForPlaidSelectedBank(selectedBank: BankName) {
     return CONST.COMPANY_CARDS.STEP.BANK_CONNECTION;
 }
 
+/** Every card feed key except the Expensify Card one belongs to a company card feed. */
+function isCompanyCardFeedWithDomainID(feed: CardFeedWithDomainID): feed is CompanyCardFeedWithDomainID {
+    return !feed.startsWith(CONST.EXPENSIFY_CARD.BANK);
+}
+
 function getSelectedFeed(lastSelectedFeed: OnyxEntry<CompanyCardFeedWithDomainID>, cardFeeds: OnyxEntry<CombinedCardFeeds>): CompanyCardFeedWithDomainID | undefined {
     const availableFeeds = getCompanyFeeds(cardFeeds, true);
-    const defaultFeed = Object.keys(availableFeeds).at(0) as CompanyCardFeedWithDomainID | undefined;
+    const defaultFeed = getObjectKeys(availableFeeds).find(isCompanyCardFeedWithDomainID);
     const isValidLastFeed = !!lastSelectedFeed && lastSelectedFeed.includes(CONST.COMPANY_CARD.FEED_KEY_SEPARATOR) && availableFeeds[lastSelectedFeed];
 
     return isValidLastFeed ? lastSelectedFeed : defaultFeed;
@@ -1333,7 +1340,7 @@ function splitCardFeedWithDomainID(feedName: CardFeedWithNumber | CardFeedWithDo
         return;
     }
 
-    return {feedName: feedNamePart as CompanyCardFeedWithNumber, domainID};
+    return {feedName: getCompanyCardFeed(feedName), domainID};
 }
 
 function isSelectedFeedExpired(cardFeed: CombinedCardFeed | undefined): boolean {
@@ -1608,8 +1615,8 @@ function getCardAssignmentStartDate(isEditing: boolean | undefined, existingStar
 
 function checkIfNewFeedConnected(prevFeedsData: CombinedCardFeeds, currentFeedsData: CombinedCardFeeds, plaidBank?: string) {
     const prevFeeds = Object.keys(prevFeedsData);
-    const currentFeeds = Object.keys(currentFeedsData) as CompanyCardFeedWithDomainID[];
-    const newFeed = currentFeeds.find((feed) => !prevFeeds.includes(feed));
+    const currentFeeds = getObjectKeys(currentFeedsData);
+    const newFeed = currentFeeds.filter(isCompanyCardFeedWithDomainID).find((feed) => !prevFeeds.includes(feed));
 
     const plaidBankFound = plaidBank
         ? currentFeeds.find((feed) => {
@@ -1753,9 +1760,8 @@ function getCSVFeedType(companyCards: CompanyFeeds | undefined): CompanyCardFeed
 
 function getFeedType(feedKey: CompanyCardFeed, cardFeeds: OnyxEntry<CombinedCardFeeds>): CompanyCardFeedWithNumber {
     if (CUSTOM_FEEDS.some((feed) => feed === feedKey)) {
-        const filteredFeeds = Object.keys(cardFeeds ?? {})
-            .filter((str) => str.includes(feedKey))
-            .map((str) => getCompanyCardFeed(str as CompanyCardFeedWithDomainID));
+        const feedKeys: CardFeedWithDomainID[] = cardFeeds ? getObjectKeys(cardFeeds) : [];
+        const filteredFeeds = feedKeys.filter((str) => str.includes(feedKey)).map((str) => getCompanyCardFeed(str));
 
         const feedNumbers = filteredFeeds.map((str) => parseInt(str.replace(feedKey, ''), 10)).filter(Boolean);
         feedNumbers.sort((a, b) => a - b);
@@ -1987,6 +1993,8 @@ function isExpensifyCardFullySetUp(policy?: OnyxEntry<Policy>, cardSettings?: On
  * the backend nests card settings under.
  */
 type CardProgramKey = typeof CONST.COUNTRY.US | typeof CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT | typeof CONST.COUNTRY.GB | typeof CONST.TRAVEL.PROGRAM_TRAVEL_US;
+
+const CARD_PROGRAM_KEYS: CardProgramKey[] = [CONST.COUNTRY.US, CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT, CONST.COUNTRY.GB, CONST.TRAVEL.PROGRAM_TRAVEL_US];
 
 /**
  * Detects which card program key exists in the card settings object.
@@ -2314,11 +2322,8 @@ function getCardFeedWithoutDomainID(feedWithDomainID: string): string {
 
 /** Extract feed from feed with domainID */
 function getCompanyCardFeed(feedWithDomainID: CardFeedWithNumber | CardFeedWithDomainID | undefined): CompanyCardFeedWithNumber {
-    if (!feedWithDomainID) {
-        return '' as CompanyCardFeedWithNumber;
-    }
-
-    return getCardFeedWithoutDomainID(feedWithDomainID) as CompanyCardFeedWithNumber;
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- '' for no feed, and feed keys also hold Expensify Card and Plaid feeds (plaid.ins_123) that this type omits; typing the result truthfully reaches 19 callers in 19 files
+    return (feedWithDomainID ? getCardFeedWithoutDomainID(feedWithDomainID) : '') as CompanyCardFeedWithNumber;
 }
 
 /**
@@ -2589,8 +2594,10 @@ function getCardOrFeedCurrency(card?: OnyxEntry<Card>, cardSettings?: OnyxEntry<
     }
 
     // If not, attempt to get currency from the card settings.
-    const programKey = card?.nameValuePairs?.feedCountry as CardProgramKey | undefined;
-    const settings = getCardSettings(cardSettings, programKey);
+    const feedCountry = card?.nameValuePairs?.feedCountry;
+    const programKey = CARD_PROGRAM_KEYS.find((key) => key === feedCountry);
+    // A feedCountry outside the card programs has no program settings; only a missing one detects them.
+    const settings = !feedCountry || programKey ? getCardSettings(cardSettings, programKey) : undefined;
     if (settings?.currency) {
         return settings.currency;
     }

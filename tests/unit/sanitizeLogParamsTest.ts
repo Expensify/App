@@ -37,7 +37,7 @@ describe('sanitizeLogParams', () => {
         // When the request parameters are logged, then the evidence is redacted without changing the request.
         expect(sanitizeLogParams({command, ...data})).toEqual({command, jsonQuery: '<redacted>', hash: 123});
         expect(sanitizeLogParams({command, data})).toEqual({command, data: {jsonQuery: '<redacted>', hash: 123}});
-        expect(sanitizeLogParams({command: 'GetInsights', data}).data).toEqual(data);
+        expect(sanitizeLogParams({command: 'GetInsights', data})).toEqual({command: 'GetInsights', data});
         expect(data.jsonQuery).toContain('4623');
     });
 
@@ -187,7 +187,7 @@ describe('sanitizeLogParams', () => {
         const result = sanitizeLogParams(deep);
 
         // Beyond depth 5 the sanitizer returns the object as-is, so the deeply-nested value is not redacted.
-        expect(result.a.b.c.d.e.f.cardNumber).toBe('4111111111111111');
+        expect(result).toEqual(deep);
     });
 
     it('returns primitives unchanged', () => {
