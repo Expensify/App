@@ -60,7 +60,7 @@ function HoldReasonFormView({backTo, validate, onSubmit, expenseCount = 1, isSub
                 enabledWhenOffline={enabledWhenOffline}
                 shouldHideFixErrorsAlert
             >
-                <Text style={styles.mb6}>{translate(isSubmitter ? 'iou.explainHold' : 'iou.explainHoldApprover', {count: expenseCount})}</Text>
+                <Text style={styles.mb5}>{translate(isSubmitter ? 'iou.explainHold' : 'iou.explainHoldApprover', {count: expenseCount})}</Text>
                 <View>
                     <InputWrapper
                         InputComponent={TextInput}

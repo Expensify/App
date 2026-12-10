@@ -56,7 +56,7 @@ function RejectReasonFormView({backTo, validate, onSubmit, enabledWhenOffline = 
                 shouldHideFixErrorsAlert
                 buttonVariant={CONST.BUTTON_VARIANT.DANGER}
             >
-                <View style={styles.mb6}>
+                <View style={styles.mb5}>
                     <Text>{translate('iou.reject.reasonPageDescription')}</Text>
                 </View>
                 <View>
