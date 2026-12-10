@@ -27,6 +27,9 @@ const createHasUntouchedSeededSearchSelector = (seedSavedSearchID: string | unde
     return String(buildSearchQueryJSON(savedSearch.query)?.hash) === seedSavedSearchID;
 };
 
+/** Stands in for the role selector while the cleanup has nothing to delete, so the policies aren't scanned. */
+const selectNoRole = () => false;
+
 /**
  * `isEnabled` is true once the server has sent this session's data and the user has the flat nav beta. The delete must be decided on that data,
  * because a cached copy may predate an edit made on another device.
@@ -38,8 +41,10 @@ function useDeleteSeededMyExpensesSearch(isEnabled: boolean) {
     const [hasUntouchedSeededSearch] = useOnyx(ONYXKEYS.SAVED_SEARCHES, {selector: createHasUntouchedSeededSearchSelector(seedSavedSearchID)});
     // A search with the same query that the user saved themselves has the same ID, but then the app never seeded one
     const [hasSeededMyExpensesSearch] = useOnyx(ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH);
+    // This hook is always mounted and the role check scans every workspace and its members on each policy update, so it runs only while there is a seeded search to delete
+    const shouldCheckRole = isEnabled && !!hasSeededMyExpensesSearch && !!hasUntouchedSeededSearch;
     // The fixed item is shown only to these users, so for everyone else the saved search stays their only "My expenses"
-    const [isSubmitterAndApproverUser] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: createIsSubmitterAndApproverSelector(currentUserEmail)});
+    const [isSubmitterAndApproverUser] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: shouldCheckRole ? createIsSubmitterAndApproverSelector(currentUserEmail) : selectNoRole});
     // The ID and not a flag, because switching to a delegator account keeps this mounted, and that account has its own seeded search
     const deletedSeedSavedSearchIDRef = useRef<string | undefined>(undefined);
 

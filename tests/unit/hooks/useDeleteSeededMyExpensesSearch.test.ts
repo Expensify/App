@@ -4,6 +4,7 @@ import useDeleteSeededMyExpensesSearch from '@hooks/useDeleteSeededMyExpensesSea
 
 import {deleteSavedSearch, getMyExpensesSeedQuery, getMyExpensesSeedSavedSearchID} from '@libs/actions/Search';
 import type * as SearchActions from '@libs/actions/Search';
+import {isSubmitterAndApprover} from '@libs/PolicyUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -19,6 +20,11 @@ jest.mock('@libs/actions/Search', () => ({
     ...jest.requireActual<typeof SearchActions>('@libs/actions/Search'),
     deleteSavedSearch: jest.fn(),
 }));
+
+jest.mock('@libs/PolicyUtils', () => {
+    const actual = jest.requireActual<{isSubmitterAndApprover: typeof isSubmitterAndApprover}>('@libs/PolicyUtils');
+    return {...actual, isSubmitterAndApprover: jest.fn(actual.isSubmitterAndApprover)};
+});
 
 const ACCOUNT_ID = 12345;
 const OTHER_ACCOUNT_ID = 67890;
@@ -205,5 +211,57 @@ describe('useDeleteSeededMyExpensesSearch', () => {
         // Then that account's seeded search is deleted too, so it doesn't show next to the fixed My expenses item
         expect(deleteSavedSearch).toHaveBeenCalledTimes(2);
         expect(deleteSavedSearch).toHaveBeenLastCalledWith(getMyExpensesSeedSavedSearchID(OTHER_ACCOUNT_ID));
+    });
+
+    it('does not scan the workspaces while it is disabled', async () => {
+        // Given a seeded search that could be deleted, but fresh data has not arrived yet
+        await setupOnyx();
+
+        // When the always-mounted hook runs disabled
+        renderHook(() => useDeleteSeededMyExpensesSearch(false));
+        await waitForBatchedUpdates();
+
+        // Then the role check, which grows with workspaces and members, never runs
+        expect(isSubmitterAndApprover).not.toHaveBeenCalled();
+    });
+
+    it('does not scan the workspaces when the seeded flag is missing', async () => {
+        // Given a user the app never seeded a search for
+        await setupOnyx({hasSeeded: false});
+
+        // When the cleanup runs
+        renderHook(() => useDeleteSeededMyExpensesSearch(true));
+        await waitForBatchedUpdates();
+
+        // Then there is nothing to delete, so the role check is skipped
+        expect(isSubmitterAndApprover).not.toHaveBeenCalled();
+    });
+
+    it('does not scan the workspaces when there is no untouched seeded search', async () => {
+        // Given a user with other saved searches only
+        await setupOnyx({savedSearches: {[OTHER_SAVED_SEARCH_ID]: {name: 'Other', query: 'type:expense merchant:Amazon'}}});
+
+        // When the cleanup runs
+        renderHook(() => useDeleteSeededMyExpensesSearch(true));
+        await waitForBatchedUpdates();
+
+        // Then there is nothing to delete, so the role check is skipped, including on later policy updates
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, {name: 'Renamed'});
+        });
+        expect(isSubmitterAndApprover).not.toHaveBeenCalled();
+    });
+
+    it('scans the workspaces and deletes when every condition holds', async () => {
+        // Given a dual-role user whose seeded search is untouched
+        await setupOnyx();
+
+        // When the cleanup runs enabled
+        renderHook(() => useDeleteSeededMyExpensesSearch(true));
+        await waitForBatchedUpdates();
+
+        // Then the role check ran, because there was something to delete, and the delete went out
+        expect(isSubmitterAndApprover).toHaveBeenCalled();
+        expect(deleteSavedSearch).toHaveBeenCalledWith(SEED_ID);
     });
 });
