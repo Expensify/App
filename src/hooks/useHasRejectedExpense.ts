@@ -1,12 +1,13 @@
 /** Detects the current user's rejected expenses without counting expenses visible only as an approver. */
+import getSelectedTransactionOwnerAccountID from '@libs/getSelectedTransactionOwnerAccountID';
 import {hasReportBeenRejectedToSubmitter, isCurrentUserSubmitter} from '@libs/ReportUtils';
 import {isExpenseUnreported} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report, Transaction, TransactionViolations} from '@src/types/onyx';
+import type {CardList, Report, Transaction, TransactionViolations} from '@src/types/onyx';
 
-import type {OnyxCollection} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {accountIDSelector, emailSelector} from '@selectors/Session';
 // Suggested-search visibility must use live data, not the currently displayed search snapshot.
@@ -31,7 +32,13 @@ const getRejectedTransactionIDs = (allTransactionViolations: OnyxCollection<Tran
         .map(([key]) => key.replace(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS, ''));
 
 // Violations have no submitter, so join rejected transactions to their reports to check ownership.
-const getRejectedTransactionsLocation = (allTransactions: OnyxCollection<Transaction>, rejectedTransactionIDs: string[]): RejectedTransactionsLocation => {
+const getRejectedTransactionsLocation = (
+    allTransactions: OnyxCollection<Transaction>,
+    rejectedTransactionIDs: string[],
+    currentUserAccountID: number | undefined,
+    cardList: OnyxEntry<CardList>,
+    nonPersonalAndWorkspaceCards: OnyxEntry<CardList>,
+): RejectedTransactionsLocation => {
     const location: RejectedTransactionsLocation = {hasUnreportedRejectedTransaction: false, reportIDs: []};
     for (const transactionID of rejectedTransactionIDs) {
         const transaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
@@ -40,7 +47,15 @@ const getRejectedTransactionsLocation = (allTransactions: OnyxCollection<Transac
         }
         // Rejection on an instantly submitted report moves the expense back to the owner's unreported expenses.
         if (!transaction.reportID || isExpenseUnreported(transaction)) {
-            location.hasUnreportedRejectedTransaction = true;
+            // Admins can see members' unreported card expenses, which belong to the cardholder.
+            const ownerAccountID = getSelectedTransactionOwnerAccountID(
+                transactionID,
+                {reportID: transaction.reportID, transaction},
+                {cardList, nonPersonalAndWorkspaceCards, allReports: undefined},
+            );
+            if (ownerAccountID === undefined || ownerAccountID === currentUserAccountID) {
+                location.hasUnreportedRejectedTransaction = true;
+            }
             continue;
         }
         location.reportIDs.push(transaction.reportID);
@@ -68,8 +83,10 @@ function useHasRejectedExpense(shouldWatch = true): boolean {
     // The ownership join needs IDs from both collections. Raw reads avoid deep-comparing intermediate ID arrays.
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS, {selector: shouldWatch ? undefined : noExpenseDataSelector});
     const [transactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {selector: shouldWatch ? undefined : noExpenseDataSelector});
+    const [cardList] = useOnyx(ONYXKEYS.CARD_LIST, {selector: shouldWatch ? undefined : noExpenseDataSelector});
+    const [nonPersonalAndWorkspaceCards] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST, {selector: shouldWatch ? undefined : noExpenseDataSelector});
     const rejectedTransactionIDs = shouldWatch ? getRejectedTransactionIDs(transactionViolations, email) : [];
-    const rejectedTransactionsLocation = getRejectedTransactionsLocation(transactions, rejectedTransactionIDs);
+    const rejectedTransactionsLocation = getRejectedTransactionsLocation(transactions, rejectedTransactionIDs, accountID, cardList, nonPersonalAndWorkspaceCards);
     const [hasOwnRejectedReport = false] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
         selector: hasOwnRejectedReportSelector(accountID, rejectedTransactionsLocation.reportIDs, shouldWatch),
     });

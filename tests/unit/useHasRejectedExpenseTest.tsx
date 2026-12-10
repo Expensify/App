@@ -4,18 +4,22 @@ import useHasRejectedExpense from '@hooks/useHasRejectedExpense';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report, Transaction, TransactionViolations} from '@src/types/onyx';
+import type {Card, Report, Transaction, TransactionViolations} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
 import {createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
+import createMock from '../utils/createMock';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const CURRENT_USER_ACCOUNT_ID = 1;
 const CURRENT_USER_EMAIL = 'submitter@mail.com';
 const OTHER_USER_ACCOUNT_ID = 2;
 const OTHER_USER_EMAIL = 'approver@mail.com';
+const ADMIN_ACCOUNT_ID = 3;
+const ADMIN_EMAIL = 'admin@mail.com';
+const CARD_ID = 101;
 
 const createExpenseReport = (reportID: string, ownerAccountID: number, overrides: Partial<Report> = {}): Report => ({
     ...createRandomReport(1),
@@ -101,7 +105,36 @@ describe('useHasRejectedExpense', () => {
         // When the hook runs
         const {result} = await renderRejectedExpenseHook();
 
-        // Then the expense still counts, because unreported expenses are only synced to their owner
+        // Then the expense still counts, because nothing ties it to another owner
+        expect(result.current).toBe(true);
+    });
+
+    it("returns false for an admin who can see another cardholder's rejected unreported card expense", async () => {
+        // Given an admin keeps the copy of a member's company card expense that an approver rejected out of its report
+        await Onyx.set(ONYXKEYS.SESSION, {email: ADMIN_EMAIL, accountID: ADMIN_ACCOUNT_ID});
+        await Onyx.set(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST, {[CARD_ID]: createMock<Card>({cardID: CARD_ID, accountID: CURRENT_USER_ACCOUNT_ID})});
+        await seedRejectedExpense('trans_1', CONST.REPORT.UNREPORTED_REPORT_ID);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}trans_1`, {cardID: CARD_ID});
+        await waitForBatchedUpdates();
+
+        // When the hook runs
+        const {result} = await renderRejectedExpenseHook();
+
+        // Then the expense belongs to the cardholder, so the admin's Rejected suggestion stays hidden
+        expect(result.current).toBe(false);
+    });
+
+    it('returns true for the cardholder whose card expense was rejected out of its report', async () => {
+        // Given the current user's company card expense was rejected and left unreported
+        await Onyx.set(ONYXKEYS.CARD_LIST, {[CARD_ID]: createMock<Card>({cardID: CARD_ID, accountID: CURRENT_USER_ACCOUNT_ID})});
+        await seedRejectedExpense('trans_1', CONST.REPORT.UNREPORTED_REPORT_ID);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}trans_1`, {cardID: CARD_ID});
+        await waitForBatchedUpdates();
+
+        // When the hook runs
+        const {result} = await renderRejectedExpenseHook();
+
+        // Then the cardholder sees the Rejected suggestion
         expect(result.current).toBe(true);
     });
 
