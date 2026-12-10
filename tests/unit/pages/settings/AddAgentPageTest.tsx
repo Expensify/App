@@ -75,7 +75,7 @@ jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: mockTranslate})
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => jest.fn(() => ({})));
 
-jest.mock('@hooks/useTheme', () => jest.fn(() => ({textLight: '#fff'})));
+jest.mock('@hooks/useTheme', () => jest.fn(() => ({textLight: '#fff', colorScheme: 'light'})));
 
 jest.mock('@hooks/useThemeStyles', () =>
     jest.fn(
