@@ -5462,8 +5462,8 @@ ${amount}，商户：${merchant} - 日期：${date}`,
         },
         memberAccessDisabledModal: {
             title: '差旅功能已为你关闭',
-            message: '您的工作区管理员已为您停用了 Expensify Travel。请联系管理员以获取访问权限。',
-            adminMessage: '此工作区已为你关闭 Expensify Travel。你可以在“成员”>“Travel 访问权限”中将其开启。',
+            message: '您的工作区管理员已为您关闭 Expensify Travel。请联系管理员以获取访问权限。',
+            adminMessage: '此工作区已为你关闭 Expensify Travel。你可以前往“成员”>“差旅权限”中将其开启。',
         },
         defaultWorkspaceTravelDisabled: {
             title: '你目前还不能预订行程',
