@@ -1,6 +1,6 @@
 /**
- * A reportID -> {transactions, violations} index over the transaction and violation collections, shared by every
- * consumer. The first call builds it. Each later call diffs the two collection snapshots against the ones behind the
+ * An index from reportID to its {transactions, violations}, built over the transaction and violation collections and
+ * shared by every consumer. The first call builds it. Each later call diffs the two collection snapshots against the ones behind the
  * last index and updates only the reports that the changed transactions left or joined. A report nothing happened to
  * keeps its bucket object, and the index keeps its reference when no report changed.
  */
