@@ -1,4 +1,5 @@
 import type {OptionRowLHNDataProps} from '@components/LHNOptionsList/types';
+import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
 import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -16,6 +17,8 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getPolicyReimburserEmail} from '@libs/PolicyPaymentUtils';
 import {getReportActionHtml} from '@libs/ReportActionMessageUtils';
 import {
+    getChangedApproverActionMessage,
+    getCompanyCardConsentExpiringMessage,
     getIOUReportIDFromReportActionPreview,
     getLastVisibleActionIncludingTransactionThread,
     getLastVisibleAction,
@@ -26,6 +29,7 @@ import {
     isActionableMentionWhisper,
     getNumberOfMoneyRequests,
     isActionableTrackExpense,
+    isActionOfType,
     isDeletedAction,
     isInviteOrRemovedAction,
     isMoneyRequestAction,
@@ -127,6 +131,24 @@ function getOptionRowAccountIDs({
         currentUserAccountID,
     ]);
     return Array.from(accountIDs).filter((accountID): accountID is number => accountID !== undefined);
+}
+
+/**
+ * HTML of preview messages whose mentions are built from the action's payload IDs rather than stored in its message.
+ * Their accountIDs must be in the scoped accountIDToName map, or the preview shows those users as hidden.
+ */
+function getPayloadMentionHtml(translate: LocalizedTranslate, action: OnyxEntry<ReportAction>): string | undefined {
+    if (
+        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.TAKE_CONTROL) ||
+        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REROUTE) ||
+        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REASSIGN_APPROVER)
+    ) {
+        return getChangedApproverActionMessage(translate, action);
+    }
+    if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONSENT_EXPIRING)) {
+        return getCompanyCardConsentExpiringMessage(translate, action);
+    }
+    return undefined;
 }
 
 function getActionReportIDs(action: OnyxEntry<ReportAction>): Array<string | undefined> {
@@ -269,6 +291,8 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
         fullReport?.reportName,
         getReportActionHtml(lastAction),
         getReportActionHtml(ownLastAction),
+        getPayloadMentionHtml(translate, lastAction),
+        getPayloadMentionHtml(translate, ownLastAction),
         lastAction?.childReportName,
         ownLastAction?.childReportName,
         lastActionTransaction ? getDescription(lastActionTransaction) : lastActionOriginalMessage?.comment,

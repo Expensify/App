@@ -157,4 +157,68 @@ describe('OptionRowLHNData mentions', () => {
         const lastAlternateText = mockOnRowRender.mock.calls.at(-1)?.at(0);
         expect(lastAlternateText).toContain(`@${MENTIONED_LOGIN} lunch`);
     });
+
+    // The stored message has no <mention-user> tag for the new approver: the preview builds that mention from accountIDs in the action's payload
+    const approverChangeActionBase = {
+        ...LHNTestUtils.getFakeReportAction(),
+        reportActionID: '600',
+        actorAccountID: PAYEE_ACCOUNT_ID,
+        message: [{type: 'COMMENT', html: 'changed the approver', text: 'changed the approver'}],
+    };
+    const approverChangeCases: Array<{description: string; action: ReportAction}> = [
+        {
+            description: 'reassigned the approver with an empty message, naming the approver by newApproverID',
+            action: {
+                ...approverChangeActionBase,
+                actionName: CONST.REPORT.ACTIONS.TYPE.REASSIGN_APPROVER,
+                message: [{type: 'COMMENT', html: '', text: ''}],
+                // eslint-disable-next-line @typescript-eslint/no-deprecated -- the backend still sends originalMessage on report actions
+                originalMessage: {newApproverID: MENTIONED_ACCOUNT_ID},
+            },
+        },
+        {
+            description: 'took control, naming the approver by mentionedAccountIDs',
+            action: {
+                ...approverChangeActionBase,
+                actionName: CONST.REPORT.ACTIONS.TYPE.TAKE_CONTROL,
+                // eslint-disable-next-line @typescript-eslint/no-deprecated -- the backend still sends originalMessage on report actions
+                originalMessage: {lastModified: '2024-01-01', mentionedAccountIDs: [MENTIONED_ACCOUNT_ID]},
+            },
+        },
+        {
+            description: 'rerouted the report, naming the approver by mentionedAccountIDs',
+            action: {
+                ...approverChangeActionBase,
+                actionName: CONST.REPORT.ACTIONS.TYPE.REROUTE,
+                // eslint-disable-next-line @typescript-eslint/no-deprecated -- the backend still sends originalMessage on report actions
+                originalMessage: {lastModified: '2024-01-01', mentionedAccountIDs: [MENTIONED_ACCOUNT_ID]},
+            },
+        },
+        {
+            description: 'took control from OldDot without mentionedAccountIDs, naming the actor as the approver',
+            action: {
+                ...approverChangeActionBase,
+                actionName: CONST.REPORT.ACTIONS.TYPE.TAKE_CONTROL,
+                actorAccountID: MENTIONED_ACCOUNT_ID,
+                // eslint-disable-next-line @typescript-eslint/no-deprecated -- the backend still sends originalMessage on report actions
+                originalMessage: {lastModified: '2024-01-01', mentionedAccountIDs: []},
+            },
+        },
+    ];
+
+    it.each(approverChangeCases)('shows the new approver in the preview of a chat whose last action $description', async ({action}) => {
+        // Given a chat whose last action changed the approver, and whose stored HTML has no mention of the new approver
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${dmChat.reportID}`, {[action.reportActionID]: action});
+        await waitForBatchedUpdates();
+
+        // When the row renders
+        renderRow();
+        await act(waitForBatchedUpdates);
+
+        // Then the preview names the new approver instead of a hidden user, because the scoped accountID-to-name map
+        // includes the accountIDs that the preview message generates from the action's payload
+        const lastAlternateText = mockOnRowRender.mock.calls.at(-1)?.at(0);
+        expect(lastAlternateText).toContain(`@${MENTIONED_LOGIN}`);
+        expect(lastAlternateText).not.toContain(TestHelper.translateLocal('common.hidden'));
+    });
 });
