@@ -321,6 +321,8 @@ function issuerEncryptPayloadCallback(nonce: string, nonceSignature: string, cer
         authentication ? {...params, signedChallenge: JSON.stringify(authentication.signedChallenge), authenticationMethod: authentication.authenticationMethod} : params,
     )
         .then((response) => {
+            // The server response has no type for the pass data, and only the authenticated flow checks the fields below.
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
             const data = response as unknown as IOSEncryptPayload;
             if (authentication) {
                 const parsed = parseHttpResponse(response?.jsonCode, CONST.MULTIFACTOR_AUTHENTICATION.API_RESPONSE_MAP.CREATE_DIGITAL_WALLET, response?.message);
@@ -335,7 +337,7 @@ function issuerEncryptPayloadCallback(nonce: string, nonceSignature: string, cer
                 encryptedPassData: data.encryptedPassData,
                 activationData: data.activationData,
                 ephemeralPublicKey: data.ephemeralPublicKey,
-            } as IOSEncryptPayload;
+            };
         })
         .catch((error) => {
             if (authentication) {
@@ -344,6 +346,8 @@ function issuerEncryptPayloadCallback(nonce: string, nonceSignature: string, cer
                     : new WalletProvisioningError(parseHttpResponse(undefined, CONST.MULTIFACTOR_AUTHENTICATION.API_RESPONSE_MAP.CREATE_DIGITAL_WALLET, undefined));
             }
             Log.warn(`issuerEncryptPayloadCallback error: ${error}`);
+            // On failure the native wallet has always received an empty object; a typed value would change what it gets.
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
             return {} as IOSEncryptPayload;
         });
 }
@@ -394,6 +398,8 @@ function createDigitalGoogleWallet(
         authentication ? {...params, signedChallenge: JSON.stringify(authentication.signedChallenge), authenticationMethod: authentication.authenticationMethod} : params,
     )
         .then((response) => {
+            // The server response has no type for the card data, and only the authenticated flow checks the fields below.
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
             const data = response as unknown as ProvisioningCardData;
             if (authentication) {
                 const parsed = parseHttpResponse(response?.jsonCode, CONST.MULTIFACTOR_AUTHENTICATION.API_RESPONSE_MAP.CREATE_DIGITAL_WALLET, response?.message);
@@ -421,7 +427,7 @@ function createDigitalGoogleWallet(
                     throw new WalletProvisioningError({httpStatusCode: undefined, reason: CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.UNRECOGNIZED, message: undefined});
                 }
             }
-            const cardData = {
+            const cardData: AndroidCardData = {
                 network: data.network,
                 opaquePaymentCard: data.opaquePaymentCard,
                 cardHolderName,
@@ -436,7 +442,7 @@ function createDigitalGoogleWallet(
                     postalCode: data.userAddress.postal_code,
                     phoneNumber: data.userAddress.phone,
                 },
-            } as AndroidCardData;
+            };
             const walletProvisioningToken = data?.walletProvisioningToken;
             if (shouldRequestWalletProvisioningToken && typeof walletProvisioningToken === 'string' && WALLET_PROVISIONING_TOKEN_REGEX.test(walletProvisioningToken)) {
                 return {cardData, walletProvisioningToken};
@@ -450,6 +456,8 @@ function createDigitalGoogleWallet(
                     : new WalletProvisioningError(parseHttpResponse(undefined, CONST.MULTIFACTOR_AUTHENTICATION.API_RESPONSE_MAP.CREATE_DIGITAL_WALLET, undefined));
             }
             Log.warn(`createDigitalGoogleWallet error: ${error}`);
+            // On failure the native wallet has always received an empty object; a typed value would change what it gets.
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
             return {cardData: {} as AndroidCardData};
         });
 }
