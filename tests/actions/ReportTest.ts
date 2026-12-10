@@ -7576,28 +7576,18 @@ describe('actions/Report', () => {
             expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject(originalTotals);
         });
 
-        it('updates a pending waypoint rate without repricing and restores its metadata on failure', async () => {
-            // Given an expense awaiting waypoints with manually edited price fields
-            const transaction = {
-                ...createDistanceTransaction(),
-                pendingFields: {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
-                modifiedAmount: -700,
-                modifiedMerchant: 'Edited distance',
-                modifiedCurrency: 'EUR',
-            };
+        it('keeps the rate of an expense awaiting waypoints and posts no rate message', async () => {
+            // Given an expense awaiting waypoints, whose price on the workspace rate needs their distance
+            const transaction = {...createDistanceTransaction(), pendingFields: {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}};
 
-            // When changing workspace before the waypoint response, then failing the move
-            const {threadMap} = await changeWorkspace({transactions: [transaction]});
+            // When changing workspace before the waypoint response
+            const {params, threadMap} = await changeWorkspace({transactions: [transaction]});
+
+            // Then the expense keeps its rate and nothing announces a new one, because Auth keeps the rate if the new price rounds to zero
             const updated = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
-            expect(updated).toMatchObject({amount: -500, modifiedAmount: -700, modifiedMerchant: 'Edited distance', modifiedCurrency: 'EUR'});
-            expect(updated?.comment?.customUnit?.customUnitRateID).toBe('destinationRate');
+            expect(updated?.comment?.customUnit?.customUnitRateID).toBe('sourceRate');
+            expect(params.distanceRateUpdatedReportActionID).toBeUndefined();
             expect(threadMap).toEqual({});
-            mockFetch.fail();
-            await mockFetch.resume();
-            await waitForBatchedUpdates();
-
-            // Then neither the original metadata nor the pending price fields are lost
-            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`)).toEqual(transaction);
         });
 
         it('counts only unheld non-reimbursable expenses in their subtotal and restores totals on failure', async () => {

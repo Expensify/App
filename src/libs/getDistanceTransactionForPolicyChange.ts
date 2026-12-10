@@ -119,8 +119,11 @@ function getDistanceTransactionForPolicyChange({transaction, policy, sourcePolic
     const isFallback = !selection?.isEquivalentRate;
     // A matching rate keeps the price unless the exclusion changes the distance the expense reimburses
     const isRepriced = isFallback || reimbursableDistance !== previousCustomUnit?.reimbursableDistance;
-    // Select the destination rate while waypoints load, but wait for their distance before calculating a price.
-    if (isRepriced && !isFetchingWaypointsFromServer(transaction)) {
+    if (isRepriced) {
+        // Auth keeps the rate when the new price rounds to zero, which it can't tell until the waypoints have a distance.
+        if (isFetchingWaypointsFromServer(transaction)) {
+            return getUnchangedResult(transaction);
+        }
         const {unit, rate} = selectedRate;
         // A commuter exclusion takes its distance out of what the expense reimburses
         const distanceInMeters =

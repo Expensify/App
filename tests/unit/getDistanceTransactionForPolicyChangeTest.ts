@@ -89,7 +89,7 @@ function createParams(rate = 80, currency = 'USD', unit: Unit = CONST.CUSTOM_UNI
 }
 
 describe('getDistanceTransactionForPolicyChange', () => {
-    it.each(['matching', 'fallback', 'samePrice', 'currency', 'loadingWaypoints'])('selects and prices a %s rate without mutating the source', (scenario) => {
+    it.each(['matching', 'fallback', 'samePrice', 'currency'])('selects and prices a %s rate without mutating the source', (scenario) => {
         // Given an expense whose destination has an equivalent or fallback rate
         const params = createParams(scenario === 'matching' ? 50 : 80, scenario === 'currency' ? 'EUR' : 'USD');
         if (scenario === 'matching') {
@@ -101,23 +101,17 @@ describe('getDistanceTransactionForPolicyChange', () => {
             params.transaction.amount = -800;
             params.transaction.merchant = '10.00 mi @ $0.80 / mi';
         }
-        if (scenario === 'loadingWaypoints') {
-            params.transaction.pendingFields = {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE};
-        }
         const original = JSON.stringify(params.transaction);
 
         // When selecting the destination rate directly, without an Onyx update or request
         const result = getDistanceTransactionForPolicyChange(params);
 
-        // Then matching edits and loading prices survive, while eligible fallback prices update
+        // Then matching edits survive, while eligible fallback prices update
         expect(JSON.stringify(params.transaction)).toBe(original);
         expect(result.updatedTransaction.comment?.customUnit?.customUnitRateID).toBe('destinationRate');
         expect(result.isFallback).toBe(scenario !== 'matching');
         if (scenario === 'matching') {
             expect(result.updatedTransaction).toMatchObject({amount: -500, modifiedAmount: -900, modifiedMerchant: 'Edited merchant', taxCode: 'sourceTax', taxAmount: -41});
-        } else if (scenario === 'loadingWaypoints') {
-            expect(result.updatedTransaction).toMatchObject({amount: -500, taxCode: 'sourceTax', taxAmount: -41});
-            expect(result.updatedTransaction.modifiedAmount).toBeUndefined();
         } else {
             expect(result.updatedTransaction).toMatchObject({amount: -800, modifiedAmount: -800, modifiedCurrency: scenario === 'currency' ? 'EUR' : 'USD'});
             expect(result.updatedTransaction.modifiedMerchant).toBe(scenario === 'currency' ? '10.00 mi @ €0.80 / mi' : '10.00 mi @ $0.80 / mi');
@@ -125,8 +119,8 @@ describe('getDistanceTransactionForPolicyChange', () => {
         expect(!!result.repricedTransaction).toBe(scenario === 'fallback' || scenario === 'currency');
     });
 
-    it.each(['sameRateID', 'ordinary', 'noRates'])('leaves an ineligible %s transaction untouched', (scenario) => {
-        // Given a no-op rate selection or a non-distance expense
+    it.each(['sameRateID', 'ordinary', 'noRates', 'loadingWaypoints'])('leaves an ineligible %s transaction untouched', (scenario) => {
+        // Given a no-op rate selection, a non-distance expense, or a fallback price that needs waypoints still loading
         const params = createParams();
         if (scenario === 'sameRateID' && params.transaction.comment?.customUnit) {
             params.transaction.comment.customUnit.customUnitRateID = 'destinationRate';
@@ -135,12 +129,14 @@ describe('getDistanceTransactionForPolicyChange', () => {
             params.transaction.comment = {comment: 'Lunch'};
         } else if (scenario === 'noRates') {
             params.policy.customUnits.distance.rates = {};
+        } else if (scenario === 'loadingWaypoints') {
+            params.transaction.pendingFields = {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE};
         }
 
         // When checking whether the expense needs repricing
         const result = getDistanceTransactionForPolicyChange(params);
 
-        // Then no price change or replacement transaction is created
+        // Then no rate change, price change or replacement transaction is created, so Auth picks the rate once it knows the price
         expect(result.updatedTransaction).toBe(params.transaction);
         expect(result.isFallback).toBe(false);
         expect(result.repricedTransaction).toBeUndefined();
