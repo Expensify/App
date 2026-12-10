@@ -8,7 +8,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginProvider';
 
 import Navigation from '@libs/Navigation/Navigation';
-import {buildApprovalWorkflowRules, convertPolicyEmployeesToApprovalWorkflows, INITIAL_APPROVAL_WORKFLOW} from '@libs/WorkflowUtils';
+import {buildApprovalWorkflowRules, convertApprovalWorkflowRulesToWorkflows, convertPolicyEmployeesToApprovalWorkflows, INITIAL_APPROVAL_WORKFLOW} from '@libs/WorkflowUtils';
 import type * as WorkflowUtils from '@libs/WorkflowUtils';
 
 import ChooseMemberApprovalWorkflow from '@pages/workspace/workflows/approvals/ChooseMemberApprovalWorkflow';
@@ -53,7 +53,11 @@ jest.mock('@pages/workspace/workflows/approvals/ChooseMemberApprovalWorkflow', (
 jest.mock('@pages/workspace/AccessOrNotFoundWrapper', () => jest.fn(({children}: PropsWithChildren) => children));
 jest.mock('@libs/WorkflowUtils', () => {
     const actual = jest.requireActual<typeof WorkflowUtils>('@libs/WorkflowUtils');
-    return {...actual, convertPolicyEmployeesToApprovalWorkflows: jest.fn(actual.convertPolicyEmployeesToApprovalWorkflows)};
+    return {
+        ...actual,
+        convertPolicyEmployeesToApprovalWorkflows: jest.fn(actual.convertPolicyEmployeesToApprovalWorkflows),
+        convertApprovalWorkflowRulesToWorkflows: jest.fn(actual.convertApprovalWorkflowRulesToWorkflows),
+    };
 });
 
 jest.mock('@react-navigation/native', () => {
@@ -208,6 +212,7 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
     });
 
     beforeEach(async () => {
+        jest.mocked(convertApprovalWorkflowRulesToWorkflows).mockImplementation(jest.requireActual<typeof WorkflowUtils>('@libs/WorkflowUtils').convertApprovalWorkflowRulesToWorkflows);
         mockRhpRoutes = [];
         jest.mocked(ChooseMemberApprovalWorkflow).mockClear();
         jest.mocked(ApproverSelectionList).mockClear();
@@ -486,6 +491,57 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         // Then a new chain cannot clear onward routing still needed by other members
         expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toEqual(draft);
         expect(ChooseMemberApprovalWorkflow).not.toHaveBeenCalled();
+    });
+
+    it.each([false, true])('joins an empty default workflow with its full chain (another matching workflow: %s)', async (hasSharedMatch) => {
+        // Given converter output containing an empty default, Dave's solo chain, and optionally a shared chain with the same first approver
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MULTIPLE_APPROVERS]);
+        const emptyDefault = {
+            members: [],
+            approvers: [
+                {email: BOB_EMAIL, displayName: 'bob'},
+                {email: ERIN_EMAIL, displayName: 'erin'},
+            ],
+            isDefault: true,
+        };
+        const soloWorkflow = {members: [{email: DAVE_EMAIL, displayName: 'dave'}], approvers: [{email: BOB_EMAIL, displayName: 'bob'}], isDefault: false};
+        const sharedWorkflow = {
+            members: [{email: ADMIN_EMAIL, displayName: 'admin'}],
+            approvers: [
+                {email: BOB_EMAIL, displayName: 'bob'},
+                {email: ADMIN_EMAIL, displayName: 'admin'},
+            ],
+            isDefault: false,
+        };
+        const actualConverter = jest.requireActual<typeof WorkflowUtils>('@libs/WorkflowUtils').convertApprovalWorkflowRulesToWorkflows;
+        jest.mocked(convertApprovalWorkflowRulesToWorkflows).mockImplementation((params) => ({
+            ...actualConverter(params),
+            approvalWorkflows: hasSharedMatch ? [emptyDefault, soloWorkflow, sharedWorkflow] : [emptyDefault, soloWorkflow],
+        }));
+        await startMemberPreview();
+        await renderPage(0, SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER);
+
+        // When the default approver is confirmed, the empty default joins directly or remains an available chooser destination
+        await tapRow(BOB_EMAIL);
+        await confirmMemberSelection();
+        if (hasSharedMatch) {
+            const chooser = jest.mocked(ChooseMemberApprovalWorkflow).mock.lastCall?.[0];
+            expect(chooser?.matches).toEqual([emptyDefault, sharedWorkflow]);
+            expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.memberWorkflow?.isConfirmed).toBe(false);
+            await act(async () => chooser?.onSelect(emptyDefault));
+            await waitForBatchedUpdatesWithAct();
+        } else {
+            expect(ChooseMemberApprovalWorkflow).not.toHaveBeenCalled();
+        }
+
+        // Then this is a default-workflow join, not creation of a one-approver non-default chain
+        const draft = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
+        expect(draft?.memberWorkflow?.isConfirmed).toBe(true);
+        expect(draft?.memberWorkflow?.destination).toEqual(emptyDefault);
+        expect(draft?.isDefault).toBe(true);
+        expect(draft?.approvers).toEqual(emptyDefault.approvers);
+        expect(draft?.originalMembers).toEqual([]);
+        expect(draft?.members.map((member) => member.email)).toEqual([DAVE_EMAIL]);
     });
 
     it.each([0, 1, 2])('excludes the moved-member-only workflow before resolving %s shared destinations', async (sharedCount) => {
