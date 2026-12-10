@@ -21,40 +21,31 @@ import {useEffect, useRef, useState} from 'react';
 
 import type {ConciergeDraft} from './conciergeDraftState';
 
-import {applyConciergeDraftEvent, CONCIERGE_DRAFT_STATUS, getCachedDraft, getNextVisibleConciergeDraftMarkdown, setCachedDraft} from './conciergeDraftState';
+import {applyConciergeDraftEvent, CONCIERGE_DRAFT_STATUS, getCachedDraft, setCachedDraft} from './conciergeDraftState';
 
 type MutableRef<T> = {
     current: T;
 };
 
 type PusherDraftPaceRefs = {
-    completedPusherDraftEventRef: MutableRef<ConciergeDraftEvent | null>;
     finalRenderedHTMLRevealDurationRef: MutableRef<number>;
     finalRenderedHTMLRevealIntervalRef: MutableRef<ReturnType<typeof setInterval> | null>;
     finalRenderedHTMLRevealLastStageRef: MutableRef<number>;
     finalRenderedHTMLRevealStartedAtRef: MutableRef<number>;
     finalRenderedHTMLRevealTokensRef: MutableRef<RevealStages>;
-    lastPaceTickTimeRef: MutableRef<number>;
     latestPusherDraftEventRef: MutableRef<ConciergeDraftEvent | null>;
-    pusherPaceIntervalRef: MutableRef<ReturnType<typeof setInterval> | null>;
     terminalPusherDraftEventRef: MutableRef<ConciergeDraftEvent | null>;
-    queuedPusherDraftEventsRef: MutableRef<ConciergeDraftEvent[]>;
-    visibleBodyMarkdownRef: MutableRef<string>;
-    visibleSourceMarkdownRef: MutableRef<string>;
-    visibleSourceOffsetRef: MutableRef<number>;
 };
 
 type PusherDraftPacingRuntime = PusherDraftPaceRefs & {
     personalDetailsListRef: MutableRef<PersonalDetailsList | undefined>;
     completedReportActionIDsRef: MutableRef<Set<string>>;
     currentDraftRef: MutableRef<ConciergeDraft | null>;
-    isGroupPolicyReport: boolean;
     reportID: string;
     setDraft: Dispatch<SetStateAction<ConciergeDraft | null>>;
     visibleSequenceRef: MutableRef<number>;
 };
 
-const PUSHER_DRAFT_PACE_INTERVAL_MS = 10;
 const MAX_INTERRUPTED_DRAFTS = 100;
 // Keep recent endings across chat remounts so a delayed start cannot reopen a draft.
 const interruptedDraftSequences = new Map<string, number>();
@@ -71,7 +62,7 @@ function buildPusherDraftEventFromCachedDraft(
     draft: ConciergeDraft | null,
     status: ConciergeDraftEvent['status'] = CONCIERGE_DRAFT_STATUS.UPDATED,
 ): ConciergeDraftEvent | null {
-    if (!draft?.pusherTargetBodyMarkdown && !draft?.pusherTargetFinalRenderedHTML) {
+    if (!draft?.pusherTargetFinalRenderedHTML) {
         return null;
     }
 
@@ -82,22 +73,10 @@ function buildPusherDraftEventFromCachedDraft(
         sequence: draft.pusherTargetSequence ?? 0,
         status,
         created: draft.reportAction.created,
-        bodyMarkdown: draft.pusherTargetBodyMarkdown,
         finalRenderedHTML: draft.pusherTargetFinalRenderedHTML,
         bodyHTML: draft.isPusherTargetDraftUpdate ? draft.pusherTargetFinalRenderedHTML : undefined,
         terminalReason: draft.terminalReason,
     };
-}
-
-function stopPusherDraftPace(runtime: PusherDraftPaceRefs) {
-    const {pusherPaceIntervalRef} = runtime;
-
-    if (!pusherPaceIntervalRef.current) {
-        return;
-    }
-
-    clearInterval(pusherPaceIntervalRef.current);
-    pusherPaceIntervalRef.current = null;
 }
 
 function stopFinalRenderedHTMLReveal(runtime: PusherDraftPaceRefs) {
@@ -113,34 +92,21 @@ function stopFinalRenderedHTMLReveal(runtime: PusherDraftPaceRefs) {
 
 function resetPusherDraftPace(runtime: PusherDraftPaceRefs) {
     const {
-        completedPusherDraftEventRef,
         finalRenderedHTMLRevealDurationRef,
         finalRenderedHTMLRevealLastStageRef,
         finalRenderedHTMLRevealStartedAtRef,
         finalRenderedHTMLRevealTokensRef,
-        lastPaceTickTimeRef,
         latestPusherDraftEventRef,
-        queuedPusherDraftEventsRef,
         terminalPusherDraftEventRef,
-        visibleBodyMarkdownRef,
-        visibleSourceMarkdownRef,
-        visibleSourceOffsetRef,
     } = runtime;
 
-    stopPusherDraftPace(runtime);
     stopFinalRenderedHTMLReveal(runtime);
     latestPusherDraftEventRef.current = null;
-    queuedPusherDraftEventsRef.current = [];
-    completedPusherDraftEventRef.current = null;
     terminalPusherDraftEventRef.current = null;
     finalRenderedHTMLRevealDurationRef.current = 0;
     finalRenderedHTMLRevealTokensRef.current = EMPTY_REVEAL_STAGES;
     finalRenderedHTMLRevealStartedAtRef.current = 0;
     finalRenderedHTMLRevealLastStageRef.current = 0;
-    visibleBodyMarkdownRef.current = '';
-    visibleSourceMarkdownRef.current = '';
-    visibleSourceOffsetRef.current = 0;
-    lastPaceTickTimeRef.current = 0;
 }
 
 function clearCachedPusherDraft(runtime: PusherDraftPaceRefs & Pick<PusherDraftPacingRuntime, 'completedReportActionIDsRef' | 'currentDraftRef' | 'reportID' | 'setDraft'>) {
@@ -148,7 +114,7 @@ function clearCachedPusherDraft(runtime: PusherDraftPaceRefs & Pick<PusherDraftP
 
     // Clearing the display must not let delayed Pusher events restart a completed reply.
     // Unfinished drafts cleared on reconnect can still resume.
-    if (currentDraftRef.current?.status === CONCIERGE_DRAFT_STATUS.COMPLETED && !currentDraftRef.current.pusherPendingCompletionEvent) {
+    if (currentDraftRef.current?.status === CONCIERGE_DRAFT_STATUS.COMPLETED) {
         completedReportActionIDsRef.current.add(currentDraftRef.current.reportAction.reportActionID);
     }
 
@@ -159,16 +125,7 @@ function clearCachedPusherDraft(runtime: PusherDraftPaceRefs & Pick<PusherDraftP
 }
 
 function cacheDraftWithPusherPaceState(runtime: PusherDraftPacingRuntime, nextDraft: ConciergeDraft | null): ConciergeDraft | null {
-    const {
-        completedPusherDraftEventRef,
-        currentDraftRef,
-        latestPusherDraftEventRef,
-        queuedPusherDraftEventsRef,
-        reportID,
-        terminalPusherDraftEventRef,
-        visibleSourceMarkdownRef,
-        visibleSourceOffsetRef,
-    } = runtime;
+    const {currentDraftRef, latestPusherDraftEventRef, reportID, terminalPusherDraftEventRef} = runtime;
 
     if (!nextDraft) {
         currentDraftRef.current = null;
@@ -177,34 +134,14 @@ function cacheDraftWithPusherPaceState(runtime: PusherDraftPacingRuntime, nextDr
     }
 
     const latestPusherDraftEvent = latestPusherDraftEventRef.current;
-    const queuedPusherDraftEvents = queuedPusherDraftEventsRef.current;
-    const completedPusherDraftEvent = completedPusherDraftEventRef.current;
     let nextDraftWithPusherPaceState = nextDraft;
-    if (latestPusherDraftEvent?.bodyMarkdown) {
+    if (latestPusherDraftEvent?.finalRenderedHTML && nextDraft.status !== CONCIERGE_DRAFT_STATUS.COMPLETED) {
         nextDraftWithPusherPaceState = {
             ...nextDraft,
-            pusherTargetBodyMarkdown: latestPusherDraftEvent.bodyMarkdown,
-            pusherTargetFinalRenderedHTML: undefined,
-            isPusherTargetDraftUpdate: undefined,
-            pusherTargetSequence: latestPusherDraftEvent.sequence,
-            pusherQueuedTargetEvents: queuedPusherDraftEvents.length > 0 ? [...queuedPusherDraftEvents] : undefined,
-            pusherPendingCompletionEvent: nextDraft.status === CONCIERGE_DRAFT_STATUS.COMPLETED ? undefined : (completedPusherDraftEvent ?? undefined),
-            pusherTerminalEvent: terminalPusherDraftEventRef.current ?? undefined,
-            pusherVisibleSourceMarkdown: visibleSourceMarkdownRef.current,
-            pusherVisibleSourceOffset: visibleSourceOffsetRef.current,
-        };
-    } else if (latestPusherDraftEvent?.finalRenderedHTML && nextDraft.status !== CONCIERGE_DRAFT_STATUS.COMPLETED) {
-        nextDraftWithPusherPaceState = {
-            ...nextDraft,
-            pusherTargetBodyMarkdown: undefined,
             pusherTargetFinalRenderedHTML: latestPusherDraftEvent.finalRenderedHTML,
             isPusherTargetDraftUpdate: !!latestPusherDraftEvent.bodyHTML,
             pusherTargetSequence: latestPusherDraftEvent.sequence,
-            pusherQueuedTargetEvents: undefined,
-            pusherPendingCompletionEvent: undefined,
             pusherTerminalEvent: terminalPusherDraftEventRef.current ?? undefined,
-            pusherVisibleSourceMarkdown: undefined,
-            pusherVisibleSourceOffset: undefined,
         };
     } else if (terminalPusherDraftEventRef.current) {
         nextDraftWithPusherPaceState = {
@@ -218,26 +155,8 @@ function cacheDraftWithPusherPaceState(runtime: PusherDraftPacingRuntime, nextDr
     return nextDraftWithPusherPaceState;
 }
 
-function cacheCurrentDraftWithPusherPaceState(runtime: PusherDraftPacingRuntime) {
-    const {setDraft} = runtime;
-
-    setDraft((currentDraft) => cacheDraftWithPusherPaceState(runtime, currentDraft));
-}
-
-function publishVisibleEvent(
-    runtime: PusherDraftPacingRuntime,
-    event: ConciergeDraftEvent,
-    visibleMarkdown?: ReturnType<typeof getNextVisibleConciergeDraftMarkdown>,
-    status?: ConciergeDraftEvent['status'],
-    finalRenderedHTML?: string,
-) {
-    const {personalDetailsListRef, isGroupPolicyReport, reportID, setDraft, visibleBodyMarkdownRef, visibleSequenceRef, visibleSourceMarkdownRef, visibleSourceOffsetRef} = runtime;
-
-    if (visibleMarkdown) {
-        visibleBodyMarkdownRef.current = visibleMarkdown.bodyMarkdown;
-        visibleSourceMarkdownRef.current = visibleMarkdown.sourceMarkdown;
-        visibleSourceOffsetRef.current = visibleMarkdown.sourceOffset;
-    }
+function publishVisibleEvent(runtime: PusherDraftPacingRuntime, event: ConciergeDraftEvent, status?: ConciergeDraftEvent['status'], finalRenderedHTML?: string) {
+    const {personalDetailsListRef, reportID, setDraft, visibleSequenceRef} = runtime;
 
     // Local optimistic reveals also advance the draft sequence. Reconciliation must
     // publish a newer event even when the Pusher pacer has not emitted those stages.
@@ -245,140 +164,14 @@ function publishVisibleEvent(
     const visibleStatus = status ?? event.status;
     const visibleEvent = {
         ...event,
-        bodyMarkdown: visibleMarkdown?.bodyMarkdown,
         ...(finalRenderedHTML !== undefined ? {finalRenderedHTML} : {}),
         sequence: visibleSequenceRef.current,
         status: visibleStatus,
     };
     setDraft((currentDraft) => {
-        const next = applyConciergeDraftEvent(currentDraft, visibleEvent, reportID, isGroupPolicyReport, personalDetailsListRef.current);
+        const next = applyConciergeDraftEvent(currentDraft, visibleEvent, reportID, personalDetailsListRef.current);
         return cacheDraftWithPusherPaceState(runtime, next);
     });
-}
-
-function getNextLastPaceTickTime(now: number, paceStartTime: number, elapsedIntervals: number, revealedUnits: number, shouldPreserveElapsedDebt: boolean): number {
-    if (!shouldPreserveElapsedDebt || elapsedIntervals === 0 || revealedUnits === 0) {
-        return now;
-    }
-
-    return Math.min(now, paceStartTime + revealedUnits * PUSHER_DRAFT_PACE_INTERVAL_MS);
-}
-
-function tickPacing(runtime: PusherDraftPacingRuntime) {
-    const {
-        completedPusherDraftEventRef,
-        lastPaceTickTimeRef,
-        latestPusherDraftEventRef,
-        queuedPusherDraftEventsRef,
-        visibleBodyMarkdownRef,
-        visibleSourceMarkdownRef,
-        visibleSourceOffsetRef,
-    } = runtime;
-    const latestEvent = latestPusherDraftEventRef.current;
-    const targetBodyMarkdown = latestEvent?.bodyMarkdown ?? '';
-
-    if (!latestEvent || !targetBodyMarkdown) {
-        stopPusherDraftPace(runtime);
-        return;
-    }
-
-    const completedEvent = completedPusherDraftEventRef.current;
-    const hasQueuedTarget = queuedPusherDraftEventsRef.current.length > 0;
-    const now = Date.now();
-    const elapsed = lastPaceTickTimeRef.current ? Math.max(0, now - lastPaceTickTimeRef.current) : PUSHER_DRAFT_PACE_INTERVAL_MS;
-    const elapsedIntervals = Math.floor(elapsed / PUSHER_DRAFT_PACE_INTERVAL_MS);
-    const unitsToReveal = Math.max(1, elapsedIntervals);
-    const paceStartTime = lastPaceTickTimeRef.current || now - elapsedIntervals * PUSHER_DRAFT_PACE_INTERVAL_MS;
-    let revealedUnits = 0;
-    let nextVisibleMarkdown = {
-        bodyMarkdown: visibleBodyMarkdownRef.current,
-        sourceMarkdown: visibleSourceMarkdownRef.current,
-        sourceOffset: visibleSourceOffsetRef.current,
-    };
-
-    while (revealedUnits < unitsToReveal && nextVisibleMarkdown.sourceOffset < targetBodyMarkdown.length) {
-        const advancedVisibleMarkdown = getNextVisibleConciergeDraftMarkdown(
-            nextVisibleMarkdown.bodyMarkdown,
-            targetBodyMarkdown,
-            nextVisibleMarkdown.sourceOffset,
-            nextVisibleMarkdown.sourceMarkdown,
-        );
-
-        if (advancedVisibleMarkdown.sourceOffset <= nextVisibleMarkdown.sourceOffset) {
-            nextVisibleMarkdown = advancedVisibleMarkdown;
-            break;
-        }
-
-        nextVisibleMarkdown = advancedVisibleMarkdown;
-        revealedUnits += 1;
-    }
-
-    if (nextVisibleMarkdown.bodyMarkdown !== visibleBodyMarkdownRef.current || nextVisibleMarkdown.sourceOffset !== visibleSourceOffsetRef.current) {
-        const isTargetFullyVisible = nextVisibleMarkdown.sourceOffset >= targetBodyMarkdown.length;
-        const shouldPreserveElapsedDebt = (isTargetFullyVisible && hasQueuedTarget) || (!isTargetFullyVisible && revealedUnits >= elapsedIntervals);
-
-        // Only consume time for the units we actually revealed; keep the rest for the next target.
-        lastPaceTickTimeRef.current = getNextLastPaceTickTime(now, paceStartTime, elapsedIntervals, revealedUnits, shouldPreserveElapsedDebt);
-        if (completedEvent?.finalRenderedHTML && !completedEvent.bodyMarkdown && completedEvent.status !== CONCIERGE_DRAFT_STATUS.COMPLETED && !hasQueuedTarget && isTargetFullyVisible) {
-            completedPusherDraftEventRef.current = null;
-            publishVisibleEvent(runtime, latestEvent, nextVisibleMarkdown, CONCIERGE_DRAFT_STATUS.UPDATED);
-            startFinalRenderedHTMLReveal(runtime, completedEvent);
-            return;
-        }
-
-        const status = completedEvent && !hasQueuedTarget && isTargetFullyVisible ? CONCIERGE_DRAFT_STATUS.COMPLETED : CONCIERGE_DRAFT_STATUS.UPDATED;
-        publishVisibleEvent(runtime, status === CONCIERGE_DRAFT_STATUS.COMPLETED && completedEvent ? completedEvent : latestEvent, nextVisibleMarkdown, status);
-
-        if (status === CONCIERGE_DRAFT_STATUS.COMPLETED) {
-            completedPusherDraftEventRef.current = null;
-            stopPusherDraftPace(runtime);
-        }
-
-        if (isTargetFullyVisible && hasQueuedTarget && revealedUnits < unitsToReveal && promoteQueuedPusherDraftTarget(runtime)) {
-            tickPacing(runtime);
-        }
-        return;
-    }
-
-    if (promoteQueuedPusherDraftTarget(runtime)) {
-        if (elapsedIntervals > 0) {
-            tickPacing(runtime);
-            return;
-        }
-
-        lastPaceTickTimeRef.current = now;
-        startPusherDraftPace(runtime);
-        return;
-    }
-
-    lastPaceTickTimeRef.current = now;
-
-    if (completedEvent) {
-        completedPusherDraftEventRef.current = null;
-        if (completedEvent.finalRenderedHTML && !completedEvent.bodyMarkdown && completedEvent.status !== CONCIERGE_DRAFT_STATUS.COMPLETED) {
-            startFinalRenderedHTMLReveal(runtime, completedEvent);
-            return;
-        }
-        publishVisibleEvent(
-            runtime,
-            completedEvent,
-            {bodyMarkdown: targetBodyMarkdown, sourceMarkdown: targetBodyMarkdown, sourceOffset: targetBodyMarkdown.length},
-            CONCIERGE_DRAFT_STATUS.COMPLETED,
-        );
-    }
-
-    stopPusherDraftPace(runtime);
-}
-
-function startPusherDraftPace(runtime: PusherDraftPacingRuntime) {
-    const {lastPaceTickTimeRef, pusherPaceIntervalRef} = runtime;
-
-    if (pusherPaceIntervalRef.current) {
-        return;
-    }
-
-    lastPaceTickTimeRef.current = Date.now();
-    pusherPaceIntervalRef.current = setInterval(() => tickPacing(runtime), PUSHER_DRAFT_PACE_INTERVAL_MS);
 }
 
 function getRevealStageForCurrentDraft(runtime: PusherDraftPacingRuntime, event: ConciergeDraftEvent, tokens: RevealStages): number {
@@ -404,7 +197,7 @@ function getDraftEventToReveal(event: ConciergeDraftEvent): ConciergeDraftEvent 
         return event;
     }
 
-    return {...event, bodyMarkdown: undefined, finalRenderedHTML: event.bodyHTML};
+    return {...event, finalRenderedHTML: event.bodyHTML};
 }
 
 /** A draft update ends its reveal still updating, because the reply is complete only once the server says so. */
@@ -432,7 +225,7 @@ function tickFinalRenderedHTMLReveal(runtime: PusherDraftPacingRuntime) {
     const shouldComplete = progress >= 1 || elapsed >= TRICKLE_HARD_CAP_MS;
 
     if (shouldComplete) {
-        publishVisibleEvent(runtime, event, undefined, getFinalRenderedHTMLRevealEndStatus(event), finalRenderedHTML);
+        publishVisibleEvent(runtime, event, getFinalRenderedHTMLRevealEndStatus(event), finalRenderedHTML);
         stopFinalRenderedHTMLReveal(runtime);
         return;
     }
@@ -442,22 +235,17 @@ function tickFinalRenderedHTMLReveal(runtime: PusherDraftPacingRuntime) {
     }
 
     finalRenderedHTMLRevealLastStageRef.current = stage;
-    publishVisibleEvent(runtime, event, undefined, CONCIERGE_DRAFT_STATUS.UPDATED, tokens.at(stage) ?? '');
+    publishVisibleEvent(runtime, event, CONCIERGE_DRAFT_STATUS.UPDATED, tokens.at(stage) ?? '');
 }
 
 function startFinalRenderedHTMLReveal(runtime: PusherDraftPacingRuntime, event: ConciergeDraftEvent, remainingDurationMS?: number) {
     const {
-        completedPusherDraftEventRef,
         finalRenderedHTMLRevealDurationRef,
         finalRenderedHTMLRevealIntervalRef,
         finalRenderedHTMLRevealLastStageRef,
         finalRenderedHTMLRevealStartedAtRef,
         finalRenderedHTMLRevealTokensRef,
         latestPusherDraftEventRef,
-        queuedPusherDraftEventsRef,
-        visibleBodyMarkdownRef,
-        visibleSourceMarkdownRef,
-        visibleSourceOffsetRef,
     } = runtime;
     const finalRenderedHTML = event.finalRenderedHTML ?? '';
     if (!finalRenderedHTML) {
@@ -467,13 +255,7 @@ function startFinalRenderedHTMLReveal(runtime: PusherDraftPacingRuntime, event: 
     // Followups include hidden pregenerated answers. Reveal only the visible answer body,
     // then publish the complete original HTML so buttons never expose partial responses.
     const tokens = tokenizeForReveal(stripFollowupListFromHtml(finalRenderedHTML) ?? '');
-    stopPusherDraftPace(runtime);
     stopFinalRenderedHTMLReveal(runtime);
-    completedPusherDraftEventRef.current = null;
-    queuedPusherDraftEventsRef.current = [];
-    visibleBodyMarkdownRef.current = '';
-    visibleSourceMarkdownRef.current = '';
-    visibleSourceOffsetRef.current = 0;
     latestPusherDraftEventRef.current = event;
 
     const currentStage = getRevealStageForCurrentDraft(runtime, event, tokens);
@@ -484,7 +266,7 @@ function startFinalRenderedHTMLReveal(runtime: PusherDraftPacingRuntime, event: 
         finalRenderedHTMLRevealTokensRef.current = EMPTY_REVEAL_STAGES;
         finalRenderedHTMLRevealStartedAtRef.current = 0;
         finalRenderedHTMLRevealLastStageRef.current = 0;
-        publishVisibleEvent(runtime, event, undefined, getFinalRenderedHTMLRevealEndStatus(event), finalRenderedHTML);
+        publishVisibleEvent(runtime, event, getFinalRenderedHTMLRevealEndStatus(event), finalRenderedHTML);
         return;
     }
 
@@ -499,13 +281,7 @@ function startFinalRenderedHTMLReveal(runtime: PusherDraftPacingRuntime, event: 
     finalRenderedHTMLRevealTokensRef.current = tokens;
     finalRenderedHTMLRevealStartedAtRef.current = Date.now() - elapsedOffset;
     finalRenderedHTMLRevealLastStageRef.current = initialStage;
-    publishVisibleEvent(
-        runtime,
-        event,
-        undefined,
-        event.status === CONCIERGE_DRAFT_STATUS.STARTED ? CONCIERGE_DRAFT_STATUS.STARTED : CONCIERGE_DRAFT_STATUS.UPDATED,
-        tokens.at(initialStage) ?? '',
-    );
+    publishVisibleEvent(runtime, event, event.status === CONCIERGE_DRAFT_STATUS.STARTED ? CONCIERGE_DRAFT_STATUS.STARTED : CONCIERGE_DRAFT_STATUS.UPDATED, tokens.at(initialStage) ?? '');
 
     if (finalRenderedHTMLRevealIntervalRef.current) {
         return;
@@ -514,12 +290,8 @@ function startFinalRenderedHTMLReveal(runtime: PusherDraftPacingRuntime, event: 
     finalRenderedHTMLRevealIntervalRef.current = setInterval(() => tickFinalRenderedHTMLReveal(runtime), TICK_INTERVAL_MS);
 }
 
-function getNewestPusherDraftTarget(runtime: PusherDraftPacingRuntime): ConciergeDraftEvent | null {
-    return runtime.queuedPusherDraftEventsRef.current.at(-1) ?? runtime.latestPusherDraftEventRef.current;
-}
-
 function getNewestPusherDraftLifecycleEvent(runtime: PusherDraftPacingRuntime): ConciergeDraftEvent | null {
-    const target = getNewestPusherDraftTarget(runtime);
+    const target = runtime.latestPusherDraftEventRef.current;
     const terminalEvent = runtime.terminalPusherDraftEventRef.current;
 
     if (!target) {
@@ -534,131 +306,7 @@ function getNewestPusherDraftLifecycleEvent(runtime: PusherDraftPacingRuntime): 
 }
 
 function isContentFreeTerminalEvent(event: ConciergeDraftEvent | null): boolean {
-    return event?.status === CONCIERGE_DRAFT_STATUS.COMPLETED && !event.bodyMarkdown && !event.finalRenderedHTML;
-}
-
-function revealFullPusherDraftTarget(runtime: PusherDraftPacingRuntime) {
-    const {completedPusherDraftEventRef, lastPaceTickTimeRef, latestPusherDraftEventRef, queuedPusherDraftEventsRef} = runtime;
-    const newestTarget = getNewestPusherDraftTarget(runtime);
-    const completedEvent = completedPusherDraftEventRef.current;
-
-    lastPaceTickTimeRef.current = Date.now();
-    stopPusherDraftPace(runtime);
-
-    if (!newestTarget?.bodyMarkdown) {
-        if (completedEvent) {
-            completedPusherDraftEventRef.current = null;
-            if (completedEvent.finalRenderedHTML && !completedEvent.bodyMarkdown && completedEvent.status !== CONCIERGE_DRAFT_STATUS.COMPLETED) {
-                startFinalRenderedHTMLReveal(runtime, completedEvent);
-                return;
-            }
-            publishVisibleEvent(runtime, completedEvent, undefined, CONCIERGE_DRAFT_STATUS.COMPLETED);
-        }
-        return;
-    }
-
-    const targetBodyMarkdown = newestTarget.bodyMarkdown;
-    latestPusherDraftEventRef.current = newestTarget;
-    queuedPusherDraftEventsRef.current = [];
-
-    if (completedEvent?.finalRenderedHTML && !completedEvent.bodyMarkdown && completedEvent.status !== CONCIERGE_DRAFT_STATUS.COMPLETED) {
-        completedPusherDraftEventRef.current = null;
-        publishVisibleEvent(
-            runtime,
-            newestTarget,
-            {bodyMarkdown: targetBodyMarkdown, sourceMarkdown: targetBodyMarkdown, sourceOffset: targetBodyMarkdown.length},
-            CONCIERGE_DRAFT_STATUS.UPDATED,
-        );
-        startFinalRenderedHTMLReveal(runtime, completedEvent);
-        return;
-    }
-
-    publishVisibleEvent(
-        runtime,
-        completedEvent ?? newestTarget,
-        {bodyMarkdown: targetBodyMarkdown, sourceMarkdown: targetBodyMarkdown, sourceOffset: targetBodyMarkdown.length},
-        completedEvent ? CONCIERGE_DRAFT_STATUS.COMPLETED : CONCIERGE_DRAFT_STATUS.UPDATED,
-    );
-
-    if (completedEvent) {
-        completedPusherDraftEventRef.current = null;
-    }
-}
-
-function queuePusherDraftTargets(runtime: PusherDraftPacingRuntime, events: ConciergeDraftEvent[]) {
-    const {queuedPusherDraftEventsRef} = runtime;
-    let newestTarget = getNewestPusherDraftTarget(runtime);
-    const eventsToQueue: ConciergeDraftEvent[] = [];
-
-    for (const event of events) {
-        if (!event.bodyMarkdown || (newestTarget?.streamSessionID === event.streamSessionID && event.sequence <= newestTarget.sequence)) {
-            continue;
-        }
-
-        eventsToQueue.push(event);
-        newestTarget = event;
-    }
-
-    if (eventsToQueue.length === 0) {
-        return;
-    }
-
-    queuedPusherDraftEventsRef.current = [...queuedPusherDraftEventsRef.current, ...eventsToQueue];
-}
-
-function setOrQueuePusherDraftTarget(runtime: PusherDraftPacingRuntime, event: ConciergeDraftEvent): boolean {
-    const {
-        completedPusherDraftEventRef,
-        currentDraftRef,
-        latestPusherDraftEventRef,
-        queuedPusherDraftEventsRef,
-        terminalPusherDraftEventRef,
-        visibleBodyMarkdownRef,
-        visibleSourceMarkdownRef,
-        visibleSourceOffsetRef,
-    } = runtime;
-    const currentTarget = latestPusherDraftEventRef.current;
-    const isCurrentTargetFullyVisible = !!currentTarget?.bodyMarkdown && visibleSourceOffsetRef.current >= currentTarget.bodyMarkdown.length;
-    const shouldQueue =
-        !!currentTarget?.bodyMarkdown &&
-        currentTarget.streamSessionID === event.streamSessionID &&
-        event.sequence > currentTarget.sequence &&
-        (!isCurrentTargetFullyVisible || queuedPusherDraftEventsRef.current.length > 0);
-
-    if (shouldQueue) {
-        queuePusherDraftTargets(runtime, [event]);
-        return true;
-    }
-
-    const latestEvent = getNewestPusherDraftTarget(runtime);
-    const activeStreamSessionID = latestEvent?.streamSessionID ?? currentDraftRef.current?.streamSessionID;
-    if (activeStreamSessionID && activeStreamSessionID !== event.streamSessionID) {
-        stopPusherDraftPace(runtime);
-        stopFinalRenderedHTMLReveal(runtime);
-        completedPusherDraftEventRef.current = null;
-        queuedPusherDraftEventsRef.current = [];
-        terminalPusherDraftEventRef.current = null;
-        visibleBodyMarkdownRef.current = '';
-        visibleSourceMarkdownRef.current = '';
-        visibleSourceOffsetRef.current = 0;
-    }
-
-    stopFinalRenderedHTMLReveal(runtime);
-    latestPusherDraftEventRef.current = event;
-    queuedPusherDraftEventsRef.current = [];
-    return false;
-}
-
-function promoteQueuedPusherDraftTarget(runtime: PusherDraftPacingRuntime): boolean {
-    const {latestPusherDraftEventRef, queuedPusherDraftEventsRef} = runtime;
-    const [queuedPusherDraftEvent, ...remainingQueuedPusherDraftEvents] = queuedPusherDraftEventsRef.current;
-    if (!queuedPusherDraftEvent?.bodyMarkdown) {
-        return false;
-    }
-
-    latestPusherDraftEventRef.current = queuedPusherDraftEvent;
-    queuedPusherDraftEventsRef.current = remainingQueuedPusherDraftEvents;
-    return true;
+    return event?.status === CONCIERGE_DRAFT_STATUS.COMPLETED && !event.finalRenderedHTML;
 }
 
 function isDraftInterruption(event: ConciergeDraftEvent): boolean {
@@ -692,13 +340,6 @@ function isStalePusherDraftEvent(runtime: PusherDraftPacingRuntime, event: Conci
     return isStalePusherDraftEventAgainstTarget(runtime, event, getNewestPusherDraftLifecycleEvent(runtime));
 }
 
-function rememberContentFreeCompletedEvent(runtime: PusherDraftPacingRuntime, event: ConciergeDraftEvent) {
-    const {completedPusherDraftEventRef, terminalPusherDraftEventRef} = runtime;
-
-    terminalPusherDraftEventRef.current = event;
-    completedPusherDraftEventRef.current = null;
-}
-
 function retireInterruptedPusherDraft(runtime: PusherDraftPacingRuntime, event: ConciergeDraftEvent, latestEvent: ConciergeDraftEvent | null): boolean {
     if (event.reportID !== runtime.reportID) {
         return false;
@@ -723,12 +364,12 @@ function retireInterruptedPusherDraft(runtime: PusherDraftPacingRuntime, event: 
     }
 
     resetPusherDraftPace(runtime);
-    publishVisibleEvent(runtime, event, undefined, event.status);
+    publishVisibleEvent(runtime, event, event.status);
     return true;
 }
 
 function handlePusherDraftEvent(runtime: PusherDraftPacingRuntime, event: ConciergeDraftEvent) {
-    const {completedPusherDraftEventRef, latestPusherDraftEventRef, terminalPusherDraftEventRef, visibleBodyMarkdownRef, visibleSourceMarkdownRef, visibleSourceOffsetRef} = runtime;
+    const {terminalPusherDraftEventRef} = runtime;
 
     if (isDraftInterruption(event)) {
         retireInterruptedPusherDraft(runtime, event, getNewestPusherDraftLifecycleEvent(runtime));
@@ -739,72 +380,18 @@ function handlePusherDraftEvent(runtime: PusherDraftPacingRuntime, event: Concie
         return;
     }
 
-    if (event.status === CONCIERGE_DRAFT_STATUS.COMPLETED) {
-        let didQueueTarget = false;
-        if (event.bodyMarkdown) {
-            didQueueTarget = setOrQueuePusherDraftTarget(runtime, {
-                ...event,
-                finalRenderedHTML: undefined,
-                status: CONCIERGE_DRAFT_STATUS.UPDATED,
-            });
-        }
-        const hasBodyTarget = !!latestPusherDraftEventRef.current?.bodyMarkdown || didQueueTarget;
-        if (!event.bodyMarkdown && event.finalRenderedHTML && !hasBodyTarget) {
-            startFinalRenderedHTMLReveal(runtime, event);
-            return;
-        }
-        completedPusherDraftEventRef.current = event;
-        if (!event.bodyMarkdown && !event.finalRenderedHTML) {
-            terminalPusherDraftEventRef.current = event;
-        }
-        if (hasBodyTarget) {
-            if (didQueueTarget) {
-                cacheCurrentDraftWithPusherPaceState(runtime);
-            }
-            startPusherDraftPace(runtime);
-            if (!didQueueTarget) {
-                tickPacing(runtime);
-            }
-        } else if (!event.finalRenderedHTML) {
-            rememberContentFreeCompletedEvent(runtime, event);
-        } else {
-            publishVisibleEvent(runtime, event, undefined, CONCIERGE_DRAFT_STATUS.COMPLETED);
-        }
-        return;
-    }
-
-    if (event.finalRenderedHTML && !event.bodyMarkdown) {
+    if (event.finalRenderedHTML) {
         startFinalRenderedHTMLReveal(runtime, event);
         return;
     }
 
-    const targetBodyMarkdown = event.bodyMarkdown ?? '';
-    if (!targetBodyMarkdown) {
-        return;
-    }
-
-    const didQueueTarget = setOrQueuePusherDraftTarget(runtime, event);
-    if (didQueueTarget) {
-        cacheCurrentDraftWithPusherPaceState(runtime);
-        startPusherDraftPace(runtime);
-        return;
-    }
-
-    const nextVisibleMarkdown = getNextVisibleConciergeDraftMarkdown(visibleBodyMarkdownRef.current, targetBodyMarkdown, visibleSourceOffsetRef.current, visibleSourceMarkdownRef.current);
-    if (nextVisibleMarkdown.bodyMarkdown !== visibleBodyMarkdownRef.current || nextVisibleMarkdown.sourceOffset !== visibleSourceOffsetRef.current) {
-        publishVisibleEvent(runtime, event, nextVisibleMarkdown, event.status);
-    }
-
-    if (nextVisibleMarkdown.sourceOffset < targetBodyMarkdown.length) {
-        startPusherDraftPace(runtime);
-    } else {
-        stopPusherDraftPace(runtime);
+    if (event.status === CONCIERGE_DRAFT_STATUS.COMPLETED) {
+        terminalPusherDraftEventRef.current = event;
     }
 }
 
 function handlePusherDraftEvents(runtime: PusherDraftPacingRuntime, eventData: ConciergeDraftEventsEvent) {
-    const {completedPusherDraftEventRef, latestPusherDraftEventRef, queuedPusherDraftEventsRef, terminalPusherDraftEventRef, visibleSourceOffsetRef} = runtime;
-    const targetEvents: ConciergeDraftEvent[] = [];
+    const {terminalPusherDraftEventRef} = runtime;
     let latestAcceptedEvent: ConciergeDraftEvent | null = null;
     let completedEvent: ConciergeDraftEvent | null = null;
     let finalRenderedHTMLEvent: ConciergeDraftEvent | null = null;
@@ -822,133 +409,45 @@ function handlePusherDraftEvents(runtime: PusherDraftPacingRuntime, eventData: C
             continue;
         }
 
-        if (event.status === CONCIERGE_DRAFT_STATUS.COMPLETED) {
-            if (event.bodyMarkdown) {
-                const completedTargetEvent = {
-                    ...event,
-                    finalRenderedHTML: undefined,
-                    status: CONCIERGE_DRAFT_STATUS.UPDATED,
-                };
-                targetEvents.push(completedTargetEvent);
-            } else if (event.finalRenderedHTML) {
-                finalRenderedHTMLEvent = event;
-            }
-            latestAcceptedEvent = event;
-            completedEvent = event;
-            continue;
-        }
-
-        if (event.finalRenderedHTML && !event.bodyMarkdown) {
+        if (event.finalRenderedHTML) {
             finalRenderedHTMLEvent = event;
+        }
+
+        if (event.status === CONCIERGE_DRAFT_STATUS.COMPLETED) {
+            completedEvent = event;
+        }
+
+        if (event.finalRenderedHTML || event.status === CONCIERGE_DRAFT_STATUS.COMPLETED) {
             latestAcceptedEvent = event;
-            continue;
         }
-
-        const targetBodyMarkdown = event.bodyMarkdown ?? '';
-        if (!targetBodyMarkdown) {
-            continue;
-        }
-
-        targetEvents.push(event);
-        latestAcceptedEvent = event;
     }
 
-    const [firstVisibleEvent, ...queuedTargetEvents] = targetEvents;
+    if (isContentFreeTerminalEvent(completedEvent)) {
+        terminalPusherDraftEventRef.current = completedEvent;
+    }
 
-    if (firstVisibleEvent?.bodyMarkdown) {
-        if (finalRenderedHTMLEvent) {
-            completedPusherDraftEventRef.current = finalRenderedHTMLEvent;
-        } else if (completedEvent) {
-            completedPusherDraftEventRef.current = completedEvent;
-        }
-
-        const previousVisibleSequence = runtime.visibleSequenceRef.current;
-        handlePusherDraftEvent(runtime, firstVisibleEvent);
-        const didRememberContentFreeCompletion = !!completedEvent && !completedEvent.bodyMarkdown && !completedEvent.finalRenderedHTML;
-        if (didRememberContentFreeCompletion) {
-            terminalPusherDraftEventRef.current = completedEvent;
-        }
-        queuePusherDraftTargets(runtime, queuedTargetEvents);
-
-        // publishVisibleEvent persists refs when it runs; otherwise persist the accepted target/queue state here.
-        if (didRememberContentFreeCompletion || queuedTargetEvents.length > 0 || runtime.visibleSequenceRef.current === previousVisibleSequence) {
-            cacheCurrentDraftWithPusherPaceState(runtime);
-        }
-    } else if (completedEvent) {
-        if (finalRenderedHTMLEvent) {
-            startFinalRenderedHTMLReveal(runtime, finalRenderedHTMLEvent);
-            if (isContentFreeTerminalEvent(completedEvent)) {
-                rememberContentFreeCompletedEvent(runtime, completedEvent);
-                cacheCurrentDraftWithPusherPaceState(runtime);
-            }
-            return;
-        }
-        if (isContentFreeTerminalEvent(completedEvent) && !latestPusherDraftEventRef.current?.bodyMarkdown) {
-            rememberContentFreeCompletedEvent(runtime, completedEvent);
-            return;
-        }
-        completedPusherDraftEventRef.current = completedEvent;
-    } else if (finalRenderedHTMLEvent) {
+    if (finalRenderedHTMLEvent) {
         startFinalRenderedHTMLReveal(runtime, finalRenderedHTMLEvent);
-        return;
-    }
-
-    if (
-        latestPusherDraftEventRef.current?.bodyMarkdown &&
-        (visibleSourceOffsetRef.current < latestPusherDraftEventRef.current.bodyMarkdown.length || queuedPusherDraftEventsRef.current.length > 0 || !!completedPusherDraftEventRef.current)
-    ) {
-        startPusherDraftPace(runtime);
-        return;
-    }
-
-    if (completedPusherDraftEventRef.current) {
-        if (completedPusherDraftEventRef.current.finalRenderedHTML && !completedPusherDraftEventRef.current.bodyMarkdown) {
-            const finalRenderedHTMLCompletionEvent = completedPusherDraftEventRef.current;
-            completedPusherDraftEventRef.current = null;
-            startFinalRenderedHTMLReveal(runtime, finalRenderedHTMLCompletionEvent);
-            return;
-        }
-        publishVisibleEvent(runtime, completedPusherDraftEventRef.current, undefined, CONCIERGE_DRAFT_STATUS.COMPLETED);
-        completedPusherDraftEventRef.current = null;
     }
 }
 
 function resumeCachedPusherDraftPace(runtime: PusherDraftPacingRuntime) {
-    const {completedPusherDraftEventRef, latestPusherDraftEventRef, queuedPusherDraftEventsRef, visibleSourceOffsetRef} = runtime;
-    const latestEvent = latestPusherDraftEventRef.current;
-    if (!latestEvent?.bodyMarkdown) {
-        if (latestEvent?.finalRenderedHTML) {
-            startFinalRenderedHTMLReveal(runtime, latestEvent);
-        }
-        return;
+    const latestEvent = runtime.latestPusherDraftEventRef.current;
+    if (latestEvent?.finalRenderedHTML) {
+        startFinalRenderedHTMLReveal(runtime, latestEvent);
     }
-
-    const shouldResumePacing = visibleSourceOffsetRef.current < latestEvent.bodyMarkdown.length || queuedPusherDraftEventsRef.current.length > 0 || !!completedPusherDraftEventRef.current;
-    if (!shouldResumePacing) {
-        return;
-    }
-
-    startPusherDraftPace(runtime);
-    tickPacing(runtime);
 }
 
-function usePusherDraftPacing(reportID: string, isGroupPolicyReport: boolean) {
+function usePusherDraftPacing(reportID: string) {
     // Lazy-init from the module-level cache so a remount (ReportScreen
     // unmount/remount on chat-switch) restores the in-progress draft on the
     // first paint instead of flashing the synthetic bubble away.
     const [draft, setDraft] = useState<ConciergeDraft | null>(() => getCachedDraft(reportID));
     const currentDraftRef = useRef<ConciergeDraft | null>(draft);
     const completedReportActionIDsRef = useRef(new Set<string>());
-    const visibleBodyMarkdownRef = useRef(draft?.bodyMarkdown ?? '');
-    const visibleSourceMarkdownRef = useRef(draft?.pusherVisibleSourceMarkdown ?? draft?.bodyMarkdown ?? '');
-    const visibleSourceOffsetRef = useRef(draft?.pusherVisibleSourceOffset ?? draft?.bodyMarkdown?.length ?? 0);
     const visibleSequenceRef = useRef(draft?.sequence ?? 0);
     const latestPusherDraftEventRef = useRef<ConciergeDraftEvent | null>(buildPusherDraftEventFromCachedDraft(reportID, draft));
-    const queuedPusherDraftEventsRef = useRef<ConciergeDraftEvent[]>(draft?.pusherQueuedTargetEvents ?? []);
-    const completedPusherDraftEventRef = useRef<ConciergeDraftEvent | null>(draft?.pusherPendingCompletionEvent ?? null);
-    const terminalPusherDraftEventRef = useRef<ConciergeDraftEvent | null>(draft?.pusherTerminalEvent ?? draft?.pusherPendingCompletionEvent ?? null);
-    const lastPaceTickTimeRef = useRef(0);
-    const pusherPaceIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+    const terminalPusherDraftEventRef = useRef<ConciergeDraftEvent | null>(draft?.pusherTerminalEvent ?? null);
     const finalRenderedHTMLRevealDurationRef = useRef(0);
     const finalRenderedHTMLRevealIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const finalRenderedHTMLRevealTokensRef = useRef<RevealStages>(EMPTY_REVEAL_STAGES);
@@ -966,45 +465,31 @@ function usePusherDraftPacing(reportID: string, isGroupPolicyReport: boolean) {
     const clearDraft = () => {
         clearCachedPusherDraft({
             completedReportActionIDsRef,
-            completedPusherDraftEventRef,
             currentDraftRef,
             finalRenderedHTMLRevealDurationRef,
             finalRenderedHTMLRevealIntervalRef,
             finalRenderedHTMLRevealLastStageRef,
             finalRenderedHTMLRevealStartedAtRef,
             finalRenderedHTMLRevealTokensRef,
-            lastPaceTickTimeRef,
             latestPusherDraftEventRef,
-            pusherPaceIntervalRef,
-            queuedPusherDraftEventsRef,
             terminalPusherDraftEventRef,
             reportID,
             setDraft,
-            visibleBodyMarkdownRef,
-            visibleSourceMarkdownRef,
-            visibleSourceOffsetRef,
         });
     };
 
     const dispatchLocalDraftEvent = (event: ConciergeDraftEvent) => {
         resetPusherDraftPace({
-            completedPusherDraftEventRef,
             finalRenderedHTMLRevealDurationRef,
             finalRenderedHTMLRevealIntervalRef,
             finalRenderedHTMLRevealLastStageRef,
             finalRenderedHTMLRevealStartedAtRef,
             finalRenderedHTMLRevealTokensRef,
-            lastPaceTickTimeRef,
             latestPusherDraftEventRef,
-            pusherPaceIntervalRef,
-            queuedPusherDraftEventsRef,
             terminalPusherDraftEventRef,
-            visibleBodyMarkdownRef,
-            visibleSourceMarkdownRef,
-            visibleSourceOffsetRef,
         });
         setDraft((currentDraft) => {
-            const next = applyConciergeDraftEvent(currentDraft, event, reportID, isGroupPolicyReport, personalDetailsListRef.current);
+            const next = applyConciergeDraftEvent(currentDraft, event, reportID, personalDetailsListRef.current);
             currentDraftRef.current = next;
             setCachedDraft(reportID, next);
             return next;
@@ -1021,7 +506,7 @@ function usePusherDraftPacing(reportID: string, isGroupPolicyReport: boolean) {
 
         // A completed reply belongs to the persisted action. Followup selection or other
         // later edits must not turn it back into a streaming draft.
-        if (currentDraft.status === CONCIERGE_DRAFT_STATUS.COMPLETED && !currentDraft.pusherPendingCompletionEvent) {
+        if (currentDraft.status === CONCIERGE_DRAFT_STATUS.COMPLETED) {
             clearDraft();
             return;
         }
@@ -1043,24 +528,16 @@ function usePusherDraftPacing(reportID: string, isGroupPolicyReport: boolean) {
             {
                 personalDetailsListRef,
                 completedReportActionIDsRef,
-                completedPusherDraftEventRef,
                 currentDraftRef,
                 finalRenderedHTMLRevealDurationRef,
                 finalRenderedHTMLRevealIntervalRef,
                 finalRenderedHTMLRevealLastStageRef,
                 finalRenderedHTMLRevealStartedAtRef,
                 finalRenderedHTMLRevealTokensRef,
-                isGroupPolicyReport,
-                lastPaceTickTimeRef,
                 latestPusherDraftEventRef,
-                pusherPaceIntervalRef,
-                queuedPusherDraftEventsRef,
                 terminalPusherDraftEventRef,
                 reportID,
                 setDraft,
-                visibleBodyMarkdownRef,
-                visibleSourceMarkdownRef,
-                visibleSourceOffsetRef,
                 visibleSequenceRef,
             },
             {
@@ -1081,24 +558,16 @@ function usePusherDraftPacing(reportID: string, isGroupPolicyReport: boolean) {
         const runtime = {
             personalDetailsListRef,
             completedReportActionIDsRef,
-            completedPusherDraftEventRef,
             currentDraftRef,
             finalRenderedHTMLRevealDurationRef,
             finalRenderedHTMLRevealIntervalRef,
             finalRenderedHTMLRevealLastStageRef,
             finalRenderedHTMLRevealStartedAtRef,
             finalRenderedHTMLRevealTokensRef,
-            isGroupPolicyReport,
-            lastPaceTickTimeRef,
             latestPusherDraftEventRef,
-            pusherPaceIntervalRef,
-            queuedPusherDraftEventsRef,
             terminalPusherDraftEventRef,
             reportID,
             setDraft,
-            visibleBodyMarkdownRef,
-            visibleSourceMarkdownRef,
-            visibleSourceOffsetRef,
             visibleSequenceRef,
         };
         const channelName = getReportChannelName(reportID);
@@ -1131,39 +600,22 @@ function usePusherDraftPacing(reportID: string, isGroupPolicyReport: boolean) {
 
         resumeCachedPusherDraftPace(runtime);
         const unsubscribeVisibility = Visibility.onVisibilityChange(() => {
-            if (!Visibility.isVisible()) {
+            if (!Visibility.isVisible() || !finalRenderedHTMLRevealIntervalRef.current) {
                 return;
             }
 
-            if (completedPusherDraftEventRef.current) {
-                // Completion may arrive while the tab is hidden. Reveal the full target on visibility return
-                // so final HTML is not delayed by throttled timers.
-                revealFullPusherDraftTarget(runtime);
-                return;
-            }
-
-            if (finalRenderedHTMLRevealIntervalRef.current) {
-                tickFinalRenderedHTMLReveal(runtime);
-                return;
-            }
-
-            if (!pusherPaceIntervalRef.current) {
-                return;
-            }
-
-            tickPacing(runtime);
+            tickFinalRenderedHTMLReveal(runtime);
         });
 
         return () => {
             unsubscribeVisibility();
-            stopPusherDraftPace(runtime);
             stopFinalRenderedHTMLReveal(runtime);
             unregisterResubscribe();
             for (const subscription of subscriptions) {
                 subscription.unsubscribe();
             }
         };
-    }, [reportID, isGroupPolicyReport]);
+    }, [reportID]);
 
     return {clearDraft, dispatchLocalDraftEvent, draft, revealDraftFromReportAction};
 }

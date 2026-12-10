@@ -1,4 +1,4 @@
-import {applyConciergeDraftEvent, getCachedDraft, getNextVisibleConciergeDraftMarkdown, setCachedDraft, stripIncompleteMarkdown} from '@pages/inbox/conciergeDraftState';
+import {applyConciergeDraftEvent, getCachedDraft, setCachedDraft} from '@pages/inbox/conciergeDraftState';
 
 import CONST from '@src/CONST';
 import type {PersonalDetailsList} from '@src/types/onyx';
@@ -16,7 +16,7 @@ function createDraftEvent(overrides?: Partial<Parameters<typeof applyConciergeDr
         sequence: 1,
         status: 'started' as const,
         created: CREATED,
-        bodyMarkdown: 'Hello, **world**!',
+        finalRenderedHTML: '<comment>Hello, <strong>world</strong>!</comment>',
         ...overrides,
     };
 }
@@ -43,115 +43,47 @@ function getFirstMessageText(draft: ReturnType<typeof applyConciergeDraftEvent>)
 
 describe('conciergeDraftState', () => {
     it('should create a synthetic Concierge draft action from the first streamed snapshot', () => {
-        const draft = applyConciergeDraftEvent(null, createDraftEvent(), REPORT_ID, false);
+        // Given the first streamed HTML snapshot of a Concierge reply
+        // When it is applied with no draft on screen
+        const draft = applyConciergeDraftEvent(null, createDraftEvent(), REPORT_ID);
 
-        expect(draft?.bodyMarkdown).toBe('Hello, **world**!');
+        // Then a Concierge action shows that HTML
         expect(draft?.reportAction.reportActionID).toBe(REPORT_ACTION_ID);
         expect(draft?.reportAction.actorAccountID).toBe(CONST.ACCOUNT_ID.CONCIERGE);
         expect(draft?.reportAction.created).toBe(CREATED);
-        expect(getFirstMessageHTML(draft)).toContain('<strong>world</strong>');
+        expect(getFirstMessageHTML(draft)).toBe('<comment>Hello, <strong>world</strong>!</comment>');
         expect(getFirstMessageText(draft)).toBe('Hello, world!');
     });
 
     it('should update the same draft session when a newer sequence arrives', () => {
-        const initialDraft = applyConciergeDraftEvent(null, createDraftEvent(), REPORT_ID, false);
+        // Given a draft on screen
+        const initialDraft = applyConciergeDraftEvent(null, createDraftEvent(), REPORT_ID);
+
+        // When a newer snapshot of the same stream arrives
         const updatedDraft = applyConciergeDraftEvent(
             initialDraft,
             createDraftEvent({
                 sequence: 2,
                 status: 'updated',
-                bodyMarkdown: 'Hello, **streaming** world!',
+                finalRenderedHTML: '<comment>Hello, <strong>streaming</strong> world!</comment>',
             }),
             REPORT_ID,
-            false,
         );
 
+        // Then the draft shows the newer HTML
         expect(updatedDraft?.sequence).toBe(2);
-        expect(updatedDraft?.bodyMarkdown).toBe('Hello, **streaming** world!');
         expect(getFirstMessageHTML(updatedDraft)).toContain('<strong>streaming</strong>');
     });
 
-    it('should render streamed Common Markdown single-star emphasis as italic', () => {
-        const draft = applyConciergeDraftEvent(null, createDraftEvent({bodyMarkdown: 'Hello, *streaming* world!'}), REPORT_ID, false);
+    it('does not create a draft from an event without HTML', () => {
+        // Given a draft event that carries only Markdown
+        const event = createDraftEvent({finalRenderedHTML: undefined, bodyMarkdown: 'Hello, **world**!'});
 
-        expect(getFirstMessageHTML(draft)).toContain('<em>streaming</em>');
-        expect(getFirstMessageHTML(draft)).not.toContain('<strong>streaming</strong>');
-    });
+        // When it is applied with no draft on screen
+        const draft = applyConciergeDraftEvent(null, event, REPORT_ID);
 
-    it('keeps canonical entity Markdown while displaying only the prefix until final HTML arrives', () => {
-        // Given an entity split across streamed snapshots
-        const bodyMarkdown = '**Lunch** &copy client &lt;client team&gt; &#42;alpha&#42; &amp;lt;literal&amp;gt;';
-        const initialDraft = applyConciergeDraftEvent(null, createDraftEvent({bodyMarkdown: '**Lunch** &'}), REPORT_ID, false);
-        expect(getFirstMessageText(initialDraft)).toBe('Lunch ');
-
-        // When the complete source arrives, the draft must not display double-escaped entities
-        const updatedDraft = applyConciergeDraftEvent(initialDraft, createDraftEvent({sequence: 2, status: 'updated', bodyMarkdown}), REPORT_ID, false);
-        expect(updatedDraft?.bodyMarkdown).toBe(bodyMarkdown);
-        expect(updatedDraft?.sequence).toBe(2);
-        expect(updatedDraft?.streamSessionID).toBe(STREAM_SESSION_ID);
-        expect(updatedDraft?.reportAction.reportActionID).toBe(REPORT_ACTION_ID);
-        expect(getFirstMessageHTML(updatedDraft)).toContain('<strong>Lunch</strong>');
-        expect(getFirstMessageText(updatedDraft)).toBe('Lunch ');
-
-        // Then server-rendered HTML reveals the exact literal text in the same action
-        const finalRenderedHTML = '<comment><strong>Lunch</strong> &copy client &lt;client team&gt; &#42;alpha&#42; &amp;lt;literal&amp;gt;</comment>';
-        const completedDraft = applyConciergeDraftEvent(updatedDraft, createDraftEvent({sequence: 3, status: 'completed', bodyMarkdown, finalRenderedHTML}), REPORT_ID, false);
-        expect(completedDraft?.bodyMarkdown).toBe(bodyMarkdown);
-        expect(completedDraft?.status).toBe('completed');
-        expect(completedDraft?.reportAction.reportActionID).toBe(REPORT_ACTION_ID);
-        expect(getFirstMessageHTML(completedDraft)).toBe(finalRenderedHTML);
-        expect(getFirstMessageText(completedDraft)).toBe('Lunch © client <client team> *alpha* &lt;literal&gt;');
-    });
-
-    it('waits for final HTML when an entity starts the draft', () => {
-        // Given a draft whose first character could start an encoded literal
-        const initialDraft = applyConciergeDraftEvent(null, createDraftEvent({bodyMarkdown: '&'}), REPORT_ID, false);
-        expect(initialDraft).toBeNull();
-
-        // When the entity completes, there is still no prefix that the client can safely render
-        const bodyMarkdown = '&lt;client team&gt;';
-        const updatedDraft = applyConciergeDraftEvent(initialDraft, createDraftEvent({sequence: 2, status: 'updated', bodyMarkdown}), REPORT_ID, false);
-        expect(updatedDraft).toBeNull();
-
-        // Then final HTML creates the intended action without displaying entity syntax
-        const finalRenderedHTML = '<comment>&lt;client team&gt;</comment>';
-        const completedDraft = applyConciergeDraftEvent(updatedDraft, createDraftEvent({sequence: 3, status: 'completed', bodyMarkdown, finalRenderedHTML}), REPORT_ID, false);
-        expect(completedDraft?.reportAction.reportActionID).toBe(REPORT_ACTION_ID);
-        expect(getFirstMessageHTML(completedDraft)).toBe(finalRenderedHTML);
-        expect(getFirstMessageText(completedDraft)).toBe('<client team>');
-    });
-
-    it('resumes a draft when later text resolves a trailing ampersand', () => {
-        // Given a draft ending with a possible entity opener
-        const initial = applyConciergeDraftEvent(null, createDraftEvent({bodyMarkdown: 'Manufacturing &'}), REPORT_ID, false);
-        expect(getFirstMessageText(initial)).toBe('Manufacturing ');
-
-        // When later snapshots identify literal text and a query-string ampersand
-        const bodyMarkdown = 'Manufacturing & Wholesale, R&D; review it tomorrow: https://example.com/?one=1&two=2';
-        const updated = applyConciergeDraftEvent(initial, createDraftEvent({sequence: 2, status: 'updated', bodyMarkdown}), REPORT_ID, false);
-
-        // Then the whole draft is visible before the completed event
-        expect(getFirstMessageText(updated)).toBe(bodyMarkdown);
-        expect(updated?.status).toBe('updated');
-    });
-
-    it('continues past an ordinary ampersand before final HTML arrives', () => {
-        // Given an ordinary draft that contains an ampersand rather than an entity
-        const bodyMarkdown = 'Lunch & dinner';
-
-        // When rendering Markdown, the following space identifies the ampersand as literal text
-        const draft = applyConciergeDraftEvent(null, createDraftEvent({bodyMarkdown}), REPORT_ID, false);
-        expect(draft?.bodyMarkdown).toBe(bodyMarkdown);
-        expect(getFirstMessageText(draft)).toBe('Lunch & dinner');
-
-        // Then final HTML reveals the complete text without truncation
-        const completedDraft = applyConciergeDraftEvent(
-            draft,
-            createDraftEvent({sequence: 2, status: 'completed', bodyMarkdown, finalRenderedHTML: '<comment>Lunch &amp; dinner</comment>'}),
-            REPORT_ID,
-            false,
-        );
-        expect(getFirstMessageText(completedDraft)).toBe(bodyMarkdown);
+        // Then nothing is shown, because drafts render only from HTML
+        expect(draft).toBeNull();
     });
 
     it('should resolve user mentions in the draft text from the passed personal details', () => {
@@ -161,7 +93,7 @@ describe('conciergeDraftState', () => {
         const personalDetailsList: PersonalDetailsList = {[mentionedAccountID]: {accountID: mentionedAccountID, login: 'alice@example.com'}};
 
         // When the completed event is applied with that list
-        const draft = applyConciergeDraftEvent(null, createDraftEvent({status: 'completed', finalRenderedHTML}), REPORT_ID, false, personalDetailsList);
+        const draft = applyConciergeDraftEvent(null, createDraftEvent({status: 'completed', finalRenderedHTML}), REPORT_ID, personalDetailsList);
 
         // Then the text form of the message names the mentioned user instead of hiding it
         expect(getFirstMessageText(draft)).toBe('Ask @alice@example.com about it');
@@ -172,7 +104,7 @@ describe('conciergeDraftState', () => {
         const finalRenderedHTML = '<comment>Ask in <mention-report reportID="987654"></mention-report></comment>';
 
         // When the completed event is applied
-        const draft = applyConciergeDraftEvent(null, createDraftEvent({status: 'completed', bodyMarkdown: 'Ask in #admins', finalRenderedHTML}), REPORT_ID, false);
+        const draft = applyConciergeDraftEvent(null, createDraftEvent({status: 'completed', finalRenderedHTML}), REPORT_ID);
 
         // Then the HTML still holds the mention that the draft renders, and the unused text gets a placeholder instead of #Hidden
         expect(getFirstMessageHTML(draft)).toBe(finalRenderedHTML);
@@ -180,280 +112,96 @@ describe('conciergeDraftState', () => {
     });
 
     it('should ignore stale events from the same stream session', () => {
-        const initialDraft = applyConciergeDraftEvent(null, createDraftEvent({sequence: 3}), REPORT_ID, false);
+        // Given a draft at sequence 3
+        const initialDraft = applyConciergeDraftEvent(null, createDraftEvent({sequence: 3}), REPORT_ID);
+
+        // When an older snapshot of the same stream arrives late
         const staleDraft = applyConciergeDraftEvent(
             initialDraft,
             createDraftEvent({
                 sequence: 2,
                 status: 'updated',
-                bodyMarkdown: 'This should be ignored',
+                finalRenderedHTML: '<comment>This should be ignored</comment>',
             }),
             REPORT_ID,
-            false,
         );
 
+        // Then the draft keeps the newer text
         expect(staleDraft).toBe(initialDraft);
         expect(getFirstMessageText(staleDraft)).toBe('Hello, world!');
     });
 
-    it('should keep the draft visible through completion and prefer finalRenderedHTML when provided', () => {
-        const initialDraft = applyConciergeDraftEvent(null, createDraftEvent(), REPORT_ID, false);
+    it('should keep the draft visible through completion with the final HTML', () => {
+        // Given a streamed draft on screen
+        const initialDraft = applyConciergeDraftEvent(null, createDraftEvent(), REPORT_ID);
+
+        // When the completed event brings the final HTML
         const completedDraft = applyConciergeDraftEvent(
             initialDraft,
             createDraftEvent({
                 sequence: 2,
                 status: 'completed',
                 finalRenderedHTML: '<comment><strong>Server rendered</strong></comment>',
-                bodyMarkdown: undefined,
             }),
             REPORT_ID,
-            false,
         );
 
+        // Then the same draft shows the final HTML as completed
         expect(completedDraft?.status).toBe('completed');
         expect(getFirstMessageHTML(completedDraft)).toBe('<comment><strong>Server rendered</strong></comment>');
         expect(getFirstMessageText(completedDraft)).toBe('Server rendered');
     });
 
+    it('keeps the current HTML when a completed event has none', () => {
+        // Given a streamed draft on screen
+        const initialDraft = applyConciergeDraftEvent(null, createDraftEvent(), REPORT_ID);
+
+        // When the completed event has no HTML
+        const completedDraft = applyConciergeDraftEvent(initialDraft, createDraftEvent({sequence: 2, status: 'completed', finalRenderedHTML: undefined}), REPORT_ID);
+
+        // Then the draft completes with the HTML already on screen
+        expect(completedDraft?.status).toBe('completed');
+        expect(getFirstMessageHTML(completedDraft)).toBe(getFirstMessageHTML(initialDraft));
+    });
+
     it('should clear the active draft when the same stream session fails', () => {
-        const initialDraft = applyConciergeDraftEvent(null, createDraftEvent(), REPORT_ID, false);
+        // Given a draft on screen
+        const initialDraft = applyConciergeDraftEvent(null, createDraftEvent(), REPORT_ID);
+
+        // When the same stream fails
         const failedDraft = applyConciergeDraftEvent(
             initialDraft,
             createDraftEvent({
                 sequence: 2,
                 status: 'failed',
                 terminalReason: 'lostLease',
-                bodyMarkdown: undefined,
+                finalRenderedHTML: undefined,
             }),
             REPORT_ID,
-            false,
         );
 
+        // Then the draft is removed
         expect(failedDraft).toBeNull();
     });
 
     it('should ignore events for a different report', () => {
-        const initialDraft = applyConciergeDraftEvent(null, createDraftEvent(), REPORT_ID, false);
+        // Given a draft on screen
+        const initialDraft = applyConciergeDraftEvent(null, createDraftEvent(), REPORT_ID);
+
+        // When an event for another report arrives
         const otherReportDraft = applyConciergeDraftEvent(
             initialDraft,
             createDraftEvent({
                 reportID: '999',
                 sequence: 2,
                 status: 'updated',
-                bodyMarkdown: 'Different report',
+                finalRenderedHTML: '<comment>Different report</comment>',
             }),
             REPORT_ID,
-            false,
         );
 
+        // Then this report's draft is unchanged
         expect(otherReportDraft).toBe(initialDraft);
-    });
-
-    describe('getNextVisibleConciergeDraftMarkdown', () => {
-        it('streams complete bold markup by visible characters while keeping the style active', () => {
-            const firstBoldSlice = getNextVisibleConciergeDraftMarkdown('Hello ', 'Hello **world**!', 'Hello '.length, 'Hello ');
-            const secondBoldSlice = getNextVisibleConciergeDraftMarkdown(firstBoldSlice.bodyMarkdown, 'Hello **world**!', firstBoldSlice.sourceOffset, firstBoldSlice.sourceMarkdown);
-
-            expect(firstBoldSlice.bodyMarkdown).toBe('Hello **w**');
-            expect(firstBoldSlice.sourceMarkdown).toBe('Hello **w');
-            expect(secondBoldSlice.bodyMarkdown).toBe('Hello **wo**');
-            expect(secondBoldSlice.sourceMarkdown).toBe('Hello **wo');
-        });
-
-        it('keeps temporary bold markup valid when the visible content ends in whitespace', () => {
-            const spaceSlice = getNextVisibleConciergeDraftMarkdown('Hello **QuickBooks**', 'Hello **QuickBooks Online**', 'Hello **QuickBooks'.length, 'Hello **QuickBooks');
-            const draft = applyConciergeDraftEvent(null, createDraftEvent({bodyMarkdown: spaceSlice.bodyMarkdown}), REPORT_ID, false);
-
-            expect(spaceSlice.bodyMarkdown).toBe('Hello **QuickBooks** ');
-            expect(spaceSlice.sourceMarkdown).toBe('Hello **QuickBooks ');
-            expect(stripIncompleteMarkdown(spaceSlice.bodyMarkdown)).toBe('Hello *QuickBooks* ');
-            expect(getFirstMessageHTML(draft)).toContain('<strong>QuickBooks</strong>');
-            expect(getFirstMessageHTML(draft)).not.toContain('*QuickBooks');
-        });
-
-        it('streams complete strikethrough and inline code markup by visible characters', () => {
-            const strikeSlice = getNextVisibleConciergeDraftMarkdown('Remove ', 'Remove ~~this~~', 'Remove '.length, 'Remove ');
-            const codeSlice = getNextVisibleConciergeDraftMarkdown('Run ', 'Run `npm test`', 'Run '.length, 'Run ');
-
-            expect(strikeSlice.bodyMarkdown).toBe('Remove ~~t~~');
-            expect(codeSlice.bodyMarkdown).toBe('Run `n`');
-        });
-
-        it('streams complete italic markup by visible characters while keeping the style active', () => {
-            const italicSlice = getNextVisibleConciergeDraftMarkdown('Hello ', 'Hello *world*!', 'Hello '.length, 'Hello ');
-
-            expect(italicSlice.bodyMarkdown).toBe('Hello *w*');
-            expect(italicSlice.sourceMarkdown).toBe('Hello *w');
-            expect(stripIncompleteMarkdown(italicSlice.bodyMarkdown)).toBe('Hello _w_');
-        });
-
-        it('keeps temporary italic markup valid when the visible content ends in whitespace', () => {
-            const spaceSlice = getNextVisibleConciergeDraftMarkdown('Hello *QuickBooks*', 'Hello *QuickBooks Online*', 'Hello *QuickBooks'.length, 'Hello *QuickBooks');
-
-            expect(spaceSlice.bodyMarkdown).toBe('Hello *QuickBooks* ');
-            expect(spaceSlice.sourceMarkdown).toBe('Hello *QuickBooks ');
-            expect(stripIncompleteMarkdown(spaceSlice.bodyMarkdown)).toBe('Hello _QuickBooks_ ');
-        });
-
-        it('streams complete links by linked text without exposing the destination URL as plain text', () => {
-            const linkSlice = getNextVisibleConciergeDraftMarkdown('See ', 'See [docs](https://example.com)', 'See '.length, 'See ');
-
-            expect(linkSlice.bodyMarkdown).toBe('See [d](https://example.com)');
-            expect(linkSlice.sourceMarkdown).toBe('See [d');
-        });
-
-        it('does not consume hidden source text while markdown is still incomplete', () => {
-            const boldSlice = getNextVisibleConciergeDraftMarkdown('Hello ', 'Hello **world', 'Hello '.length, 'Hello ');
-            const italicSlice = getNextVisibleConciergeDraftMarkdown('Hello ', 'Hello *world', 'Hello '.length, 'Hello ');
-            const linkSlice = getNextVisibleConciergeDraftMarkdown('See ', 'See [docs](https://example', 'See '.length, 'See ');
-
-            expect(boldSlice.bodyMarkdown).toBe('Hello ');
-            expect(boldSlice.sourceMarkdown).toBe('Hello ');
-            expect(boldSlice.sourceOffset).toBe('Hello '.length);
-            expect(italicSlice.bodyMarkdown).toBe('Hello ');
-            expect(italicSlice.sourceMarkdown).toBe('Hello ');
-            expect(italicSlice.sourceOffset).toBe('Hello '.length);
-            expect(linkSlice.bodyMarkdown).toBe('See ');
-            expect(linkSlice.sourceMarkdown).toBe('See ');
-            expect(linkSlice.sourceOffset).toBe('See '.length);
-        });
-
-        it('uses source markdown to keep moving smoothly when a previously incomplete span becomes complete', () => {
-            const targetWithCompletedBold = 'Hello **world**';
-            const nextSlice = getNextVisibleConciergeDraftMarkdown('Hello ', targetWithCompletedBold, 'Hello '.length, 'Hello ');
-
-            expect(nextSlice.bodyMarkdown).toBe('Hello **w**');
-            expect(nextSlice.sourceMarkdown).toBe('Hello **w');
-        });
-    });
-
-    describe('stripIncompleteMarkdown', () => {
-        it('returns empty/falsy values unchanged', () => {
-            expect(stripIncompleteMarkdown('')).toBe('');
-        });
-
-        it('does not alter complete markdown', () => {
-            const complete = 'Hello _italic_ and [link](https://example.com) and `code`';
-            expect(stripIncompleteMarkdown(complete)).toBe(complete);
-        });
-
-        it('normalizes complete Markdown emphasis for ExpensiMark', () => {
-            expect(stripIncompleteMarkdown('Hello **bold**, *italic*, and ~~strike~~')).toBe('Hello *bold*, _italic_, and ~strike~');
-        });
-
-        // --- Links / Images ---
-        it('strips an incomplete link with only opening bracket', () => {
-            expect(stripIncompleteMarkdown('Check out [')).toBe('Check out ');
-        });
-
-        it('strips an incomplete link with text but no closing bracket', () => {
-            expect(stripIncompleteMarkdown('Check out [this page')).toBe('Check out ');
-        });
-
-        it('strips an incomplete link with bracket closed but no URL', () => {
-            expect(stripIncompleteMarkdown('Check out [link](')).toBe('Check out ');
-        });
-
-        it('strips an incomplete link with partial URL', () => {
-            expect(stripIncompleteMarkdown('Check out [link](https://example')).toBe('Check out ');
-        });
-
-        it('preserves a complete link followed by an incomplete one', () => {
-            expect(stripIncompleteMarkdown('[done](https://a.com) and [broken')).toBe('[done](https://a.com) and ');
-        });
-
-        it('preserves bracketed text that is not a link', () => {
-            const complete = 'The accepted values are [yes/no] for this setting';
-            expect(stripIncompleteMarkdown(complete)).toBe(complete);
-        });
-
-        it('strips an incomplete image syntax', () => {
-            expect(stripIncompleteMarkdown('Here is ![alt')).toBe('Here is ');
-        });
-
-        // --- Bold (**) ---
-        it('strips trailing unclosed bold', () => {
-            expect(stripIncompleteMarkdown('Hello **world')).toBe('Hello ');
-        });
-
-        it('strips bare trailing ** delimiter', () => {
-            expect(stripIncompleteMarkdown('Hello **')).toBe('Hello ');
-        });
-
-        it('preserves complete bold and strips only the unclosed one', () => {
-            expect(stripIncompleteMarkdown('**done** and **broken')).toBe('*done* and ');
-        });
-
-        // --- Italic (*) ---
-        it('strips trailing unclosed italic', () => {
-            expect(stripIncompleteMarkdown('Hello *world')).toBe('Hello ');
-        });
-
-        it('preserves complete italic and strips only the unclosed one', () => {
-            expect(stripIncompleteMarkdown('*done* and *broken')).toBe('_done_ and ');
-        });
-
-        it('does not treat bullet markers or multiplication as italic', () => {
-            expect(stripIncompleteMarkdown('* item')).toBe('* item');
-            expect(stripIncompleteMarkdown('2 * 3 = 6')).toBe('2 * 3 = 6');
-        });
-
-        // --- Strikethrough (~~) ---
-        it('strips trailing unclosed strikethrough', () => {
-            expect(stripIncompleteMarkdown('Hello ~~strike')).toBe('Hello ');
-        });
-
-        // --- Code blocks (```) ---
-        it('strips an unclosed code block', () => {
-            expect(stripIncompleteMarkdown('Here:\n```\ncode')).toBe('Here:\n');
-        });
-
-        it('preserves a complete code block', () => {
-            const complete = 'Before\n```\ncode\n```\nAfter';
-            expect(stripIncompleteMarkdown(complete)).toBe(complete);
-        });
-
-        it('preserves a complete code block ending at the closing fence', () => {
-            const complete = 'Before\n```\ncode\n```';
-            expect(stripIncompleteMarkdown(complete)).toBe(complete);
-        });
-
-        // --- Inline code (`) ---
-        it('strips trailing unclosed inline code', () => {
-            expect(stripIncompleteMarkdown('Run `command')).toBe('Run ');
-        });
-
-        it('preserves complete inline code', () => {
-            const complete = 'Run `command` now';
-            expect(stripIncompleteMarkdown(complete)).toBe(complete);
-        });
-
-        it('preserves markdown-looking text inside complete inline code', () => {
-            const complete = 'Use `[accountID]` and `**not bold` in the payload';
-            expect(stripIncompleteMarkdown(complete)).toBe(complete);
-        });
-
-        // --- Streaming integration ---
-        it('keeps complete double-delimiter bold styled without showing raw delimiters during streaming', () => {
-            const draft = applyConciergeDraftEvent(null, createDraftEvent({bodyMarkdown: 'Hello **bold**!'}), REPORT_ID, false);
-
-            expect(getFirstMessageHTML(draft)).toContain('<strong>bold</strong>');
-            expect(getFirstMessageHTML(draft)).not.toContain('*');
-        });
-
-        it('keeps complete single-delimiter italic styled without rendering it as bold during streaming', () => {
-            const draft = applyConciergeDraftEvent(null, createDraftEvent({bodyMarkdown: 'Hello *italic*!'}), REPORT_ID, false);
-
-            expect(getFirstMessageHTML(draft)).toContain('<em>italic</em>');
-            expect(getFirstMessageHTML(draft)).not.toContain('<strong>italic</strong>');
-            expect(getFirstMessageHTML(draft)).not.toContain('*');
-        });
-
-        it('strips incomplete markdown during a streaming draft event', () => {
-            const draft = applyConciergeDraftEvent(null, createDraftEvent({bodyMarkdown: 'Check [this link'}), REPORT_ID, false);
-            // The raw '[this link' syntax should NOT appear in the rendered HTML
-            expect(getFirstMessageHTML(draft)).not.toContain('[this link');
-        });
     });
 
     describe('draftCache', () => {
@@ -463,31 +211,47 @@ describe('conciergeDraftState', () => {
         });
 
         it('returns null for an unseen reportID', () => {
+            // Given no draft was cached for a report
+            // When reading that report's draft
+            // Then there is none
             expect(getCachedDraft('never-stored')).toBeNull();
         });
 
         it('persists a draft across set/get and survives across calls (the remount survival contract)', () => {
-            const draft = applyConciergeDraftEvent(null, createDraftEvent(), REPORT_ID, false);
+            // Given a cached draft
+            const draft = applyConciergeDraftEvent(null, createDraftEvent(), REPORT_ID);
             expect(draft).not.toBeNull();
             setCachedDraft(REPORT_ID, draft);
+
+            // When it is read again, as a remount would
+            // Then the same instance comes back each time
             expect(getCachedDraft(REPORT_ID)).toBe(draft);
-            // Simulating a remount: a fresh getCachedDraft call returns the same instance.
             expect(getCachedDraft(REPORT_ID)).toBe(draft);
         });
 
         it('evicts when set to null (completed/failed/cleared reducer return)', () => {
-            const draft = applyConciergeDraftEvent(null, createDraftEvent(), REPORT_ID, false);
+            // Given a cached draft
+            const draft = applyConciergeDraftEvent(null, createDraftEvent(), REPORT_ID);
             setCachedDraft(REPORT_ID, draft);
             expect(getCachedDraft(REPORT_ID)).not.toBeNull();
+
+            // When the reducer returns null
             setCachedDraft(REPORT_ID, null);
+
+            // Then the cache entry is gone
             expect(getCachedDraft(REPORT_ID)).toBeNull();
         });
 
         it('keeps entries scoped per reportID (no cross-talk)', () => {
-            const draftA = applyConciergeDraftEvent(null, createDraftEvent(), REPORT_ID, false);
-            const draftB = applyConciergeDraftEvent(null, createDraftEvent({reportID: 'other'}), 'other', false);
+            // Given drafts for two reports
+            const draftA = applyConciergeDraftEvent(null, createDraftEvent(), REPORT_ID);
+            const draftB = applyConciergeDraftEvent(null, createDraftEvent({reportID: 'other'}), 'other');
+
+            // When both are cached
             setCachedDraft(REPORT_ID, draftA);
             setCachedDraft('other', draftB);
+
+            // Then each report reads its own draft
             expect(getCachedDraft(REPORT_ID)).toBe(draftA);
             expect(getCachedDraft('other')).toBe(draftB);
         });
