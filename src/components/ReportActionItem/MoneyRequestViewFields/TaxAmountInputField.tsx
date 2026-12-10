@@ -34,7 +34,7 @@ type TaxAmountInputFieldProps = {
     /** Policy the tax rate belongs to, which caps the tax amount */
     policy: OnyxEntry<OnyxTypes.Policy>;
 
-    /** Saved tax amount, unsigned and in the smallest currency unit */
+    /** Saved tax amount, signed for display and in the smallest currency unit */
     taxAmount: number;
 
     /** Currency of the expense */
@@ -55,8 +55,8 @@ function TaxAmountInputField({transaction, updateParams, policy, taxAmount, curr
     // The tax amount page caps the tax at what the expense's tax rate works out to, as the create form does. An empty
     // tax code counts as none there, so the workspace's default rate, which the rate row shows, sets the cap.
     const transactionForTaxRate = transaction && !transaction.taxCode ? {...transaction, taxCode: undefined} : transaction;
-    const maxTaxAmount = getCalculatedTaxAmount(policy, transactionForTaxRate, currency, decimals);
-    const getAmountError = (newTaxAmount: number) => (newTaxAmount > maxTaxAmount ? translate('iou.error.invalidTaxAmount', convertToDisplayString(maxTaxAmount, currency)) : '');
+    const maxTaxAmount = Math.abs(getCalculatedTaxAmount(policy, transactionForTaxRate, currency, decimals));
+    const getAmountError = (newTaxAmount: number) => (Math.abs(newTaxAmount) > maxTaxAmount ? translate('iou.error.invalidTaxAmount', convertToDisplayString(maxTaxAmount, currency)) : '');
     const {inputValue, inputError, inputKey, startEditing, applyTypedAmount, saveTypedAmount, inputRef, blurInput} = useSavedAmountInput({
         amount: taxAmount,
         currency,
@@ -76,6 +76,7 @@ function TaxAmountInputField({transaction, updateParams, policy, taxAmount, curr
                 decimals={decimals}
                 errorText={inputError}
                 onInputChange={applyTypedAmount}
+                allowNegative
             >
                 <AmountFormField.Input
                     ref={inputRef}

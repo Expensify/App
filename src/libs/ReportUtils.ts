@@ -276,6 +276,7 @@ import {
     getCardName,
     getCategory,
     getConvertedAmount,
+    getConvertedTaxAmount,
     getCurrency,
     getDescription,
     getDisplayTransactionWithoutInvalidCommuterExclusion,
@@ -886,6 +887,7 @@ type TransactionDetails = {
     odometerStart?: number;
     odometerEnd?: number;
     convertedAmount: number;
+    convertedTaxAmount?: number;
     gpsCoordinates?: string;
 };
 
@@ -6259,7 +6261,7 @@ function getTransactionDetails(
         created: getFormattedCreated(transaction),
         amount: getTransactionAmount(transaction, isFromExpenseReport, transaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID, allowNegativeAmount, disableOppositeConversion),
         attendees: getAttendees(transaction, reportOwnerAsAttendee),
-        taxAmount: getTaxAmount(transaction, isFromExpenseReport),
+        taxAmount: getTaxAmount(transaction, isFromExpenseReport, transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID),
         taxCode: getTaxCode(transaction),
         taxValue: transaction.taxValue,
         currency: getCurrency(transaction),
@@ -6277,6 +6279,7 @@ function getTransactionDetails(
         originalAmount: getOriginalAmount(transaction),
         originalCurrency: getOriginalCurrency(transaction),
         convertedAmount: getConvertedAmount(transaction, isFromExpenseReport, transaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID, allowNegativeAmount, disableOppositeConversion),
+        convertedTaxAmount: getConvertedTaxAmount(transaction, isFromExpenseReport, transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID),
         postedDate: getFormattedPostedDate(transaction),
         transactionID: transaction.transactionID,
         ...(isDistanceRequest(transaction) && {distance: transaction.comment?.customUnit?.quantity ?? undefined}),
@@ -7727,8 +7730,10 @@ function getModifiedExpenseOriginalMessage(
     // We only want to display a tax amount update system message when tax amount is updated by user.
     // Tax amount can change as a result of amount, currency or tax rate update. In such cases, we want to skip displaying a system message, as discussed.
     if ('taxAmount' in transactionChanges && !(didAmountOrCurrencyChange || didTaxCodeChange)) {
-        originalMessage.oldTaxAmount = getTaxAmount(oldTransaction, isFromExpenseReport);
-        originalMessage.taxAmount = transactionChanges?.taxAmount;
+        // Match the server's stored sign so optimistic and server edit messages display the same tax.
+        const isTaxAmountStoredWithOppositeSign = isFromExpenseReport || oldTransaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
+        originalMessage.oldTaxAmount = oldTransaction?.taxAmount;
+        originalMessage.taxAmount = isTaxAmountStoredWithOppositeSign && transactionChanges?.taxAmount ? -transactionChanges.taxAmount : transactionChanges?.taxAmount;
         originalMessage.currency = getCurrency(oldTransaction);
     }
 
@@ -16518,7 +16523,7 @@ function getTransactionSortValue(
         case CONST.SEARCH.TABLE_COLUMNS.TAX_CODE:
             return transaction.taxCode ?? '';
         case CONST.SEARCH.TABLE_COLUMNS.TAX_AMOUNT:
-            return getTaxAmount(transaction, isExpenseOrBillReport(report));
+            return getTaxAmount(transaction, isExpenseOrBillReport(report), transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID);
         case CONST.SEARCH.TABLE_COLUMNS.TAX_RATE:
             return getTaxName(translate, policy, transaction) ?? '';
         case CONST.SEARCH.TABLE_COLUMNS.CARD:

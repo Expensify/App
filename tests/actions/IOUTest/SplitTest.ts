@@ -12408,6 +12408,56 @@ describe('removeSplitExpenseField', () => {
 });
 
 describe('updateSplitExpenseField', () => {
+    it.each([
+        {splitAmount: -1000, draftTaxAmount: 48, expectedTaxAmount: -48},
+        {splitAmount: 1000, draftTaxAmount: 48, expectedTaxAmount: 48},
+        {splitAmount: -1000, draftTaxAmount: -48, expectedTaxAmount: -48},
+    ])('keeps the split tax sign after editing a draft: %o', async ({splitAmount, draftTaxAmount, expectedTaxAmount}) => {
+        // Given a split draft whose tax sign depends on whether its tax rate or another field was last edited
+        const originalTransactionID = 'orig-tax-sign';
+        const splitExpenseTransactionID = 'split-tax-sign';
+        const reportID = 'expense-report-tax-sign';
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {reportID, type: CONST.REPORT.TYPE.EXPENSE});
+        const originalTransaction: Transaction = {
+            transactionID: originalTransactionID,
+            amount: -splitAmount * 2,
+            currency: 'USD',
+            merchant: '',
+            comment: {},
+            created: DateUtils.getDBTime(),
+            reportID,
+        };
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionID}`, originalTransaction);
+        const originalTransactionDraft: Transaction = {
+            ...originalTransaction,
+            transactionID: 'draft-orig-tax-sign',
+            amount: splitAmount * 2,
+            comment: {
+                originalTransactionID,
+                splitExpenses: [{transactionID: splitExpenseTransactionID, amount: splitAmount, created: '2024-01-01', taxCode: 'id_TAX_RATE_1', taxValue: '5%'}],
+            },
+        };
+        await Onyx.set(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${originalTransactionID}`, originalTransactionDraft);
+        await waitForBatchedUpdates();
+        const splitExpenseDraftTransaction: Transaction = {
+            ...originalTransaction,
+            transactionID: 'draft-split-tax-sign',
+            amount: splitAmount,
+            comment: {originalTransactionID},
+            taxCode: 'id_TAX_RATE_1',
+            taxValue: '5%',
+            taxAmount: draftTaxAmount,
+        };
+
+        // When the edited split is saved back to its parent draft
+        updateSplitExpenseField(splitExpenseDraftTransaction, originalTransactionDraft, splitExpenseTransactionID, originalTransaction, undefined, false, undefined, getCurrencySymbolLocal);
+        await waitForBatchedUpdates();
+
+        // Then the tax has the same displayed sign as the split amount
+        const updatedDraft = await getOnyxValue(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${originalTransactionID}`);
+        const updatedSplit = updatedDraft?.comment?.splitExpenses?.find((split) => split.transactionID === splitExpenseTransactionID);
+        expect(updatedSplit?.taxAmount).toBe(expectedTaxAmount);
+    });
     it('should update split expense field with new transaction details', async () => {
         const originalTransactionID = 'orig-update';
         const splitExpenseTransactionID = 'split-update';

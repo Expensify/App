@@ -1029,7 +1029,10 @@ describe('MoneyRequestView edit fields', () => {
         });
     });
 
-    it('shows the tax amount of an editable expense as an input edited in place', async () => {
+    it.each([
+        {amount: -950, taxAmount: -95, displayedTax: '0.95'},
+        {amount: 950, taxAmount: 95, displayedTax: '-0.95'},
+    ])('shows signed tax $displayedTax in the editable expense input', async ({amount, taxAmount, displayedTax}) => {
         // Given an open expense with tax on a workspace that tracks tax
         const threadReport = {
             ...LHNTestUtils.getFakeReport(),
@@ -1038,7 +1041,7 @@ describe('MoneyRequestView edit fields', () => {
         };
         await setupTestData();
         await act(async () => {
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {taxCode: 'TAX_10', taxAmount: 1110});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {amount, taxCode: 'TAX_10', taxAmount});
         });
         await waitForBatchedUpdatesWithAct();
 
@@ -1048,8 +1051,46 @@ describe('MoneyRequestView edit fields', () => {
 
         // Then the tax amount is an input holding the saved amount, instead of a row that opens its page
         await waitFor(() => {
-            expect(screen.getByLabelText(/^iou\.taxAmount/).props.value).toBe('11.10');
+            expect(screen.getByLabelText(/^iou\.taxAmount/).props.value).toBe(displayedTax);
         });
+    });
+
+    it('keeps the displayed tax sign on a negative merge preview', async () => {
+        // Given a merge preview that holds the amount and tax with their displayed signs
+        await setupTestData();
+        const mergedTransaction = createMock<Transaction>({
+            transactionID,
+            reportID: expenseReportID,
+            amount: -950,
+            modifiedAmount: -950,
+            currency: CONST.CURRENCY.USD,
+            created: '2025-06-01',
+            merchant: 'Coffee Shop',
+            comment: {},
+            taxCode: 'TAX_10',
+            taxName: 'Tax 10%',
+            taxValue: '10%',
+            taxAmount: -95,
+        });
+
+        // When the preview is rendered on the merge confirmation page
+        render(
+            <ComposeProviders components={[OnyxListItemProvider]}>
+                <ScreenWrapperStatusContext.Provider value={SCREEN_WRAPPER_STATUS}>
+                    <MoneyRequestView
+                        parentReportID={expenseReportID}
+                        expensePolicy={createMock<Policy>({id: policyID, type: CONST.POLICY.TYPE.TEAM, outputCurrency: CONST.CURRENCY.USD, tax: {trackingEnabled: true}})}
+                        readonly
+                        updatedTransaction={mergedTransaction}
+                        mergeTransactionID={transactionID}
+                    />
+                </ScreenWrapperStatusContext.Provider>
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the tax is not inverted again as if it were an ordinary stored transaction
+        expect(await screen.findByLabelText('iou.taxAmount, USD-95')).toBeOnTheScreen();
     });
 
     it('appends "Converted" to the Tax amount description for a foreign-currency taxed expense', async () => {
