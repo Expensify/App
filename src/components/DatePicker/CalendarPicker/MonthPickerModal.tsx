@@ -13,6 +13,7 @@ import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 
 import CONST from '@src/CONST';
 
+import type {ComponentRef} from 'react';
 import type {View} from 'react-native';
 
 import {Str} from 'expensify-common';
@@ -46,7 +47,7 @@ function MonthPickerModal({isVisible, currentMonth, minMonth, maxMonth, onMonthC
     const styles = useThemeStyles();
     const {translate, dateFnsLocale} = useLocalize();
     const {setActivePopoverExtraAnchorRef} = usePopoverActions();
-    const contentRef = useRef<View>(null);
+    const contentRef = useRef<ComponentRef<typeof View>>(null);
     const [searchText, setSearchText] = useState('');
 
     useEffect(() => {

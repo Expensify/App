@@ -140,6 +140,25 @@ function isMoveKey(key: string): key is keyof typeof MOVE_KEYS {
     return key in MOVE_KEYS;
 }
 
+/**
+ * On web this event is raised from a key down, so the browser reports its modifiers on an event React Native types
+ * without them.
+ */
+function getKeyModifiers(event: TextInputKeyPressEvent) {
+    const nativeEvent: unknown = event.nativeEvent;
+
+    if (typeof nativeEvent !== 'object' || !nativeEvent) {
+        return {altKey: false, ctrlKey: false, metaKey: false, shiftKey: false};
+    }
+
+    return {
+        altKey: 'altKey' in nativeEvent && !!nativeEvent.altKey,
+        ctrlKey: 'ctrlKey' in nativeEvent && !!nativeEvent.ctrlKey,
+        metaKey: 'metaKey' in nativeEvent && !!nativeEvent.metaKey,
+        shiftKey: 'shiftKey' in nativeEvent && !!nativeEvent.shiftKey,
+    };
+}
+
 function useDateSegmentInput({value, isEnabled, minDate, maxDate, onCommit, onLeaveByKeyboard}: UseDateSegmentInputParams): UseDateSegmentInputResult {
     // The segments only describe an edit in progress, so they are seeded on focus rather than synced with the value
     const [segments, setSegments] = useState<DateSegments>(EMPTY_SEGMENTS);
@@ -357,18 +376,19 @@ function useDateSegmentInput({value, isEnabled, minDate, maxDate, onCommit, onLe
 
     const applyKeyToSegments = (name: DateSegmentName, event: TextInputKeyPressEvent) => {
         const key = event.nativeEvent.key;
+        const {altKey, ctrlKey, metaKey, shiftKey} = getKeyModifiers(event);
         const wasCaretHandedOver = isCaretHandedOverRef.current;
         isCaretHandedOverRef.current = false;
 
         // A text field answers a modified arrow by carrying the caret over a word or to the end of the line. A segment
         // stands in for the word and the whole date for the line, since each segment is an input of its own here and
         // neither jump reaches past the one the caret is already in.
-        if (isMoveKey(key) && (event.nativeEvent.altKey || event.nativeEvent.metaKey || event.nativeEvent.ctrlKey)) {
+        if (isMoveKey(key) && (altKey || metaKey || ctrlKey)) {
             event.preventDefault();
             setIsAllSelected(false);
             const isMovingBack = MOVE_KEYS[key] < 0;
 
-            if (event.nativeEvent.metaKey) {
+            if (metaKey) {
                 enterSegment(isMovingBack ? FIRST_SEGMENT_NAME : LAST_SEGMENT_NAME, isMovingBack);
                 return;
             }
@@ -380,7 +400,7 @@ function useDateSegmentInput({value, isEnabled, minDate, maxDate, onCommit, onLe
         }
 
         // A shortcut is the browser's to handle, apart from the ones it cannot apply across separate inputs
-        if (event.nativeEvent.metaKey || event.nativeEvent.ctrlKey) {
+        if (metaKey || ctrlKey) {
             if (key === CONST.KEYBOARD_SHORTCUTS.BACKSPACE.shortcutKey || key === CONST.KEYBOARD_SHORTCUTS.DELETE.shortcutKey) {
                 event.preventDefault();
                 setIsAllSelected(false);
@@ -392,7 +412,7 @@ function useDateSegmentInput({value, isEnabled, minDate, maxDate, onCommit, onLe
             // Each segment's input was never written to directly, so the browser has no change of its own to take back
             if (key.toLowerCase() === UNDO_KEY || key.toLowerCase() === REDO_KEY) {
                 event.preventDefault();
-                moveThroughHistory(key.toLowerCase() === REDO_KEY || !!event.nativeEvent.shiftKey);
+                moveThroughHistory(key.toLowerCase() === REDO_KEY || shiftKey);
                 return;
             }
 
@@ -433,7 +453,7 @@ function useDateSegmentInput({value, isEnabled, minDate, maxDate, onCommit, onLe
         // Tab is left to the browser, which moves focus without pressing anything, so nothing else reports the field
         // being left behind. Only the outermost segment hands focus out of the field rather than on to a sibling.
         if (key === CONST.KEYBOARD_SHORTCUTS.TAB.shortcutKey) {
-            if (event.nativeEvent.shiftKey ? name === FIRST_SEGMENT_NAME : name === LAST_SEGMENT_NAME) {
+            if (shiftKey ? name === FIRST_SEGMENT_NAME : name === LAST_SEGMENT_NAME) {
                 onLeaveByKeyboard();
             }
             return;
@@ -482,7 +502,7 @@ function useDateSegmentInput({value, isEnabled, minDate, maxDate, onCommit, onLe
             }
 
             // A selection cannot span two inputs, so extending one stops at the edge rather than carrying on
-            if (event.nativeEvent.shiftKey) {
+            if (shiftKey) {
                 event.preventDefault();
                 return;
             }

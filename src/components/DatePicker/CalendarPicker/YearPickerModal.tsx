@@ -14,6 +14,7 @@ import moveInitialSelectionToTop, {shouldMoveInitialSelectionToTop} from '@libs/
 
 import CONST from '@src/CONST';
 
+import type {ComponentRef} from 'react';
 import type {View} from 'react-native';
 
 import React, {useEffect, useRef, useState} from 'react';
@@ -46,7 +47,7 @@ function YearPickerModal({isVisible, minYear, maxYear, currentYear, onYearChange
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {setActivePopoverExtraAnchorRef} = usePopoverActions();
-    const contentRef = useRef<View>(null);
+    const contentRef = useRef<ComponentRef<typeof View>>(null);
     const [searchText, setSearchText] = useState('');
 
     useEffect(() => {

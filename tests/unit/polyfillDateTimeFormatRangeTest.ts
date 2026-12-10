@@ -1,8 +1,5 @@
 import polyfillDateTimeFormatRange from '@libs/IntlPolyfill/polyfillDateTimeFormatRange';
 
-import CONST from '@src/CONST';
-import {shouldPolyfillDateTimeFormatRange} from '@src/languages/shouldPolyfill';
-
 import {DateTimeFormat as FormatjsDateTimeFormat} from '@formatjs/intl-datetimeformat';
 
 // cspell:ignore Juni juin
@@ -32,13 +29,13 @@ describe('polyfillDateTimeFormatRange', () => {
         // When the polyfill runs
         polyfillDateTimeFormatRange();
 
-        // Then the engine's own method is kept and no formatjs locale data is ever requested
+        // Then the engine's own method is kept and formatjs locale data has nowhere to register
         expect(Object.getOwnPropertyDescriptor(Intl.DateTimeFormat.prototype, 'formatRange')).toEqual(NATIVE_FORMAT_RANGE);
-        expect(shouldPolyfillDateTimeFormatRange(CONST.LOCALES.DE)).toBe(false);
+        expect('__addLocaleData' in Intl.DateTimeFormat).toBe(false);
     });
 
     it('collapses a range the way formatRange does once the language data has loaded', async () => {
-        // Given an engine without `formatRange`, with the English and German data that IntlStore loads for those languages
+        // Given an engine without `formatRange`, with the English and German data loaded
         installPolyfillWithoutNativeFormatRange();
         await import('@formatjs/intl-datetimeformat/locale-data/en');
         await import('@formatjs/intl-datetimeformat/locale-data/de');
@@ -63,22 +60,24 @@ describe('polyfillDateTimeFormatRange', () => {
         expect(range).toBe('2026年6月20日至27日');
     });
 
-    it('joins the two dates until the language data loads, then collapses the range', async () => {
-        // Given an engine without `formatRange` and a language whose data IntlStore has not loaded yet
+    it('loads the language data the first time a range is formatted', () => {
+        // Given an engine without `formatRange` and a language whose formatjs data hasn't been loaded, as at launch
         installPolyfillWithoutNativeFormatRange();
         const formatter = new Intl.DateTimeFormat('fr', MONTH_DAY_IN_UTC);
-        expect(shouldPolyfillDateTimeFormatRange(CONST.LOCALES.FR)).toBe(true);
 
-        // When a range is formatted before the data loads
-        // Then the two dates come from the engine in French, rather than from formatjs falling back to English
-        expect(formatter.formatRange(JUNE_20, JUNE_27)).toBe('20 juin – 27 juin');
-
-        // When the data loads and the same formatter formats the range again
-        await import('@formatjs/intl-datetimeformat/locale-data/fr');
-
-        // Then the range is collapsed and IntlStore no longer needs to load the data
+        // When the first French range is formatted
+        // Then its data loads right then and the range is collapsed, with no joined dates shown first
         expect(formatter.formatRange(JUNE_20, JUNE_27)).toBe('20–27 juin');
-        expect(shouldPolyfillDateTimeFormatRange(CONST.LOCALES.FR)).toBe(false);
+    });
+
+    it('joins the two dates for a language formatjs has no data for', () => {
+        // Given an engine without `formatRange` and a language the app ships no formatjs data for
+        installPolyfillWithoutNativeFormatRange();
+        const formatter = new Intl.DateTimeFormat('sv', MONTH_DAY_IN_UTC);
+
+        // When a range is formatted
+        // Then the engine's own two dates are joined, rather than formatjs falling back to English
+        expect(formatter.formatRange(JUNE_20, JUNE_27)).toBe(`${formatter.format(JUNE_20)} – ${formatter.format(JUNE_27)}`);
     });
 
     it('joins the two dates in a time zone other than UTC', async () => {
