@@ -857,6 +857,48 @@ type OriginalMessagePolicyChangeLog = {
 
     /** The approval limit before the change */
     previousLimit?: number;
+
+    /** The approver after the change, for default approver and submits-to changes */
+    approver?: PolicyChangeLogMember;
+
+    /** The approver before the change, for default approver and submits-to changes */
+    previousApprover?: PolicyChangeLogMember;
+
+    /** The members whose submits-to approver changed */
+    members?: PolicyChangeLogMember[];
+
+    /** Whether the members now submit to the workspace default approver */
+    isDefaultApprover?: boolean;
+
+    /** Whether the members submitted to the workspace default approver before the change */
+    wasDefaultApprover?: boolean;
+
+    /** The approvers whose forwards-to approver changed */
+    approvers?: PolicyChangeLogMember[];
+
+    /** The member reports are forwarded to after the change */
+    forwardsTo?: PolicyChangeLogMember;
+
+    /** The member reports were forwarded to before the change */
+    previousForwardsTo?: PolicyChangeLogMember;
+
+    /** Name of the business bank account after the change */
+    bankAccountName?: string;
+
+    /** Masked number of the business bank account after the change */
+    maskedBankAccountNumber?: string;
+
+    /** Name of the business bank account before the change */
+    oldBankAccountName?: string;
+
+    /** Masked number of the business bank account before the change */
+    oldMaskedBankAccountNumber?: string;
+
+    /** Company address after the change */
+    newAddress?: Partial<CompanyAddress>;
+
+    /** Company address before the change, null when there was none */
+    oldAddress?: Partial<CompanyAddress> | null;
 };
 
 /** Amount operators for spend rules */
@@ -1021,8 +1063,8 @@ type OriginalMessagePolicyChangeCopyLog = {
 
 /** Model of `join policy` report action */
 type OriginalMessageJoinPolicy = {
-    /** What was the invited user decision */
-    choice: JoinWorkspaceResolution;
+    /** What was the invited user decision, empty while the request is pending */
+    choice: JoinWorkspaceResolution | '';
 
     /** ID of the affected policy */
     policyID: string;
@@ -2042,14 +2084,9 @@ export type {
     Decision,
     PolicyRulesModifiedFields,
     PersonalRulesModifiedFields,
-    OriginalMessageChangeLog,
     JoinWorkspaceResolution,
     OriginalMessageModifiedExpense,
     OriginalMessageExportIntegration,
-    OriginalMessageChangePolicy,
-    OriginalMessageMovedTransaction,
-    PolicyBudgetFrequency,
-    OriginalMessageMarkedReimbursed,
     OriginalMessageReimbursed,
     OriginalMessageSettlementAccountLocked,
     ViolationsSnapshot,

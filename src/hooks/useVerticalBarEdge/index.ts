@@ -1,6 +1,6 @@
 import type {VerticalBarEdge} from '@expensify/nitro-utils';
 
-/** Only a foldable iPhone has a vertical bar, so elsewhere it has no edge. */
+/** No vertical bar off iOS. Literal value: importing VERTICAL_BAR_EDGE would load native modules missing here. */
 function useVerticalBarEdge(): VerticalBarEdge {
     return 'unspecified';
 }
