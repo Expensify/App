@@ -12,6 +12,6 @@
     `selectionchange` listener, so `SelectEventPlugin` handles a release outside the root. A release inside a root is still handled only once by the root listener.
     ```
 
-- Upstream PR/issue: https://github.com/facebook/react/issues/26165
+- Upstream PR/issue: https://github.com/facebook/react/issues/26165 (closed as stale / not planned, with no upstream fix). Do not wait for an upstream fix to drop this patch; when bumping `react-dom`, check whether `SelectEventPlugin` still misses a `mouseup` outside the root and re-apply the patch if it does.
 - E/App issue: https://github.com/Expensify/App/issues/107116
-- PR introducing patch: 🛑 TODO
+- PR introducing patch: https://github.com/Expensify/App/pull/109029
