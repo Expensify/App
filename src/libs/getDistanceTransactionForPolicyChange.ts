@@ -148,8 +148,8 @@ function getDistanceTransactionForPolicyChange({transaction, policy, sourcePolic
             translateLocal,
             (digit) => toLocaleDigit(IntlStore.getCurrentLocale(), digit),
             getCurrencySymbol,
-            // The merchant stays blank for a zero distance unless the zero is real, like a manual distance or a commuter exclusion that covers the whole trip
-            isManualDistanceRequest(transaction) || typeof reimbursableDistance === 'number',
+            isManualDistanceRequest(transaction),
+            DistanceRequestUtils.getCommuterExclusionDisplayData(updatedCustomUnit, unit),
         );
         updatedTransaction.amount = updatedAmount;
         updatedTransaction.modifiedAmount = updatedAmount;
