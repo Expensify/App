@@ -5,7 +5,7 @@ import {getRilletSettlementStreamFeedbackKey, getRilletSettlementStreamKey} from
 import {getAccountingIntegrationData} from '@pages/workspace/accounting/utils';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
+import type {TranslationParameters, TranslationPaths} from '@src/languages/types';
 import type {Policy} from '@src/types/onyx';
 
 import createMock from '../../../../../utils/createMock';
@@ -14,7 +14,8 @@ const POLICY_ID = 'policy123';
 
 const EXISTING_CONNECTIONS = {sageIntacct: false, qbd: false, certinia: false, rillet: false, dualEntry: false, campfire: false};
 
-const mockTranslate: LocaleContextProps['translate'] = <TPath extends TranslationPaths>(path: TPath): string => path;
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- Translation parameters are required by the production callback signature; this stub intentionally returns only the key.
+const mockTranslate: LocaleContextProps['translate'] = <TPath extends TranslationPaths>(path: TPath, ...parameters: TranslationParameters<TPath>): string => path;
 
 describe('Rillet Advanced row', () => {
     it('subscribes to GBP and EUR settlement stream feedback keys', () => {
