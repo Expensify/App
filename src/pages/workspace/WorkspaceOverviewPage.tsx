@@ -213,7 +213,9 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
     const policyDescription = policy?.description ?? translate('workspace.common.defaultDescription');
     const policyCurrency = policy?.outputCurrency ?? '';
     const [linkedBankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
-    const disabledCurrencyMessageCurrency = getPolicyBankAccountCurrency(policy?.achAccount, linkedBankAccountList) ?? policyCurrency;
+    const disabledCurrencyMessageCurrency = isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY)
+        ? (getPolicyBankAccountCurrency(policy?.achAccount, linkedBankAccountList) ?? policyCurrency)
+        : policyCurrency;
     const readOnly = !canEditWorkspaceSettings(policy);
     const currencyReadOnly = readOnly || isBankAccountVerified;
     const isCurrencyInteractive = !shouldBlockCurrencyChange && !currencyReadOnly;

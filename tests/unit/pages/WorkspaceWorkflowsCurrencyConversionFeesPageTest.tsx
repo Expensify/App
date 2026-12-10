@@ -6,6 +6,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import WorkspaceWorkflowsCurrencyConversionFeesPage from '@pages/workspace/workflows/WorkspaceWorkflowsCurrencyConversionFeesPage';
 
+import type {ThemeStyles} from '@styles/index';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {BankAccountList, Policy} from '@src/types/onyx';
@@ -80,8 +82,8 @@ describe('WorkspaceWorkflowsCurrencyConversionFeesPage', () => {
     beforeEach(async () => {
         await Onyx.clear();
         mockListData.length = 0;
-        jest.mocked(useLocalize).mockReturnValue(createMock<ReturnType<typeof useLocalize>>({translate: (key) => key}));
-        jest.mocked(useThemeStyles).mockReturnValue(new Proxy({}, {get: () => ({})}));
+        jest.mocked(useLocalize).mockReturnValue(createMock<ReturnType<typeof useLocalize>>({translate: (...args: unknown[]) => String(args[0])}));
+        jest.mocked(useThemeStyles).mockReturnValue(createMock<ThemeStyles>(new Proxy({}, {get: () => ({})})));
         jest.mocked(usePermissions).mockReturnValue(createMock<ReturnType<typeof usePermissions>>({isBetaEnabled: (beta) => beta === CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY}));
     });
 
