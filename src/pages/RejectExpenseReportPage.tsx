@@ -94,6 +94,7 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
           };
 
     const submitterAccountID = report?.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID;
+    const displaySubmitterAccountID = isBill ? (report?.billSenderAccountID ?? submitterAccountID) : submitterAccountID;
 
     // Auth only allows rejecting a closed bill back to the vendor, not to a previous approver.
     const hasPreviousApprover = !isClosedBill && previousApprover !== null;
@@ -116,8 +117,9 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
     options.push({
         text: `${submitterName} (${translate('iou.rejectReport.submitter')})`,
         alternateText: submitterEmail,
+        // Auth expects the bill owner's ID, but the row displays the vendor.
         keyForList: String(submitterAccountID),
-        accountID: submitterAccountID,
+        accountID: displaySubmitterAccountID,
         isSelected: selectedTargetAccountID === String(submitterAccountID),
     });
 

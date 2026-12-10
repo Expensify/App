@@ -1,4 +1,7 @@
-import {fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
+
+import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginProvider';
+import SelectionList from '@components/SelectionList';
 
 import isReportTopmostSplitNavigator from '@libs/Navigation/helpers/isReportTopmostSplitNavigator';
 import Navigation from '@libs/Navigation/Navigation';
@@ -10,7 +13,7 @@ import {navigateToConciergeChat} from '@userActions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report} from '@src/types/onyx';
+import type {Policy, Report, ReportActions} from '@src/types/onyx';
 
 import type {ReactNode} from 'react';
 
@@ -68,6 +71,7 @@ jest.mock('@components/Form/FormProvider', () => {
 });
 jest.mock('@components/Form/InputWrapper', () => () => null);
 jest.mock('@components/HeaderWithBackButton', () => () => null);
+jest.mock('@components/SelectionList', () => jest.fn(() => null));
 jest.mock(
     '@components/ScreenWrapper',
     () =>
@@ -84,7 +88,9 @@ jest.mock('@hooks/useDelegateAccountID', () => () => undefined);
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key, formatPhoneNumber: (phone: string) => phone}));
 
 function renderPage() {
-    render(<RejectExpenseReportPage {...createMock<React.ComponentProps<typeof RejectExpenseReportPage>>({route: {params: {reportID: REPORT_ID}}})} />);
+    render(<RejectExpenseReportPage {...createMock<React.ComponentProps<typeof RejectExpenseReportPage>>({route: {params: {reportID: REPORT_ID}}})} />, {
+        wrapper: PersonalDetailsByLoginProvider,
+    });
 }
 
 describe('RejectExpenseReportPage', () => {
@@ -182,5 +188,63 @@ describe('RejectExpenseReportPage', () => {
         expect(mockCallOrder).toEqual(['dismissModal', 'rejectExpenseReport']);
         expect(Navigation.popToSidebar).not.toHaveBeenCalled();
         expect(navigateToConciergeChat).not.toHaveBeenCalled();
+    });
+
+    it('displays the vendor in the reject picker and sends the bill owner ID to Auth', async () => {
+        // Given a submitted bill forwarded by a policy member who is not the bill owner
+        const vendorAccountID = 157;
+        const previousApproverAccountID = 158;
+        const vendorLogin = 'vendor@example.com';
+        const previousApproverLogin = 'approver@example.com';
+        const policyID = 'A';
+        const forwardedActionID = '1';
+        await Onyx.set(
+            `${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`,
+            createMock<Report>({
+                reportID: REPORT_ID,
+                type: CONST.REPORT.TYPE.BILL,
+                ownerAccountID: OWNER_ACCOUNT_ID,
+                billSenderAccountID: vendorAccountID,
+                managerID: CURRENT_USER_ACCOUNT_ID,
+                policyID,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            }),
+        );
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, createMock<Policy>({employeeList: {[previousApproverLogin]: {email: previousApproverLogin}}}));
+        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            [vendorAccountID]: {accountID: vendorAccountID, login: vendorLogin, displayName: 'Vendor'},
+            [previousApproverAccountID]: {accountID: previousApproverAccountID, login: previousApproverLogin, displayName: 'First approver'},
+        });
+        await Onyx.set(
+            `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`,
+            createMock<ReportActions>({
+                [forwardedActionID]: {
+                    reportActionID: forwardedActionID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.FORWARDED,
+                    actorAccountID: previousApproverAccountID,
+                    created: '2026-12-09 00:00:00.000',
+                },
+            }),
+        );
+        await waitForBatchedUpdates();
+        renderPage();
+        await waitForBatchedUpdates();
+
+        // When the current approver chooses the vendor instead of the previous approver and rejects the bill
+        const picker = jest.mocked(SelectionList).mock.lastCall?.[0];
+        const vendor = picker?.data.find((item) => item.alternateText === vendorLogin);
+        expect(vendor).toBeDefined();
+        if (vendor) {
+            act(() => picker?.onSelectRow?.(vendor));
+        }
+        fireEvent.press(screen.getByTestId('submit'));
+
+        // Then the picker uses the vendor's name and avatar, but the rejection uses Auth's bill owner target
+        expect(picker?.data).toEqual([
+            expect.objectContaining({accountID: previousApproverAccountID, alternateText: previousApproverLogin}),
+            expect.objectContaining({accountID: vendorAccountID, alternateText: vendorLogin, text: 'Vendor (iou.rejectReport.submitter)'}),
+        ]);
+        expect(jest.mocked(rejectExpenseReport).mock.lastCall?.[1]).toBe(OWNER_ACCOUNT_ID);
     });
 });
