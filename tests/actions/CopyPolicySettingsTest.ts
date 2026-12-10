@@ -201,7 +201,7 @@ describe('actions/Policy/CopyPolicySettings', () => {
                 const expenseRule = {tax: {[TAX_FIELD_ID]: {externalID: 'VAT'}}, applyWhen: [], ...feedback};
                 const source = makeSourcePolicy(
                     createMock<Partial<Policy>>({
-                        employeeList: {member: {email: 'member', ...feedback}},
+                        employeeList: {member: {email: 'member', officeID: 'office', ...feedback}},
                         fieldList: {field: {fieldID: 'field', name: 'Field', ...feedback}},
                         exportLayouts: {layout: {name: 'CSV', templateName: 'layout', ...feedback}},
                         connections: {[CONST.POLICY.CONNECTIONS.NAME.QBO]: connection},
@@ -228,7 +228,7 @@ describe('actions/Policy/CopyPolicySettings', () => {
                 const copied = getOptimisticPolicy(optimisticData);
 
                 // Then nested feedback and queued deletions cannot follow the settings, and rollback retains target state.
-                expect(copied?.employeeList).toEqual({member: {email: 'member'}});
+                expect(copied?.employeeList).toEqual({member: {email: 'member', officeID: 'office'}});
                 expect(copied?.taxRates).toEqual({name: 'Tax', defaultExternalID: 'VAT', taxes: {VAT: {name: 'VAT', value: '10%'}}});
                 expect(copied?.connections).toEqual({[CONST.POLICY.CONNECTIONS.NAME.QBO]: {config: {companyID: 'sourceCompany'}}});
                 expect(copied?.fieldList?.field).toEqual({fieldID: 'field', name: 'Field'});
