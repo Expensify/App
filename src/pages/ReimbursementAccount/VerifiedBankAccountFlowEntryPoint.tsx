@@ -116,7 +116,6 @@ function VerifiedBankAccountFlowEntryPoint({
 
     const personalBankAccounts = bankAccountList ? Object.keys(bankAccountList).filter((key) => bankAccountList[key].accountType === CONST.PAYMENT_METHODS.PERSONAL_BANK_ACCOUNT) : [];
 
-    const currency = reimbursementAccount?.achData?.currency;
     // The "Change bank account" option is only offered when opening a partially setup account from the Workflows > Payments section
     const isComingFromWorkflowsPayments = !!policyID && backTo === ROUTES.WORKSPACE_WORKFLOWS.getRoute(policyID);
     const shouldShowChangeBankAccount = shouldShowContinueSetupButton === true && isComingFromWorkflowsPayments;
@@ -125,8 +124,8 @@ function VerifiedBankAccountFlowEntryPoint({
 
     const removeExistingBankAccountDetails = () => {
         // In a "change bank account" flow, start a completely fresh setup so the new account's steps aren't prefilled.
-        if (isChangingBankAccount && currency) {
-            prepareNewBankAccountSetup(currency, reimbursementAccount);
+        if (isChangingBankAccount && policyCurrency) {
+            prepareNewBankAccountSetup(policyCurrency, reimbursementAccount);
             return;
         }
         const bankAccountData: Partial<ReimbursementAccountForm> = {
