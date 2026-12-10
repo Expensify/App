@@ -10663,7 +10663,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             defaultCompanyCardVendor: {
                 label: 'Standardanbieter für Firmenkarten',
                 description:
-                    'Wählen Sie einen standardmäßigen Dynamics 365 Business Central-Anbieter für Ausgaben, die nicht automatisch zugeordnet werden. Für Exporte ins allgemeine Journal ist ein Anbieter optional, wenn ein Firmenkartenkonto eingerichtet ist.',
+                    'Wählen Sie einen standardmäßigen Dynamics 365 Business Central-Lieferanten für Ausgaben, die nicht automatisch zugeordnet werden. Ein Lieferant ist bei Exporten des Hauptbuchjournals optional, wenn ein Firmenkartenkonto festgelegt ist.',
             },
             companyCardAccount: {
                 label: 'Firmenkartenkonto',

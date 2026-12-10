@@ -10574,7 +10574,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             defaultCompanyCardVendor: {
                 label: 'Standaard leverancier bedrijfspas',
                 description:
-                    'Kies een standaard Dynamics 365 Business Central-leverancier voor uitgaven die niet automatisch worden gekoppeld. Een leverancier is optioneel voor export naar het algemeen dagboek als een bedrijfspasrekening is ingesteld.',
+                    'Kies een standaard Dynamics 365 Business Central-leverancier voor onkosten die niet automatisch worden gematcht. Een leverancier is optioneel voor exports van de algemene journaalposten wanneer een bedrijfskaartrekening is ingesteld.',
             },
             companyCardAccount: {
                 label: 'Bedrijfskaartrekening',
