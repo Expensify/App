@@ -29,6 +29,7 @@ import {useConciergeChatHistoryActions} from '@pages/inbox/ConciergeChatHistoryC
 import AskConciergeWelcome from '@pages/inbox/report/AskConciergeWelcome';
 import CollapsedReportHeaderSpacer from '@pages/inbox/report/CollapsibleReportHeader/CollapsedReportHeaderSpacer';
 import ConciergeChatHistoryToggle from '@pages/inbox/report/ConciergeChatHistoryToggle';
+import MiniReportActionContextMenuHost from '@pages/inbox/report/ContextMenu/MiniReportActionContextMenuHost';
 import {useReportActionsListActions, useReportActionsListState} from '@pages/inbox/report/ReportActionsListContext';
 import ReportActionsListHeader from '@pages/inbox/report/ReportActionsListHeader';
 import ReportActionsListPaddingView from '@pages/inbox/report/ReportActionsListPaddingView';
@@ -261,26 +262,28 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                 report={report}
                 isReportArchived={isReportArchived}
             >
-                <InvertedFlashList
-                    {...listProps}
-                    accessibilityLabel={translate('sidebarScreen.listOfChatMessages')}
-                    testID={CONST.TEST_ID.REPORT_ACTIONS_LIST}
-                    style={styles.overscrollBehaviorContain}
-                    data={listData}
-                    renderItem={renderItem}
-                    drawDistance={1500}
-                    renderScrollComponent={renderActionSheetAwareScrollView}
-                    contentContainerStyle={styles.chatContentScrollView}
-                    ListHeaderComponent={listHeaderComponent}
-                    ListHeaderComponentStyle={shouldBeAlignedToTop ? styles.flex1 : undefined}
-                    ListFooterComponent={listFooterComponent}
-                    keyboardShouldPersistTaps="handled"
-                    // Android scrolls a focused input into view from where it would sit if its row were not flipped by the
-                    // inverted list, which throws an input in a tall row, like an expense's amount, out of view.
-                    scrollsChildToFocus={false}
-                    extraData={extraData}
-                    key={listID}
-                />
+                <MiniReportActionContextMenuHost>
+                    <InvertedFlashList
+                        {...listProps}
+                        accessibilityLabel={translate('sidebarScreen.listOfChatMessages')}
+                        testID={CONST.TEST_ID.REPORT_ACTIONS_LIST}
+                        style={styles.overscrollBehaviorContain}
+                        data={listData}
+                        renderItem={renderItem}
+                        drawDistance={1500}
+                        renderScrollComponent={renderActionSheetAwareScrollView}
+                        contentContainerStyle={styles.chatContentScrollView}
+                        ListHeaderComponent={listHeaderComponent}
+                        ListHeaderComponentStyle={shouldBeAlignedToTop ? styles.flex1 : undefined}
+                        ListFooterComponent={listFooterComponent}
+                        keyboardShouldPersistTaps="handled"
+                        // Android scrolls a focused input into view from where it would sit if its row were not flipped by the
+                        // inverted list, which throws an input in a tall row, like an expense's amount, out of view.
+                        scrollsChildToFocus={false}
+                        extraData={extraData}
+                        key={listID}
+                    />
+                </MiniReportActionContextMenuHost>
             </ReportActionsListPaddingView>
         </>
     );
