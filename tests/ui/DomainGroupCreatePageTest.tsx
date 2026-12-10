@@ -11,12 +11,14 @@ import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 
+import Navigation from '@navigation/Navigation';
 import type {SettingsNavigatorParamList} from '@navigation/types';
 
 import DomainGroupCreatePage from '@pages/domain/Groups/DomainGroupCreatePage';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
 import {PortalProvider} from '@gorhom/portal';
@@ -24,9 +26,17 @@ import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import type * as MockReanimatedModalModule from '../utils/mockReanimatedModal';
+
 import * as LHNTestUtils from '../utils/LHNTestUtils';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
+
+// The mock finishes the modal's hide animation, so the confirm modal's promise resolves after a button press.
+jest.mock('@components/Modal/ReanimatedModal', () => {
+    const {default: MockReanimatedModal} = jest.requireActual<typeof MockReanimatedModalModule>('../utils/mockReanimatedModal');
+    return MockReanimatedModal;
+});
 
 TestHelper.setupGlobalFetchMock();
 
@@ -64,12 +74,12 @@ const renderPage = () =>
         </ComposeProviders>,
     );
 
-// The page renders only for a domain admin, and its "Preferred workspace" toggle needs an admin policy to be enabled.
-const setupAdminDomain = async () => {
+// The page renders only for a domain admin, and its "Preferred workspace" toggle needs a verified domain and an admin policy to be enabled.
+const setupAdminDomain = async (validated = true) => {
     await TestHelper.signInWithTestUser(currentUserAccountID);
     const policy = {...LHNTestUtils.getFakePolicy(), role: CONST.POLICY.ROLE.ADMIN, type: CONST.POLICY.TYPE.TEAM};
     await act(async () => {
-        await Onyx.merge(domainKey, {[adminAccessKey]: currentUserAccountID});
+        await Onyx.merge(domainKey, {validated, [adminAccessKey]: currentUserAccountID});
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
     });
     return policy;
@@ -100,6 +110,32 @@ afterEach(async () => {
         await Onyx.clear();
     });
     jest.clearAllMocks();
+});
+
+describe('DomainGroupCreatePage Preferred workspace toggle', () => {
+    it('sends the admin of an unverified domain to domain verification instead of turning the toggle on', async () => {
+        // Given an admin creating a group on a domain that is not verified
+        await setupAdminDomain(false);
+        const navigate = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+        const {unmount} = renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the admin presses the locked preferred workspace toggle
+        fireEvent.press(await screen.findByRole(CONST.ROLE.SWITCH, {name: preferredWorkspaceToggleName()}));
+        await waitFor(() => {
+            expect(screen.getByText(TestHelper.translateLocal('domain.groups.verifyDomainForPreferredWorkspaceMessage'))).toBeOnTheScreen();
+        });
+
+        // Then the toggle stays off, and confirming the prompt opens domain verification
+        expect(screen.getByRole(CONST.ROLE.SWITCH, {name: preferredWorkspaceToggleName(), checked: false})).toBeOnTheScreen();
+        fireEvent.press(await screen.findByRole(CONST.ROLE.BUTTON, {name: TestHelper.translateLocal('domain.verifyDomain.title')}));
+        await waitForBatchedUpdatesWithAct();
+        expect(navigate).toHaveBeenCalledWith(ROUTES.DOMAIN_GROUPS_VERIFY.getRoute(domainAccountID));
+
+        navigate.mockRestore();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
 });
 
 describe('DomainGroupCreatePage Card preferred workspace toggle', () => {

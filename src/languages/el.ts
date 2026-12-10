@@ -14042,6 +14042,7 @@ ${reportName}`,
             preferredWorkspaceDescription: (enabled: boolean) => `Όλες οι νέες αναφορές και δαπάνες θα δημιουργούνται στον χώρο εργασίας ${enabled ? 'επιλεγμένη προτιμώμενη' : 'αυτό'}.`,
             preferredWorkspaceSelectDescription: 'Όλες οι νέες δαπάνες και αναφορές θα δημιουργούνται σε αυτόν τον χώρο εργασίας.',
             noWorkspacesMessage: 'Δεν υπάρχουν χώροι εργασίας σε αυτόν τον τομέα. Απαιτείται ένας χώρος εργασίας για να ενεργοποιήσετε αυτόν τον περιορισμό.',
+            verifyDomainForPreferredWorkspaceMessage: 'Επαληθεύστε τον τομέα σας για να ορίσετε έναν προτιμώμενο χώρο εργασίας.',
             restrictDefaultLoginSelection: 'Περιορισμός προεπιλεγμένης επιλογής σύνδεσης',
             restrictDefaultLoginSelectionDescription:
                 'Αποτρέψτε τα μέλη από το να αλλάζουν το email σύνδεσής τους σε διεύθυνση εκτός του εταιρικού τους domain, ώστε να αποφύγετε περιορισμούς πολιτικών.',

@@ -43,11 +43,8 @@ describe('DomainGroupsPage', () => {
         jest.restoreAllMocks();
     });
 
-    it.each([
-        {validated: false, buttonText: 'domain.verifyDomain.title', expectedRoute: ROUTES.DOMAIN_GROUPS_VERIFY.getRoute(domainAccountID)},
-        {validated: true, buttonText: 'domain.groups.createNewGroupButton', expectedRoute: ROUTES.DOMAIN_GROUP_CREATE.getRoute(domainAccountID)},
-    ] as const)('opens the appropriate flow when domain verification is $validated', async ({validated, buttonText, expectedRoute}) => {
-        // Given a domain admin whose domain may still need verification
+    it.each([false, true])('opens the group form when domain verification is %s', async (validated) => {
+        // Given a domain admin, whether or not the domain is verified
         await TestHelper.signInWithTestUser(adminAccountID);
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {email: '+@example.com', validated, [adminAccessKey]: adminAccountID});
@@ -71,11 +68,11 @@ describe('DomainGroupsPage', () => {
         );
         await waitForBatchedUpdatesWithAct();
 
-        // When the admin selects the action shown for their domain
-        fireEvent.press(await screen.findByRole(CONST.ROLE.BUTTON, {name: TestHelper.translateLocal(buttonText)}));
+        // When the admin presses New group
+        fireEvent.press(await screen.findByRole(CONST.ROLE.BUTTON, {name: TestHelper.translateLocal('domain.groups.createNewGroupButton')}));
 
-        // Then only an admin of a verified domain reaches the group form
-        expect(navigate).toHaveBeenCalledWith(expectedRoute);
+        // Then the admin reaches the group form, because only a preferred workspace needs a verified domain
+        expect(navigate).toHaveBeenCalledWith(ROUTES.DOMAIN_GROUP_CREATE.getRoute(domainAccountID));
 
         unmount();
         await waitForBatchedUpdatesWithAct();
