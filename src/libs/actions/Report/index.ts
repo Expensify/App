@@ -2370,12 +2370,12 @@ function openReport(params: OpenReportActionParams) {
         parameters,
         {optimisticData, successData, failureData, finallyData, liveTailRequestID},
         paginationConfig,
-        // Merging or dropping a live-tail request would lose the result its caller waits for.
+        // A dropped deep-link request would never end the public room check, and a dropped live-tail request would lose the result its caller waits for.
         isFromDeepLink || liveTailRequestID ? undefined : {checkAndFixConflictingRequest: (persistedRequests) => resolveOpenReportDuplicationConflictAction(persistedRequests, parameters)},
     );
 }
 
-/** Start retention after a result settles. An offline request can wait in the queue longer than a week. */
+/** Removes expired results and starts the one-week retention for results that just settled. Retention starts when a result settles, not when it was requested, because an offline request can stay queued for longer than a week. */
 function pruneExpiredLiveTailResults(reportID: string, results: ReportPaginationState['liveTailRequestResults'], now: number) {
     if (!results) {
         return;
