@@ -13,6 +13,6 @@
     declarations. On web `signIn` and `signInSilently` throw and `addScopes` returns `null`, so nothing changes at runtime.
     ```
 
-- Upstream PR/issue: 🛑, upstream PR to be opened.
+- Upstream PR/issue: https://github.com/react-native-google-signin/google-signin/pull/1532
 - E/App issue: https://github.com/Expensify/App/issues/99287
 - PR introducing patch: https://github.com/Expensify/App/pull/107739

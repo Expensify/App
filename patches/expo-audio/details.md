@@ -11,6 +11,6 @@
     like native.
     ```
 
-- Upstream PR/issue: 🛑, upstream PR to be opened.
+- Upstream PR/issue: https://github.com/expo/expo/pull/55304
 - E/App issue: https://github.com/Expensify/App/issues/99287
 - PR introducing patch: https://github.com/Expensify/App/pull/107739
