@@ -14,7 +14,7 @@ import UIKit
 ///   only the bar layout region tells where a header fits.
 ///
 /// Before iOS 27.1 there is no vertical bar edge or top bar region, so the edge stays unspecified and the region stays
-/// empty. Before iOS 18 nothing is observed, so the size class stays unspecified too.
+/// empty. Before iOS 18, and on an iPhone before iOS 27.1, nothing is observed, so the size class stays unspecified too.
 final class HybridWindowBarsModule: HybridWindowBarsModuleSpec {
     /// The height of a standard UINavigationBar. The region is asked for a bar of this height, so a header can center
     /// its row where UIKit centers the content of its own bars. The region without an extent needs the iOS 27.2 SDK,
@@ -100,7 +100,7 @@ final class HybridWindowBarsModule: HybridWindowBarsModuleSpec {
         guard !withState({ $0.isObserving }) else {
             return
         }
-        guard #available(iOS 18, *) else {
+        guard #available(iOS 18, *), Self.hasBarsToObserve else {
             withState { $0.isObserving = true }
             return
         }
@@ -165,6 +165,15 @@ final class HybridWindowBarsModule: HybridWindowBarsModuleSpec {
             return first == nil && second == nil
         }
         return first.top == second.top && first.height == second.height && first.left == second.left && first.right == second.right
+    }
+
+    /// Only iPads read the size class, so before the vertical bar edge of iOS 27.1 an iPhone has nothing to observe.
+    @MainActor
+    private static var hasBarsToObserve: Bool {
+        if #available(iOS 27.1, *) {
+            return true
+        }
+        return UIDevice.current.userInterfaceIdiom == .pad
     }
 
     @MainActor
