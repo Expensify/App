@@ -14,14 +14,7 @@ Workspace admins can set a default vendor to use when an expense exports with th
 
 ## Who can use Campfire vendor matching
 
-This feature is available in workspaces that:
-
- - Are connected to Campfire.
- - Have finished configuring the Campfire connection.
-
-In these workspaces, workspace admins can set the **Default vendor for all company cards**.
-
-All members can see the **Vendor** field on expenses they have permission to view. If they can edit an expense, they can select or change its vendor.
+In workspaces connected to Campfire, all members can see the **Vendor** field on expenses they have permission to view. If they can edit an expense, they can select or change its vendor.
 
 The **Vendor** field is only available on non-reimbursable expenses. It isn't shown on reimbursable expenses or invoices.
 
@@ -39,17 +32,17 @@ The vendor you select must still be active in Campfire.
 
 ![Expense showing the Vendor field with a vendor selected]({{site.url}}/assets/images/Expense_select-vendor.png){:width="100%"}
 
-## How to set a default vendor for all company cards in Campfire
+## How to set a default vendor for all company cards
 
-1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Workspaces > [workspace name]**.
-2. Select **Connections**, then select **Configure** next to Campfire.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Workspaces > [workspace name] > Connections**.
+2. Select **Configure** next to **Campfire**.
 3. Select **Export**.
 4. Select **Default vendor for all company cards**.
 5. Select a vendor from your imported Campfire vendor list.
 
 Setting a default is optional. When a company card expense exports to Campfire, Expensify uses the vendor already assigned to the expense. If the **Vendor** field is blank at export, Expensify uses the workspace default, if one is configured. If no default is set, Expensify uses **Credit Card Misc**, as described below.
 
-## How vendors are matched to Campfire company card expenses
+## How vendors are matched to company card expenses
 
 Expensify assigns vendors automatically in the following order:
 
@@ -57,9 +50,19 @@ Expensify assigns vendors automatically in the following order:
  - Otherwise, Expensify automatically matches the merchant name against your imported Campfire vendor list. For example, **STARBUCKS #456 DOWNTOWN** matches **Starbucks**.
  - If no match is found, the **Vendor** field remains empty unless a member with permission to edit the expense selects one.
 
+Whenever a vendor is assigned automatically, Concierge posts a system message on the expense indicating whether the vendor was set by a merchant rule or by vendor matching.
+
 Members with permission to edit an expense can manually select a vendor from its searchable **Vendor** field. Once a vendor is selected manually, Expensify preserves that selection and won't overwrite it with automatic matching.
 
-## Which Campfire vendors are eligible for matching
+## How Expensify chooses a vendor when exporting to Campfire
+
+When Expensify exports a non-reimbursable company card expense to Campfire, it uses the first applicable option below:
+
+ - If the expense has a vendor in the **Vendor** field, Expensify exports it to that vendor.
+ - If the **Vendor** field is blank and your workspace has a **Default vendor for all company cards** set, Expensify exports the expense to that vendor.
+ - If the **Vendor** field is blank and your workspace has no **Default vendor for all company cards** set, Expensify exports the expense to **Credit card misc**.
+
+## Which Campfire vendors appear in your vendor list in Expensify
 
 Expensify imports only the Campfire records that can be assigned to an expense. A Campfire record appears in your vendor list when it is both:
 
@@ -68,7 +71,7 @@ Expensify imports only the Campfire records that can be assigned to an expense. 
 
 Deactivating a vendor in Campfire removes it from the list the next time the connection syncs, so it can no longer be matched or selected.
 
-## Where to find your imported Campfire vendors
+## Where to find your imported Campfire vendors in Expensify
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Workspaces > [workspace name]**.
 2. Select **Vendors**.
@@ -76,16 +79,6 @@ Deactivating a vendor in Campfire removes it from the list the next time the con
 4. Select a vendor to view its read-only **Name** and **External ID**.
 
 Vendors are managed in Campfire, and the list refreshes when the connection syncs. To stop a vendor from appearing in the **Vendor** field on expenses, disable it in the **Enabled** column.
-
-## How vendors export to Campfire
-
-When company card expenses are exported, Expensify assigns vendors in the following order:
-
-1. The vendor selected on the expense.
-2. The **Default vendor for all company cards** configured in the Campfire export settings.
-3. A vendor named **Credit Card Misc**, if neither of the above is available.
-
-If no active **Credit Card Misc** vendor exists in Campfire, Expensify reactivates an inactive one or creates a new one on the first export that needs it, and reuses it afterward. Expensify does not set it as your **Default vendor for all company cards**, so that setting stays empty until you choose a vendor yourself.
 
 ## How vendors that are no longer valid affect expenses
 
@@ -118,3 +111,7 @@ The vendor selector shows **No vendors found** when your Campfire vendor list is
 ## Why is a Campfire vendor missing from the list?
 
 The vendor is either inactive in Campfire or is a customer record rather than a vendor record. Only active Campfire vendor records are imported. Reactivate the vendor in Campfire, then sync the connection again.
+
+## How do I know why Expensify assigned a vendor automatically?
+
+When Expensify automatically assigns a vendor, Concierge posts a system message on the expense indicating whether the vendor was assigned by a merchant rule or by vendor matching.
