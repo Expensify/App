@@ -1,4 +1,4 @@
-import {createTypeMenuSections, omitInsightsPageMenuItems, omitTravelApprovalMenuItems} from '@libs/SearchUIUtils';
+import {createTypeMenuSections, omitFlatNavOnlyMenuItems, omitInsightsPageMenuItems, omitTravelApprovalMenuItems} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -19,6 +19,7 @@ import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
 
+// Keeps every field canSendInvoice reads, so the Invoices section agrees with useCanSendInvoice, which reads full policies.
 const policyMapper = (policy: OnyxEntry<Policy>): OnyxEntry<Policy> =>
     policy && {
         id: policy.id,
@@ -44,21 +45,31 @@ const policyMapper = (policy: OnyxEntry<Policy>): OnyxEntry<Policy> =>
         areWorkflowsEnabled: policy.areWorkflowsEnabled,
         areRulesEnabled: policy.areRulesEnabled,
         travelSettings: policy.travelSettings,
+        areInvoicesEnabled: policy.areInvoicesEnabled,
+        archivedDate: policy.archivedDate,
     };
+
+// The draft IDs are only used by an empty state button, which needs a focused screen. An unfocused consumer ignores draft
+// writes, so starting a Create expense flow (which writes a draft) does not re-render a hidden tab.
+const noDraftTransactionIDsSelector = (): string[] => [];
 
 const currentUserLoginAndAccountIDSelector = (session: OnyxEntry<Session>) => ({
     email: session?.email,
     accountID: session?.accountID,
+    authTokenType: session?.authTokenType,
 });
 
 /**
  * Get a list of all search groupings, along with their search items.
  *
- * `isScreenFocused` gates the reports-awaiting-approval watch so an off-screen consumer stops recomputing it. It
- * defaults to `true` (always watch) for consumers rendered outside a navigator or where focus can't be tracked
+ * `isScreenFocused` gates the reports-awaiting-approval watch and the draft transaction IDs so an off-screen consumer stops
+ * recomputing them. It defaults to `true` (always watch) for consumers rendered outside a navigator or where focus can't be tracked
  * reliably, so this hook never depends on a navigation context itself.
+ *
+ * `shouldStayIdleWhileUnfocused` also stops approval-related writes from re-rendering an unfocused consumer, so the
+ * "Needs approval" item may be missing until the screen is focused.
  */
-const useSearchTypeMenuSections = (isScreenFocused = true) => {
+const useSearchTypeMenuSections = (isScreenFocused = true, shouldStayIdleWhileUnfocused = false) => {
     const [defaultExpensifyCard] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST, {selector: defaultExpensifyCardSelector});
 
     const {defaultCardFeed, cardFeedsByPolicy, activeExpensifyCardFeedID} = useCardFeedsForDisplay();
@@ -67,7 +78,9 @@ const useSearchTypeMenuSections = (isScreenFocused = true) => {
     const [allPolicies] = useMappedPolicies(policyMapper);
     const [currentUserLoginAndAccountID] = useOnyx(ONYXKEYS.SESSION, {selector: currentUserLoginAndAccountIDSelector});
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
-    const [draftTransactionIDs] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: validTransactionDraftIDsSelector});
+    const [draftTransactionIDs] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {
+        selector: isScreenFocused ? validTransactionDraftIDsSelector : noDraftTransactionIDsSelector,
+    });
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     // Migrated Control workspaces leave `areRulesEnabled` undefined; Violations by submitter then depends on
     // Classic category rules stored on POLICY_CATEGORIES. No selector: mapping this collection would still be
@@ -76,7 +89,7 @@ const useSearchTypeMenuSections = (isScreenFocused = true) => {
 
     // A report awaiting the current user's approval makes the "Needs approval" suggested search relevant even when they
     // are not part of the policy's approval workflow (e.g. an approver chosen manually on a single report).
-    const hasReportAwaitingApproval = useHasReportAwaitingApproval(isScreenFocused);
+    const hasReportAwaitingApproval = useHasReportAwaitingApproval(isScreenFocused, shouldStayIdleWhileUnfocused);
     const [pendingReportCreation, setPendingReportCreation] = useState<{policyID: string; policyName?: string; onConfirm: (shouldDismissEmptyReportsConfirmation: boolean) => void} | null>(
         null,
     );
@@ -118,18 +131,22 @@ const useSearchTypeMenuSections = (isScreenFocused = true) => {
         isTrackIntentUser: isTrackIntentUser ?? false,
         hasReportAwaitingApproval,
         policyCategories: allPolicyCategories,
+        session: currentUserLoginAndAccountID,
     });
 
     return typeMenuSections;
 };
 
-const useSearchTypeMenuSectionsForNavigation = (isScreenFocused = true) => {
-    const typeMenuSections = useSearchTypeMenuSections(isScreenFocused);
+const useSearchTypeMenuSectionsForNavigation = (isScreenFocused = true, shouldStayIdleWhileUnfocused = false) => {
+    const typeMenuSections = useSearchTypeMenuSections(isScreenFocused, shouldStayIdleWhileUnfocused);
     const {isBetaEnabled} = usePermissions();
 
     let sections = typeMenuSections;
     if (!isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL)) {
         sections = omitTravelApprovalMenuItems(sections);
+    }
+    if (!isBetaEnabled(CONST.BETAS.FLAT_NAV)) {
+        sections = omitFlatNavOnlyMenuItems(sections);
     }
 
     return omitInsightsPageMenuItems(sections);

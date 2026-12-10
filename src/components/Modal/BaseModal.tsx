@@ -1,13 +1,19 @@
 import ColorSchemeWrapper from '@components/ColorSchemeWrapper';
+import FSClassContext from '@components/FSClassView/FSClassContext';
+import HorizontalSafeAreaContext, {HORIZONTAL_SAFE_AREA_PLACEMENT} from '@components/HorizontalSafeArea/HorizontalSafeAreaContext';
 import NavigationBar from '@components/NavigationBar';
 import {PressableWithoutFeedback} from '@components/Pressable';
+import RHPResizeHandle from '@components/RHPResizeHandle';
 import ScreenWrapperOfflineIndicatorContext from '@components/ScreenWrapper/ScreenWrapperOfflineIndicatorContext';
+import ScreenWrapperTopInsetHeaderContext from '@components/ScreenWrapper/ScreenWrapperTopInsetHeaderContext';
 import ScrollView from '@components/ScrollView';
 
-import useIsResizableSingleRHP from '@hooks/useIsResizableSingleRHP';
+import useHasVerticalBar from '@hooks/useHasVerticalBar';
 import useKeyboardState from '@hooks/useKeyboardState';
 import useLocalize from '@hooks/useLocalize';
 import usePrevious from '@hooks/usePrevious';
+import useRecordModalForFrameDrops from '@hooks/useRecordModalForFrameDrops';
+import useResizableSingleRHP from '@hooks/useResizableSingleRHP';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
 import useSidePanelState from '@hooks/useSidePanelState';
@@ -79,6 +85,7 @@ function BaseModal({
     swipeThreshold = 150,
     swipeDirection,
     shouldPreventScrollOnFocus = false,
+    shouldDeactivateFocusTrapOnOutsideInteraction = true,
     enableEdgeToEdgeBottomSafeAreaPadding,
     shouldApplySidePanelOffset: shouldApplySidePanelOffsetProp,
     hasBackdrop,
@@ -115,6 +122,7 @@ function BaseModal({
     const [modalHeight, setModalHeight] = useState(0);
 
     const insets = useSafeAreaInsets();
+    const hasVerticalBar = useHasVerticalBar();
 
     const shouldCallHideModalOnUnmount = useRef(false);
     const hideModalCallbackRef = useRef<(callHideCallback: boolean) => void>(undefined);
@@ -183,13 +191,21 @@ function BaseModal({
         };
     }, [isVisible, wasVisible, onClose, type, isModalCovering, handleDismissModal, coveringModalID]);
 
+    const hideModalOnUnmount = (callHideCallback: boolean) => {
+        // Unmounting while visible skips the dismiss effect, so resolve the ready-to-focus promise here or delayed composer focus waits on it forever.
+        handleDismissModal();
+        hideModal(callHideCallback);
+    };
+
     useEffect(() => {
-        hideModalCallbackRef.current = hideModal;
-    }, [hideModal]);
+        hideModalCallbackRef.current = hideModalOnUnmount;
+    }, [hideModalOnUnmount]);
 
     useEffect(() => {
         isVisibleRef.current = isVisible;
     }, [isVisible]);
+
+    useRecordModalForFrameDrops(isVisible, type);
 
     // The covering entry must not outlive the component, whatever path unmounts it.
     useEffect(() => () => setModalCovering(coveringModalID, false), [coveringModalID]);
@@ -225,8 +241,11 @@ function BaseModal({
     };
 
     // Checks if modal overlaps with topSafeArea. Used to offset tall bottom docked modals with keyboard.
+    // Only a modal that avoids the keyboard is lifted by it. One that doesn't stays put, so the margin would only grow
+    // its wrapper over the backdrop above it, where it swallows the taps meant to dismiss the modal.
     useEffect(() => {
-        if (type !== CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED || !canUseTouchScreen || !isSmallScreenWidth) {
+        if (type !== CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED || !canUseTouchScreen || !isSmallScreenWidth || !avoidKeyboard) {
+            setModalOverlapsWithTopSafeArea(false);
             return;
         }
         const {paddingTop} = StyleUtils.getPlatformSafeAreaPadding(insets);
@@ -244,6 +263,7 @@ function BaseModal({
         modalOverlapsWithTopSafeArea,
         canUseTouchScreen,
         isSmallScreenWidth,
+        avoidKeyboard,
     ]);
 
     const onViewLayout = (e: LayoutChangeEvent) => {
@@ -254,9 +274,9 @@ function BaseModal({
 
     // A right docked modal opened from inside the RHP sits on the RHP's own card, so it must not dim it or add a second shadow.
     const isStackedOnRHP = type === CONST.MODAL.MODAL_TYPE.RIGHT_DOCKED && !isSmallScreenWidth && (isInNarrowPane || isInNarrowPaneModal) && !shouldKeepRightDockedBackdropInNarrowPane;
-    const isResizableSingleRHP = useIsResizableSingleRHP();
+    const {isResizable: isResizableSingleRHP} = useResizableSingleRHP();
     const {width: singleRHPWidth} = useSingleRHPWidth();
-    const rightDockedCardWidth = isStackedOnRHP && isResizableSingleRHP ? singleRHPWidth : undefined;
+    const stackedResizableRHPWidth = isStackedOnRHP && isResizableSingleRHP ? singleRHPWidth : undefined;
 
     const {
         modalStyle,
@@ -287,7 +307,7 @@ function BaseModal({
         enableEdgeToEdgeBottomSafeAreaPadding,
         shouldDisplayBelowModals,
         isStackedOnRHP,
-        rightDockedCardWidth,
+        stackedResizableRHPWidth,
     });
 
     // When the `enableEdgeToEdgeBottomSafeAreaPadding` prop is explicitly set, we enable edge-to-edge mode.
@@ -301,6 +321,7 @@ function BaseModal({
         shouldAddTopSafeAreaPadding,
         modalContainerStyle,
         insets,
+        hasVerticalBar,
     });
     const modalPaddingStyles = shouldUseModalPaddingStyle ? paddings : {paddingLeft: paddings.paddingLeft, paddingRight: paddings.paddingRight};
 
@@ -375,6 +396,7 @@ function BaseModal({
                         onSwipeComplete={onClose}
                         swipeDirection={swipeDirection}
                         shouldPreventScrollOnFocus={shouldPreventScrollOnFocus}
+                        shouldDeactivateFocusTrapOnOutsideInteraction={shouldDeactivateFocusTrapOnOutsideInteraction}
                         initialFocus={modalInitialFocus}
                         swipeThreshold={swipeThreshold}
                         isVisible={isVisible}
@@ -431,8 +453,25 @@ function BaseModal({
                                     <View />
                                 </PressableWithoutFeedback>
                             )}
-                            <ColorSchemeWrapper>{shouldWrapChildrenInScrollView ? <ScrollView>{children}</ScrollView> : children}</ColorSchemeWrapper>
+                            <FSClassContext.Provider value={forwardedFSClass}>
+                                <HorizontalSafeAreaContext.Provider value={HORIZONTAL_SAFE_AREA_PLACEMENT.BOX}>
+                                    {/* A header in the modal must not take the top inset over from the screen behind it, which keeps its own padding.
+                                        A ScreenWrapper inside the modal provides this context again for its own header. */}
+                                    <ScreenWrapperTopInsetHeaderContext.Provider value={undefined}>
+                                        <ColorSchemeWrapper>{shouldWrapChildrenInScrollView ? <ScrollView>{children}</ScrollView> : children}</ColorSchemeWrapper>
+                                    </ScreenWrapperTopInsetHeaderContext.Provider>
+                                </HorizontalSafeAreaContext.Provider>
+                            </FSClassContext.Provider>
                         </Animated.View>
+                        {stackedResizableRHPWidth !== undefined && isVisible && (
+                            // Shifts with the card when the Side Panel opens, since the handle straddles the card's edge.
+                            <Animated.View
+                                pointerEvents="box-none"
+                                style={[styles.fullScreen, sidePanelAnimatedStyle]}
+                            >
+                                <RHPResizeHandle />
+                            </Animated.View>
+                        )}
                         {!keyboardStateContextValue?.isKeyboardActive && <NavigationBar />}
                     </ReanimatedModal>
                 </View>

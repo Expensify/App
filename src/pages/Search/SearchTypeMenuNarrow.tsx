@@ -1,5 +1,4 @@
 import type BaseModalProps from '@components/Modal/types';
-import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import PopoverMenu from '@components/PopoverMenu';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import {useSearchQueryContext} from '@components/Search/SearchContext';
@@ -9,29 +8,37 @@ import TabSelectorContextProvider from '@components/TabSelector/TabSelectorConte
 import type {TabSelectorBaseItem} from '@components/TabSelector/types';
 
 import useDeleteSavedSearch from '@hooks/useDeleteSavedSearch';
-import useFeedKeysWithAssignedCards from '@hooks/useFeedKeysWithAssignedCards';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
-import useReportAttributes from '@hooks/useReportAttributes';
 import {useSearchTypeMenuSectionsForNavigation} from '@hooks/useSearchTypeMenuSections';
 import useShareSavedSearch, {MENU_CLOSE_DELAY_MS} from '@hooks/useShareSavedSearch';
+import useStableReference from '@hooks/useStableReference';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTodoCounts from '@hooks/useTodoCounts';
 
 import {setSearchContext} from '@libs/actions/Search';
-import {mergeCardListWithWorkspaceFeeds} from '@libs/CardUtils';
-import {getAllTaxRates} from '@libs/PolicyUtils';
-import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
+import useActiveAccountingSubtabDefinition from '@libs/Navigation/FlatNav/useActiveAccountingSubtabDefinition';
+import {savedSearchIDToSearchKey, searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
-import {getValidLastQuery} from '@libs/SearchQueryUtils';
-import {getItemBadgeText, getLastSearchQuery, getOverflowMenu, SAVED_SEARCH_FALLBACK_ICON_NAME, SAVED_SEARCH_ICON_NAMES, SEARCH_TYPE_MENU_ICON_NAMES} from '@libs/SearchUIUtils';
+import {getValidLastQuery, normalizeDatePresetsInQuery} from '@libs/SearchQueryUtils';
+import {
+    getItemBadgeText,
+    getLastSearchQuery,
+    getOverflowMenu,
+    getSearchTypeMenuTabSentryLabel,
+    SAVED_SEARCH_FALLBACK_ICON_NAME,
+    SAVED_SEARCH_ICON_NAMES,
+    SEARCH_TYPE_MENU_ICON_NAMES,
+} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import {accountIDSelector} from '@src/selectors/Session';
+import {isUnnamedSavedSearch} from '@src/selectors/SavedSearches';
+import type {SaveSearchItem} from '@src/types/onyx/SaveSearch';
+import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import type {ComponentRef} from 'react';
 
@@ -39,11 +46,12 @@ import type {ComponentRef} from 'react';
 // used for fast perceived performance. If you change the UI here, verify the
 // static version still looks visually identical.
 import {useIsFocused, useNavigation} from '@react-navigation/native';
+import {deepEqual} from 'fast-equals';
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
+import useResolvedSavedSearchTitles from './hooks/useResolvedSavedSearchTitles';
 import useSavedSearchIcons from './hooks/useSavedSearchIcons';
-import useSavedSearchTitles from './hooks/useSavedSearchTitles';
 
 type SearchTypeMenuNarrowProps = {
     queryJSON?: SearchQueryJSON;
@@ -84,48 +92,26 @@ function SearchTypeMenuNarrowContent({tabs, activeTabKey, onActiveTabPress, onTa
     );
 }
 
+function isHiddenSavedSearch(savedSearch: SaveSearchItem, isOffline: boolean) {
+    return savedSearch.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && !isOffline;
+}
+
 function SearchTypeMenuNarrow({queryJSON, onTabPress}: SearchTypeMenuNarrowProps) {
     const {isOffline} = useNetwork();
     const navigation = useNavigation();
-    const {translate, localeCompare, formatPhoneNumber} = useLocalize();
+    const {translate, localeCompare} = useLocalize();
     const styles = useThemeStyles();
     const isFocused = useIsFocused();
     const typeMenuSections = useSearchTypeMenuSectionsForNavigation(isFocused);
-    const personalDetails = usePersonalDetails();
-    const feedKeysWithCards = useFeedKeysWithAssignedCards();
     const [restoreFocusType, setRestoreFocusType] = useState<BaseModalProps['restoreFocusType']>();
 
-    const [reports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
-    const [allFeeds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER);
-    const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
-    const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
-    const [workspaceCardList] = useOnyx(ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST);
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
     const [searchFilters] = useOnyx(ONYXKEYS.SEARCH_FILTERS);
     const {counts: reportCounts} = useTodoCounts(isFocused);
-    const [currentUserAccountID = -1] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
-    const reportAttributes = useReportAttributes();
     const {currentSearchKey} = useSearchQueryContext();
+    const accountingSubtabDefinition = useActiveAccountingSubtabDefinition();
 
-    const taxRates = getAllTaxRates(allPolicies);
-    const cardsForSavedSearchDisplay = mergeCardListWithWorkspaceFeeds(workspaceCardList ?? CONST.EMPTY_OBJECT, cardList);
-    const savedSearchTitles = useSavedSearchTitles({
-        savedSearches,
-        PersonalDetails: personalDetails,
-        reports,
-        taxRates,
-        cardList: cardsForSavedSearchDisplay,
-        cardFeeds: allFeeds,
-        policies: allPolicies,
-        currentUserAccountID,
-        translate,
-        formatPhoneNumber,
-        feedKeysWithCards,
-        reportAttributes,
-        bankAccountList,
-        enabled: !!queryJSON,
-    });
+    const savedSearchTitles = useResolvedSavedSearchTitles(savedSearches, !!queryJSON);
 
     const [savedSearchToModifyKey, setSavedSearchToModifyKey] = useState<SearchKey | null>(null);
     const menuAnchorRef = useRef<ComponentRef<typeof View>>(null);
@@ -140,29 +126,22 @@ function SearchTypeMenuNarrow({queryJSON, onTabPress}: SearchTypeMenuNarrowProps
 
     const queryMap = new Map<SearchKey, {query: string; name?: string}>();
     const tabItems: Array<TabSelectorBaseItem<SearchKey>> = [];
-    const savedSearchesPopoverMenuItems: Partial<Record<SearchKey, PopoverMenuItem[]>> = {};
 
     const savedSearchesTabItems: Array<TabSelectorBaseItem<SearchKey>> = savedSearches
         ? Object.entries(savedSearches)
               .map(([key, item]): TabSelectorBaseItem<SearchKey> | null => {
-                  if (item.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && !isOffline) {
+                  if (isHiddenSavedSearch(item, isOffline)) {
                       return null;
                   }
 
-                  const title = item.name === item.query ? (savedSearchTitles.get(item.query) ?? item.name) : item.name;
+                  const title = isUnnamedSavedSearch(item) ? (savedSearchTitles.get(item.query) ?? item.name) : item.name;
 
                   const savedSearchKey = savedSearchIDToSearchKey(key);
                   queryMap.set(savedSearchKey, {query: item.query ?? '', name: item.name});
-                  savedSearchesPopoverMenuItems[savedSearchKey] = getOverflowMenu(expensifyIcons, key, translate, showDeleteModal, true, () => setSavedSearchToModifyKey(null), {
-                      onShare: () => {
-                          handleShare(key, item.query);
-                          setTimeout(() => setSavedSearchToModifyKey(null), MENU_CLOSE_DELAY_MS);
-                      },
-                      isCopied: copiedID === key,
-                  });
 
                   return {
                       key: savedSearchKey,
+                      sentryLabel: CONST.SENTRY_LABEL.SEARCH.SAVED_SEARCH_TAB,
                       icon: expensifyIcons[savedSearchIconNames.get(item.query) ?? SAVED_SEARCH_FALLBACK_ICON_NAME],
                       title,
                       isDisabled: item.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
@@ -175,16 +154,27 @@ function SearchTypeMenuNarrow({queryJSON, onTabPress}: SearchTypeMenuNarrowProps
               .sort((a, b) => localeCompare(a?.title ?? '', b?.title ?? ''))
         : [];
 
+    // A subtab page lists only its own searches, the way the wide layout shows them as its tabs. A link can open a search
+    // the user cannot see, and then the full list stays, since no pill could be selected.
+    const isOnVisibleSearch = typeMenuSections.some((section) => section.menuItems.some((item) => item.key === currentSearchKey));
+    const scopedSubtabDefinition = isOnVisibleSearch ? accountingSubtabDefinition : undefined;
+
     for (const section of typeMenuSections) {
         if (section.translationPath === 'search.savedSearchesMenuItemTitle') {
-            tabItems.push(...savedSearchesTabItems);
+            if (!scopedSubtabDefinition) {
+                tabItems.push(...savedSearchesTabItems);
+            }
         } else {
             for (const item of section.menuItems) {
+                if (scopedSubtabDefinition && !scopedSubtabDefinition.searchKeys.some((searchKey) => searchKey === item.key)) {
+                    continue;
+                }
                 const badgeText = getItemBadgeText(item.key, reportCounts);
                 const title = translate(item.translationPath);
 
                 tabItems.push({
                     key: item.key,
+                    sentryLabel: getSearchTypeMenuTabSentryLabel(item.key),
                     icon: expensifyIcons[item.icon],
                     title,
                     badgeText,
@@ -196,11 +186,25 @@ function SearchTypeMenuNarrow({queryJSON, onTabPress}: SearchTypeMenuNarrowProps
         }
     }
 
-    const popoverMenuItems = savedSearchToModifyKey ? (savedSearchesPopoverMenuItems?.[savedSearchToModifyKey] ?? []) : [];
+    // The sections are rebuilt on every policy, card or report write. Tab items must stay plain data for deepEqual to match.
+    const stableMenu = useStableReference({tabItems, queryMap}, deepEqual);
+
+    const savedSearchIDToModify = searchKeyToSavedSearchID(savedSearchToModifyKey ?? undefined);
+    const savedSearchToModify = savedSearchIDToModify ? savedSearches?.[savedSearchIDToModify] : undefined;
+    const popoverMenuItems: PopoverMenuItem[] =
+        savedSearchIDToModify && savedSearchToModify && !isHiddenSavedSearch(savedSearchToModify, isOffline)
+            ? getOverflowMenu(expensifyIcons, savedSearchIDToModify, translate, showDeleteModal, true, () => setSavedSearchToModifyKey(null), {
+                  onShare: () => {
+                      handleShare(savedSearchIDToModify, savedSearchToModify.query);
+                      setTimeout(() => setSavedSearchToModifyKey(null), MENU_CLOSE_DELAY_MS);
+                  },
+                  isCopied: copiedID === savedSearchIDToModify,
+              })
+            : getEmptyArray<PopoverMenuItem>();
     const shouldShowSavedSearchPopover = savedSearchToModifyKey && popoverMenuItems.length > 0;
 
     const handleActiveTabPress = (tabKey: SearchKey) => {
-        const searchData = queryMap.get(tabKey);
+        const searchData = stableMenu.queryMap.get(tabKey);
         if (!searchData) {
             return;
         }
@@ -209,12 +213,12 @@ function SearchTypeMenuNarrow({queryJSON, onTabPress}: SearchTypeMenuNarrowProps
     };
 
     const handleTabPress = (tabKey: SearchKey) => {
-        const searchData = queryMap.get(tabKey);
+        const searchData = stableMenu.queryMap.get(tabKey);
         if (!searchData) {
             return;
         }
         onTabPress?.();
-        const query = getValidLastQuery(getLastSearchQuery(searchFilters, tabKey), searchData.query);
+        const query = normalizeDatePresetsInQuery(getValidLastQuery(getLastSearchQuery(searchFilters, tabKey), searchData.query, tabKey));
         setSearchContext(false);
         navigation.dispatch({
             type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS,
@@ -224,21 +228,13 @@ function SearchTypeMenuNarrow({queryJSON, onTabPress}: SearchTypeMenuNarrowProps
         });
     };
 
-    const handleLongTabPress = (tabKey: SearchKey) => {
-        if (!savedSearchesPopoverMenuItems?.[tabKey]) {
-            return;
-        }
-
-        setSavedSearchToModifyKey(tabKey);
-    };
-
     return (
         <SearchTypeMenuNarrowContent
-            tabs={tabItems}
+            tabs={stableMenu.tabItems}
             activeTabKey={currentSearchKey}
             onActiveTabPress={handleActiveTabPress}
             onTabPress={handleTabPress}
-            onLongTabPress={handleLongTabPress}
+            onLongTabPress={setSavedSearchToModifyKey}
             containerRef={menuAnchorRef}
         >
             <PopoverMenu

@@ -6,6 +6,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {getGovernmentRateCountryOptions} from '@libs/PolicyDistanceRatesUtils';
 import type {Option} from '@libs/searchOptions';
 
+import CONST from '@src/CONST';
+
 import React, {useState} from 'react';
 import {View} from 'react-native';
 
@@ -30,7 +32,7 @@ type GovernmentRateCountrySelectorProps = {
     onBackButtonPress: () => void;
 
     /** Called with the picked country when the user saves */
-    onSave: (selectedCountry: string) => void;
+    onSave: (selectedCountry: string) => void | Promise<void>;
 
     /** Optional intro paragraph shown above the list */
     introText?: string;
@@ -52,7 +54,7 @@ function GovernmentRateCountrySelector({headerTitle, initialSelectedCountry, isB
         if (!selectedCountry) {
             return;
         }
-        onSave(selectedCountry);
+        return onSave(selectedCountry);
     };
 
     const FullPageBlockingView = isBlocked ? FullPageOfflineBlockingView : View;
@@ -79,6 +81,7 @@ function GovernmentRateCountrySelector({headerTitle, initialSelectedCountry, isB
                             addBottomSafeAreaPadding
                             footerContent={
                                 <FormAlertWithSubmitButton
+                                    sentryLabel={CONST.SENTRY_LABEL.GOVERNMENT_RATE_COUNTRY_SELECTOR.SAVE_BUTTON}
                                     buttonText={translate('common.save')}
                                     onSubmit={saveCountry}
                                     isDisabled={!selectedCountry}

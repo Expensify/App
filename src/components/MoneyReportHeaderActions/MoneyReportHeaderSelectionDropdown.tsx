@@ -19,12 +19,15 @@ import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
+import usePolicyApprovalRules from '@hooks/usePolicyApprovalRules';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useSelectedTransactionsActions from '@hooks/useSelectedTransactionsActions';
 import useSelectionModePayment from '@hooks/useSelectionModePayment';
+import useStrictPolicyRules from '@hooks/useStrictPolicyRules';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 import useTransactionThreadReport from '@hooks/useTransactionThreadReport';
 
+import {isBillReport} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getTotalAmountForIOUReportPreviewButton, isEveryReportTransactionSelected} from '@libs/MoneyRequestReportUtils';
 import {getSecondaryReportActions} from '@libs/ReportSecondaryActionUtils';
@@ -56,6 +59,7 @@ type MoneyReportHeaderSelectionDropdownProps = {
 };
 
 function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportInSearch, wrapperStyle}: MoneyReportHeaderSelectionDropdownProps) {
+    const {areStrictPolicyRulesEnabled} = useStrictPolicyRules();
     const route = useRoute();
     const {startAnimation, startApprovedAnimation, startSubmittingAnimation} = usePaymentAnimationsContext();
     const {openHoldMenu: openHoldMenuAsync, openRejectModal} = useMoneyReportHeaderModals();
@@ -72,10 +76,12 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(moneyRequestReport?.chatReportID)}`);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(moneyRequestReport?.policyID)}`);
     const [submitterLogin] = usePersonalDetail(moneyRequestReport?.ownerAccountID, loginSelector);
+    const [managerLogin] = usePersonalDetail(moneyRequestReport?.managerID, loginSelector);
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const policyApprovalRules = usePolicyApprovalRules(moneyRequestReport?.policyID);
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
     const [reportMetadata] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${getNonEmptyStringOnyxID(moneyRequestReport?.reportID)}`);
     const [dismissedRejectUseExplanation] = useOnyx(ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION);
@@ -104,7 +110,7 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
         policy,
     });
 
-    const {transactionThreadReportID, reportActions} = useTransactionThreadReport(reportID);
+    const {transactionThreadReportID, isSingleExpenseTableView, reportActions} = useTransactionThreadReport(reportID);
     const {transactions: reportTransactions, violations} = useTransactionsAndViolationsForReport(moneyRequestReport?.reportID);
 
     const allTransactionValues = Object.values(reportTransactions);
@@ -114,22 +120,31 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
     const [originalTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(singleTransaction?.comment?.originalTransactionID)}`);
 
     // Submit/approve via shared lifecycle actions
-    const {confirmApproval, handleSubmitReport, shouldBlockSubmit, isBlockSubmitDueToPreventSelfApproval, approveSubMenuItems, approveSubMenuHeaderText, shouldShowApproveSubMenu} =
-        useLifecycleActions({
-            reportID,
-            startApprovedAnimation,
-            startAnimation,
-            startSubmittingAnimation,
-            onHoldMenuOpen: (requestType, onConfirm, paymentType) =>
-                openHoldMenu({
-                    requestType,
-                    onConfirm: () => {
-                        onConfirm?.();
-                        clearSelectedTransactions(true);
-                    },
-                    paymentType,
-                }),
-        });
+    const {
+        actions: lifecycleActions,
+        confirmApproval,
+        handleSubmitReport,
+        handleUnapproveReport,
+        shouldBlockSubmit,
+        isBlockSubmitDueToPreventSelfApproval,
+        approveSubMenuItems,
+        approveSubMenuHeaderText,
+        shouldShowApproveSubMenu,
+    } = useLifecycleActions({
+        reportID,
+        startApprovedAnimation,
+        startAnimation,
+        startSubmittingAnimation,
+        onHoldMenuOpen: (requestType, onConfirm, paymentType) =>
+            openHoldMenu({
+                requestType,
+                onConfirm: () => {
+                    onConfirm?.();
+                    clearSelectedTransactions(true);
+                },
+                paymentType,
+            }),
+    });
 
     const {
         options: originalSelectedTransactionsOptions,
@@ -153,9 +168,11 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
 
     const computedSecondaryActions = moneyRequestReport
         ? getSecondaryReportActions({
+              areStrictPolicyRulesEnabled,
               currentUserLogin: currentUserLogin ?? '',
               currentUserAccountID: accountID,
               submitterLogin,
+              managerLogin,
               report: moneyRequestReport,
               chatReport,
               reportTransactions: nonPendingDeleteTransactions,
@@ -171,13 +188,16 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
               isChatReportArchived,
               isOffline,
               rules,
+              policyApprovalRules,
               cardList,
           })
         : [];
 
     const hasSubmitAction = primaryAction === CONST.REPORT.PRIMARY_ACTIONS.SUBMIT || computedSecondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT);
     const hasApproveAction = primaryAction === CONST.REPORT.PRIMARY_ACTIONS.APPROVE || computedSecondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.APPROVE);
-    const hasPayAction = primaryAction === CONST.REPORT.PRIMARY_ACTIONS.PAY || computedSecondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.PAY);
+    // BillPaymentButton in the header pays a bill, so the selection menu leaves Pay out.
+    const hasPayAction = !isBillReport(moneyRequestReport) && (primaryAction === CONST.REPORT.PRIMARY_ACTIONS.PAY || computedSecondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.PAY));
+    const hasUnapproveAction = computedSecondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE);
 
     const canAllowSettlement = hasUpdatedTotal(moneyRequestReport, policy);
     const canIOUBePaid = canIOUBePaidAction(
@@ -209,10 +229,11 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
         onlyShowPayElsewhere,
         hasPayAction,
         allExpensesSelected,
-        onHoldMenuOpen: ({requestType, paymentType, methodID}) => {
+        onHoldMenuOpen: ({requestType, paymentType, paymentMethod, methodID}) => {
             openHoldMenu({
                 requestType,
                 paymentType,
+                paymentMethod,
                 methodID,
                 onConfirm: () => clearSelectedTransactions(true),
             });
@@ -228,7 +249,8 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
 
     const showDeleteModal = () => {
         const singleSelectedTransaction = selectedTransactionIDs.length === 1 ? transactions.find((t) => t.transactionID === selectedTransactionIDs.at(0)) : undefined;
-        const selectedTransactions = transactions.filter((t) => selectedTransactionIDs.includes(t.transactionID));
+        const selectedTransactionIDSet = new Set(selectedTransactionIDs);
+        const selectedTransactions = transactions.filter((t) => selectedTransactionIDSet.has(t.transactionID));
         const hasSomePending = selectedTransactionIDs.length > 1 && selectedTransactions.some((t) => isPending(t));
         const deletePrompt = getDeleteConfirmationPrompt(translate, singleSelectedTransaction, selectedTransactionIDs.length, hasSomePending);
         showConfirmModal({
@@ -269,6 +291,7 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
                       text: submitButtonText,
                       icon: expensifyIcons.Send,
                       value: CONST.REPORT.PRIMARY_ACTIONS.SUBMIT,
+                      sentryLabel: CONST.SENTRY_LABEL.REPORT.MONEY_REPORT_HEADER_SELECTION_MENU.SUBMIT,
                       onSelected: () => handleSubmitReport(true),
                   },
               ]
@@ -279,6 +302,7 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
                       text: approveButtonText,
                       icon: expensifyIcons.ThumbsUp,
                       value: CONST.REPORT.PRIMARY_ACTIONS.APPROVE,
+                      sentryLabel: CONST.SENTRY_LABEL.REPORT.MONEY_REPORT_HEADER_SELECTION_MENU.APPROVE,
                       rightIcon: shouldShowApproveSubMenu ? expensifyIcons.ArrowRight : undefined,
                       backButtonText: shouldShowApproveSubMenu ? approveButtonText : undefined,
                       subMenuItems: shouldShowApproveSubMenu ? approveSubMenuItems : undefined,
@@ -294,12 +318,14 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
                       text: translate('iou.settlePayment', totalAmount),
                       icon: expensifyIcons.Cash,
                       value: CONST.REPORT.PRIMARY_ACTIONS.PAY as string,
+                      sentryLabel: CONST.SENTRY_LABEL.REPORT.MONEY_REPORT_HEADER_SELECTION_MENU.PAY,
                       rightIcon: expensifyIcons.ArrowRight,
                       backButtonText: translate('iou.settlePayment', totalAmount),
                       subMenuItems: paymentSubMenuItems,
                   },
               ]
             : []),
+        ...(hasUnapproveAction ? [{...lifecycleActions[CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE], onSelected: () => handleUnapproveReport(true)}] : []),
     ];
 
     const mappedOptions = originalSelectedTransactionsOptions.map((option) => {
@@ -332,7 +358,7 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
 
     const popoverUseScrollView = shouldPopoverUseScrollView(selectedTransactionsOptions);
 
-    if (!selectedTransactionsOptions.length || transactionThreadReportID) {
+    if (!selectedTransactionsOptions.length || (transactionThreadReportID && !isSingleExpenseTableView)) {
         return null;
     }
 
@@ -344,6 +370,9 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
             searchData={undefined}
             onHandlerReady={setDuplicateHandler}
             onAfterDuplicate={() => clearSelectedTransactions(true)}
+            sourceReport={moneyRequestReport}
+            sourceChatReport={chatReport}
+            sourcePolicy={policy}
         />
     ) : null;
 
@@ -372,6 +401,7 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
         <>
             {bulkDuplicateHandler}
             <ButtonWithDropdownMenu
+                sentryLabel={CONST.SENTRY_LABEL.REPORT.MONEY_REPORT_HEADER_SELECTION_DROPDOWN}
                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                 onPress={() => null}
                 options={selectedTransactionsOptions}

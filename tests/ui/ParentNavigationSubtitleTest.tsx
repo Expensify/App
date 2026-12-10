@@ -1,24 +1,32 @@
 import {fireEvent, render, screen} from '@testing-library/react-native';
 
+import {IsInSidePanelContext} from '@hooks/useIsInSidePanel';
+
+import type * as Localize from '@libs/Localize';
 import Navigation from '@libs/Navigation/Navigation';
 import {isReportActionVisible} from '@libs/ReportActionsUtils';
-import {getPolicyExpenseChat} from '@libs/ReportUtils';
+
+import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
+import type {TranslationParameters, TranslationPaths} from '@src/languages/types';
+import type {Report} from '@src/types/onyx';
 
 import type {RouteProp} from '@react-navigation/native';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
-import type Report from '../../src/types/onyx/Report';
-
 import ParentNavigationSubtitle from '../../src/components/ParentNavigationSubtitle';
-import CONST from '../../src/CONST';
 import NAVIGATORS from '../../src/NAVIGATORS';
 import ONYXKEYS from '../../src/ONYXKEYS';
-import ROUTES from '../../src/ROUTES';
 import SCREENS from '../../src/SCREENS';
 import createMock from '../utils/createMock';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
+
+const mockTranslate = <TPath extends TranslationPaths>(key: TPath, ...parameters: TranslationParameters<TPath>) =>
+    jest.requireActual<typeof Localize>('@libs/Localize').translate(CONST.LOCALES.EN, key, ...parameters);
+
+jest.mock('@hooks/useLocalize', () => () => ({translate: mockTranslate}));
 
 jest.mock('@libs/Navigation/Navigation', () => ({
     __esModule: true,
@@ -41,13 +49,8 @@ jest.mock('@libs/ReportActionsUtils', () => ({
     isReportActionVisible: jest.fn(() => false),
 }));
 
-jest.mock('@libs/ReportUtils', () => {
-    const actualReportUtils = jest.requireActual<Record<string, unknown>>('@libs/ReportUtils');
-    return {
-        ...actualReportUtils,
-        getPolicyExpenseChat: jest.fn(),
-    };
-});
+const mockOpenSidePanel = jest.fn();
+jest.mock('@hooks/useSidePanelActions', () => () => ({openSidePanel: mockOpenSidePanel}));
 
 const mockUseRootNavigationState = jest.fn();
 jest.mock('@hooks/useRootNavigationState', () => ({
@@ -103,6 +106,10 @@ function getMockRootStateWithReportsSplitStack(parentReportID: string, expenseRe
 }
 
 describe('ParentNavigationSubtitle', () => {
+    beforeAll(async () => {
+        await IntlStore.load(CONST.LOCALES.EN);
+    });
+
     beforeEach(() => {
         jest.clearAllMocks();
         jest.mocked(isReportActionVisible).mockReturnValue(false);
@@ -318,64 +325,39 @@ describe('ParentNavigationSubtitle', () => {
         expect(Navigation.navigate).toHaveBeenCalled();
     });
 
-    describe('subtitle of a bill without a parent report', () => {
-        const billReportID = 'bill-report';
-        const subtitleData = {reportName: "bob's expenses", workspaceName: "Receiver's Workspace"};
-
-        beforeAll(() => {
-            Onyx.init({keys: ONYXKEYS});
+    it('opens the parent report in the side panel when rendered inside it', () => {
+        // Given a Concierge thread rendered in the side panel, whose parent action is visible
+        const parentReportID = 'concierge-report';
+        const parentReportActionID = 'parent-action';
+        jest.mocked(isReportActionVisible).mockReturnValue(true);
+        mockUseRoute.mockReturnValue(createMock<AnyRoute>({name: SCREENS.REPORT}));
+        mockUseRootNavigationState.mockImplementation((selector?: (state: unknown) => unknown) => {
+            const mockState = getMockRootStateWithReportsSplitStack('other-report', 'expense-report');
+            return selector ? selector(mockState) : undefined;
         });
 
-        beforeEach(async () => {
-            await Onyx.clear();
-            mockUseRoute.mockReturnValue(createMock<AnyRoute>({name: SCREENS.REPORT}));
-        });
-
-        it('opens the policy expense chat from the subtitle of a bill without a parent report', async () => {
-            // Given a bill with no parent report, and its owner's policy expense chat
-            const policyExpenseChatID = 'policy-expense-chat';
-            const ownerAccountID = 123;
-            const policyID = 'policy-id';
-            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${billReportID}`, createMock<Report>({reportID: billReportID, type: CONST.REPORT.TYPE.BILL, ownerAccountID, policyID}));
-            jest.mocked(getPolicyExpenseChat).mockReturnValue(createMock<Report>({reportID: policyExpenseChatID}));
-            render(
+        render(
+            <IsInSidePanelContext.Provider value>
                 <ParentNavigationSubtitle
-                    parentNavigationSubtitleData={subtitleData}
-                    reportID={billReportID}
-                />,
-            );
-            await waitForBatchedUpdates();
+                    parentNavigationSubtitleData={{reportName: 'Concierge'}}
+                    parentReportID={parentReportID}
+                    parentReportActionID={parentReportActionID}
+                    reportID="thread-report"
+                />
+            </IsInSidePanelContext.Provider>,
+        );
 
-            // When the subtitle link is pressed
-            fireEvent(screen.getByTestId('parent-navigation-subtitle-link'), 'press', {
-                preventDefault: jest.fn(),
-                stopPropagation: jest.fn(),
-                nativeEvent: {},
-            });
-
-            // Then it opens the policy expense chat of the bill's owner
-            expect(getPolicyExpenseChat).toHaveBeenCalledWith(ownerAccountID, policyID);
-            expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(policyExpenseChatID));
+        // When the user presses the parent link
+        fireEvent(screen.getByTestId('parent-navigation-subtitle-link'), 'press', {
+            preventDefault: jest.fn(),
+            stopPropagation: jest.fn(),
+            nativeEvent: {},
         });
 
-        it('renders the subtitle of a bill without a parent report as text when its policy expense chat is unavailable', async () => {
-            // Given a bill with no parent report, and no policy expense chat for its owner
-            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${billReportID}`, createMock<Report>({reportID: billReportID, type: CONST.REPORT.TYPE.BILL}));
-            jest.mocked(getPolicyExpenseChat).mockReturnValue(undefined);
-
-            // When the subtitle renders
-            render(
-                <ParentNavigationSubtitle
-                    parentNavigationSubtitleData={subtitleData}
-                    reportID={billReportID}
-                />,
-            );
-            await waitForBatchedUpdates();
-
-            // Then the report name shows as plain text
-            expect(screen.queryByTestId('parent-navigation-subtitle-link')).toBeNull();
-            expect(screen.getByText(subtitleData.reportName)).toBeTruthy();
-        });
+        // Then the side panel switches to the parent at that action, and the main pane does not navigate
+        expect(mockOpenSidePanel).toHaveBeenCalledWith({reportID: parentReportID, reportActionID: parentReportActionID});
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+        expect(Navigation.goBack).not.toHaveBeenCalled();
     });
 
     describe('visible report actions subscription', () => {
@@ -483,6 +465,85 @@ describe('ParentNavigationSubtitle', () => {
 
             // Then the visibility check uses the new parent's slice, because the selector is rebuilt for the new parentReportID
             expect(jest.mocked(isReportActionVisible).mock.calls.at(0)?.at(3)).toEqual({[otherReportID]: {[parentReportActionID]: false}});
+        });
+    });
+
+    describe('bill subtitle', () => {
+        const billReportID = 'bill-report';
+        const subtitleData = {workspaceName: 'Receiver Policy'};
+
+        beforeAll(() => {
+            Onyx.init({keys: ONYXKEYS});
+        });
+
+        beforeEach(async () => {
+            await Onyx.clear();
+            mockUseRoute.mockReturnValue(createMock<AnyRoute>({name: SCREENS.REPORT}));
+            mockUseRootNavigationState.mockImplementation((selector?: (state: unknown) => unknown) => selector?.({routes: []}));
+        });
+
+        it('shows the status and policy name without a parent link or connecting words', async () => {
+            // Given a bill has no parent chat to open.
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${billReportID}`, createMock<Report>({reportID: billReportID, type: CONST.REPORT.TYPE.BILL}));
+
+            // When the subtitle renders with only the policy name.
+            render(
+                <ParentNavigationSubtitle
+                    parentNavigationSubtitleData={subtitleData}
+                    reportID={billReportID}
+                    statusText="Approved"
+                />,
+            );
+            await waitForBatchedUpdates();
+
+            // Then the subtitle keeps the status without suggesting that the bill belongs to a chat.
+            expect(screen.getByText('Approved')).toBeTruthy();
+            expect(screen.getByText(subtitleData.workspaceName, {exact: true})).toBeTruthy();
+            expect(screen.queryByText(/From|\bin\b/)).toBeNull();
+            expect(screen.queryByTestId('parent-navigation-subtitle-link')).toBeNull();
+        });
+
+        it('keeps hiding the subtitle of a report that is not a bill when only the policy name is known', async () => {
+            // Given a thread whose parent chat the user cannot access, so its subtitle has a policy name but no parent name.
+            const threadReportID = 'thread-report';
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`, createMock<Report>({reportID: threadReportID, type: CONST.REPORT.TYPE.CHAT, hasParentAccess: false}));
+
+            // When the subtitle renders.
+            render(
+                <ParentNavigationSubtitle
+                    parentNavigationSubtitleData={{reportName: '', ...subtitleData}}
+                    reportID={threadReportID}
+                    parentReportID="parent-chat"
+                    statusText="Open"
+                />,
+            );
+            await waitForBatchedUpdates();
+
+            // Then nothing renders, because only bills show the policy name without a parent chat.
+            expect(screen.queryByText('Open')).toBeNull();
+            expect(screen.queryByText(subtitleData.workspaceName)).toBeNull();
+        });
+
+        it('keeps the parent link and connecting words for an expense report', async () => {
+            // Given an expense report belongs to a policy expense chat.
+            const expenseReportID = 'expense-report';
+            const parentReportID = 'policy-expense-chat';
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, {reportID: expenseReportID, hasParentAccess: true});
+
+            // When its subtitle renders with a chat and a policy name.
+            render(
+                <ParentNavigationSubtitle
+                    parentNavigationSubtitleData={{reportName: "bob's expenses", ...subtitleData}}
+                    reportID={expenseReportID}
+                    parentReportID={parentReportID}
+                />,
+            );
+            await waitForBatchedUpdates();
+
+            // Then expense reports still show where the request came from.
+            expect(screen.getByTestId('parent-navigation-subtitle-link')).toBeTruthy();
+            expect(screen.getByText('From ')).toBeTruthy();
+            expect(screen.getByText(` in ${subtitleData.workspaceName}`)).toBeTruthy();
         });
     });
 });

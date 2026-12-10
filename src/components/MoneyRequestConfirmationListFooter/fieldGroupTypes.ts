@@ -1,3 +1,5 @@
+import type {ConfirmationFieldErrors} from '@components/MoneyRequestConfirmationList/getConfirmationFieldErrors';
+
 import type {MileageRate} from '@libs/DistanceRequestUtils';
 
 import type {TranslationPaths} from '@src/languages/types';
@@ -43,8 +45,8 @@ type VisibilityFlags = {
     shouldShowCategories: boolean;
     shouldShowTax: boolean;
 
-    /** Whether the parent-owned participant picker modal is currently open (new manual expense flow). Drives amount autofocus on picker close. */
-    isParticipantPickerVisible?: boolean;
+    /** Whether the attendees field renders. The confirmation's validation reads the same value, so it never flags attendees on a form without them. */
+    shouldShowAttendees: boolean;
 
     /**
      * Whether the list renders a participant section ("To" / "Paid by") above the footer. The manual form draws a
@@ -57,8 +59,9 @@ type VisibilityFlags = {
 type ErrorState = {
     shouldDisplayFieldError: boolean;
     formError: TranslationPaths | '';
-    clearFormErrors: (errors: string[]) => void;
-    setFormError: (error: TranslationPaths | '') => void;
+
+    /** The errors each field shows on itself. Empty until a confirm is blocked by one of them. */
+    fieldErrors: ConfirmationFieldErrors;
 };
 
 /** Shared toggle handlers + flags */

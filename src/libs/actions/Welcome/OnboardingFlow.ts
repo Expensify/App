@@ -3,6 +3,7 @@ import {buildOnboardingMessages} from '@libs/buildOnboardingMessages';
 import getAdaptedStateFromPath from '@libs/Navigation/helpers/getAdaptedStateFromPath';
 import {config as linkingConfig} from '@libs/Navigation/linkingConfig/config';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
+import {registerSessionCleanupCallback} from '@libs/SessionCleanup';
 
 import {openApp} from '@userActions/App';
 
@@ -11,7 +12,7 @@ import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import ROUTES from '@src/ROUTES';
-import type {Account, Locale, Onboarding} from '@src/types/onyx';
+import type {Account, IntroSelected, Locale, Onboarding} from '@src/types/onyx';
 
 import type {NavigationState, PartialState} from '@react-navigation/native';
 import type {OnyxEntry} from 'react-native-onyx';
@@ -32,6 +33,9 @@ type GetOnboardingInitialPathParamsType = {
     resumePath?: string;
 };
 
+/** In memory so it resets on reload. Once this client sends CompleteGuidedSetup itself, its caller decides where to go next, so the router must not also dismiss onboarding. */
+let hasCompletedOnboardingOnThisClient = false;
+
 let onboardingData: OnyxEntry<Onboarding>;
 
 Onyx.connectWithoutView({
@@ -41,8 +45,25 @@ Onyx.connectWithoutView({
             return;
         }
         onboardingData = value;
+
+        // A failed CompleteGuidedSetup rolls this back to false, so a later completion from another device must close onboarding again
+        if (value.hasCompletedGuidedSetupFlow === false) {
+            hasCompletedOnboardingOnThisClient = false;
+        }
     },
 });
+
+registerSessionCleanupCallback(() => {
+    hasCompletedOnboardingOnThisClient = false;
+});
+
+function markOnboardingCompletedByThisClient() {
+    hasCompletedOnboardingOnThisClient = true;
+}
+
+function wasOnboardingCompletedByThisClient() {
+    return hasCompletedOnboardingOnThisClient;
+}
 
 /**
  * Start a new onboarding flow or continue from the last visited onboarding page.
@@ -164,6 +185,15 @@ function buildOnboardingFlowParams(
 }
 
 /**
+ * Returns the saved onboarding company size only when it is one of the known sizes, current or legacy.
+ * `companySize` is stored as a plain string, so an unknown value is dropped instead of being sent as a company size.
+ */
+function getIntroSelectedCompanySize(introSelected: OnyxEntry<IntroSelected>): OnboardingCompanySize | undefined {
+    const companySize = introSelected?.companySize;
+    return Object.values(CONST.ONBOARDING_COMPANY_SIZE).find((size) => size === companySize);
+}
+
+/**
  * Resolves the onboarding path to resume after required-2FA setup during incomplete guided setup.
  */
 function getRequired2FAOnboardingResumePath(onboardingFlowParams: GetOnboardingInitialPathParamsType): string {
@@ -209,4 +239,14 @@ async function resumeOnboardingAfterRequired2FASetup(onboardingFlowParams: GetOn
 const getOnboardingMessages = (locale?: Locale) => buildOnboardingMessages(onboardingData, locale);
 
 export type {OnboardingMessage, OnboardingTask, OnboardingTaskLinks, OnboardingPurpose, OnboardingCompanySize, GetOnboardingInitialPathParamsType};
-export {buildOnboardingFlowParams, getOnboardingInitialPath, getRequired2FAOnboardingResumePath, resumeOnboardingAfterRequired2FASetup, startOnboardingFlow, getOnboardingMessages};
+export {
+    buildOnboardingFlowParams,
+    getIntroSelectedCompanySize,
+    getOnboardingInitialPath,
+    getRequired2FAOnboardingResumePath,
+    resumeOnboardingAfterRequired2FASetup,
+    startOnboardingFlow,
+    getOnboardingMessages,
+    markOnboardingCompletedByThisClient,
+    wasOnboardingCompletedByThisClient,
+};

@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 
@@ -45,7 +45,7 @@ function DynamicTravelUpgrade() {
             offlineIndicatorStyle={styles.mtAuto}
             shouldShowOfflineIndicatorInWideScreen={!isUpgraded}
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('common.upgrade')}
                 onBackButtonPress={() => Navigation.goBack(backPath)}
             />
@@ -53,6 +53,7 @@ function DynamicTravelUpgrade() {
                 {isUpgraded ? (
                     <UpgradeConfirmation
                         afterUpgradeAcknowledged={() => Navigation.goBack()}
+                        confirmSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.UPGRADE.TRAVEL_CONFIRMATION_GOT_IT}
                         policyName=""
                         isTravelUpgrade
                     />
@@ -60,6 +61,7 @@ function DynamicTravelUpgrade() {
                     <UpgradeIntro
                         feature={feature}
                         onUpgrade={openWorkspaceConfirmation}
+                        upgradeSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.UPGRADE.TRAVEL_UPGRADE}
                         buttonDisabled={isOffline}
                         loading={false}
                         isCategorizing

@@ -191,7 +191,7 @@ describe('DynamicWorkspaceWorkflowsApprovalsExpensesFromPage fast edit save', ()
         const [params] = saveFastEditApprovalWorkflowMock.mock.calls.at(0) ?? [];
         expect(params?.approvalWorkflow.members.map((member) => member.email)).toEqual([ALICE_EMAIL]);
         expect(params?.approvalWorkflow.originalMembers?.map((member) => member.email)).toEqual([ALICE_EMAIL, BOB_EMAIL]);
-        expect(params?.isMultipleApproversBetaEnabled).toBe(false);
+        expect(params?.shouldUseApprovalWorkflowRules).toBe(false);
     });
 
     it('passes the rules beta flag through', async () => {
@@ -207,7 +207,7 @@ describe('DynamicWorkspaceWorkflowsApprovalsExpensesFromPage fast edit save', ()
 
         // Then the save is told to use the rules path
         const [params] = saveFastEditApprovalWorkflowMock.mock.calls.at(0) ?? [];
-        expect(params?.isMultipleApproversBetaEnabled).toBe(true);
+        expect(params?.shouldUseApprovalWorkflowRules).toBe(true);
     });
 
     it('leaves the save and the draft to the Edit page when opened from it', async () => {

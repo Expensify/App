@@ -1,16 +1,21 @@
-/** Pays bills and received invoices without depending on a parent room. */
-
+/** Pays a bill from its report header. A bill has no parent chat, so it can't use SettlementButton. */
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import usePolicy from '@hooks/usePolicy';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useVerifyAccountAndResume from '@hooks/useVerifyAccountAndResume';
 
-import payBill from '@libs/actions/BillPay';
-import {isBillReport} from '@libs/BillPayUtils';
+import {clearBillPaymentError, payBill} from '@libs/actions/BillPay';
 import Navigation from '@libs/Navigation/Navigation';
+import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {formatPaymentMethods} from '@libs/PaymentUtils';
+import {getReimbursableTotal} from '@libs/ReportUtils';
+import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -21,55 +26,65 @@ import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
+
+import type {DropdownOption} from './ButtonWithDropdownMenu/types';
 
 import ButtonWithDropdownMenu from './ButtonWithDropdownMenu';
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from './DelegateNoAccessModalProvider';
 import {useLockedAccountActions, useLockedAccountState} from './LockedAccountModalProvider';
 import OfflineWithFeedback from './OfflineWithFeedback';
-import {useSearchQueryContext} from './Search/SearchContext';
 
 type BillPaymentButtonProps = {
-    /** The bill or received invoice to pay */
+    /** The bill to pay */
     report: OnyxEntry<Report>;
 
-    /** Whether the button is disabled */
     isDisabled?: boolean;
-
-    /** Hash of the Search snapshot to update when the user pays from Search. Undefined outside Search. */
-    searchHash?: number;
 };
 
 /**
- * An ACH payment debits the payer's account in USD, so only open USD accounts that allow debits can pay. The
- * Expensify Card settlement account only settles card spend.
+ * An ACH bill payment moves USD between US bank accounts from a verified business bank account. The Expensify Card
+ * settlement account only settles card spend.
  */
 function payableBankAccountsSelector(bankAccounts: OnyxEntry<BankAccountList>): BankAccountList {
     return Object.fromEntries(
-        Object.entries(bankAccounts ?? {}).filter(
-            ([, bank]) =>
-                bank.accountData?.allowDebit &&
+        Object.entries(bankAccounts ?? {}).filter(([, bank]) => {
+            // Legacy US accounts can omit the country, and some accounts store it only on bankCountry.
+            const bankCountry = bank.accountData?.additionalData?.country || bank.bankCountry || CONST.COUNTRY.US;
+            return (
+                bank.accountData?.type === CONST.BANK_ACCOUNT.TYPE.BUSINESS &&
+                bank.accountData.allowDebit &&
                 bank.accountData.state === CONST.BANK_ACCOUNT.STATE.OPEN &&
+                bank.accountData.riskChecked &&
                 bank.bankCurrency === CONST.CURRENCY.USD &&
+                bankCountry === CONST.COUNTRY.US &&
                 !bank.isExpensifyCardSettlementAccount &&
-                !bank.accountData?.isExpensifyCardSettlementAccount &&
-                !!bank.methodID,
-        ),
+                !bank.accountData.isExpensifyCardSettlementAccount &&
+                !!bank.methodID
+            );
+        }),
     );
 }
 
-function BillPaymentButton({report, isDisabled = false, searchHash}: BillPaymentButtonProps) {
-    const {currentSearchKey} = useSearchQueryContext();
+function BillPaymentButton({report, isDisabled = false}: BillPaymentButtonProps) {
     const {translate} = useLocalize();
+    const {isOffline} = useNetwork();
     const styles = useThemeStyles();
     const icons = useMemoizedLazyExpensifyIcons(['Bank', 'CheckCircle']);
     const {convertToDisplayString, getCurrencyDecimals} = useCurrencyListActions();
     const delegateAccountID = useDelegateAccountID();
+    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
+    const policy = usePolicy(report?.policyID);
     const [payableBankAccounts] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: payableBankAccountsSelector});
     const {isAccountLocked} = useLockedAccountState();
     const {showLockedAccountModal} = useLockedAccountActions();
     const {isDelegateAccessRestricted} = useDelegateNoAccessState();
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
-    const pay = (paymentMethod: PaymentMethodType, bankAccountID?: number) => {
+    const {isUserValidated, verifyAccountAndResume} = useVerifyAccountAndResume((retry?: () => void | Promise<void>) => {
+        retry?.();
+    });
+
+    const pay = async (paymentMethod: PaymentMethodType, bankAccountID?: number) => {
         if (isAccountLocked) {
             showLockedAccountModal();
             return;
@@ -78,72 +93,109 @@ function BillPaymentButton({report, isDisabled = false, searchHash}: BillPayment
             showDelegateNoAccessModal();
             return;
         }
-        payBill({
-            report,
-            paymentMethodType: paymentMethod,
-            bankAccountID,
-            accountNumber: bankAccountID ? payableBankAccounts?.[bankAccountID]?.accountData?.accountNumber : undefined,
-            searchHash,
-            searchKey: currentSearchKey,
-            getCurrencyDecimals,
-            delegateAccountID,
-        });
-    };
-    const bankAccounts = formatPaymentMethods(payableBankAccounts ?? {}, {}, styles, translate);
 
-    // Each business bank account pays by ACH, shown like the business bank accounts on expense reports. Without one, the
-    // payer starts adding a business bank account.
-    const businessBankAccountOptions =
-        bankAccounts.length > 0
-            ? bankAccounts.map((bank) => ({
-                  text: bank.title ?? '',
-                  description: bank.description,
-                  icon: typeof bank.icon === 'number' ? icons.Bank : bank.icon,
-                  additionalIconStyles: typeof bank.icon === 'number' ? undefined : bank.iconStyles,
-                  iconWidth: typeof bank.icon === 'number' ? undefined : bank.iconSize,
-                  iconHeight: typeof bank.icon === 'number' ? undefined : bank.iconSize,
-                  shouldIgnoreCompactStyle: true,
-                  value: `${bank.methodID}`,
-                  onSelected: () => pay(CONST.IOU.PAYMENT_TYPE.VBBA, bank.methodID),
-              }))
-            : [
-                  {
-                      text: translate('iou.settleBusiness'),
-                      value: CONST.IOU.PAYMENT_TYPE.EXPENSIFY,
-                      icon: icons.Bank,
-                      onSelected: () =>
-                          Navigation.navigate(
-                              isBillReport(report) && report?.policyID
-                                  ? ROUTES.BANK_ACCOUNT_WITH_STEP_TO_OPEN.getRoute({policyID: report.policyID})
-                                  : ROUTES.SETTINGS_ADD_BANK_ACCOUNT.getRoute(),
-                          ),
-                  },
-              ];
+        // Read these on press, because verification can resume the payment later from an effect.
+        const [introSelected, rules, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed] = await Onyx.multiGet([
+            ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.COLLECTION.RULE,
+            ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+        ]);
+
+        // As with expense reports, members of a policy whose owner is past due can't pay.
+        if (policy && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, currentUserAccountID)) {
+            Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
+            return;
+        }
+
+        const payReport = () =>
+            payBill({
+                report,
+                paymentMethodType: paymentMethod,
+                bankAccountID,
+                accountNumber: bankAccountID ? payableBankAccounts?.[bankAccountID]?.accountData?.accountNumber : undefined,
+                getCurrencyDecimals,
+                delegateAccountID,
+                isTrackIntentUser: isTrackOnboardingChoice(introSelected?.choice),
+                rules,
+            });
+
+        // Paying outside Expensify doesn't move money, so only bank payments need a validated account.
+        if (!isUserValidated && paymentMethod !== CONST.IOU.PAYMENT_TYPE.ELSEWHERE) {
+            verifyAccountAndResume(payReport);
+            return;
+        }
+
+        payReport();
+    };
+
+    const markAsPaidOption: DropdownOption<string> = {
+        text: translate('billPay.markAsPaid'),
+        value: CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
+        icon: icons.CheckCircle,
+        sentryLabel: CONST.SENTRY_LABEL.BILL_PAYMENT_BUTTON.PAYMENT_MENU.MARK_AS_PAID,
+        onSelected: () => pay(CONST.IOU.PAYMENT_TYPE.ELSEWHERE),
+    };
+
+    // ACH payments are only in USD, so bills in other currencies can only be marked as paid.
+    let options: Array<DropdownOption<string>> = [markAsPaidOption];
+    if (report?.currency === CONST.CURRENCY.USD) {
+        const bankAccounts = formatPaymentMethods(payableBankAccounts ?? {}, {}, styles, translate);
+
+        // Each business bank account pays by ACH, shown like the business bank accounts on expense reports. Without one,
+        // the payer starts adding a business bank account to the bill's policy.
+        const businessBankAccountOptions: Array<DropdownOption<string>> =
+            bankAccounts.length > 0
+                ? bankAccounts.map((bank) => ({
+                      text: bank.title ?? '',
+                      description: bank.description,
+                      icon: typeof bank.icon === 'number' ? icons.Bank : bank.icon,
+                      additionalIconStyles: typeof bank.icon === 'number' ? undefined : bank.iconStyles,
+                      iconWidth: typeof bank.icon === 'number' ? undefined : bank.iconSize,
+                      iconHeight: typeof bank.icon === 'number' ? undefined : bank.iconSize,
+                      shouldIgnoreCompactStyle: true,
+                      value: `${bank.methodID}`,
+                      sentryLabel: CONST.SENTRY_LABEL.BILL_PAYMENT_BUTTON.PAYMENT_MENU.BANK_ACCOUNT,
+                      onSelected: () => pay(CONST.IOU.PAYMENT_TYPE.VBBA, bank.methodID),
+                  }))
+                : [
+                      {
+                          text: translate('iou.settleBusiness'),
+                          value: CONST.IOU.PAYMENT_TYPE.EXPENSIFY,
+                          icon: icons.Bank,
+                          sentryLabel: CONST.SENTRY_LABEL.BILL_PAYMENT_BUTTON.PAYMENT_MENU.ADD_BANK_ACCOUNT,
+                          onSelected: () =>
+                              Navigation.navigate(
+                                  report?.policyID ? ROUTES.BANK_ACCOUNT_WITH_STEP_TO_OPEN.getRoute({policyID: report.policyID}) : ROUTES.SETTINGS_ADD_BANK_ACCOUNT.getRoute(),
+                              ),
+                      },
+                  ];
+        options = [...businessBankAccountOptions, markAsPaidOption];
+    }
 
     return (
         <OfflineWithFeedback
             errors={report?.errorFields?.reimbursed}
             pendingAction={report?.pendingFields?.reimbursed}
+            onClose={() => {
+                if (!report?.reportID) {
+                    return;
+                }
+                clearBillPaymentError(report.reportID);
+            }}
         >
             <ButtonWithDropdownMenu
-                customText={translate('iou.settlePayment', convertToDisplayString(Math.abs(report?.total ?? 0), report?.currency))}
+                customText={translate('iou.settlePayment', convertToDisplayString(Math.abs(getReimbursableTotal(report)), report?.currency))}
                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                 isSplitButton={false}
                 shouldAlwaysShowDropdownMenu
                 isDisabled={isDisabled || !!report?.pendingFields?.reimbursed}
-                isLoading={!!report?.pendingFields?.reimbursed}
+                isLoading={!isOffline && !!report?.pendingFields?.reimbursed}
+                sentryLabel={CONST.SENTRY_LABEL.REPORT.PAY_BILL_BUTTON}
                 // shouldAlwaysShowDropdownMenu opens the menu on every press, so the button has no action of its own
                 onPress={() => {}}
-                options={[
-                    // ACH payments are only in USD, so bills in other currencies can only be marked as paid
-                    ...(report?.currency === CONST.CURRENCY.USD ? businessBankAccountOptions : []),
-                    {
-                        text: translate('billPay.markAsPaid'),
-                        value: CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
-                        icon: icons.CheckCircle,
-                        onSelected: () => pay(CONST.IOU.PAYMENT_TYPE.ELSEWHERE),
-                    },
-                ]}
+                options={options}
             />
         </OfflineWithFeedback>
     );

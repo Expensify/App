@@ -12,14 +12,14 @@ import BulkActionStatusModal from './BulkActionStatusModal';
 
 /** Shows the status modal for a bulk action started from Search "Select all", and brings it back after a reload. */
 function BulkActionStatusManager() {
-    const [bulkActions, bulkActionsMetadata] = useOnyx(ONYXKEYS.COLLECTION.BULK_ACTION);
+    const [bulkActions] = useOnyx(ONYXKEYS.COLLECTION.BULK_ACTION);
     const [openBulkActionID, setOpenBulkActionID] = useState<string | undefined>();
     const [isAnyOtherModalActive] = useOnyx(ONYXKEYS.MODAL, {selector: isModalActiveSelector});
 
     // A record that already existed when this tab loaded resurfaces after a reload. One started in another tab
     // after that doesn't pop open here until this tab reloads.
     const [recordKeysAtLoad, setRecordKeysAtLoad] = useState<Set<string> | undefined>(undefined);
-    if (recordKeysAtLoad === undefined && bulkActionsMetadata.status === 'loaded') {
+    if (recordKeysAtLoad === undefined) {
         setRecordKeysAtLoad(new Set(Object.keys(bulkActions ?? {})));
     }
 
@@ -38,7 +38,17 @@ function BulkActionStatusManager() {
     if (!openBulkActionID && surfaceableBulkActionID && !isAnyOtherModalActive) {
         setOpenBulkActionID(surfaceableBulkActionID);
     }
-    if (openBulkActionID && !bulkActions?.[`${ONYXKEYS.COLLECTION.BULK_ACTION}${openBulkActionID}`]) {
+    const bulkAction = openBulkActionID ? bulkActions?.[`${ONYXKEYS.COLLECTION.BULK_ACTION}${openBulkActionID}`] : undefined;
+    // The record is deleted once Concierge sends the summary, which shouldn't close the result someone is still reading.
+    const [conciergeBulkActionID, setConciergeBulkActionID] = useState<string | undefined>();
+    if (bulkAction?.shouldSendFromConcierge && conciergeBulkActionID !== openBulkActionID) {
+        setConciergeBulkActionID(openBulkActionID);
+    }
+    // A failed Concierge request rolls the flag back, so clearing the record closes the modal again.
+    if (bulkAction && !bulkAction.shouldSendFromConcierge && conciergeBulkActionID === openBulkActionID) {
+        setConciergeBulkActionID(undefined);
+    }
+    if (openBulkActionID && !bulkAction && conciergeBulkActionID !== openBulkActionID) {
         setOpenBulkActionID(undefined);
     }
 
@@ -46,13 +56,8 @@ function BulkActionStatusManager() {
         return null;
     }
 
-    const bulkAction = bulkActions?.[`${ONYXKEYS.COLLECTION.BULK_ACTION}${openBulkActionID}`];
-    if (!bulkAction) {
-        return null;
-    }
-
     const handleClose = () => {
-        if (bulkAction.shouldSendFromConcierge) {
+        if (!bulkAction || bulkAction.shouldSendFromConcierge) {
             setOpenBulkActionID(undefined);
             return;
         }

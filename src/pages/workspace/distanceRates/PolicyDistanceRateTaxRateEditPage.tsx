@@ -1,8 +1,9 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TaxPicker from '@components/TaxPicker';
 
 import useLocalize from '@hooks/useLocalize';
+import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {updateDistanceTaxRate} from '@libs/actions/Policy/DistanceRate';
@@ -29,12 +30,13 @@ type PolicyDistanceRateTaxRateEditPageProps = WithPolicyOnyxProps & PlatformStac
 function PolicyDistanceRateTaxRateEditPage({route, policy}: PolicyDistanceRateTaxRateEditPageProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
     const policyID = route.params.policyID;
     const rateID = route.params.rateID;
     const customUnit = getDistanceRateCustomUnit(policy);
     const rate = customUnit?.rates[rateID];
     const taxRateExternalID = rate?.attributes?.taxRateExternalID;
-    const selectedTaxRate = taxRateExternalID ? getWorkspaceTaxesSettingsName(policy, taxRateExternalID) : undefined;
+    const selectedTaxRate = taxRateExternalID ? getWorkspaceTaxesSettingsName(translate, policy, taxRateExternalID) : undefined;
 
     const onTaxRateChange = (newTaxRate: TaxRatesOption) => {
         if (taxRateExternalID === newTaxRate.code) {
@@ -44,15 +46,20 @@ function PolicyDistanceRateTaxRateEditPage({route, policy}: PolicyDistanceRateTa
         if (!customUnit || !rate) {
             return;
         }
-        updateDistanceTaxRate(policyID, customUnit, [
-            {
-                ...rate,
-                attributes: {
-                    ...rate?.attributes,
-                    taxRateExternalID: newTaxRate.code,
+        updateDistanceTaxRate(
+            policyID,
+            customUnit,
+            [
+                {
+                    ...rate,
+                    attributes: {
+                        ...rate?.attributes,
+                        taxRateExternalID: newTaxRate.code,
+                    },
                 },
-            },
-        ]);
+            ],
+            getReviewWorkspaceSettingsTaskCompletion(),
+        );
         Navigation.goBack(ROUTES.WORKSPACE_DISTANCE_RATE_DETAILS.getRoute(policyID, rateID));
     };
 
@@ -72,10 +79,7 @@ function PolicyDistanceRateTaxRateEditPage({route, policy}: PolicyDistanceRateTa
                 shouldEnableMaxHeight
                 testID="PolicyDistanceRateTaxRateEditPage"
             >
-                <HeaderWithBackButton
-                    title={translate('workspace.taxes.taxRate')}
-                    shouldShowBackButton
-                />
+                <HeaderWithBackButtonAndTitle title={translate('workspace.taxes.taxRate')} />
                 <TaxPicker
                     selectedTaxRate={selectedTaxRate}
                     policyID={policyID}

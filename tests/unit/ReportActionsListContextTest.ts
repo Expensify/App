@@ -29,7 +29,6 @@ const readReport: OnyxTypes.Report = {
 function createReadinessSignals(overrides: Partial<ReportActionsReadinessSignals> = {}): ReportActionsReadinessSignals {
     return {
         report,
-        reportResult: {status: 'loaded'},
         isOffline: false,
         reportActionIDFromRoute: undefined,
         transactionThreadReport: undefined,
@@ -49,8 +48,7 @@ function createReadinessSignals(overrides: Partial<ReportActionsReadinessSignals
         oldestUnreadReportAction: undefined,
         isSingleExpenseReport: false,
         isMissingReportActions: true,
-        isConciergeHiddenHistory: false,
-        showConciergeSidePanelWelcome: false,
+        hasVisibleReportActionsData: false,
         derivedIsEmptyReport: undefined,
         hasUnreadConciergeMessageFromOthers: false,
         ...overrides,
@@ -58,6 +56,61 @@ function createReadinessSignals(overrides: Partial<ReportActionsReadinessSignals
 }
 
 describe('computeReportActionsSkeletonState', () => {
+    it('keeps a displayed unread action visible while its report refreshes', () => {
+        // Given a cached unread action has already been displayed before reconnecting.
+        const signals = createReadinessSignals({
+            report: unreadReport,
+            hasOnceLoadedReportActions: true,
+            reportActionsLength: 1,
+            isMissingReportActions: false,
+            isReportLoadPending: true,
+            isLoadingInitialReportActions: true,
+        });
+
+        // When OpenReport refreshes that report after reconnecting, while the guard is already showing the list.
+        const state = computeReportActionsSkeletonState(signals, true);
+
+        // Then the existing list keeps its viewport instead of remounting behind a skeleton.
+        expect(state.shouldShowLoadingSkeleton).toBe(false);
+    });
+
+    it('keeps a new mount of an unread report gated while OpenReport is pending, even after an earlier load', () => {
+        // Given the report loaded earlier in this session, but only its newest action is cached now and it has unread messages.
+        const signals = createReadinessSignals({
+            report: unreadReport,
+            hasOnceLoadedReportActions: true,
+            reportActionsLength: 1,
+            isMissingReportActions: false,
+            isReportLoadPending: true,
+            isLoadingInitialReportActions: true,
+        });
+
+        // When the report is opened again online and its list has not been displayed by this mount yet.
+        const state = computeReportActionsSkeletonState(signals, false);
+
+        // Then the skeleton waits for OpenReport so the list can mount at the first unread message instead of the newest one.
+        expect(state.shouldShowLoadingSkeleton).toBe(true);
+    });
+
+    it('shows the app-load skeleton on a new mount but not once the list has been displayed', () => {
+        // Given an app load is pending online for a report that loaded earlier in this session.
+        const signals = createReadinessSignals({
+            report: readReport,
+            hasOnceLoadedReportActions: true,
+            reportActionsLength: 2,
+            isMissingReportActions: false,
+            isLoadingApp: true,
+        });
+
+        // When the guard has not shown the list yet, and when it already shows it (an app load resuming on reconnect).
+        const newMountState = computeReportActionsSkeletonState(signals, false);
+        const displayedState = computeReportActionsSkeletonState(signals, true);
+
+        // Then only the new mount waits, so a list on screen is never replaced and keeps its scroll position.
+        expect(newMountState.shouldShowLoadingSkeleton).toBe(true);
+        expect(displayedState.shouldShowLoadingSkeleton).toBe(false);
+    });
+
     it('shows the loading skeleton for a pending OpenReport matching this report', () => {
         const state = computeReportActionsSkeletonState(
             createReadinessSignals({
@@ -211,5 +264,36 @@ describe('computeReportActionsSkeletonState', () => {
         );
 
         expect(state.shouldShowLoadingSkeleton).toBe(true);
+    });
+
+    it('shows the list for a window whose only cached action is hidden once its report load settles', () => {
+        // Given a cached window holding only an obsolete survey that the list hides, with no older or newer pages.
+        const hiddenOnlySignals = {
+            report: readReport,
+            hasOnceLoadedReportActions: true,
+            reportActionsLength: 1,
+            isMissingReportActions: true,
+            hasVisibleReportActionsData: true,
+        };
+
+        // When OpenReport is still pending, and when it has settled (for example after a failed refresh).
+        const pendingState = computeReportActionsSkeletonState(createReadinessSignals({...hiddenOnlySignals, isReportLoadPending: true}));
+        const settledState = computeReportActionsSkeletonState(createReadinessSignals(hiddenOnlySignals));
+
+        // Then the skeleton waits only while the load is pending, so it can't stay on screen once nothing more will arrive.
+        expect(pendingState.shouldShowLoadingSkeleton).toBe(true);
+        expect(settledState.shouldShowLoadingSkeleton).toBe(false);
+        expect(settledState.shouldShowDerivedTimingSkeleton).toBe(false);
+    });
+
+    it('waits for derived visibility when cached actions have no visible rows yet', () => {
+        // Given cached actions whose visibility `VISIBLE_REPORT_ACTIONS` hasn't computed, so no row is visible yet.
+        const signals = createReadinessSignals({report: readReport, hasOnceLoadedReportActions: true, reportActionsLength: 1});
+
+        // When the skeleton state is computed.
+        const state = computeReportActionsSkeletonState(signals);
+
+        // Then the derived-timing skeleton stays up instead of flashing an empty list.
+        expect(state.shouldShowDerivedTimingSkeleton).toBe(true);
     });
 });

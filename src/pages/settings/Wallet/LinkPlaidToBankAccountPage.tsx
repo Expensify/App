@@ -41,6 +41,7 @@ import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
+import {bankAccountByIDSelector} from '@selectors/BankAccount';
 import React, {useEffect} from 'react';
 import {View} from 'react-native';
 
@@ -61,7 +62,7 @@ function LinkPlaidToBankAccountInner({bankAccountID, backPath}: LinkPlaidToBankA
 
     const [plaidLinkToken] = useOnyx(ONYXKEYS.RAM_ONLY_PLAID_LINK_TOKEN);
     const [isPlaidDisabled] = useOnyx(ONYXKEYS.IS_PLAID_DISABLED);
-    const [bankAccount] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: (list) => list?.[bankAccountID]});
+    const [bankAccount] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: bankAccountByIDSelector(bankAccountID)});
 
     const latestErrorMessage = getLatestErrorMessage(bankAccount);
     const isWrongAccountError = !isEmptyObject(getLatestErrorField(bankAccount, CONST.BANK_ACCOUNT.PLAID_WRONG_ACCOUNT_ERROR_FIELD));
@@ -105,6 +106,7 @@ function LinkPlaidToBankAccountInner({bankAccountID, backPath}: LinkPlaidToBankA
                     description={translate('walletPage.linkPlaid.successDescription')}
                     descriptionStyle={styles.textSupportingNormal}
                     illustration={illustrations.BankCheck}
+                    buttonSentryLabel={CONST.SENTRY_LABEL.SETTINGS_WALLET.LINK_PLAID_SUCCESS_CONFIRM}
                     onButtonPress={() => Navigation.goBack(backPath)}
                     buttonText={translate('common.buttonConfirm')}
                     containerStyle={styles.h100}
@@ -121,6 +123,7 @@ function LinkPlaidToBankAccountInner({bankAccountID, backPath}: LinkPlaidToBankA
                     description={translate('walletPage.linkPlaid.wrongAccountDescription')}
                     descriptionStyle={styles.textSupportingNormal}
                     illustration={illustrations.BankX}
+                    buttonSentryLabel={CONST.SENTRY_LABEL.SETTINGS_WALLET.LINK_PLAID_WRONG_ACCOUNT_CONFIRM}
                     onButtonPress={() => Navigation.goBack(backPath)}
                     buttonText={translate('common.buttonConfirm')}
                     containerStyle={styles.h100}
@@ -142,6 +145,7 @@ function LinkPlaidToBankAccountInner({bankAccountID, backPath}: LinkPlaidToBankA
                     </ConfirmationPage.Content>
                     <FixedFooter>
                         <ConfirmationPage.PrimaryButton
+                            sentryLabel={CONST.SENTRY_LABEL.SETTINGS_WALLET.LINK_PLAID_CONFIRM}
                             text={translate('common.buttonConfirm')}
                             onPress={() => Navigation.goBack(backPath)}
                         />

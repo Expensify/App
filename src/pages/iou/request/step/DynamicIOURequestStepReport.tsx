@@ -36,13 +36,16 @@ function DynamicIOURequestStepReport({route, transaction}: DynamicIOURequestStep
         }
     };
 
-    const {listProps, reportOrDraftReport} = useReportPickerActions({transaction, transactionID, action, iouType, reportIDFromRoute, goBack: handleGoBack});
+    const {listProps, reportOrDraftReport} = useReportPickerActions({transaction, transactionID, action, reportIDFromRoute, goBack: handleGoBack});
 
     const shouldShowNotFoundPage = useShowNotFoundPageInIOUStep(action, iouType, reportActionID, reportOrDraftReport, transaction);
 
     return (
         <IOURequestEditReportCommon
             {...listProps}
+            createReportSentryLabel={CONST.SENTRY_LABEL.IOU_REQUEST_STEP.EDIT_REPORT_CREATE_REPORT}
+            autoReportSentryLabel={CONST.SENTRY_LABEL.IOU_REQUEST_STEP.EDIT_REPORT_AUTO_REPORT}
+            removeFromReportSentryLabel={CONST.SENTRY_LABEL.IOU_REQUEST_STEP.EDIT_REPORT_REMOVE_FROM_REPORT}
             backTo={backPath}
             shouldShowNotFoundPage={shouldShowNotFoundPage}
         />

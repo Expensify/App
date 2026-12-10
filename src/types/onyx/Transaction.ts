@@ -117,6 +117,9 @@ type Comment = {
 
     liabilityType?: ValueOf<typeof CONST.TRANSACTION.LIABILITY_TYPE>;
 
+    /** Restriction saved at import: true/false locks reimbursability; null or missing allows changes regardless of later feed settings */
+    forceReimbursable?: boolean | null;
+
     /**
      * Accounting-system vendor matched to this expense.
      * Stored on non-reimbursable card expenses when a vendor is set either by the
@@ -134,6 +137,9 @@ type Comment = {
 
     /** Odometer end reading for distance expenses */
     odometerEnd?: number;
+
+    /** Distance unit the odometer readings were entered in, which can differ from customUnit.distanceUnit after the rate changes */
+    odometerUnit?: Unit | null;
 
     /** Both image fields are needed only locally because server receives only one merged image as receipt */
     /** Odometer start image (File object with uri on web, URI string on native) */
@@ -165,6 +171,9 @@ type TransactionCustomUnit = {
 
     customUnitID?: string;
     customUnitRateID?: string;
+
+    /** Selected per diem workspace, retained locally before its custom units have loaded */
+    customUnitPolicyID?: string;
 
     /** Custom unit amount */
     quantity?: number | null;
@@ -325,6 +334,9 @@ type ReceiptError = {
 
     /** Parameters required to retry the failed action */
     retryParams?: StartSplitBilActionParams | CreateTrackExpenseParams | RequestMoneyInformation | ReplaceReceiptRetryParams | string;
+
+    /** Server rejection reason attached when expense creation failed with a specific message */
+    message?: string;
 
     error: typeof CONST.IOU.RECEIPT_ERROR;
 };
@@ -554,6 +566,12 @@ type Transaction = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** The exchange rate of the transaction if the transaction is grouped. Defaults to the exchange rate against the active policy currency if group has no target currency */
         groupExchangeRate?: number;
 
+        /** The transaction amount converted to its workspace's output currency, stored with the same sign as `amount`. Only sent in search results, and null after an edit changes the amount, currency or report until the next search */
+        policyConvertedAmount?: number | null;
+
+        /** The currency of `policyConvertedAmount`, which is the transaction's own currency when it has no workspace. Only sent in search results */
+        policyCurrency?: string;
+
         /** The transaction's request type (e.g. manual, scan, distance). */
         iouRequestType?: IOURequestType;
 
@@ -568,11 +586,17 @@ type Transaction = OnyxCommon.OnyxValueWithOfflineFeedback<
          */
         isAmountSet?: boolean;
 
+        /** Prevents recipient defaults from overriding an explicit currency choice, even after the amount is cleared */
+        isCurrencySet?: boolean;
+
         /** Whether the merchant has been explicitly set by the user */
         isMerchantSet?: boolean;
 
         /** Whether the date has been explicitly picked by the user */
         isCreatedSet?: boolean;
+
+        /** Only on drafts. Set when the user changes a field that has no flag of its own above (category, tag, tax, billable, ...) */
+        hasUserEdits?: boolean;
 
         /** The original merchant name */
         merchant: string;

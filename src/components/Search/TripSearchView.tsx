@@ -53,8 +53,9 @@ function TripSearchView({
 }: TripSearchViewProps) {
     const {type} = queryJSON;
 
-    const {isOffline, isKeyboardShown, safeAreaPaddingBottomStyle, isLargeScreenWidth, toggleAll, selectedTransactions, listRef, modal, handleSelectRow, scrollToListIndex} =
-        useSearchListViewState({data, isMobileSelectionModeEnabled, onSelectRow, shouldPreventLongPressRow: true});
+    const {isOffline, isKeyboardShown, safeAreaPaddingBottomStyle, isLargeScreenWidth, toggleAll, selectedTransactions, listRef, handleSelectRow, scrollToListIndex} = useSearchListViewState(
+        {data, isMobileSelectionModeEnabled, onSelectRow, shouldPreventLongPressRow: true},
+    );
 
     // Trips are a flat list, so visibility and selection counts are a single pass over the rows.
     const isItemVisible = (item: SearchListItem) => !isRowDeleted(item) || isOffline;
@@ -88,12 +89,14 @@ function TripSearchView({
 
     return (
         <SearchListViewLayout
-            columns={columns}
+            // Trip rows can't be selected, so they have no checkbox, only the arrow that opens the trip.
+            columns={[...columns, CONST.SEARCH.TABLE_ROW_SLOTS.ARROW]}
             type={type}
             isActionColumnWide={isActionColumnWide}
             columnSizeOptions={columnSizeOptions}
             isHeaderVisible={!!searchTableHeader}
             dataKey={data}
+            data={data}
             isKeyboardShown={isKeyboardShown}
             safeAreaPaddingBottomStyle={safeAreaPaddingBottomStyle}
             containerStyle={containerStyle}
@@ -131,7 +134,6 @@ function TripSearchView({
                 contentContainerStyle={contentContainerStyle}
                 newTransactions={newTransactions}
             />
-            {modal}
         </SearchListViewLayout>
     );
 }
