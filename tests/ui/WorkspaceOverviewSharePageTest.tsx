@@ -31,7 +31,12 @@ jest.mock('@components/RenderHTML', () => jest.fn(() => null));
 jest.mock('@pages/workspace/workflows/ToggleSettingsOptionRow', () => jest.fn(() => null));
 jest.mock('@libs/shouldAllowDownloadQRCode', () => ({__esModule: true, default: false}));
 jest.mock('@components/OnyxListItemProvider', () => ({useSession: () => ({email: 'admin@acme.com'})}));
-jest.mock('@hooks/useOnyx', () => jest.fn(() => [mockAccount()]));
+jest.mock('@hooks/useOnyx', () =>
+    jest.fn((_key: string, options?: {selector?: (account: Account | undefined) => unknown}) => {
+        const account = mockAccount();
+        return [options?.selector ? options.selector(account) : account];
+    }),
+);
 jest.mock('@hooks/useLocalize', () =>
     jest.fn(() => ({
         translate: (key: string) => key,

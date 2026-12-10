@@ -53,7 +53,7 @@ function WorkspaceOverviewSharePage({policy}: WithPolicyProps) {
     const qrCodeRef = useRef<QRShareWithDownloadHandle>(null);
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const session = useSession();
-    const [account] = useOnyx(ONYXKEYS.ACCOUNT);
+    const [isFromPublicDomain] = useOnyx(ONYXKEYS.ACCOUNT, {selector: (account) => account?.isFromPublicDomain});
 
     const policyName = policy?.name ?? '';
     const policyID = policy?.id;
@@ -79,7 +79,7 @@ function WorkspaceOverviewSharePage({policy}: WithPolicyProps) {
     // Keep the toggle hidden until the saved value is loaded so an unknown value is never presented as disabled.
     // Submit workspaces are hidden because the backend rejects turning auto-join off for them.
     const ownerDomain = getEmailDomain(policy?.owner ?? '');
-    const shouldShowPreApproveJoinRequests = !!ownerDomain && !account?.isFromPublicDomain && !isSubmitPolicy(policy) && policy?.automaticJoiningEnabled !== undefined;
+    const shouldShowPreApproveJoinRequests = !!ownerDomain && !isFromPublicDomain && !isSubmitPolicy(policy) && policy?.automaticJoiningEnabled !== undefined;
     const preApproveJoinRequestsTitle = translate('workspace.common.shareNote.preApproveJoinRequests', ownerDomain);
 
     return (
