@@ -49,6 +49,7 @@ describe('InsightsSectionContent', () => {
             view: CONST.SEARCH.VIEW.PIE,
             data: [],
             comparison: undefined,
+            isEveryItemExcluded: undefined,
             state: INSIGHTS_CHART_STATE.READY,
             shouldShowRunningTotal: false,
             trackedFrom: undefined,
