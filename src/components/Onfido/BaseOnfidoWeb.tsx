@@ -98,7 +98,7 @@ function initializeOnfido({sdkToken, onSuccess, onError, onUserExit, preferredLo
                     documentTypes: {
                         // eslint-disable-next-line @typescript-eslint/naming-convention
                         driving_licence: {
-                            country: 'USA',
+                            country: CONST.ONFIDO.DOCUMENT_COUNTRY_CODE,
                         },
                         passport: true,
                     },
@@ -179,6 +179,8 @@ function Onfido({sdkToken, onSuccess, onError, onUserExit, ref}: OnfidoProps) {
     return (
         <div
             id={CONST.ONFIDO.CONTAINER_ID}
+            // The SDK renders ID document photos and selfies, so Fullstory must not record anything inside it
+            className={CONST.FULLSTORY.CLASS.EXCLUDE}
             ref={mergeRefs(ref, containerRef)}
         />
     );

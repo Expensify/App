@@ -44,9 +44,11 @@ type WhitelistedReport = OnyxCommon.OnyxValueWithOfflineFeedback<
         creditedAmount: unknown;
         creditedCurrency: unknown;
         withdrawalIDs: unknown;
+        wiseQuote: unknown;
+        wiseQuoteRequest: unknown;
+        wiseQuoteError: unknown;
         visibility: unknown;
         invoiceReceiver: unknown;
-        billSenderAccountID: unknown;
         isBillPayReport: unknown;
         isHiddenForBillReceiver: unknown;
         isAwaitingActionFromCurrentUser: unknown;
@@ -59,6 +61,7 @@ type WhitelistedReport = OnyxCommon.OnyxValueWithOfflineFeedback<
         lastActorAccountID: unknown;
         lastActionType: unknown;
         ownerAccountID: unknown;
+        billSenderAccountID: unknown;
         participants: unknown;
         total: unknown;
         unheldTotal: unknown;

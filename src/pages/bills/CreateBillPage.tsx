@@ -1,5 +1,5 @@
 /** Manual bill intake. Attachments keep the typed invoice details and never enter SmartScan. */
-import AmountForm from '@components/AmountForm';
+import AmountFormInline from '@components/AmountFormAdapters/AmountFormInline';
 import AttachmentPicker from '@components/AttachmentPicker';
 import UserAvatar from '@components/Avatar/UserAvatar';
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
@@ -43,7 +43,7 @@ import type {FileObject} from '@src/types/utils/Attachment';
 
 import type {TupleToUnion} from 'type-fest';
 
-import {sessionEmailAndAccountIDSelector} from '@selectors/Session';
+import {emailAndAccountIDSelector} from '@selectors/Session';
 import {format} from 'date-fns';
 import {Str} from 'expensify-common';
 import React, {useState} from 'react';
@@ -57,7 +57,7 @@ function CreateBillPage() {
     const styles = useThemeStyles();
     const theme = useTheme();
     const icons = useMemoizedLazyExpensifyIcons(['ReceiptPlus', 'Paperclip', 'Close']);
-    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: sessionEmailAndAccountIDSelector});
+    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: emailAndAccountIDSelector});
     const receiverEmail = useBillReceiverEmail();
     const canCreateBill = useCanCreateBill();
     const receiverDetails = usePersonalDetailByLogin(receiverEmail);
@@ -65,6 +65,7 @@ function CreateBillPage() {
     const [isCurrencyPickerVisible, setIsCurrencyPickerVisible] = useState(false);
     const [file, setFile] = useState<FileObject>();
     const [fileError, setFileError] = useState('');
+    const [defaultDate] = useState(() => format(new Date(), CONST.DATE.FNS_FORMAT_STRING));
 
     const attachFile = (files: FileObject[]) => {
         const pickedFile = files.at(0);
@@ -159,14 +160,12 @@ function CreateBillPage() {
                         <View style={[styles.flexRow, styles.alignItemsStart, styles.gap3]}>
                             <View style={styles.flex1}>
                                 <InputWrapper
-                                    InputComponent={AmountForm}
+                                    InputComponent={AmountFormInline}
                                     inputID="amount"
                                     valueType="string"
                                     label={translate('iou.amount')}
                                     currency={currency}
-                                    displayAsTextInput
                                     shouldShowCurrencyButton
-                                    isCurrencyPressable
                                     currencyButtonAccessibilityLabel={`${translate('common.currency')}, ${currency}`}
                                     onCurrencyButtonPress={() => setIsCurrencyPickerVisible(true)}
                                     shouldSaveDraft
@@ -176,6 +175,7 @@ function CreateBillPage() {
                                 {({openPicker}) => (
                                     <Button
                                         size={CONST.BUTTON_SIZE.LARGE}
+                                        sentryLabel={CONST.SENTRY_LABEL.CREATE_BILL.ATTACH_PDF}
                                         accessibilityLabel={translate('billPay.attachPDF')}
                                         onPress={() => openPicker({onPicked: attachFile})}
                                     >
@@ -235,7 +235,7 @@ function CreateBillPage() {
                             inputID="date"
                             valueType="string"
                             label={translate('common.date')}
-                            defaultValue={format(new Date(), CONST.DATE.FNS_FORMAT_STRING)}
+                            defaultValue={defaultDate}
                             shouldSaveDraft
                         />
                     </View>

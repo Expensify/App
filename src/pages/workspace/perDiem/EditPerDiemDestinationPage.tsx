@@ -1,7 +1,7 @@
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
@@ -13,7 +13,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
-import {getPerDiemNameError, getPerDiemNameErrorMessage} from '@libs/PolicyPerDiemUtils';
+import {getAvailablePerDiemRate, getPerDiemNameError, getPerDiemNameErrorMessage} from '@libs/PolicyPerDiemUtils';
 import {getPerDiemCustomUnit} from '@libs/PolicyUtils';
 import StringUtils from '@libs/StringUtils';
 
@@ -45,7 +45,8 @@ function EditPerDiemDestinationPage({route}: EditPerDiemDestinationPageProps) {
 
     const customUnit = getPerDiemCustomUnit(policy);
 
-    const selectedRate = customUnit?.rates?.[rateID];
+    const selectedRate = getAvailablePerDiemRate(customUnit?.rates?.[rateID]);
+    const selectedSubrate = selectedRate?.subRates?.find((subrate) => subrate.id === subRateID);
 
     const {inputCallbackRef} = useAutoFocusInput();
 
@@ -73,7 +74,7 @@ function EditPerDiemDestinationPage({route}: EditPerDiemDestinationPageProps) {
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             policyID={policyID}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_PER_DIEM_RATES_ENABLED}
-            shouldBeBlocked={!policyID || !rateID || isEmptyObject(selectedRate)}
+            shouldBeBlocked={!policyID || !rateID || isEmptyObject(selectedRate) || isEmptyObject(selectedSubrate)}
         >
             <ScreenWrapper
                 enableEdgeToEdgeBottomSafeAreaPadding
@@ -81,7 +82,7 @@ function EditPerDiemDestinationPage({route}: EditPerDiemDestinationPageProps) {
                 testID="EditPerDiemDestinationPage"
                 shouldEnableMaxHeight
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('common.destination')}
                     onBackButtonPress={() => Navigation.goBack(ROUTES.WORKSPACE_PER_DIEM_DETAILS.getRoute(policyID, rateID, subRateID))}
                 />

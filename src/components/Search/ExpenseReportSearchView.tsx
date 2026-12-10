@@ -78,7 +78,6 @@ function ExpenseReportSearchView({
         userBillingGracePeriodEnds,
         ownerBillingGracePeriodEnd,
         onLongPressRow,
-        modal,
         handleSelectRow,
         scrollToListIndex,
     } = useSearchListViewState({data, isMobileSelectionModeEnabled, onSelectRow, shouldPreventLongPressRow: false});
@@ -143,7 +142,9 @@ function ExpenseReportSearchView({
 
     return (
         <SearchListViewLayout
-            columns={columns}
+            shouldListScrollBothAxes
+            // A report row only shows its checkbox while reports can be selected.
+            columns={[...(canSelectMultiple ? [CONST.SEARCH.TABLE_ROW_SLOTS.SELECTION] : []), ...columns, CONST.SEARCH.TABLE_ROW_SLOTS.ARROW]}
             type={type}
             isActionColumnWide={isActionColumnWide}
             columnSizeOptions={columnSizeOptions}
@@ -174,7 +175,6 @@ function ExpenseReportSearchView({
                 contentContainerStyle={contentContainerStyle}
                 newTransactions={newTransactions}
             />
-            {modal}
         </SearchListViewLayout>
     );
 }

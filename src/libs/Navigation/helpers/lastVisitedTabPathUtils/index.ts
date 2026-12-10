@@ -8,15 +8,17 @@ import type {ValueOf} from 'type-fest';
 type LastVisitedTabPathKey = ValueOf<typeof CONST.SESSION_STORAGE_KEYS.LAST_VISITED_PATH>;
 
 /**
- * Clears all session storage data.
+ * Clears all session storage data except the Expensify Classic sign-in openings of this tab.
  */
 function clearSessionStorage() {
+    // The openings limit a sign-in loop, which can pass through a sign out
+    const classicSignInOpenings = sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.CLASSIC_SIGN_IN_OPENED_AT);
     sessionStorage.clear();
+    if (classicSignInOpenings !== null) {
+        sessionStorage.setItem(CONST.SESSION_STORAGE_KEYS.CLASSIC_SIGN_IN_OPENED_AT, classicSignInOpenings);
+    }
 }
 
-/**
- * Clears the last visited tab paths, so a tab can't restore a path that belongs to another account.
- */
 function clearLastVisitedTabPaths() {
     for (const key of Object.values(CONST.SESSION_STORAGE_KEYS.LAST_VISITED_PATH)) {
         sessionStorage.removeItem(key);

@@ -11,6 +11,7 @@ import {rand} from '@ngneat/falso';
 import Onyx from 'react-native-onyx';
 import {measureFunction} from 'reassure';
 
+import createRandomBankAccountList from '../utils/collections/bankAccounts';
 import createCollection from '../utils/collections/createCollection';
 import createPersonalDetails from '../utils/collections/personalDetails';
 import createRandomPolicy from '../utils/collections/policies';
@@ -68,13 +69,16 @@ describe('SidebarUtils', () => {
         const policy = createRandomPolicy(1);
         const parentReportAction = createRandomReportAction(1);
         const reportNameValuePairs = {};
+        const bankAccountList = createRandomBankAccountList(100);
 
         await waitForBatchedUpdates();
 
         await measureFunction(() =>
             SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
+                bankAccountList,
                 reportAttributes: undefined,
                 reportNameValuePairs,
                 personalDetails,
@@ -104,6 +108,7 @@ describe('SidebarUtils', () => {
         await measureFunction(() =>
             SidebarUtils.getReportsToDisplayInLHN({
                 currentReportId,
+                policies: {},
                 reports: allReports,
                 isDefaultRoomsBetaEnabled: true,
                 priorityMode: CONST.PRIORITY_MODE.DEFAULT,
@@ -116,6 +121,7 @@ describe('SidebarUtils', () => {
                 reportNameValuePairs: {},
                 guideAccountIDs: [],
                 conciergeReportID: undefined,
+                session: undefined,
             }),
         );
     });
@@ -125,6 +131,7 @@ describe('SidebarUtils', () => {
         await measureFunction(() =>
             SidebarUtils.getReportsToDisplayInLHN({
                 currentReportId,
+                policies: {},
                 reports: allReports,
                 isDefaultRoomsBetaEnabled: true,
                 priorityMode: CONST.PRIORITY_MODE.GSD,
@@ -137,6 +144,7 @@ describe('SidebarUtils', () => {
                 reportNameValuePairs: {},
                 guideAccountIDs: [],
                 conciergeReportID: undefined,
+                session: undefined,
             }),
         );
     });

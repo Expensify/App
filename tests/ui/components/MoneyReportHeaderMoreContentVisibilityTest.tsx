@@ -119,15 +119,18 @@ describe('useMoneyReportHeaderMoreContentVisibility', () => {
     });
 
     it('shows the next step for an invoice whose payment waits for the sender to add a bank account, even without policy data', () => {
-        // Given a vendor invoice whose next step asks the sender to add a bank account, without the payer policy loaded
+        // Given an invoice whose next step asks the sender to add a bank account, without its policy loaded
         mockedIsInvoiceReport.mockReturnValue(true);
-        const waitingInvoice = {...report, nextStep: {messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_FOR_SUBMITTER_ACCOUNT, icon: CONST.NEXT_STEP.ICONS.HOURGLASS}} as Report;
+        const waitingInvoice = {
+            ...report,
+            nextStep: {
+                messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_FOR_SUBMITTER_ACCOUNT,
+                icon: CONST.NEXT_STEP.ICONS.HOURGLASS,
+            },
+        } as Report;
         mockedUseOnyx.mockImplementation((key) => {
             if (key === `${ONYXKEYS.COLLECTION.REPORT}${TEST_REPORT_ID}`) {
                 return createOnyxResult<Report>(waitingInvoice);
-            }
-            if (key === `${ONYXKEYS.COLLECTION.POLICY}${TEST_POLICY_ID}`) {
-                return createOnyxResult<Policy>(policyValue);
             }
             return createOnyxResult(undefined);
         });
@@ -138,5 +141,33 @@ describe('useMoneyReportHeaderMoreContentVisibility', () => {
         // Then it shows the next step, because the sender must add a bank account before they can be paid
         expect(result.current.shouldShowNextStep).toBe(true);
         expect(result.current.hasStatusOrNextStep).toBe(true);
+    });
+
+    it('does not show other next steps on an invoice', () => {
+        // Given an invoice on a paid policy whose next step waits for the payer
+        mockPolicyType(CONST.POLICY.TYPE.TEAM);
+        mockedIsInvoiceReport.mockReturnValue(true);
+        const invoice = {
+            ...report,
+            nextStep: {
+                messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_PAY,
+                icon: CONST.NEXT_STEP.ICONS.HOURGLASS,
+            },
+        } as Report;
+        mockedUseOnyx.mockImplementation((key) => {
+            if (key === `${ONYXKEYS.COLLECTION.REPORT}${TEST_REPORT_ID}`) {
+                return createOnyxResult<Report>(invoice);
+            }
+            if (key === `${ONYXKEYS.COLLECTION.POLICY}${TEST_POLICY_ID}`) {
+                return createOnyxResult<Policy>(policyValue);
+            }
+            return createOnyxResult(undefined);
+        });
+
+        // When the header decides what to show under the title
+        const {result} = renderHook(() => useMoneyReportHeaderMoreContentVisibility(TEST_REPORT_ID));
+
+        // Then it hides the next step, because invoices only show it while the sender must add a bank account
+        expect(result.current.shouldShowNextStep).toBe(false);
     });
 });

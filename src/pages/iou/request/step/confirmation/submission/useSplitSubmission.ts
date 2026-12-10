@@ -4,6 +4,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useParticipantsPolicyTags from '@hooks/useParticipantsPolicyTags';
 import usePermissions from '@hooks/usePermissions';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import useReportTransactions from '@hooks/useReportTransactions';
 
 import Log from '@libs/Log';
@@ -12,7 +13,7 @@ import dismissModalAndOpenReportInInboxTab from '@libs/Navigation/helpers/dismis
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import {markPendingSearchWrite} from '@libs/pendingSearchWrite';
 import markSubmitExpenseEnd from '@libs/telemetry/markSubmitExpenseEnd';
-import {isScanRequest as isScanRequestTransactionUtils} from '@libs/TransactionUtils';
+import {hasAllManuallyEnteredScanFields, isScanRequest as isScanRequestTransactionUtils} from '@libs/TransactionUtils';
 
 import {resolveOptimisticSplitChatReportID, splitBill, splitBillAndOpenReport, startSplitBill} from '@userActions/IOU/Split';
 
@@ -39,6 +40,13 @@ type UseSplitSubmissionParams = TransactionTaxValues & {
     transaction: OnyxEntry<Transaction>;
     transactions: Transaction[];
     receiptFiles: Record<string, Receipt>;
+
+    /** Whether this surface offers manual entry of the amount / merchant / date. False for test receipts and moved tracked expenses. */
+    canEnterScanFieldsManually: boolean;
+
+    /** Only a workspace chat requires a merchant, so outside of one the amount and date alone count as filled in */
+    isPolicyExpenseChat: boolean;
+
     report: OnyxEntry<Report>;
     policyID: string | undefined;
     personalDetails: OnyxEntry<PersonalDetailsList>;
@@ -53,6 +61,8 @@ function useSplitSubmission({
     transaction,
     transactions,
     receiptFiles,
+    canEnterScanFieldsManually,
+    isPolicyExpenseChat,
     report,
     policyID,
     personalDetails,
@@ -75,13 +85,15 @@ function useSplitSubmission({
     const {transactionViolationsRef} = useSubmissionViolations();
     const reportTransactions = useReportTransactions(report?.reportID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
+    const [existingTransactionDraft] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`);
     const participantsPolicyTags = useParticipantsPolicyTags(selectedParticipants);
 
     const {policyRecentlyUsedCategories, policyRecentlyUsedTags, policyRecentlyUsedCurrencies} = useSubmissionRecentlyUsedData(policyID);
     const splitParticipants = getSelectedParticipantsForSubmission({transaction, iouType, selectedParticipants});
 
-    function createTransaction({shouldHandleNavigation = true, writeBarrier}: CreateTransactionParams) {
+    function createTransaction({shouldHandleNavigation, writeBarrier}: CreateTransactionParams) {
         const trimmedComment = transaction?.comment?.comment?.trim() ?? '';
         // receiptFiles can hold an entry for a transaction no longer being submitted, so the files are matched against what is actually being submitted.
         const scannedItems = transactions.filter((item) => !!receiptFiles[item.transactionID]);
@@ -109,6 +121,8 @@ function useSplitSubmission({
                 for (const [index, item] of scannedItems.entries()) {
                     const transactionReceiptFile = receiptFiles[item.transactionID];
                     const itemTrimmedComment = item?.comment?.comment?.trim() ?? '';
+                    // The amount, merchant and date are all-or-nothing, so they are only sent once all of them were typed in.
+                    const hasEnteredDetails = canEnterScanFieldsManually && hasAllManuallyEnteredScanFields(item, isPolicyExpenseChat);
 
                     startSplitBill({
                         getCurrencyDecimals,
@@ -124,6 +138,9 @@ function useSplitSubmission({
                         category: item.category,
                         tag: item.tag,
                         currency: item.currency,
+                        amount: hasEnteredDetails ? item.amount : undefined,
+                        merchant: hasEnteredDetails && item.isMerchantSet ? item.merchant : undefined,
+                        created: hasEnteredDetails ? item.created : undefined,
                         taxCode: transactionTaxCode,
                         taxAmount: transactionTaxAmount,
                         taxValue: transactionTaxValue,
@@ -196,6 +213,8 @@ function useSplitSubmission({
                     formatPhoneNumber,
                     participantsPolicyTags,
                     rules,
+                    personalDetailsByLogins: getPersonalDetailsByLogin(),
+                    existingTransactionDraft,
                 });
                 if (shouldHandleNavigation) {
                     cleanupAfterExpenseCreate({draftTransactionIDs: [CONST.IOU.OPTIMISTIC_TRANSACTION_ID], shouldWaitForUpcomingTransition: true});
@@ -245,6 +264,8 @@ function useSplitSubmission({
                 formatPhoneNumber,
                 participantsPolicyTags,
                 rules,
+                personalDetailsByLogins: getPersonalDetailsByLogin(),
+                existingTransactionDraft,
             });
             if (shouldHandleNavigation) {
                 cleanupAfterExpenseCreate({draftTransactionIDs: [CONST.IOU.OPTIMISTIC_TRANSACTION_ID], shouldWaitForUpcomingTransition: true});

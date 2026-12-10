@@ -30,6 +30,7 @@ import type {DelegatedAccess} from '@src/types/onyx/Account';
 import Onyx from 'react-native-onyx';
 
 import getOnyxValue from '../utils/getOnyxValue';
+import {setupGlobalFetchMock, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 OnyxUpdateManager();
@@ -74,7 +75,7 @@ describe('actions/Delegate', () => {
                     callback: (account) => {
                         // @ts-expect-error - errorFields is not defined in the type
                         expect(account?.delegatedAccess?.delegators?.at(0)?.errorFields).toBeDefined();
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve();
                     },
                 });
@@ -89,7 +90,7 @@ describe('actions/Delegate', () => {
                     callback: (account) => {
                         // @ts-expect-error - errorFields is not defined in the type
                         expect(account?.delegatedAccess?.delegators?.at(0)?.errorFields).toBeUndefined();
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve();
                     },
                 });
@@ -112,7 +113,7 @@ describe('actions/Delegate', () => {
                     callback: (account) => {
                         expect(account?.delegatedAccess?.delegates?.at(0)?.email).toBe('test@test.com');
                         expect(account?.delegatedAccess?.delegates?.at(0)?.role).toBe(CONST.DELEGATE_ROLE.ALL);
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve();
                     },
                 });
@@ -172,7 +173,7 @@ describe('actions/Delegate', () => {
                     key: ONYXKEYS.ACCOUNT,
                     callback: (account) => {
                         expect(account?.delegatedAccess?.delegates?.at(0)?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve();
                     },
                 });
@@ -221,7 +222,7 @@ describe('actions/Delegate', () => {
                         // The targeted errors should be cleared
                         expect(errorFields?.addDelegate?.['test@test.com']).toBeUndefined();
 
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve();
                     },
                 });
@@ -230,6 +231,12 @@ describe('actions/Delegate', () => {
     });
 
     describe('updateDelegateRole', () => {
+        const mockFetch = setupGlobalFetchMock();
+
+        afterEach(() => {
+            mockFetch.succeed();
+        });
+
         it('should update a delegate role', async () => {
             const delegatedAccess: DelegatedAccess = {
                 delegates: [
@@ -255,13 +262,40 @@ describe('actions/Delegate', () => {
                         const firstDelegate = account?.delegatedAccess?.delegates?.at(0);
                         expect(firstDelegate?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
                         expect(firstDelegate?.pendingFields?.role).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve();
                     },
                 });
             });
 
             resetQueue();
+        });
+
+        it('puts an error on the copilot row and clears its pending state when the role update fails', async () => {
+            // Given a copilot with full access
+            const delegatedAccess: DelegatedAccess = {
+                delegates: [
+                    {
+                        email: 'test@test.com',
+                        role: CONST.DELEGATE_ROLE.ALL,
+                    },
+                ],
+            };
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess});
+            await waitForBatchedUpdates();
+
+            // When the server rejects the role update, for example because the magic code was invalid
+            mockFetch.fail();
+            updateDelegateRole({email: 'test@test.com', role: CONST.DELEGATE_ROLE.SUBMITTER, validateCode: '123456', delegatedAccess});
+            await waitForBatchedUpdates();
+
+            // Then CopilotPage has an error to show under that copilot's row, which keeps its original role and is no longer pending
+            const account = await getOnyxValue(ONYXKEYS.ACCOUNT);
+            expect(Object.values(account?.delegatedAccess?.errorFields?.updateDelegateRole?.['test@test.com'] ?? {})).toEqual([translateLocal('delegate.genericError')]);
+            const firstDelegate = account?.delegatedAccess?.delegates?.at(0);
+            expect(firstDelegate?.role).toBe(CONST.DELEGATE_ROLE.ALL);
+            expect(firstDelegate?.pendingAction).toBeFalsy();
+            expect(firstDelegate?.pendingFields?.role).toBeFalsy();
         });
     });
     describe('isConnectedAsDelegate', () => {
@@ -283,7 +317,7 @@ describe('actions/Delegate', () => {
                     key: ONYXKEYS.ACCOUNT,
                     callback: (account) => {
                         expect(isConnectedAsDelegate({delegatedAccess: account?.delegatedAccess})).toBe(false);
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve();
                     },
                 });
@@ -582,7 +616,7 @@ describe('actions/Delegate', () => {
                     key: ONYXKEYS.IS_LOADING_APP,
                     callback: (value) => {
                         expect(value).toBe(true);
-                        Onyx.disconnect(conn);
+                        conn.unsubscribe();
                         resolve();
                     },
                 });
@@ -594,7 +628,7 @@ describe('actions/Delegate', () => {
                     key: ONYXKEYS.HAS_LOADED_APP,
                     callback: (value) => {
                         expect(value).toBe(true);
-                        Onyx.disconnect(conn);
+                        conn.unsubscribe();
                         resolve();
                     },
                 });
@@ -606,7 +640,7 @@ describe('actions/Delegate', () => {
                     key: ONYXKEYS.NVP_PRIORITY_MODE,
                     callback: (value) => {
                         expect(value).toBeUndefined();
-                        Onyx.disconnect(conn);
+                        conn.unsubscribe();
                         resolve();
                     },
                 });
@@ -633,7 +667,7 @@ describe('actions/Delegate', () => {
                         expect(typeof value).toBe('string');
                         expect(value && value.length > 0).toBe(true);
                         expect((value ?? '') >= before).toBe(true);
-                        Onyx.disconnect(conn);
+                        conn.unsubscribe();
                         resolve();
                     },
                 });
@@ -645,7 +679,7 @@ describe('actions/Delegate', () => {
                     key: ONYXKEYS.NVP_PRIORITY_MODE,
                     callback: (value) => {
                         expect(value).toBeUndefined();
-                        Onyx.disconnect(conn);
+                        conn.unsubscribe();
                         resolve();
                     },
                 });

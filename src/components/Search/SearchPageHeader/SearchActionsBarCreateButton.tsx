@@ -10,6 +10,7 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import usePopoverPosition from '@hooks/usePopoverPosition';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -51,6 +52,7 @@ function SearchActionsBarCreateButton() {
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {getCurrencyDecimals} = useCurrencyListActions();
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     // A new report has no expenses yet, so it can't have violations.
     const hasViolations = false;
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
@@ -61,17 +63,17 @@ function SearchActionsBarCreateButton() {
             return;
         }
 
-        const {reportID: createdReportID} = createNewReport(
-            currentUserPersonalDetails,
+        const {reportID: createdReportID} = createNewReport({
+            ownerPersonalDetails: currentUserPersonalDetails,
             hasViolations,
             isASAPSubmitBetaEnabled,
             policy,
             isTrackIntentUser,
             getCurrencyDecimals,
             rules,
-            false,
+            personalDetailsByLogins: getPersonalDetailsByLogin(),
             shouldDismissEmptyReportsConfirmation,
-        );
+        });
         Navigation.setNavigationActionToMicrotaskQueue(() => {
             Navigation.navigate(
                 isSearchTopmostFullScreenRoute()
@@ -104,6 +106,7 @@ function SearchActionsBarCreateButton() {
         {
             icon: getIconForAction(CONST.IOU.TYPE.CREATE, expensifyIcons),
             text: translate('iou.createExpense'),
+            sentryLabel: CONST.SENTRY_LABEL.SEARCH.CREATE_MENU.CREATE_EXPENSE,
             onSelected: () =>
                 interceptAnonymousUser(() => {
                     startMoneyRequest(CONST.IOU.TYPE.CREATE, generateReportID(), draftTransactionIDs);
@@ -112,6 +115,7 @@ function SearchActionsBarCreateButton() {
         {
             icon: expensifyIcons.Location,
             text: translate('iou.trackDistance'),
+            sentryLabel: CONST.SENTRY_LABEL.SEARCH.CREATE_MENU.TRACK_DISTANCE,
             onSelected: () =>
                 interceptAnonymousUser(() => {
                     startDistanceRequest(CONST.IOU.TYPE.CREATE, generateReportID(), draftTransactionIDs);
@@ -122,6 +126,7 @@ function SearchActionsBarCreateButton() {
                   {
                       icon: expensifyIcons.Document,
                       text: translate('report.newReport.createReport'),
+                      sentryLabel: CONST.SENTRY_LABEL.SEARCH.CREATE_MENU.CREATE_REPORT,
                       onSelected: createReport,
                   },
               ]
@@ -131,6 +136,7 @@ function SearchActionsBarCreateButton() {
                   {
                       icon: expensifyIcons.InvoiceGeneric,
                       text: translate('billPay.createBill'),
+                      sentryLabel: CONST.SENTRY_LABEL.SEARCH.CREATE_MENU.CREATE_BILL,
                       onSelected: () => interceptAnonymousUser(() => Navigation.navigate(ROUTES.CREATE_BILL), session),
                   },
               ]
@@ -157,6 +163,7 @@ function SearchActionsBarCreateButton() {
                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                 size={CONST.BUTTON_SIZE.SMALL}
                 onPress={showCreateMenu}
+                sentryLabel={CONST.SENTRY_LABEL.SEARCH.CREATE_BUTTON}
             >
                 <Button.Icon src={expensifyIcons.Plus} />
                 <Button.Text>{translate('common.create')}</Button.Text>

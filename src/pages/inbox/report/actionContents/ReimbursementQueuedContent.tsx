@@ -10,7 +10,7 @@ import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
 import {getOriginalMessage} from '@libs/ReportActionsUtils';
-import {getIndicatedMissingPaymentMethod, getQueuedPaymentPayeeAccountID, getReimbursementQueuedMessageKey, isChatThread} from '@libs/ReportUtils';
+import {getIndicatedMissingPaymentMethod, getReimbursementQueuedMessageKey, isChatThread} from '@libs/ReportUtils';
 
 import ReportActionItemBasicMessage from '@pages/inbox/report/ReportActionItemBasicMessage';
 
@@ -48,16 +48,17 @@ function ReimbursementQueuedContent({action, report, iouReport}: ReimbursementQu
     const [isUserValidated] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isUserValidatedSelector});
 
     const targetReport = isChatThread(report) ? parentReport : report;
-    const [payeeDisplayName = ''] = usePersonalDetail(getQueuedPaymentPayeeAccountID(targetReport), displayNameOrDefaultSelector(translate, formatPhoneNumber));
+    const [submitterDisplayName = ''] = usePersonalDetail(targetReport?.ownerAccountID, displayNameOrDefaultSelector(translate, formatPhoneNumber));
     const paymentType = getOriginalMessage(action)?.paymentType ?? '';
     const missingPaymentMethod = getIndicatedMissingPaymentMethod(userWalletTierName, targetReport?.reportID, action, bankAccountList);
 
     return (
-        <ReportActionItemBasicMessage message={translate(getReimbursementQueuedMessageKey(targetReport, paymentType), payeeDisplayName)}>
+        <ReportActionItemBasicMessage message={translate(getReimbursementQueuedMessageKey(targetReport, paymentType), submitterDisplayName)}>
             <>
                 {missingPaymentMethod === CONST.MISSING_PAYMENT_METHODS.BANK_ACCOUNT && (
                     <ActionableItemButtons layout="horizontal">
                         <Button
+                            sentryLabel={CONST.SENTRY_LABEL.REPORT.REIMBURSEMENT_QUEUED_ADD_BANK_ACCOUNT_BUTTON}
                             variant={CONST.BUTTON_VARIANT.SUCCESS}
                             onPress={() => openPersonalBankAccountSetupView({exitReportID: targetReport?.reportID, isUserValidated})}
                         >
@@ -79,6 +80,7 @@ function ReimbursementQueuedContent({action, report, iouReport}: ReimbursementQu
                         {(triggerKYCFlow, buttonRef) => (
                             <ActionableItemButtons layout="horizontal">
                                 <Button
+                                    sentryLabel={CONST.SENTRY_LABEL.REPORT.REIMBURSEMENT_QUEUED_ENABLE_WALLET_BUTTON}
                                     ref={buttonRef}
                                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                                     onPress={(event) => {

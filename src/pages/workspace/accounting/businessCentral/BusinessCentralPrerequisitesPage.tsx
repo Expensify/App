@@ -1,6 +1,6 @@
 import Button from '@components/Button';
 import FixedFooter from '@components/FixedFooter';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ImageSVG from '@components/ImageSVG';
 import MenuItemList from '@components/MenuItemList';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -42,6 +42,7 @@ function BusinessCentralPrerequisitesPage({route}: BusinessCentralPrerequisitesP
         {
             title: translate('workspace.businessCentral.followSteps'),
             key: 'workspace.businessCentral.followSteps',
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL.PREREQUISITES_FOLLOW_STEPS,
             icon: icons.Task,
             iconRight: icons.NewWindow,
             shouldShowRightIcon: true,
@@ -67,11 +68,7 @@ function BusinessCentralPrerequisitesPage({route}: BusinessCentralPrerequisitesP
             testID="BusinessCentralPrerequisitesPage"
             enableEdgeToEdgeBottomSafeAreaPadding
         >
-            <HeaderWithBackButton
-                title={translate('workspace.businessCentral.businessCentralSetup')}
-                shouldShowBackButton
-                onBackButtonPress={() => Navigation.goBack()}
-            />
+            <HeaderWithBackButtonAndTitle title={translate('workspace.businessCentral.businessCentralSetup')} />
             <ScrollView>
                 <View style={[styles.alignSelfCenter, styles.computerIllustrationContainer]}>
                     <ImageSVG src={illustrations.Computer} />
@@ -88,6 +85,7 @@ function BusinessCentralPrerequisitesPage({route}: BusinessCentralPrerequisitesP
                 addBottomSafeAreaPadding
             >
                 <Button
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL.PREREQUISITES_NEXT}
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                     onPress={() => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_BUSINESS_CENTRAL_SETUP.getRoute(policyID))}
                     size={CONST.BUTTON_SIZE.LARGE}

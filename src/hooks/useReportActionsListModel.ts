@@ -7,12 +7,14 @@ import {useConciergeChatHistoryActions} from '@pages/inbox/ConciergeChatHistoryC
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
+import {getStableReportSelector} from '@src/selectors/Report';
 import {reportActionsListLoadingStateSelector} from '@src/selectors/ReportMetaData';
 
 import {useRoute} from '@react-navigation/native';
 
 import useConciergeAskState from './useConciergeAskState';
 import {useIsAppLoadPending} from './useInFlightRequests';
+import useInitial from './useInitial';
 import useLoadReportActions from './useLoadReportActions';
 import useNetworkWithOfflineStatus from './useNetworkWithOfflineStatus';
 import useOnyx from './useOnyx';
@@ -33,7 +35,9 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     const route = useRoute<PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const reportActionIDFromRoute = route?.params?.reportActionID;
 
-    const [report, reportResult] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+    const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+    // The list leaves out the read and last message fields, which change on every send and read. Hooks that need them read the report themselves.
+    const [stableReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: getStableReportSelector});
 
     const {
         reportActions,
@@ -57,7 +61,11 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     const [reportLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {
         selector: reportActionsListLoadingStateSelector,
     });
-    const hasOnceLoadedReportActions = reportLoadingState?.hasOnceLoadedReportActions;
+    // Cached actions displayed offline must stay mounted when queued loads resume.
+    const hasUsableReportActions = reportLoadingState?.hasOnceLoadedReportActions || (isOffline && reportActions.length > 0);
+    const hasOnceLoadedReportActions = useInitial(hasUsableReportActions ? true : undefined);
+    // The skeleton can hold the list content back until OpenReport finishes, so the guard, which stays mounted, remembers seeing it run
+    const hasSeenReportLoad = useInitial(isReportLoadPending ? true : undefined);
     const isLoadingInitialReportActions = reportLoadingState?.isLoadingInitialReportActions;
     const isLoadingOlderReportActions = reportLoadingState?.isLoadingOlderReportActions;
     const hasLoadingOlderReportActionsError = reportLoadingState?.hasLoadingOlderReportActionsError;
@@ -89,16 +97,15 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         newestFetchedReportActionID: reportPaginationState?.newestFetchedReportActionID,
     });
 
-    const {sortedReportActions, sortedVisibleReportActions, isConciergeHiddenHistory, showConciergeSidePanelWelcome, showFullHistory, hasPreviousMessages, handleShowPreviousMessages} =
-        useReportActionsVisibility({
-            reportID,
-            reportActions,
-            allReportActions,
-            canPerformWriteAction,
-            hasOlderActions,
-            loadOlderChats,
-            setConciergeShowFullHistory,
-        });
+    const {sortedReportActions, sortedVisibleReportActions, visibleActionsWithHiddenSurveys, hasVisibleReportActionsData, handleShowPreviousMessages} = useReportActionsVisibility({
+        reportID,
+        reportActions,
+        allReportActions,
+        sortedAllReportActions,
+        canPerformWriteAction,
+        loadOlderChats,
+        setConciergeShowFullHistory,
+    });
 
     const isMissingReportActions = sortedVisibleReportActions.length === 0;
     const isSingleExpenseReport = reportPreviewAction?.childMoneyRequestCount === 1;
@@ -107,7 +114,6 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     // context so their churn (loading, app-load, navigation) never re-renders the list.
     const readinessSignals = {
         report,
-        reportResult,
         isOffline,
         reportActionIDFromRoute,
         transactionThreadReport,
@@ -127,8 +133,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         oldestUnreadReportAction,
         isSingleExpenseReport,
         isMissingReportActions,
-        isConciergeHiddenHistory,
-        showConciergeSidePanelWelcome,
+        hasVisibleReportActionsData,
         derivedIsEmptyReport,
         hasUnreadConciergeMessageFromOthers,
     };
@@ -137,8 +142,11 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     // Ambient state (network, route, archived, concierge chat history) is read locally in the content instead
     // of carried here.
     const state = {
-        report,
+        report: stableReport,
         hasOnceLoadedReportActions,
+        // Pagination reports no older actions until a load stores pages, so a pending report load may still bring some.
+        isWaitingForOlderActions: hasOlderActions || isReportLoadPending,
+        hasReportLoadFinished: !!hasSeenReportLoad && !isReportLoadPending,
         hasNewerActions,
         sortedAllReportActions,
         oldestUnreadReportAction,
@@ -148,9 +156,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         parentReportAction,
         sortedReportActions,
         sortedVisibleReportActions,
-        isConciergeHiddenHistory,
-        showFullHistory,
-        hasPreviousMessages,
+        visibleActionsWithHiddenSurveys,
         persistedReportActionIDs,
         shouldShowConciergeWelcome,
         isConciergeHistoryExpanded,

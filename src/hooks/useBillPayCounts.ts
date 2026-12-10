@@ -5,7 +5,7 @@ import {getBillPayCounts} from '@libs/BillPayUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
-import {sessionEmailAndAccountIDSelector} from '@selectors/Session';
+import {emailAndAccountIDSelector} from '@selectors/Session';
 
 import useOnyx from './useOnyx';
 
@@ -13,7 +13,7 @@ const NO_BILLS: BillPayCounts = {hasBills: false, billsApprove: 0, billsPay: 0};
 
 function useBillPayCounts(): BillPayCounts {
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: sessionEmailAndAccountIDSelector});
+    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: emailAndAccountIDSelector});
     const accountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
     const email = session?.email ?? '';
 

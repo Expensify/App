@@ -58,9 +58,15 @@ jest.mock('@hooks/usePolicyForMovingExpenses', () => ({
         policyForMovingExpenses: undefined,
     }),
 }));
+let mockGroupSnapshots: Record<string, unknown> = {};
+let mockShouldReturnTripRooms = false;
+jest.mock('@hooks/useShouldReturnTripRooms', () => ({
+    __esModule: true,
+    default: () => mockShouldReturnTripRooms,
+}));
 jest.mock('@hooks/useMultipleSnapshots', () => ({
     __esModule: true,
-    default: () => ({}),
+    default: () => mockGroupSnapshots,
 }));
 
 jest.mock('@components/Search/SearchContext', () => ({
@@ -70,12 +76,41 @@ jest.mock('@components/Search/SearchContext', () => ({
 jest.mock('@libs/TransactionUtils', () => ({
     shouldShowAttendees: () => false,
 }));
+const mockGetValidGroupBy = jest.fn();
 jest.mock('@libs/SearchQueryUtils', () => ({
     isDefaultExpensesQuery: () => false,
     queryHasViolationFilter: () => false,
+    getEffectiveSortBy: (queryJSON: {sortBy?: string} | undefined) => queryJSON?.sortBy,
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-return -- the jest.fn() mock is untyped, so it returns any
+    getValidGroupBy: (...args: unknown[]) => mockGetValidGroupBy(...args),
 }));
 jest.mock('@libs/ReportUtils', () => ({
     selectFilteredReportActions: (value: unknown) => value,
+    selectFilteredReportActionsForReports: (value: unknown) => value,
+}));
+// Stands in for live Onyx: the scoped read only returns actions of the requested reports that exist live, like the real selector
+const mockLiveReportActions: Record<string, unknown[]> = {};
+// Equal requests get the same object back, like useOnyx does when the selected value is unchanged
+const mockLiveReportActionsByRequest = new Map<string, Record<string, unknown[]>>();
+const mockUseLiveFilteredReportActions = jest.fn((reportIDs: Set<string> = new Set<string>()) => {
+    const requestKey = [...reportIDs].join(',');
+    const cachedLiveReportActions = mockLiveReportActionsByRequest.get(requestKey);
+    if (cachedLiveReportActions) {
+        return cachedLiveReportActions;
+    }
+    const liveReportActions: Record<string, unknown[]> = {};
+    for (const reportID of reportIDs) {
+        const reportActionsKey = `reportActions_${reportID}`;
+        if (mockLiveReportActions[reportActionsKey]) {
+            liveReportActions[reportActionsKey] = mockLiveReportActions[reportActionsKey];
+        }
+    }
+    mockLiveReportActionsByRequest.set(requestKey, liveReportActions);
+    return liveReportActions;
+});
+jest.mock('@components/Search/hooks/useLiveFilteredReportActions', () => ({
+    __esModule: true,
+    default: (reportIDs?: Set<string>) => mockUseLiveFilteredReportActions(reportIDs),
 }));
 jest.mock('@src/selectors/AdvancedSearchFiltersForm', () => ({
     columnsSelector: (value: unknown) => value,
@@ -84,7 +119,6 @@ jest.mock('@src/selectors/AdvancedSearchFiltersForm', () => ({
 const mockGetSections = jest.fn();
 const mockGetSortedSections = jest.fn();
 const mockGetColumnsToShow = jest.fn();
-const mockGetValidGroupBy = jest.fn();
 const mockIsSearchDataLoaded = jest.fn();
 jest.mock('@libs/SearchUIUtils', () => ({
     // eslint-disable-next-line @typescript-eslint/no-unsafe-return
@@ -94,10 +128,10 @@ jest.mock('@libs/SearchUIUtils', () => ({
     // eslint-disable-next-line @typescript-eslint/no-unsafe-return
     getColumnsToShow: (...args: unknown[]) => mockGetColumnsToShow(...args),
     // eslint-disable-next-line @typescript-eslint/no-unsafe-return
-    getValidGroupBy: (...args: unknown[]) => mockGetValidGroupBy(...args),
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
     isSearchDataLoaded: (...args: unknown[]) => mockIsSearchDataLoaded(...args),
     isTransactionGroupListItemType: (item: Record<string, unknown>) => 'transactions' in item,
+    getSortedTransactionData: (transactions: unknown) => transactions,
+    isTransactionEntry: (key: string) => key.startsWith('transactions_'),
 }));
 
 // The optimistic-tracking hooks are mocked so this suite exercises the hook's WIRING (correct inputs in,
@@ -159,10 +193,16 @@ function trackingReturn(searchDataWithOptimisticTransaction: unknown, optimistic
 describe('useSearchSnapshot', () => {
     beforeEach(() => {
         mockIsOffline = false;
+        mockGroupSnapshots = {};
+        mockShouldReturnTripRooms = false;
         for (const key of Object.keys(onyxData)) {
             delete onyxData[key];
         }
         mockUseOnyx.mockClear();
+        mockLiveReportActionsByRequest.clear();
+        for (const key of Object.keys(mockLiveReportActions)) {
+            delete mockLiveReportActions[key];
+        }
         mockGetSections.mockReset().mockReturnValue([[], 0, false]);
         mockGetSortedSections.mockReset().mockReturnValue([]);
         mockGetColumnsToShow.mockReset().mockReturnValue([]);
@@ -380,6 +420,27 @@ describe('useSearchSnapshot', () => {
         }
     });
 
+    it('tells getSortedSections when a trip search returns trip rooms', () => {
+        // Given a trip search with the TravelApproval beta, whose rows are trip rooms with their own sort keys
+        mockShouldReturnTripRooms = true;
+        const searchResults = makeSearchResults({type: CONST.SEARCH.DATA_TYPES.TRIP});
+        mockUseOptimisticSearchTracking.mockReturnValue(trackingReturn(searchResults.data));
+
+        // When the snapshot is projected
+        renderHook(() =>
+            useSearchSnapshot({
+                queryJSON: makeQueryJSON({type: CONST.SEARCH.DATA_TYPES.TRIP}),
+                searchResults,
+                transactions: undefined,
+                reportActions: undefined,
+            }),
+        );
+
+        // Then the trip rooms flag reaches the sort, or trip rows keep the server order whatever column is sorted
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+        expect(mockGetSortedSections.mock.calls.at(-1)?.[7]).toEqual(expect.objectContaining({shouldReturnTripRooms: true}));
+    });
+
     it('keeps the projected data referentially stable across re-renders with unchanged inputs', () => {
         // Given stable inputs and projections that allocate new rows whenever they are evaluated.
         // Their compiler-managed references must stay stable for the optimistic-state effect.
@@ -540,6 +601,66 @@ describe('useSearchSnapshot', () => {
         expect(result.current.filteredData).toEqual(groups.slice(0, 2).map((group) => expect.objectContaining({keyForList: group.keyForList, transactions: group.transactions})));
     });
 
+    it('records on each group what its own search returned that the list no longer shows, whether it has more to load, and where it last read from', () => {
+        const searchResults = makeSearchResults();
+        mockUseOptimisticSearchTracking.mockReturnValue(trackingReturn(searchResults.data));
+        const draftsGroupHash = 11;
+        const unchangedGroupHash = 22;
+        const draftsGroupData = {
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}a`]: {transactionID: 'a'},
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}b`]: {transactionID: 'b'},
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}submitted`]: {transactionID: 'submitted'},
+            [`${ONYXKEYS.COLLECTION.REPORT}1`]: {reportID: '1'},
+        };
+        const unchangedGroupData = {[`${ONYXKEYS.COLLECTION.TRANSACTION}c`]: {transactionID: 'c'}};
+        const groups = [
+            {keyForList: 'group0', transactions: [], transactionsQueryJSON: {hash: draftsGroupHash}},
+            {keyForList: 'group1', transactions: [], transactionsQueryJSON: {hash: unchangedGroupHash}},
+            {keyForList: 'group2', transactions: [], transactionsQueryJSON: {hash: 33}},
+        ];
+        mockGroupSnapshots = {
+            [String(draftsGroupHash)]: {data: draftsGroupData, search: {hasMoreResults: true, offset: 50}},
+            [String(unchangedGroupHash)]: {data: unchangedGroupData, search: {hasMoreResults: false, offset: 0}},
+        };
+        mockGetSections.mockImplementation(({data}: {data: unknown}) => {
+            if (data === draftsGroupData) {
+                return [[{transactionID: 'a'}, {transactionID: 'b'}], 2, false];
+            }
+            if (data === unchangedGroupData) {
+                return [[{transactionID: 'c'}], 1, false];
+            }
+            return [groups, groups.length, false];
+        });
+
+        // Given a group after a Show more holding a submitted expense the list hides, one with every row loaded, and one never opened
+        // When the grouped search is projected
+        const {result} = renderHook(() =>
+            useSearchSnapshot({
+                queryJSON: makeQueryJSON({groupBy: CONST.SEARCH.GROUP_BY.FROM}),
+                searchResults,
+                transactions: undefined,
+                reportActions: undefined,
+            }),
+        );
+
+        // Then each opened group carries what its own search said, and the unopened group carries none
+        const [draftsGroup, unchangedGroup, unopenedGroup] = result.current.filteredData;
+        expect(draftsGroup).toEqual(
+            expect.objectContaining({
+                keyForList: 'group0',
+                transactions: [{transactionID: 'a'}, {transactionID: 'b'}],
+                hiddenTransactionIDs: ['submitted'],
+                hasMoreTransactions: true,
+                transactionsOffset: 50,
+            }),
+        );
+        expect(unchangedGroup).toEqual(
+            expect.objectContaining({keyForList: 'group1', transactions: [{transactionID: 'c'}], hiddenTransactionIDs: [], hasMoreTransactions: false, transactionsOffset: 0}),
+        );
+        expect(unopenedGroup).not.toHaveProperty('hasMoreTransactions');
+        expect(unopenedGroup).not.toHaveProperty('transactionsOffset');
+    });
+
     it('does not spend visibleRowLimit on rows being deleted online', () => {
         // Given a live list capped at two rows, whose first two rows are being deleted while online
         const searchResults = makeSearchResults();
@@ -622,5 +743,57 @@ describe('useSearchSnapshot', () => {
 
         // Then the two deleted rows fill the page, because offline the user sees them
         expect(result.current.data.map((item) => item.keyForList)).toEqual(['0', '1']);
+    });
+
+    describe('live report actions read only for the reports shown', () => {
+        it('reads live actions for the report of an optimistic transaction the snapshot does not have yet', () => {
+            // Given an expense created offline, so its report exists only in the optimistic data and not in the snapshot
+            const searchResults = makeSearchResults();
+            const optimisticReportActions = [{reportActionID: 'optimistic'}];
+            mockLiveReportActions[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}optimisticReport`] = optimisticReportActions;
+            const dataWithOptimisticTransaction = {...searchResults.data, [`${ONYXKEYS.COLLECTION.TRANSACTION}optimistic`]: {transactionID: 'optimistic', reportID: 'optimisticReport'}};
+            mockUseOptimisticSearchTracking.mockReturnValue(trackingReturn(dataWithOptimisticTransaction));
+
+            // When the search is projected
+            renderHook(() => useSearchSnapshot({queryJSON: makeQueryJSON(), searchResults, transactions: undefined, reportActions: undefined}));
+
+            // Then the sections get that report's live actions, so its export and workflow state match the whole-collection read
+            expect(mockGetSections).toHaveBeenCalledWith(expect.objectContaining({reportActions: {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}optimisticReport`]: optimisticReportActions}}));
+        });
+
+        it('reads live actions for the transactions of each loaded group', () => {
+            // Given a grouped search whose group search returned an expense on a report the top level snapshot does not list
+            const searchResults = makeSearchResults();
+            mockUseOptimisticSearchTracking.mockReturnValue(trackingReturn(searchResults.data));
+            const groupReportActions = [{reportActionID: 'group'}];
+            mockLiveReportActions[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}groupReport`] = groupReportActions;
+            const groupHash = 44;
+            const groupData = {[`${ONYXKEYS.COLLECTION.TRANSACTION}g`]: {transactionID: 'g', reportID: 'groupReport'}};
+            const groups = [{keyForList: 'group0', transactions: [], transactionsQueryJSON: {hash: groupHash}}];
+            mockGroupSnapshots = {[String(groupHash)]: {data: groupData, search: {hasMoreResults: false}}};
+            mockGetSections.mockImplementation(({data}: {data: unknown}) => (data === groupData ? [[{transactionID: 'g'}], 1, false] : [groups, groups.length, false]));
+
+            // When the grouped search is projected
+            renderHook(() => useSearchSnapshot({queryJSON: makeQueryJSON({groupBy: CONST.SEARCH.GROUP_BY.FROM}), searchResults, transactions: undefined, reportActions: undefined}));
+
+            // Then the group's sections get the live actions of that expense's report
+            expect(mockGetSections).toHaveBeenCalledWith(
+                expect.objectContaining({data: groupData, reportActions: {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}groupReport`]: groupReportActions}}),
+            );
+        });
+
+        it('leaves out a shown report with no live actions so the sections fall back to the snapshot actions', () => {
+            // Given a shown report whose actions only the snapshot holds, because the user never opened it
+            const searchResults = makeSearchResults();
+            const dataWithReport = {...searchResults.data, [`${ONYXKEYS.COLLECTION.REPORT}snapshotOnly`]: {reportID: 'snapshotOnly'}};
+            mockUseOptimisticSearchTracking.mockReturnValue(trackingReturn(dataWithReport));
+
+            // When the search is projected
+            renderHook(() => useSearchSnapshot({queryJSON: makeQueryJSON(), searchResults, transactions: undefined, reportActions: undefined}));
+
+            // Then the scoped read asks for that report but hands no entry for it, so the sections use the snapshot actions as before
+            expect(mockUseLiveFilteredReportActions).toHaveBeenCalledWith(new Set(['snapshotOnly']));
+            expect(mockGetSections).toHaveBeenCalledWith(expect.objectContaining({data: dataWithReport, reportActions: {}}));
+        });
     });
 });

@@ -37,6 +37,7 @@ import type {MockFetch} from '../utils/TestHelper';
 
 import createRandomPolicy from '../utils/collections/policies';
 import createRandomPolicyTags from '../utils/collections/policyTags';
+import createMock from '../utils/createMock';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
@@ -75,7 +76,7 @@ describe('actions/Policy', () => {
                             const connection = Onyx.connect({
                                 key: `${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`,
                                 callback: (policy) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
 
                                     // RequiresTag is enabled and pending
                                     expect(policy?.requiresTag).toBeTruthy();
@@ -94,7 +95,7 @@ describe('actions/Policy', () => {
                             const connection = Onyx.connect({
                                 key: `${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`,
                                 callback: (policy) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
                                     expect(policy?.pendingFields?.requiresTag).toBeFalsy();
                                     resolve();
                                 },
@@ -121,7 +122,7 @@ describe('actions/Policy', () => {
                             const connection = Onyx.connect({
                                 key: `${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`,
                                 callback: (policy) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
 
                                     // RequiresTag is disabled and pending
                                     expect(policy?.requiresTag).toBeFalsy();
@@ -140,7 +141,7 @@ describe('actions/Policy', () => {
                             const connection = Onyx.connect({
                                 key: `${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`,
                                 callback: (policy) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
                                     expect(policy?.pendingFields?.requiresTag).toBeFalsy();
                                     resolve();
                                 },
@@ -171,7 +172,7 @@ describe('actions/Policy', () => {
                             const connection = Onyx.connect({
                                 key: `${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`,
                                 callback: (policy) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
                                     expect(policy?.pendingFields?.requiresTag).toBeFalsy();
                                     expect(policy?.errors).toBeTruthy();
                                     expect(policy?.requiresTag).toBeTruthy();
@@ -224,7 +225,7 @@ describe('actions/Policy', () => {
                             const connection = Onyx.connect({
                                 key: `${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`,
                                 callback: (policy) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
 
                                     expect(policy?.showTagGLCodes).toBeTruthy();
                                     expect(policy?.pendingFields?.showTagGLCodes).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
@@ -242,7 +243,7 @@ describe('actions/Policy', () => {
                             const connection = Onyx.connect({
                                 key: `${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`,
                                 callback: (policy) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
                                     expect(policy?.pendingFields?.showTagGLCodes).toBeFalsy();
                                     resolve();
                                 },
@@ -271,7 +272,7 @@ describe('actions/Policy', () => {
                             const connection = Onyx.connect({
                                 key: `${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`,
                                 callback: (policy) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
                                     expect(policy?.pendingFields?.showTagGLCodes).toBeFalsy();
                                     expect(policy?.errorFields?.showTagGLCodes).toBeTruthy();
                                     expect(policy?.showTagGLCodes).toBeTruthy();
@@ -639,13 +640,16 @@ describe('actions/Policy', () => {
     });
 
     describe('SetWorkspaceTagEnabled', () => {
-        it('set policy tag enable', async () => {
+        it('disables tags without overwriting unrelated tag edits', async () => {
+            // Given existing tags with a GL code.
+            const glCodeField = 'GL Code';
             const fakePolicy = createRandomPolicy(0);
             fakePolicy.areTagsEnabled = true;
 
             const tagListName = 'Fake tag';
             const fakePolicyTags = createRandomPolicyTags(tagListName, 2);
             const tagsToUpdate = Object.keys(fakePolicyTags?.[tagListName]?.tags ?? {}).reduce<PolicyTags>((acc, key) => {
+                fakePolicyTags[tagListName].tags[key][glCodeField] = '100';
                 acc[key] = {
                     name: fakePolicyTags?.[tagListName]?.tags[key].name,
                     enabled: false,
@@ -660,10 +664,12 @@ describe('actions/Policy', () => {
 
             const {result: policyData} = renderHook(() => usePolicyData(fakePolicy.id), {wrapper: OnyxListItemProvider});
             await waitForBatchedUpdates();
+
+            // When the tags are disabled while the request is paused.
             setWorkspaceTagEnabled(policyData.current, tagsToUpdate, 0, false);
             await waitForBatchedUpdates();
 
-            // Check optimistic updates
+            // Then the enable state changes immediately and the GL code is preserved.
             let optimisticPolicyTags: PolicyTagLists | undefined;
             await TestHelper.getOnyxData({
                 key: `${ONYXKEYS.COLLECTION.POLICY_TAGS}${fakePolicy.id}`,
@@ -676,12 +682,18 @@ describe('actions/Policy', () => {
                 expect(updatedTag?.errors).toBeFalsy();
                 expect(updatedTag?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
                 expect(updatedTag?.pendingFields?.enabled).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                expect(updatedTag?.[glCodeField]).toBe('100');
             }
 
+            // When another update changes the GL code before the disable request finishes.
+            const glCodeUpdates = Object.fromEntries(
+                Object.keys(tagsToUpdate).map((key) => [key, {[glCodeField]: '200', pendingFields: {[glCodeField]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}]),
+            );
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${fakePolicy.id}`, {[tagListName]: {tags: glCodeUpdates}});
             mockFetch?.resume?.();
             await waitForBatchedUpdates();
 
-            // Check success updates
+            // Then the disable request clears its own pending state and keeps the newer GL code.
             let successPolicyTags: PolicyTagLists | undefined;
             await TestHelper.getOnyxData({
                 key: `${ONYXKEYS.COLLECTION.POLICY_TAGS}${fakePolicy.id}`,
@@ -693,6 +705,8 @@ describe('actions/Policy', () => {
                 expect(updatedTag?.errors).toBeFalsy();
                 expect(updatedTag?.pendingAction).toBeFalsy();
                 expect(updatedTag?.pendingFields?.enabled).toBeFalsy();
+                expect(updatedTag?.[glCodeField]).toBe('200');
+                expect(updatedTag?.pendingFields?.[glCodeField]).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
             }
         });
 
@@ -1990,6 +2004,31 @@ describe('actions/Policy', () => {
     });
 
     describe('EnablePolicyTags', () => {
+        it.each([false, true])('toggles the feature to %p with missing tags in the first list', async (enabled) => {
+            // Given an empty first level and a healthy sibling that must not be changed.
+            const fakePolicy = {...createRandomPolicy(0), areTagsEnabled: !enabled};
+            const lists = createMock<PolicyTagLists>({
+                Broken: {name: 'Broken', orderWeight: 0},
+                Region: {name: 'Region', orderWeight: 1, tags: {North: {name: 'North', enabled: true}}},
+            });
+            mockFetch.pause();
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${fakePolicy.id}`, lists);
+            await waitForBatchedUpdates();
+            const {result: policyData} = renderHook(() => usePolicyData(fakePolicy.id), {wrapper: OnyxListItemProvider});
+
+            // When toggling the feature before the API responds.
+            enablePolicyTags(policyData.current, enabled, false);
+            await waitForBatchedUpdates();
+
+            // Then the feature changes while both level identities and the sibling's tags are retained.
+            expect(policyData.current.policy?.areTagsEnabled).toBe(enabled);
+            expect(policyData.current.tags.Broken).toMatchObject({name: 'Broken', orderWeight: 0});
+            expect(policyData.current.tags.Region).toEqual(lists.Region);
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+        });
+
         it('should enable tags and create default tag list if none exists', async () => {
             // Given a policy without tags
             const fakePolicy = createRandomPolicy(0);

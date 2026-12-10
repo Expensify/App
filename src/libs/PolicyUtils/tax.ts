@@ -39,6 +39,17 @@ function getTaxByID(policy: OnyxEntry<Policy>, taxID: string): TaxRate | undefin
     return policy?.taxRates?.taxes?.[taxID];
 }
 
+/**
+ * Gets a tax rate's label: its name followed by its percentage. A name that already ends with its percentage, like the
+ * `Standard VAT (20%)` rate created for UK fuel-band distance rates, is shown as is so the percentage isn't repeated.
+ */
+function formatTaxRateName(name: string, value: string | undefined): string {
+    if (!value || name.trimEnd().endsWith(`(${value})`)) {
+        return name;
+    }
+    return `${name} (${value})`;
+}
+
 /** Get a tax rate object built like Record<TaxRateName, RelatedTaxRateKeys>.
  * We want to allow user to choose over TaxRateName and there might be a situation when one TaxRateName has two possible keys in different policies */
 function getAllTaxRatesNamesAndKeys(policies: OnyxCollection<Pick<Policy, 'taxRates'>>): Record<string, string[]> {
@@ -123,6 +134,31 @@ function resolveCurrentTaxCode(policy: OnyxEntry<PolicyWithTaxRates>, taxCode: s
 }
 
 /**
+ * Every tax code a rate has answered to, which is what a rule matching on that rate has to compare against. An
+ * expense keeps the code its rate carried when the expense was coded, so matching on the current code alone would
+ * miss everything coded before a rename.
+ *
+ * A code another rate has since taken over is left out, because matching on it would pull in that rate's expenses.
+ */
+function getMatchableTaxCodes(policy: OnyxEntry<PolicyWithTaxRates>, taxCode: string): string[] {
+    const currentTaxCode = resolveCurrentTaxCode(policy, taxCode);
+    const taxes = policy?.taxRates?.taxes;
+    const taxRate = taxes?.[currentTaxCode];
+
+    const matchableTaxCodes = new Set([currentTaxCode]);
+    // `optimisticPreviousTaxCode` is set only while a rename is in flight, and `previousTaxCode` holds just the most
+    // recent old code, so both are read alongside the full chain.
+    for (const previousTaxCode of [taxCode, taxRate?.previousTaxCode, taxRate?.optimisticPreviousTaxCode, ...(taxRate?.previousTaxCodes ?? [])]) {
+        if (!previousTaxCode || taxes?.[previousTaxCode]) {
+            continue;
+        }
+        matchableTaxCodes.add(previousTaxCode);
+    }
+
+    return [...matchableTaxCodes];
+}
+
+/**
  * Whether a tax code still points to a rate the user can pick. A disabled or pending-delete rate still resolves, but
  * it is no longer an option, so it counts the same as a removed rate.
  */
@@ -134,13 +170,17 @@ function isSelectableTaxCode(policy: OnyxEntry<Policy>, taxCode: string | undefi
     return !!taxRate && !taxRate.isDisabled && taxRate.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
 }
 
-function isPolicyTaxEnabled(policy: OnyxEntry<Policy>): boolean {
-    const isSyncTaxEnabled =
+/** Whether tax rates are imported rather than maintained on the workspace. */
+function isPolicyTaxImported(policy: OnyxEntry<Policy>): boolean {
+    return (
         !!policy?.connections?.quickbooksOnline?.config?.syncTax ||
         !!policy?.connections?.xero?.config?.importTaxRates ||
-        !!policy?.connections?.netsuite?.options?.config?.syncOptions?.syncTax;
+        !!policy?.connections?.netsuite?.options?.config?.syncOptions?.syncTax
+    );
+}
 
-    return (policy?.tax?.trackingEnabled ?? false) || isSyncTaxEnabled;
+function isPolicyTaxEnabled(policy: OnyxEntry<Policy>): boolean {
+    return (policy?.tax?.trackingEnabled ?? false) || isPolicyTaxImported(policy);
 }
 
 /**
@@ -159,12 +199,15 @@ function isTaxCodeCustomized(taxCode: string | undefined, policy: OnyxEntry<Poli
 export {
     isTaxTrackingEnabled,
     getTaxByID,
+    formatTaxRateName,
     getAllTaxRatesNamesAndValues,
     canDisableOrDeleteTaxRate,
     getCurrentTaxID,
     resolveCurrentTaxCode,
+    getMatchableTaxCodes,
     isSelectableTaxCode,
     isPolicyTaxEnabled,
+    isPolicyTaxImported,
     isTaxCodeCustomized,
 };
 export {getAllTaxRatesNamesAndKeys as getAllTaxRates};

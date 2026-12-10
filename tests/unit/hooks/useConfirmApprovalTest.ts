@@ -63,7 +63,7 @@ describe('useConfirmApproval', () => {
         await waitForBatchedUpdates();
 
         const startApprovedAnimation = jest.fn();
-        const {result} = renderHook(() => useConfirmApproval(REPORT_ID, startApprovedAnimation));
+        const {result} = renderHook(() => useConfirmApproval(REPORT_ID, startApprovedAnimation, false));
         await waitForBatchedUpdates();
 
         act(() => {
@@ -89,7 +89,7 @@ describe('useConfirmApproval', () => {
         // When the user approves it
         const startApprovedAnimation = await approveReport(CONST.REPORT.TYPE.BILL);
 
-        // Then no animation starts, because BillPaymentButton never ends it and Pay would stay after payment
+        // Then no animation starts, because bills don't show Pay and nothing would end the animation
         expect(jest.mocked(approveMoneyRequest)).toHaveBeenCalled();
         expect(startApprovedAnimation).not.toHaveBeenCalled();
     });

@@ -2,12 +2,10 @@ import type {CurrencyListActionsContextType} from '@components/CurrencyListConte
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
 import CONST from '@src/CONST';
-import type {IOURequestType} from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {MergeTransaction, Policy, Report, ReportAction, SearchResults, Transaction} from '@src/types/onyx';
 import type {Attendee} from '@src/types/onyx/IOU';
-import type {TransactionCustomUnit} from '@src/types/onyx/Transaction';
 
 import type {NullishDeep, OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {TupleToUnion} from 'type-fest';
@@ -51,12 +49,10 @@ import {
 
 // Define the specific merge fields we want to handle
 const MERGE_FIELDS = ['amount', 'merchant', 'created', 'category', 'tag', 'description', 'taxValue', 'reimbursable', 'billable', 'attendees', 'reportID'] as const;
-const COMMUTER_EXCLUSION_CUSTOM_UNIT_KEYS = ['commuterExclusion', 'reimbursableDistance', 'commuterExclusionType', 'commuterExclusionMethod'] as const;
-/** The custom unit's commuter exclusion fields, where null clears the stored value through Onyx.merge */
-type CommuterExclusionCustomUnitUpdate = {[Key in TupleToUnion<typeof COMMUTER_EXCLUSION_CUSTOM_UNIT_KEYS>]?: TransactionCustomUnit[Key] | null};
 // Some fields are dependant on others. We need to automatically derive the correct field values depending on user selection.
 const DERIVED_MERGE_FIELDS = [...MERGE_FIELDS, 'taxCode', 'taxAmount'] as const;
 type MergeFieldKey = TupleToUnion<typeof MERGE_FIELDS>;
+type DerivedMergeFieldKey = TupleToUnion<typeof DERIVED_MERGE_FIELDS>;
 type MergeFieldOption = {
     transaction: Transaction;
     transactionDetails: TransactionDetails;
@@ -71,7 +67,7 @@ type MergeFieldData = {
 };
 
 /** Type for merge transaction values that can be null to clear existing values in Onyx */
-type MergeTransactionUpdateValues = Partial<Record<keyof MergeTransaction, NullishDeep<MergeTransaction[keyof MergeTransaction]> | null>>;
+type MergeTransactionUpdateValues = NullishDeep<MergeTransaction>;
 
 const MERGE_FIELD_TRANSLATION_KEYS = {
     amount: 'iou.amount',
@@ -147,7 +143,7 @@ function isEmptyMergeValue(value: unknown) {
  * @param field - The merge field key to get the value for
  * @returns The value of the specified field from the transaction
  */
-function getMergeFieldValue(transactionDetails: TransactionDetails | undefined, transaction: OnyxEntry<Transaction>, field: MergeFieldKey) {
+function getMergeFieldValue(transactionDetails: TransactionDetails | undefined, transaction: OnyxEntry<Transaction>, field: DerivedMergeFieldKey) {
     if (!transactionDetails || !transaction) {
         return '';
     }
@@ -228,6 +224,7 @@ function getMergeableDataAndConflictFields(
     targetTransaction: OnyxEntry<Transaction>,
     sourceTransaction: OnyxEntry<Transaction>,
     localeCompare: LocaleContextProps['localeCompare'],
+    translate: LocaleContextProps['translate'],
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
     searchReports: Array<OnyxEntry<Report>> = [],
     targetTransactionPolicy?: OnyxEntry<Policy>,
@@ -293,6 +290,7 @@ function getMergeableDataAndConflictFields(
                     field,
                     fieldValue: SafeString(targetValue),
                     getCurrencyDecimals,
+                    translate,
                     mergeTransaction: mergedSoFar,
                     searchReports,
                     // Both expenses share the report, so the merged expense stays on that report's workspace
@@ -334,6 +332,7 @@ function getMergeableDataAndConflictFields(
                 field,
                 fieldValue: selectedFieldValue as MergeTransaction[typeof field],
                 getCurrencyDecimals,
+                translate,
                 mergeTransaction: mergedSoFar,
                 searchReports,
                 policy: selectedPolicy,
@@ -579,6 +578,7 @@ function getDisplayValue(
     localeCompare: LocaleContextProps['localeCompare'],
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     reports?: Array<OnyxEntry<Report>>,
+    accountIDToName?: Record<string, string>,
 ): string {
     const fieldValue = getMergeFieldValue(transactionDetails, transaction, field);
 
@@ -592,7 +592,7 @@ function getDisplayValue(
         return convertToDisplayString(Number(fieldValue), getCurrency(transaction));
     }
     if (field === 'description') {
-        return StringUtils.lineBreaksToSpaces(Parser.htmlToText(SafeString(fieldValue)));
+        return StringUtils.lineBreaksToSpaces(Parser.htmlToText(SafeString(fieldValue), {accountIDToName}));
     }
     if (field === 'tag') {
         return getCommaSeparatedTagNameWithSanitizedColons(SafeString(fieldValue));
@@ -606,14 +606,15 @@ function getDisplayValue(
             return translate('common.none');
         }
 
-        return transaction?.reportName ?? getReportName(getReportOrDraftReport(SafeString(fieldValue), reports));
+        // Only chats of a workspace being created are ever drafts, so an expense report has none to resolve
+        return transaction?.reportName ?? getReportName(getReportOrDraftReport({reportID: SafeString(fieldValue), searchReports: reports, reportDraft: {}}));
     }
     if (field === 'attendees') {
         return Array.isArray(fieldValue) ? getAttendeesListDisplayString(fieldValue, formatPhoneNumber, localeCompare) : '';
     }
 
     if (field === 'taxValue') {
-        return getTaxName(policy, transaction) ?? transaction.taxValue ?? '';
+        return getTaxName(translate, policy, transaction) ?? transaction.taxValue ?? '';
     }
 
     if (field === 'category') {
@@ -645,6 +646,7 @@ function buildMergeFieldsData({
     localeCompare,
     formatPhoneNumber,
     reports,
+    accountIDToName,
 }: {
     conflictFields: MergeFieldKey[];
     targetTransaction: Transaction | undefined;
@@ -659,9 +661,10 @@ function buildMergeFieldsData({
     localeCompare: LocaleContextProps['localeCompare'];
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
     reports: Array<OnyxEntry<Report>>;
+    accountIDToName: Record<string, string>;
 }): MergeFieldData[] {
-    const targetTransactionDetails = getTransactionDetails(targetTransaction, undefined, undefined, undefined, undefined, targetReportOwnerAsAttendee);
-    const sourceTransactionDetails = getTransactionDetails(sourceTransaction, undefined, undefined, undefined, undefined, sourceReportOwnerAsAttendee);
+    const targetTransactionDetails = getTransactionDetails(targetTransaction, undefined, undefined, undefined, targetReportOwnerAsAttendee);
+    const sourceTransactionDetails = getTransactionDetails(sourceTransaction, undefined, undefined, undefined, sourceReportOwnerAsAttendee);
 
     if (!targetTransaction || !sourceTransaction || !targetTransactionDetails || !sourceTransactionDetails) {
         return [];
@@ -686,6 +689,7 @@ function buildMergeFieldsData({
                     localeCompare,
                     formatPhoneNumber,
                     reports,
+                    accountIDToName,
                 ),
                 isSelected: selectedTransactionId === targetTransaction.transactionID,
             },
@@ -702,6 +706,7 @@ function buildMergeFieldsData({
                     localeCompare,
                     formatPhoneNumber,
                     reports,
+                    accountIDToName,
                 ),
                 isSelected: selectedTransactionId === sourceTransaction.transactionID,
             },
@@ -720,6 +725,7 @@ type GetMergeFieldUpdatedValuesParams<K extends MergeFieldKey> = {
     field: K;
     fieldValue: MergeTransaction[K];
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
+    translate: LocaleContextProps['translate'];
     mergeTransaction?: OnyxEntry<MergeTransaction>;
     searchReports?: Array<OnyxEntry<Report>>;
     policy?: OnyxEntry<Policy>;
@@ -730,52 +736,6 @@ type GetMergeFieldUpdatedValuesParams<K extends MergeFieldKey> = {
      */
     destinationPolicy: OnyxEntry<Policy>;
 };
-
-/**
- * Build the custom unit's commuter exclusion for a merge selection.
- *
- * A commuter exclusion belongs to the workspace the surviving expense ends up on, and always describes the distance
- * that is selected. Selections are stored with Onyx.merge, which deep merges the custom unit, so both the exclusion of
- * a workspace that is no longer the destination and the reimbursable distance of a previously selected merchant would
- * otherwise survive. The distance field then shows the reimbursable distance in place of the full distance.
- *
- * `iouRequestType` is the type the merged expense ends up with, so that merging reaches the same exclusion that
- * creating the expense on the destination workspace would.
- */
-function getCommuterExclusionCustomUnitUpdate(
-    selectedCustomUnit: TransactionCustomUnit | undefined,
-    previousCustomUnit: TransactionCustomUnit | undefined,
-    destinationPolicy: OnyxEntry<Policy>,
-    iouRequestType: IOURequestType | undefined,
-): CommuterExclusionCustomUnitUpdate {
-    const quantity = selectedCustomUnit?.quantity ?? previousCustomUnit?.quantity;
-    const distanceUnit = selectedCustomUnit?.distanceUnit ?? previousCustomUnit?.distanceUnit ?? CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES;
-    // The destination workspace's setting decides the exclusion, so it applies to an expense that arrives from a
-    // workspace excluding nothing, and stops applying to one that leaves a workspace that excludes a distance
-    const commuterExclusion =
-        typeof quantity === 'number' && DistanceRequestUtils.isCommuterExclusionApplicableToRequestType(iouRequestType)
-            ? DistanceRequestUtils.getPolicyCommuterExclusionForDistance(destinationPolicy, quantity, distanceUnit)
-            : 0;
-
-    if (commuterExclusion > 0 && typeof quantity === 'number') {
-        return {
-            commuterExclusion,
-            reimbursableDistance: Math.max(0, quantity - commuterExclusion),
-            commuterExclusionMethod: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE,
-        };
-    }
-
-    // Null the exclusion keys that hold a value so Onyx removes them, leaving the ones that were never set out of the update
-    const clearedUpdate: CommuterExclusionCustomUnitUpdate = {};
-    for (const key of COMMUTER_EXCLUSION_CUSTOM_UNIT_KEYS) {
-        if (selectedCustomUnit?.[key] === undefined && previousCustomUnit?.[key] === undefined) {
-            continue;
-        }
-        clearedUpdate[key] = null;
-    }
-
-    return clearedUpdate;
-}
 
 /**
  * Scales an amount that pays for `billedDistance` so that it pays for `newBilledDistance` instead, keeping a merged
@@ -809,6 +769,7 @@ function getMergeFieldUpdatedValues<K extends MergeFieldKey>({
     field,
     fieldValue,
     getCurrencyDecimals,
+    translate,
     mergeTransaction,
     searchReports,
     policy,
@@ -827,7 +788,9 @@ function getMergeFieldUpdatedValues<K extends MergeFieldKey>({
     }
 
     if (field === 'reportID') {
-        const reportName = transaction?.reportName?.length ? transaction?.reportName : getReportName(getReportOrDraftReport(getReportIDForExpense(transaction), searchReports));
+        const reportName = transaction?.reportName?.length
+            ? transaction?.reportName
+            : getReportName(getReportOrDraftReport({reportID: getReportIDForExpense(transaction), searchReports, reportDraft: {}}));
         updatedValues.reportName = reportName.length ? reportName : null;
 
         // Moving the expense to another workspace changes whether that workspace excludes commuter distance from it,
@@ -836,7 +799,7 @@ function getMergeFieldUpdatedValues<K extends MergeFieldKey>({
             const previousCustomUnit = mergeTransaction?.customUnit;
             // The merchant selection is what sets the merged expense's type, so it is preferred over the type of the
             // expense whose report was selected here
-            const commuterExclusionUpdate = getCommuterExclusionCustomUnitUpdate(
+            const commuterExclusionUpdate = DistanceRequestUtils.getCommuterExclusionCustomUnitUpdate(
                 undefined,
                 previousCustomUnit,
                 destinationPolicy,
@@ -859,7 +822,12 @@ function getMergeFieldUpdatedValues<K extends MergeFieldKey>({
         const transactionDetails = getTransactionDetails(transaction);
         updatedValues.currency = getCurrency(transaction);
         const selectedCustomUnit = transaction?.comment?.customUnit;
-        const commuterExclusionUpdate = getCommuterExclusionCustomUnitUpdate(selectedCustomUnit, mergeTransaction?.customUnit, destinationPolicy, transaction?.iouRequestType);
+        const commuterExclusionUpdate = DistanceRequestUtils.getCommuterExclusionCustomUnitUpdate(
+            selectedCustomUnit,
+            mergeTransaction?.customUnit,
+            destinationPolicy,
+            transaction?.iouRequestType,
+        );
         updatedValues.customUnit = {
             ...selectedCustomUnit,
             ...commuterExclusionUpdate,
@@ -879,7 +847,7 @@ function getMergeFieldUpdatedValues<K extends MergeFieldKey>({
         // Distance expense tax rate is fixed to the distance rate, so just carry it over
         updatedValues.taxValue = transaction?.taxValue;
         updatedValues.taxCode = transaction?.taxCode;
-        updatedValues.taxName = getTaxName(policy, transaction) ?? transaction?.taxValue;
+        updatedValues.taxName = getTaxName(translate, policy, transaction) ?? transaction?.taxValue;
         updatedValues.taxAmount = transaction?.taxAmount;
         // Don't erase this prop
         // The selected rate might not have tax tracking
@@ -897,7 +865,7 @@ function getMergeFieldUpdatedValues<K extends MergeFieldKey>({
 
     if (field === 'taxValue') {
         updatedValues.taxCode = transaction?.taxCode;
-        updatedValues.taxName = getTaxName(policy, transaction) ?? transaction?.taxValue ?? '';
+        updatedValues.taxName = getTaxName(translate, policy, transaction) ?? transaction?.taxValue ?? '';
         updatedValues.taxPolicyID = policy?.id;
         if (mergeTransaction?.amount) {
             updatedValues.taxAmount = convertToBackendAmount(calculateTaxAmount(transaction?.taxValue, mergeTransaction.amount, getCurrencyDecimals(getCurrency(transaction))));

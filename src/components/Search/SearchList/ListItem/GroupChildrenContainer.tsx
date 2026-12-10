@@ -1,3 +1,5 @@
+import {resolveGroupCount} from '@components/Search/selectionBuilders';
+
 import useExpandCollapseAnimation from '@hooks/useExpandCollapseAnimation';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -13,6 +15,7 @@ import GroupChildrenContent from './GroupChildrenContent';
 import {useGroupCheckboxState} from './useGroupChildren';
 
 type GroupChildrenContainerProps = GroupChildrenContentProps & {
+    isExpanded: boolean;
     isFirstItem?: boolean;
     isLastItem?: boolean;
 };
@@ -31,7 +34,6 @@ function GroupChildrenContainer({
     onUndelete,
     isFirstItem = false,
     isLastItem,
-    newTransactionID,
 }: GroupChildrenContainerProps) {
     const styles = useThemeStyles();
     const {pageGutterMargin} = useLayoutSpacing();
@@ -39,7 +41,7 @@ function GroupChildrenContainer({
     const hasBorder = !isFirstItem;
     const {isRendered, animatedStyle, onLayout} = useExpandCollapseAnimation(isExpanded, isExpanded && hasBorder, item.keyForList);
     const isContentVisible = isExpanded || isRendered;
-    const {isSelectAllChecked} = useGroupCheckboxState({groupKey: item.groupKeyForList, groupTransactions: item.transactions});
+    const {isSelectAllChecked} = useGroupCheckboxState({groupKey: item.groupKeyForList, groupTransactions: item.transactions, groupCount: resolveGroupCount(item)});
 
     // Only the rows this container holds decide its background, so a group still waiting for its first page is not painted as selected.
     const isSelected = !!item.isSelected || (item.transactions.length > 0 && isSelectAllChecked);
@@ -61,7 +63,6 @@ function GroupChildrenContainer({
                     >
                         <GroupChildrenContent
                             item={item}
-                            isExpanded={isContentVisible}
                             groupBy={groupBy}
                             searchType={searchType}
                             columns={columns}
@@ -71,7 +72,6 @@ function GroupChildrenContainer({
                             onLongPressRow={onLongPressRow}
                             nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}
                             onUndelete={onUndelete}
-                            newTransactionID={newTransactionID}
                         />
                     </Animated.View>
                 ) : null}

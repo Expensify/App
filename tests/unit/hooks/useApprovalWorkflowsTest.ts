@@ -1,5 +1,7 @@
 import {renderHook, waitFor} from '@testing-library/react-native';
 
+import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginProvider';
+
 import useApprovalWorkflows from '@hooks/useApprovalWorkflows';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
@@ -32,10 +34,13 @@ const APPROVER_ACCOUNT_ID = 2;
 const SUBMITTER_EMAIL = 'submitter@example.com';
 const APPROVER_EMAIL = 'approver@example.com';
 const CURRENT_USER_LOGIN = 'admin@example.com';
+const OUTSIDE_APPROVER_ACCOUNT_ID = 3;
+const OUTSIDE_APPROVER_EMAIL = 'outside.approver@example.com';
 
 const personalDetails: PersonalDetailsList = {};
 personalDetails[SUBMITTER_ACCOUNT_ID] = buildPersonalDetails(SUBMITTER_EMAIL, SUBMITTER_ACCOUNT_ID, 'Submitter');
 personalDetails[APPROVER_ACCOUNT_ID] = buildPersonalDetails(APPROVER_EMAIL, APPROVER_ACCOUNT_ID, 'Approver');
+personalDetails[OUTSIDE_APPROVER_ACCOUNT_ID] = buildPersonalDetails(OUTSIDE_APPROVER_EMAIL, OUTSIDE_APPROVER_ACCOUNT_ID, 'Outside Approver');
 
 function indexMap<T>(...values: T[]): Record<string, T> {
     return Object.fromEntries(values.map((value, index) => [String(index), value]));
@@ -124,6 +129,37 @@ describe('useApprovalWorkflows', () => {
         });
     });
 
+    it('derives workflows from rules under MULTIPLE_APPROVERS while a policy without rules has an over-limit approver', async () => {
+        // Given the beta is on, and an advanced policy without rules whose approver sends reports over their limit to the admin,
+        // who approves them, just as the approver does for every other report
+        mockIsBetaEnabled([CONST.BETAS.MULTIPLE_APPROVERS]);
+        const policy = {
+            ...createRandomPolicy(1),
+            id: POLICY_ID,
+            type: CONST.POLICY.TYPE.CORPORATE,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+            approver: APPROVER_EMAIL,
+            employeeList: {
+                [SUBMITTER_EMAIL]: {email: SUBMITTER_EMAIL, submitsTo: APPROVER_EMAIL},
+                [APPROVER_EMAIL]: {email: APPROVER_EMAIL, approvalLimit: 10000, overLimitForwardsTo: CURRENT_USER_LOGIN},
+            },
+        };
+
+        // When the workflows are derived
+        const {result} = renderHook(() => useApprovalWorkflows(policy));
+        await waitFor(() => {
+            expect(result.current.approvalWorkflows).toHaveLength(1);
+        });
+
+        // Then they're read and saved as rules, with the admin in their own place for the reports over the limit, since rules
+        // send those reports the same way and the workflow has no fork
+        expect(result.current.shouldUseApprovalWorkflowRules).toBe(true);
+        expect(result.current.approvalWorkflows.at(0)?.approvers.map(({email, overLimitAmount, forkBranches}) => ({email, overLimitAmount, forkBranches}))).toEqual([
+            {email: APPROVER_EMAIL, overLimitAmount: undefined, forkBranches: undefined},
+            {email: CURRENT_USER_LOGIN, overLimitAmount: 10000, forkBranches: undefined},
+        ]);
+    });
+
     it('ignores rules belonging to another policy', async () => {
         mockIsBetaEnabled([CONST.BETAS.MULTIPLE_APPROVERS]);
         await seedForwardApproveRules(OTHER_POLICY_ID, SUBMITTER_EMAIL, APPROVER_EMAIL, 'otherPolicyRule');
@@ -134,6 +170,22 @@ describe('useApprovalWorkflows', () => {
 
         await waitFor(() => {
             expect(result.current.approvalWorkflows).toHaveLength(0);
+        });
+    });
+
+    it('should show the display name of a rule approver who is not on the employee list', async () => {
+        // Given a rule that routes the submitter's reports to someone outside employeeList, who still has personal details
+        mockIsBetaEnabled([CONST.BETAS.MULTIPLE_APPROVERS]);
+        await seedForwardApproveRules(POLICY_ID, SUBMITTER_EMAIL, OUTSIDE_APPROVER_EMAIL, 'rule');
+        const policy = {...createRandomPolicy(1), id: POLICY_ID, approver: OUTSIDE_APPROVER_EMAIL, employeeList: {[SUBMITTER_EMAIL]: {email: SUBMITTER_EMAIL}}};
+
+        // When the hook builds the workflows from only the personal details it subscribes to
+        const {result} = renderHook(() => useApprovalWorkflows(policy), {wrapper: PersonalDetailsByLoginProvider});
+
+        // Then both the member and the outside approver get their names, so the subscription covers every login the workflows show
+        await waitFor(() => {
+            expect(result.current.approvalWorkflows.at(0)?.members.map((member) => member.displayName)).toEqual(['Submitter User']);
+            expect(result.current.approvalWorkflows.at(0)?.approvers.map((approver) => approver.displayName)).toEqual(['Outside Approver User']);
         });
     });
 });

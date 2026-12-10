@@ -112,10 +112,12 @@ jest.mock('@src/hooks/useRootNavigationState', () => ({
     default: () => mockRootNavigationState(),
 }));
 
+let mockExportedToFilterOptions: string[] = [];
+
 jest.mock('@hooks/useExportedToFilterOptions', () => ({
     __esModule: true,
     default: () => ({
-        exportedToFilterOptions: [],
+        exportedToFilterOptions: mockExportedToFilterOptions,
         connectedIntegrationNames: new Set<string>(),
     }),
 }));
@@ -187,6 +189,7 @@ const mockedOptions = createFilteredOptionList(
     EMPTY_PRIVATE_IS_ARCHIVED_MAP,
     undefined,
     {
+        lastActions: undefined,
         currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
         dateFnsLocale: undefined,
         convertToDisplayString: TestHelper.convertToDisplayString,
@@ -256,6 +259,7 @@ describe('SearchAutocompleteList', () => {
     });
 
     beforeEach(() => {
+        mockExportedToFilterOptions = [];
         jest.useFakeTimers();
         global.fetch = TestHelper.getGlobalFetchMock();
         wrapOnyxWithWaitForBatchedUpdates(Onyx);
@@ -287,6 +291,49 @@ describe('SearchAutocompleteList', () => {
         render(<SearchRouterWrapper isSearchRouterDisplayed={isSearchRouterDisplayed} />);
 
         expect(mockUseNavigationSuggestions).toHaveBeenCalledWith(expect.any(String), shouldWatchForApprovals);
+    });
+
+    it.each([
+        ['exported-to:Bud', 'exported-to-template:Budget'],
+        ['exported-to:Net', 'exported-to-template:NetSuite'],
+        ['exported-to:template:Bud', 'exported-to-template:template:Budget'],
+        ['exported-to-template:template:Bud', 'exported-to-template:template:Budget'],
+        ['exported-to:Net', 'exported-to:NetSuite'],
+    ])('inserts the export query shown in the suggestion for %s: %s', async (input, expected) => {
+        // Given integration and template choices, including a literal template: prefix
+        mockExportedToFilterOptions = ['NetSuite', 'template:NetSuite', 'template:Budget', 'template:template:Budget'];
+        render(<SearchRouterWrapper />);
+        await flushAllUpdates();
+
+        // When choosing the suggested query shown for a partially typed destination
+        fireEvent.changeText(screen.getByTestId('search-autocomplete-text-input'), input);
+        await flushAllUpdates();
+        fireEvent.press(screen.getByText(expected));
+        await flushAllUpdates();
+
+        // Then the inserted query matches the preview, preserving the complete template name
+        expect(screen.getByTestId('search-autocomplete-text-input')).toHaveProp('value', `${expected}\u00A0`);
+    });
+
+    it.each([
+        ['-exported-to:NetSuite,All Data', 'exported-to-template:All Data - Expense Level Export', '-exported-to:NetSuite -exported-to-template:"All Data - Expense Level Export"'],
+        ['exported-to:"Budget, F"', 'exported-to-template:Budget, FY2026', 'exported-to-template:"Budget, FY2026"'],
+        ['exported-to-template:"Budget, F"', 'exported-to-template:Budget, FY2026', 'exported-to-template:"Budget, FY2026"'],
+        ['-exported-to = Net', 'exported-to-template:NetSuite', '-exported-to-template:NetSuite'],
+    ])('completes export clauses without changing their meaning: %s', async (input, suggestion, expected) => {
+        // Given ordinary template names containing spaces or commas
+        mockExportedToFilterOptions = ['NetSuite', 'template:NetSuite', 'template:All Data - Expense Level Export', 'template:Budget, FY2026'];
+        render(<SearchRouterWrapper />);
+        await flushAllUpdates();
+
+        // When selecting a suggestion from a negated clause or a quoted value
+        fireEvent.changeText(screen.getByTestId('search-autocomplete-text-input'), input);
+        await flushAllUpdates();
+        fireEvent.press(screen.getByText(suggestion));
+        await flushAllUpdates();
+
+        // Then retain the clause's negation and previous values, with the full template name quoted
+        expect(screen.getByTestId('search-autocomplete-text-input')).toHaveProp('value', `${expected}\u00A0`);
     });
 
     it('asks for the option list with the config shared with the SearchRouter warm-up', () => {
@@ -484,6 +531,7 @@ describe('SearchAutocompleteList', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString: TestHelper.convertToDisplayString,
@@ -580,6 +628,7 @@ describe('SearchAutocompleteList', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString: TestHelper.convertToDisplayString,
@@ -671,6 +720,31 @@ describe('SearchAutocompleteList', () => {
                 expect(screen.getByText('Recent chats')).toBeTruthy();
             });
             expect(screen.queryByText('Search results')).toBeNull();
+        });
+
+        it('should not rebuild the search options when only the recent searches change', async () => {
+            // Given the search router is open with its chats loaded
+            await waitForBatchedUpdates();
+            await Onyx.multiSet({
+                ...mockedReports,
+                [ONYXKEYS.PERSONAL_DETAILS_LIST]: mockedPersonalDetails,
+                [ONYXKEYS.BETAS]: mockedBetas,
+            });
+            render(<SearchRouterWrapper />);
+            await flushAllUpdates();
+            const callCountBeforeUpdate = getSearchOptionsSpy.mock.calls.length;
+
+            // When a recent search is saved, which re-renders the list but changes none of the search inputs
+            const recentSearches: Record<string, {query: string; timestamp: string}> = {};
+            recentSearches['2024-01-01T00:00:00'] = {query: 'type:expense', timestamp: '2024-01-01T00:00:00'};
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.RECENT_SEARCHES, recentSearches);
+            });
+            await flushAllUpdates();
+
+            // Then the list reuses the search options it already built, because searching every chat again is the slowest part of typing
+            expect(screen.getByText('Recent searches')).toBeTruthy();
+            expect(getSearchOptionsSpy).toHaveBeenCalledTimes(callCountBeforeUpdate);
         });
 
         it('should cap Recent chats after a completed search is cleared', async () => {

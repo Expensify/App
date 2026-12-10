@@ -9,6 +9,7 @@ import {
 } from '@components/Table/columnResize/columnWidthExpressions';
 import type {ColumnResizeHandleProps} from '@components/Table/columnResize/types';
 
+import useLocalize from '@hooks/useLocalize';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -29,9 +30,11 @@ const GRIP_STYLE: React.CSSProperties = {
     top: `${((1 - CONST.TABLES.COLUMN_RESIZE.GRIP_HEIGHT_RATIO) / 2) * 100}%`,
     height: `${CONST.TABLES.COLUMN_RESIZE.GRIP_HEIGHT_RATIO * 100}%`,
     borderRadius: CONST.RESIZE_HANDLE.INDICATOR_WIDTH / 2,
-    // Hidden while the line shows, since the line grew out of it.
-    opacity: `calc(var(${RESIZE_GRIP_HOVER_VARIABLE}, 0) * (1 - var(${RESIZE_INDICATOR_OPACITY_VARIABLE}, 0)))`,
-    transition: `opacity ${CONST.TABLES.COLUMN_RESIZE.INDICATOR_MORPH_DURATION}ms`,
+    opacity: `var(${RESIZE_GRIP_HOVER_VARIABLE}, 0)`,
+    transitionProperty: 'opacity',
+    transitionDuration: `${CONST.TABLES.COLUMN_RESIZE.INDICATOR_MORPH_DURATION}ms`,
+    // A transition takes the delay of the state it heads to, so only fading in waits, and a pointer sweeping across the headings doesn't flash every grip.
+    transitionDelay: `calc(var(${RESIZE_GRIP_HOVER_VARIABLE}, 0) * ${CONST.RESIZE_HANDLE.HOVER_REVEAL_DELAY}ms)`,
 };
 
 const INDICATOR_STYLE: React.CSSProperties = {
@@ -58,9 +61,10 @@ const HIT_AREA_STYLE: React.CSSProperties = {
  * Drag the strip over a column's right edge. Carries the grip and the indicator line, so they move with the column through drags and scrolls.
  * A plain `div` because it relies on DOM pointer capture.
  */
-function ColumnResizeHandle({columnKey}: ColumnResizeHandleProps) {
+function ColumnResizeHandle({columnKey, columnLabel}: ColumnResizeHandleProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
+    const {translate} = useLocalize();
     const columnResize = useColumnResizeController();
     const handleProps = columnResize?.getHandleProps(columnKey);
 
@@ -71,7 +75,10 @@ function ColumnResizeHandle({columnKey}: ColumnResizeHandleProps) {
     return (
         <Hoverable>
             {(isHovered) => (
-                <div {...handleProps}>
+                <div
+                    {...handleProps}
+                    aria-label={translate('common.resizeColumn', {columnName: columnLabel})}
+                >
                     <div
                         aria-hidden
                         style={HIT_AREA_STYLE}

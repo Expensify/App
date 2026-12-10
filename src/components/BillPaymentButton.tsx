@@ -103,6 +103,7 @@ function BillPaymentButton({report, isDisabled = false, searchHash}: BillPayment
                   iconWidth: typeof bank.icon === 'number' ? undefined : bank.iconSize,
                   iconHeight: typeof bank.icon === 'number' ? undefined : bank.iconSize,
                   shouldIgnoreCompactStyle: true,
+                  sentryLabel: CONST.SENTRY_LABEL.BILL_PAYMENT_BUTTON.PAYMENT_MENU.BANK_ACCOUNT,
                   value: `${bank.methodID}`,
                   onSelected: () => pay(CONST.IOU.PAYMENT_TYPE.VBBA, bank.methodID),
               }))
@@ -110,6 +111,7 @@ function BillPaymentButton({report, isDisabled = false, searchHash}: BillPayment
                   {
                       text: translate('iou.settleBusiness'),
                       value: CONST.IOU.PAYMENT_TYPE.EXPENSIFY,
+                      sentryLabel: CONST.SENTRY_LABEL.BILL_PAYMENT_BUTTON.PAYMENT_MENU.ADD_BANK_ACCOUNT,
                       icon: icons.Bank,
                       onSelected: () =>
                           Navigation.navigate(
@@ -126,6 +128,7 @@ function BillPaymentButton({report, isDisabled = false, searchHash}: BillPayment
             pendingAction={report?.pendingFields?.reimbursed}
         >
             <ButtonWithDropdownMenu
+                sentryLabel={CONST.SENTRY_LABEL.REPORT.PAY_BILL_BUTTON}
                 customText={translate('iou.settlePayment', convertToDisplayString(Math.abs(report?.total ?? 0), report?.currency))}
                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                 isSplitButton={false}
@@ -140,6 +143,7 @@ function BillPaymentButton({report, isDisabled = false, searchHash}: BillPayment
                     {
                         text: translate('billPay.markAsPaid'),
                         value: CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
+                        sentryLabel: CONST.SENTRY_LABEL.BILL_PAYMENT_BUTTON.PAYMENT_MENU.MARK_AS_PAID,
                         icon: icons.CheckCircle,
                         onSelected: () => pay(CONST.IOU.PAYMENT_TYPE.ELSEWHERE),
                     },
