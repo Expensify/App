@@ -243,47 +243,31 @@ describe('useHoldRejectActions', () => {
         }
     });
 
-    it('holds the expense with the onboarding intent and rules when the hold explanation has been dismissed', async () => {
-        // Given a DM expense whose hold explanation was already dismissed, by a track-intent user, with a stored rule
-        jest.mocked(isDM).mockReturnValue(true);
+    it.each([
+        {name: 'with the onboarding intent and rules when the hold explanation has been dismissed', isChatDM: true},
+        {name: 'without a modal when an approver has dismissed the reject explanation', isChatDM: false},
+    ])('holds the expense $name', async ({isChatDM}) => {
+        // Given a DM expense, where the hold explanation applies, or an expense of someone else's report in a workspace chat, where the reject one does, with only that explanation dismissed, a track-intent user, and a stored rule
+        jest.mocked(isDM).mockReturnValue(isChatDM);
         mockParentReportAction(PARENT_IOU_ACTION);
         await Onyx.multiSet({
-            [ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION]: true,
+            [ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION]: isChatDM,
+            [ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION]: !isChatDM,
             [ONYXKEYS.NVP_INTRO_SELECTED]: STORED_INTRO_SELECTED,
             [STORED_RULE_KEY]: STORED_RULE,
         });
         await waitForBatchedUpdates();
 
         // When the user holds the expense
-        const {result, onHoldEducationalOpen} = renderRejectActions();
-        await act(async () => {
-            await result.current[CONST.REPORT.SECONDARY_ACTIONS.HOLD].onSelected?.();
-        });
-
-        // Then the hold is applied without the educational modal, and the stored onboarding intent and rules still reach the hold action
-        expect(onHoldEducationalOpen).not.toHaveBeenCalled();
-        expect(changeMoneyRequestHoldStatus).toHaveBeenCalledWith(expect.objectContaining({isTrackIntentUser: true, rules: {[STORED_RULE_KEY]: STORED_RULE}}));
-    });
-
-    it('holds the expense without a modal when an approver has dismissed the reject explanation', async () => {
-        // Given an expense of someone else's report in a workspace chat, so the reject explanation is the one that applies, which was already dismissed while the hold explanation was not
-        mockParentReportAction(PARENT_IOU_ACTION);
-        await Onyx.multiSet({
-            [ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION]: false,
-            [ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION]: true,
-        });
-        await waitForBatchedUpdates();
-
-        // When the approver holds the expense
         const {result, onHoldEducationalOpen, onRejectModalOpen} = renderRejectActions();
         await act(async () => {
             await result.current[CONST.REPORT.SECONDARY_ACTIONS.HOLD].onSelected?.();
         });
 
-        // Then the hold is applied, because the stored reject flag decides here, not the hold one
-        expect(changeMoneyRequestHoldStatus).toHaveBeenCalled();
+        // Then the hold is applied without a modal, because the flag of the explanation that applies decides, and the stored onboarding intent and rules still reach the hold action
         expect(onHoldEducationalOpen).not.toHaveBeenCalled();
         expect(onRejectModalOpen).not.toHaveBeenCalled();
+        expect(changeMoneyRequestHoldStatus).toHaveBeenCalledWith(expect.objectContaining({isTrackIntentUser: true, rules: {[STORED_RULE_KEY]: STORED_RULE}}));
     });
 
     it('removes the hold with the onboarding intent and rules', async () => {

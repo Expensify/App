@@ -83,25 +83,32 @@ describe('useMoneyReportHeaderEducationalModals', () => {
         jest.clearAllMocks();
     });
 
-    it('holds the expense with the data Hold read once the submitter dismisses the hold explanation, without reading Onyx', async () => {
-        // Given a submitter about to see the hold explanation, with the data Hold read at the press
-        const {result} = renderForExpense();
-        const multiGetSpy = jest.spyOn(Onyx, 'multiGet');
-        const getSpy = jest.spyOn(Onyx, 'get');
+    it.each([
+        {dismissal: 'reverts the dismissal if its request fails', shouldFailAllRequests: false, shouldRevertDismissalOnFailure: true},
+        {dismissal: 'keeps it dismissed while all requests are set to fail', shouldFailAllRequests: true, shouldRevertDismissalOnFailure: false},
+    ])(
+        'holds the expense with the data Hold read once the submitter dismisses the hold explanation, without reading Onyx, and $dismissal',
+        async ({shouldFailAllRequests, shouldRevertDismissalOnFailure}) => {
+            // Given a submitter about to see the hold explanation, with the data Hold read at the press, including whether every request is set to fail in the network settings
+            const {result} = renderForExpense();
+            const multiGetSpy = jest.spyOn(Onyx, 'multiGet');
+            const getSpy = jest.spyOn(Onyx, 'get');
 
-        // When they dismiss the explanation
-        await act(async () => {
-            await result.current.openHoldEducational(HOLD_FOLLOW_UP_DATA);
-        });
+            // When they dismiss the explanation
+            await act(async () => {
+                await result.current.openHoldEducational({...HOLD_FOLLOW_UP_DATA, shouldFailAllRequests});
+            });
 
-        // Then the hold is applied with the data Hold read, and nothing is read from Onyx, since a dismissal by backdrop or back runs from the modal's hide
-        expect(changeMoneyRequestHoldStatus).toHaveBeenCalledWith(expect.objectContaining({isTrackIntentUser: true, rules: {[STORED_RULE_KEY]: STORED_RULE}}));
-        expect(setNameValuePair).toHaveBeenCalledWith(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION, true, false, true);
-        expect(multiGetSpy).not.toHaveBeenCalled();
-        expect(getSpy).not.toHaveBeenCalled();
-        multiGetSpy.mockRestore();
-        getSpy.mockRestore();
-    });
+            // Then the hold is applied with the data Hold read, and nothing is read from Onyx, since a dismissal by backdrop or back runs from the modal's hide
+            expect(changeMoneyRequestHoldStatus).toHaveBeenCalledWith(expect.objectContaining({isTrackIntentUser: true, rules: {[STORED_RULE_KEY]: STORED_RULE}}));
+            expect(multiGetSpy).not.toHaveBeenCalled();
+            expect(getSpy).not.toHaveBeenCalled();
+            // And the dismissal is told to revert on failure only when requests aren't all set to fail
+            expect(setNameValuePair).toHaveBeenCalledWith(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION, true, false, shouldRevertDismissalOnFailure);
+            multiGetSpy.mockRestore();
+            getSpy.mockRestore();
+        },
+    );
 
     it('holds the expense with the data Hold read once the approver dismisses the hold and reject explanation, without reading Onyx', async () => {
         // Given an approver about to see the hold and reject explanation, with the data Hold read at the press
@@ -120,18 +127,5 @@ describe('useMoneyReportHeaderEducationalModals', () => {
         expect(getSpy).not.toHaveBeenCalled();
         multiGetSpy.mockRestore();
         getSpy.mockRestore();
-    });
-
-    it('keeps the hold explanation dismissed when its request fails while all requests are set to fail', async () => {
-        // Given a submitter about to see the hold explanation, while every request is set to fail in the network settings
-        const {result} = renderForExpense();
-
-        // When they dismiss the explanation
-        await act(async () => {
-            await result.current.openHoldEducational({...HOLD_FOLLOW_UP_DATA, shouldFailAllRequests: true});
-        });
-
-        // Then the dismissal is told not to revert on failure
-        expect(setNameValuePair).toHaveBeenCalledWith(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION, true, false, false);
     });
 });
