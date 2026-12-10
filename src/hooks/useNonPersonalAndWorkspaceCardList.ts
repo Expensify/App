@@ -15,6 +15,9 @@ type CardListSelector<TReturn> = (cardList: CardList) => TReturn;
 // shared by every consumer that passes the same selector
 const selectedValuesByCardList = new WeakMap<CardList, WeakMap<CardListSelector<unknown>, unknown>>();
 
+// The selector already returns the previous list for a merge with the same content, so a new reference is a real change
+const isSameCardList = (a: unknown, b: unknown) => a === b;
+
 function select<TReturn>(selector: CardListSelector<TReturn>, cardList: CardList): TReturn {
     let selectedValues = selectedValuesByCardList.get(cardList);
     if (!selectedValues) {
@@ -38,8 +41,9 @@ function useNonPersonalAndWorkspaceCardList<TReturn>(selector?: CardListSelector
             const cardList = nonPersonalAndWorkspaceCardListSelector(state[ONYXKEYS.CARD_LIST], state[ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST]);
             return selector ? select(selector, cardList) : cardList;
         },
-        // Cards are not Search snapshot keys today. Reading live data keeps Search showing current cards if they ever become one
-        {shouldUseLiveData: true},
+        // Cards are not Search snapshot keys today. Reading live data keeps Search showing current cards if they ever become one.
+        // A selector can return a new object with equal content, so only the whole list skips the default deep comparison.
+        {shouldUseLiveData: true, selectorEquality: selector ? undefined : isSameCardList},
     );
 }
 
