@@ -367,8 +367,8 @@ function getCardFeedsForDisplayPerPolicy(
     translate: LocalizedTranslate,
     feedKeysWithCards: FeedKeysWithAssignedCards | undefined,
     policies: OnyxCollection<Policy>,
-): Record<string, CardFeedForDisplay[]> {
-    const cardFeedsForDisplayPerPolicy: Record<string, CardFeedForDisplay[]> = {};
+): Record<string, Array<CardFeedForDisplay<CompanyCardFeedWithNumber>>> {
+    const cardFeedsForDisplayPerPolicy: Record<string, Array<CardFeedForDisplay<CompanyCardFeedWithNumber>>> = {};
 
     for (const [domainKey, cardFeeds] of Object.entries(allCardFeeds ?? {})) {
         // sharedNVP_private_domain_member_123456 -> 123456
@@ -382,7 +382,7 @@ function getCardFeedsForDisplayPerPolicy(
             const country = feedData && 'country' in feedData ? (feedData.country ?? '') : '';
             const linkedPolicyIDs = feedData && 'linkedPolicyIDs' in feedData ? feedData.linkedPolicyIDs : undefined;
             const id = `${fundID}_${feed}`;
-            const feedEntry: CardFeedForDisplay = {
+            const feedEntry: CardFeedForDisplay<CompanyCardFeedWithNumber> = {
                 id,
                 feed,
                 country,
@@ -510,7 +510,10 @@ function getVisibleCompanyCardFeedsForSelector(
  * @param cardFeedsByPolicy - Card feeds per policy from getCardFeedsForDisplayPerPolicy
  * @returns The matching CardFeedForDisplay or undefined
  */
-function getFeedInfo(feedId: string, cardFeedsByPolicy?: Record<string, CardFeedForDisplay[]>): CardFeedForDisplay | undefined {
+function getFeedInfo(
+    feedId: string,
+    cardFeedsByPolicy?: Record<string, Array<CardFeedForDisplay<CompanyCardFeedWithNumber>>>,
+): CardFeedForDisplay<CompanyCardFeedWithNumber> | undefined {
     if (!feedId || !cardFeedsByPolicy) {
         return undefined;
     }

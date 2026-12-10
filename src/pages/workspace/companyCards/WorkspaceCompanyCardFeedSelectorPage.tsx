@@ -11,7 +11,7 @@ import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelec
 import Text from '@components/Text';
 
 import useCardFeedErrors from '@hooks/useCardFeedErrors';
-import type {CombinedCardFeed, CompanyCardFeedWithDomainID} from '@hooks/useCardFeeds';
+import type {CompanyCardFeedWithDomainID} from '@hooks/useCardFeeds';
 import {useCompanyCardFeedIcons} from '@hooks/useCompanyCardIcons';
 import useCompanyCards from '@hooks/useCompanyCards';
 import useIsBlockedToAddFeed from '@hooks/useIsBlockedToAddFeed';
@@ -51,14 +51,18 @@ import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {CompanyCardFeedWithNumber} from '@src/types/onyx/CardFeeds';
+import type {CardFeedWithDomainID, CardFeedWithNumber, CompanyCardFeedWithNumber} from '@src/types/onyx/CardFeeds';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import {Str} from 'expensify-common';
 import React, {useState} from 'react';
 import {View} from 'react-native';
 
 type WorkspaceCompanyCardFeedSelectorPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.COMPANY_CARDS_SELECT_FEED>;
+
+const isCompanyCardFeedWithDomainID = (feedName: CardFeedWithDomainID): feedName is CompanyCardFeedWithDomainID => !feedName.startsWith(CONST.EXPENSIFY_CARD.BANK);
+const isCompanyCardFeed = (feed: CardFeedWithNumber): feed is CompanyCardFeedWithNumber => !feed.startsWith(CONST.EXPENSIFY_CARD.BANK);
 
 function WorkspaceCompanyCardFeedSelectorPage({route}: WorkspaceCompanyCardFeedSelectorPageProps) {
     const {policyID} = route.params;
@@ -93,7 +97,12 @@ function WorkspaceCompanyCardFeedSelectorPage({route}: WorkspaceCompanyCardFeedS
 
     const isUserFromPublicDomain = isEmailPublicDomain(primaryContactMethod);
 
-    const feeds: CardFeedListItem[] = (Object.entries(companyCardFeeds ?? {}) as Array<[CompanyCardFeedWithDomainID, CombinedCardFeed]>).map(([feedName, feedSettings]) => {
+    const feeds: CardFeedListItem[] = (companyCardFeeds ? ObjectUtils.typedEntries(companyCardFeeds) : []).flatMap(([feedName, feedSettings]) => {
+        const feed = feedSettings.feed;
+        // getCompanyFeeds already leaves out Expensify Card feeds, so this only narrows the key and the feed to company card types
+        if (!isCompanyCardFeedWithDomainID(feedName) || !isCompanyCardFeed(feed)) {
+            return [];
+        }
         const plaidUrl = getPlaidInstitutionIconUrl(feedSettings.feed);
         const domain = allDomains?.[`${ONYXKEYS.COLLECTION.DOMAIN}${feedSettings.domainID}`];
         const domainName = domain?.email ? Str.extractEmailDomain(domain.email) : undefined;
@@ -104,7 +113,7 @@ function WorkspaceCompanyCardFeedSelectorPage({route}: WorkspaceCompanyCardFeedS
 
         return {
             value: feedName,
-            feed: feedSettings.feed as CompanyCardFeedWithNumber,
+            feed,
             alternateText: domainName ?? policyName,
             text: getCustomOrFormattedFeedName(translate, feedSettings.feed, feedSettings.customFeedName),
             keyForList: feedName,
