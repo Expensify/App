@@ -355,6 +355,62 @@ describe('useUpdateFilterQuery', () => {
         });
     });
 
+    describe('getUpdatedFilterFormValues with a group currency', () => {
+        it.each([CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, CONST.SEARCH.DATA_TYPES.TRIP])('clears the group currency when the type changes to %s, which drops the grouping', (type) => {
+            // Given an expense search grouped by submitter, with a group currency for the group totals
+            const {result} = renderHook(() => useUpdateFilterQuery(baseQueryJSON));
+            const currentValues: Partial<SearchAdvancedFiltersForm> = {type: CONST.SEARCH.DATA_TYPES.EXPENSE, groupBy: CONST.SEARCH.GROUP_BY.FROM, groupCurrency: 'EUR'};
+
+            // When the type changes to one whose query can't keep the grouping
+            const values = result.current.getUpdatedFilterFormValues(currentValues, {type});
+
+            // Then the group currency goes too, because without a grouping there are no group totals for it to convert
+            expect(values.groupCurrency).toBeUndefined();
+        });
+
+        it('clears the group currency when clearing the Has pill drops the violation grouping', () => {
+            // Given a search grouped by violation, with a group currency and the violation has values the grouping needs
+            const {result} = renderHook(() => useUpdateFilterQuery(baseQueryJSON));
+            const currentValues: Partial<SearchAdvancedFiltersForm> = {
+                type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                groupBy: CONST.SEARCH.GROUP_BY.VIOLATION,
+                groupCurrency: 'EUR',
+                has: [...VIOLATION_HAS_VALUES],
+            };
+
+            // When the Has pill's clear button removes every has value, which also drops the grouping
+            const values = result.current.getUpdatedFilterFormValues(currentValues, {has: undefined});
+
+            // Then the group currency is dropped with the grouping instead of staying on an ungrouped search
+            expect(values.groupBy).toBeUndefined();
+            expect(values.groupCurrency).toBeUndefined();
+        });
+
+        it('keeps the group currency when another filter changes on a grouped search', () => {
+            // Given an expense search grouped by submitter, with a group currency
+            const {result} = renderHook(() => useUpdateFilterQuery(baseQueryJSON));
+            const currentValues: Partial<SearchAdvancedFiltersForm> = {type: CONST.SEARCH.DATA_TYPES.EXPENSE, groupBy: CONST.SEARCH.GROUP_BY.FROM, groupCurrency: 'EUR'};
+
+            // When an unrelated filter is set
+            const values = result.current.getUpdatedFilterFormValues(currentValues, {merchant: 'Taxi'});
+
+            // Then the group currency stays, because the grouping it applies to is still there
+            expect(values.groupCurrency).toBe('EUR');
+        });
+
+        it('keeps a group currency that was set without a grouping', () => {
+            // Given a typed search with a group currency and no grouping
+            const {result} = renderHook(() => useUpdateFilterQuery(baseQueryJSON));
+            const currentValues: Partial<SearchAdvancedFiltersForm> = {type: CONST.SEARCH.DATA_TYPES.EXPENSE, groupCurrency: 'EUR'};
+
+            // When an unrelated filter is set
+            const values = result.current.getUpdatedFilterFormValues(currentValues, {merchant: 'Taxi'});
+
+            // Then the group currency stays, because no grouping was removed, so the user's typed value isn't dropped behind their back
+            expect(values.groupCurrency).toBe('EUR');
+        });
+    });
+
     function setup() {
         const queryJSON = buildSearchQueryJSON('merchant=I merchant*:I');
         if (!queryJSON) {
