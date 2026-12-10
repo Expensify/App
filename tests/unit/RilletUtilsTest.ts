@@ -3,6 +3,7 @@ import {
     getRilletSettlementStreamBankAccountOptions,
     getRilletSettlementStreamFeedbackKey,
     getRilletSettlementStreamKey,
+    hasRilletUSExpensifyCardProgram,
     isRilletSettlementStreamAvailable,
     isRilletSettlementStreamCurrency,
 } from '@libs/RilletUtils';
@@ -40,6 +41,24 @@ describe('RilletUtils', () => {
             expect(eurKey).toBe('GB:EUR');
             expect(getRilletSettlementStreamFeedbackKey(gbpKey, CONST.RILLET_SETTLEMENT_STREAM_SETTING.ENABLED)).toBe('settlementStream_GB:GBP_enabled');
             expect(getRilletSettlementStreamFeedbackKey(eurKey, CONST.RILLET_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID)).toBe('settlementStream_GB:EUR_bankAccountID');
+        });
+    });
+
+    describe('hasRilletUSExpensifyCardProgram', () => {
+        it('returns true only when Expensify Cards are enabled and a US, CURRENT, or legacy root program is set up', () => {
+            // Given card feeds with US, CURRENT, legacy root, and UK/EU-only programs
+            const usFeed = {feed: createMock<ExpensifyCardSettings>({[CONST.COUNTRY.US]: {paymentBankAccountID: 123}})};
+            const currentFeed = {feed: createMock<ExpensifyCardSettings>({[CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT]: {paymentBankAccountID: 123}})};
+            const legacyRootFeed = {feed: createMock<ExpensifyCardSettings>({paymentBankAccountID: 123})};
+            const ukOnlyFeed = {feed: createMock<ExpensifyCardSettings>({[CONST.COUNTRY.GB]: {paymentBankAccountID: 123, currency: CONST.CURRENCY.GBP}})};
+
+            // When checking whether each workspace has a US Expensify Card program
+            // Then only workspaces with a US, CURRENT, or legacy root program match, and only while Expensify Cards are enabled
+            expect(hasRilletUSExpensifyCardProgram(true, usFeed)).toBe(true);
+            expect(hasRilletUSExpensifyCardProgram(true, currentFeed)).toBe(true);
+            expect(hasRilletUSExpensifyCardProgram(true, legacyRootFeed)).toBe(true);
+            expect(hasRilletUSExpensifyCardProgram(true, ukOnlyFeed)).toBe(false);
+            expect(hasRilletUSExpensifyCardProgram(false, usFeed)).toBe(false);
         });
     });
 

@@ -3,6 +3,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useSelectionListSearch from '@hooks/useSelectionListSearch';
@@ -12,6 +13,7 @@ import {clearRilletErrorField, updateRilletSettlementsAccount} from '@libs/actio
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {settingsPendingAction} from '@libs/PolicyUtils';
+import {hasRilletUSExpensifyCardProgram} from '@libs/RilletUtils';
 
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
@@ -39,8 +41,10 @@ function RilletExpensifyCardSettlementAccountPage({policy}: WithPolicyConnection
     const settlementsBankAccountID = rilletConfig?.sync?.settlementsBankAccountID;
     const backPath = policyID ? ROUTES.POLICY_ACCOUNTING_RILLET_ADVANCED.getRoute(policyID) : undefined;
 
+    const allCardSettings = useExpensifyCardFeeds(policyID);
+    const hasUSExpensifyCardProgram = hasRilletUSExpensifyCardProgram(policy?.areExpensifyCardsEnabled, allCardSettings);
     const syncExpensifyCardSettlements = rilletConfig?.sync?.syncExpensifyCardSettlements ?? true;
-    const shouldBeBlocked = !syncExpensifyCardSettlements;
+    const shouldBeBlocked = !hasUSExpensifyCardProgram || !syncExpensifyCardSettlements;
 
     const data: BankAccountListItem[] =
         rilletData?.bankAccounts

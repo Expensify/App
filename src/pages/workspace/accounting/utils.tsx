@@ -22,6 +22,7 @@ import {getCardsCustomExportPendingAction, areCardsCustomExportInErrorFields} fr
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import {canUseTaxNetSuite} from '@libs/NetSuiteUtils';
 import {getConnectedIntegration, getCurrentConnectionName} from '@libs/PolicyUtils';
+import {getRilletSettlementStreamFeedbackKey, getRilletSettlementStreamKey} from '@libs/RilletUtils';
 
 import Navigation from '@navigation/Navigation';
 
@@ -576,6 +577,10 @@ function getAccountingIntegrationData(
                     CONST.RILLET_CONFIG.FX_EXPENSE_ACCOUNT_CODE,
                     CONST.RILLET_CONFIG.SYNC_EXPENSIFY_CARD_SETTLEMENTS,
                     CONST.RILLET_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID,
+                    getRilletSettlementStreamFeedbackKey(getRilletSettlementStreamKey(CONST.CURRENCY.GBP), CONST.RILLET_SETTLEMENT_STREAM_SETTING.ENABLED),
+                    getRilletSettlementStreamFeedbackKey(getRilletSettlementStreamKey(CONST.CURRENCY.GBP), CONST.RILLET_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID),
+                    getRilletSettlementStreamFeedbackKey(getRilletSettlementStreamKey(CONST.CURRENCY.EUR), CONST.RILLET_SETTLEMENT_STREAM_SETTING.ENABLED),
+                    getRilletSettlementStreamFeedbackKey(getRilletSettlementStreamKey(CONST.CURRENCY.EUR), CONST.RILLET_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID),
                     CONST.RILLET_CONFIG.SYNC_TRAVEL_BILLING_SETTLEMENTS,
                     CONST.RILLET_CONFIG.TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID,
                 ],

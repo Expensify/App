@@ -16,6 +16,8 @@ import type {
 
 import type {OnyxCollection} from 'react-native-onyx';
 
+import {hasUSExpensifyCardProgram, isUKEUExpensifyCardSettlementStreamAvailable} from './AccountingSettlementStreamUtils';
+
 function isDualEntrySettlementStreamCurrency(currency: string | undefined): currency is DualEntrySettlementStreamCurrency {
     return currency === CONST.CURRENCY.GBP || currency === CONST.CURRENCY.EUR;
 }
@@ -40,18 +42,7 @@ function getDualEntrySettlementStreamFeedbackKey(streamKey: DualEntrySettlementS
  * Checks only US, CURRENT, and legacy root settings so UK/EU-only workspaces do not see the US section.
  */
 function hasDualEntryUSExpensifyCardProgram(areExpensifyCardsEnabled: boolean | undefined, allCardSettings: OnyxCollection<ExpensifyCardSettings>): boolean {
-    if (!areExpensifyCardsEnabled) {
-        return false;
-    }
-
-    return Object.values(allCardSettings ?? {}).some(
-        (cardSettings) =>
-            !!(
-                cardSettings?.[CONST.COUNTRY.US]?.paymentBankAccountID ||
-                cardSettings?.[CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT]?.paymentBankAccountID ||
-                cardSettings?.paymentBankAccountID
-            ),
-    );
+    return hasUSExpensifyCardProgram(areExpensifyCardsEnabled, allCardSettings);
 }
 
 /**
@@ -64,24 +55,7 @@ function isDualEntrySettlementStreamAvailable(
     stream: DualEntrySettlementStream | undefined,
     currency: DualEntrySettlementStreamCurrency,
 ): boolean {
-    if (stream?.enabled) {
-        return true;
-    }
-
-    if (!areExpensifyCardsEnabled) {
-        return false;
-    }
-
-    return Object.values(allCardSettings ?? {}).some((cardSettings) => {
-        // The UK/EU program is read on its own, because settings at the root of the feed belong to the US program
-        const ukEuCardSettings = cardSettings?.[CONST.COUNTRY.GB];
-        if (!ukEuCardSettings?.paymentBankAccountID) {
-            return false;
-        }
-
-        // Older UK/EU feeds have no currency saved. Both streams are offered then, and the admin sets up the one that applies.
-        return !ukEuCardSettings.currency || ukEuCardSettings.currency === currency;
-    });
+    return isUKEUExpensifyCardSettlementStreamAvailable(areExpensifyCardsEnabled, allCardSettings, stream?.enabled, currency);
 }
 
 /**

@@ -76,7 +76,7 @@ function RilletSettlementStreamSection({policyID, currency}: RilletSettlementStr
                     <Text style={[styles.textNormal, styles.lh20, styles.textAlignVerticalCenter, styles.flex1, styles.mr6]}>{title}</Text>
                     <Switch
                         accessibilityLabel={`${title}, ${subtitle}`}
-                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.RILLET.SETTLEMENT_STREAM_SWITCH}
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.RILLET.SETTLEMENT_STREAM_SWITCH[currency]}
                         isOn={isEnabled}
                         disabled={isLocked}
                         showLockIcon={isLocked}
@@ -94,7 +94,7 @@ function RilletSettlementStreamSection({policyID, currency}: RilletSettlementStr
             </OfflineWithFeedback>
             <OfflineWithFeedback pendingAction={settingsPendingAction([bankAccountFeedbackKey], rilletConfig?.pendingFields)}>
                 <MenuItemField
-                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.RILLET.SETTLEMENT_STREAM_BANK_ACCOUNT}
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.RILLET.SETTLEMENT_STREAM_BANK_ACCOUNT[currency]}
                     name={translate('workspace.rillet.settlementStream.bankAccount.label', currency)}
                     onPress={() => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_RILLET_SETTLEMENT_STREAM_ACCOUNT.getRoute(policyID, currency))}
                     value={bankAccount ? formatRilletBankAccountLabel(bankAccount) : undefined}

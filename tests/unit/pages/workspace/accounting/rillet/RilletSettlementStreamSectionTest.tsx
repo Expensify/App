@@ -283,4 +283,34 @@ describe('RilletSettlementStreamSection', () => {
         // Then the admin can still disable the stream instead of being locked out
         expect(updateRilletSettlementStreamEnabled).toHaveBeenCalledWith(POLICY_ID, CONST.RILLET_SETTLEMENT_STREAM.GBP, false, true);
     });
+
+    it('assigns distinct currency-specific Sentry labels to GBP and EUR stream controls', () => {
+        // Given a workspace whose older UK/EU card feed has no saved currency so both GBP and EUR sections render
+        mockCardSettings = {feed: createMock<ExpensifyCardSettings>({[CONST.COUNTRY.GB]: {paymentBankAccountID: 123}})};
+
+        // When rendering the GBP section and then the EUR section
+        render(
+            <RilletSettlementStreamSection
+                policyID={POLICY_ID}
+                currency={CONST.CURRENCY.GBP}
+            />,
+        );
+        const gbpSwitchProps = getSwitchProps();
+        const gbpBankRowProps = jest.mocked(MenuItemField).mock.calls.at(-1)?.[0];
+
+        render(
+            <RilletSettlementStreamSection
+                policyID={POLICY_ID}
+                currency={CONST.CURRENCY.EUR}
+            />,
+        );
+        const eurSwitchProps = getSwitchProps();
+        const eurBankRowProps = jest.mocked(MenuItemField).mock.calls.at(-1)?.[0];
+
+        // Then GBP and EUR controls emit distinct currency-specific Sentry labels
+        expect(gbpSwitchProps.sentryLabel).toBe(CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.RILLET.SETTLEMENT_STREAM_SWITCH.GBP);
+        expect(gbpBankRowProps?.sentryLabel).toBe(CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.RILLET.SETTLEMENT_STREAM_BANK_ACCOUNT.GBP);
+        expect(eurSwitchProps.sentryLabel).toBe(CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.RILLET.SETTLEMENT_STREAM_SWITCH.EUR);
+        expect(eurBankRowProps?.sentryLabel).toBe(CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.RILLET.SETTLEMENT_STREAM_BANK_ACCOUNT.EUR);
+    });
 });

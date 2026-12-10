@@ -2764,8 +2764,14 @@ const SENTRY_LABEL = {
                 PREFERRED_EXPORTER: 'WorkspaceAccountingRillet-PreferredExporter',
                 REIMBURSEMENT_ACCOUNT: 'WorkspaceAccountingRillet-ReimbursementAccount',
                 SETTLEMENT_ACCOUNT: 'WorkspaceAccountingRillet-SettlementAccount',
-                SETTLEMENT_STREAM_BANK_ACCOUNT: 'WorkspaceAccountingRillet-SettlementStreamBankAccount',
-                SETTLEMENT_STREAM_SWITCH: 'WorkspaceAccountingRillet-SettlementStreamSwitch',
+                SETTLEMENT_STREAM_BANK_ACCOUNT: {
+                    GBP: 'WorkspaceAccountingRillet-SettlementStreamBankAccount-GBP',
+                    EUR: 'WorkspaceAccountingRillet-SettlementStreamBankAccount-EUR',
+                },
+                SETTLEMENT_STREAM_SWITCH: {
+                    GBP: 'WorkspaceAccountingRillet-SettlementStreamSwitch-GBP',
+                    EUR: 'WorkspaceAccountingRillet-SettlementStreamSwitch-EUR',
+                },
                 TRAVEL_BILLING_SETTLEMENT_ACCOUNT: 'WorkspaceAccountingRillet-TravelBillingSettlementAccount',
                 SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingRillet-SyncReimbursedReportsSwitch',
                 SYNC_EXPENSIFY_CARD_SETTLEMENTS_SWITCH: 'WorkspaceAccountingRillet-SyncExpensifyCardSettlementsSwitch',
