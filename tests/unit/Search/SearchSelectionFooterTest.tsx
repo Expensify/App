@@ -1629,6 +1629,28 @@ describe('SearchSelectionFooter', () => {
             expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({isTotalLoading: false, currency: CONST.CURRENCY.USD}));
         });
 
+        it('shows the converted whole-search total once every result is checked, even after a checked expense failed to convert', async () => {
+            // Given the footer on EUR, Z's own EUR conversion failed, and the whole search's EUR total converted afterwards
+            setSearchQuery(`type:expense footer-currency:${CONST.CURRENCY.EUR}`);
+            const searchHash = mockSearchQueryContext.current.currentSearchHash;
+            await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {
+                failedTransactions: {transactionZ: {[CONST.CURRENCY.EUR]: true}},
+                searchTotals: {[searchHash]: {[CONST.CURRENCY.EUR]: {count: 2, total: 180}}},
+                sources: {searchTotals: {[searchHash]: {[CONST.CURRENCY.EUR]: 200}}},
+            });
+
+            // When both of the search's expenses are checked, so the footer shows the whole-search total rather than a sum of the rows
+            mockSelectedTransactions.current = {
+                transactionZ: {...buildSelectedTransaction(CONST.CURRENCY.USD), transaction: createMock<Transaction>({transactionID: 'transactionZ'})},
+                transactionY: {...buildSelectedTransaction(CONST.CURRENCY.USD), transaction: createMock<Transaction>({transactionID: 'transactionY'})},
+            };
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 2, 200)} />);
+            await waitForBatchedUpdates();
+
+            // Then the converted total is shown, since Z's failure belongs to a sum of the rows, which this total doesn't use
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({isTotalLoading: false, total: 180, currency: CONST.CURRENCY.EUR}));
+        });
+
         it('leaves the default currency out of the query, so a Reset no longer offers to save the search', async () => {
             // Given a search whose footer was switched to EUR
             setSearchQuery(`type:expense footer-currency:${CONST.CURRENCY.EUR}`);

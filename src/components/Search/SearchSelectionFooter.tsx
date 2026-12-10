@@ -451,11 +451,13 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
     // An expense's own failure, which holds until that expense is asked for again, unlike the currency's, which any later request in it clears
     const hasTransactionConversionFailed = (transactionID: string) =>
         hasCustomFooterCurrency && !!selectedCurrency && !!footerConversion?.failedTransactions?.[transactionID]?.[selectedCurrency];
-    // The most recent conversion request for this currency failed, or one for an expense the footer converts did, so stop waiting on a converted value that isn't coming.
-    // An expense already asked for isn't asked for again, so once a later request clears the currency's failure, only the expense's own one is left.
+    // The most recent conversion request for this currency failed, or one for an expense the footer's total converts did, so stop waiting on a converted value that isn't coming.
+    // An expense already asked for isn't asked for again, so once a later request clears the currency's failure, only the expense's own one is left. Only the expenses the
+    // total converts count: the selected ones for a sum of the selection, the excluded ones and those added back for the whole-search total, which converts on its own.
+    const convertedTransactionIDs = shouldUseClientTotal ? [selectedTransactionIDs] : [excludedTransactionIDs, rowsCheckedInExcludedGroupsTransactionIDs];
     const hasConversionFailed =
         (hasCustomFooterCurrency && !!selectedCurrency && !!failedConversionCurrencies?.[selectedCurrency]) ||
-        [selectedTransactionIDs, excludedTransactionIDs, rowsCheckedInExcludedGroupsTransactionIDs].some((transactionIDs) => transactionIDs.some(hasTransactionConversionFailed));
+        convertedTransactionIDs.some((transactionIDs) => transactionIDs.some(hasTransactionConversionFailed));
     // The whole-search total's own failure, which a request for another figure in the currency can't clear
     const hasSearchTotalFailed = hasCustomFooterCurrency && !!selectedCurrency && !!footerConversion?.failedSearchTotals?.[currentSearchHash]?.[selectedCurrency];
 
