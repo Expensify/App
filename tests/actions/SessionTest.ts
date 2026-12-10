@@ -2283,7 +2283,7 @@ describe('Session', () => {
             });
             await waitForBatchedUpdates();
 
-            // Then the app goes to the sign-in page, where the link signs the account in. Supportal's stashed login was already used in Classic, so it must not open.
+            // Then the app goes to the sign-in page, where the link signs the account in. Supportal's stashed login was already used in Classic, so supportal must not open.
             expect(SignInRedirect.default).toHaveBeenCalledWith(CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER, undefined, undefined, true);
             expect(openExternalLink).not.toHaveBeenCalled();
             expect(onyxMultiSetSpy).not.toHaveBeenCalledWith(expect.objectContaining({[ONYXKEYS.SESSION]: passedStashedSession}));

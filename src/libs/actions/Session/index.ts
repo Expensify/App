@@ -503,7 +503,7 @@ function signOutAndRedirectToSignIn(
     const isSupportal = isSupportAuthToken(session);
 
     // A transition link signs in its own account, so a supportal session it replaces does not go back to the stashed login.
-    // The agent may have already restored that login in Classic supportal, which then has nothing left to restore.
+    // The agent may have already restored that login in Classic supportal, so supportal would have no stashed login left to restore.
     const shouldRestoreStashedSession = (isSupportal && signOutReason !== CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER) || shouldForceUseStashedSession;
 
     if (CONFIG.IS_HYBRID_APP && shouldSignOutFromOldDot) {
