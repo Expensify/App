@@ -16222,6 +16222,7 @@ function buildOptimisticMarkedAsResolvedReportAction(created = DateUtils.getDBTi
  * State  |  Status  |  What to display?  |
  * 0	  |  0	     |  Draft             |
  * 1	  |  1	     |  Outstanding       |
+ * 1	  |  2	     |  Done              |
  * 2	  |  2	     |  Done              |
  * 2	  |  3	     |  Approved          |
  * 2	  |  4	     |  Paid              |
@@ -16231,7 +16232,7 @@ function buildOptimisticMarkedAsResolvedReportAction(created = DateUtils.getDBTi
  */
 
 /**
- * Canceling or bouncing a payment on a workspace with optional approval leaves the report Submitted and Closed. Like
+ * Canceling or bouncing a payment on a policy with optional approval leaves the report Submitted and Closed. Like
  * Approved and Closed, the report is closed without an approval step and can still be paid.
  */
 function isClosedReportStatus(stateNum: number, statusNum: number): boolean {
