@@ -12014,6 +12014,8 @@ const translations = {
             submit: 'Drafts',
             approve: 'Needs approval',
             pay: 'Ready to pay',
+            rejected: 'Rejected',
+            held: 'Held',
             accounting: 'Accounting',
             monthEndClose: 'Month end close',
             export: 'Awaiting export',
