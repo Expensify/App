@@ -132,14 +132,42 @@ function InsightsSummary({query, graphKey, currency, summary, state}: InsightsSu
     const {period, periodGroupBy, isPeriodItem, isPeriodInProgress} = query;
     const shouldShowPeriod = !isPeriodItem;
     const isCompliance = COMPLIANCE_GRAPH_KEYS.has(graphKey);
-    const formatTotal = (total: number) => (isCompliance ? formatNumber(preferredLocale, total, {maximumFractionDigits: 1}) : convertToDisplayString(total, currency));
     const comparison = summary ? getInsightsAverageComparison(summary) : undefined;
     // The average covers the 12 months before the period, which never hold enough complete years to compare
     const averagePeriodGroupBy = periodGroupBy === CONST.SEARCH.GROUP_BY.YEAR ? undefined : periodGroupBy;
     const shouldShowAverage = !!averagePeriodGroupBy && !!comparison && comparison.type !== INSIGHTS_AVERAGE_COMPARISON.NOT_ENOUGH_HISTORY;
 
     const periodTitle = getPeriodTitle(periodGroupBy, period, dateFnsLocale);
-    const expenseCount = summary ? translate('iou.expenseCount', {count: summary.count, formattedCount: formatNumber(preferredLocale, summary.count)}) : '';
+
+    const getExpenseCount = (count: number) => {
+        const formattedCount = formatNumber(preferredLocale, count);
+        return isCompliance ? translate('insightsPage.summary.flaggedExpenseCount', {count, formattedCount}) : translate('iou.expenseCount', {count, formattedCount});
+    };
+
+    const getLineUnderTotal = (totalSummary: InsightsDetailsSummary) => {
+        if (!isCompliance) {
+            const share = formatPercentOfTotal(totalSummary.shareOfTotal ?? 0, totalSummary.total, preferredLocale);
+            return shouldShowPeriod ? translate(SHARE_OF_PERIOD_KEYS[periodGroupBy], share) : getExpenseCount(totalSummary.count);
+        }
+        const violationRate =
+            totalSummary.shareOfTotal === undefined
+                ? undefined
+                : translate('insightsPage.summary.violationRate', formatPercentOfTotal(totalSummary.shareOfTotal, totalSummary.total, preferredLocale));
+        if (shouldShowPeriod) {
+            return violationRate;
+        }
+        return violationRate ? `${getExpenseCount(totalSummary.count)} ${CONST.DOT_SEPARATOR} ${violationRate}` : getExpenseCount(totalSummary.count);
+    };
+
+    const getAverageText = (average: number) => {
+        if (!isCompliance) {
+            return convertToDisplayString(average, currency);
+        }
+        // An average can be a fractional number of violations
+        return translate('insightsPage.headline.violationCount', {count: average, formattedCount: formatNumber(preferredLocale, average, {maximumFractionDigits: 1})});
+    };
+
+    const lineUnderTotal = summary ? getLineUnderTotal(summary) : undefined;
 
     return (
         <View style={[styles.highlightBG, styles.borderRadiusComponentLarge, styles.overflowHidden]}>
@@ -149,7 +177,7 @@ function InsightsSummary({query, graphKey, currency, summary, state}: InsightsSu
                 <View style={[styles.p4, styles.gap5]}>
                     {shouldShowPeriod && (
                         <Text variant="labelStrong">
-                            {`${isPeriodInProgress ? translate('search.periodSoFar', {period: periodTitle}) : periodTitle} ${CONST.DOT_SEPARATOR} ${expenseCount}`}
+                            {`${isPeriodInProgress ? translate('search.periodSoFar', {period: periodTitle}) : periodTitle} ${CONST.DOT_SEPARATOR} ${getExpenseCount(summary.count)}`}
                         </Text>
                     )}
                     <View style={styles.gap1}>
@@ -159,13 +187,15 @@ function InsightsSummary({query, graphKey, currency, summary, state}: InsightsSu
                         >
                             {translate(isCompliance ? 'common.violations' : 'common.spend')}
                         </Text>
-                        <Text variant="h1">{formatTotal(summary.total)}</Text>
-                        <Text
-                            variant="label"
-                            style={styles.textSupporting}
-                        >
-                            {shouldShowPeriod ? translate(SHARE_OF_PERIOD_KEYS[periodGroupBy], formatPercentOfTotal(summary.shareOfTotal, summary.total, preferredLocale)) : expenseCount}
-                        </Text>
+                        <Text variant="h1">{isCompliance ? formatNumber(preferredLocale, summary.total) : convertToDisplayString(summary.total, currency)}</Text>
+                        {!!lineUnderTotal && (
+                            <Text
+                                variant="label"
+                                style={styles.textSupporting}
+                            >
+                                {lineUnderTotal}
+                            </Text>
+                        )}
                     </View>
                     {shouldShowAverage && (
                         <View style={styles.gap1}>
@@ -175,7 +205,7 @@ function InsightsSummary({query, graphKey, currency, summary, state}: InsightsSu
                             >
                                 {translate(AVERAGE_PERIOD_KEYS[averagePeriodGroupBy])}
                             </Text>
-                            <Text>{formatTotal(summary.average ?? 0)}</Text>
+                            <Text>{getAverageText(summary.average ?? 0)}</Text>
                             <SummaryAverageComparison comparison={comparison} />
                         </View>
                     )}

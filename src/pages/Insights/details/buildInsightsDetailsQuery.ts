@@ -26,6 +26,9 @@ type InsightsDetailsQuery = {
     /** Hash of the snapshot the backend fills with the Top expenses */
     topExpensesSnapshotHash: number;
 
+    /** Whether the request asks for the Top expenses, which are otherwise fetched with Search */
+    isTopExpensesRequested: boolean;
+
     /** The period the panel summarizes, trimmed to the Date range */
     period: ChartPeriod;
 
@@ -141,6 +144,7 @@ function buildInsightsDetailsQuery({
         }),
         hash,
         topExpensesSnapshotHash,
+        isTopExpensesRequested: sections.includes(CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES),
         period,
         periodGroupBy: summarizedPeriodGroupBy,
         isPeriodItem: !itemGroupBy,

@@ -7,7 +7,7 @@ import {usePersonalDetail} from '@hooks/usePersonalDetails';
 
 import type {InsightsDetailsParamList} from '@libs/Navigation/types';
 
-import type {InsightsChartSpec} from '@pages/Insights/dashboardSpecs';
+import type {InsightsChartSpec, InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
 import INSIGHTS_DASHBOARD_SPECS, {getChartSpec} from '@pages/Insights/dashboardSpecs';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
 import {getQueryGroupBy} from '@pages/Insights/insightsGroupByUtils';
@@ -32,6 +32,9 @@ type InsightsDetailsItemData = {
     filters: InsightsFilters;
     item: InsightsDetailsItem | undefined;
     itemColor: string;
+
+    /** Whether a Compliance graph counts violations at submission or approval */
+    violationStage: InsightsViolationStage | undefined;
 };
 
 function useInsightsDetailsItem(params: InsightsDetailsParamList[typeof SCREENS.INSIGHTS_DETAILS]): InsightsDetailsItemData {
@@ -43,11 +46,12 @@ function useInsightsDetailsItem(params: InsightsDetailsParamList[typeof SCREENS.
     const {filters} = useInsightsFilters(dashboardID ?? CONST.INSIGHTS.DASHBOARD.SPEND);
     const pickedViolationStage = Object.values(CONST.INSIGHTS.VIOLATION_STAGE).find((value) => value === stage);
     const chartSpec = dashboardID ? getChartSpec(dashboardID, graphKey, pickedViolationStage) : undefined;
+    const violationStage = chartSpec?.violationStage ?? (chartSpec?.hasViolationStageControl ? (pickedViolationStage ?? CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED) : undefined);
     const chartTitle = chartSpec?.hasViolationStageControl
         ? translate(
               'insightsPage.violationStage.chartTitle',
               translate(chartSpec.titleKey),
-              translate(`insightsPage.violationStage.${pickedViolationStage ?? CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED}`),
+              translate(`insightsPage.violationStage.${violationStage ?? CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED}`),
           )
         : chartSpec && translate(chartSpec.titleKey);
 
@@ -82,7 +86,7 @@ function useInsightsDetailsItem(params: InsightsDetailsParamList[typeof SCREENS.
           })
         : undefined;
 
-    return {dashboardID, chartSpec, chartTitle, filters, item, itemColor};
+    return {dashboardID, chartSpec, chartTitle, filters, item, itemColor, violationStage};
 }
 
 export default useInsightsDetailsItem;

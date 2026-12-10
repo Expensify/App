@@ -21,7 +21,7 @@ type BiggestChangesRequest = {
 };
 
 /**
- * Fetches the Details panel's sections and returns functions to fetch them, or only Biggest changes, again. Without a Details request, only the Top expenses are fetched, using Search.
+ * Fetches the Details panel's sections and returns functions to fetch them, or only Biggest changes, again. Top expenses the Details request doesn't ask for are fetched with Search.
  * With `shouldRequestOnEveryReturn`, they're also fetched every time the user returns to the panel.
  * When only the Biggest changes grouping changes, only that section is fetched again.
  */
@@ -40,10 +40,9 @@ function useRequestInsightsDetails(
             return;
         }
         if (query) {
-            getInsightsDetails(query.hash, query.jsonQuery, query.topExpensesSnapshotHash);
-            return;
+            getInsightsDetails(query.hash, query.jsonQuery, query.isTopExpensesRequested ? query.topExpensesSnapshotHash : undefined);
         }
-        if (topExpensesQueryJSON) {
+        if (!query?.isTopExpensesRequested && topExpensesQueryJSON) {
             search({queryJSON: topExpensesQueryJSON, searchKey: undefined, offset: 0, isLoading: false});
         }
     };
