@@ -5,6 +5,7 @@
  */
 import AmountFormField from '@components/AmountFormField';
 import FormHelpMessage from '@components/FormHelpMessage';
+import Text from '@components/Text';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import type {DuplicateTransactionsAndViolations} from '@hooks/useDuplicateTransactionsAndViolations';
@@ -29,6 +30,7 @@ import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import useCenterFocusedField from './useCenterFocusedField';
+import useFlipLabelFit from './useFlipLabelFit';
 import useSavedAmountInput from './useSavedAmountInput';
 
 type AmountInputFieldProps = {
@@ -100,6 +102,7 @@ function AmountInputField({
     const {updateAmount} = useUpdateTransactionAmount({transaction, updateParams, duplicates, policy, policyCategories});
     const currencyButtonRef = useRef<ComponentRef<typeof View>>(null);
     const {fieldRef, centerField} = useCenterFocusedField();
+    const {doesFlipLabelFit, measureField, measureLabel, measureButtons} = useFlipLabelFit();
 
     const [isCurrencyPickerVisible, setIsCurrencyPickerVisible] = useState(false);
     // A currency is saved along with the amount, and a placeholder has none to save it with, so a currency picked for
@@ -149,7 +152,20 @@ function AmountInputField({
             <View
                 ref={fieldRef}
                 style={[styles.mh4, styles.mv2]}
+                onLayout={measureField}
             >
+                {/* Never shown: a copy of the label that is free to take its full width, which the floating one can't report. */}
+                <Text
+                    style={[styles.pAbsolute, styles.opacity0, styles.pointerEventsNone, styles.textInputLabel, styles.fontSizeLabel]}
+                    numberOfLines={1}
+                    allowFontScaling={false}
+                    accessible={false}
+                    accessibilityElementsHidden
+                    importantForAccessibility="no"
+                    onLayout={measureLabel}
+                >
+                    {label}
+                </Text>
                 <AmountFormField
                     key={inputKey}
                     value={inputValue}
@@ -170,19 +186,26 @@ function AmountInputField({
                         onSubmitEditing={blurInput}
                         sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.AMOUNT_FIELD}
                     >
-                        {/* Icon only, so the field's label keeps clear of the controls in languages with longer words. */}
-                        <AmountFormField.SignFlipButton
-                            shouldUseBorderlessStyle
-                            shouldShowLabel={false}
-                        />
-                        {isCurrencyEditable && (
-                            <AmountFormField.CurrencyPickerButton
-                                ref={currencyButtonRef}
-                                currency={shownCurrency}
-                                onPress={() => setIsCurrencyPickerVisible(true)}
+                        <View
+                            style={[styles.flexRow, styles.gap2, styles.alignItemsCenter]}
+                            onLayout={measureButtons}
+                        >
+                            {/* The text is dropped when the field's label would run under the buttons, as it does in languages
+                                with longer words. The button stays out of sight until that is known, so they never overlap. */}
+                            <AmountFormField.SignFlipButton
                                 shouldUseBorderlessStyle
+                                shouldShowLabel={doesFlipLabelFit !== false}
+                                style={doesFlipLabelFit === undefined ? styles.opacity0 : undefined}
                             />
-                        )}
+                            {isCurrencyEditable && (
+                                <AmountFormField.CurrencyPickerButton
+                                    ref={currencyButtonRef}
+                                    currency={shownCurrency}
+                                    onPress={() => setIsCurrencyPickerVisible(true)}
+                                    shouldUseBorderlessStyle
+                                />
+                            )}
+                        </View>
                     </AmountFormField.Input>
                 </AmountFormField>
                 {!!hintText && (
