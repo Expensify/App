@@ -48,8 +48,28 @@ function setSpreadsheetData(
     // Only transaction imports need unnamed data columns beyond the first row. Other imports keep blank first-row columns for clearing existing values, without adding cards for stray notes.
     const numColumns = shouldExpandToFitData ? Math.max(firstRow.length, dataWidth) : firstRow.length;
 
-    // Transpose data from row-major to column-major format
-    const transposedData: string[][] = Array.from({length: numColumns}, (_, colIndex) => data.map((row) => String(row.at(colIndex) ?? '')));
+    const populatedColumnIndexes = new Set<number>();
+    if (shouldExpandToFitData) {
+        for (const row of data) {
+            for (const [colIndex, cell] of row.entries()) {
+                if (String(cell ?? '').trim() === '') {
+                    continue;
+                }
+                populatedColumnIndexes.add(colIndex);
+            }
+            if (populatedColumnIndexes.size === numColumns) {
+                break;
+            }
+        }
+    }
+
+    // Keep gap indexes without allocating cells for them. The first column retains the row count used by import consumers.
+    const transposedData: string[][] = Array.from({length: numColumns}, (_, colIndex) => {
+        if (shouldExpandToFitData && colIndex !== 0 && !populatedColumnIndexes.has(colIndex)) {
+            return [];
+        }
+        return data.map((row) => String(row.at(colIndex) ?? ''));
+    });
 
     const columnNames: Record<number, string> = {};
     for (let colIndex = 0; colIndex < numColumns; colIndex++) {
