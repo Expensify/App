@@ -13510,7 +13510,7 @@ Ecco una *ricevuta di prova* per mostrarti come funziona:`,
         conciergeWillSend: 'Concierge ti invierà il file a breve.',
         currentView: 'Vista corrente',
         currentViewGroupsOnly: 'Vista corrente (solo gruppi)',
-        expensifyCardSettlements: 'Expensify Card settlements',
+        expensifyCardSettlements: 'Rendicontazioni Carta Expensify',
     },
     exportDownload: {
         preparingTitle: 'Preparing download...',

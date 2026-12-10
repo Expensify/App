@@ -13577,7 +13577,7 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
         conciergeWillSend: 'Concierge wkrótce wyśle Ci plik.',
         currentView: 'Bieżący widok',
         currentViewGroupsOnly: 'Bieżący widok (tylko grupy)',
-        expensifyCardSettlements: 'Expensify Card settlements',
+        expensifyCardSettlements: 'Rozliczenia Karty Expensify',
     },
     exportDownload: {
         preparingTitle: 'Preparing download...',

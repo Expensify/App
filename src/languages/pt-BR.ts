@@ -13480,7 +13480,7 @@ Aqui está um *comprovante de teste* para mostrar como funciona:`,
         conciergeWillSend: 'O Concierge enviará o arquivo para você em breve.',
         currentView: 'Visualização atual',
         currentViewGroupsOnly: 'Visualização atual (somente grupos)',
-        expensifyCardSettlements: 'Expensify Card settlements',
+        expensifyCardSettlements: 'Liquidações do Cartão Expensify',
     },
     exportDownload: {
         preparingTitle: 'Preparing download...',

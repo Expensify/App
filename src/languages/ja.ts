@@ -13303,7 +13303,7 @@ ${reportName}`,
         conciergeWillSend: 'Conciergeがまもなくファイルを送信します。',
         currentView: '現在のビュー',
         currentViewGroupsOnly: '現在のビュー（グループのみ）',
-        expensifyCardSettlements: 'Expensify Card settlements',
+        expensifyCardSettlements: 'Expensify カードの決済',
     },
     exportDownload: {
         preparingTitle: 'Preparing download...',
