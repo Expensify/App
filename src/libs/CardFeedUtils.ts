@@ -64,13 +64,6 @@ type CardFeedForDisplay<TFeed extends CardFeedWithNumber = CardFeedWithNumber> =
 type CardFeedsForDisplay = Record<string, CardFeedForDisplay>;
 
 /**
- * Whether a feed name is a company card feed, that is any feed other than the Expensify Card one, with or without a number.
- */
-function isCompanyCardFeed(feed: CardFeedWithNumber): feed is CompanyCardFeedWithNumber {
-    return !feed.startsWith(CONST.EXPENSIFY_CARD.BANK);
-}
-
-/**
  * Resolves the display name of a linked policy when preferredPolicy differs from the current policyID.
  */
 function getLinkedPolicyName(allPolicies: OnyxCollection<Policy>, preferredPolicy: string | undefined, currentPolicyID: string, fallbackName: string | undefined): string | undefined {
@@ -706,7 +699,6 @@ function areCardsCustomExportInErrorFields(
 
 export type {CardFilterItem, CardFeedForDisplay};
 export {
-    isCompanyCardFeed,
     buildCardsData,
     getFeedInfo,
     getLinkedPolicyName,

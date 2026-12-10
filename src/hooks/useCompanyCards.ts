@@ -5,7 +5,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {CardList} from '@src/types/onyx';
 import type Card from '@src/types/onyx/Card';
 import type {AssignableCardsList} from '@src/types/onyx/Card';
-import type {CardFeedsStatusByDomainID, CombinedCardFeeds, CompanyCardFeedWithDomainID, CompanyCardFeedWithNumber} from '@src/types/onyx/CardFeeds';
+import type {CardFeedsStatusByDomainID, CombinedCardFeeds, CompanyCardFeedWithDomainID, CompanyCardFeedWithNumber, CompanyFeeds} from '@src/types/onyx/CardFeeds';
 
 import type {CombinedCardFeed} from './useCardFeeds';
 
@@ -40,7 +40,7 @@ type UseCompanyCardsResult = Partial<{
     companyCardEntries: CompanyCardEntry[];
     workspaceCardFeedsStatus: CardFeedsStatusByDomainID;
     allCardFeeds: CombinedCardFeeds;
-    companyCardFeeds: CombinedCardFeeds;
+    companyCardFeeds: CompanyFeeds;
     selectedFeed: CombinedCardFeed;
 }> & {
     isNoFeed: boolean;

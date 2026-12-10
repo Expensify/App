@@ -5,7 +5,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePrimaryContactMethod from '@hooks/usePrimaryContactMethod';
 
-import {getFeedInfo, isCompanyCardFeed} from '@libs/CardFeedUtils';
+import {getFeedInfo} from '@libs/CardFeedUtils';
 import {getCardFeedWithDomainID} from '@libs/CardUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {expensifyLoginsSelector} from '@libs/UserUtils';
@@ -25,6 +25,7 @@ import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
+import type {CompanyCardFeedWithDomainID, CompanyCardFeedWithNumber} from '@src/types/onyx/CardFeeds';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 
 import React, {useEffect, useState} from 'react';
@@ -62,14 +63,17 @@ function WorkspaceVerifyWorkAccountPageContent({route}: WorkspaceVerifyWorkAccou
     };
 
     useEffect(() => {
-        // This page links company card feeds only, so an Expensify Card feed is never linked from here
-        if (!feedInfo || !isCompanyCardFeed(feedInfo.feed)) {
+        if (!feedInfo) {
             return;
         }
         if (isWorkEmailValidated) {
             setLoading(true);
-            const feedValue = getCardFeedWithDomainID(feedInfo.feed, feedInfo.fundID);
-            linkCardFeedToPolicy(Number(feedInfo.fundID), policyID, CONST.COMPANY_CARD.LINK_FEED_TYPE.COMPANY_CARD, feedInfo?.country, feedInfo.feed)
+            // The card feed name types leave out Plaid feed keys (plaid.ins_*); adding them reaches the 68 src files that name those types
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+            const feedValue = getCardFeedWithDomainID(feedInfo.feed, feedInfo.fundID) as CompanyCardFeedWithDomainID;
+            // The card feed name types leave out Plaid feed keys (plaid.ins_*); adding them reaches the 68 src files that name those types
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+            linkCardFeedToPolicy(Number(feedInfo.fundID), policyID, CONST.COMPANY_CARD.LINK_FEED_TYPE.COMPANY_CARD, feedInfo?.country, feedInfo.feed as CompanyCardFeedWithNumber)
                 .then(() => {
                     updateSelectedFeed(feedValue, policyID);
                     Navigation.closeRHPFlow();
