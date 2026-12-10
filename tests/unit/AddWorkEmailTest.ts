@@ -145,6 +145,7 @@ describe('AddWorkEmail', () => {
         {jsonCode: 501, message: 'Merge blocked', expectedKey: 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle'},
         {jsonCode: 501, message: CONST.MERGE_ACCOUNT_2FA_ERROR, expectedKey: 'onboarding.workEmail2FAError'},
         {jsonCode: 501, message: CONST.MERGE_ACCOUNT_SINGLE_SIGN_ON_ERROR, expectedKey: 'onboarding.singleSignOnError'},
+        {jsonCode: CONST.JSON_CODE.SUCCESS, message: 'Merge blocked', expectedKey: 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle'},
     ])('handles merge rejection $jsonCode: $message', async ({jsonCode, message, expectedKey}) => {
         // Given either a direct rejection or a merge blocked through backend Onyx updates
         const xhrSpy = jest.spyOn(HttpUtils, 'xhr').mockResolvedValue({

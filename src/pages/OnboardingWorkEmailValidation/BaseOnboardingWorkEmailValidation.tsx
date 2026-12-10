@@ -143,12 +143,19 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
     }, []);
 
     useEffect(() => {
-        if (!isConciergeTaskFlow || !isCurrentPrimaryValidated || isSubmittingAccountMerge || hasHandledAccountMerge.current || mergedAccountResult) {
+        if (
+            !isConciergeTaskFlow ||
+            !isCurrentPrimaryValidated ||
+            onboardingValues?.isMergingAccountBlocked ||
+            isSubmittingAccountMerge ||
+            hasHandledAccountMerge.current ||
+            mergedAccountResult
+        ) {
             return;
         }
 
         Navigation.navigate(ROUTES.ONBOARDING_WORKSPACES.getRoute(undefined, true, true), {forceReplace: true});
-    }, [isConciergeTaskFlow, isCurrentPrimaryValidated, isSubmittingAccountMerge, mergedAccountResult]);
+    }, [isConciergeTaskFlow, isCurrentPrimaryValidated, onboardingValues?.isMergingAccountBlocked, isSubmittingAccountMerge, mergedAccountResult]);
 
     const continueOnboarding = (values: Partial<Onboarding> | undefined = onboardingValues) => {
         // Once we verify that shouldValidate is false, we need to force replace the screen
@@ -181,7 +188,13 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
     useEffect(() => {
         // Server updates can publish the completion marker before destination initialization finishes.
         // Submitted merges wait for subscribed destination data; this effect still handles skipping the step.
-        if (onboardingValues?.isMergeAccountStepCompleted === undefined || isSubmittingAccountMerge || hasHandledAccountMerge.current || mergedAccountResult) {
+        if (
+            onboardingValues?.isMergeAccountStepCompleted === undefined ||
+            onboardingValues?.isMergingAccountBlocked ||
+            isSubmittingAccountMerge ||
+            hasHandledAccountMerge.current ||
+            mergedAccountResult
+        ) {
             return;
         }
         setOnboardingErrorMessage(null);
@@ -192,6 +205,7 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
         continueOnboardingFromEffect();
     }, [
         onboardingValues?.isMergeAccountStepCompleted,
+        onboardingValues?.isMergingAccountBlocked,
         onboardingValues?.shouldRedirectToClassicAfterMerge,
         onboardingValues?.isMergeAccountStepSkipped,
         isVsb,
