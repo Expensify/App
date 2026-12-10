@@ -20834,7 +20834,7 @@ describe('ReportUtils', () => {
 
     describe('getReportStatusColorStyle', () => {
         const closedBadge = {backgroundColor: '#c1', textColor: '#c2'};
-        const theme = {reportStatusBadge: {closed: closedBadge}} as ThemeColors;
+        const theme = createMock<ThemeColors>({reportStatusBadge: {closed: closedBadge}});
 
         it('should use the closed badge for Submitted and Closed and for Approved and Closed', () => {
             // Given the two closed states that both show the Done label
