@@ -766,6 +766,7 @@ const CONST = {
         ZOHO_BOOKS: 'Zoho Books',
         BUSINESS_CENTRAL: 'Dynamics 365 Business Central',
         ODOO: 'Odoo',
+        COUNT: 'COUNT',
     },
 
     REVERSED_TRANSACTION_ATTRIBUTE: 'is-reversed-transaction',
@@ -1674,7 +1675,6 @@ const CONST = {
         MERGE_ATS: 'mergeATSConnections',
         NL_FILTERS: 'nlFilters',
         SUPPORT_TICKET: 'supportTicket',
-        RESIZABLE_TABLE_COLUMNS: 'resizableTableColumns',
         PINNABLE_TABLE_COLUMNS: 'pinnableTableColumns',
         TRAVEL_APPROVAL: 'travelApproval',
         FLAT_NAV: 'flatNav',
@@ -1686,6 +1686,7 @@ const CONST = {
         MILEAGE_UI: 'mileageUI',
         MERGE_DOMAIN_ACCOUNTS: 'mergeDomainAccounts',
         RECEIPT_SYNC: 'receiptSync',
+        SMS_CARD_ALERTS: 'smsCardAlerts',
     },
     OAUTH_CONNECTIONS: {
         PROVIDER: {
@@ -3355,6 +3356,10 @@ const CONST = {
         ATTRIBUTE_ENHANCE_OUTCOME: 'enhance_outcome',
         ATTRIBUTE_DETECT_DURATION_MS: 'detect_duration_ms',
         ATTRIBUTE_WARP_DURATION_MS: 'warp_duration_ms',
+        ATTRIBUTE_LIGHTING_DURATION_MS: 'lighting_duration_ms',
+        ATTRIBUTE_LIGHTING_OUTCOME: 'lighting_outcome',
+        ATTRIBUTE_TONES_DURATION_MS: 'tones_duration_ms',
+        ATTRIBUTE_TONES_OUTCOME: 'tones_outcome',
         ATTRIBUTE_CAPTURED_RECEIPT_PREVIEW_MS: 'captured_receipt_preview_ms',
         ATTRIBUTE_PHOTO_WIDTH: 'photo_width',
         ATTRIBUTE_PHOTO_HEIGHT: 'photo_height',
@@ -3385,6 +3390,12 @@ const CONST = {
         ENHANCE_OUTCOME: {
             CROPPED: 'cropped',
             NO_DOCUMENT: 'no_document',
+            SKIPPED: 'skipped',
+            FAILED: 'failed',
+            TIMED_OUT: 'timed_out',
+        },
+        ENHANCE_STEP_OUTCOME: {
+            APPLIED: 'applied',
             SKIPPED: 'skipped',
             FAILED: 'failed',
             TIMED_OUT: 'timed_out',
@@ -4975,11 +4986,38 @@ const CONST = {
         ENABLE_NEW_CATEGORIES: 'enableNewCategories',
         SYNC_TAX_RATES: 'syncTaxRates',
         FIELD_MAPPING_PREFIX: 'fieldMapping_',
+        EXPORTER: 'exporter',
+        EXPORT_DATE: 'exportDate',
+        REIMBURSABLE: 'reimbursable',
+        NON_REIMBURSABLE: 'nonReimbursable',
+        CREDIT_CARD_ACCOUNT_ID: 'creditCardAccountID',
+        DEFAULT_VENDOR_ID: 'defaultVendorID',
     },
 
     ODOO_MAPPING_VALUE: {
         NONE: 'NONE',
         TAG: 'TAG',
+    },
+
+    ODOO_EXPORT_REIMBURSABLE: {
+        VENDOR_BILL: 'VENDOR_BILL',
+    },
+
+    ODOO_EXPORT_NON_REIMBURSABLE: {
+        JOURNAL_ENTRY: 'JOURNAL_ENTRY',
+    },
+
+    ODOO_EXPORT_DATE: {
+        LAST_EXPENSE: 'LAST_EXPENSE',
+        REPORT_EXPORTED: 'REPORT_EXPORTED',
+        REPORT_SUBMITTED: 'REPORT_SUBMITTED',
+    },
+
+    /** Odoo's own account type values, as the sync stores them on each account */
+    ODOO_ACCOUNT_TYPE: {
+        BANK_AND_CASH: 'asset_cash',
+        CREDIT_CARD: 'liability_credit_card',
+        CURRENT_LIABILITIES: 'liability_current',
     },
 
     COUNT_CONFIG: {
@@ -5709,7 +5747,6 @@ const CONST = {
             COMPLETE: 'complete',
             FAILED: 'failed',
         },
-        AUTO_REIMBURSEMENT_MAX_LIMIT_CENTS: 2000000,
 
         // Auto-reimbursement and auto-approval defaults are 0, but when enabled will use the suggested limit
         AUTO_REIMBURSEMENT_LIMIT_DEFAULT_CENTS: 0,
@@ -5947,6 +5984,7 @@ const CONST = {
             AUTOREPORTING: 'autoReporting',
             AUTOREPORTING_FREQUENCY: 'autoReportingFrequency',
             AUTOREPORTING_OFFSET: 'autoReportingOffset',
+            AUTOREPORTING_OFFSET_SECOND_SEMI_MONTHLY: 'autoReportingOffsetSecondSemiMonthly',
             GLOBAL_REIMBURSEMENT_FX_PREFER_COMPANY: 'globalReimbursementFXPreferCompany',
             IS_COLLECT_DEPOSIT_ACCOUNTS_ENABLED: 'isCollectDepositAccountsEnabled',
             REIMBURSEMENT_COUNTRIES: 'reimbursementCountries',
@@ -6155,6 +6193,7 @@ const CONST = {
                 businessCentral: 'https://help.expensify.com/new-expensify/hubs/connections/',
                 digits: 'https://help.expensify.com/new-expensify/hubs/connections/',
                 odoo: 'https://help.expensify.com/new-expensify/hubs/connections/',
+                count: 'https://help.expensify.com/new-expensify/hubs/connections/',
             },
             SYNC_STAGE_NAME: {
                 STARTING_IMPORT_QBO: 'startingImportQBO',
@@ -6338,6 +6377,7 @@ const CONST = {
         Certinia: 'https://help.expensify.com/articles/expensify-classic/connections/certinia/Connect-To-Certinia',
         MERGE_EXPENSES: 'https://help.expensify.com/articles/new-expensify/reports-and-expenses/Merging-expenses',
         WORKSPACE_ROLES_AND_PERMISSIONS: 'https://help.expensify.com/articles/new-expensify/workspaces/Understand-Workspace-Roles-and-Permissions',
+        ALERT_CONTACT_METHOD: 'https://help.expensify.com/articles/new-expensify/settings/Choose-Where-Alerts-Are-Sent',
     },
 
     CUSTOM_UNITS: {
@@ -7332,6 +7372,8 @@ const CONST = {
     // Number of approval workflow cards rendered before the "Load more" affordance on Workspace → Workflows.
     WORKFLOW_APPROVALS_INITIAL_BATCH: 5,
     LOGIN_CHARACTER_LIMIT: 254,
+    // Lives in our own CONST until the reason is added to expensify-common's VALIDATE_CODE_REASONS
+    CHANGE_ALERT_LOGIN_VALIDATE_CODE_REASON: 'change_alert_login',
     CATEGORY_NAME_LIMIT: 256,
     WORKSPACE_REPORT_FIELD_POLICY_MAX_LENGTH: 256,
     REPORT_NAME_LIMIT: 100,
@@ -8678,6 +8720,9 @@ const CONST = {
         WIDTH: 130,
     },
 
+    /** The least height a scrolling prompt keeps in a Confirmation Modal on a window too short for the title and the buttons */
+    CONFIRM_CONTENT_MIN_PROMPT_HEIGHT: 120,
+
     // We need to store this server side error in order to not show the blocking screen when the error is for invalid code
     MERGE_ACCOUNT_INVALID_CODE_ERROR: '401 Not authorized - Invalid validateCode',
     MERGE_ACCOUNT_2FA_ERROR: 'is a login for an Expensify account with Two-Factor Authentication (2FA) enabled',
@@ -8759,6 +8804,8 @@ const CONST = {
         UPDATE_REQUIRED_RELOADED_VERSION: 'UPDATE_REQUIRED_RELOADED_VERSION',
         LAST_REFRESH_TIMESTAMP: 'LAST_REFRESH_TIMESTAMP',
         CLASSIC_SIGN_IN_OPENED_AT: 'CLASSIC_SIGN_IN_OPENED_AT',
+        HOME_TODO_REVIEW: 'HOME_TODO_REVIEW',
+        HOME_REVIEW_FLAGGED_TRANSACTION_IDS: 'HOME_REVIEW_FLAGGED_TRANSACTION_IDS',
         LAST_VISITED_PATH: {
             WORKSPACES_TAB: 'LAST_VISITED_PATH_WORKSPACES_TAB',
             SETTINGS_TAB: 'LAST_VISITED_PATH_SETTINGS_TAB',
@@ -9678,8 +9725,6 @@ const CONST = {
             EXPENSE: 'expense',
             REPORT: 'report',
         },
-        // Auth supports COUNT exports even though App does not list the connection.
-        COUNT_EXPORT_LABEL: 'COUNT',
         SYNTAX_FILTER_KEYS: {
             TYPE: 'type',
             STATUS: 'status',
@@ -10005,6 +10050,7 @@ const CONST = {
             SPEND_OVER_TIME: 'spendOverTime',
             VIOLATIONS_BY_SUBMITTER: 'violationsBySubmitter',
             TRIPS: 'trips',
+            INVOICES: 'invoices',
         },
         SAVED_SEARCH_PREFIX: 'savedSearch_',
         GROUP_PREFIX: 'group_',
@@ -10803,6 +10849,12 @@ const CONST = {
         },
     },
 
+    ABA_DEPOSIT_ACCOUNT: {
+        SUB_PAGE_NAMES: {
+            SUCCESS: 'success',
+        },
+    },
+
     COLLECT_DEPOSIT_ACCOUNT: {
         PAGE_NAME: {
             COUNTRY: 'country',
@@ -11325,7 +11377,8 @@ const CONST = {
             TOP_EXPENSES: 'topExpenses',
         },
         BIGGEST_CHANGES_LIMIT: 5,
-        BIGGEST_CHANGE_MAX_SHOWN_PERCENT: 1000,
+        /** Changes from an average this large or larger are too big to read as a percentage, matching the AI insight cards */
+        MAX_SHOWN_CHANGE_PERCENT: 1000,
     },
 
     SECTION_LIST_ITEM_TYPE: {

@@ -49,6 +49,7 @@ Before committing, stage everything with `git add -A`. Then start a general-purp
 - [PERF-22](rules/perf-22-row-single-member-subscriptions.md) — List rows subscribe to single collection members
 - [PERF-23](rules/perf-23-map-set-lookups-in-loops.md) — Build a Map/Set for lookups inside loops
 - [PERF-24](rules/perf-24-settle-self-measured-position.md) — A node positioned from its own measured size must settle
+- [PERF-25](rules/perf-25-hot-path-account-size.md) — Work on hot paths can't grow with account size
 
 ### Consistency
 - [CONSISTENCY-1](rules/consistency-1-no-platform-checks.md) — No platform-specific checks in components
