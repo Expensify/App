@@ -7614,7 +7614,7 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
                         title: 'Sincronizar codificação com o Expensify Travel',
                         subtitle: 'Envie as categorias, tags e campos de relatório deste workspace para o Expensify Travel para que os viajantes os respondam no momento da reserva.',
                     },
-                    autoEnableNewMembers: {title: 'Ativar automaticamente viagens para novos membros', subtitle: 'Quem entrar neste workspace poderá reservar viagens imediatamente.'},
+                    autoEnableNewMembers: {title: 'Ativar automaticamente viagens para novos membros', subtitle: 'Qualquer pessoa que entrar neste workspace pode reservar viagens na hora.'},
                 },
                 members: {
                     offDescription: 'Não é possível reservar viagem',
@@ -11460,7 +11460,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         changedApprovalLimit: ({member, limit, previousLimit}: {member: string; limit: string; previousLimit: string}) =>
             `alterou o fluxo de aprovação de ${member} para encaminhar relatórios acima de ${limit} (antes ${previousLimit})`,
         updatedTravelAutoEnableNewMembers: ({enabled}: {enabled: boolean}) =>
-            enabled ? 'ativou a reserva de viagem para novos membros' : 'desativou a reserva de viagens para novos membros',
+            enabled ? 'ativou a reserva de viagem para novos membros' : 'desativou a reserva de viagem para novos membros',
         updatedMemberTravelAccess: ({displayName, canUseTravel}: {displayName: string; canUseTravel: boolean}) =>
             canUseTravel ? `ativou a reserva de viagens para ${displayName}` : `desativou a reserva de viagens para ${displayName}`,
         setUpTravelMemberAccess: ({memberNames}: {memberNames: string}) => `desativou a reserva de viagem para ${memberNames}`,
