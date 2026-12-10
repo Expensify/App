@@ -6,14 +6,19 @@ import {hashText} from '@libs/UserUtils';
 import CONST from '@src/CONST';
 import type {SearchAdvancedFiltersForm} from '@src/types/form';
 import FILTER_KEYS from '@src/types/form/SearchAdvancedFiltersForm';
-import type {InsightsDashboard, InsightsDashboardID, InsightsGraphKey} from '@src/types/onyx';
+import type {InsightsDashboard, InsightsDashboardID, InsightsExclusions, InsightsGraphKey} from '@src/types/onyx';
 
-import {addDays, format, parseISO} from 'date-fns';
+import type {Duration} from 'date-fns';
+
+import {addDays, format, min, parseISO, sub, subMonths} from 'date-fns';
 
 import type {InsightsChartSpec, InsightsDateFilterKey, InsightsViolationStages} from './dashboardSpecs';
 import type {InsightsFilters} from './insightsFilters';
+import type {InsightsTimeGroupBy} from './insightsGroupByUtils';
 
 import INSIGHTS_DASHBOARD_SPECS, {applyViolationStage, getViolationStage, VIOLATION_HAS_VALUES} from './dashboardSpecs';
+import {RECENT_HISTORY_PERIOD_COUNT} from './details/buildRecentHistoryRows';
+import getCalendarPeriod from './details/getCalendarPeriod';
 import getInsightsDateRange from './getInsightsDateRange';
 import getInsightsLastDay from './getInsightsLastDay';
 import {getQueryGroupBy} from './insightsGroupByUtils';
@@ -23,6 +28,9 @@ const COMPARE_AVERAGE_PERIOD_COUNT = 1;
 
 /** How many expenses the Details panel lists under Top expenses */
 const TOP_EXPENSES_LIMIT = 10;
+
+/** How many months Recent history's View all goes back from the summarized period's end, the most the average can cover. Rounded back to the start of the panel's period. */
+const RECENT_HISTORY_MONTHS_BACK = 12;
 
 /** Range of the numbers Search hashes its queries into, which the dashboard's hash shares */
 const INSIGHTS_HASH_RANGE = 2 ** 32;
@@ -105,9 +113,23 @@ function buildDashboardQuery(query: SearchQueryString, dashboard: InsightsDashbo
     return buildSearchQueryJSON(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE}:${INSIGHTS_DASHBOARD_SPECS[dashboard].queryType} ${query}`);
 }
 
+/** Stores the snapshot of a chart with exclusions under its own hash, since GetInsights leaves the excluded items out of it and ranks what's left */
+function withExclusionsHash(query: Readonly<SearchQueryJSON> | undefined, excludedItemKeys: string[]): Readonly<SearchQueryJSON> | undefined {
+    if (!query || excludedItemKeys.length === 0) {
+        return query;
+    }
+    return {...query, hash: hashText(JSON.stringify([query.hash, [...excludedItemKeys].sort()]), INSIGHTS_HASH_RANGE)};
+}
+
 /** Builds the query used to request and read a chart snapshot. */
-function buildChartSnapshotQueryJSON(dashboard: InsightsDashboardID, chart: InsightsChartSpec, filters: InsightsFilters, compare?: SearchCompareMode): Readonly<SearchQueryJSON> | undefined {
-    return withInsightsSnapshotHash(buildDashboardQuery(applyInsightsFilters(chart, filters, compare), dashboard), chart.graphKey);
+function buildChartSnapshotQueryJSON(
+    dashboard: InsightsDashboardID,
+    chart: InsightsChartSpec,
+    filters: InsightsFilters,
+    compare?: SearchCompareMode,
+    excludedItemKeys: string[] = [],
+): Readonly<SearchQueryJSON> | undefined {
+    return withInsightsSnapshotHash(withExclusionsHash(buildDashboardQuery(applyInsightsFilters(chart, filters, compare), dashboard), excludedItemKeys), chart.graphKey);
 }
 
 /** Builds the dashboard-wide query the whole page is narrowed by. Keeps the grouping the user picked, Running total included, so reopening the dashboard restores it. `getQueryGroupBy` resolves it to a real bucket for the backend request. */
@@ -152,16 +174,9 @@ function withInsightsSnapshotHash(query: Readonly<SearchQueryJSON> | undefined, 
     return query && graphKey === CONST.INSIGHTS.GRAPH.TOP_SPENDERS ? {...query, hash: -1 - query.hash} : query;
 }
 
-/** Uses the workspace scope returned by Auth, without falling back to all workspaces when scope is missing. */
-function scopeInsightsDrillDownQuery(
-    query: Readonly<SearchQueryJSON> | undefined,
-    graphKey: InsightsGraphKey,
-    eligiblePolicyIDs: string[] | undefined,
-): Readonly<SearchQueryJSON> | undefined {
-    if (!query || graphKey !== CONST.INSIGHTS.GRAPH.TOP_SPENDERS) {
-        return query;
-    }
-    if (!eligiblePolicyIDs?.length) {
+/** Restricts Search to the workspaces counted by the chart. */
+function scopeInsightsDrillDownQuery(query: Readonly<SearchQueryJSON> | undefined, eligiblePolicyIDs: string[] | undefined): Readonly<SearchQueryJSON> | undefined {
+    if (!query || !eligiblePolicyIDs?.length) {
         return undefined;
     }
     const policyFilterKey = CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID;
@@ -193,6 +208,40 @@ function buildFutureExpensesQueryString(filters: InsightsFilters, asOfDate: stri
     );
 }
 
+/** Returns how far back the given number of periods reaches, for subtracting from a date. */
+function getPeriodsDuration(periodGroupBy: InsightsTimeGroupBy, count: number): Duration {
+    switch (periodGroupBy) {
+        case CONST.SEARCH.GROUP_BY.DAY:
+            return {days: count};
+        case CONST.SEARCH.GROUP_BY.WEEK:
+            return {weeks: count};
+        case CONST.SEARCH.GROUP_BY.MONTH:
+            return {months: count};
+        case CONST.SEARCH.GROUP_BY.QUARTER:
+            return {months: count * 3};
+        default:
+            return {years: count};
+    }
+}
+
+/** Builds the Spend page query behind Recent history's View all: the item's expenses from the oldest period the average or the list covers through the summarized one, grouped by the panel's period. */
+function buildRecentHistoryQueryString(filters: InsightsFilters, periodGroupBy: InsightsTimeGroupBy, periodEnd: string, itemFilterQuery: string): SearchQueryString {
+    const end = parseISO(periodEnd);
+    const oldestDay = format(min([subMonths(end, RECENT_HISTORY_MONTHS_BACK), sub(end, getPeriodsDuration(periodGroupBy, RECENT_HISTORY_PERIOD_COUNT - 1))]), CONST.DATE.FNS_FORMAT_STRING);
+    const start = getCalendarPeriod(periodGroupBy, oldestDay)?.start ?? oldestDay;
+    const query = buildQueryStringFromFilterFormValues(
+        {
+            ...buildFilterFormValues(filters, false),
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+            [FILTER_KEYS.DATE_RANGE]: getRangeQueryValue(start, periodEnd),
+            groupBy: periodGroupBy,
+            view: CONST.SEARCH.VIEW.TABLE,
+        },
+        {sortOrder: CONST.SEARCH.SORT_ORDER.DESC},
+    );
+    return `${query} ${itemFilterQuery}`;
+}
+
 /** Builds the dashboard-wide query at the bucket the charts are drawn with, without a comparison. */
 function buildDashboardQueryJSON(dashboard: InsightsDashboardID, filters: InsightsFilters): Readonly<SearchQueryJSON> | undefined {
     return buildDashboardQuery(buildInsightsQueryString({...filters, groupBy: getQueryGroupBy(filters), compare: undefined}), dashboard);
@@ -222,13 +271,14 @@ function buildSnapshotHashEntry(
     {chart, queryJSON, previousPeriodQueryJSON, averageQueryJSON}: InsightsChartQuery,
     dashboard: InsightsDashboardID,
     filters: InsightsFilters,
+    excludedItemKeys: string[],
 ): InsightsGraphHashEntry | undefined {
     const snapshotHash = queryJSON?.hash;
     if (!snapshotHash) {
         return undefined;
     }
     const previousPeriodSnapshotHash = previousPeriodQueryJSON?.hash;
-    const averageSnapshotHash = (averageQueryJSON ?? buildChartSnapshotQueryJSON(dashboard, chart, filters, CONST.SEARCH.COMPARE.AVERAGE))?.hash;
+    const averageSnapshotHash = (averageQueryJSON ?? buildChartSnapshotQueryJSON(dashboard, chart, filters, CONST.SEARCH.COMPARE.AVERAGE, excludedItemKeys))?.hash;
     if (!previousPeriodSnapshotHash || !averageSnapshotHash) {
         return undefined;
     }
@@ -246,6 +296,9 @@ type InsightsQuery = {
     /** Hashes of the snapshots the graphs are stored under. */
     snapshotHashes: number[];
 
+    /** The dashboard's filters as a query string, which the backend saves and which tells which workspaces a response covers */
+    inputQuery: string;
+
     headlineChart: InsightsChartQuery;
     supportingCharts: InsightsChartQuery[];
 };
@@ -256,6 +309,7 @@ function buildInsightsJsonQuery(
     filters: InsightsFilters,
     supportingChartSpecs: InsightsChartSpec[],
     violationStages: InsightsViolationStages = {},
+    exclusions: InsightsExclusions = {},
 ): InsightsQuery | undefined {
     const dashboardFilters = {...filters, tagLevel: dashboard === CONST.INSIGHTS.DASHBOARD.SPEND ? (filters.tagLevel ?? CONST.INSIGHTS.DEFAULT_TAG_LEVEL) : undefined};
     // The backend saves inputQuery as the dashboard's filters, so it keeps the Group by the user picked, not the one fitted to the date range
@@ -268,12 +322,13 @@ function buildInsightsJsonQuery(
     const spec = INSIGHTS_DASHBOARD_SPECS[dashboard];
     const buildChartQuery = (declaredChart: InsightsChartSpec): InsightsChartQuery => {
         const chart = applyViolationStage(declaredChart, violationStages[declaredChart.graphKey]);
+        const excludedItemKeys = exclusions[chart.graphKey] ?? [];
         return {
             chart,
-            queryJSON: buildChartSnapshotQueryJSON(dashboard, chart, filters),
-            previousPeriodQueryJSON: buildChartSnapshotQueryJSON(dashboard, chart, filters, CONST.SEARCH.COMPARE.PREVIOUS_PERIOD),
+            queryJSON: buildChartSnapshotQueryJSON(dashboard, chart, filters, undefined, excludedItemKeys),
+            previousPeriodQueryJSON: buildChartSnapshotQueryJSON(dashboard, chart, filters, CONST.SEARCH.COMPARE.PREVIOUS_PERIOD, excludedItemKeys),
             ...(chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS && {
-                averageQueryJSON: buildChartSnapshotQueryJSON(dashboard, chart, filters, CONST.SEARCH.COMPARE.AVERAGE),
+                averageQueryJSON: buildChartSnapshotQueryJSON(dashboard, chart, filters, CONST.SEARCH.COMPARE.AVERAGE, excludedItemKeys),
             }),
         };
     };
@@ -287,10 +342,14 @@ function buildInsightsJsonQuery(
         }),
     );
     const hasViolationStages = Object.keys(requestedViolationStages).length > 0;
-    // The stages change the graphs and their averages, so each combination is stored under its own dashboard entry
-    const hash = hasViolationStages ? hashText(JSON.stringify([queryJSON.hash, requestedViolationStages]), INSIGHTS_HASH_RANGE) : queryJSON.hash;
+    const hasExclusions = Object.keys(exclusions).length > 0;
+    // The stages and the exclusions change the graphs, their averages and the AI cards, so each combination is stored under its own dashboard entry
+    let hash = queryJSON.hash;
+    if (hasViolationStages || hasExclusions) {
+        hash = hashText(JSON.stringify([queryJSON.hash, ...(hasViolationStages ? [requestedViolationStages] : []), ...(hasExclusions ? [exclusions] : [])]), INSIGHTS_HASH_RANGE);
+    }
     const graphEntries = [headlineChart, ...supportingCharts]
-        .map((chartQuery) => buildSnapshotHashEntry(chartQuery, dashboard, filters))
+        .map((chartQuery) => buildSnapshotHashEntry(chartQuery, dashboard, filters, exclusions[chartQuery.chart.graphKey] ?? []))
         .filter((entry): entry is InsightsGraphHashEntry => !!entry);
     const insightsHashes: InsightsDashboard['graphs'] = Object.fromEntries(graphEntries);
 
@@ -307,8 +366,10 @@ function buildInsightsJsonQuery(
             numberOfPeriods: COMPARE_AVERAGE_PERIOD_COUNT,
             ...(dashboard === CONST.INSIGHTS.DASHBOARD.SPEND && {includeExplanationContext: true}),
             ...(hasViolationStages && {violationStages: requestedViolationStages}),
+            ...(hasExclusions && {exclusions}),
         }),
         hash,
+        inputQuery,
         snapshotHashes: graphEntries.flatMap(([, hashes]) => Object.values(hashes).filter((snapshotHash): snapshotHash is number => snapshotHash !== undefined)),
         headlineChart,
         supportingCharts,
@@ -332,6 +393,7 @@ export {
     buildDetailsFiltersQueryJSON,
     buildFutureExpensesQueryString,
     buildInsightsQueryString,
+    buildRecentHistoryQueryString,
     buildTopExpensesQueryJSON,
     scopeInsightsDrillDownQuery,
     TOP_EXPENSES_LIMIT,

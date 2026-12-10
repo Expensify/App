@@ -603,12 +603,23 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 expectedDate: 'string',
                 expiresAt: 'string',
                 tax: 'number',
+                isFloatingRate: 'boolean',
+                notices: 'array',
             });
         case 'wiseQuoteRequest':
             return validateObject<ObjectElement<Report, 'wiseQuoteRequest'>>(value, {
                 full: 'boolean',
                 amount: 'number',
+                bankAccountID: 'number',
                 isFXCostPaidByCompany: 'boolean',
+                hasResponse: 'boolean',
+            });
+        case 'wiseQuoteError':
+            return validateObject<ObjectElement<Report, 'wiseQuoteError'>>(value, {
+                code: CONST.WISE.QUOTE_ERROR_CODE,
+                limit: 'number',
+                limitCurrency: 'string',
+                paymentCurrency: 'string',
             });
         case 'nextStep':
             return validateObject<ObjectElement<Report, 'nextStep'>>(value, {
@@ -671,6 +682,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 withdrawalIDs: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 wiseQuote: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 wiseQuoteRequest: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                wiseQuoteError: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 avatarUrl: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 chatType: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 hasOutstandingChildRequest: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -1184,6 +1196,7 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
                     dismissedViolations: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     customUnitID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     customUnitRateID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    customUnitPolicyID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     quantity: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     name: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     defaultP2PRate: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -1278,7 +1291,9 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
                     splitsEndDate: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     withdrawalID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     isAmountSet: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    isCurrencySet: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     isCreatedSet: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    hasUserEdits: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     selectedRouteKey: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     rejectFailedFromReportID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     isReusedRoute: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -1458,8 +1473,10 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
                 previousMessage: 'object',
             });
         case 'isAmountSet':
+        case 'isCurrencySet':
         case 'isMerchantSet':
         case 'isCreatedSet':
+        case 'hasUserEdits':
             return validateBoolean(value);
     }
 }
@@ -1594,6 +1611,7 @@ function getReasonForShowingRowInLHN({
     derivedIsEmptyReport,
     transactionViolations,
     pendingExpenseActionMetadata,
+    isOffline,
 }: {
     report: OnyxEntry<Report>;
     chatReport: OnyxEntry<Report>;
@@ -1610,6 +1628,7 @@ function getReasonForShowingRowInLHN({
     derivedIsEmptyReport: boolean | undefined;
     transactionViolations?: OnyxCollection<TransactionViolation[]>;
     pendingExpenseActionMetadata: OnyxEntry<ReportMetadata>;
+    isOffline: boolean;
 }): TranslationPaths | null {
     if (!report) {
         return null;
@@ -1634,6 +1653,7 @@ function getReasonForShowingRowInLHN({
         hasGuidesEmails,
         transactionViolations,
         pendingExpenseActionMetadata,
+        isOffline,
     });
 
     if (!([CONST.REPORT_IN_LHN_REASONS.HAS_ADD_WORKSPACE_ROOM_ERRORS, CONST.REPORT_IN_LHN_REASONS.HAS_IOU_VIOLATIONS] as Array<typeof reason>).includes(reason) && hasRBR) {
