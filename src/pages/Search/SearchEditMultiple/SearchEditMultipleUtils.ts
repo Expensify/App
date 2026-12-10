@@ -170,7 +170,7 @@ function withSnapshotReports(onyxReports: OnyxCollection<Report> | undefined, sn
     }
     const merged = {...onyxReports};
     for (const key of Object.keys(snapshotData)) {
-        if (!isReportEntry(key) || key.startsWith(ONYXKEYS.COLLECTION.REPORT_ACTIONS)) {
+        if (!isReportEntry(key)) {
             continue;
         }
         if (!merged[key]) {

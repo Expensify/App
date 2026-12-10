@@ -185,6 +185,11 @@ function getWiseSetupInProgress(paymentMethod: PaymentMethod): PaymentMethodItem
     return bankAccountID && isSetupInProgress ? {bankAccountID, isInReview, isOnboardingSubmitted: isWiseOnboardingSubmitted(paymentMethod.accountData)} : undefined;
 }
 
+/** Whether a list row is a bank account of this type. A string row is a section heading. */
+function isBankAccountOfType(method: PaymentMethodItem | string, type: ValueOf<typeof CONST.BANK_ACCOUNT.TYPE>): boolean {
+    return typeof method !== 'string' && getBankAccountData(method.accountData)?.type === type;
+}
+
 function keyExtractor(item: PaymentMethod | string) {
     if (typeof item === 'string') {
         return item;
@@ -734,15 +739,15 @@ function PaymentMethodList({
         </MenuItem.Root>
     );
 
-    const hasPersonalBank = filteredPaymentMethods.find((method) => typeof method !== 'string' && getBankAccountData(method.accountData)?.type === CONST.BANK_ACCOUNT.TYPE.PERSONAL);
-    const hasBusinessBank = filteredPaymentMethods.find((method) => typeof method !== 'string' && getBankAccountData(method.accountData)?.type === CONST.BANK_ACCOUNT.TYPE.BUSINESS);
+    const hasPersonalBank = filteredPaymentMethods.find((method) => isBankAccountOfType(method, CONST.BANK_ACCOUNT.TYPE.PERSONAL));
+    const hasBusinessBank = filteredPaymentMethods.find((method) => isBankAccountOfType(method, CONST.BANK_ACCOUNT.TYPE.BUSINESS));
     const itemsToRender =
         shouldShowBankAccountSections && hasPersonalBank && hasBusinessBank
             ? [
                   translate('walletPage.personalBankAccounts'),
-                  ...filteredPaymentMethods.filter((method) => typeof method !== 'string' && getBankAccountData(method.accountData)?.type === CONST.BANK_ACCOUNT.TYPE.PERSONAL),
+                  ...filteredPaymentMethods.filter((method) => isBankAccountOfType(method, CONST.BANK_ACCOUNT.TYPE.PERSONAL)),
                   translate('walletPage.businessBankAccounts'),
-                  ...filteredPaymentMethods.filter((method) => typeof method !== 'string' && getBankAccountData(method.accountData)?.type === CONST.BANK_ACCOUNT.TYPE.BUSINESS),
+                  ...filteredPaymentMethods.filter((method) => isBankAccountOfType(method, CONST.BANK_ACCOUNT.TYPE.BUSINESS)),
               ]
             : filteredPaymentMethods;
 

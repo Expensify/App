@@ -10,7 +10,7 @@ import type {ReportAction} from '@src/types/onyx';
 import type {FileObject} from '@src/types/utils/Attachment';
 
 import type {ComponentRef, RefObject} from 'react';
-import type {BlurEvent, View} from 'react-native';
+import type {BlurEvent, TextInputKeyPressEvent, View} from 'react-native';
 
 import {createContext, useContext} from 'react';
 
@@ -19,6 +19,18 @@ import type useDebouncedCommentMaxLengthValidation from './useDebouncedCommentMa
 
 /** The parts of a key press the suggestion lists read. On web the composer builds it from React's key event, which the React Native event type does not describe. */
 type SuggestionHotkeyEvent = Pick<KeyboardEvent, 'key' | 'shiftKey' | 'preventDefault'>;
+
+/**
+ * The key press the suggestions read, or undefined when the event has no string `key`.
+ * On web the composer passes React's key event, which has `key`. The native event keeps its key in `nativeEvent`, so it gives undefined.
+ * preventDefault acts on the original event, because the input checks it after the key press handler returns.
+ */
+function toSuggestionHotkeyEvent(event: TextInputKeyPressEvent | undefined): SuggestionHotkeyEvent | undefined {
+    if (!event || !('key' in event) || typeof event.key !== 'string') {
+        return undefined;
+    }
+    return {key: event.key, shiftKey: 'shiftKey' in event && !!event.shiftKey, preventDefault: () => event.preventDefault()};
+}
 
 type SuggestionsRef = {
     resetSuggestions: () => void;
@@ -202,5 +214,6 @@ export {
     useComposerActions,
     useComposerEditActions,
     useComposerMeta,
+    toSuggestionHotkeyEvent,
 };
 export type {SuggestionsRef, SuggestionHotkeyEvent, ComposerEditState, ComposerActions};
