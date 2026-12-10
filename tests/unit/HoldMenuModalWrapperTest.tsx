@@ -5,7 +5,7 @@ import HoldMenuModalWrapper from '@components/Modal/Global/HoldMenuModalWrapper'
 
 import type useHoldMenuSubmit from '@hooks/useHoldMenuSubmit';
 
-import {onModalDidClose} from '@libs/actions/Modal';
+import {onModalDidClose, setCloseModal} from '@libs/actions/Modal';
 
 import CONST from '@src/CONST';
 
@@ -134,10 +134,11 @@ describe('HoldMenuModalWrapper', () => {
     });
 
     it('runs the choice only once this modal has hidden, not when another modal finishes hiding', async () => {
-        // Given an open hold menu, where a choice runs once the menu has hidden
+        // Given an open hold menu, which BaseModal registers with the Modal actions while it's visible
         const runChosenOption = jest.fn();
         mockOnSubmit.mockResolvedValue(runChosenOption);
         renderWrapper({nonHeldAmount: '$40.00', hasNonHeldExpenses: true});
+        const unregisterHoldMenu = setCloseModal(() => mockDecisionModalProps?.onClose?.());
 
         // When the admin picks an option, and another modal finishes hiding before this one has
         await act(async () => {
@@ -149,6 +150,7 @@ describe('HoldMenuModalWrapper', () => {
         expect(runChosenOption).not.toHaveBeenCalled();
 
         // When the hold menu itself has hidden
+        unregisterHoldMenu();
         await act(async () => mockDecisionModalProps?.onModalHide?.());
 
         // Then the choice runs

@@ -229,15 +229,23 @@ describe('useHoldMenuSubmit', () => {
         multiGetSpy.mockRestore();
     });
 
-    it('pays with the chat report as it is once the menu has hidden, so a failed payment does not roll back a message that arrived meanwhile', async () => {
-        // Given a stored chat report, and the hold menu of a payment, which takes a moment to hide once an option is picked
+    it.each([
+        {
+            flow: 'payment',
+            params: PAYMENT,
+            getReports: () => [jest.mocked(payMoneyRequest).mock.calls.at(0)?.at(0)?.iouReport, jest.mocked(payMoneyRequest).mock.calls.at(0)?.at(0)?.chatReport],
+        },
+        {flow: 'ABA payment', params: {...PAYMENT, paymentMethod: CONST.PAYMENT_METHODS.ABA}, getReports: () => [mockPayReportsViaABA.mock.calls.at(0)?.[0].at(0)]},
+        {flow: 'approval', params: APPROVAL, getReports: () => [jest.mocked(approveMoneyRequest).mock.calls.at(0)?.at(0)?.expenseReport]},
+    ])('runs the $flow with the reports as they are once the menu has hidden, so a failure does not roll back a message that arrived meanwhile', async ({params, getReports}) => {
+        // Given stored reports, and the hold menu of a payment or approval, which takes a moment to hide once an option is picked
         await act(async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, {...chatReport, lastMessageText: 'Before the press'});
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, {...expenseReport, lastMessageText: 'Before the press'});
         });
-        const menu = await renderHoldMenuSubmit(PAYMENT);
+        const menu = await renderHoldMenuSubmit(params);
 
-        // When the payer picks an option, and a new message reaches both reports while the menu is hiding
+        // When the user picks an option, and a new message reaches both reports while the menu is hiding
         await menu.pickOption(true);
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, {lastMessageText: 'While the menu hides'});
@@ -245,13 +253,10 @@ describe('useHoldMenuSubmit', () => {
         });
         await menu.runChosenAction();
 
-        // Then the payment gets the reports with the new message, since it merges them back if the payment fails
-        expect(payMoneyRequest).toHaveBeenCalledWith(
-            expect.objectContaining({
-                chatReport: expect.objectContaining({lastMessageText: 'While the menu hides'}),
-                iouReport: expect.objectContaining({lastMessageText: 'While the menu hides'}),
-            }),
-        );
+        // Then it gets the reports with the new message, since it merges them back if it fails
+        for (const report of getReports()) {
+            expect(report).toEqual(expect.objectContaining({lastMessageText: 'While the menu hides'}));
+        }
     });
 
     it.each([
