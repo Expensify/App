@@ -24,8 +24,7 @@ function getPinnedGroupEdgeStyle(edgeInset: number): ViewStyle {
 }
 
 /**
- * Sticks the error line after the row padding and ends it at the group's edge. It keeps the group's trailing gap inside, so a cut
- * line's ellipsis stays as far from the border as the last pinned column's content does.
+ * Sticks the error line after the row padding and ends it at the group's edge, with the group's trailing gap before the border.
  *
  * @param rowPaddingHorizontal Row padding, included in the group width.
  */

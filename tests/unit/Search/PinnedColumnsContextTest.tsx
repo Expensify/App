@@ -111,7 +111,7 @@ describe('pinned columns', () => {
         // When a row asks for its error line style
         const lineStyle = renderWithLeftPins([DATE], () => usePinnedLineStyle(ROW_PADDING));
 
-        // Then the line starts after the padding and ends at the group's border, keeping the group's trailing gap before it so a cut line's ellipsis doesn't touch the border
+        // Then the line starts after the padding and ends at the group's border, with the group's trailing gap before it
         expect(lineStyle).toMatchObject({
             position: 'sticky',
             left: ROW_PADDING,
