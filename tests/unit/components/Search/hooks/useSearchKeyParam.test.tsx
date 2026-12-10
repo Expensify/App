@@ -4,7 +4,7 @@ import useSearchKeyParam from '@components/Search/hooks/useSearchKeyParam';
 
 import {savedSearchIDToSearchKey, TODO_SEARCH_KEYS} from '@libs/SearchKeyUtils';
 import {buildQueryStringFromFilterFormValues, buildQueryStringWithResetFilters, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
-import {getSuggestedSearches, omitFlatNavOnlySuggestedSearches} from '@libs/SearchUIUtils';
+import {getSuggestedSearches, omitSuggestedSearches} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -105,7 +105,7 @@ function renderSearchKeyParam(
     mockSearchScreenFocused({searchKey});
     mockCanSendInvoice = canSendInvoice;
     // Without the beta the provider hands the hook the suggested searches without the flatNav only ones
-    const getAvailableSuggestedSearches = () => (isFlatNavBetaEnabled ? getSuggestedSearches() : omitFlatNavOnlySuggestedSearches(getSuggestedSearches()));
+    const getAvailableSuggestedSearches = () => (isFlatNavBetaEnabled ? getSuggestedSearches() : omitSuggestedSearches(getSuggestedSearches()));
     return renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), getAvailableSuggestedSearches()), {initialProps: query});
 }
 
@@ -647,7 +647,7 @@ describe('useSearchKeyParam', () => {
             }: {isMyExpensesAvailable?: boolean; searchKey?: string; shouldResolveMyExpensesFromQuery?: boolean} = {},
         ) {
             const allSuggestedSearches = getSuggestedSearches(ACCOUNT_ID);
-            const suggestedSearches = isMyExpensesAvailable ? allSuggestedSearches : omitFlatNavOnlySuggestedSearches(allSuggestedSearches);
+            const suggestedSearches = isMyExpensesAvailable ? allSuggestedSearches : omitSuggestedSearches(allSuggestedSearches);
             mockSearchScreenFocused({searchKey});
             return renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), suggestedSearches, {shouldResolveMyExpensesFromQuery}), {initialProps: query});
         }

@@ -12763,7 +12763,7 @@ describe('SearchUIUtils', () => {
             const suggestedSearches = SearchUIUtils.getSuggestedSearches(adminAccountID);
 
             // When the flatNav only searches are removed
-            const availableSearches = SearchUIUtils.omitFlatNavOnlySuggestedSearches(suggestedSearches);
+            const availableSearches = SearchUIUtils.omitSuggestedSearches(suggestedSearches);
 
             // Then My expenses and Invoices are gone and Expenses is untouched
             expect(availableSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]).toBeUndefined();

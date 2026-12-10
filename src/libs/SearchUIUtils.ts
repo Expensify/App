@@ -981,7 +981,7 @@ function getSuggestedSearchesVisibility(
             [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH]: shouldShowUnapprovedCashSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: shouldShowUnapprovedCardSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: shouldShowExpensifyCardSuggestion || shouldShowReimbursementsSuggestion,
-            // The Accounting section decides, because it is shown with the section's other searches and adds no rule of its own
+            // createTypeMenuSections adds it only next to another Accounting search, so it has no rule of its own
             [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: true,
             [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: shouldShowTopSpendersSuggestion && !isTrackIntentWithWorkflowsDisabled,
             [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: shouldShowTopCategoriesSuggestion,
@@ -5930,10 +5930,10 @@ function omitFlatNavOnlyMenuItems(sections: SearchTypeMenuSection[]): SearchType
 }
 
 /**
- * Removes the suggested searches that exist only for the flatNav beta (or a subset of them). The searches keep their
- * lazy getters, because only the top level is copied.
+ * Removes the suggested searches that exist only for a beta, by default those of the flatNav beta. The searches keep
+ * their lazy getters, because only the top level is copied.
  */
-function omitFlatNavOnlySuggestedSearches(
+function omitSuggestedSearches(
     suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>,
     keysToOmit: ReadonlySet<SearchKey> = FLAT_NAV_ONLY_SEARCH_KEYS,
 ): Partial<Record<SearchKey, SearchTypeMenuItem>> {
@@ -9037,7 +9037,7 @@ export {
     omitInsightsPageMenuItems,
     omitTravelApprovalMenuItems,
     omitFlatNavOnlyMenuItems,
-    omitFlatNavOnlySuggestedSearches,
+    omitSuggestedSearches,
     omitAccountingWorkflowsMenuItems,
     formatBadgeText,
     getSectionBadgeText,
