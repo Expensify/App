@@ -151,6 +151,7 @@ function getFirstRuleApproverByValue(approvalRules: ApprovalRule[], field: typeo
 function getRuleApprovers(policy: OnyxEntry<Policy>, expenseReport: OnyxEntry<Report>, reportTransactions?: Transaction[]) {
     const categoryApprovers: string[] = [];
     const tagApprovers: string[] = [];
+    // Temporary fallback for callers that don't pass reportTransactions yet (#66418); removed once they are all migrated
     // eslint-disable-next-line @typescript-eslint/no-deprecated
     const allReportTransactions = reportTransactions ? getSortedReportTransactions(reportTransactions) : getAllSortedTransactions(expenseReport?.reportID);
 
@@ -208,6 +209,7 @@ function getFirstRuleApprover(approvalRules: ApprovalRule[], expenseReport: Onyx
         return '';
     }
 
+    // Temporary fallback for callers that don't pass reportTransactions yet (#66418); removed once they are all migrated
     // eslint-disable-next-line @typescript-eslint/no-deprecated
     const allReportTransactions = reportTransactions ? getSortedReportTransactions(reportTransactions) : getAllSortedTransactions(expenseReport?.reportID);
 
