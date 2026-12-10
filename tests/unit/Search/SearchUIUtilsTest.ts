@@ -68,7 +68,6 @@ import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {setDefaultOptions} from 'date-fns';
-import omit from 'lodash/omit';
 import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../../utils/collections/policies';
@@ -4937,16 +4936,18 @@ describe('SearchUIUtils', () => {
 
         const [memberGroup] = transactionMemberGroupListItems;
         const [cardGroup] = transactionCardGroupListItems;
+        const {transactions: _memberTransactions, ...memberRowWithoutTransactions} = memberGroup;
+        const {transactions: _cardTransactions, ...cardRowWithoutTransactions} = cardGroup;
 
         it.each([
             {row: 'a From group', item: memberGroup, isMemberGroup: true, isCardGroup: false},
             {row: 'a Card group', item: cardGroup, isMemberGroup: false, isCardGroup: true},
-            {row: 'a From row with no transactions', item: omit(memberGroup, 'transactions'), isMemberGroup: false, isCardGroup: false},
-            {row: 'a Card row with no transactions', item: omit(cardGroup, 'transactions'), isMemberGroup: false, isCardGroup: false},
+            {row: 'a From row with no transactions', item: memberRowWithoutTransactions, isMemberGroup: false, isCardGroup: false},
+            {row: 'a Card row with no transactions', item: cardRowWithoutTransactions, isMemberGroup: false, isCardGroup: false},
         ])('should tell From and Card group rows apart for $row', ({item, isMemberGroup, isCardGroup}) => {
             // Given a Search row, which the group list item renders as a From or Card header only when the matching guard passes
 
-            // When both guards check it
+            // When both guards check the same row, so a guard that also accepts the other grouping fails the row of that grouping
             const isMember = SearchUIUtils.isTransactionMemberGroupListItemType(item);
             const isCard = SearchUIUtils.isTransactionCardGroupListItemType(item);
 
