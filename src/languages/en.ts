@@ -14167,6 +14167,7 @@ const translations = {
     },
     domain: {
         notVerified: 'Not verified',
+        accountMergeRequests: 'Account merge requests',
         retry: 'Retry',
         requestSent: 'Request sent',
         requestAccessError: "We couldn't send your request. Please try again.",
@@ -14316,6 +14317,7 @@ const translations = {
                 other: 'Close accounts',
             }),
             moveToGroup: 'Move to group',
+            noBulkActionsAvailable: 'No options available for the selected rows.',
             domainGroup: 'Domain group',
             chooseWhereToMove: ({count}: {count: number}) => ({
                 one: 'Choose where to move 1 member.',
