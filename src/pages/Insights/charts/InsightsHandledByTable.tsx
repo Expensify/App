@@ -83,6 +83,8 @@ function InsightsHandledByTable({title, data, comparison, isComparingPreviousPer
             />
         ) : null;
 
+    const isIncreaseGood = (item: GroupedItem) => item.groupedBy === CONST.SEARCH.GROUP_BY.HANDLED_BY && item.handledBy !== CONST.INSIGHTS.HANDLED_BY_SOURCE.PEOPLE;
+
     return (
         <View style={!shouldUseNarrowLayout && styles.pt1}>
             <InsightsRankingTable
@@ -97,8 +99,7 @@ function InsightsHandledByTable({title, data, comparison, isComparingPreviousPer
                 groupColumnTitle={translate('insightsPage.handledBy.sourceColumn')}
                 renderLabel={renderSource}
                 valueColumn={averageTimeColumn}
-                isChangeNeutral
-                // The design runs the last row to the card's bottom edge
+                isIncreaseGood={isIncreaseGood}
                 shouldPadBottom={false}
                 extraRows={
                     setupPolicyID

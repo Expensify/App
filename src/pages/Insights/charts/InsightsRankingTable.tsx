@@ -76,8 +76,8 @@ type InsightsRankingTableProps = {
     /** The column after the count, each group's amount unless given */
     valueColumn?: InsightsRankingTableColumn;
 
-    /** Draws the change gray in both directions, for changes that are neither good nor bad on their own */
-    isChangeNeutral?: boolean;
+    /** Whether a rise in a group's count is good news, which decides the color of its change. A rise is bad news unless given. */
+    isIncreaseGood?: (item: GroupedItem) => boolean;
 
     /** Leaves space under the last row, which a table whose last row ends the card doesn't want */
     shouldPadBottom?: boolean;
@@ -101,7 +101,7 @@ function InsightsRankingTable({
     groupColumnTitle,
     renderLabel,
     valueColumn,
-    isChangeNeutral,
+    isIncreaseGood,
     extraRows,
     shouldPadBottom = true,
 }: InsightsRankingTableProps) {
@@ -162,9 +162,9 @@ function InsightsRankingTable({
                 onPress={onRowPress}
                 valueColumn={shownValueColumn}
                 columnIndexes={columnIndexes}
-                isChangeNeutral={isChangeNeutral}
                 averageWidthPercent={averageWidthPercent}
                 rowIndex={index}
+                isIncreaseGood={isIncreaseGood?.(row.item)}
             >
                 {renderLabel?.(row.item) ?? <Text style={styles.breakWord}>{getLabel(row.item)}</Text>}
             </InsightsRankingTableRow>

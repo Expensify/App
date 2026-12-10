@@ -14,14 +14,14 @@ type InsightsChangeBadgeProps = {
 
     isIncrease: boolean;
 
-    /** Draws the badge gray in both directions, for changes that are neither good nor bad on their own */
-    isNeutral?: boolean;
+    /** Draws a rise as good news and a drop as bad news, the other way round unless set */
+    isIncreaseGood?: boolean;
 
     style?: StyleProp<ViewStyle>;
 };
 
 /** Badge showing how a value changed, with an arrow when it went up or down */
-function InsightsChangeBadge({text, isIncrease, isNeutral = false, style}: InsightsChangeBadgeProps) {
+function InsightsChangeBadge({text, isIncrease, isIncreaseGood = false, style}: InsightsChangeBadgeProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['ArrowUpLong', 'ArrowDownLong']);
@@ -35,8 +35,8 @@ function InsightsChangeBadge({text, isIncrease, isNeutral = false, style}: Insig
             <Badge
                 text={text}
                 icon={isIncrease ? icons.ArrowUpLong : icons.ArrowDownLong}
-                error={!isNeutral && isIncrease}
-                success={!isNeutral && !isIncrease}
+                error={isIncrease !== isIncreaseGood}
+                success={isIncrease === isIncreaseGood}
                 badgeStyles={styles.ml0}
             />
         </View>

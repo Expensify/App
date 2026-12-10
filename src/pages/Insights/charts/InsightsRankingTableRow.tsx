@@ -98,14 +98,14 @@ type InsightsRankingTableRowProps = {
     valueColumn: InsightsRankingTableColumn;
     columnIndexes: RankingTableColumnIndexes;
 
-    /** Draws the change gray in both directions */
-    isChangeNeutral?: boolean;
-
     /** Position on the same scale as the bars, omitted outside average comparison mode */
     averageWidthPercent?: number;
 
     /** Zero-based data row position, excluding the header */
     rowIndex: number;
+
+    /** Draws a rise in the row's count as good news and a drop as bad news, the other way round unless set */
+    isIncreaseGood?: boolean;
 };
 
 function InsightsRankingTableRow({
@@ -117,9 +117,9 @@ function InsightsRankingTableRow({
     children,
     valueColumn,
     columnIndexes,
-    isChangeNeutral,
     averageWidthPercent,
     rowIndex,
+    isIncreaseGood,
 }: InsightsRankingTableRowProps) {
     const {item, share, barWidthPercent, change} = row;
     const styles = useThemeStyles();
@@ -136,7 +136,7 @@ function InsightsRankingTableRow({
     const changeContent = !!change && (
         <InsightsRankingTableChange
             change={change}
-            isNeutral={isChangeNeutral}
+            isIncreaseGood={isIncreaseGood}
         />
     );
     const cellStyle = [styles.tableRowVerticalPadding, styles.justifyContentCenter];
