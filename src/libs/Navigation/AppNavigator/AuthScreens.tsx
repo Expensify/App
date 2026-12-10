@@ -78,6 +78,7 @@ import MultifactorAuthenticationModalNavigator from './Navigators/MultifactorAut
 import OnboardingModalNavigator from './Navigators/OnboardingModalNavigator';
 import SubmitPlanWelcomeModalNavigator from './Navigators/SubmitPlanWelcomeModalNavigator';
 import TestToolsModalNavigator from './Navigators/TestToolsModalNavigator';
+import RHPChunkPrefetcher from './RHPChunkPrefetcher';
 import {loadRightModalNavigator, loadSearchRouterPage} from './searchRouterLazyLoaders';
 import SubmitIntentDeeplinkHandler from './SubmitIntentDeeplinkHandler';
 import TestDriveDemoNavigator from './TestDriveDemoNavigator';
@@ -177,6 +178,7 @@ function AuthScreens() {
         <PersonalDetailsByLoginProvider>
             <AuthScreensInitHandler />
             <SearchRouterWarmup />
+            <RHPChunkPrefetcher />
             <SubmitIntentDeeplinkHandler />
             <ForcedTransactionReviewHandler />
             <UserStatusHandler />

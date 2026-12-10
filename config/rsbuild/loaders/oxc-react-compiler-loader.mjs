@@ -24,6 +24,33 @@ function getLang(ext) {
     return 'jsx';
 }
 
+/**
+ * The React Compiler's codegen drops every comment in a file it compiles, including bundler magic
+ * comments such as `import(/* webpackChunkName: "x.prefetch" *\/ './X')`. Without them the chunk loses
+ * its name, so the `.prefetch` convention (see RspackPreloadPlugin) silently stops working.
+ *
+ * String literals survive the compiler, comments don't. So before the transform the leading comments of a
+ * single-argument dynamic import are moved into a marker object passed as a second argument, and after the
+ * transform they are put back in front of the specifier.
+ */
+const MAGIC_MARKER = '__oxcMagicComments';
+const DYNAMIC_IMPORT_WITH_COMMENTS = /\bimport\(\s*((?:\/\*[^\n]*?\*\/\s*)+)(['"][^'"\n]+['"])\s*\)/g;
+const MARKED_DYNAMIC_IMPORT = new RegExp(`\\bimport\\(\\s*(["'][^"'\\n]+["'])\\s*,\\s*\\{\\s*${MAGIC_MARKER}:\\s*("(?:[^"\\\\]|\\\\.)*")\\s*,?\\s*\\}\\s*\\)`, 'g');
+
+function hideMagicComments(source) {
+    if (!source.includes('import(')) {
+        return source;
+    }
+    return source.replaceAll(DYNAMIC_IMPORT_WITH_COMMENTS, (_match, comments, specifier) => `import(${specifier}, {${MAGIC_MARKER}: ${JSON.stringify(comments.trim())}})`);
+}
+
+function restoreMagicComments(code) {
+    if (!code.includes(MAGIC_MARKER)) {
+        return code;
+    }
+    return code.replaceAll(MARKED_DYNAMIC_IMPORT, (_match, specifier, comments) => `import(${JSON.parse(comments)} ${specifier})`);
+}
+
 export default async function oxcReactCompilerLoader(source, inputSourceMap) {
     const callback = this.async();
     try {
@@ -34,7 +61,7 @@ export default async function oxcReactCompilerLoader(source, inputSourceMap) {
         const ext = path.extname(resourcePath).slice(1);
         const lang = getLang(ext);
 
-        const result = await transform(resourcePath, source, {
+        const result = await transform(resourcePath, hideMagicComments(source), {
             lang,
             jsx: options.jsx,
             reactCompiler: options.reactCompiler,
@@ -59,9 +86,9 @@ export default async function oxcReactCompilerLoader(source, inputSourceMap) {
             // otherwise it'd be discarded and stack traces would point into fullstory's intermediate
             // output instead of the original source.
             const map = inputSourceMap ? remapping([result.map, inputSourceMap], () => null) : result.map;
-            callback(null, result.code, map);
+            callback(null, restoreMagicComments(result.code), map);
         } else {
-            callback(null, result.code);
+            callback(null, restoreMagicComments(result.code));
         }
     } catch (err) {
         callback(err);

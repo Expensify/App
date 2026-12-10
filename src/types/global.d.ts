@@ -43,6 +43,12 @@ interface Window {
 interface NodeRequire {
     // eslint-disable-next-line @typescript-eslint/prefer-function-type, @typescript-eslint/no-explicit-any
     <T = any>(id: string): T;
+
+    /** Bundler feature: downloads a chunk and registers its modules without evaluating them */
+    ensure: (dependencies: string[], callback: () => void, errorCallback: (error: unknown) => void, chunkName?: string) => void;
+
+    /** Bundler feature: id of a module, without adding the module to the current chunk */
+    resolveWeak: (id: string) => string | number;
 }
 
 // Standalone declarations so these globals are also accessible without `global.` prefix
