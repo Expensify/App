@@ -12,6 +12,7 @@
  * ICOUNT_CLOCK=process all threads of the process (macOS proc_pid_rusage)
  * ICOUNT_SEED=1        seed @ngneat/falso so fixtures are the same in every run
  * ICOUNT_FREEZE_DATE=1 deterministic Date (fixed start, +1 ms per read)
+ * ICOUNT_GC_EACH_RUN=1 gc() before each measureFunction / measureAsyncFunction run
  */
 const path = require('path');
 
@@ -24,6 +25,22 @@ if (mode && mode !== 'time') {
     const perf = require('perf_hooks').performance;
     perf.now = () => read() / scale;
     global.__ICOUNT_CLOCK__ = `${counter.backend()}:${mode}`;
+}
+
+// ICOUNT_GC_EACH_RUN=1: gc() before each measureFunction/measureAsyncFunction run, so every run starts with an empty young
+// generation (measureRenders already collects between runs). Both read the clock twice per run: start, then end.
+if (process.env.ICOUNT_GC_EACH_RUN && typeof global.gc === 'function') {
+    const helpers = require(path.join(path.dirname(require.resolve('@callstack/reassure-measure')), 'measure-helpers.js'));
+    const readClock = helpers.getCurrentTime;
+    let isRunStart = true;
+    helpers.getCurrentTime = () => {
+        if (isRunStart) {
+            global.gc();
+            global.__ICOUNT_GC_RUNS__ = (global.__ICOUNT_GC_RUNS__ ?? 0) + 1;
+        }
+        isRunStart = !isRunStart;
+        return readClock();
+    };
 }
 
 // Deterministic Date: starts at a fixed instant and moves 1 ms per read, so fixtures built from "now" are identical

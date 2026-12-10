@@ -15,6 +15,7 @@
  *   G  C + --no-incremental-marking
  *   H  G + --hash-seed=1 --random-seed=1
  *   I  H + deterministic Date (ICOUNT_FREEZE_DATE)
+ *   J  H + fixed 128 MB semi-space + gc() before each measureFunction run, so no scavenge lands inside a measured run
  * Env passthrough: ICOUNT_SEED (seed falso), ICOUNT_CLOCK_MODE=thread|process (default thread).
  */
 import {spawnSync} from 'node:child_process';
@@ -64,6 +65,25 @@ const ARMS = {
             '--no-incremental-marking',
             '--hash-seed=1',
             '--random-seed=1',
+            '--require',
+            path.join(here, 'noWasmPreload.cjs'),
+        ],
+    },
+    // H plus a fixed 128 MB young generation and gc() before each measureFunction run (clockSetup.js): a run never needs a
+    // scavenge, whose work V8 hands to whichever thread (main or platform worker) picks the job first. Only main-thread work counts.
+    J: {
+        clock: 'instructions',
+        env: {ICOUNT_GC_EACH_RUN: '1'},
+        flags: [
+            ...REASSURE_FLAGS,
+            '--jitless',
+            '--single-threaded',
+            '--predictable',
+            '--no-incremental-marking',
+            '--hash-seed=1',
+            '--random-seed=1',
+            '--min-semi-space-size=128',
+            '--max-semi-space-size=128',
             '--require',
             path.join(here, 'noWasmPreload.cjs'),
         ],

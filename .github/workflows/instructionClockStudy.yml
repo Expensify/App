@@ -3,8 +3,8 @@
 # Question: on Linux CI runners, if Reassure's clock counts user-space CPU instructions (perf_event_open, per thread)
 # and Jest's node runs with arm H of tests/perf-icount-spike/run.mjs (--jitless --single-threaded --predictable
 # --no-incremental-marking --hash-seed=1 --random-seed=1), are the existing Reassure suites steady run to run
-# (same code), and does a known change still show up? Arm A (normal Reassure time) and B (instructions, default JIT)
-# run interleaved for comparison.
+# (same code), and does a known change still show up? Arm J is H plus a fixed 128 MB young generation and gc() before
+# each measureFunction run. Arm A (normal Reassure time) runs interleaved for comparison.
 name: Instruction clock study (temporary experiment)
 
 on:
@@ -76,10 +76,10 @@ jobs:
 
       - name: Same-code noise, render and perf-local subsets (time vs instructions)
         if: ${{ success() }}
-        # One repeat of A, B and H takes ~32 min on ubuntu-24.04-arm; the step limit leaves time to upload partial results.
+        # One repeat of A, H and J takes ~32 min on ubuntu-24.04-arm; the step limit leaves time to upload partial results.
         timeout-minutes: 230
         shell: bash
-        run: tests/perf-icount-spike/noiseStudy.sh "$RUNNER_TEMP/study/noise" 6 A,B,H
+        run: tests/perf-icount-spike/noiseStudy.sh "$RUNNER_TEMP/study/noise" 6 A,H,J
 
       # Synthetic known regression (normalizeAccents without its ASCII early return). Locally on macOS it moved two
       # OptionsListUtils search tests by +8.7% and +8.9% and SearchRouter typing by +0.5%, against same-code bands of 0.6% or less.
@@ -89,11 +89,11 @@ jobs:
         shell: bash
         run: |
           for repeat in 1 2 3; do
-            node tests/perf-icount-spike/run.mjs --arms H --suite local --tag fast- --start $repeat --repeats 1 --out "$RUNNER_TEMP/study/detect" tests/perf-local/OptionsListUtils
-            node tests/perf-icount-spike/run.mjs --arms H --suite render --tag fast- --start $repeat --repeats 1 --out "$RUNNER_TEMP/study/detect" tests/perf-test/SearchRouter
+            node tests/perf-icount-spike/run.mjs --arms J --suite local --tag fast- --start $repeat --repeats 1 --out "$RUNNER_TEMP/study/detect" tests/perf-local/OptionsListUtils
+            node tests/perf-icount-spike/run.mjs --arms J --suite render --tag fast- --start $repeat --repeats 1 --out "$RUNNER_TEMP/study/detect" tests/perf-test/SearchRouter
             node tests/perf-icount-spike/toggleAsciiFastPath.mjs slow
-            node tests/perf-icount-spike/run.mjs --arms H --suite local --tag slow- --start $repeat --repeats 1 --out "$RUNNER_TEMP/study/detect" tests/perf-local/OptionsListUtils
-            node tests/perf-icount-spike/run.mjs --arms H --suite render --tag slow- --start $repeat --repeats 1 --out "$RUNNER_TEMP/study/detect" tests/perf-test/SearchRouter
+            node tests/perf-icount-spike/run.mjs --arms J --suite local --tag slow- --start $repeat --repeats 1 --out "$RUNNER_TEMP/study/detect" tests/perf-local/OptionsListUtils
+            node tests/perf-icount-spike/run.mjs --arms J --suite render --tag slow- --start $repeat --repeats 1 --out "$RUNNER_TEMP/study/detect" tests/perf-test/SearchRouter
             node tests/perf-icount-spike/toggleAsciiFastPath.mjs fast
           done
 
