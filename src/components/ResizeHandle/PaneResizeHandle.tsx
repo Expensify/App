@@ -129,12 +129,12 @@ function PaneResizeHandle({onyxKey, width, bounds: {min, max}, defaultWidth, liv
     const {getKeyboardInputProps} = useKeyboardResize<null>({
         keyboardResizeRef,
         isDragging: () => !!dragRef.current,
-        // A painted width the saved one hasn't caught up with yet, e.g. right after a screen reader change, so the next step builds on it.
+        // The painted width until the saved one renders, so the next step builds on it.
         readSize: () => liveWidth.read() ?? width,
         isLeftEdge: true,
         getBounds: () => ({min, max}),
         paintSize: (_, size) => liveWidth.write(size),
-        // The keys can start from a saved width that hasn't rendered yet, so going back to the rendered one still has to be saved.
+        // Compared with the width the keys started from, which can be saved but not rendered yet.
         settleSize: ({size, startSize}) => settleWidth(size, startSize),
         onActivate: reset,
         onShowFocus: () => {

@@ -16,12 +16,12 @@ describe('FormElementUtils', () => {
     it('counts a textarea and any input but a range input as a text field', () => {
         // Given a text input, a textarea, a checkbox, a range input, a contenteditable div and no element
         // When each of them is checked for a text field
-        // Then the text input, the textarea and the checkbox count, as every input did before range inputs were left out
+        // Then the text input, the textarea and the checkbox count
         expect(isTextFieldElement(createInput('text'))).toBe(true);
         expect(isTextFieldElement(document.createElement('textarea'))).toBe(true);
         expect(isTextFieldElement(createInput('checkbox'))).toBe(true);
 
-        // And the range input doesn't, since it takes no typing, nor do the contenteditable div, which isn't a form field, and no element
+        // And the range input, the contenteditable div and no element don't
         expect(isTextFieldElement(createInput('range'))).toBe(false);
         expect(isTextFieldElement(createEditable())).toBe(false);
         expect(isTextFieldElement(null)).toBe(false);

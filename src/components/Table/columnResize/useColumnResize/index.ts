@@ -118,7 +118,7 @@ function useColumnResize({
 
     // Shared by pointerup, lost capture and cancel, so every way a drag can end keeps the width the user sees.
     const endDrag = (drag: Drag) => {
-        // A keyboard-focused edge keeps its line, the same as before the drag. Focus sits on the range input inside the handle.
+        // A keyboard-focused edge keeps its line, the same as before the drag.
         if (!getResizeHandleInput(drag.handle)?.matches(':focus-visible')) {
             hideIndicator();
         }

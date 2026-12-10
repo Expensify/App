@@ -126,7 +126,6 @@ function useKeyboardResize<Target>({
         settleSize(keyboardResize);
     };
 
-    /** The input fills its handle, which draws the line that shows where focus is. */
     const showFocus = (input: HTMLInputElement) => {
         const handle = getResizeHandle(input);
 

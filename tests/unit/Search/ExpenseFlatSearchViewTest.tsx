@@ -298,7 +298,7 @@ describe('ExpenseFlatSearchView', () => {
     });
 
     it('opens the focused row on Enter while the row itself has DOM focus', async () => {
-        // Given a focused expense row, which is a button, so a list that stood aside for every button would leave Enter to the row's own press
+        // Given a focused expense row, which is itself a button
         const data = createMockData(2);
         const onSelectRow = jest.fn();
         const {setActiveRole} = renderView({data, onSelectRow});

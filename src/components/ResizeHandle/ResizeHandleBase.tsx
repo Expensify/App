@@ -29,7 +29,7 @@ function getResizeHandleInput(handle: Element): HTMLInputElement | null {
     return handle.querySelector('input[type="range"]');
 }
 
-/** A plain `div` because it relies on DOM pointer capture. Keyboard and screen reader users reach it through the range input inside. */
+/** A plain `div` because it relies on DOM pointer capture. */
 function ResizeHandleBase({inputProps, label, sentryLabel, children, ...handleProps}: ResizeHandleBaseProps) {
     return (
         <div

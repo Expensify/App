@@ -4,7 +4,7 @@ import CONST from '@src/CONST';
 import isHTMLElement from './isHTMLElement';
 import {isRangeInput} from './RangeInputUtils';
 
-/** A textarea or any input but a range input. Inputs that take no typing either, e.g. a checkbox, still count, as they did before. */
+/** A textarea or any input but a range input, a checkbox included. */
 function isTextFieldElement(target: EventTarget | null | undefined): boolean {
     if (!isHTMLElement(target)) {
         return false;
