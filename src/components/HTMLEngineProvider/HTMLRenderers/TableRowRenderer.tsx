@@ -1,4 +1,4 @@
-import GrowAndWipeInView from '@components/GrowAndWipeInView';
+import GrowInView from '@components/GrowInView';
 import Icon from '@components/Icon';
 import {useSession} from '@components/OnyxListItemProvider';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
@@ -111,18 +111,18 @@ function TableRow({tnode}: CustomRendererProps<TBlock>) {
     );
 }
 
-/** While a Concierge reply streams, new rows grow in and are uncovered from left to right, one after another. */
+/** While a Concierge reply streams, new rows grow in one after another. */
 function TableRowRenderer(props: CustomRendererProps<TBlock>) {
     const isStreamingDraft = useContext(ConciergeDraftStreamingContext);
     const getRowDelay = useContext(TableRowStaggerContext);
 
     return (
-        <GrowAndWipeInView
+        <GrowInView
             shouldAnimate={isStreamingDraft}
             getDelay={getRowDelay}
         >
             <TableRow {...props} />
-        </GrowAndWipeInView>
+        </GrowInView>
     );
 }
 

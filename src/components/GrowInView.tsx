@@ -8,7 +8,8 @@ import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 import Animated, {Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming} from 'react-native-reanimated';
 
-const ANIMATION_CONFIG = {duration: 250, easing: Easing.out(Easing.quad)};
+const HEIGHT_ANIMATION_CONFIG = {duration: 300, easing: Easing.bezier(0.45, 0, 0.1, 1)};
+const OPACITY_ANIMATION_CONFIG = {duration: 300, easing: Easing.bezier(0.25, 0.8, 0.25, 1)};
 
 type GrowInViewProps = {
     /** Whether the content grows in when it mounts. Read once, on mount. */
@@ -42,8 +43,8 @@ function GrowInView({shouldAnimate, getDelay, children}: GrowInViewProps) {
                 onLayout={(event) => {
                     const delay = hasLaidOutRef.current ? 0 : (getDelay?.() ?? 0);
                     hasLaidOutRef.current = true;
-                    height.set(withDelay(delay, withTiming(event.nativeEvent.layout.height, ANIMATION_CONFIG)));
-                    opacity.set(withDelay(delay, withTiming(1, ANIMATION_CONFIG)));
+                    height.set(withDelay(delay, withTiming(event.nativeEvent.layout.height, HEIGHT_ANIMATION_CONFIG)));
+                    opacity.set(withDelay(delay, withTiming(1, OPACITY_ANIMATION_CONFIG)));
                 }}
             >
                 {children}

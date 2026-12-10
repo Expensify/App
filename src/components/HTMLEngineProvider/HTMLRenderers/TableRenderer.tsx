@@ -15,7 +15,7 @@ import TableLinkColumnContext from './TableLinkColumnContext';
 import {getLinkColumnIndex} from './TableRowLink';
 import TableRowStaggerContext from './TableRowStaggerContext';
 
-const ROW_STAGGER_MS = 120;
+const ROW_STAGGER_MS = 80;
 
 /**
  * Derives the horizontal alignment for each column from the table body. Concierge expense tables put the amount in
