@@ -209,6 +209,7 @@ describe('SearchActions', () => {
                             key: ONYXKEYS.TABLE_COLUMN_WIDTHS,
                             value: {
                                 [`search:expense:${savedSearchIDToSearchKey(savedSearchID)}`]: null,
+                                [`search:bill:${savedSearchIDToSearchKey(savedSearchID)}`]: null,
                                 [`search:expense-report:${savedSearchIDToSearchKey(savedSearchID)}`]: null,
                                 [`search:invoice:${savedSearchIDToSearchKey(savedSearchID)}`]: null,
                                 [`search:task:${savedSearchIDToSearchKey(savedSearchID)}`]: null,
