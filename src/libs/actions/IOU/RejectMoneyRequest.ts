@@ -1122,16 +1122,18 @@ function rejectExpenseReport(
                 key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
                 value: {
                     ...report,
-                    errorFields: {
-                        ...report.errorFields,
-                        partial: getMicroSecondOnyxErrorWithTranslationKey('iou.rejectReport.couldNotReject'),
+                    errors: {
+                        ...report.errors,
+                        ...getMicroSecondOnyxErrorWithTranslationKey('iou.rejectReport.couldNotReject'),
                     },
                 },
             },
         ];
     } else {
         const optimisticStateNum = isRejectToSubmitter ? CONST.REPORT.STATE_NUM.OPEN : CONST.REPORT.STATE_NUM.SUBMITTED;
-        const optimisticStatusNum = isRejectToSubmitter ? CONST.REPORT.STATUS_NUM.OPEN : CONST.REPORT.STATUS_NUM.SUBMITTED;
+        // Auth changes the approver without changing the closed status that a canceled payment can leave on a submitted bill.
+        const previousApproverStatusNum = isBillReport(report) && report.statusNum === CONST.REPORT.STATUS_NUM.CLOSED ? CONST.REPORT.STATUS_NUM.CLOSED : CONST.REPORT.STATUS_NUM.SUBMITTED;
+        const optimisticStatusNum = isRejectToSubmitter ? CONST.REPORT.STATUS_NUM.OPEN : previousApproverStatusNum;
 
         // Rejecting either reopens the report or sends it to targetAccountID, so the next approver is never looked up and personalDetailsByLogins isn't needed.
         const optimisticNextStep = isRejectToSubmitter

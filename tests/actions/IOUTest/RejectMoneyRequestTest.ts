@@ -917,9 +917,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                             key: `${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`,
                             value: expect.objectContaining({
                                 reportID: billReport.reportID,
-                                errorFields: expect.objectContaining({
-                                    partial: expect.any(Object),
-                                }),
+                                errors: expect.any(Object),
                             }),
                         }),
                     ],
@@ -928,9 +926,9 @@ describe('actions/IOU/RejectMoneyRequest', () => {
             writeSpy.mockRestore();
         });
 
-        it('keeps a bill submitted and reassigns its manager when rejecting to a previous approver', async () => {
-            // Given a submitted bill that the current approver rejects back to a previous approver
-            const billReport: Report = {...expenseReport, type: CONST.REPORT.TYPE.BILL};
+        it.each([CONST.REPORT.STATUS_NUM.SUBMITTED, CONST.REPORT.STATUS_NUM.CLOSED])('keeps a bill submitted with status %s when rejecting to a previous approver', async (statusNum) => {
+            // Given a submitted bill, which can have a closed status after a canceled payment
+            const billReport: Report = {...expenseReport, type: CONST.REPORT.TYPE.BILL, statusNum};
             const previousApproverID = 4;
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`, billReport);
             await waitForBatchedUpdates();
@@ -939,11 +937,11 @@ describe('actions/IOU/RejectMoneyRequest', () => {
             rejectExpenseReport(billReport, previousApproverID, comment, TEST_USER_ACCOUNT_ID, CURRENT_USER_DISPLAY_NAME, CURRENT_USER_AVATAR, false, undefined, undefined);
             await waitForBatchedUpdates();
 
-            // Then the bill stays in Onyx in SUBMITTED state assigned to the previous approver
+            // Then the bill keeps its state and status and moves to the previous approver
             const updatedBill = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${billReport.reportID}`);
             expect(updatedBill?.managerID).toBe(previousApproverID);
             expect(updatedBill?.stateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
-            expect(updatedBill?.statusNum).toBe(CONST.REPORT.STATUS_NUM.SUBMITTED);
+            expect(updatedBill?.statusNum).toBe(statusNum);
         });
     });
 
