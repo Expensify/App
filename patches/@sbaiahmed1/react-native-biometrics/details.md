@@ -19,6 +19,6 @@
     library is bumped to a release that ships its own Package.swift.
     ```
 
-- Upstream PR/issue: 🛑 TODO
+- Upstream PR/issue: https://github.com/sbaiahmed1/react-native-biometrics/pull/118
 - E/App issue: https://github.com/Expensify/App/issues/96908
 - PR introducing patch: https://github.com/Expensify/App/pull/109472
