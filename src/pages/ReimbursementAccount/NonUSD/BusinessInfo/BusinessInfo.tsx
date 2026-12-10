@@ -24,6 +24,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/ReimbursementAccountForm';
 
+import corpayOnboardingFieldsCountrySelector from '@selectors/CorpayOnboardingFields';
 import {Str} from 'expensify-common';
 import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
@@ -102,6 +103,7 @@ function BusinessInfo({onBackButtonPress, onSubmit, policyID: policyIDProp, step
     const policyID = policyIDProp ?? reimbursementAccount?.achData?.policyID;
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
     const {country, currency} = getCurrencyForNonUSDBankAccount(policy, reimbursementAccountDraft, reimbursementAccount);
+    const [loadedOnboardingFieldsCountry] = useOnyx(ONYXKEYS.CORPAY_ONBOARDING_FIELDS, {selector: corpayOnboardingFieldsCountrySelector});
     const businessInfoStepValues = getSubStepValues(INPUT_KEYS, reimbursementAccountDraft, reimbursementAccount);
     const activityAnswers = getBusinessActivityAnswers(reimbursementAccountDraft, reimbursementAccount?.achData?.corpay);
     const bankAccountID = reimbursementAccount?.achData?.bankAccountID ?? CONST.DEFAULT_NUMBER_ID;
@@ -121,8 +123,12 @@ function BusinessInfo({onBackButtonPress, onSubmit, policyID: policyIDProp, step
     }, [shouldRedirect, policyID, initialTargetSubPage, backTo]);
 
     useEffect(() => {
+        // The fields only depend on the country, so moving between the pages of the flow doesn't fetch them again
+        if (loadedOnboardingFieldsCountry === country) {
+            return;
+        }
         getCorpayOnboardingFields(country);
-    }, [country]);
+    }, [country, loadedOnboardingFieldsCountry]);
 
     const submit = () => {
         const {

@@ -1109,7 +1109,19 @@ function getCorpayOnboardingFields(country: Country | '') {
         return;
     }
 
-    return API.read(READ_COMMANDS.GET_CORPAY_ONBOARDING_FIELDS, {countryISO: country});
+    return API.read(
+        READ_COMMANDS.GET_CORPAY_ONBOARDING_FIELDS,
+        {countryISO: country},
+        {
+            successData: [
+                {
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: ONYXKEYS.CORPAY_ONBOARDING_FIELDS,
+                    value: {countryISO: country},
+                },
+            ],
+        },
+    );
 }
 
 function saveCorpayOnboardingCompanyDetails(parameters: SaveCorpayOnboardingCompanyDetails, bankAccountID: number) {

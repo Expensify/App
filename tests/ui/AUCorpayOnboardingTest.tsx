@@ -181,7 +181,7 @@ describe('AU Corpay onboarding', () => {
             ssn: '123456789',
         };
         const onSubmit = jest.fn<void, [CorpayCompanyDirector]>();
-        const {rerender} = render(
+        render(
             <CompanyDirectorDetails
                 director={director}
                 onSubmit={onSubmit}
@@ -197,9 +197,8 @@ describe('AU Corpay onboarding', () => {
 
         // When the same form is saved for a director who isn't a US citizen
         onSubmit.mockClear();
-        rerender(
+        render(
             <CompanyDirectorDetails
-                key="au"
                 director={{...director, NationalityCitizenship: 'AU', ssn: undefined}}
                 onSubmit={onSubmit}
             />,
