@@ -27,6 +27,26 @@ jest.mock('@libs/actions/ImportSpreadsheet', () => ({
 }));
 
 describe('ImportColumn header', () => {
+    it.each([CONST.CSV_IMPORT_COLUMNS.IGNORE, CONST.CSV_IMPORT_COLUMNS.CARD_NUMBER])('masks the first value and dropdown title for a file without headers when mapped as %s', (role) => {
+        // Given a CSV without headers initially previewed with the default header setting.
+        const columnIndex = 0;
+        jest.mocked(useOnyx).mockReturnValue([{containsHeader: true, columns: {[columnIndex]: role}}, {status: 'loaded'}]);
+        jest.mocked(ButtonWithDropdownMenu).mockClear();
+
+        // When its first card number is displayed as the column title.
+        render(
+            <ImportColumn
+                column={['4111111111111111', '4242424242424242']}
+                columnName="A"
+                columnIndex={columnIndex}
+            />,
+        );
+
+        // Then both title surfaces are masked independently of the mapping role.
+        expect(screen.getByText('4111111111111111').props.fsClass).toBe(CONST.FULLSTORY.CLASS.MASK);
+        expect(jest.mocked(ButtonWithDropdownMenu).mock.calls.at(-1)?.at(0)).toEqual(expect.objectContaining({forwardedFSClass: CONST.FULLSTORY.CLASS.MASK}));
+    });
+
     it.each([
         {containsHeader: true, role: CONST.CSV_IMPORT_COLUMNS.IGNORE},
         {containsHeader: true, role: CONST.CSV_IMPORT_COLUMNS.CARD_NUMBER},

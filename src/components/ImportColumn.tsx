@@ -101,6 +101,7 @@ function ImportColumn({column, columnName, columnRoles, columnIndex, shouldShowD
     return (
         <View style={[styles.importColumnCard, styles.mt4]}>
             <Text
+                fsClass={CONST.FULLSTORY.CLASS.MASK}
                 numberOfLines={1}
                 style={[styles.textSupporting, styles.mw100]}
             >
@@ -119,6 +120,7 @@ function ImportColumn({column, columnName, columnRoles, columnIndex, shouldShowD
                 {shouldShowDropdownMenu && (
                     <View style={styles.ml2}>
                         <ButtonWithDropdownMenu
+                            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                             sentryLabel={CONST.SENTRY_LABEL.IMPORT_SPREADSHEET.COLUMN_DROPDOWN}
                             onPress={() => {}}
                             size={CONST.BUTTON_SIZE.SMALL}
