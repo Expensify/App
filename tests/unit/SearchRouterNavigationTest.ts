@@ -208,6 +208,7 @@ const spendIcons = {
     CheckCircle: mockIcon,
     UserEye: mockIcon,
     Plane: mockIcon,
+    Invoice: mockIcon,
 };
 const workspaceIcons = {
     Building: mockIcon,

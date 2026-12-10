@@ -1183,8 +1183,27 @@ function openSearchPage(params?: OpenSearchPageParams, hashWithStaleError?: numb
         includeLockedBankAccounts: params?.includeLockedBankAccounts ?? true,
     };
 
+    // Only a successful read marks the data fresh, so a failed one is requested again.
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA>> = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA,
+            value: true,
+        },
+    ];
+
+    // A refresh after reconnecting can fail after an earlier success, so the failure clears the flag the success set.
+    // It's cleared to null, not set to false, so a failed first request changes nothing and focus doesn't request again at once.
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA>> = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA,
+            value: null,
+        },
+    ];
+
     if (hashWithStaleError === undefined) {
-        read(READ_COMMANDS.OPEN_SEARCH_PAGE, apiParams);
+        read(READ_COMMANDS.OPEN_SEARCH_PAGE, apiParams, {successData, failureData});
         return;
     }
 
@@ -1200,7 +1219,7 @@ function openSearchPage(params?: OpenSearchPageParams, hashWithStaleError?: numb
         },
     ];
 
-    read(READ_COMMANDS.OPEN_SEARCH_PAGE, apiParams, {optimisticData});
+    read(READ_COMMANDS.OPEN_SEARCH_PAGE, apiParams, {optimisticData, successData, failureData});
 }
 
 function openSearchCardFiltersPage() {
@@ -1904,6 +1923,7 @@ function getFooterConvertedAmounts({
     transactionIDList,
     reportIDList,
     sources,
+    shouldTrackQueryTotal = false,
 }: {
     queryJSON: Readonly<SearchQueryJSON>;
     searchKey: SearchKey | undefined;
@@ -1912,6 +1932,11 @@ function getFooterConvertedAmounts({
     reportIDList?: string;
     /** Default-currency source figures to stamp the requested conversions against (for stale detection on edit). */
     sources?: SearchFooterConversion['sources'];
+    /**
+     * Whether the request asks for the query's own total, read under the query's hash. That total is cleared while the request is in flight, so an
+     * earlier answer never stands in for this one, and a failure is recorded under the hash, where only asking that query again clears it.
+     */
+    shouldTrackQueryTotal?: boolean;
 }) {
     if (!targetCurrency) {
         return;
@@ -1926,6 +1951,12 @@ function getFooterConvertedAmounts({
         filters: backendQueryJSON.filters ?? null,
     });
 
+    const queryTotalByCurrency = {[queryJSON.hash]: {[targetCurrency]: null}};
+    // Each transaction's own failure, which only asking for that transaction again clears
+    const transactionIDs = transactionIDList ? transactionIDList.split(',') : [];
+    const getTransactionFailures = (hasFailed: true | null) =>
+        transactionIDs.length > 0 ? {failedTransactions: Object.fromEntries(transactionIDs.map((transactionID) => [transactionID, {[targetCurrency]: hasFailed}]))} : {};
+
     read(
         READ_COMMANDS.GET_TRANSACTIONS_CONVERTED_AMOUNT,
         {
@@ -1938,10 +1969,31 @@ function getFooterConvertedAmounts({
             // Stamp the source figures this request converts (and clear any prior failure for this currency) so a later
             // edit that moves them is detected as stale and the footer can retry. The command merges its converted
             // figures into the same key, so the stamp and the converted value live side by side.
-            optimisticData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SEARCH_FOOTER_CONVERSION, value: {...(sources && {sources}), failedCurrencies: {[targetCurrency]: null}}}],
+            optimisticData: [
+                {
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: ONYXKEYS.SEARCH_FOOTER_CONVERSION,
+                    value: {
+                        ...(sources && {sources}),
+                        ...(shouldTrackQueryTotal && {searchTotals: queryTotalByCurrency, failedSearchTotals: queryTotalByCurrency}),
+                        ...getTransactionFailures(null),
+                        failedCurrencies: {[targetCurrency]: null},
+                    },
+                },
+            ],
             // A failed read leaves no converted value, so record the failure; the footer then falls back to the default
             // total instead of the stale converted value (or a skeleton that would stay until the next edit/reconnect).
-            failureData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SEARCH_FOOTER_CONVERSION, value: {failedCurrencies: {[targetCurrency]: true}}}],
+            failureData: [
+                {
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: ONYXKEYS.SEARCH_FOOTER_CONVERSION,
+                    value: {
+                        failedCurrencies: {[targetCurrency]: true},
+                        ...(shouldTrackQueryTotal && {failedSearchTotals: {[queryJSON.hash]: {[targetCurrency]: true}}}),
+                        ...getTransactionFailures(true),
+                    },
+                },
+            ],
         },
     );
 }
